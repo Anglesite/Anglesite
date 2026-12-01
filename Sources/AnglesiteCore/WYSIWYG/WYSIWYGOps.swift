@@ -284,6 +284,9 @@ public enum OpRejectionReason: String, Codable, Sendable {
     case versionMismatch = "version-mismatch"
     case invalidTarget = "invalid-target"
     case hostError = "host-error"
+    /// The edit applied (the preview shows it) but couldn't be saved to the site's files yet;
+    /// the runtime keeps it and retries (#2251). Comes with the current model.
+    case savePending = "save-pending"
 }
 
 public enum OpResult: Equatable, Sendable {

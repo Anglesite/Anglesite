@@ -11,6 +11,7 @@ import { DragReorderController, computeDropTarget } from "../drag-drop.js";
 import { renderHoverOutline } from "./hover-outline.js";
 import { wireImageDrop } from "./image-drop.js";
 import { bootPageBridge } from "./page-bridge.js";
+import { showToast } from "./toast.js";
 import { computeHandleRect, findBlockElement } from "../selection.js";
 import { BLOCK_ID_ATTR } from "../hit-test.js";
 import { ROOT_PARENT_ID } from "../types.js";
@@ -245,6 +246,7 @@ function renderDropIndicator(): { update: (target: DropTarget | null) => void; d
 export const __testables = { wireSelection, wireScrollIntoView, renderSelectionHandle, renderDropIndicator };
 
 let disposeStamping: (() => void) | null = null;
+let disposeSavePending: (() => void) | null = null;
 let disposeSelection: (() => void) | null = null;
 let disposeScroll: (() => void) | null = null;
 let disposeHandle: (() => void) | null = null;
@@ -260,6 +262,8 @@ let dragReorder: DragReorderController | null = null;
 function disposeMounted(): void {
   disposeStamping?.();
   disposeStamping = null;
+  disposeSavePending?.();
+  disposeSavePending = null;
   disposeSelection?.();
   disposeSelection = null;
   disposeScroll?.();
@@ -308,6 +312,22 @@ function disposeMounted(): void {
 /** Sends a line to the app's debug pane (`WYSIWYGOpsDispatcher`'s `log` message). */
 function postLog(message: string, isWarning = false): void {
   window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "log", level: isWarning ? "warning" : "info", message });
+}
+
+/**
+ * Tells the owner when an edit shows in the preview but couldn't be saved to their site yet
+ * (#2251). The host phrases the message about their pages and keeps retrying, so this is a notice,
+ * not an error to act on. Shown at most once per message until it changes.
+ */
+function wireSavePendingNotice(engine: WysiwygEngine): () => void {
+  let last: string | undefined;
+  return engine.onEvent((event) => {
+    if (event.type === "applied") last = undefined;
+    if (event.type !== "rejected" || event.reason !== "save-pending" || !event.message) return;
+    if (event.message === last) return;
+    last = event.message;
+    showToast(event.message, 10_000);
+  });
 }
 
 function wireBlockStamping(engine: WysiwygEngine): () => void {
@@ -359,6 +379,7 @@ window.__anglesiteWysiwygMount = {
     // puts those ids on the page (#2239). Subscribed first, too, so a host model push re-marks the
     // page before the other listeners react to it.
     disposeStamping = wireBlockStamping(engine);
+    disposeSavePending = wireSavePendingNotice(engine);
     window.__anglesiteWysiwygEngine = engine;
     window.__anglesiteWysiwygRichTextEditor = new RichTextEditor(engine);
     // Same `transport` instance passed to both — `NativeHostTransport` implements both

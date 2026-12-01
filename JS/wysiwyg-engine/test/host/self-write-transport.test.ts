@@ -142,3 +142,19 @@ describe("formatting edits still reload (#2243 review)", () => {
     expect(await settleFor(linked)).toBeNull();
   });
 });
+
+describe("a waiting save keeps the page (#2251)", () => {
+  it("settles with the container's version, so the dev server doesn't reload the notice away", async () => {
+    const messages: EditorWriteMessage[] = [];
+    const fresh: BlockModel = { ...model, version: "sha256:pending00000" };
+    const transport = new SelfWriteAnnouncingTransport(
+      fakeInner({ status: "rejected", reason: "save-pending", message: "kept", freshModel: fresh }),
+      model.path,
+      async (message) => void messages.push(message),
+      () => model,
+    );
+
+    await transport.sendOp(editText);
+    expect(messages.at(-1)).toEqual({ id: "op-1", phase: "settle", version: "sha256:pending00000" });
+  });
+});

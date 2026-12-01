@@ -213,6 +213,49 @@ struct LocalContainerSiteRuntimeTests {
         #expect(hostCalls[0].sourceDirectory == source)
     }
 
+    /// An import that refuses with a waiting-save error until `allow()` is called (#2251).
+    private actor GatedImport {
+        private(set) var attempts: [String] = []
+        private var allowed = false
+        func allow() { allowed = true }
+        func run(commit: String) throws {
+            attempts.append(commit)
+            if !allowed { throw SiteRuntimePersistenceError.savePendingOutsideEdits(paths: ["src/pages/about.md"]) }
+        }
+    }
+
+    @Test("a save blocked by outside edits is kept and lands on the next sync; a later edit waits behind it (#2251)")
+    func persistEditKeepsAndRetriesPendingSaves() async throws {
+        let commit = "abc1234567890abcdef1234567890abcdef12345"
+        let bundle = Data("test bundle".utf8).base64EncodedString()
+        let gate = GatedImport()
+        let (runtime, _) = makeRuntime(
+            .success(Self.ok),
+            execResult: .init(exitCode: 0, stdout: "\(commit)\n\(bundle)\n", stderr: ""),
+            importBundle: { _, importedCommit, _ in try await gate.run(commit: importedCommit) }
+        )
+        await runtime.start(siteID: "s1", siteDirectory: URL(fileURLWithPath: "/sites/Foo.anglesite/Source"))
+
+        await #expect(throws: SiteRuntimePersistenceError.savePendingOutsideEdits(paths: ["src/pages/about.md"])) {
+            try await runtime.persistEdit(commit: commit)
+        }
+        // A second edit while the first waits: queued, not attempted out of order.
+        await #expect(throws: SiteRuntimePersistenceError.savePendingOutsideEdits(paths: ["src/pages/about.md"])) {
+            try await runtime.persistEdit(commit: "def1234567890abcdef1234567890abcdef12345")
+        }
+        #expect(await gate.attempts == [commit])
+
+        // The outside changes are finished; the next sync saves both, in order.
+        await gate.allow()
+        try? await runtime.syncFromHost()
+        // The fake export always reports `commit`, so both retries import that OID.
+        #expect(await gate.attempts == [commit, commit, commit])
+
+        // Nothing waits any more: a new edit goes straight through.
+        try await runtime.persistEdit(commit: commit)
+        #expect(await gate.attempts.count == 4)
+    }
+
     @Test("persistEdit refuses a missing commit without touching the container")
     func persistEditRequiresCommit() async {
         let (runtime, fake) = makeRuntime(.success(Self.ok))

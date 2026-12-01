@@ -136,6 +136,9 @@ public enum ContainerEditExport {
         do {
             try await importBundle(bundleURL, fullCommit, sourceDirectory)
             onLog("persisted \(fullCommit) to Source", .stdout)
+        } catch let error as SiteRuntimePersistenceError {
+            // Kept as-is: a `savePending…` refusal (#2251) tells the runtime to keep and retry.
+            throw error
         } catch {
             throw SiteRuntimePersistenceError.syncFailed(error.localizedDescription)
         }

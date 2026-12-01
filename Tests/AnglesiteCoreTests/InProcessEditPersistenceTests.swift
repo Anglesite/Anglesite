@@ -52,26 +52,85 @@ struct InProcessEditPersistenceTests {
         #expect(try await fixture.hostAuthor() == "host <host@t.io>")
     }
 
-    @Test("importBundle refuses an overlay edit that no longer sits on the host's HEAD")
-    func refusesDivergedHost() async throws {
-        // Fast-forward only, by design: a native host-side content operation committed after the
-        // runtime was hydrated must not be silently overwritten. Worth covering now because it
-        // was unreachable before #988 — every import died at the bundle clone, so no guard past
-        // that point had ever run against a real artifact.
+    @Test("importBundle replays the edit over an unrelated newer host commit (#2251)")
+    func replaysOverUnrelatedHostCommit() async throws {
+        // Was refused outright before #2251: any commit landing on the host after hydration
+        // blocked every editor save. A commit that doesn't touch the edited file is now safe to
+        // replay on top of, the way a conflict-free cherry-pick is.
         let fixture = try await EditSyncFixture.make(hostIdentity: .configured)
         defer { fixture.cleanUp() }
         try await fixture.commitOnHost(file: "native.astro", contents: "native edit\n")
+        let nativeHead = try await fixture.hostHead()
+
+        try await InProcessEditPersistence.importBundle(fixture.bundle, commit: fixture.guestCommit, into: fixture.host)
+
+        #expect(try String(contentsOf: fixture.host.appendingPathComponent("p.astro"), encoding: .utf8) == "two\n")
+        #expect(try String(contentsOf: fixture.host.appendingPathComponent("native.astro"), encoding: .utf8) == "native edit\n")
+        #expect(try await fixture.hostParent() == nativeHead)
+        #expect(try await fixture.hostStatus() == "")
+    }
+
+    @Test("importBundle refuses an edit whose file changed in a newer host commit, untouched (#2251)")
+    func refusesOverlappingHostCommit() async throws {
+        let fixture = try await EditSyncFixture.make(hostIdentity: .configured)
+        defer { fixture.cleanUp() }
+        try await fixture.commitOnHost(file: "p.astro", contents: "native edit\n")
         let divergedHead = try await fixture.hostHead()
 
-        await #expect(throws: SiteRuntimePersistenceError.self) {
-            try await InProcessEditPersistence.importBundle(
-                fixture.bundle, commit: fixture.guestCommit, into: fixture.host)
+        await #expect(throws: SiteRuntimePersistenceError.savePendingNewerChanges(paths: ["p.astro"])) {
+            try await InProcessEditPersistence.importBundle(fixture.bundle, commit: fixture.guestCommit, into: fixture.host)
         }
-
-        // Refused, not half-applied: HEAD is untouched and the worktree is clean, so the next
-        // import isn't wedged by the "uncommitted changes" guard on the way in.
+        // Refused, not half-applied.
         #expect(try await fixture.hostHead() == divergedHead)
         #expect(try await fixture.hostStatus() == "")
+        #expect(try String(contentsOf: fixture.host.appendingPathComponent("p.astro"), encoding: .utf8) == "native edit\n")
+    }
+
+    @Test("importBundle lands the edit beside unrelated uncommitted work and leaves that work alone (#2251)")
+    func importsBesideUnrelatedOutsideEdits() async throws {
+        let fixture = try await EditSyncFixture.make(hostIdentity: .configured)
+        defer { fixture.cleanUp() }
+        // The owner is editing another page in VS Code, and has started a new one, neither committed.
+        try await fixture.addHostFile("about.astro", contents: "about\n", commit: true)
+        try "about, edited elsewhere\n".write(to: fixture.host.appendingPathComponent("about.astro"), atomically: true, encoding: .utf8)
+        try "draft\n".write(to: fixture.host.appendingPathComponent("draft.astro"), atomically: true, encoding: .utf8)
+        // The guest's export was made against the commit *before* about.astro was added on the
+        // host, so this also exercises replaying onto a newer HEAD.
+
+        try await InProcessEditPersistence.importBundle(fixture.bundle, commit: fixture.guestCommit, into: fixture.host)
+
+        #expect(try String(contentsOf: fixture.host.appendingPathComponent("p.astro"), encoding: .utf8) == "two\n")
+        #expect(try await fixture.hostCommittedFiles() == ["p.astro"])
+        // The owner's work is still theirs, still uncommitted, byte for byte.
+        #expect(try String(contentsOf: fixture.host.appendingPathComponent("about.astro"), encoding: .utf8) == "about, edited elsewhere\n")
+        #expect(try String(contentsOf: fixture.host.appendingPathComponent("draft.astro"), encoding: .utf8) == "draft\n")
+        #expect(try await fixture.hostStatus() == " M about.astro\n?? draft.astro")
+    }
+
+    @Test("importBundle refuses an edit to a file that has uncommitted outside changes, untouched (#2251)")
+    func refusesOverlappingOutsideEdits() async throws {
+        let fixture = try await EditSyncFixture.make(hostIdentity: .configured)
+        defer { fixture.cleanUp() }
+        try "one, edited elsewhere\n".write(to: fixture.host.appendingPathComponent("p.astro"), atomically: true, encoding: .utf8)
+        let head = try await fixture.hostHead()
+
+        await #expect(throws: SiteRuntimePersistenceError.savePendingOutsideEdits(paths: ["p.astro"])) {
+            try await InProcessEditPersistence.importBundle(fixture.bundle, commit: fixture.guestCommit, into: fixture.host)
+        }
+        #expect(try await fixture.hostHead() == head)
+        #expect(try String(contentsOf: fixture.host.appendingPathComponent("p.astro"), encoding: .utf8) == "one, edited elsewhere\n")
+    }
+
+    @Test("importBundle refuses while something is staged, so it can't ride along (#2251)")
+    func refusesWithStagedChanges() async throws {
+        let fixture = try await EditSyncFixture.make(hostIdentity: .configured)
+        defer { fixture.cleanUp() }
+        try await fixture.addHostFile("staged.astro", contents: "staged\n", commit: false)
+
+        await #expect(throws: SiteRuntimePersistenceError.savePendingStagedChanges) {
+            try await InProcessEditPersistence.importBundle(fixture.bundle, commit: fixture.guestCommit, into: fixture.host)
+        }
+        #expect(try await fixture.hostStatus() == "A  staged.astro")
     }
 }
 
@@ -142,7 +201,22 @@ private struct EditSyncFixture {
             ["-c", "user.email=native@t.io", "-c", "user.name=native", "commit", "-m", "native"], in: host)
     }
 
+    /// Writes `file` on the host and stages it, committing too when `commit` is true.
+    func addHostFile(_ file: String, contents: String, commit: Bool) async throws {
+        try contents.write(to: host.appendingPathComponent(file), atomically: true, encoding: .utf8)
+        try await Self.git(["add", "--", file], in: host)
+        if commit {
+            try await Self.git(
+                ["-c", "user.email=native@t.io", "-c", "user.name=native", "commit", "-m", "native"], in: host)
+        }
+    }
+
     func hostHead() async throws -> String { try await Self.git(["rev-parse", "HEAD"], in: host) }
+    func hostParent() async throws -> String { try await Self.git(["rev-parse", "HEAD^"], in: host) }
+    func hostCommittedFiles() async throws -> [String] {
+        try await Self.git(["show", "--name-only", "--format=", "HEAD"], in: host)
+            .split(separator: "\n").map(String.init)
+    }
     func hostAuthor() async throws -> String { try await Self.git(["log", "-1", "--format=%an <%ae>"], in: host) }
     func hostSubject() async throws -> String { try await Self.git(["log", "-1", "--format=%s"], in: host) }
     func hostStatus() async throws -> String { try await Self.git(["status", "--porcelain"], in: host) }

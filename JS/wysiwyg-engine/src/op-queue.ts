@@ -71,7 +71,7 @@ export class OpQueue {
     }
 
     let adopted: BlockModel | undefined;
-    if (result.reason === "version-mismatch" && result.freshModel) {
+    if ((result.reason === "version-mismatch" || result.reason === "save-pending") && result.freshModel) {
       this.#modelSync.applyModel(result.freshModel);
       adopted = result.freshModel;
     }

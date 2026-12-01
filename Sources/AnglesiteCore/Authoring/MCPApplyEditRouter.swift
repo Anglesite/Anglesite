@@ -125,16 +125,22 @@ public struct MCPApplyEditRouter: EditRouter {
                 do {
                     try await persistEdit(reply)
                 } catch {
+                    // A waiting save (#2251) already explains itself in owner terms, and the
+                    // runtime keeps the edit and retries it.
+                    let pending = (error as? SiteRuntimePersistenceError)?.isPendingSave == true
                     return EditReply(
                         id: message.id,
                         status: .failed,
-                        message: "The edit changed the preview but couldn't be saved to Source: \(error.localizedDescription)",
+                        message: pending
+                            ? error.localizedDescription
+                            : "The edit changed the preview but couldn't be saved to Source: \(error.localizedDescription)",
                         file: reply.file,
                         // Not persisted, so nil rather than reply.commit — a consumer keying off
                         // `commit != nil` instead of `status` must not read this as landed.
                         commit: nil,
                         result: reply.result,
                         model: reply.model,
+                        reason: pending ? "save-pending" : nil,
                         newFile: reply.newFile
                     )
                 }
