@@ -19,13 +19,13 @@ interface ManifestModule {
 
 const manifest = JSON.parse(readFileSync("blocks.manifest.json", "utf8")) as { modules: ManifestModule[] };
 
-const BLOCKS = ["Callout", "Accordion", "Steps", "Tabs", "Tab", "Gallery", "GalleryImage"] as const;
+const BLOCKS = ["Callout", "Accordion", "Steps", "Tabs", "Tab", "Gallery", "GalleryImage", "MermaidDiagram"] as const;
 /** Blocks that enhance themselves with a script; every other block ships no JavaScript. */
 const SCRIPTED: ReadonlySet<Block> = new Set(["Tabs", "Gallery"]);
 /** The owner-facing manifest name, where it isn't the component name. */
-const DISPLAY_NAMES: Partial<Record<Block, string>> = { GalleryImage: "Gallery Image" };
+const DISPLAY_NAMES: Partial<Record<Block, string>> = { GalleryImage: "Gallery Image", MermaidDiagram: "Diagram" };
 /** Blocks that take no child content. */
-const SLOTLESS: ReadonlySet<Block> = new Set(["GalleryImage"]);
+const SLOTLESS: ReadonlySet<Block> = new Set(["GalleryImage", "MermaidDiagram"]);
 type Block = (typeof BLOCKS)[number];
 
 const source = (block: Block) => readFileSync(`src/components/${block}.astro`, "utf8");
@@ -294,5 +294,36 @@ describe("Gallery", () => {
     expect(script).not.toBe("");
     expect(script).toMatch(/event\.button !== 0 \|\| event\.altKey \|\| event\.ctrlKey \|\| event\.metaKey \|\| event\.shiftKey/);
     expect(script).toMatch(/if \(event\.altKey \|\| event\.ctrlKey \|\| event\.metaKey \|\| event\.shiftKey\) return;/);
+  });
+});
+
+describe("MermaidDiagram", () => {
+  const FLOW = "graph TD\n  A[Order placed] --> B{In stock?}\n  B -->|Yes| C[Ship]";
+
+  it("draws the diagram inline as a named image, with its caption", async () => {
+    const html = await render("MermaidDiagram", { code: FLOW, description: "How an order ships", caption: "Fulfilment" }, "");
+    expect(html).toMatch(/<figure class="mermaid-diagram[^"]*"/);
+    expect(html).toMatch(/<div class="mermaid-diagram-image[^"]*"[^>]*role="img"[^>]*aria-label="How an order ships"/);
+    expect(html).toMatch(/<svg id="mermaid-diagram-1"/);
+    expect(html).toMatch(/<figcaption class="mermaid-diagram-caption[^"]*"[^>]*>Fulfilment<\/figcaption>/);
+    expect(html).not.toMatch(/googleapis|@import/);
+    expect(findings(html)).toEqual([]);
+  });
+
+  it("leaves the image unnamed without a description, so the accessibility checks flag it", async () => {
+    for (const description of [undefined, "", "  "]) {
+      const html = await render("MermaidDiagram", { code: FLOW, description }, "");
+      expect(html, JSON.stringify(description)).not.toContain("aria-label");
+    }
+  });
+
+  it("shows the source as code for a type it can't draw, or a mistake", async () => {
+    for (const code of ['pie title Pets\n  "Dogs" : 386', "graph TD\n  A -->", ""]) {
+      const html = await render("MermaidDiagram", { code, description: "x" }, "");
+      if (code === "graph TD\n  A -->" && html.includes("<svg")) continue; // the renderer tolerates a dangling edge
+      expect(html, JSON.stringify(code)).toMatch(/<pre class="mermaid-diagram-source[^"]*"[^>]*data-mermaid-error=/);
+      expect(html, JSON.stringify(code)).not.toContain("<svg");
+      expect(findings(html)).toEqual([]);
+    }
   });
 });

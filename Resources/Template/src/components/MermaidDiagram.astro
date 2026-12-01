@@ -1,0 +1,74 @@
+---
+/**
+ * Content block (#2219): a diagram written in Mermaid — a flowchart, a sequence of steps between
+ * people, a state machine, a data model, a bar or line chart. Drawn into the page as an image when
+ * the site is built (`src/lib/mermaid-svg.ts`), so visitors download no diagram software and it
+ * follows the theme's colours in light and dark.
+ *
+ * `description` is what the diagram shows, for people who can't see it, the same rule as a
+ * picture's alt text: without it the image has no name, and the accessibility checks flag it.
+ *
+ * A diagram that can't be drawn — a type the renderer doesn't support (pie, Gantt, mindmap, …) or
+ * a mistake in it — shows its source as a code block instead, and the build logs a warning naming
+ * the page, so nothing breaks and the owner can see what to fix.
+ */
+import { renderDiagram } from "../lib/mermaid-svg";
+
+interface Props {
+  /** The diagram, in Mermaid's text format ("graph TD\n  A --> B"). */
+  code: string;
+  /** What the diagram shows, for people who can't see it. */
+  description?: string;
+  /** A line shown under the diagram. */
+  caption?: string;
+}
+
+const { code = "", description, caption } = Astro.props;
+// Numbered per page (Astro.locals lives for one page render), so two diagrams on a page never
+// share the id their styles are scoped to, and the same page builds to the same HTML every time.
+const locals = Astro.locals as { mermaidDiagrams?: number };
+locals.mermaidDiagrams = (locals.mermaidDiagrams ?? 0) + 1;
+const id = `mermaid-diagram-${locals.mermaidDiagrams}`;
+const result = renderDiagram(code, id);
+if ("error" in result) {
+  console.warn(`[MermaidDiagram] ${Astro.url.pathname}: couldn't draw a diagram (${result.error}); showing its source instead.`);
+}
+const name = description?.trim() || undefined;
+const note = caption?.trim();
+---
+<figure class="mermaid-diagram">
+  {"svg" in result ? (
+    <div class="mermaid-diagram-image" role="img" aria-label={name} set:html={result.svg} />
+  ) : (
+    <pre class="mermaid-diagram-source" data-mermaid-error={result.error}><code>{code}</code></pre>
+  )}
+  {note && <figcaption class="mermaid-diagram-caption">{note}</figcaption>}
+</figure>
+
+<style>
+  .mermaid-diagram {
+    margin-block: calc(var(--spacing-unit) * 6);
+  }
+
+  .mermaid-diagram-image :global(svg) {
+    display: block;
+    max-inline-size: 100%;
+    block-size: auto;
+    margin-inline: auto;
+  }
+
+  .mermaid-diagram-source {
+    overflow-x: auto;
+    padding: calc(var(--spacing-unit) * 4);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    color: var(--color-text);
+  }
+
+  .mermaid-diagram-caption {
+    margin-block-start: calc(var(--spacing-unit) * 2);
+    color: var(--color-text-muted);
+    font-size: 0.9em;
+    text-align: center;
+  }
+</style>
