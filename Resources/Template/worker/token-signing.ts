@@ -50,8 +50,12 @@ export async function deriveKey(secret: string, purpose: string): Promise<Crypto
 }
 
 /** Sign `payload` (already-serialized JSON bytes) with the purpose-derived key. */
-export async function signPayload(payload: Uint8Array<ArrayBuffer>, signingKey: string, purpose: string): Promise<string> {
-  const signature = await crypto.subtle.sign("HMAC", await deriveKey(signingKey, purpose), payload);
+export async function signPayload(payload: Uint8Array, signingKey: string, purpose: string): Promise<string> {
+  // The cast is for sites that still check worker/ with lib.dom (see packageContext in worker.ts):
+  // there `sign` wants an ArrayBuffer-backed view, while Workers' TextEncoder returns the wider type.
+  const signature = await crypto.subtle.sign(
+    "HMAC", await deriveKey(signingKey, purpose), payload as Uint8Array<ArrayBuffer>,
+  );
   return `${base64url(payload)}.${base64url(new Uint8Array(signature))}`;
 }
 

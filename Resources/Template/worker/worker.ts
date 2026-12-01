@@ -113,10 +113,12 @@ import type { ExecutionContext as PackageExecutionContext } from "@cloudflare/wo
 
 /**
  * Hands the runtime's `ctx` to a `@dwk/*` handler typed against the `@cloudflare/workers-types`
- * *module*. This file sees the ambient declarations instead, and with the DOM lib loaded the
- * ambient `Request`/`Headers` merge with lib.dom's, so the two `ExecutionContext`s stopped being
- * mutually assignable once workers-types added `mapVirtualHost(fetcher, …)`. Same object at
- * runtime; only the declaration differs.
+ * *module*. `worker/tsconfig.json` checks this directory without lib.dom, where the ambient and
+ * module `ExecutionContext` agree and the cast is a no-op. It stays because an EmDash site made
+ * before that tsconfig existed receives this file (it is app-owned there) but keeps its own root
+ * tsconfig, which still checks `worker/` with lib.dom: there the ambient `Request`/`Headers`
+ * merge with the DOM's and the two types are not assignable. Remove with #2259, once those sites'
+ * tsconfigs are migrated.
  */
 function packageContext(ctx: ExecutionContext): PackageExecutionContext {
   return ctx as unknown as PackageExecutionContext;
@@ -688,7 +690,7 @@ function solidOidcConfig(request: Request, env: WorkerEnv): SolidOidcConfig | nu
     // mirrors those same checks so a malformed/incomplete key degrades to 503 here, never a 500
     // inside the library.
     if (typeof parsed !== "object" || parsed === null) return null;
-    const candidate = parsed as Record<string, unknown>;
+    const candidate = parsed as Partial<Jwk>;
     if (
       candidate.kty !== "EC"
       || candidate.crv !== "P-256"
