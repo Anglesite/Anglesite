@@ -13,15 +13,18 @@ interface Props {
 }
 
 const { label: requested } = Astro.props;
-const label = requested?.trim() || "Tab";
+// `data-tab-label` only when named: `Tabs` numbers the unnamed ones ("Tab 2") on its tab row.
+const named = requested?.trim() || undefined;
+const label = named ?? "Tab";
 ---
-<section class="tab-panel" aria-label={label} data-tab-label={label}>
+<section class="tab-panel" aria-label={label} data-tab-label={named}>
   <p class="tab-panel-label">{label}</p>
   <div class="tab-panel-body"><slot /></div>
 </section>
 
 <style>
-  .tab-panel + .tab-panel {
+  /* Not once `Tabs` has made it a tab panel: one panel shows at a time there, under the tab row. */
+  .tab-panel + .tab-panel:not([role="tabpanel"]) {
     margin-block-start: calc(var(--spacing-unit) * 4);
   }
 

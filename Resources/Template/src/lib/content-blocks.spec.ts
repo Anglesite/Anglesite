@@ -159,9 +159,13 @@ describe("Tab", () => {
     expect(findings(html)).toEqual([]);
   });
 
-  it("has a label before one is typed", async () => {
+  it("has a label before one is typed, and leaves numbering it to Tabs", async () => {
     for (const props of [{}, { label: "" }, { label: "  " }]) {
-      expect(await render("Tab", props, "x"), JSON.stringify(props)).toMatch(/data-tab-label="Tab"/);
+      const html = await render("Tab", props, "x");
+      expect(html, JSON.stringify(props)).toMatch(/aria-label="Tab"/);
+      expect(html, JSON.stringify(props)).toMatch(/class="tab-panel-label"[^>]*>Tab<\/p>/);
+      // No data-tab-label, so the Tabs script numbers it ("Tab 2") instead of repeating "Tab".
+      expect(html, JSON.stringify(props)).not.toContain("data-tab-label");
     }
   });
 });
@@ -183,6 +187,15 @@ describe("Tabs", () => {
     // Nothing is hidden or turned into tabs until the script runs in a browser.
     expect(html).not.toMatch(/\shidden[\s>=]|role="tab/);
     expect(findings(html.replace(/<script[\s\S]*?<\/script>/g, ""))).toEqual([]);
+  });
+
+  it("leaves browser shortcuts and page scrolling alone (#2252 review)", () => {
+    // No DOM in this suite, so these guard the source: a keydown with a modifier (Alt/Cmd+Left is
+    // Back) must return before preventDefault, and a horizontal tab row must not take Up/Down.
+    const script = source("Tabs").match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? "";
+    expect(script).toMatch(/if \(event\.altKey \|\| event\.ctrlKey \|\| event\.metaKey \|\| event\.shiftKey\) return;/);
+    expect(script.indexOf("event.altKey")).toBeLessThan(script.indexOf("preventDefault"));
+    expect(script).not.toMatch(/ArrowUp|ArrowDown/);
   });
 
   it("leaves the label off when none is given", async () => {
