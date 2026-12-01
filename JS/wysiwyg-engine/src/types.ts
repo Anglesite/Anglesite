@@ -137,9 +137,9 @@ export interface OpEnvelope {
   op: Op;
 }
 
-/** `save-pending`: the edit applied in the preview but isn't saved to the site's files yet; the host
- *  keeps it and retries (#2251), and sends the current model along. */
-export type OpRejectionReason = "version-mismatch" | "invalid-target" | "host-error" | "save-pending";
+/** `set-aside`: the edit couldn't be saved because the same file also changed in another app
+ *  (#2251). The host kept a copy, put the page back to its saved version, and sends that model. */
+export type OpRejectionReason = "version-mismatch" | "invalid-target" | "host-error" | "set-aside";
 
 export type OpResult =
   | { status: "applied"; model: BlockModel }

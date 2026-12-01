@@ -37,11 +37,6 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
     /// Paths a host sync skipped because the guest had editor work not yet saved back (#2242).
     /// Retried with every later batch, and after `persistEdit`/`syncFromHost` succeed.
     private var pendingHostPaths: Set<String> = []
-    /// Editor edits that show in the preview but couldn't be saved to `Source/` yet, because the
-    /// same files have outside changes (#2251), oldest first, each with why. Retried in order after
-    /// every host change the watcher sees and every `syncFromHost`; a later edit queues behind
-    /// them so edits land in the order they were made.
-    private var pendingEditorCommits: [(commit: String, reason: SiteRuntimePersistenceError)] = []
     private var containerTerminationLease: SuddenTerminationController.Lease?
 
     private let stateMachine = SiteRuntimeStateMachine()
@@ -260,10 +255,11 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
     /// Copies one commit produced by the MCP sidecar in `/workspace/site` back into the host's
     /// canonical `Source/` repository without granting the guest write access to that repository.
     ///
-    /// Fast-forward only: `InProcessEditPersistence` requires the exported commit's sole parent to
-    /// equal the host's current HEAD, refusing (rather than merging or cherry-picking) if a native
-    /// host-side content operation committed after this runtime was hydrated. A dirty host
-    /// worktree is refused rather than overwritten.
+    /// Only the files the edit touches are written, on top of whatever else the host has. If one
+    /// of them also changed outside Anglesite (#2251), the edit is set aside instead: a copy is
+    /// kept with the site, the preview is put back to the host's version of those files, and
+    /// ``SiteRuntimePersistenceError/setAside(paths:reason:)`` is thrown for the owner to see.
+    /// Nothing is queued or retried, so a set-aside never holds up later edits.
     public func persistEdit(commit: String?) async throws {
         guard let commit, ContainerEditExport.isPlausibleCommit(commit)
         else { throw SiteRuntimePersistenceError.missingOrInvalidCommit }
@@ -285,12 +281,6 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
 
         let logCenter = self.logCenter
         let source = "container:\(siteID):persist"
-        // An earlier edit is still waiting: this one goes after it, so edits land in order.
-        if let waiting = pendingEditorCommits.first {
-            pendingEditorCommits.append((commit, waiting.reason))
-            await logCenter.append(source: source, stream: .stderr, text: "edit \(commit) waits behind an earlier unsaved edit")
-            throw waiting.reason
-        }
         do {
             try await ContainerEditExport.exportAndImport(
                 commit: commit,
@@ -304,12 +294,17 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
             if !pendingHostPaths.isEmpty {
                 await copyHostPaths(Array(pendingHostPaths), siteID: siteID, sourceDirectory: siteDirectory)
             }
-        } catch let error as SiteRuntimePersistenceError where error.isPendingSave {
+        } catch SiteRuntimePersistenceError.setAside(let paths, let reason) {
             guard stateMachine.isCurrent(expectedGeneration), activeSiteID == siteID else {
                 throw SiteRuntimePersistenceError.runtimeNotRunning
             }
-            pendingEditorCommits.append((commit, error))
-            await logCenter.append(source: source, stream: .stderr, text: "edit \(commit) kept for later: \(error.localizedDescription)")
+            let error = SiteRuntimePersistenceError.setAside(paths: paths, reason: reason)
+            await logCenter.append(source: source, stream: .stderr, text: "edit \(commit) set aside: \(error.localizedDescription)")
+            // The guest's copies are back at its HEAD; show the host's versions of them now.
+            let toCopy = Set(paths).union(pendingHostPaths)
+            if !toCopy.isEmpty {
+                await copyHostPaths(Array(toCopy), siteID: siteID, sourceDirectory: siteDirectory)
+            }
             throw error
         } catch {
             await logCenter.append(source: source, stream: .stderr, text: "persist failed: \(error.localizedDescription)")
@@ -345,9 +340,6 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
             throw SiteRuntimePersistenceError.runtimeNotRunning
         }
 
-        if let sourceDirectory = activeSiteDirectory {
-            await retryPendingEditorCommits(siteID: siteID, sourceDirectory: sourceDirectory)
-        }
         let logCenter = self.logCenter
         let source = "container:\(siteID):sync"
         let result: ContainerExecResult
@@ -611,7 +603,6 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
         stopFileWatcher()  // defensive: never orphan a running watcher if called while one is active
         hostSyncHashes = [:]
         pendingHostPaths = []
-        pendingEditorCommits = []
         let watcher = makeFileWatcher()
         do {
             try watcher.start(root: projectRoot) { [weak self] batch in
@@ -679,50 +670,14 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
                 text: "many files changed outside Anglesite at once; the preview will show them after the site is reopened")
             return
         }
-        guard !paths.isEmpty || !pendingHostPaths.isEmpty || !pendingEditorCommits.isEmpty else { return }
+        guard !paths.isEmpty || !pendingHostPaths.isEmpty else { return }
 
         await acquirePersistenceSlot()
         defer { releasePersistenceSlot() }
         guard stateMachine.isCurrent(gen), activeSiteID == siteID else { return }
-        // A host change may be exactly what a waiting editor edit needs (the outside changes to its
-        // file were committed or reverted): try those first.
-        await retryPendingEditorCommits(siteID: siteID, sourceDirectory: sourceDirectory)
         let toCopy = Set(paths).union(pendingHostPaths)
         guard !toCopy.isEmpty else { return }
         await copyHostPaths(Array(toCopy), siteID: siteID, sourceDirectory: sourceDirectory)
-    }
-
-    /// Retries waiting editor edits (#2251) in order, stopping at the first that still can't land.
-    /// The caller holds the persistence slot.
-    private func retryPendingEditorCommits(siteID: String, sourceDirectory: URL) async {
-        guard !pendingEditorCommits.isEmpty else { return }
-        let source = "container:\(siteID):persist"
-        let logCenter = self.logCenter
-        var saved = 0
-        while let next = pendingEditorCommits.first {
-            do {
-                try await ContainerEditExport.exportAndImport(
-                    commit: next.commit, siteID: siteID, control: control, sourceDirectory: sourceDirectory,
-                    onLog: { line, stream in Task { await logCenter.append(source: source, stream: stream, text: line) } },
-                    importBundle: importBundle)
-                pendingEditorCommits.removeFirst()
-                saved += 1
-            } catch let error as SiteRuntimePersistenceError where error.isPendingSave {
-                pendingEditorCommits[0].reason = error
-                break
-            } catch {
-                // Not an overlap: retrying won't help. Drop it, loudly; the change stays in the preview.
-                pendingEditorCommits.removeFirst()
-                await logCenter.append(
-                    source: source, stream: .stderr,
-                    text: "an earlier change couldn't be saved to your site and was dropped: \(error.localizedDescription)")
-            }
-        }
-        if saved > 0 {
-            await logCenter.append(
-                source: source, stream: .stdout,
-                text: saved == 1 ? "saved an earlier change to your site" : "saved \(saved) earlier changes to your site")
-        }
     }
 
     /// Runs one `HostSourceSync` for `paths` and logs what happened. The caller holds the

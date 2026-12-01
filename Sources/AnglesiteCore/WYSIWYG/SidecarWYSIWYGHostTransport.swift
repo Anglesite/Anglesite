@@ -92,13 +92,13 @@ public actor SidecarWYSIWYGHostTransport: WYSIWYGServerInvertibleTransport {
         case .failed:
             let reason: OpRejectionReason = switch reply.reason {
             case "stale": .versionMismatch
-            case "save-pending": .savePending
+            case "set-aside": .setAside
             default: .hostError
             }
             var freshModel: BlockModel?
-            // A waiting save (#2251) did change the page in the container, so the canvas takes the
-            // model as it now is, the same as after a conflict.
-            if reason == .versionMismatch || reason == .savePending, let fresh = try? await pageModelClient.fetch(path: path) {
+            // A set-aside edit (#2251) put the page back to its saved version, so the canvas takes
+            // the model as it now is, the same as after a conflict.
+            if reason == .versionMismatch || reason == .setAside, let fresh = try? await pageModelClient.fetch(path: path) {
                 rootId = fresh.tree.id
                 freshModel = PageModelBlockAdapter.adapt(fresh)
             }

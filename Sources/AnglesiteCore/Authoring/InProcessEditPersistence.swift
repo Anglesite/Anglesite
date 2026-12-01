@@ -17,8 +17,10 @@ public enum InProcessEditPersistence {
     /// Refused — leaving `HEAD`, the index and the worktree as they were — when `EditImportPlan`
     /// says so: an edited file also has uncommitted host changes, an edited file changed on the
     /// host since the commit the edit was made against, or something is staged. Those refusals
-    /// throw the `savePending…` errors, which the runtime keeps and retries. Unrelated host
-    /// changes, committed or not, no longer refuse: the edit is replayed on top of them.
+    /// throw ``SiteRuntimePersistenceError/setAside(paths:reason:)``; `ContainerEditExport` then
+    /// keeps a copy of the change and puts the preview back. Unrelated host changes, committed or
+    /// not, no longer refuse: the edit is replayed on top of them. A file the host already has
+    /// exactly as the edit left it counts as saved.
     ///
     /// The whole libgit2 sequence runs on a detached task — unbundling and tree
     /// materialization are blocking file I/O that must not park a cooperative-pool thread.
@@ -28,7 +30,7 @@ public enum InProcessEditPersistence {
     ///   - commit: The full OID the caller expects the bundle to carry; a mismatch is refused
     ///     so a stale or tampered export can't land as a different edit.
     ///   - sourceDirectory: The site's canonical `Source/` git repository.
-    /// - Throws: ``SiteRuntimePersistenceError``: a `savePending…` case for an overlap, otherwise
+    /// - Throws: ``SiteRuntimePersistenceError``: `setAside` for an overlap, otherwise
     ///   ``SiteRuntimePersistenceError/syncFailed(_:)`` with a human-readable reason.
     public static func importBundle(_ bundleURL: URL, commit: String, into sourceDirectory: URL) async throws {
         try await Task.detached(priority: .userInitiated) {
@@ -59,11 +61,19 @@ public enum InProcessEditPersistence {
         }
         let base = guestCommit.parents[0].oid
 
-        // What the edit changes, relative to the commit it was made against.
+        let guestTree = try result(canonical.object(from: guestCommit.tree)).asTree()
+        let headTree = try result(canonical.object(from: try result(canonical.commit(head.oid)).tree)).asTree()
+
+        // What the edit changes, relative to the commit it was made against — less any file the
+        // host already has exactly as the edit left it (the same change made both ways, or an
+        // earlier import of this edit), which needs nothing written and can't conflict.
         var edited = Set<String>()
         for delta in try result(canonical.diff(for: guestCommit)).deltas {
             if let path = delta.oldFile?.path { edited.insert(path) }
             if let path = delta.newFile?.path { edited.insert(path) }
+        }
+        for path in edited where try entry(at: path, in: guestTree, repo: canonical) == entry(at: path, in: headTree, repo: canonical) {
+            edited.remove(path)
         }
 
         // The host's uncommitted work.
@@ -77,13 +87,11 @@ public enum InProcessEditPersistence {
             }
         }
 
-        let guestTree = try result(canonical.object(from: guestCommit.tree)).asTree()
         var changedSinceBase = Set<String>()
         if head.oid != base {
             // Another commit landed on the host after the container was hydrated. Replaying the
             // edit is safe only where the host still has the edit's base version of each file.
             let baseTree = try result(canonical.object(from: try result(canonical.commit(base)).tree)).asTree()
-            let headTree = try result(canonical.object(from: try result(canonical.commit(head.oid)).tree)).asTree()
             for path in edited where try entry(at: path, in: baseTree, repo: canonical) != entry(at: path, in: headTree, repo: canonical) {
                 changedSinceBase.insert(path)
             }
@@ -91,16 +99,12 @@ public enum InProcessEditPersistence {
 
         switch EditImportPlan.verdict(edited: edited, dirty: dirty, hasStaged: hasStaged, changedSinceBase: changedSinceBase) {
         case .apply: break
-        case .blockedByOutsideEdits(let paths): throw SiteRuntimePersistenceError.savePendingOutsideEdits(paths: paths)
-        case .blockedByNewerChanges(let paths): throw SiteRuntimePersistenceError.savePendingNewerChanges(paths: paths)
-        case .blockedByStagedChanges: throw SiteRuntimePersistenceError.savePendingStagedChanges
+        case .blockedByOutsideEdits(let paths): throw SiteRuntimePersistenceError.setAside(paths: paths, reason: .outsideEdits)
+        case .blockedByNewerChanges(let paths): throw SiteRuntimePersistenceError.setAside(paths: paths, reason: .newerChanges)
+        case .blockedByStagedChanges: throw SiteRuntimePersistenceError.setAside(paths: edited.sorted(), reason: .stagedChanges)
         }
-        // `add(path:)` treats its argument as a pathspec, so a path with pattern characters could
-        // also stage unrelated dirty files. Only do that on a host with nothing else uncommitted.
-        let magic = edited.filter(EditImportPlan.hasPathspecMagic)
-        if !magic.isEmpty, !dirty.isEmpty {
-            throw SiteRuntimePersistenceError.savePendingOutsideEdits(paths: magic.sorted())
-        }
+        // Already on the host in full: nothing to write or commit.
+        guard !edited.isEmpty else { return }
 
         // Resolved before anything is written: a signature failure after the writes would leave the
         // edit uncommitted in the worktree (#969). `GitIdentity` falls back to the app's identity.
@@ -118,7 +122,8 @@ public enum InProcessEditPersistence {
                     try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
                     try result(canonical.object(from: entry.object)).asBlob().data.write(to: file, options: .atomic)
                     _ = chmod(file.path, entry.attributes == 0o100755 ? 0o755 : 0o644)
-                    _ = try result(canonical.add(path: path))
+                    // `add(path:)` matches a pathspec: escape it so `[slug].astro` means that file.
+                    _ = try result(canonical.add(path: EditImportPlan.literalPathspec(path)))
                 } else if canonical.headHasEntry(atPath: path) {
                     _ = try result(canonical.remove(path: path))
                 } else {
@@ -131,7 +136,7 @@ public enum InProcessEditPersistence {
             // half-written edit behind (which would then block every later save as an overlap).
             for path in touched {
                 if canonical.headHasEntry(atPath: path) {
-                    _ = canonical.restorePathFromHEAD(path)
+                    _ = canonical.restorePathFromHEAD(EditImportPlan.literalPathspec(path))
                 } else {
                     _ = canonical.remove(path: path)
                     try? FileManager.default.removeItem(at: sourceDirectory.appendingPathComponent(path))

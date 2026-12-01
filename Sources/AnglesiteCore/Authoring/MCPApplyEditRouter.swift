@@ -125,13 +125,13 @@ public struct MCPApplyEditRouter: EditRouter {
                 do {
                     try await persistEdit(reply)
                 } catch {
-                    // A waiting save (#2251) already explains itself in owner terms, and the
-                    // runtime keeps the edit and retries it.
-                    let pending = (error as? SiteRuntimePersistenceError)?.isPendingSave == true
+                    // A set-aside edit (#2251) already explains itself in owner terms: not saved,
+                    // a copy kept, and the preview put back.
+                    let setAside = (error as? SiteRuntimePersistenceError)?.isSetAside == true
                     return EditReply(
                         id: message.id,
                         status: .failed,
-                        message: pending
+                        message: setAside
                             ? error.localizedDescription
                             : "The edit changed the preview but couldn't be saved to Source: \(error.localizedDescription)",
                         file: reply.file,
@@ -140,7 +140,7 @@ public struct MCPApplyEditRouter: EditRouter {
                         commit: nil,
                         result: reply.result,
                         model: reply.model,
-                        reason: pending ? "save-pending" : nil,
+                        reason: setAside ? "set-aside" : nil,
                         newFile: reply.newFile
                     )
                 }

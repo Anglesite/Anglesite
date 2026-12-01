@@ -222,7 +222,7 @@ public enum HostSourceSync {
             [ -f "$p" ] && [ "$(sha256sum < "$p" | cut -d' ' -f1)" = "$s" ] || continue
           fi
           if git cat-file -e "HEAD:$p" 2>/dev/null; then
-            git checkout -q -- "$p" || exit 3
+            git --literal-pathspecs checkout -q -- "$p" || exit 3
           else
             rm -f -- "$p"
           fi

@@ -14,11 +14,15 @@ import Foundation
 /// generation *between* the guest exec and the host import, refusing to import into a
 /// `siteDirectory` captured before a since-superseded site switch. That check is dropped here
 /// deliberately, not by oversight: the `siteDirectory` a caller passes is already a value fixed
-/// before the call (never re-read), and `InProcessEditPersistence.importBundle`'s own
-/// fast-forward-only precondition (the exported commit's parent must equal the target repo's
-/// current HEAD) refuses exactly the case the removed check existed to avoid — a diverged/
+/// before the call (never re-read), and `InProcessEditPersistence.importBundle` needs the edit's
+/// base commit in that repository and refuses any edited file that changed there since — a
 /// superseded repository fails there instead, loudly, rather than silently importing into the
 /// wrong state.
+///
+/// When the import sets the edit aside (#2251: the same files also changed in another app), this
+/// keeps a copy of the editor's version of every file the edit touched in the site package's
+/// `Config/Set Aside/<time>/`, puts those files in the guest back to the guest's `HEAD`, and then
+/// rethrows, so the caller tells the owner. Nothing is retried.
 public enum ContainerEditExport {
     private static let hexDigits = CharacterSet(charactersIn: "0123456789abcdefABCDEF")
 
@@ -136,11 +140,131 @@ public enum ContainerEditExport {
         do {
             try await importBundle(bundleURL, fullCommit, sourceDirectory)
             onLog("persisted \(fullCommit) to Source", .stdout)
+        } catch let error as SiteRuntimePersistenceError where error.isSetAside {
+            await setAside(commit: fullCommit, siteID: siteID, control: control, sourceDirectory: sourceDirectory, onLog: onLog)
+            throw error
         } catch let error as SiteRuntimePersistenceError {
-            // Kept as-is: a `savePending…` refusal (#2251) tells the runtime to keep and retry.
             throw error
         } catch {
             throw SiteRuntimePersistenceError.syncFailed(error.localizedDescription)
         }
+    }
+
+    // MARK: - Set aside (#2251)
+
+    /// `argv` (run in the guest working copy) that prints, for each file `commit` touched, a
+    /// `F <path>` line, the editor's version as base64 and a `.` line — or `D <path>` if the edit
+    /// removed it — and then puts that file back as the guest's `HEAD` has it (removing it if
+    /// `HEAD` has none), so the preview stops showing the change and later host syncs see the file
+    /// as untouched. Paths are taken literally (`--literal-pathspecs`), so `[slug].astro` is that
+    /// file.
+    public static func setAsideArgv(commit: String) -> [String] {
+        let script = #"""
+        set -u
+        commit="$1"
+        git -c core.quotePath=false diff-tree --no-commit-id --name-only -r "$commit" | while IFS= read -r p; do
+          if git cat-file -e "$commit:$p" 2>/dev/null; then
+            printf 'F %s\n' "$p"
+            git show "$commit:$p" | base64
+            printf '.\n'
+          else
+            printf 'D %s\n' "$p"
+          fi
+          if git cat-file -e "HEAD:$p" 2>/dev/null; then
+            git --literal-pathspecs checkout -q HEAD -- "$p" || printf 'could not restore %s\n' "$p" >&2
+          else
+            rm -f -- "$p"
+          fi
+        done
+        """#
+        return ["sh", "-c", script, "anglesite-set-aside", commit]
+    }
+
+    /// Parses ``setAsideArgv(commit:)``'s output: each touched path, with the editor's bytes or
+    /// `nil` for a removal. Unsafe paths (absolute, or with a `..` component) are dropped.
+    public static func parseSetAside(_ stdout: String) -> [(path: String, contents: Data?)] {
+        var files: [(path: String, contents: Data?)] = []
+        var current: String?
+        var body = ""
+        for line in stdout.split(separator: "\n", omittingEmptySubsequences: false) {
+            if let path = current {
+                if line == "." {
+                    if isSafeRelativePath(path), let data = Data(base64Encoded: body, options: .ignoreUnknownCharacters) {
+                        files.append((path, data))
+                    }
+                    current = nil
+                    body = ""
+                } else {
+                    body += line
+                }
+            } else if line.hasPrefix("F ") {
+                current = String(line.dropFirst(2))
+            } else if line.hasPrefix("D ") {
+                let path = String(line.dropFirst(2))
+                if isSafeRelativePath(path) { files.append((path, nil)) }
+            }
+        }
+        return files
+    }
+
+    static func isSafeRelativePath(_ path: String) -> Bool {
+        !path.isEmpty && !path.hasPrefix("/") && !path.split(separator: "/").contains("..")
+    }
+
+    /// Where a set-aside copy goes: `<package>/Config/Set Aside/<time>/`, or `nil` when
+    /// `sourceDirectory` isn't a package's `Source/` (no `Config/` beside it).
+    public static func setAsideDirectory(for sourceDirectory: URL, at date: Date = Date()) -> URL? {
+        let config = sourceDirectory.deletingLastPathComponent().appendingPathComponent("Config", isDirectory: true)
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: config.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+            return nil
+        }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
+        return config.appendingPathComponent("Set Aside", isDirectory: true)
+            .appendingPathComponent(formatter.string(from: date), isDirectory: true)
+    }
+
+    /// Keeps a copy of `commit`'s files with the site and puts them back in the guest. Best
+    /// effort: every failure is logged, none thrown — the owner is told the change wasn't saved
+    /// either way.
+    static func setAside(
+        commit: String, siteID: String, control: any LocalContainerControl, sourceDirectory: URL,
+        onLog: @escaping @Sendable (String, LogCenter.Stream) -> Void
+    ) async {
+        let result: ContainerExecResult
+        do {
+            result = try await control.exec(
+                siteID: siteID, argv: setAsideArgv(commit: commit), environment: [:],
+                workingDirectory: "/workspace/site",
+                onOutput: { line, stream in
+                    guard stream == .stderr else { return }
+                    onLog(line, stream)
+                })
+        } catch {
+            onLog("couldn't set aside edit \(commit): \(error.localizedDescription)", .stderr)
+            return
+        }
+        if result.exitCode != 0 {
+            onLog("setting aside edit \(commit) exited \(result.exitCode)", .stderr)
+        }
+        let files = parseSetAside(result.stdout).filter { $0.contents != nil }
+        guard !files.isEmpty else { return }
+        guard let directory = setAsideDirectory(for: sourceDirectory) else {
+            onLog("no place to keep a copy of edit \(commit): the site has no Config folder", .stderr)
+            return
+        }
+        for file in files {
+            guard let contents = file.contents else { continue }
+            let target = directory.appendingPathComponent(file.path)
+            do {
+                try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try contents.write(to: target, options: .atomic)
+            } catch {
+                onLog("couldn't keep a copy of \(file.path): \(error.localizedDescription)", .stderr)
+            }
+        }
+        onLog("kept a copy of the unsaved change in \(directory.path)", .stdout)
     }
 }

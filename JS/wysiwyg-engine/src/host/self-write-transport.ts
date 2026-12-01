@@ -96,10 +96,9 @@ export class SelfWriteAnnouncingTransport implements HostTransport {
     let version: string | null = null;
     try {
       const result = await this.#inner.sendOp(envelope);
-      // A waiting save (#2251) still wrote the page in the container: the reload is as unneeded
-      // as for an applied edit, and would wipe the notice telling the owner about it.
-      const written = result.status === "applied" ? result.model
-        : result.reason === "save-pending" ? result.freshModel : undefined;
+      // Only an applied edit is skipped. A set-aside one (#2251) put the page back to its saved
+      // version, so the reload that brings is wanted: the page must stop showing the change.
+      const written = result.status === "applied" ? result.model : undefined;
       if (written && (!before || sameBlockTree(before, written))) {
         version = written.version;
       }

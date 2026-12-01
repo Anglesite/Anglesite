@@ -142,27 +142,33 @@ describe("wysiwyg engine host mount entry point (#1225)", () => {
     delete (window as any).webkit;
   });
 
-  it("mount() shows a waiting save's message to the owner, once (#2251)", async () => {
+  it("mount() tells the owner about a set-aside edit, and again after the page reloads (#2251)", async () => {
     const postMessage = vi.fn();
     window.webkit = { messageHandlers: { wysiwyg: { postMessage } } };
+    sessionStorage.clear();
     const engine = window.__anglesiteWysiwygMount!.mount(model, {});
 
-    const reply = (requestId: string) =>
-      (window as any).__anglesiteWysiwygHost._handleOpResult(requestId, {
-        status: "rejected", reason: "save-pending", message: "Your change to about.md shows in the preview but isn't saved yet.",
-      });
-    for (let i = 0; i < 2; i++) {
-      const pending = engine.submit({ kind: "setDesignToken", tokenName: "t", value: "a", previousValue: "b" });
-      await vi.waitFor(() => expect(postMessage.mock.calls.filter(([b]) => b?.type === "submit-op").length).toBe(i + 1));
-      const submit = postMessage.mock.calls.filter(([b]) => b?.type === "submit-op")[i]![0];
-      reply(submit.envelope.id);
-      await pending;
-    }
+    const pending = engine.submit({ kind: "setDesignToken", tokenName: "t", value: "a", previousValue: "b" });
+    await vi.waitFor(() => expect(postMessage.mock.calls.some(([b]) => b?.type === "submit-op")).toBe(true));
+    const submit = postMessage.mock.calls.find(([b]) => b?.type === "submit-op")![0];
+    (window as any).__anglesiteWysiwygHost._handleOpResult(submit.envelope.id, {
+      status: "rejected", reason: "set-aside", message: "Your change to about.md wasn't saved.",
+    });
+    await pending;
 
-    const toasts = document.querySelectorAll(".anglesite-toast");
+    let toasts = document.querySelectorAll(".anglesite-toast");
     expect(toasts).toHaveLength(1);
     expect(toasts[0]?.textContent).toContain("about.md");
     toasts.forEach((t) => t.remove());
+
+    // The page reloads and mounts afresh: the notice comes back, once.
+    window.__anglesiteWysiwygMount!.mount(model, {});
+    toasts = document.querySelectorAll(".anglesite-toast");
+    expect(toasts).toHaveLength(1);
+    expect(toasts[0]?.textContent).toContain("about.md");
+    toasts.forEach((t) => t.remove());
+    window.__anglesiteWysiwygMount!.mount(model, {});
+    expect(document.querySelectorAll(".anglesite-toast")).toHaveLength(0);
     delete (window as any).webkit;
   });
 

@@ -42,24 +42,49 @@ struct EditImportPlanTests {
         #expect(EditImportPlan.verdict(edited: ["a.md"], dirty: ["b.md"], hasStaged: true, changedSinceBase: []) == .blockedByStagedChanges)
     }
 
-    @Test("pathspec pattern characters are spotted")
-    func pathspecMagic() {
-        #expect(EditImportPlan.hasPathspecMagic("src/pages/[slug].astro"))
-        #expect(EditImportPlan.hasPathspecMagic("a*.md"))
-        #expect(!EditImportPlan.hasPathspecMagic("src/pages/about-us.md"))
+    @Test("pattern characters are escaped so a path matches only itself")
+    func literalPathspec() {
+        #expect(EditImportPlan.literalPathspec("src/pages/[slug].astro") == #"src/pages/\[slug\].astro"#)
+        #expect(EditImportPlan.literalPathspec("a*?.md") == #"a\*\?.md"#)
+        #expect(EditImportPlan.literalPathspec("src/pages/about-us.md") == "src/pages/about-us.md")
     }
 
-    @Test("the owner sees their file names, never git words")
+    @Test("the owner sees their file names, never git words, and no promise to retry")
     func ownerMessages() {
-        let one = SiteRuntimePersistenceError.savePendingOutsideEdits(paths: ["src/pages/about.md"]).localizedDescription
-        #expect(one == "Your change to about.md shows in the preview but isn't saved to your site yet, because that file was also changed in another app. Anglesite will save it automatically once those changes are finished.")
-        let many = SiteRuntimePersistenceError.savePendingNewerChanges(paths: ["a/1.md", "b/2.md", "c/3.md", "d/4.md"]).localizedDescription
-        #expect(many.hasPrefix("Your change to 1.md, 2.md and 2 more shows in the preview"))
-        for error in [SiteRuntimePersistenceError.savePendingOutsideEdits(paths: ["x.md"]), .savePendingNewerChanges(paths: ["x.md"]), .savePendingStagedChanges] {
-            #expect(error.isPendingSave)
+        let one = SiteRuntimePersistenceError.setAside(paths: ["src/pages/about.md"], reason: .outsideEdits).localizedDescription
+        #expect(one == "Your change to about.md wasn't saved, because that file also changed in another app. The preview now shows that file as saved there, and a copy of your change was kept with this site.")
+        let many = SiteRuntimePersistenceError.setAside(paths: ["a/1.md", "b/2.md", "c/3.md", "d/4.md"], reason: .newerChanges).localizedDescription
+        #expect(many.hasPrefix("Your change to 1.md, 2.md and 2 more wasn't saved"))
+        for reason in [SiteRuntimePersistenceError.SetAsideReason.outsideEdits, .newerChanges, .stagedChanges] {
+            let error = SiteRuntimePersistenceError.setAside(paths: ["x.md"], reason: reason)
+            #expect(error.isSetAside)
             let text = error.localizedDescription.lowercased()
-            for word in ["git", "commit", "stage", "index", "repository", "source/"] { #expect(!text.contains(word), "\(word) in \(text)") }
+            for word in ["git", "commit", "stage", "index", "repository", "source/", "automatically", "later"] {
+                #expect(!text.contains(word), "\(word) in \(text)")
+            }
         }
-        #expect(!SiteRuntimePersistenceError.syncFailed("x").isPendingSave)
+        #expect(!SiteRuntimePersistenceError.syncFailed("x").isSetAside)
+    }
+
+    @Test("set-aside output parses into the editor's files; unsafe paths are dropped")
+    func parseSetAside() {
+        let out = "F src/pages/[slug].astro\n\(Data("hi".utf8).base64EncodedString())\n.\nD old.md\nF ../escape.md\naGk=\n.\n"
+        let files = ContainerEditExport.parseSetAside(out)
+        #expect(files.map(\.path) == ["src/pages/[slug].astro", "old.md"])
+        #expect(files[0].contents == Data("hi".utf8))
+        #expect(files[1].contents == nil)
+    }
+
+    @Test("set-aside copies go in the package's Config folder, never Source")
+    func setAsideDirectory() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("set-aside-\(UUID().uuidString).anglesite")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("Source")
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        #expect(ContainerEditExport.setAsideDirectory(for: source) == nil)
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("Config"), withIntermediateDirectories: true)
+        let directory = try #require(ContainerEditExport.setAsideDirectory(for: source, at: Date(timeIntervalSince1970: 0)))
+        #expect(directory.deletingLastPathComponent().path == root.appendingPathComponent("Config/Set Aside").path)
+        #expect(!directory.lastPathComponent.contains(":"))
     }
 }

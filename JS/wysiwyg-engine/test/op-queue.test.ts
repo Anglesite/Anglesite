@@ -78,12 +78,12 @@ describe("OpQueue", () => {
     expect(sync.version).toBe("v1"); // nothing adopted, nothing to re-render
   });
 
-  it("on a waiting save, adopts the model the host sends: the edit did change the page (#2251)", async () => {
+  it("on a set-aside edit, adopts the saved model the host sends back (#2251)", async () => {
     const model = makeModel();
     const sync = new ModelSync(model);
     const fresh = { ...model, version: "v2" };
     const host = {
-      sendOp: async () => ({ status: "rejected" as const, reason: "save-pending" as const, message: "kept", freshModel: fresh }),
+      sendOp: async () => ({ status: "rejected" as const, reason: "set-aside" as const, message: "kept", freshModel: fresh }),
       onModelUpdate: () => () => {},
     };
     const queue = new OpQueue(host, sync);
@@ -93,7 +93,7 @@ describe("OpQueue", () => {
     await queue.submit({ kind: "setProp", blockId: "b1", propName: "title", value: "Hi", previousValue: "" });
 
     expect(sync.version).toBe("v2");
-    expect(events[0]).toMatchObject({ type: "rejected", reason: "save-pending", message: "kept", model: fresh });
+    expect(events[0]).toMatchObject({ type: "rejected", reason: "set-aside", message: "kept", model: fresh });
   });
 
   it("retry() re-submits the op against the now-current version (the 'replay' path of spec §9)", async () => {

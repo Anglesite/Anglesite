@@ -27,19 +27,27 @@ public enum SiteRuntimePersistenceError: LocalizedError, Sendable, Equatable {
     case runtimeNotRunning
     /// The guest-to-host sync itself failed; the message is the underlying tool's own output.
     case syncFailed(String)
-    /// The edit is safe in the container (the preview shows it) but can't land on `Source/` yet:
-    /// the same files were changed outside Anglesite and not committed, or changed on the host
-    /// since the edit was made (#2251). The runtime keeps it and retries; `paths` are the files.
-    case savePendingOutsideEdits(paths: [String])
-    case savePendingNewerChanges(paths: [String])
-    case savePendingStagedChanges
+    /// The editor's change couldn't be saved because the same files were also changed outside
+    /// Anglesite (#2251). There's no merge, and once the other app's change is committed the
+    /// editor's can never land, so it's set aside rather than retried: a copy is kept with the
+    /// site, the preview goes back to the saved files, and the owner is told. `paths` are the files.
+    case setAside(paths: [String], reason: SetAsideReason)
 
-    /// Whether the edit is kept and retried rather than lost.
-    public var isPendingSave: Bool {
-        switch self {
-        case .savePendingOutsideEdits, .savePendingNewerChanges, .savePendingStagedChanges: true
-        default: false
-        }
+    /// Why an editor change was set aside.
+    public enum SetAsideReason: Sendable, Equatable {
+        /// The files also have uncommitted changes from another app.
+        case outsideEdits
+        /// The files changed on the host since the editor's change was made.
+        case newerChanges
+        /// Something from another app is staged, which a commit would sweep in.
+        case stagedChanges
+    }
+
+    /// Whether this is a set-aside (an expected outcome the owner is told about) rather than a
+    /// failure.
+    public var isSetAside: Bool {
+        if case .setAside = self { return true }
+        return false
     }
 
     /// Owner-facing message per case; the Debug pane carries the full underlying output.
@@ -51,12 +59,8 @@ public enum SiteRuntimePersistenceError: LocalizedError, Sendable, Equatable {
             "the site runtime is no longer running"
         case .syncFailed(let message):
             message
-        case .savePendingOutsideEdits(let paths):
-            Self.pendingSaveMessage(for: paths, reason: .outsideEdits)
-        case .savePendingNewerChanges(let paths):
-            Self.pendingSaveMessage(for: paths, reason: .newerChanges)
-        case .savePendingStagedChanges:
-            Self.pendingSaveMessage(for: [], reason: .stagedChanges)
+        case .setAside(let paths, let reason):
+            Self.setAsideMessage(for: paths, reason: reason)
         }
     }
 }

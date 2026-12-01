@@ -14,7 +14,9 @@ import Foundation
 /// - an edited path changed on the host since the commit the edit was made against.
 ///
 /// Anything staged on the host refuses too: the edit is committed through the index, and a staged
-/// change would ride along into a commit the owner didn't make.
+/// change would ride along into a commit the owner didn't make. A refusal sets the editor's change
+/// aside (`SiteRuntimePersistenceError.setAside`); it isn't retried, because with no merge it could
+/// only ever land if the owner undid their other change.
 public enum EditImportPlan {
     public enum Verdict: Equatable, Sendable {
         /// Safe: write these paths from the edit and commit just them.
@@ -52,17 +54,24 @@ public enum EditImportPlan {
         return path.hasPrefix(directory)
     }
 
-    /// Characters `git_index_add_all` treats as pathspec patterns. An edited path containing one
-    /// could also stage unrelated dirty files, so it's staged only on an otherwise clean host.
-    public static func hasPathspecMagic(_ path: String) -> Bool {
-        path.contains { "*?[]\\".contains($0) }
+    /// `path` as a pathspec that matches exactly that file. `git_index_add_all` treats its paths as
+    /// fnmatch patterns, so an Astro dynamic route like `src/pages/[slug].astro` would otherwise be
+    /// a character class that matches nothing (or other files): each pattern character is
+    /// backslash-escaped.
+    public static func literalPathspec(_ path: String) -> String {
+        var escaped = ""
+        for character in path {
+            if "*?[]\\".contains(character) { escaped.append("\\") }
+            escaped.append(character)
+        }
+        return escaped
     }
 }
 
 extension SiteRuntimePersistenceError {
-    /// The owner-facing text for an edit that is showing in the preview but couldn't be saved yet.
-    /// Phrased about the owner's pages, never about git.
-    static func pendingSaveMessage(for paths: [String], reason: PendingSaveReason) -> String {
+    /// The owner-facing text for an editor change that was set aside. Phrased about the owner's
+    /// files, never about git; says plainly that it wasn't saved and that a copy was kept.
+    static func setAsideMessage(for paths: [String], reason: SetAsideReason) -> String {
         let names = paths.map(displayName)
         let list: String
         switch names.count {
@@ -71,21 +80,19 @@ extension SiteRuntimePersistenceError {
         case 3: list = "\(names[0]), \(names[1]) and \(names[2])"
         default: list = "\(names[0]), \(names[1]) and \(names.count - 2) more"
         }
+        let that = names.count == 1 ? "that file" : "those files"
         switch reason {
         case .outsideEdits:
-            return "Your change to \(list) shows in the preview but isn't saved to your site yet, because "
-                + (names.count == 1 ? "that file was" : "those files were")
-                + " also changed in another app. Anglesite will save it automatically once those changes are finished."
+            return "Your change to \(list) wasn't saved, because \(that) also changed in another app. "
+                + "The preview now shows \(that) as saved there, and a copy of your change was kept with this site."
         case .newerChanges:
-            return "Your change to \(list) shows in the preview but isn't saved to your site yet, because "
-                + (names.count == 1 ? "that file was" : "those files were")
-                + " updated from somewhere else in the meantime. Anglesite will try again automatically."
+            return "Your change to \(list) wasn't saved, because \(that) was updated from somewhere else in the meantime. "
+                + "The preview now shows the updated version, and a copy of your change was kept with this site."
         case .stagedChanges:
-            return "Your change shows in the preview but isn't saved to your site yet, because changes from another app are partway through being recorded. Anglesite will save it automatically once that's finished."
+            return "Your change to \(list) wasn't saved, because changes from another app are partway through being recorded. "
+                + "A copy of your change was kept with this site."
         }
     }
-
-    enum PendingSaveReason { case outsideEdits, newerChanges, stagedChanges }
 
     /// `src/pages/about.md` → `about.md`: the part an owner recognizes.
     static func displayName(_ path: String) -> String {
