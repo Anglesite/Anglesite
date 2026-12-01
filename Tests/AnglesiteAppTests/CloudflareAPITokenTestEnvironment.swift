@@ -7,8 +7,8 @@ import Foundation
 ///
 /// - "Setters" (`DomainConfigAuditModelTests`, `OnionRoutingModelTests`) want the var **set** to a
 ///   fixed value. Any number of setters can hold that state at once — their goal doesn't conflict.
-/// - "Clearers" (four tests in `DeployModelTests`) want the var **unset**, to exercise the
-///   `hasUsableToken()` "no token" fallback path directly. That's exclusive of any setter, and of
+/// - "Clearers" (any test exercising a "no token" path — `grep claimClear` for the current set)
+///   want the var **unset**, since token lookup checks the env var before the keychain. That's exclusive of any setter, and of
 ///   another clearer, since only one desired value for the var can be live at a time.
 ///
 /// This is a readers/writer problem — setters are the readers, clearers are the writer — so
