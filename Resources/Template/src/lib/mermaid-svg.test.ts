@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { renderDiagram, unsafeDiagramMarkup } from "./mermaid-svg.ts";
 import * as gate from "../../scripts/pre-deploy-check.ts";
+import { validateMarkupHtml } from "../../scripts/markup-validate.ts";
 
 // The template's own policy (scripts/csp.ts): what the rendered SVG has to live under inline.
 const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'";
@@ -88,4 +89,20 @@ test("unsafeDiagramMarkup: lets through same-document references and label text 
   // Real output for a label that spells out an href, a handler and a url(): text, not markup.
   const svg = svgOf('graph TD\n  A["href=https://x.example onload=1 url(https://y.example)"] --> B');
   assert.equal(unsafeDiagramMarkup(svg), undefined);
+});
+
+test("renderDiagram: two diagrams of each kind on one page share no id, and each points at its own markers", () => {
+  for (const [name, code] of Object.entries(SUPPORTED)) {
+    const svgs = ["mermaid-diagram-1", "mermaid-diagram-2"].map((id) => svgOf(code, id));
+    const all = svgs.flatMap((svg) => [...svg.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]));
+    assert.equal(new Set(all).size, all.length, `${name}: repeated ids ${all.filter((x, i) => all.indexOf(x) !== i)}`);
+    svgs.forEach((svg, i) => {
+      const own = new Set([...svg.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]));
+      const refs = [...svg.matchAll(/url\(["']?#([^"')]+)|href="#([^"]+)"/g)].map((m) => m[1] ?? m[2]);
+      for (const ref of refs) assert.ok(own.has(ref), `${name} #${i + 1}: #${ref} not defined in its own svg`);
+      for (const defined of own) assert.ok(defined.startsWith(`mermaid-diagram-${i + 1}`), `${name}: ${defined}`);
+    });
+    const page = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>t</title></head><body><main>${svgs.join("")}</main></body></html>`;
+    assert.deepEqual(validateMarkupHtml(page, name), [], name);
+  }
 });

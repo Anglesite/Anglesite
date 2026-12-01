@@ -10,7 +10,8 @@
  *
  * A diagram that can't be drawn — a type the renderer doesn't support (pie, Gantt, mindmap, …) or
  * a mistake in it — shows its source as a code block instead, and the build logs a warning naming
- * the page, so nothing breaks and the owner can see what to fix.
+ * the page and the reason, so nothing breaks and the owner can see what to fix. The reason stays
+ * in the build log; the page only marks the fallback (`data-mermaid-error`).
  */
 import { renderDiagram } from "../lib/mermaid-svg";
 
@@ -40,7 +41,7 @@ const note = caption?.trim();
   {"svg" in result ? (
     <div class="mermaid-diagram-image" role="img" aria-label={name} set:html={result.svg} />
   ) : (
-    <pre class="mermaid-diagram-source" data-mermaid-error={result.error}><code>{code}</code></pre>
+    <pre class="mermaid-diagram-source" data-mermaid-error><code>{code}</code></pre>
   )}
   {note && <figcaption class="mermaid-diagram-caption">{note}</figcaption>}
 </figure>

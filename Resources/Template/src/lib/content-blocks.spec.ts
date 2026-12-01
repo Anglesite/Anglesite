@@ -321,7 +321,9 @@ describe("MermaidDiagram", () => {
     for (const code of ['pie title Pets\n  "Dogs" : 386', "graph TD\n  A -->", ""]) {
       const html = await render("MermaidDiagram", { code, description: "x" }, "");
       if (code === "graph TD\n  A -->" && html.includes("<svg")) continue; // the renderer tolerates a dangling edge
-      expect(html, JSON.stringify(code)).toMatch(/<pre class="mermaid-diagram-source[^"]*"[^>]*data-mermaid-error=/);
+      expect(html, JSON.stringify(code)).toMatch(/<pre class="mermaid-diagram-source[^"]*"[^>]*data-mermaid-error/);
+      // The parser's message stays in the build log, not the published page.
+      expect(html, JSON.stringify(code)).not.toMatch(/data-mermaid-error="|Invalid mermaid header/);
       expect(html, JSON.stringify(code)).not.toContain("<svg");
       expect(findings(html)).toEqual([]);
     }

@@ -66,7 +66,7 @@ export function renderDiagram(source: string, id: string): DiagramResult {
     return { error: error instanceof Error ? error.message : String(error) };
   }
 
-  const svg = raw
+  const svg = prefixIds(raw, id)
     // Give the root <svg> the id the styles are scoped to.
     .replace(/<svg\b/, `<svg id="${id}"`)
     .replace(/<style>([\s\S]*?)<\/style>/g, (_, css: string) => `<style>${scopeStyles(css, id)}</style>`);
@@ -74,6 +74,23 @@ export function renderDiagram(source: string, id: string): DiagramResult {
   const problem = unsafeDiagramMarkup(svg);
   if (problem) return { error: `The rendered diagram contained ${problem}, so it was not published.` };
   return { svg };
+}
+
+/**
+ * Prefixes every id inside the SVG with the diagram's own `id`, and the references to them
+ * (`url(#…)` in attributes and styles, `href`/`xlink:href="#…"`) to match. The library gives its
+ * `<defs>` children fixed ids (`arrowhead`, `seq-arrow`, `cls-inherit`, …), so two diagrams of the
+ * same kind on one page would repeat them — invalid HTML, and the second diagram's arrows would
+ * point at the first one's markers.
+ */
+function prefixIds(svg: string, id: string): string {
+  const ids = new Set([...svg.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]));
+  if (ids.size === 0) return svg;
+  const prefixed = (name: string) => (ids.has(name) ? `${id}-${name}` : name);
+  return svg
+    .replace(/(\sid=")([^"]+)"/g, (_, attr: string, name: string) => `${attr}${prefixed(name)}"`)
+    .replace(/url\(\s*(["']?)#([^"')\s]+)\1\s*\)/g, (_, quote: string, name: string) => `url(${quote}#${prefixed(name)}${quote})`)
+    .replace(/((?:xlink:)?href=")#([^"]+)"/g, (_, attr: string, name: string) => `${attr}#${prefixed(name)}"`);
 }
 
 /** The library's stylesheet with its font imports removed and every rule nested under `#id`. */
