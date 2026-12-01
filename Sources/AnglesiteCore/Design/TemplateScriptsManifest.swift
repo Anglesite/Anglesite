@@ -94,12 +94,46 @@ public enum TemplateScriptsManifest {
             ? overlayPath : sitePath
     }
 
-    /// The overlay's config file, the one overlay file outside its `src/`.
-    private static let overlayConfigName = "astro.config.ts"
+    /// The overlay files outside its `src/` that an EmDash site owns: its Astro config, and its
+    /// `tsconfig.json` (#2259). The tsconfig decides which program type-checks the app-owned
+    /// `worker/` (the root one excludes it; `worker/tsconfig.json` checks it without lib.dom), so
+    /// it has to move in step with `worker/`: a site left on an older tsconfig would check a newer
+    /// Worker with the wrong types and fail its build in files the owner cannot fix.
+    static let overlayRootFileNames = ["astro.config.ts", "tsconfig.json"]
 
-    /// Whether `sitePath` is where an overlay file would sit in a site: under `src/`, or its config.
+    /// Earlier contents the app itself shipped for a file that joined the app-owned set after
+    /// sites already had it, keyed by site path. A site meeting such a file for the first time has
+    /// no baseline, so the sync checker cannot otherwise tell an untouched older copy from one the
+    /// owner edited, and would report every site's as restored "because this copy had been
+    /// changed". A copy matching one of these is the app's own older file: refreshed without a
+    /// notice. Add the outgoing contents here when a file joins the set; nothing needs adding for
+    /// later edits, which a baseline then covers.
+    private static let earlierShippedContents: [String: [String]] = [
+        // The overlay tsconfig before worker/ had its own (755e8d8, until #2261).
+        "tsconfig.json": [
+            """
+            {
+              "extends": "astro/tsconfigs/strict",
+              "compilerOptions": {
+                "types": ["@cloudflare/workers-types", "@cloudflare/vitest-pool-workers/types", "node"]
+              },
+              "exclude": ["packs", "dist"]
+            }
+
+            """,
+        ],
+    ]
+
+    /// Whether `contentHash` (a `VectorMath.stableHash`) is that of a copy of `sitePath` the app
+    /// shipped before the file was app-owned: see `earlierShippedContents`.
+    static func isEarlierShippedCopy(sitePath: String, contentHash: String) -> Bool {
+        earlierShippedContents[sitePath]?.contains { VectorMath.stableHash($0) == contentHash } ?? false
+    }
+
+    /// Whether `sitePath` is where an overlay file would sit in a site: under `src/`, or one of
+    /// `overlayRootFileNames`.
     private static func isOverlaySitePath(_ sitePath: String) -> Bool {
-        sitePath == overlayConfigName || sitePath.hasPrefix("src/")
+        overlayRootFileNames.contains(sitePath) || sitePath.hasPrefix("src/")
     }
 
     /// Build-time artifacts each site generates into `worker/` (gitignored there), so never the
@@ -108,21 +142,22 @@ public enum TemplateScriptsManifest {
 
     /// What an EmDash site owns beyond ``appOwnedRelativePaths(templateRoot:)``: everything under
     /// the overlay's `src/` (its Worker entry, middleware, live-collections config, `src/lib/`
-    /// modules and the article, feed, sitemap and tag routes) and its `astro.config.ts`, which
-    /// `EmDashScaffold.applyTemplateOverlay` copies over the template; and the template's
-    /// `worker/`, the social Worker the overlay's entry and syndication import, which must move in
-    /// step with them. The overlay's `package.json` and lockfile are dependency sync's
-    /// (`DependencySync`), and its `seed/` is applied once, when the site is made.
+    /// modules and the article, feed, sitemap and tag routes), its `astro.config.ts` and its
+    /// `tsconfig.json` (`overlayRootFileNames`), which `EmDashScaffold.applyTemplateOverlay`
+    /// copies over the template; and the template's `worker/`, the social Worker the overlay's
+    /// entry and syndication import, which must move in step with them. The overlay's
+    /// `package.json` and lockfile are dependency sync's (`DependencySync`), and its `seed/` is
+    /// applied once, when the site is made.
     public static func emdashOverlayFiles(templateRoot: URL) -> [AppOwnedFile] {
         let overlay = templateRoot.appendingPathComponent(EmDashScaffold.overlayDirectoryName)
         var files = enumerate(
             root: overlay.appendingPathComponent("src"), relativePrefix: "src",
             topLevelExcludedNames: [], excludeTopLevelTestFiles: false
         ).map { AppOwnedFile(sitePath: $0, templatePath: "\(EmDashScaffold.overlayDirectoryName)/\($0)") }
-        if FileManager.default.fileExists(atPath: overlay.appendingPathComponent(overlayConfigName).path) {
+        for name in overlayRootFileNames
+        where FileManager.default.fileExists(atPath: overlay.appendingPathComponent(name).path) {
             files.append(AppOwnedFile(
-                sitePath: overlayConfigName,
-                templatePath: "\(EmDashScaffold.overlayDirectoryName)/\(overlayConfigName)"))
+                sitePath: name, templatePath: "\(EmDashScaffold.overlayDirectoryName)/\(name)"))
         }
         files += enumerate(
             root: templateRoot.appendingPathComponent("worker"), relativePrefix: "worker",

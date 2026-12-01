@@ -81,6 +81,16 @@ public enum TemplateScriptsSyncChecker {
             }
 
             let hadNoBaseline = baseline.files[relativePath] == nil
+            if hadNoBaseline,
+               TemplateScriptsManifest.isEarlierShippedCopy(sitePath: relativePath, contentHash: siteHash) {
+                // First encounter, but the copy is byte-for-byte one the app shipped before this
+                // file was app-owned (#2259): known untouched, so it is baselined and refreshed
+                // like any stale file rather than reported as a copy the owner changed.
+                baseline.files[relativePath] = TemplateScriptsBaseline.Entry(baselineHash: siteHash)
+                baselineChanged = true
+                toApply.append(.refresh(relativePath: relativePath))
+                continue
+            }
             if hadNoBaseline {
                 // First encounter for this site (#745 changed this branch): its current content
                 // is recorded as a *provisional* baseline so `restore()` has an entry to update,
@@ -199,8 +209,10 @@ public enum TemplateScriptsSyncChecker {
         if sitePath.hasPrefix(libRoot + "/") { return emdash ? [libRoot, overlaySourceRoot] : [libRoot] }
         guard emdash else { return [] }
         if sitePath.hasPrefix(workerRoot + "/") { return [workerRoot] }
-        // The overlay's routes, entry and config: vouched for by its `src/` having been read.
-        if sitePath.hasPrefix("src/") || sitePath == "astro.config.ts" { return [overlaySourceRoot] }
+        // The overlay's routes, entry and root files: vouched for by its `src/` having been read.
+        if sitePath.hasPrefix("src/") || TemplateScriptsManifest.overlayRootFileNames.contains(sitePath) {
+            return [overlaySourceRoot]
+        }
         return []
     }
 

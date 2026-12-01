@@ -112,7 +112,13 @@ form of option B.
 
    The overlay's code and routes are app-owned on an existing EmDash site, like the template's
    `scripts/` and `src/lib/` (#2177, owner decision 2026-10-30). These are everything under the
-   overlay's `src/`, its `astro.config.ts`, and the template's `worker/` that its entry imports.
+   overlay's `src/`, its `astro.config.ts`, its `tsconfig.json`, and the template's `worker/`
+   that its entry imports. (`tsconfig.json` joined the set on 2026-12-01, #2259: it decides which
+   program type-checks `worker/`, so the two have to reach an existing site together. A site
+   whose copy is the one the app shipped is refreshed without a notice; one the owner edited is
+   restored and reported. Accepted trade-off: an owner who added their own `paths` aliases or
+   similar to `tsconfig.json` loses them, and `astro check` then fails in the files of theirs
+   that used them.)
    `TemplateScriptsManifest.appOwnedFiles` maps each from its template path to its site path.
    Site-open sync keeps them current, and the deploy gate pins and restores them, so an owner's
    edit to one is replaced on publish. The overlay's own routes under `src/pages/` (articles,
