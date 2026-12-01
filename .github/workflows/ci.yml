@@ -387,10 +387,6 @@ jobs:
       - name: Test stage-dev-image-context.sh sidecar version guard
         run: scripts/lib/stage-dev-image-context.test.sh
 
-      # Dry-run only: checks the npm-vs-pnpm lockfile detection without installing anything.
-      - name: Test install-sidecar-deps.sh lockfile detection
-        run: container/install-sidecar-deps.test.sh
-
       # Stubs `swift` on PATH and uses a throwaway lock dir, so it never touches the real
       # /tmp/anglesite-swift-test.lock or compiles anything (#1594). No model contention here
       # (this lane never calls the live-model suites), but the lock/retry logic under test is
@@ -585,6 +581,12 @@ jobs:
           # Track the vendored runtime (scripts/vendor-node.sh) so the e2e tests spawn
           # the plugin's MCP server on the same Node the app embeds.
           node-version-file: scripts/node-version.txt
+
+      # Dry-run only: checks the npm-vs-pnpm lockfile detection without installing anything.
+      # Needs Node (the helper reads packageManager with it), so it runs here, not in the
+      # swift-image linux-build-test lane.
+      - name: Test install-sidecar-deps.sh lockfile detection
+        run: container/install-sidecar-deps.test.sh
 
       # Production-only, via the same helper the container images use (npm or pnpm, whichever
       # lockfile the pinned sidecar ships) — matches the committed container-image.json manifest

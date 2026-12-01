@@ -11,7 +11,7 @@
 #   * no lockfile                       -> fails
 #   * no package.json                   -> fails
 #
-# Runs in CI's linux-build-test lane (ci.yml). Run it locally after changing
+# Needs node on PATH. Runs in CI's build-test lane (ci.yml). Run it locally after changing
 # install-sidecar-deps.sh.
 
 set -euo pipefail
