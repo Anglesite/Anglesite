@@ -45,7 +45,7 @@
     "@astrojs/check": "^0.9.12",
     "@astrojs/react": "^7.1.9",
     "@cloudflare/vitest-pool-workers": "0.23.0",
-    "@cloudflare/workers-types": "5.20261127.1",
+    "@cloudflare/workers-types": "5.20261128.1",
     "@keystatic/astro": "^6.0.0",
     "@keystatic/core": "^0.6.9",
     "@types/node": "^26.6.11",
