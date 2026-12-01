@@ -274,6 +274,60 @@
       "placement": {
         "allowedParents": null
       }
+    },
+    {
+      "path": "src/components/Gallery.astro",
+      "export": "Gallery",
+      "kind": "astro",
+      "name": "Gallery",
+      "description": "A grid of pictures that open larger when clicked. Put Gallery Image blocks inside.",
+      "icon": null,
+      "propEditors": [
+        {
+          "prop": "label",
+          "editor": "text"
+        }
+      ],
+      "slots": [
+        "default"
+      ],
+      "placement": {
+        "allowedParents": null
+      }
+    },
+    {
+      "path": "src/components/GalleryImage.astro",
+      "export": "GalleryImage",
+      "kind": "astro",
+      "name": "Gallery Image",
+      "description": "One picture in a Gallery, with its description and an optional caption.",
+      "icon": null,
+      "propEditors": [
+        {
+          "prop": "src",
+          "editor": "image"
+        },
+        {
+          "prop": "alt",
+          "editor": "text"
+        },
+        {
+          "prop": "caption",
+          "editor": "text"
+        },
+        {
+          "prop": "width",
+          "editor": "number"
+        },
+        {
+          "prop": "height",
+          "editor": "number"
+        }
+      ],
+      "slots": [],
+      "placement": {
+        "allowedParents": null
+      }
     }
   ]
 }

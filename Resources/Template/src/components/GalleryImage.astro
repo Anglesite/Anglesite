@@ -1,0 +1,83 @@
+---
+/**
+ * Content block (#2219): one picture in a `Gallery`. Put several inside `<Gallery>`.
+ *
+ * Images are paths into the site's own `public/` folder (`/images/kitchen.jpg`), like every other
+ * image in the template; resizing them is left to optimize-on-drop (#1997), not a second pipeline
+ * here. Each thumbnail links to its full-size file, so it opens without JavaScript; `Gallery`'s
+ * script opens it in a larger view instead.
+ *
+ * `alt` is required. An image without it renders with no `alt` attribute at all — not `alt=""`,
+ * which would quietly mark a picture people are meant to see as decoration — so the site's
+ * accessibility checks flag it until it is written.
+ */
+interface Props {
+  /** The picture: a path on this site (`/images/…`) or an `https://` address. */
+  src: string;
+  /** What the picture shows, for people who can't see it. */
+  alt?: string;
+  /** A line shown under the picture. */
+  caption?: string;
+  /** The picture's width and height in pixels, so the page doesn't jump while it loads. */
+  width?: number;
+  height?: number;
+}
+
+const { src: requestedSrc, alt, caption, width, height } = Astro.props;
+
+/** Only the site's own paths and http(s) addresses: the link around the thumbnail must never be
+ *  a `javascript:` URL, and a protocol-relative `//host/…` would load from somewhere else. */
+function safeSrc(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const src = value.trim();
+  if (src.startsWith("/")) return src.startsWith("//") ? undefined : src;
+  return /^https?:\/\//i.test(src) ? src : undefined;
+}
+
+const src = safeSrc(requestedSrc);
+const text = alt?.trim();
+const dimension = (value: unknown) => (Number.isInteger(value) && (value as number) > 0 ? (value as number) : undefined);
+---
+{src && (
+  <figure class="gallery-item">
+    <a class="gallery-link" href={src}>
+      <img
+        class="gallery-image"
+        src={src}
+        alt={text || undefined}
+        width={dimension(width)}
+        height={dimension(height)}
+        loading="lazy"
+        decoding="async"
+      />
+    </a>
+    {caption?.trim() && <figcaption class="gallery-caption">{caption.trim()}</figcaption>}
+  </figure>
+)}
+
+<style>
+  .gallery-item {
+    margin: 0;
+  }
+
+  .gallery-link {
+    display: block;
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    background: var(--color-surface);
+  }
+
+  .gallery-image {
+    display: block;
+    inline-size: 100%;
+    block-size: auto;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+  }
+
+  .gallery-caption {
+    margin-block-start: calc(var(--spacing-unit) * 2);
+    color: var(--color-text-muted);
+    font-size: 0.9em;
+  }
+</style>

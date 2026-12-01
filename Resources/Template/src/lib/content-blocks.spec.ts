@@ -19,9 +19,13 @@ interface ManifestModule {
 
 const manifest = JSON.parse(readFileSync("blocks.manifest.json", "utf8")) as { modules: ManifestModule[] };
 
-const BLOCKS = ["Callout", "Accordion", "Steps", "Tabs", "Tab"] as const;
+const BLOCKS = ["Callout", "Accordion", "Steps", "Tabs", "Tab", "Gallery", "GalleryImage"] as const;
 /** Blocks that enhance themselves with a script; every other block ships no JavaScript. */
-const SCRIPTED: ReadonlySet<Block> = new Set(["Tabs"]);
+const SCRIPTED: ReadonlySet<Block> = new Set(["Tabs", "Gallery"]);
+/** The owner-facing manifest name, where it isn't the component name. */
+const DISPLAY_NAMES: Partial<Record<Block, string>> = { GalleryImage: "Gallery Image" };
+/** Blocks that take no child content. */
+const SLOTLESS: ReadonlySet<Block> = new Set(["GalleryImage"]);
 type Block = (typeof BLOCKS)[number];
 
 const source = (block: Block) => readFileSync(`src/components/${block}.astro`, "utf8");
@@ -66,10 +70,15 @@ describe("content blocks: manifest registration", () => {
       it("has a blocks.manifest.json module named and exported as the component", () => {
         expect(module, `${block} missing from blocks.manifest.json`).toBeDefined();
         expect(module?.export).toBe(block);
-        expect(module?.name).toBe(block);
+        expect(module?.name).toBe(DISPLAY_NAMES[block] ?? block);
         expect(module?.kind).toBe("astro");
-        expect(module?.slots).toEqual(["default"]);
-        expect(source(block)).toContain("<slot />");
+        if (SLOTLESS.has(block)) {
+          expect(module?.slots).toEqual([]);
+          expect(source(block)).not.toContain("<slot");
+        } else {
+          expect(module?.slots).toEqual(["default"]);
+          expect(source(block)).toContain("<slot />");
+        }
       });
 
       it("only offers editors for props the component declares", () => {
@@ -223,5 +232,63 @@ describe("Tabs", () => {
 
   it("leaves the label off when none is given", async () => {
     expect(await render("Tabs", { label: "  " }, "")).not.toContain("data-tabs-label");
+  });
+});
+
+describe("GalleryImage", () => {
+  it("is a figure whose thumbnail links to the full picture, lazy-loaded", async () => {
+    const html = await render("GalleryImage", { src: "/images/kitchen.jpg", alt: "The new kitchen", caption: "After", width: 1200, height: 900 }, "");
+    expect(html).toMatch(/<figure class="gallery-item[^"]*"/);
+    expect(html).toMatch(/<a class="gallery-link[^"]*"[^>]*href="\/images\/kitchen\.jpg"/);
+    for (const attr of ['src="/images/kitchen.jpg"', 'alt="The new kitchen"', 'width="1200"', 'height="900"', 'loading="lazy"', 'decoding="async"']) {
+      expect(html, attr).toContain(attr);
+    }
+    expect(html).toMatch(/<figcaption class="gallery-caption[^"]*"[^>]*>After<\/figcaption>/);
+    expect(findings(html)).toEqual([]);
+  });
+
+  it("leaves alt off entirely when it isn't written, so the accessibility checks flag it", async () => {
+    for (const alt of [undefined, "", "  "]) {
+      const html = await render("GalleryImage", { src: "/images/a.jpg", alt }, "");
+      expect(html, JSON.stringify(alt)).not.toMatch(/\salt=/);
+      expect(findings(html).join(" "), JSON.stringify(alt)).toMatch(/alt/i);
+    }
+  });
+
+  it("renders nothing for a source that isn't this site or http(s)", async () => {
+    for (const src of ["javascript:alert(1)", "JavaScript:alert(1)", "//evil.example/a.jpg", "data:image/png;base64,AAAA", "", undefined]) {
+      expect((await render("GalleryImage", { src, alt: "x" }, "")).trim(), String(src)).toBe("");
+    }
+    expect(await render("GalleryImage", { src: "https://cdn.example/a.jpg", alt: "x" }, "")).toContain('href="https://cdn.example/a.jpg"');
+  });
+
+  it("drops sizes that aren't whole positive numbers, and an empty caption", async () => {
+    const html = await render("GalleryImage", { src: "/a.jpg", alt: "x", width: 0, height: 2.5, caption: " " }, "");
+    expect(html).not.toMatch(/\s(width|height)=/);
+    expect(html).not.toContain("<figcaption");
+  });
+});
+
+describe("Gallery", () => {
+  it("is a grid holding its pictures, named only when given a label", async () => {
+    const container = await AstroContainer.create();
+    const image = (await import("../components/GalleryImage.astro")).default;
+    const gallery = (await import("../components/Gallery.astro")).default;
+    const items = await Promise.all(
+      ["a", "b"].map((n) => container.renderToString(image, { props: { src: `/images/${n}.jpg`, alt: `Picture ${n}` } })),
+    );
+    const named = await container.renderToString(gallery, { props: { label: "Kitchen remodel" }, slots: { default: items.join("") } });
+    expect(named).toMatch(/<div class="gallery[^"]*"[^>]*data-gallery[^>]*role="group"[^>]*aria-label="Kitchen remodel"/);
+    expect(named.match(/class="gallery-item/g)?.length).toBe(2);
+    expect(findings(named)).toEqual([]);
+    const unnamed = await container.renderToString(gallery, { props: {}, slots: { default: items.join("") } });
+    expect(unnamed).not.toMatch(/role="group"|aria-label=/);
+  });
+
+  it("leaves modified clicks and keys to the browser", () => {
+    const script = scriptBody(source("Gallery"));
+    expect(script).not.toBe("");
+    expect(script).toMatch(/event\.button !== 0 \|\| event\.altKey \|\| event\.ctrlKey \|\| event\.metaKey \|\| event\.shiftKey/);
+    expect(script).toMatch(/if \(event\.altKey \|\| event\.ctrlKey \|\| event\.metaKey \|\| event\.shiftKey\) return;/);
   });
 });
