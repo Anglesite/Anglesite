@@ -1,0 +1,12 @@
+{
+  // The Worker is type-checked on its own, without the DOM lib (#2259). In the site's root
+  // tsconfig lib.dom merges into the ambient Workers types (a `Headers` with no `getAll`, a
+  // `Request` with `credentials`), which is not what runs on workerd and is not assignable to
+  // the `@cloudflare/workers-types` module types the @dwk/* handlers are declared with.
+  "extends": "astro/tsconfigs/strict",
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "types": ["@cloudflare/workers-types", "@cloudflare/vitest-pool-workers/types"]
+  },
+  "include": ["./**/*"]
+}

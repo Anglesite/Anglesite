@@ -339,7 +339,7 @@ async function dpopProof(
     { name: "ECDSA", namedCurve: "P-256" },
     true,
     ["sign", "verify"],
-  );
+  ) as CryptoKeyPair;
   const jwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
   const header = base64url(new TextEncoder().encode(JSON.stringify({ typ: "dpop+jwt", alg: "ES256", jwk })));
   const payload = base64url(new TextEncoder().encode(JSON.stringify({
@@ -378,7 +378,7 @@ async function mintAccessToken(scope: string): Promise<{ token: string; keyPair:
     { name: "ECDSA", namedCurve: "P-256" },
     true,
     ["sign", "verify"],
-  );
+  ) as CryptoKeyPair;
   const verifier = `anglesite-mint-verifier-${crypto.randomUUID()}-with-more-than-forty-three-characters`;
   const challenge = await pkceChallenge(verifier);
   const authorize = new URL("https://owner.example/authorize");
