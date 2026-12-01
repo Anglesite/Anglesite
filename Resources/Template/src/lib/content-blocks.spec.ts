@@ -19,7 +19,9 @@ interface ManifestModule {
 
 const manifest = JSON.parse(readFileSync("blocks.manifest.json", "utf8")) as { modules: ManifestModule[] };
 
-const BLOCKS = ["Callout", "Accordion", "Steps"] as const;
+const BLOCKS = ["Callout", "Accordion", "Steps", "Tabs", "Tab"] as const;
+/** Blocks that enhance themselves with a script; every other block ships no JavaScript. */
+const SCRIPTED: ReadonlySet<Block> = new Set(["Tabs"]);
 type Block = (typeof BLOCKS)[number];
 
 const source = (block: Block) => readFileSync(`src/components/${block}.astro`, "utf8");
@@ -57,9 +59,18 @@ describe("content blocks: manifest registration", () => {
         }
       });
 
-      it("ships no JavaScript", () => {
-        expect(source(block)).not.toContain("<script");
-      });
+      if (SCRIPTED.has(block)) {
+        it("ships its script as a file the CSP runs, never inline", () => {
+          // An Astro-processed <script> is bundled into a file; `is:inline` would put the body in
+          // the page, where `script-src 'self'` blocks it (#2228).
+          expect(source(block)).toMatch(/<script>/);
+          expect(source(block)).not.toMatch(/<script[^>]*\b(is:inline|set:html)\b/);
+        });
+      } else {
+        it("ships no JavaScript", () => {
+          expect(source(block)).not.toContain("<script");
+        });
+      }
     });
   }
 
@@ -136,5 +147,45 @@ describe("Steps", () => {
     for (const start of [1, 0, -2, 2.5]) {
       expect(await render("Steps", { start }, items), String(start)).not.toMatch(/<ol[^>]*\sstart=/);
     }
+  });
+});
+
+describe("Tab", () => {
+  it("is a section labelled by its tab name, readable on its own", async () => {
+    const html = await render("Tab", { label: "Large" }, "<p>Serves 6.</p>");
+    expect(html).toMatch(/<section class="tab-panel[^"]*"[^>]*aria-label="Large"[^>]*data-tab-label="Large"/);
+    expect(html).toMatch(/class="tab-panel-label"[^>]*>Large<\/p>/);
+    expect(html).toContain("<p>Serves 6.</p>");
+    expect(findings(html)).toEqual([]);
+  });
+
+  it("has a label before one is typed", async () => {
+    for (const props of [{}, { label: "" }, { label: "  " }]) {
+      expect(await render("Tab", props, "x"), JSON.stringify(props)).toMatch(/data-tab-label="Tab"/);
+    }
+  });
+});
+
+describe("Tabs", () => {
+  it("shows every panel without JavaScript, under its own label", async () => {
+    const container = await AstroContainer.create();
+    const tab = (await import("../components/Tab.astro")).default;
+    const tabs = (await import("../components/Tabs.astro")).default;
+    const panels = await Promise.all(
+      ["Small", "Large"].map((label) => container.renderToString(tab, { props: { label }, slots: { default: `<p>${label} body</p>` } })),
+    );
+    const html = await container.renderToString(tabs, { props: { label: "Sizes" }, slots: { default: panels.join("") } });
+    expect(html).toMatch(/<div class="tabs[^"]*"[^>]*data-tabs[^>]*data-tabs-label="Sizes"/);
+    for (const label of ["Small", "Large"]) {
+      expect(html).toContain(`>${label}</p>`);
+      expect(html).toContain(`<p>${label} body</p>`);
+    }
+    // Nothing is hidden or turned into tabs until the script runs in a browser.
+    expect(html).not.toMatch(/\shidden[\s>=]|role="tab/);
+    expect(findings(html.replace(/<script[\s\S]*?<\/script>/g, ""))).toEqual([]);
+  });
+
+  it("leaves the label off when none is given", async () => {
+    expect(await render("Tabs", { label: "  " }, "")).not.toContain("data-tabs-label");
   });
 });

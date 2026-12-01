@@ -1,0 +1,37 @@
+---
+/**
+ * Content block (#2219): one panel of a `Tabs` set — "Small", "Medium", "Large"; "Mac",
+ * "Windows". Put several inside `<Tabs>`.
+ *
+ * On its own, and before (or without) JavaScript, it is a labelled section: the label shows as a
+ * bold line above the content, so every panel still reads in order. Inside `Tabs`, the script
+ * there turns the labels into a row of tabs and shows one panel at a time.
+ */
+interface Props {
+  /** The tab's label. Defaults to "Tab", so a block inserted before it is named still has one. */
+  label?: string;
+}
+
+const { label: requested } = Astro.props;
+const label = requested?.trim() || "Tab";
+---
+<section class="tab-panel" aria-label={label} data-tab-label={label}>
+  <p class="tab-panel-label">{label}</p>
+  <div class="tab-panel-body"><slot /></div>
+</section>
+
+<style>
+  .tab-panel + .tab-panel {
+    margin-block-start: calc(var(--spacing-unit) * 4);
+  }
+
+  .tab-panel-label {
+    margin-block-end: calc(var(--spacing-unit) * 2);
+    font-family: var(--font-heading);
+    font-weight: 700;
+  }
+
+  .tab-panel-body > :global(* + *) {
+    margin-block-start: calc(var(--spacing-unit) * 3);
+  }
+</style>

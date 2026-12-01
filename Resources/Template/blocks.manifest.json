@@ -234,6 +234,46 @@
       "placement": {
         "allowedParents": null
       }
+    },
+    {
+      "path": "src/components/Tabs.astro",
+      "export": "Tabs",
+      "kind": "astro",
+      "name": "Tabs",
+      "description": "A set of panels shown one at a time, picked from a row of tabs. Put Tab blocks inside.",
+      "icon": null,
+      "propEditors": [
+        {
+          "prop": "label",
+          "editor": "text"
+        }
+      ],
+      "slots": [
+        "default"
+      ],
+      "placement": {
+        "allowedParents": null
+      }
+    },
+    {
+      "path": "src/components/Tab.astro",
+      "export": "Tab",
+      "kind": "astro",
+      "name": "Tab",
+      "description": "One panel of a Tabs set, with the label shown on its tab.",
+      "icon": null,
+      "propEditors": [
+        {
+          "prop": "label",
+          "editor": "text"
+        }
+      ],
+      "slots": [
+        "default"
+      ],
+      "placement": {
+        "allowedParents": null
+      }
     }
   ]
 }
