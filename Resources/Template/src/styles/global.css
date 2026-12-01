@@ -5,6 +5,10 @@
   --color-surface: #f8fafc;
   --color-text: #1e293b;
   --color-text-muted: #64748b;
+  /* Optional status colours (#2267): the Callout block's tip and danger borders. A theme or pack
+     that leaves them out gets these same values from the component's own fallbacks. */
+  --color-success: #15803d;
+  --color-danger: #b91c1c;
   --font-heading: system-ui, -apple-system, sans-serif;
   --font-body: system-ui, -apple-system, sans-serif;
   --spacing-unit: 0.25rem;
@@ -27,6 +31,8 @@
     --color-surface: #1e293b;
     --color-text: #e2e8f0;
     --color-text-muted: #94a3b8;
+    --color-success: #4ade80;
+    --color-danger: #f87171;
   }
 }
 

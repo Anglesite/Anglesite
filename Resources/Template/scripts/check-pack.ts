@@ -6,6 +6,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { THEME_RECORDS, type ThemeRecord } from "./themes";
+import { contrastRatio, parseOpaqueColor } from "./a11y-validate";
 
 /** The 12 base custom properties every pack's global.css must declare in :root. */
 export const REQUIRED_ROOT_VARS = [
@@ -13,6 +14,55 @@ export const REQUIRED_ROOT_VARS = [
   "--color-text", "--color-text-muted", "--font-heading", "--font-body",
   "--spacing-unit", "--radius-sm", "--radius-md", "--radius-lg",
 ] as const;
+
+/**
+ * Optional status colours (#2267): the Callout block's tip and danger borders. A pack may leave them
+ * out (the component falls back to the template's values); when it sets one, it must stand out from
+ * the pack's surface by WCAG 1.4.11's 3:1 non-text contrast, in each palette that sets it.
+ */
+export const OPTIONAL_STATUS_VARS = ["--color-success", "--color-danger"] as const;
+
+/** WCAG 1.4.11: non-text contrast for a border that marks something. */
+const NON_TEXT_CONTRAST = 3;
+
+/**
+ * Each palette in a global.css — every innermost `{ … }` block that declares custom properties
+ * (`:root`, and the `:root` inside a dark-scheme media query or `[data-theme]` selector) — with its
+ * declarations by name. A block without a `--color-surface` of its own takes the first one's.
+ */
+function palettes(css: string): Map<string, string>[] {
+  const blocks: Map<string, string>[] = [];
+  for (const block of css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/\{([^{}]*)\}/g)) {
+    const vars = new Map<string, string>();
+    for (const decl of block[1].matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) vars.set(decl[1], decl[2].trim());
+    if (vars.size > 0) blocks.push(vars);
+  }
+  const baseSurface = blocks.find((vars) => vars.has("--color-surface"))?.get("--color-surface");
+  for (const vars of blocks) if (!vars.has("--color-surface") && baseSurface) vars.set("--color-surface", baseSurface);
+  return blocks;
+}
+
+/** Errors for optional status colours a pack sets but that don't contrast with its surface. */
+export function statusColorErrors(css: string): string[] {
+  const errors: string[] = [];
+  for (const vars of palettes(css)) {
+    const surface = parseOpaqueColor(vars.get("--color-surface") ?? "");
+    for (const name of OPTIONAL_STATUS_VARS) {
+      const value = vars.get(name);
+      if (value === undefined) continue;
+      const color = parseOpaqueColor(value);
+      if (!color || !surface) {
+        errors.push(`src/styles/global.css: ${name} (${value}) must be an opaque colour the check can read`);
+        continue;
+      }
+      const ratio = contrastRatio(color, surface);
+      if (ratio < NON_TEXT_CONTRAST) {
+        errors.push(`src/styles/global.css: ${name} ${value} has ${ratio.toFixed(2)}:1 against --color-surface ${vars.get("--color-surface")}; it needs ${NON_TEXT_CONTRAST}:1`);
+      }
+    }
+  }
+  return errors;
+}
 
 /** Marker anchors required per file, when the pack overrides that file. */
 const REQUIRED_MARKERS: Record<string, string[]> = {
@@ -149,6 +199,7 @@ export function validatePack(packDir: string, entry: ThemeRecord | undefined, ch
     for (const name of REQUIRED_ROOT_VARS) {
       if (!css.includes(`${name}:`)) errors.push(`src/styles/global.css: missing ${name}`);
     }
+    errors.push(...statusColorErrors(css));
   }
 
   return errors;
