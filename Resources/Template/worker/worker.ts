@@ -83,6 +83,7 @@ import { handleGatedFallback, handlePrivateFeed } from "./gated-content.ts";
 import { handleMcp } from "./mcp-server.ts";
 import { isTrustedVouchDomain } from "./vouch-trust.ts";
 import { EmailMessage } from "cloudflare:email";
+import type { ExecutionContext as PackageExecutionContext } from "@cloudflare/workers-types";
 
 /**
  * Per-site Cloudflare Worker entry point.
@@ -109,6 +110,17 @@ import { EmailMessage } from "cloudflare:email";
  * encodings, and case/trailing-slash variants (RFC 8615: the namespace has no index and no
  * fallback representation). Every other unmatched path falls through to static assets.
  */
+
+/**
+ * Hands the runtime's `ctx` to a `@dwk/*` handler typed against the `@cloudflare/workers-types`
+ * *module*. This file sees the ambient declarations instead, and with the DOM lib loaded the
+ * ambient `Request`/`Headers` merge with lib.dom's, so the two `ExecutionContext`s stopped being
+ * mutually assignable once workers-types added `mapVirtualHost(fetcher, …)`. Same object at
+ * runtime; only the declaration differs.
+ */
+function packageContext(ctx: ExecutionContext): PackageExecutionContext {
+  return ctx as unknown as PackageExecutionContext;
+}
 
 /** Minimal Workers KV surface shared by inbox capture and consent throttling. */
 export interface InboxKV {
@@ -776,7 +788,7 @@ export function handleSolidOidc(
     return Promise.resolve(new Response("Solid-OIDC is not configured", { status: 503 }));
   }
   const solidOidc = createSolidOidc(config);
-  return solidOidc(request, env as unknown as SolidOidcEnv, ctx);
+  return solidOidc(request, env as unknown as SolidOidcEnv, packageContext(ctx));
 }
 
 /**
@@ -986,7 +998,7 @@ function handleWebmentionReceive(
     WEBMENTION_QUEUE: env.WEBMENTION_QUEUE,
     WEBMENTION_INBOX: env.WEBMENTION_INBOX,
   };
-  return receiver(request, webmentionEnv, ctx);
+  return receiver(request, webmentionEnv, packageContext(ctx));
 }
 
 /**
@@ -1016,7 +1028,7 @@ function handleWebmentionQueue(
     WEBMENTION_QUEUE: env.WEBMENTION_QUEUE,
     WEBMENTION_INBOX: env.WEBMENTION_INBOX,
   };
-  return consumer(batch, webmentionEnv, ctx);
+  return consumer(batch, webmentionEnv, packageContext(ctx));
 }
 
 /**
@@ -1785,7 +1797,7 @@ function handleMicrosub(
     AUTH_DB: env.AUTH_DB,
     TOKEN_SIGNING_KEY: env.TOKEN_SIGNING_KEY,
   };
-  return microsub(request, microsubEnv, ctx).then((response) => withResourceMetadataChallenge(response, baseUrl));
+  return microsub(request, microsubEnv, packageContext(ctx)).then((response) => withResourceMetadataChallenge(response, baseUrl));
 }
 
 /**
@@ -1810,7 +1822,7 @@ function handleMicrosubScheduled(
     AUTH_DB: env.AUTH_DB,
     TOKEN_SIGNING_KEY: env.TOKEN_SIGNING_KEY,
   };
-  return poll(controller, microsubEnv, ctx);
+  return poll(controller, microsubEnv, packageContext(ctx));
 }
 
 /**
@@ -1833,7 +1845,7 @@ function handleMicrosubQueue(
     AUTH_DB: env.AUTH_DB,
     TOKEN_SIGNING_KEY: env.TOKEN_SIGNING_KEY,
   };
-  return consume(batch, microsubEnv, ctx);
+  return consume(batch, microsubEnv, packageContext(ctx));
 }
 
 /**
@@ -1896,7 +1908,7 @@ function handleWebSubHub(request: Request, env: WorkerEnv, ctx: ExecutionContext
     WEBSUB_DB: env.WEBSUB_DB,
     WEBSUB_QUEUE: env.WEBSUB_QUEUE,
   };
-  return hub(request, websubEnv, ctx);
+  return hub(request, websubEnv, packageContext(ctx));
 }
 
 /**
@@ -1918,7 +1930,7 @@ function handleWebSubQueue(
     WEBSUB_DB: env.WEBSUB_DB,
     WEBSUB_QUEUE: env.WEBSUB_QUEUE,
   };
-  return consumer(batch, websubEnv, ctx);
+  return consumer(batch, websubEnv, packageContext(ctx));
 }
 
 export interface InboxFields {
