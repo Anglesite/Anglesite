@@ -26,19 +26,28 @@ export const OPTIONAL_STATUS_VARS = ["--color-success", "--color-danger"] as con
 const NON_TEXT_CONTRAST = 3;
 
 /**
- * Each palette in a global.css — every innermost `{ … }` block that declares custom properties
- * (`:root`, and the `:root` inside a dark-scheme media query or `[data-theme]` selector) — with its
- * declarations by name. A block without a `--color-surface` of its own takes the first one's.
+ * Each palette in a global.css — every `:root` rule (the base one, and those inside a dark-scheme
+ * media query or under a `[data-theme]` selector) — with the custom properties in effect there.
+ * A palette inherits whatever it doesn't declare from the first `:root` rule, as the cascade does:
+ * so a status colour set only in the light palette is still checked against the dark surface it
+ * also lands on.
  */
 function palettes(css: string): Map<string, string>[] {
   const blocks: Map<string, string>[] = [];
-  for (const block of css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/\{([^{}]*)\}/g)) {
+  for (const rule of css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
+    if (!rule[1].includes(":root")) continue;
     const vars = new Map<string, string>();
-    for (const decl of block[1].matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) vars.set(decl[1], decl[2].trim());
+    // Split on ";" rather than matching "…;", since a rule's last declaration may omit it.
+    for (const declaration of rule[2].split(";")) {
+      const match = /^\s*(--[\w-]+)\s*:\s*([\s\S]+?)\s*$/.exec(declaration);
+      if (match) vars.set(match[1], match[2]);
+    }
     if (vars.size > 0) blocks.push(vars);
   }
-  const baseSurface = blocks.find((vars) => vars.has("--color-surface"))?.get("--color-surface");
-  for (const vars of blocks) if (!vars.has("--color-surface") && baseSurface) vars.set("--color-surface", baseSurface);
+  const [base] = blocks;
+  for (const vars of blocks.slice(1)) {
+    for (const [name, value] of base) if (!vars.has(name)) vars.set(name, value);
+  }
   return blocks;
 }
 

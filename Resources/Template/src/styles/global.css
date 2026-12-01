@@ -18,11 +18,12 @@
   color-scheme: light dark;
 }
 
-/* Dark palette (#1012). Applying a built-in theme rewrites these declarations too
-   (ThemeApplier replaces `--key:` values file-wide), so a themed site stays a single
+/* Dark palette (#1012). Applying a built-in theme rewrites the keys that theme lists in this
+   block too (ThemeApplier replaces `--key:` values file-wide), so a themed site stays a single
    consistent palette in both schemes; the design-apply flow upserts only the top-level
-   `:root` block above and leaves this one alone. All pairs meet WCAG AA on
-   --color-background: text 14.4:1, muted 6.0:1 (4.5:1 on surface), links 6.8:1. */
+   `:root` block above and leaves this one alone. Built-in themes list only primary, accent and
+   fonts, so this block's surfaces and status colours (#2267) stay a dark pair. All pairs meet
+   WCAG AA on --color-background: text 14.4:1, muted 6.0:1 (4.5:1 on surface), links 6.8:1. */
 @media (prefers-color-scheme: dark) {
   :root {
     --color-primary: #60a5fa;

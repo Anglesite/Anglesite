@@ -223,12 +223,31 @@ test("status colours a pack sets must reach 3:1 against its surface, per palette
   assert.equal(statusColorErrors(":root { --color-surface: #ffffff; } :root[data-theme=dark] { --color-danger: #ffeeee; }").length, 1);
 });
 
+test("a status colour set only in the light palette is checked against the dark surface too", () => {
+  // The #2269 review's case: ~10:1 on the light surface, ~1.6:1 on the dark one it's inherited into.
+  const css = `:root { --color-surface: #ffffff; --color-danger: #7f1d1d; }
+@media (prefers-color-scheme: dark) { :root { --color-surface: #182029; } }`;
+  const errors = statusColorErrors(css);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /--color-danger #7f1d1d has 1\.\d\d:1 against --color-surface #182029/);
+});
+
+test("a last declaration without its semicolon is still read", () => {
+  assert.equal(statusColorErrors(":root { --color-surface: #fff; --color-danger: #fee }").length, 1);
+  const [error] = statusColorErrors(":root { --color-surface: #fff; --color-danger: oops }");
+  assert.match(error, /--color-danger \(oops\) must be an opaque colour/);
+});
+
+test("only :root rules are palettes, not component rules that set custom properties", () => {
+  assert.deepEqual(statusColorErrors(":root { --color-surface: #ffffff; } .card { --color-danger: #ffeeee; }"), []);
+});
+
 test("a status colour the check can't read is reported, not skipped", () => {
   const [error] = statusColorErrors(":root { --color-surface: #ffffff; --color-danger: var(--brand-red); }");
   assert.match(error, /--color-danger \(var\(--brand-red\)\) must be an opaque colour/);
 });
 
-test("the template's own global.css and every shipped pack pass the status colour check", () => {
+test("the template's own global.css defines both status colours and passes the check", () => {
   const css = readFileSync(join(here, "..", "src", "styles", "global.css"), "utf8");
   for (const name of ["--color-success", "--color-danger"]) assert.ok(css.includes(`${name}:`), name);
   assert.deepEqual(statusColorErrors(css), []);
