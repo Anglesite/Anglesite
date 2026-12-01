@@ -273,6 +273,68 @@ struct ContainerDeployExecutorTests {
         #expect(env["PATH"] == nil)
     }
 
+    // MARK: - committed checkout (#2255)
+
+    @Test("a committed executor prepares the checkout once, then runs every step in it")
+    func committedWorkTreeRunsInCheckout() async {
+        let commit = String(repeating: "c", count: 40)
+        let fake = FakeLocalContainerControl(
+            startResult: .failure(.virtualizationUnavailable),
+            execResult: ContainerExecResult(exitCode: 0, stdout: "\(commit)\n", stderr: ""))
+        let executor = ContainerDeployExecutor(
+            control: fake, siteID: "site-abc", configDirectory: Self.noConfigDirectory,
+            logCenter: LogCenter(), workTree: .committed)
+
+        for step in [DeployStep.build, .preflight, .wrangler] {
+            _ = await executor.run(step: step, siteDirectory: URL(fileURLWithPath: "/host"), environment: [:], source: "deploy")
+        }
+
+        let calls = await fake.execCalls
+        #expect(calls.count == 4)
+        // First, once: the checkout, prepared from the preview's working copy.
+        #expect(calls[0].argv == PublishCheckout.prepareArgv(path: executor.checkoutPath))
+        #expect(calls[0].cwd == "/workspace/site")
+        // Then every step in this attempt's own checkout.
+        #expect(executor.checkoutPath.hasPrefix("/workspace/publish/"))
+        #expect(calls.dropFirst().map(\.cwd) == Array(repeating: executor.checkoutPath, count: 3))
+        #expect(calls.dropFirst().map(\.argv) == [["npm", "run", "build"], ["npx", "tsx", "scripts/pre-deploy-check.ts", "--json"], ["npx", "wrangler", "deploy"]])
+    }
+
+    @Test("a committed executor refuses to run when the checkout can't be prepared")
+    func committedWorkTreeFailureStops() async {
+        let fake = FakeLocalContainerControl(
+            startResult: .failure(.virtualizationUnavailable),
+            execResult: ContainerExecResult(exitCode: 128, stdout: "", stderr: "fatal: no upstream"))
+        let executor = ContainerDeployExecutor(
+            control: fake, siteID: "site-abc", configDirectory: Self.noConfigDirectory,
+            logCenter: LogCenter(), workTree: .committed)
+
+        let result = await executor.run(step: .wrangler, siteDirectory: URL(fileURLWithPath: "/host"), environment: [:], source: "deploy")
+        #expect(result.exitCode == nil)
+        #expect(result.output.contains("fatal: no upstream"))
+        // Nothing was deployed from anywhere else.
+        #expect(await fake.execCalls.map(\.argv) == [PublishCheckout.prepareArgv(path: executor.checkoutPath)])
+    }
+
+    @Test("each committed executor gets its own checkout, so concurrent attempts never share one")
+    func committedExecutorsDontShare() {
+        let make = {
+            ContainerDeployExecutor(
+                control: self.fakePassing(),
+                siteID: "site-abc", configDirectory: Self.noConfigDirectory, logCenter: LogCenter(), workTree: .committed)
+        }
+        #expect(make().checkoutPath != make().checkoutPath)
+    }
+
+    @Test("the source bundle carries the history as a git bundle, not the checkout's .git pointer")
+    func bundleUploadCarriesHistory() {
+        let argv = ContainerDeployExecutorTestHook.guestArgv(for: .bundleUpload, siteDirectory: URL(fileURLWithPath: "/host"), configDirectory: Self.noConfigDirectory)
+        let script = argv.count > 2 ? argv[2] : ""
+        #expect(script.contains("git bundle create /tmp/source-history/.git.bundle HEAD"))
+        #expect(script.contains("--exclude=.git "))
+        #expect(script.contains("-C /tmp/source-history .git.bundle"))
+    }
+
     // MARK: - cwd is always /workspace/site
 
     @Test("exec always uses /workspace/site as working directory")

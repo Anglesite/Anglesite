@@ -130,6 +130,26 @@ public struct ContainerDeployExecutor: DeployExecutor {
     let siteID: String
     private let configDirectory: URL
     let logCenter: LogCenter
+    /// Which copy of the site the steps run in. Publish uses ``WorkTree/committed`` (#2255).
+    let workTree: WorkTree
+    /// The committed checkout this executor prepared, pinned for its lifetime (one Publish attempt).
+    private let checkoutPin = PublishCheckout.Pin()
+    /// This executor's own checkout directory, so concurrent attempts never share one (#2255).
+    let checkoutPath = PublishCheckout.newPath()
+
+    /// Which copy of the site in the guest an executor works in.
+    public enum WorkTree: Sendable, Equatable {
+        /// The preview's working copy, `/workspace/site`, uncommitted outside edits included.
+        case preview
+        /// A clean checkout of the site's committed work (``PublishCheckout``), prepared once,
+        /// before the executor's first step. What Publish builds, scans and deploys (#2255).
+        case committed
+    }
+
+    /// The guest directory every step runs in.
+    var guestDirectory: String {
+        workTree == .committed ? checkoutPath : PublishCheckout.workingCopy
+    }
 
     /// Creates an executor that runs steps in `siteID`'s container through `control`.
     /// `configDirectory` is the site package's `Config/` — the host home of the generated
@@ -140,12 +160,57 @@ public struct ContainerDeployExecutor: DeployExecutor {
         control: any LocalContainerControl,
         siteID: String,
         configDirectory: URL,
-        logCenter: LogCenter = .shared
+        logCenter: LogCenter = .shared,
+        workTree: WorkTree = .preview
     ) {
         self.control = control
         self.siteID = siteID
         self.configDirectory = configDirectory
         self.logCenter = logCenter
+        self.workTree = workTree
+    }
+
+    /// For ``WorkTree/committed``, prepares the checkout on the first call and reuses it after;
+    /// returns why it couldn't be prepared, or `nil` when the steps can run. Always `nil` for
+    /// ``WorkTree/preview``.
+    func ensureWorkTree(source: String) async -> String? {
+        guard workTree == .committed else { return nil }
+        let control = control, siteID = siteID, logCenter = logCenter, path = checkoutPath
+        let outcome = await checkoutPin.commit {
+            do {
+                let result = try await WranglerInvocation.exec(
+                    control: control, siteID: siteID, argv: PublishCheckout.prepareArgv(path: path),
+                    environment: [:], workingDirectory: PublishCheckout.workingCopy,
+                    logCenter: logCenter, source: source)
+                guard result.exitCode == 0, let commit = PublishCheckout.preparedCommit(from: result.stdout) else {
+                    let detail = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+                    return .failure(PublishCheckout.PrepareError(detail.isEmpty ? "exit \(result.exitCode)" : detail))
+                }
+                await logCenter.append(source: source, stream: .stdout, text: "publishing committed work at \(commit)")
+                return .success(commit)
+            } catch {
+                return .failure(PublishCheckout.PrepareError("\(error)"))
+            }
+        }
+        switch outcome {
+        case .success: return nil
+        case .failure(let error):
+            return "couldn't get the site's saved history ready to publish: \(error.detail)"
+        }
+    }
+
+    /// Removes this executor's committed checkout, once the attempt is over. Best effort: a
+    /// checkout left behind is pruned by a later prepare. No-op for ``WorkTree/preview``.
+    func releaseWorkTree(source: String) async {
+        guard workTree == .committed else { return }
+        do {
+            _ = try await WranglerInvocation.exec(
+                control: control, siteID: siteID, argv: PublishCheckout.releaseArgv(path: checkoutPath),
+                environment: [:], workingDirectory: PublishCheckout.workingCopy,
+                logCenter: logCenter, source: source)
+        } catch {
+            await logCenter.append(source: source, stream: .stderr, text: "couldn't remove the publish checkout: \(error)")
+        }
     }
 
     // MARK: DeployExecutor
@@ -178,6 +243,9 @@ public struct ContainerDeployExecutor: DeployExecutor {
         // bindings into `dist/server/wrangler.json`; a static site's build ignores it). The
         // preflight scan never reads it. The staged copy is gitignored in the guest
         // (the template's `.gitignore` lists it), so it can never travel back into the repo.
+        if let reason = await ensureWorkTree(source: source) {
+            return DeployStepResult(exitCode: nil, output: reason)
+        }
         if Self.stepReadsWranglerConfig(step), let failure = await stageWranglerConfig(source: source) {
             return failure
         }
@@ -192,6 +260,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
             result = try await WranglerInvocation.exec(
                 control: control, siteID: siteID, argv: argv,
                 environment: Self.guestEnvironment(from: environment, step: step),
+                workingDirectory: guestDirectory,
                 logCenter: logCenter, source: source)
         } catch is CancellationError {
             // A cancelled deploy: surface a termination (nil exitCode, empty output).
@@ -255,6 +324,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
                 siteID: siteID,
                 argv: syncArgv,
                 environment: [:],
+                workingDirectory: guestDirectory,
                 logCenter: logCenter,
                 source: source
             )
@@ -290,6 +360,9 @@ public struct ContainerDeployExecutor: DeployExecutor {
                 WellKnownBuildSeamResult())
         }
         let argv = Self.wellKnownSeamArgv(manifestBase64: manifestData.base64EncodedString())
+        if let reason = await ensureWorkTree(source: source) {
+            return .completed(DeployStepResult(exitCode: nil, output: reason), WellKnownBuildSeamResult())
+        }
         if Self.stepReadsWranglerConfig(.build), let failure = await stageWranglerConfig(source: source) {
             return .completed(failure, WellKnownBuildSeamResult())
         }
@@ -302,6 +375,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
             result = try await WranglerInvocation.exec(
                 control: control, siteID: siteID, argv: argv,
                 environment: Self.guestEnvironment(from: environment, step: .build),
+                workingDirectory: guestDirectory,
                 logCenter: logCenter, source: source)
         } catch is CancellationError {
             return .cancelled
@@ -417,7 +491,13 @@ public struct ContainerDeployExecutor: DeployExecutor {
             // before the first real positional parameter; it is never itself used as `$1`.
             return [
                 "sh", "-c",
-                "tar czf /tmp/source-bundle.tar.gz -C /workspace/site --exclude=dist --exclude=node_modules . " +
+                // `-C .`: the step's working directory, the committed checkout when publishing (#2255).
+                // There `.git` is only a pointer file into the guest, so the history goes in as a
+                // git bundle at the archive root instead (`git clone .git.bundle` restores it).
+                "rm -rf /tmp/source-history && mkdir -p /tmp/source-history " +
+                "&& git bundle create /tmp/source-history/.git.bundle HEAD " +
+                "&& tar czf /tmp/source-bundle.tar.gz --exclude=.git --exclude=dist --exclude=node_modules -C . . " +
+                "-C /tmp/source-history .git.bundle " +
                 "&& npx wrangler r2 object put \"$1/source/$(basename \"$1\").tar.gz\" " +
                 "--file=/tmp/source-bundle.tar.gz --remote",
                 "sh", bucket

@@ -1,0 +1,100 @@
+import Foundation
+
+/// A clean checkout of the site's committed work in the guest, which Publish builds and scans
+/// instead of the preview's working copy (#2255).
+///
+/// Since #2244, edits saved in another app reach the preview's working copy (`/workspace/site`)
+/// before they're committed. The owner decided Publish deploys **only committed work** (git is
+/// the source of truth, #72), so every Publish step runs in a checkout instead: a detached
+/// `git worktree` of the host's branch tip (`origin`, the read-only host share), with
+/// `node_modules` shared from the working copy through a symlink.
+///
+/// Each attempt (one `ContainerDeployExecutor`: a Publish, or one source-push gate run) gets its
+/// own fresh checkout under ``root``, so a Backup that commits and gates while a Publish is
+/// building never moves or resets the directory that Publish is reading. Checkouts are removed
+/// when an attempt releases them, and any left behind are pruned by a later prepare once they're
+/// ``staleAfterMinutes`` old.
+public enum PublishCheckout {
+    /// Where attempts' checkouts live in the guest, one directory each.
+    public static let root = "/workspace/publish"
+
+    /// The preview's working copy, which checkouts are made from.
+    public static let workingCopy = "/workspace/site"
+
+    /// How old a leftover checkout must be before a later prepare removes it: far longer than
+    /// any Publish attempt runs.
+    public static let staleAfterMinutes = 360
+
+    /// A new attempt's checkout path, under ``root``.
+    public static func newPath() -> String {
+        root + "/" + UUID().uuidString.lowercased()
+    }
+
+    /// `argv` (run in ``workingCopy``) that makes `path` a fresh, exact checkout of the host's
+    /// committed tip and prints that commit. Any existing directory at `path` is replaced, never
+    /// reused, so nothing a previous run left there survives. Also removes leftover checkouts
+    /// older than ``staleAfterMinutes``.
+    public static func prepareArgv(path: String) -> [String] {
+        let script = """
+        set -e
+        d="$1"; src="$2"; root="$3"; stale="$4"
+        git fetch -q origin
+        target=$(git rev-parse -q --verify '@{u}^{commit}' 2>/dev/null || git rev-parse 'HEAD^{commit}')
+        mkdir -p "$root"
+        find "$root" -mindepth 1 -maxdepth 1 -type d -mmin +"$stale" | while IFS= read -r old; do
+          git worktree remove --force "$old" >/dev/null 2>&1 || rm -rf "$old"
+        done
+        git worktree remove --force "$d" >/dev/null 2>&1 || rm -rf "$d"
+        git worktree prune
+        git worktree add -q --detach "$d" "$target"
+        ln -s "$src/node_modules" "$d/node_modules"
+        printf '%s\\n' "$target"
+        """
+        return ["sh", "-c", script, "anglesite-publish-checkout", path, workingCopy, root, String(staleAfterMinutes)]
+    }
+
+    /// `argv` (run in ``workingCopy``) that removes an attempt's checkout at `path`.
+    public static func releaseArgv(path: String) -> [String] {
+        let script = """
+        git worktree remove --force "$1" >/dev/null 2>&1 || rm -rf "$1"
+        git worktree prune
+        """
+        return ["sh", "-c", script, "anglesite-publish-release", path]
+    }
+
+    /// The commit `prepareArgv` printed, or `nil` if it printed something else.
+    public static func preparedCommit(from stdout: String) -> String? {
+        let line = stdout.split(separator: "\n").last.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? ""
+        let isHex = !line.isEmpty && line.unicodeScalars.allSatisfy { CharacterSet(charactersIn: "0123456789abcdef").contains($0) }
+        return isHex && (40...64).contains(line.count) ? line : nil
+    }
+
+    /// Prepares the checkout at most once per Publish attempt, so every step of one attempt sees
+    /// the same commit even if another lands meanwhile. Concurrent first callers share one run.
+    public actor Pin {
+        private var outcome: Result<String, PrepareError>?
+        private var inFlight: Task<Result<String, PrepareError>, Never>?
+
+        public init() {}
+
+        /// The prepared commit, preparing it with `prepare` on the first call.
+        public func commit(
+            prepare: @escaping @Sendable () async -> Result<String, PrepareError>
+        ) async -> Result<String, PrepareError> {
+            if let outcome { return outcome }
+            if let inFlight { return await inFlight.value }
+            let task = Task { await prepare() }
+            inFlight = task
+            let result = await task.value
+            outcome = result
+            inFlight = nil
+            return result
+        }
+    }
+
+    /// Why the checkout couldn't be prepared.
+    public struct PrepareError: Error, Equatable, Sendable {
+        public var detail: String
+        public init(_ detail: String) { self.detail = detail }
+    }
+}

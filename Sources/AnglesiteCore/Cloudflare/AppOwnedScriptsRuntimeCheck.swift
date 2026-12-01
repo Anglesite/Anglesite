@@ -50,12 +50,13 @@ extension ContainerDeployExecutor: AppOwnedScriptsRuntimeVerifying {
     /// missing" — that misreading would restore and refuse on every attempt forever.
     public func digestAppOwnedScripts(relativePaths: [String], source: String) async -> AppOwnedScriptsGate.RuntimeCopy.Digests {
         guard !relativePaths.isEmpty else { return .digests([:]) }
+        if let reason = await ensureWorkTree(source: source) { return .failed(reason: reason) }
         let result: ContainerExecResult
         do {
             result = try await WranglerInvocation.exec(
                 control: control, siteID: siteID,
                 argv: Self.appOwnedScriptsDigestArgv(relativePaths: relativePaths),
-                environment: [:], logCenter: logCenter, source: source)
+                environment: [:], workingDirectory: guestDirectory, logCenter: logCenter, source: source)
         } catch {
             return .failed(reason: "couldn't read the site's scripts in its runtime: \(error)")
         }
@@ -80,14 +81,19 @@ extension ContainerDeployExecutor: AppOwnedScriptsRuntimeVerifying {
     /// file as still broken.
     public func restoreAppOwnedScripts(_ pins: [AppOwnedScriptsGate.Pin], source: String) async -> [String] {
         guard !pins.isEmpty else { return [] }
-        do {
-            _ = try await WranglerInvocation.exec(
-                control: control, siteID: siteID,
-                argv: Self.appOwnedScriptsSyncArgv,
-                environment: [:], logCenter: logCenter, source: source)
-        } catch {
-            // Best effort: a clone that can't fast-forward (diverged, mid-edit) is still restored
-            // file by file below.
+        guard await ensureWorkTree(source: source) == nil else { return [] }
+        // The committed checkout was made from the host's tip just now; only the preview's working
+        // copy can be behind it.
+        if workTree == .preview {
+            do {
+                _ = try await WranglerInvocation.exec(
+                    control: control, siteID: siteID,
+                    argv: Self.appOwnedScriptsSyncArgv,
+                    environment: [:], workingDirectory: guestDirectory, logCenter: logCenter, source: source)
+            } catch {
+                // Best effort: a clone that can't fast-forward (diverged, mid-edit) is still restored
+                // file by file below.
+            }
         }
         var restored: [String] = []
         for pin in pins {
@@ -95,7 +101,7 @@ extension ContainerDeployExecutor: AppOwnedScriptsRuntimeVerifying {
                 let result = try await WranglerInvocation.exec(
                     control: control, siteID: siteID,
                     argv: Self.appOwnedScriptsRestoreArgv(pin: pin),
-                    environment: [:], logCenter: logCenter, source: source)
+                    environment: [:], workingDirectory: guestDirectory, logCenter: logCenter, source: source)
                 guard result.exitCode == 0 else {
                     await logCenter.append(
                         source: source, stream: .stderr,
