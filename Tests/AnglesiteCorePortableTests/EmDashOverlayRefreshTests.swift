@@ -19,6 +19,8 @@ struct EmDashOverlayRefreshTests {
             "worker/migrations/0001_indieauth.sql": "-- v2\n",
             "worker/experiments.json": "{\"generated\":true}\n",
             "emdash/astro.config.ts": "// overlay config v2\n",
+            "emdash/tsconfig.json": "{\"exclude\":[\"worker\"]}\n",
+            "tsconfig.json": "{\"exclude\":[\"emdash\"]}\n",
             "emdash/src/worker.ts": "// overlay entry v2\n",
             "emdash/src/lib/syndication-plugin.ts": "// syndication v2\n",
             "emdash/src/pages/rss.xml.ts": "// overlay feed v2\n",
@@ -77,6 +79,8 @@ struct EmDashOverlayRefreshTests {
             // The overlay's route replaced the template's when the site was made, so it is the pin.
             "src/pages/rss.xml.ts": "emdash/src/pages/rss.xml.ts",
             "src/worker.ts": "emdash/src/worker.ts",
+            // The overlay's, not the template's own: it decides which program checks worker/ (#2259).
+            "tsconfig.json": "emdash/tsconfig.json",
             "worker/migrations/0001_indieauth.sql": "worker/migrations/0001_indieauth.sql",
             "worker/worker.ts": "worker/worker.ts",
         ])
@@ -134,6 +138,37 @@ struct EmDashOverlayRefreshTests {
         let again = TemplateScriptsSyncChecker.check(
             sourceDirectory: source, configDirectory: site.configURL, templateDirectory: template)
         #expect(again.toApply.isEmpty && again.divergences.isEmpty)
+    }
+
+    @Test("a site made before worker/ had its own tsconfig gets the tsconfig that goes with the new Worker")
+    func siteOpenSyncBringsTsconfigWithWorker() throws {
+        let root = try Self.tempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let template = try Self.makeTemplate(in: root)
+        let site = try Self.makeSite(kind: .emdash, in: root.appendingPathComponent("e"))
+        let source = site.sourceURL
+        // The older site: its root tsconfig still type-checks worker/ itself (#2259).
+        try Self.write("{\"exclude\":[\"packs\",\"dist\"]}\n", to: "tsconfig.json", in: source)
+        try Self.write("export const social = 1;\n", to: "worker/worker.ts", in: source)
+
+        let plan = TemplateScriptsSyncChecker.check(
+            sourceDirectory: source, configDirectory: site.configURL, templateDirectory: template)
+        // Both arrive in the same pass, so the site never builds a new Worker under the old tsconfig.
+        #expect(Set(plan.divergences.map(\.relativePath)).isSuperset(of: ["tsconfig.json", "worker/worker.ts"]))
+        try TemplateScriptsSyncApplier.applyQueued(
+            plan.toApply, sourceDirectory: source, configDirectory: site.configURL, templateDirectory: template)
+        for divergence in plan.divergences {
+            try TemplateScriptsSyncApplier.restore(
+                divergence, sourceDirectory: source, configDirectory: site.configURL, templateDirectory: template)
+        }
+        #expect(Self.read("tsconfig.json", in: source) == "{\"exclude\":[\"worker\"]}\n")
+        #expect(Self.read("worker/worker.ts", in: source) == "export const social = 2;\n")
+
+        // An Anglesite site's tsconfig stays its owner's.
+        let plain = try Self.makeSite(kind: .anglesite, in: root.appendingPathComponent("a"))
+        let plainPaths = TemplateScriptsManifest.appOwnedFiles(templateRoot: template, sourceDirectory: plain.sourceURL)
+            .map(\.sitePath)
+        #expect(!plainPaths.contains("tsconfig.json"))
     }
 
     @Test("publishing restores a changed overlay file, as it does a changed script")
@@ -229,16 +264,21 @@ struct EmDashOverlayRefreshTests {
         let overlay = TemplateScriptsManifest.emdashOverlayFiles(templateRoot: template)
         let sitePaths = Set(overlay.map(\.sitePath))
         for path in [
-            "astro.config.ts", "src/worker.ts", "src/middleware.ts", "src/live.config.ts",
+            "astro.config.ts", "tsconfig.json", "src/worker.ts", "src/middleware.ts", "src/live.config.ts",
             "src/lib/syndication-plugin.ts", "src/lib/federation-record.ts", "src/pages/articles/[slug].astro",
-            "src/pages/rss.xml.ts", "src/pages/tags/[tag]/index.astro", "worker/worker.ts",
+            "src/pages/rss.xml.ts", "src/pages/tags/[tag]/index.astro", "worker/worker.ts", "worker/tsconfig.json",
         ] {
             #expect(sitePaths.contains(path), "\(path)")
         }
-        for path in ["package.json", "package-lock.json", "seed/seed.json", "README.md", "tsconfig.json",
+        for path in ["package.json", "package-lock.json", "seed/seed.json", "README.md",
                      "worker/experiments.json", "worker/mcp-config.json"] {
             #expect(!sitePaths.contains(path), "\(path)")
         }
+        // worker/ is checked by its own tsconfig, so the root one the site is given must leave it
+        // out: the two are owned together so they cannot drift apart on an existing site (#2259).
+        let rootConfig = try #require(JSONSerialization.jsonObject(
+            with: Data(contentsOf: template.appendingPathComponent("emdash/tsconfig.json"))) as? [String: Any])
+        #expect((rootConfig["exclude"] as? [String])?.contains("worker") == true)
         // Every pin is a file the app can read.
         for file in overlay {
             #expect(FileManager.default.isReadableFile(atPath: template.appendingPathComponent(file.templatePath).path), "\(file.templatePath)")

@@ -199,8 +199,10 @@ public enum TemplateScriptsSyncChecker {
         if sitePath.hasPrefix(libRoot + "/") { return emdash ? [libRoot, overlaySourceRoot] : [libRoot] }
         guard emdash else { return [] }
         if sitePath.hasPrefix(workerRoot + "/") { return [workerRoot] }
-        // The overlay's routes, entry and config: vouched for by its `src/` having been read.
-        if sitePath.hasPrefix("src/") || sitePath == "astro.config.ts" { return [overlaySourceRoot] }
+        // The overlay's routes, entry and root files: vouched for by its `src/` having been read.
+        if sitePath.hasPrefix("src/") || TemplateScriptsManifest.overlayRootFileNames.contains(sitePath) {
+            return [overlaySourceRoot]
+        }
         return []
     }
 
