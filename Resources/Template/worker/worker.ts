@@ -121,6 +121,11 @@ import type { ExecutionContext as PackageExecutionContext } from "@cloudflare/wo
 function packageContext(ctx: ExecutionContext): PackageExecutionContext {
   return ctx as unknown as PackageExecutionContext;
 }
+// Keeps the cast honest: fails `astro check` if the two declarations drift apart anywhere other
+// than the known `mapVirtualHost` divergence.
+type AmbientContextRest = Omit<ExecutionContext, "mapVirtualHost">;
+type PackageContextRest = Omit<PackageExecutionContext, "mapVirtualHost">;
+true satisfies AmbientContextRest extends PackageContextRest ? true : false;
 
 /** Minimal Workers KV surface shared by inbox capture and consent throttling. */
 export interface InboxKV {
