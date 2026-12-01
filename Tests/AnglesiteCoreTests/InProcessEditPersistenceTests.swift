@@ -104,7 +104,8 @@ struct InProcessEditPersistenceTests {
         // The owner's work is still theirs, still uncommitted, byte for byte.
         #expect(try String(contentsOf: fixture.host.appendingPathComponent("about.astro"), encoding: .utf8) == "about, edited elsewhere\n")
         #expect(try String(contentsOf: fixture.host.appendingPathComponent("draft.astro"), encoding: .utf8) == "draft\n")
-        #expect(try await fixture.hostStatus() == " M about.astro\n?? draft.astro")
+        // `hostStatus` is trimmed, so the first line's leading status column (" M") loses its space.
+        #expect(try await fixture.hostStatus() == "M about.astro\n?? draft.astro")
     }
 
     @Test("importBundle refuses an edit to a file that has uncommitted outside changes, untouched (#2251)")
