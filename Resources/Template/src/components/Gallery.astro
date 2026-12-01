@@ -32,6 +32,10 @@ const name = label?.trim() || undefined;
     dialog = document.createElement("dialog");
     dialog.className = "gallery-dialog";
     dialog.setAttribute("aria-label", "Picture");
+    // The padding lives on this inner box, not the dialog, so a click on the dialog element itself
+    // can only be a click on the backdrop around it.
+    const body = document.createElement("div");
+    body.className = "gallery-dialog-body";
     const figure = document.createElement("figure");
     const image = document.createElement("img");
     image.className = "gallery-dialog-image";
@@ -48,10 +52,11 @@ const name = label?.trim() || undefined;
       button.textContent = text;
       controls.appendChild(button);
     }
-    dialog.appendChild(figure);
-    dialog.appendChild(controls);
+    body.appendChild(figure);
+    body.appendChild(controls);
+    dialog.appendChild(body);
     document.body.appendChild(dialog);
-    // A click on the backdrop (the dialog element itself, outside its content) closes it.
+    // A click on the backdrop closes it; the dialog has no padding of its own (see above).
     dialog.addEventListener("click", (event) => {
       if (event.target === dialog) dialog.close();
     });
@@ -67,6 +72,17 @@ const name = label?.trim() || undefined;
       index = (i + links.length) % links.length;
       const link = links[index];
       const thumbnail = link.querySelector("img");
+      // Reserve the picture's shape before it loads (from GalleryImage's width/height), so the
+      // view doesn't jump; without them it sizes to the picture once it arrives.
+      const w = Number(thumbnail?.getAttribute("width"));
+      const h = Number(thumbnail?.getAttribute("height"));
+      if (w > 0 && h > 0) {
+        image.style.aspectRatio = `${w} / ${h}`;
+        image.style.inlineSize = `min(100%, ${w}px, calc(75vh * ${w} / ${h}))`;
+      } else {
+        image.style.removeProperty("aspect-ratio");
+        image.style.removeProperty("inline-size");
+      }
       image.src = link.href;
       // Missing alt stays missing here too, rather than becoming "" (see GalleryImage).
       if (thumbnail?.hasAttribute("alt")) image.alt = thumbnail.alt;
@@ -136,13 +152,19 @@ const name = label?.trim() || undefined;
     /* The template's global reset zeroes every margin, which takes away the auto margins a modal
        <dialog> is centred with. */
     margin: auto;
-    max-inline-size: min(64rem, 95vw);
+    /* A definite width (not just a maximum), so a picture's reserved space has something to be a
+       percentage of before the picture itself has loaded. */
+    inline-size: min(64rem, 95vw);
     max-block-size: 95vh;
-    padding: calc(var(--spacing-unit) * 4);
+    padding: 0;
     border: none;
     border-radius: var(--radius-md);
     background: var(--color-background);
     color: var(--color-text);
+  }
+
+  :global(.gallery-dialog-body) {
+    padding: calc(var(--spacing-unit) * 4);
   }
 
   :global(.gallery-dialog::backdrop) {
@@ -157,7 +179,9 @@ const name = label?.trim() || undefined;
     display: block;
     max-inline-size: 100%;
     max-block-size: 75vh;
+    block-size: auto;
     margin-inline: auto;
+    object-fit: contain;
   }
 
   :global(.gallery-dialog-caption) {

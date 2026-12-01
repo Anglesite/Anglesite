@@ -256,7 +256,11 @@ describe("GalleryImage", () => {
   });
 
   it("renders nothing for a source that isn't this site or http(s)", async () => {
-    for (const src of ["javascript:alert(1)", "JavaScript:alert(1)", "//evil.example/a.jpg", "data:image/png;base64,AAAA", "", undefined]) {
+    for (const src of [
+      "javascript:alert(1)", "JavaScript:alert(1)", "//evil.example/a.jpg", "data:image/png;base64,AAAA", "", undefined,
+      // The URL parser reads "\\" as "/" and drops tabs and newlines: each of these is another site.
+      "/\\evil.example/a.jpg", "\\\\evil.example/a.jpg", "/\t/evil.example/a.jpg", "/\n/evil.example/a.jpg",
+    ]) {
       expect((await render("GalleryImage", { src, alt: "x" }, "")).trim(), String(src)).toBe("");
     }
     expect(await render("GalleryImage", { src: "https://cdn.example/a.jpg", alt: "x" }, "")).toContain('href="https://cdn.example/a.jpg"');

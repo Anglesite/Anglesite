@@ -300,7 +300,7 @@
       "export": "GalleryImage",
       "kind": "astro",
       "name": "Gallery Image",
-      "description": "One picture in a Gallery, with its description and an optional caption.",
+      "description": "One picture in a Gallery, cropped to 4:3 in the grid and shown whole when opened, with its description and an optional caption.",
       "icon": null,
       "propEditors": [
         {

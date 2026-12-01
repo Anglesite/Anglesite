@@ -2,6 +2,9 @@
 /**
  * Content block (#2219): one picture in a `Gallery`. Put several inside `<Gallery>`.
  *
+ * Thumbnails are a uniform 4:3 crop (`object-fit: cover`), so a tall picture shows only its middle
+ * in the grid; the larger view shows the whole picture.
+ *
  * Images are paths into the site's own `public/` folder (`/images/kitchen.jpg`), like every other
  * image in the template; resizing them is left to optimize-on-drop (#1997), not a second pipeline
  * here. Each thumbnail links to its full-size file, so it opens without JavaScript; `Gallery`'s
@@ -18,7 +21,8 @@ interface Props {
   alt?: string;
   /** A line shown under the picture. */
   caption?: string;
-  /** The picture's width and height in pixels, so the page doesn't jump while it loads. */
+  /** The picture's width and height in pixels. The thumbnail is always a 4:3 crop; these size
+   *  the larger view before the picture arrives, so it doesn't jump as it loads. */
   width?: number;
   height?: number;
 }
@@ -26,11 +30,21 @@ interface Props {
 const { src: requestedSrc, alt, caption, width, height } = Astro.props;
 
 /** Only the site's own paths and http(s) addresses: the link around the thumbnail must never be
- *  a `javascript:` URL, and a protocol-relative `//host/…` would load from somewhere else. */
+ *  a `javascript:` URL, and a site path must stay on the site. Backslashes and control characters
+ *  are refused outright, since the URL parser reads `\` as `/` and drops tabs and newlines (so
+ *  `/\host/…` would be another site), and a `/…` path must still resolve to the same origin. */
 function safeSrc(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const src = value.trim();
-  if (src.startsWith("/")) return src.startsWith("//") ? undefined : src;
+  if (src === "" || /[\\\u0000-\u001f\u007f]/.test(src)) return undefined;
+  if (src.startsWith("/")) {
+    const base = "https://site.invalid";
+    try {
+      return new URL(src, base).origin === base ? src : undefined;
+    } catch {
+      return undefined;
+    }
+  }
   return /^https?:\/\//i.test(src) ? src : undefined;
 }
 
