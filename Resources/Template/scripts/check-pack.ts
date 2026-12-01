@@ -6,6 +6,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { THEME_RECORDS, type ThemeRecord } from "./themes";
+import { contrastRatio, parseOpaqueColor } from "./a11y-validate";
 
 /** The 12 base custom properties every pack's global.css must declare in :root. */
 export const REQUIRED_ROOT_VARS = [
@@ -13,6 +14,64 @@ export const REQUIRED_ROOT_VARS = [
   "--color-text", "--color-text-muted", "--font-heading", "--font-body",
   "--spacing-unit", "--radius-sm", "--radius-md", "--radius-lg",
 ] as const;
+
+/**
+ * Optional status colours (#2267): the Callout block's tip and danger borders. A pack may leave them
+ * out (the component falls back to the template's values); when it sets one, it must stand out from
+ * the pack's surface by WCAG 1.4.11's 3:1 non-text contrast, in each palette that sets it.
+ */
+export const OPTIONAL_STATUS_VARS = ["--color-success", "--color-danger"] as const;
+
+/** WCAG 1.4.11: non-text contrast for a border that marks something. */
+const NON_TEXT_CONTRAST = 3;
+
+/**
+ * Each palette in a global.css — every `:root` rule (the base one, and those inside a dark-scheme
+ * media query or under a `[data-theme]` selector) — with the custom properties in effect there.
+ * A palette inherits whatever it doesn't declare from the first `:root` rule, as the cascade does:
+ * so a status colour set only in the light palette is still checked against the dark surface it
+ * also lands on.
+ */
+function palettes(css: string): Map<string, string>[] {
+  const blocks: Map<string, string>[] = [];
+  for (const rule of css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
+    if (!rule[1].includes(":root")) continue;
+    const vars = new Map<string, string>();
+    // Split on ";" rather than matching "…;", since a rule's last declaration may omit it.
+    for (const declaration of rule[2].split(";")) {
+      const match = /^\s*(--[\w-]+)\s*:\s*([\s\S]+?)\s*$/.exec(declaration);
+      if (match) vars.set(match[1], match[2]);
+    }
+    if (vars.size > 0) blocks.push(vars);
+  }
+  const [base] = blocks;
+  for (const vars of blocks.slice(1)) {
+    for (const [name, value] of base) if (!vars.has(name)) vars.set(name, value);
+  }
+  return blocks;
+}
+
+/** Errors for optional status colours a pack sets but that don't contrast with its surface. */
+export function statusColorErrors(css: string): string[] {
+  const errors: string[] = [];
+  for (const vars of palettes(css)) {
+    const surface = parseOpaqueColor(vars.get("--color-surface") ?? "");
+    for (const name of OPTIONAL_STATUS_VARS) {
+      const value = vars.get(name);
+      if (value === undefined) continue;
+      const color = parseOpaqueColor(value);
+      if (!color || !surface) {
+        errors.push(`src/styles/global.css: ${name} (${value}) must be an opaque colour the check can read`);
+        continue;
+      }
+      const ratio = contrastRatio(color, surface);
+      if (ratio < NON_TEXT_CONTRAST) {
+        errors.push(`src/styles/global.css: ${name} ${value} has ${ratio.toFixed(2)}:1 against --color-surface ${vars.get("--color-surface")}; it needs ${NON_TEXT_CONTRAST}:1`);
+      }
+    }
+  }
+  return errors;
+}
 
 /** Marker anchors required per file, when the pack overrides that file. */
 const REQUIRED_MARKERS: Record<string, string[]> = {
@@ -149,6 +208,7 @@ export function validatePack(packDir: string, entry: ThemeRecord | undefined, ch
     for (const name of REQUIRED_ROOT_VARS) {
       if (!css.includes(`${name}:`)) errors.push(`src/styles/global.css: missing ${name}`);
     }
+    errors.push(...statusColorErrors(css));
   }
 
   return errors;

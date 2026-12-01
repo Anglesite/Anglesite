@@ -5,6 +5,10 @@
   --color-surface: #f8fafc;
   --color-text: #1e293b;
   --color-text-muted: #64748b;
+  /* Optional status colours (#2267): the Callout block's tip and danger borders. A theme or pack
+     that leaves them out gets these same values from the component's own fallbacks. */
+  --color-success: #15803d;
+  --color-danger: #b91c1c;
   --font-heading: system-ui, -apple-system, sans-serif;
   --font-body: system-ui, -apple-system, sans-serif;
   --spacing-unit: 0.25rem;
@@ -14,11 +18,12 @@
   color-scheme: light dark;
 }
 
-/* Dark palette (#1012). Applying a built-in theme rewrites these declarations too
-   (ThemeApplier replaces `--key:` values file-wide), so a themed site stays a single
+/* Dark palette (#1012). Applying a built-in theme rewrites the keys that theme lists in this
+   block too (ThemeApplier replaces `--key:` values file-wide), so a themed site stays a single
    consistent palette in both schemes; the design-apply flow upserts only the top-level
-   `:root` block above and leaves this one alone. All pairs meet WCAG AA on
-   --color-background: text 14.4:1, muted 6.0:1 (4.5:1 on surface), links 6.8:1. */
+   `:root` block above and leaves this one alone. Built-in themes list only primary, accent and
+   fonts, so this block's surfaces and status colours (#2267) stay a dark pair. All pairs meet
+   WCAG AA on --color-background: text 14.4:1, muted 6.0:1 (4.5:1 on surface), links 6.8:1. */
 @media (prefers-color-scheme: dark) {
   :root {
     --color-primary: #60a5fa;
@@ -27,6 +32,8 @@
     --color-surface: #1e293b;
     --color-text: #e2e8f0;
     --color-text-muted: #94a3b8;
+    --color-success: #4ade80;
+    --color-danger: #f87171;
   }
 }
 
