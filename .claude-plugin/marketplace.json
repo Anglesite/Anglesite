@@ -1,0 +1,13 @@
+{
+  "name": "anglesite",
+  "description": "Moved: the Anglesite plugin lives at Anglesite/anglesite-skills",
+  "owner": { "name": "David W. Keith" },
+  "plugins": [
+    {
+      "name": "anglesite",
+      "description": "The Anglesite plugin (installed from Anglesite/anglesite-skills).",
+      "source": { "source": "github", "repo": "Anglesite/anglesite-skills" },
+      "homepage": "https://github.com/Anglesite/anglesite-skills"
+    }
+  ]
+}
