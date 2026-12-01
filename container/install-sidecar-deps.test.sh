@@ -5,8 +5,10 @@
 # network is needed:
 #
 #   * package-lock.json only            -> npm ci --omit=dev
-#   * pnpm-lock.yaml + packageManager   -> npx pnpm@<version> install --prod --frozen-lockfile (hoisted)
-#   * packageManager with +sha suffix   -> suffix stripped
+#   * pnpm-lock.yaml + packageManager   -> pnpm@<version> install --frozen-lockfile --prod (hoisted)
+#   * packageManager integrity suffix   -> enforced against the pnpm tarball
+#   * --allow-drift                     -> fallback command printed too
+#   * two directory arguments           -> usage error
 #   * pnpm-lock.yaml, no packageManager -> fails
 #   * no lockfile                       -> fails
 #   * no package.json                   -> fails
@@ -35,37 +37,52 @@ fixture() { # name, package.json contents, lockfiles...
     echo "$d"
 }
 
-expect_cmd() { # label, dir, expected
-    local out
-    if out=$(bash "$TARGET" --dry-run "$2" 2>&1) && [[ "$out" == "$3" ]]; then
-        pass "$1"
+expect_cmd() { # label, dir, expected, [extra args...]
+    local out label="$1" d="$2" want="$3"; shift 3
+    if out=$(bash "$TARGET" --dry-run "$@" "$d" 2>&1) && [[ "$out" == "$want" ]]; then
+        pass "$label"
     else
-        fail "$1 (got: $out)"
+        fail "$label (got: $out)"
     fi
 }
 
-expect_fail() { # label, dir
-    if bash "$TARGET" --dry-run "$2" >/dev/null 2>&1; then
-        fail "$1 (expected failure)"
+expect_fail() { # label, args...
+    local label="$1"; shift
+    if bash "$TARGET" --dry-run "$@" >/dev/null 2>&1; then
+        fail "$label (expected failure)"
     else
-        pass "$1"
+        pass "$label"
     fi
 }
+
+PNPM_CMD="pnpm@12.25.1 install --frozen-lockfile --prod --config.node-linker=hoisted --config.store-dir=<tmp>/store"
+PNPM_DRIFT="pnpm@12.25.1 install --no-frozen-lockfile --prod --config.node-linker=hoisted --config.store-dir=<tmp>/store"
+
+# A stand-in pnpm tarball and its corepack-style digest, for the integrity cases.
+tgz="$tmp/pnpm-12.25.1.tgz"
+printf 'not really pnpm\n' > "$tgz"
+good_sha=$(node -p 'require("crypto").createHash("sha512").update(require("fs").readFileSync(process.argv[1])).digest("hex")' "$tgz")
+bad_sha=$(printf '0%.0s' {1..128})
 
 d=$(fixture npm '{"name":"anglesite"}' package-lock.json)
 expect_cmd "npm lockfile → npm ci" "$d" "npm ci --omit=dev"
+expect_cmd "npm --allow-drift → fallback printed" "$d" $'npm ci --omit=dev\nfallback: npm install --omit=dev' --allow-drift
 
 d=$(fixture pnpm '{"name":"anglesite","packageManager":"pnpm@12.25.1"}' pnpm-lock.yaml pnpm-workspace.yaml)
-expect_cmd "pnpm lockfile → pinned pnpm" "$d" \
-    "npx --yes pnpm@12.25.1 install --prod --frozen-lockfile --config.node-linker=hoisted"
-
-d=$(fixture pnpm-sha '{"name":"anglesite","packageManager":"pnpm@12.25.1+sha512.abc"}' pnpm-lock.yaml)
-expect_cmd "packageManager integrity suffix stripped" "$d" \
-    "npx --yes pnpm@12.25.1 install --prod --frozen-lockfile --config.node-linker=hoisted"
+expect_cmd "pnpm lockfile → pinned pnpm" "$d" "$PNPM_CMD"
+expect_cmd "pnpm --allow-drift → fallback printed" "$d" "$PNPM_CMD"$'\n'"fallback: $PNPM_DRIFT" --allow-drift
 
 d=$(fixture both '{"name":"anglesite","packageManager":"pnpm@12.25.1"}' pnpm-lock.yaml package-lock.json)
-expect_cmd "pnpm lockfile wins over a stray package-lock.json" "$d" \
-    "npx --yes pnpm@12.25.1 install --prod --frozen-lockfile --config.node-linker=hoisted"
+expect_cmd "pnpm lockfile wins over a stray package-lock.json" "$d" "$PNPM_CMD"
+
+d=$(fixture pnpm-good "{\"name\":\"anglesite\",\"packageManager\":\"pnpm@12.25.1+sha512.$good_sha\"}" pnpm-lock.yaml)
+INSTALL_SIDECAR_PNPM_TARBALL="$tgz" expect_cmd "integrity suffix matches tarball → accepted" "$d" "$PNPM_CMD"
+
+d=$(fixture pnpm-bad "{\"name\":\"anglesite\",\"packageManager\":\"pnpm@12.25.1+sha512.$bad_sha\"}" pnpm-lock.yaml)
+INSTALL_SIDECAR_PNPM_TARBALL="$tgz" expect_fail "integrity suffix mismatch → refused" "$d"
+
+d=$(fixture pnpm-algo '{"name":"anglesite","packageManager":"pnpm@12.25.1+nope.abc"}' pnpm-lock.yaml)
+INSTALL_SIDECAR_PNPM_TARBALL="$tgz" expect_fail "unknown integrity algorithm → refused" "$d"
 
 d=$(fixture pnpm-nopm '{"name":"anglesite"}' pnpm-lock.yaml)
 expect_fail "pnpm lockfile without packageManager fails" "$d"
@@ -75,5 +92,7 @@ expect_fail "no lockfile fails" "$d"
 
 d=$(fixture nopkg '' package-lock.json)
 expect_fail "no package.json fails" "$d"
+
+expect_fail "two directory arguments → usage error" "$tmp/npm" "$tmp/pnpm"
 
 exit $overall_status
