@@ -125,16 +125,22 @@ public struct MCPApplyEditRouter: EditRouter {
                 do {
                     try await persistEdit(reply)
                 } catch {
+                    // A set-aside edit (#2251) already explains itself in owner terms: not saved,
+                    // a copy kept, and the preview put back.
+                    let setAside = (error as? SiteRuntimePersistenceError)?.isSetAside == true
                     return EditReply(
                         id: message.id,
                         status: .failed,
-                        message: "The edit changed the preview but couldn't be saved to Source: \(error.localizedDescription)",
+                        message: setAside
+                            ? error.localizedDescription
+                            : "The edit changed the preview but couldn't be saved to Source: \(error.localizedDescription)",
                         file: reply.file,
                         // Not persisted, so nil rather than reply.commit — a consumer keying off
                         // `commit != nil` instead of `status` must not read this as landed.
                         commit: nil,
                         result: reply.result,
                         model: reply.model,
+                        reason: setAside ? "set-aside" : nil,
                         newFile: reply.newFile
                     )
                 }

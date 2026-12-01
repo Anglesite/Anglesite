@@ -213,6 +213,40 @@ struct LocalContainerSiteRuntimeTests {
         #expect(hostCalls[0].sourceDirectory == source)
     }
 
+    /// Counts imports; each refuses as a set-aside (#2251).
+    private actor SetAsideImport {
+        private(set) var attempts: [String] = []
+        func run(commit: String) throws {
+            attempts.append(commit)
+            throw SiteRuntimePersistenceError.setAside(paths: ["src/pages/about.md"], reason: .outsideEdits)
+        }
+    }
+
+    @Test("a set-aside edit puts the guest back and is never retried; the next edit goes straight through (#2251)")
+    func persistEditSetsAsideWithoutQueueing() async throws {
+        let commit = "abc1234567890abcdef1234567890abcdef12345"
+        let bundle = Data("test bundle".utf8).base64EncodedString()
+        let importer = SetAsideImport()
+        let (runtime, fake) = makeRuntime(
+            .success(Self.ok),
+            execResult: .init(exitCode: 0, stdout: "\(commit)\n\(bundle)\n", stderr: ""),
+            importBundle: { _, importedCommit, _ in try await importer.run(commit: importedCommit) }
+        )
+        await runtime.start(siteID: "s1", siteDirectory: URL(fileURLWithPath: "/sites/Foo.anglesite/Source"))
+
+        let expected = SiteRuntimePersistenceError.setAside(paths: ["src/pages/about.md"], reason: .outsideEdits)
+        await #expect(throws: expected) { try await runtime.persistEdit(commit: commit) }
+        // The guest's copy of the edit was put back, after the export.
+        let scripts = await fake.execCalls.map { $0.argv.count > 3 ? $0.argv[3] : "" }
+        #expect(scripts.prefix(2) == ["anglesite-export", "anglesite-set-aside"])
+
+        // Nothing waits: syncing retries nothing, and a later edit is attempted on its own.
+        try? await runtime.syncFromHost()
+        #expect(await importer.attempts == [commit])
+        await #expect(throws: expected) { try await runtime.persistEdit(commit: commit) }
+        #expect(await importer.attempts == [commit, commit])
+    }
+
     @Test("persistEdit refuses a missing commit without touching the container")
     func persistEditRequiresCommit() async {
         let (runtime, fake) = makeRuntime(.success(Self.ok))

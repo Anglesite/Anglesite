@@ -284,6 +284,10 @@ public enum OpRejectionReason: String, Codable, Sendable {
     case versionMismatch = "version-mismatch"
     case invalidTarget = "invalid-target"
     case hostError = "host-error"
+    /// The edit couldn't be saved because the same file also changed in another app (#2251). A
+    /// copy was kept with the site and the page was put back to its saved version, which comes
+    /// with the rejection as the fresh model.
+    case setAside = "set-aside"
 }
 
 public enum OpResult: Equatable, Sendable {

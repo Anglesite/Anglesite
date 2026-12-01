@@ -255,10 +255,11 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
     /// Copies one commit produced by the MCP sidecar in `/workspace/site` back into the host's
     /// canonical `Source/` repository without granting the guest write access to that repository.
     ///
-    /// Fast-forward only: `InProcessEditPersistence` requires the exported commit's sole parent to
-    /// equal the host's current HEAD, refusing (rather than merging or cherry-picking) if a native
-    /// host-side content operation committed after this runtime was hydrated. A dirty host
-    /// worktree is refused rather than overwritten.
+    /// Only the files the edit touches are written, on top of whatever else the host has. If one
+    /// of them also changed outside Anglesite (#2251), the edit is set aside instead: a copy is
+    /// kept with the site, the preview is put back to the host's version of those files, and
+    /// ``SiteRuntimePersistenceError/setAside(paths:reason:)`` is thrown for the owner to see.
+    /// Nothing is queued or retried, so a set-aside never holds up later edits.
     public func persistEdit(commit: String?) async throws {
         guard let commit, ContainerEditExport.isPlausibleCommit(commit)
         else { throw SiteRuntimePersistenceError.missingOrInvalidCommit }
@@ -293,6 +294,18 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
             if !pendingHostPaths.isEmpty {
                 await copyHostPaths(Array(pendingHostPaths), siteID: siteID, sourceDirectory: siteDirectory)
             }
+        } catch SiteRuntimePersistenceError.setAside(let paths, let reason) {
+            guard stateMachine.isCurrent(expectedGeneration), activeSiteID == siteID else {
+                throw SiteRuntimePersistenceError.runtimeNotRunning
+            }
+            let error = SiteRuntimePersistenceError.setAside(paths: paths, reason: reason)
+            await logCenter.append(source: source, stream: .stderr, text: "edit \(commit) set aside: \(error.localizedDescription)")
+            // The guest's copies are back at its HEAD; show the host's versions of them now.
+            let toCopy = Set(paths).union(pendingHostPaths)
+            if !toCopy.isEmpty {
+                await copyHostPaths(Array(toCopy), siteID: siteID, sourceDirectory: siteDirectory)
+            }
+            throw error
         } catch {
             await logCenter.append(source: source, stream: .stderr, text: "persist failed: \(error.localizedDescription)")
             guard stateMachine.isCurrent(expectedGeneration), activeSiteID == siteID else {
@@ -662,7 +675,9 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
         await acquirePersistenceSlot()
         defer { releasePersistenceSlot() }
         guard stateMachine.isCurrent(gen), activeSiteID == siteID else { return }
-        await copyHostPaths(Array(Set(paths).union(pendingHostPaths)), siteID: siteID, sourceDirectory: sourceDirectory)
+        let toCopy = Set(paths).union(pendingHostPaths)
+        guard !toCopy.isEmpty else { return }
+        await copyHostPaths(Array(toCopy), siteID: siteID, sourceDirectory: sourceDirectory)
     }
 
     /// Runs one `HostSourceSync` for `paths` and logs what happened. The caller holds the

@@ -11,6 +11,7 @@ import { DragReorderController, computeDropTarget } from "../drag-drop.js";
 import { renderHoverOutline } from "./hover-outline.js";
 import { wireImageDrop } from "./image-drop.js";
 import { bootPageBridge } from "./page-bridge.js";
+import { showToast } from "./toast.js";
 import { computeHandleRect, findBlockElement } from "../selection.js";
 import { BLOCK_ID_ATTR } from "../hit-test.js";
 import { ROOT_PARENT_ID } from "../types.js";
@@ -245,6 +246,7 @@ function renderDropIndicator(): { update: (target: DropTarget | null) => void; d
 export const __testables = { wireSelection, wireScrollIntoView, renderSelectionHandle, renderDropIndicator };
 
 let disposeStamping: (() => void) | null = null;
+let disposeSetAside: (() => void) | null = null;
 let disposeSelection: (() => void) | null = null;
 let disposeScroll: (() => void) | null = null;
 let disposeHandle: (() => void) | null = null;
@@ -260,6 +262,8 @@ let dragReorder: DragReorderController | null = null;
 function disposeMounted(): void {
   disposeStamping?.();
   disposeStamping = null;
+  disposeSetAside?.();
+  disposeSetAside = null;
   disposeSelection?.();
   disposeSelection = null;
   disposeScroll?.();
@@ -308,6 +312,44 @@ function disposeMounted(): void {
 /** Sends a line to the app's debug pane (`WYSIWYGOpsDispatcher`'s `log` message). */
 function postLog(message: string, isWarning = false): void {
   window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "log", level: isWarning ? "warning" : "info", message });
+}
+
+const SET_ASIDE_NOTICE_KEY = "anglesite-wysiwyg-set-aside-notice";
+const SET_ASIDE_NOTICE_MS = 10_000;
+
+/**
+ * Tells the owner when an edit couldn't be saved because the same file also changed in another
+ * app (#2251). The host phrases the message about their pages (not saved, a copy kept, the page
+ * put back). Putting the page back reloads it, which would wipe the toast, so the notice is also
+ * kept in `sessionStorage` briefly and shown again by the next mount.
+ */
+function wireSetAsideNotice(engine: WysiwygEngine): () => void {
+  const pending = readStoredNotice();
+  if (pending) showToast(pending, SET_ASIDE_NOTICE_MS);
+  return engine.onEvent((event) => {
+    if (event.type !== "rejected" || event.reason !== "set-aside" || !event.message) return;
+    showToast(event.message, SET_ASIDE_NOTICE_MS);
+    try {
+      sessionStorage.setItem(SET_ASIDE_NOTICE_KEY,
+        JSON.stringify({ message: event.message, until: Date.now() + SET_ASIDE_NOTICE_MS }));
+    } catch {
+      // Storage unavailable: the toast above is all the owner gets, until the reload.
+    }
+  });
+}
+
+/** The set-aside notice left by the page before a reload, if still fresh; cleared once read. */
+function readStoredNotice(): string | undefined {
+  try {
+    const raw = sessionStorage.getItem(SET_ASIDE_NOTICE_KEY);
+    if (!raw) return undefined;
+    sessionStorage.removeItem(SET_ASIDE_NOTICE_KEY);
+    const parsed = JSON.parse(raw) as { message?: unknown; until?: unknown };
+    return typeof parsed.message === "string" && typeof parsed.until === "number" && parsed.until > Date.now()
+      ? parsed.message : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function wireBlockStamping(engine: WysiwygEngine): () => void {
@@ -359,6 +401,7 @@ window.__anglesiteWysiwygMount = {
     // puts those ids on the page (#2239). Subscribed first, too, so a host model push re-marks the
     // page before the other listeners react to it.
     disposeStamping = wireBlockStamping(engine);
+    disposeSetAside = wireSetAsideNotice(engine);
     window.__anglesiteWysiwygEngine = engine;
     window.__anglesiteWysiwygRichTextEditor = new RichTextEditor(engine);
     // Same `transport` instance passed to both — `NativeHostTransport` implements both

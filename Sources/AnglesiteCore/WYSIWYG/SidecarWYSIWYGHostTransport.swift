@@ -90,9 +90,15 @@ public actor SidecarWYSIWYGHostTransport: WYSIWYGServerInvertibleTransport {
                 return (.rejected(reason: .hostError, message: "edit applied but re-fetch failed: \(error)", freshModel: nil), nil)
             }
         case .failed:
-            let reason: OpRejectionReason = (reply.reason == "stale") ? .versionMismatch : .hostError
+            let reason: OpRejectionReason = switch reply.reason {
+            case "stale": .versionMismatch
+            case "set-aside": .setAside
+            default: .hostError
+            }
             var freshModel: BlockModel?
-            if reason == .versionMismatch, let fresh = try? await pageModelClient.fetch(path: path) {
+            // A set-aside edit (#2251) put the page back to its saved version, so the canvas takes
+            // the model as it now is, the same as after a conflict.
+            if reason == .versionMismatch || reason == .setAside, let fresh = try? await pageModelClient.fetch(path: path) {
                 rootId = fresh.tree.id
                 freshModel = PageModelBlockAdapter.adapt(fresh)
             }

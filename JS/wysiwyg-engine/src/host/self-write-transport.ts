@@ -96,8 +96,11 @@ export class SelfWriteAnnouncingTransport implements HostTransport {
     let version: string | null = null;
     try {
       const result = await this.#inner.sendOp(envelope);
-      if (result.status === "applied" && (!before || sameBlockTree(before, result.model))) {
-        version = result.model.version;
+      // Only an applied edit is skipped. A set-aside one (#2251) put the page back to its saved
+      // version, so the reload that brings is wanted: the page must stop showing the change.
+      const written = result.status === "applied" ? result.model : undefined;
+      if (written && (!before || sameBlockTree(before, written))) {
+        version = written.version;
       }
       return result;
     } finally {

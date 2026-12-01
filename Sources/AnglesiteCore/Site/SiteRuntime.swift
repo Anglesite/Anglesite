@@ -27,6 +27,28 @@ public enum SiteRuntimePersistenceError: LocalizedError, Sendable, Equatable {
     case runtimeNotRunning
     /// The guest-to-host sync itself failed; the message is the underlying tool's own output.
     case syncFailed(String)
+    /// The editor's change couldn't be saved because the same files were also changed outside
+    /// Anglesite (#2251). There's no merge, and once the other app's change is committed the
+    /// editor's can never land, so it's set aside rather than retried: a copy is kept with the
+    /// site, the preview goes back to the saved files, and the owner is told. `paths` are the files.
+    case setAside(paths: [String], reason: SetAsideReason)
+
+    /// Why an editor change was set aside.
+    public enum SetAsideReason: Sendable, Equatable {
+        /// The files also have uncommitted changes from another app.
+        case outsideEdits
+        /// The files changed on the host since the editor's change was made.
+        case newerChanges
+        /// Something from another app is staged, which a commit would sweep in.
+        case stagedChanges
+    }
+
+    /// Whether this is a set-aside (an expected outcome the owner is told about) rather than a
+    /// failure.
+    public var isSetAside: Bool {
+        if case .setAside = self { return true }
+        return false
+    }
 
     /// Owner-facing message per case; the Debug pane carries the full underlying output.
     public var errorDescription: String? {
@@ -37,6 +59,8 @@ public enum SiteRuntimePersistenceError: LocalizedError, Sendable, Equatable {
             "the site runtime is no longer running"
         case .syncFailed(let message):
             message
+        case .setAside(let paths, let reason):
+            Self.setAsideMessage(for: paths, reason: reason)
         }
     }
 }

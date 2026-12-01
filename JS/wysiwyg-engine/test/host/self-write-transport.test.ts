@@ -142,3 +142,19 @@ describe("formatting edits still reload (#2243 review)", () => {
     expect(await settleFor(linked)).toBeNull();
   });
 });
+
+describe("a set-aside edit reloads the page (#2251)", () => {
+  it("settles as null, so the page reloads to its saved version", async () => {
+    const messages: EditorWriteMessage[] = [];
+    const fresh: BlockModel = { ...model, version: "sha256:saved000000" };
+    const transport = new SelfWriteAnnouncingTransport(
+      fakeInner({ status: "rejected", reason: "set-aside", message: "kept", freshModel: fresh }),
+      model.path,
+      async (message) => void messages.push(message),
+      () => model,
+    );
+
+    await transport.sendOp(editText);
+    expect(messages.at(-1)).toEqual({ id: "op-1", phase: "settle", version: null });
+  });
+});

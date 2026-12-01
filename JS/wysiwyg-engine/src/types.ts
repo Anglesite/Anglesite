@@ -137,7 +137,9 @@ export interface OpEnvelope {
   op: Op;
 }
 
-export type OpRejectionReason = "version-mismatch" | "invalid-target" | "host-error";
+/** `set-aside`: the edit couldn't be saved because the same file also changed in another app
+ *  (#2251). The host kept a copy, put the page back to its saved version, and sends that model. */
+export type OpRejectionReason = "version-mismatch" | "invalid-target" | "host-error" | "set-aside";
 
 export type OpResult =
   | { status: "applied"; model: BlockModel }
