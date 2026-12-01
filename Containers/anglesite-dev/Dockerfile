@@ -4,7 +4,7 @@
 #   - scripts/build-podman-image.sh (podman, native host arch — arm64 or amd64 — tagged
 #     localhost/anglesite-dev:latest for PodmanContainerControl on Linux)
 # Bakes Node + git + socat (the vsock<->TCP bridge, macOS path only) + the app's MCP sidecar
-# (the MCP sidecar's server/, npm ci'd for the build's native arch so sharp's native binary is
+# (the MCP sidecar's server/, installed for the build's native arch so sharp's native binary is
 # correct) so a fresh container needs no in-guest install.
 
 # Per-arch digest pin (reproducible; re-bump periodically for base security updates). The build
@@ -20,19 +20,21 @@ FROM ${BASE_IMAGE} AS base
 # Unused on the podman path (port-mapping replaces vsock there) but harmless to install.
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates socat \
     && rm -rf /var/lib/apt/lists/*
-# MCP sidecar: staged by the build script from the plugin checkout's server/ dir. npm ci runs on the
-# build's native arch → pulls the matching @img/sharp-linux-{arm64,x64} native prebuilt from the
-# lockfile. --omit=dev drops devDependencies. We intentionally do NOT pass --omit=optional
-# because the sharp prebuilts are marked optional in the lockfile (platform-specific); npm's
-# platform-cpu/os filters already skip the other arch's prebuilt and macOS-only optionals like
+# MCP sidecar: staged by the build script from the plugin checkout's server/ dir.
+# install-sidecar-deps.sh does a lock-exact production install with whichever package manager the
+# sidecar's lockfile names (`npm ci --omit=dev`, or pnpm --prod --frozen-lockfile with npm's flat
+# node_modules layout). It runs on the build's native arch → pulls the matching
+# @img/sharp-linux-{arm64,x64} native prebuilt from the lockfile. We intentionally do NOT omit
+# optional dependencies because the sharp prebuilts are optional (platform-specific); the
+# platform cpu/os filters already skip the other arch's prebuilt and macOS-only optionals like
 # fsevents.
+COPY install-sidecar-deps.sh /usr/local/bin/
 COPY mcp-sidecar/ /usr/local/lib/anglesite-mcp/
-# Playwright is an unused optionalDependency of the plugin package. We keep `npm ci`
-# (reproducible; lock-exact) and cannot pass --omit=optional because the sharp prebuilt is also
-# optional. This prevents Playwright from downloading browsers while the image builds.
+# Playwright is an unused optionalDependency of the plugin package and cannot be omitted on its
+# own (see above). This prevents Playwright from downloading browsers while the image builds.
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
-RUN cd /usr/local/lib/anglesite-mcp \
-    && npm ci --omit=dev \
+RUN install-sidecar-deps.sh /usr/local/lib/anglesite-mcp \
+    && cd /usr/local/lib/anglesite-mcp \
     && rm -rf node_modules/playwright node_modules/playwright-core node_modules/.cache/ms-playwright
 
 # ---- Pre-baked site toolchain (skip cold npm install on boot; design §5b) ----

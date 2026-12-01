@@ -78,6 +78,7 @@ Containers/anglesite-dev/mcp-sidecar/
 # already tracked at their real, single-source locations).
 Containers/anglesite-dev/template/
 Containers/anglesite-dev/hydrate.sh
+Containers/anglesite-dev/install-sidecar-deps.sh
 
 # Vendored Linux kernel binary (populated by scripts/vendor-container-kernel.sh)
 Resources/container-kernel/*
