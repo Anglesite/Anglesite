@@ -194,6 +194,24 @@ public struct SiteSettings: Sendable, Codable, Equatable {
     /// Provisioned infrastructure state, hence `Config/`; the webhook secret is secret-store only.
     public var workerIssuesRelay: WorkerIssuesRelayState?
 
+    /// Where and when the site last went live (#2212), from any successful publish, foreground or
+    /// background. The site window's publish status shows it. `nil` until the first publish
+    /// after this field existed.
+    public var lastPublished: LastPublished?
+
+    /// One successful publish: the address visitors use and when it went live.
+    public struct LastPublished: Sendable, Codable, Equatable {
+        /// The site's public address: the custom domain once it's confirmed, else the deployed URL.
+        public var url: URL
+        /// When the publish finished.
+        public var date: Date
+
+        public init(url: URL, date: Date) {
+            self.url = url
+            self.date = date
+        }
+    }
+
     /// Memberwise creation. Every parameter defaults to `nil`, matching the type-level
     /// forward-compat rule that all fields stay optional — `SiteSettings()` is the canonical
     /// "no settings yet" value ``SiteConfigStore/load()`` falls back to.
@@ -226,7 +244,8 @@ public struct SiteSettings: Sendable, Codable, Equatable {
         emdashWorkersPaidPlan: Bool? = nil,
         externalLinkCheckEnabled: Bool? = nil,
         imageOptimisationDisabled: Bool? = nil,
-        workerIssuesRelay: WorkerIssuesRelayState? = nil
+        workerIssuesRelay: WorkerIssuesRelayState? = nil,
+        lastPublished: LastPublished? = nil
     ) {
         self.displayName = displayName
         self.mastodonBaseURL = mastodonBaseURL
@@ -257,6 +276,7 @@ public struct SiteSettings: Sendable, Codable, Equatable {
         self.externalLinkCheckEnabled = externalLinkCheckEnabled
         self.imageOptimisationDisabled = imageOptimisationDisabled
         self.workerIssuesRelay = workerIssuesRelay
+        self.lastPublished = lastPublished
     }
 }
 

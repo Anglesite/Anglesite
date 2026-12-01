@@ -568,6 +568,15 @@ struct SiteWindow: View {
             SyncStatusView(model: model.sync)
                 .accessibilityIdentifier(AXID.toolbar(.sync))
 
+        case .publishStatus:
+            PublishStatusView(
+                status: model.publishStatus,
+                lastPublished: model.deploy.lastPublished,
+                canShowBlockedDetails: model.deploy.hasBlockedDetails,
+                onShowBlockedDetails: { model.deploy.presentBlocked() }
+            )
+            .accessibilityIdentifier(AXID.toolbar(.publishStatus))
+
         case .securityReports:
             SecurityReportsBadgeView(
                 model: model.securityReports,
@@ -1166,6 +1175,12 @@ struct SiteWindow: View {
                     // item never widens a local-only site's toolbar.
                     ToolbarItem(id: SiteToolbarItemID.sync.rawValue, placement: .primaryAction) {
                         toolbarItemContent(.sync, site: site)
+                    }
+
+                    // What visitors see right now (#2212): Live / Changes waiting / Publishing… /
+                    // Waiting for connection / Not published / Couldn't publish.
+                    ToolbarItem(id: SiteToolbarItemID.publishStatus.rawValue, placement: .primaryAction) {
+                        toolbarItemContent(.publishStatus, site: site)
                     }
 
                     // Open GitHub security advisories/Dependabot alerts (#975). Renders nothing (an

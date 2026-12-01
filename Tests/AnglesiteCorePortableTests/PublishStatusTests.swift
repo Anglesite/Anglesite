@@ -1,0 +1,107 @@
+import Testing
+import Foundation
+@testable import AnglesiteCore
+
+/// `PublishStatus` (#2212): what the site window's toolbar says visitors see.
+@Suite("PublishStatus")
+struct PublishStatusTests {
+    private static let t0 = Date(timeIntervalSince1970: 1_000_000)
+    private static let published = SiteSettings.LastPublished(url: URL(string: "https://example.com")!, date: t0)
+
+    private func status(
+        _ state: InvisiblePublishQueue.State, publishing: Bool = false,
+        last: SiteSettings.LastPublished? = published, publishedBefore: Bool = false,
+        changedAt: Date = t0.addingTimeInterval(60)
+    ) -> PublishStatus {
+        PublishStatus(queueState: state, isPublishing: publishing, lastPublished: last,
+                      hasPublishedBefore: publishedBefore, queueStateChangedAt: changedAt)
+    }
+
+    @Test("each queue state maps to the issue's states")
+    func mapsQueueStates() {
+        #expect(status(.idle) == .live)
+        #expect(status(.idle, last: nil) == .notPublishedYet)
+        #expect(status(.debouncing) == .changesWaiting)
+        #expect(status(.queuedOffline) == .waitingForConnection)
+        #expect(status(.publishing) == .publishing)
+        #expect(status(.blocked(failureCount: 2)) == .blocked(failureCount: 2))
+        #expect(status(.failed(reason: "boom")) == .failed(reason: "boom"))
+        #expect(status(.deferred(reason: "the site runtime is not ready")) == .waitingToPublish(reason: "the site runtime is not ready"))
+    }
+
+    @Test("a site published before publishes were recorded reads Live, not \"Not published yet\"")
+    func publishedBeforeRecordingIsLive() {
+        #expect(status(.idle, last: nil, publishedBefore: true) == .live)
+        #expect(status(.idle, last: nil, publishedBefore: false) == .notPublishedYet)
+    }
+
+    @Test("VoiceOver hears problems when they begin and Live only when it ends one, never a routine edit")
+    func announcements() {
+        let announce = PublishStatus.shouldAnnounce
+        // A routine edit cycle stays quiet.
+        #expect(!announce(.live, .changesWaiting))
+        #expect(!announce(.changesWaiting, .publishing))
+        #expect(!announce(.publishing, .live))
+        // Problems are announced when they begin.
+        #expect(announce(.publishing, .failed(reason: "x")))
+        #expect(announce(.publishing, .blocked(failureCount: 1)))
+        #expect(announce(.changesWaiting, .waitingForConnection))
+        // ...and Live when it ends one.
+        #expect(announce(.failed(reason: "x"), .live))
+        #expect(announce(.blocked(failureCount: 2), .live))
+        #expect(announce(.waitingForConnection, .live))
+        #expect(announce(.waitingToPublish(reason: "x"), .live))
+        // A new reason or count for the same outcome isn't news.
+        #expect(!announce(.failed(reason: "a"), .failed(reason: "b")))
+        #expect(!announce(.blocked(failureCount: 1), .blocked(failureCount: 3)))
+        // The view compares against the last settled status, skipping the transient ones.
+        #expect(PublishStatus.changesWaiting.isTransient && PublishStatus.publishing.isTransient)
+        #expect(!PublishStatus.live.isTransient && !PublishStatus.failed(reason: "x").isTransient)
+    }
+
+    @Test("a Publish Site run shows as publishing whatever the background queue says")
+    func foregroundPublishWins() {
+        #expect(status(.idle, publishing: true) == .publishing)
+        #expect(status(.failed(reason: "x"), publishing: true) == .publishing)
+    }
+
+    @Test("a publish that finished after a background failure, block or wait shows the site as live")
+    func laterPublishSupersedesStaleProblem() {
+        let later = SiteSettings.LastPublished(url: Self.published.url, date: Self.t0.addingTimeInterval(120))
+        #expect(status(.failed(reason: "x"), last: later) == .live)
+        #expect(status(.blocked(failureCount: 1), last: later) == .live)
+        #expect(status(.deferred(reason: "x"), last: later) == .live)
+        // Pending edits are still pending, however recent the last publish.
+        #expect(status(.debouncing, last: later) == .changesWaiting)
+        #expect(status(.queuedOffline, last: later) == .waitingForConnection)
+    }
+
+    @Test("only a block opens the blocked-publish sheet; every status has a symbol for no-color mode")
+    func presentation() {
+        let all: [PublishStatus] = [.live, .notPublishedYet, .changesWaiting, .waitingToPublish(reason: "r"),
+                                    .publishing, .waitingForConnection, .blocked(failureCount: 1), .failed(reason: "r")]
+        #expect(all.filter(\.opensBlockedSheet) == [.blocked(failureCount: 1)])
+        #expect(Set(all.map(\.symbolName)).count == all.count)
+        #expect(PublishStatus.live.tone == .good)
+        #expect(PublishStatus.failed(reason: "r").tone == .problem)
+        #expect(PublishStatus.blocked(failureCount: 1).tone == .attention)
+    }
+
+    @Test("a successful publish is recorded in the site's settings, beside what's already there")
+    func recordsLastPublished() async throws {
+        let config = FileManager.default.temporaryDirectory.appendingPathComponent("publish-status-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: config) }
+        try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
+        let store = SiteConfigStore(configDirectory: config)
+        try await store.save(SiteSettings(displayName: "Bakery"))
+
+        let recorded = await PublishStatus.recordPublished(
+            url: URL(string: "https://bakery.example")!, at: Self.t0, configDirectory: config)
+
+        let settings = try await store.load()
+        #expect(settings.lastPublished == recorded)
+        #expect(settings.lastPublished?.url.absoluteString == "https://bakery.example")
+        #expect(settings.lastPublished?.date == Self.t0)
+        #expect(settings.displayName == "Bakery")
+    }
+}
