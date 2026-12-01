@@ -123,12 +123,13 @@ public struct SourcePublishGate: Sendable {
         }
     }
 
-    /// The runtime behind a booted container: the guest's `/workspace/site` clone is the copy
-    /// `AppOwnedScriptsGate` verifies (through `ContainerDeployExecutor`, the same seam a deploy
-    /// uses), and the scan is `scripts/pre-deploy-check.ts --json --source` run there after
-    /// `syncFromHost` has fast-forwarded the clone to the host's HEAD — the caller commits before
-    /// gating, so the scan sees exactly the commit about to be pushed. A sync or exec failure is
-    /// an `.error`, never a pass.
+    /// The runtime behind a booted container: a clean checkout of the host's committed tip in the
+    /// guest (``PublishCheckout``, #2255) is the copy `AppOwnedScriptsGate` verifies (through
+    /// `ContainerDeployExecutor`, the same seam a deploy uses), and the scan is
+    /// `scripts/pre-deploy-check.ts --json --source` run there. The caller commits before gating,
+    /// so the scan sees exactly the commit about to be pushed — and, unlike the preview's working
+    /// copy, nothing uncommitted from another app (#2244). `syncFromHost` still runs first, to keep
+    /// the preview current. A sync or exec failure is an `.error`, never a pass.
     public static func containerRuntime(
         control: any LocalContainerControl,
         siteID: String,
@@ -137,7 +138,8 @@ public struct SourcePublishGate: Sendable {
         logCenter: LogCenter = .shared
     ) -> Runtime {
         let executor = ContainerDeployExecutor(
-            control: control, siteID: siteID, configDirectory: configDirectory, logCenter: logCenter)
+            control: control, siteID: siteID, configDirectory: configDirectory, logCenter: logCenter,
+            workTree: .committed)
         let source = "publish:\(siteID):scan"
         return Runtime(
             scriptsCopy: AppOwnedScriptsGate.RuntimeCopy(executor: executor, source: source),
@@ -147,14 +149,18 @@ public struct SourcePublishGate: Sendable {
                 } catch {
                     return .error(reason: "couldn't bring the site's latest changes into its runtime: \(error)")
                 }
+                if let reason = await executor.ensureWorkTree(source: source) {
+                    return .error(reason: reason)
+                }
                 let check = PreDeployCheck(invoke: { _ in
                     let result = try await WranglerInvocation.exec(
                         control: control, siteID: siteID,
                         argv: ["npx", "tsx", "scripts/pre-deploy-check.ts", "--json", "--source"],
-                        environment: [:], logCenter: logCenter, source: source)
+                        environment: [:], workingDirectory: executor.guestDirectory,
+                        logCenter: logCenter, source: source)
                     return (stdout: result.stdout, exitCode: result.exitCode)
                 })
-                return await check.check(siteID: siteID, siteDirectory: URL(fileURLWithPath: "/workspace/site"))
+                return await check.check(siteID: siteID, siteDirectory: URL(fileURLWithPath: executor.guestDirectory))
             })
     }
 }

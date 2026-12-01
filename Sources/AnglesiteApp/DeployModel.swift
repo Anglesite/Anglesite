@@ -1068,11 +1068,15 @@ final class DeployModel {
         let containerExecutor: any DeployExecutor
         let containerSecretRunner: SocialWorkerProvisionCommand.SecretRunner?
         if let cc = containerControl {
+            // `.committed` (#2255): Publish builds, scans and deploys the site's committed work,
+            // not outside edits that are only in the preview. One executor per attempt, so the
+            // checkout it prepares is pinned for the whole attempt.
             containerExecutor = ContainerDeployExecutor(
                 control: cc.control,
                 siteID: cc.siteID,
                 configDirectory: configDirectory,
-                logCenter: logCenter
+                logCenter: logCenter,
+                workTree: .committed
             )
             let containerCommandRunner = ContainerCommandRunner(
                 control: cc.control, siteID: cc.siteID, configDirectory: configDirectory, logCenter: logCenter)
