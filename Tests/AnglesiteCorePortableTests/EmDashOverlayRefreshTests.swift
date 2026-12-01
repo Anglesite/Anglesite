@@ -171,6 +171,52 @@ struct EmDashOverlayRefreshTests {
         #expect(!plainPaths.contains("tsconfig.json"))
     }
 
+    @Test("an untouched older tsconfig is refreshed without being reported as changed; an edited one is restored")
+    func shippedTsconfigIsRefreshedQuietly() throws {
+        let root = try Self.tempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let template = try Self.makeTemplate(in: root)
+        let git = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
+        // Exactly what the overlay shipped before worker/ had its own tsconfig (755e8d8).
+        let shipped = """
+            {
+              "extends": "astro/tsconfigs/strict",
+              "compilerOptions": {
+                "types": ["@cloudflare/workers-types", "@cloudflare/vitest-pool-workers/types", "node"]
+              },
+              "exclude": ["packs", "dist"]
+            }
+
+            """
+        // The current overlay file is that one plus the worker exclusion, so the literal above
+        // cannot drift from what really shipped without this noticing.
+        let current = try String(
+            contentsOf: git.appendingPathComponent("Resources/Template/emdash/tsconfig.json"), encoding: .utf8)
+        #expect(current == shipped.replacingOccurrences(of: #""dist"]"#, with: #""dist", "worker"]"#))
+
+        let untouched = try Self.makeSite(kind: .emdash, in: root.appendingPathComponent("u"))
+        try Self.write(shipped, to: "tsconfig.json", in: untouched.sourceURL)
+        let quiet = TemplateScriptsSyncChecker.check(
+            sourceDirectory: untouched.sourceURL, configDirectory: untouched.configURL, templateDirectory: template)
+        #expect(quiet.toApply.contains(.refresh(relativePath: "tsconfig.json")))
+        #expect(!quiet.divergences.map(\.relativePath).contains("tsconfig.json"))
+        try TemplateScriptsSyncApplier.applyQueued(
+            quiet.toApply, sourceDirectory: untouched.sourceURL, configDirectory: untouched.configURL,
+            templateDirectory: template)
+        #expect(Self.read("tsconfig.json", in: untouched.sourceURL) == "{\"exclude\":[\"worker\"]}\n")
+        let again = TemplateScriptsSyncChecker.check(
+            sourceDirectory: untouched.sourceURL, configDirectory: untouched.configURL, templateDirectory: template)
+        #expect(!again.toApply.contains(.refresh(relativePath: "tsconfig.json")))
+        #expect(!again.divergences.map(\.relativePath).contains("tsconfig.json"))
+
+        let edited = try Self.makeSite(kind: .emdash, in: root.appendingPathComponent("c"))
+        try Self.write(shipped + "// mine\n", to: "tsconfig.json", in: edited.sourceURL)
+        let loud = TemplateScriptsSyncChecker.check(
+            sourceDirectory: edited.sourceURL, configDirectory: edited.configURL, templateDirectory: template)
+        #expect(loud.divergences.map(\.relativePath).contains("tsconfig.json"))
+    }
+
     @Test("publishing restores a changed overlay file, as it does a changed script")
     func deployGateRestoresOverlay() async throws {
         let root = try Self.tempDir()

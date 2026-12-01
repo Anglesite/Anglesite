@@ -81,6 +81,16 @@ public enum TemplateScriptsSyncChecker {
             }
 
             let hadNoBaseline = baseline.files[relativePath] == nil
+            if hadNoBaseline,
+               TemplateScriptsManifest.isEarlierShippedCopy(sitePath: relativePath, contentHash: siteHash) {
+                // First encounter, but the copy is byte-for-byte one the app shipped before this
+                // file was app-owned (#2259): known untouched, so it is baselined and refreshed
+                // like any stale file rather than reported as a copy the owner changed.
+                baseline.files[relativePath] = TemplateScriptsBaseline.Entry(baselineHash: siteHash)
+                baselineChanged = true
+                toApply.append(.refresh(relativePath: relativePath))
+                continue
+            }
             if hadNoBaseline {
                 // First encounter for this site (#745 changed this branch): its current content
                 // is recorded as a *provisional* baseline so `restore()` has an entry to update,

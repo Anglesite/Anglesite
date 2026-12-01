@@ -101,6 +101,35 @@ public enum TemplateScriptsManifest {
     /// Worker with the wrong types and fail its build in files the owner cannot fix.
     static let overlayRootFileNames = ["astro.config.ts", "tsconfig.json"]
 
+    /// Earlier contents the app itself shipped for a file that joined the app-owned set after
+    /// sites already had it, keyed by site path. A site meeting such a file for the first time has
+    /// no baseline, so the sync checker cannot otherwise tell an untouched older copy from one the
+    /// owner edited, and would report every site's as restored "because this copy had been
+    /// changed". A copy matching one of these is the app's own older file: refreshed without a
+    /// notice. Add the outgoing contents here when a file joins the set; nothing needs adding for
+    /// later edits, which a baseline then covers.
+    private static let earlierShippedContents: [String: [String]] = [
+        // The overlay tsconfig before worker/ had its own (755e8d8, until #2261).
+        "tsconfig.json": [
+            """
+            {
+              "extends": "astro/tsconfigs/strict",
+              "compilerOptions": {
+                "types": ["@cloudflare/workers-types", "@cloudflare/vitest-pool-workers/types", "node"]
+              },
+              "exclude": ["packs", "dist"]
+            }
+
+            """,
+        ],
+    ]
+
+    /// Whether `contentHash` (a `VectorMath.stableHash`) is that of a copy of `sitePath` the app
+    /// shipped before the file was app-owned: see `earlierShippedContents`.
+    static func isEarlierShippedCopy(sitePath: String, contentHash: String) -> Bool {
+        earlierShippedContents[sitePath]?.contains { VectorMath.stableHash($0) == contentHash } ?? false
+    }
+
     /// Whether `sitePath` is where an overlay file would sit in a site: under `src/`, or one of
     /// `overlayRootFileNames`.
     private static func isOverlaySitePath(_ sitePath: String) -> Bool {
@@ -114,11 +143,11 @@ public enum TemplateScriptsManifest {
     /// What an EmDash site owns beyond ``appOwnedRelativePaths(templateRoot:)``: everything under
     /// the overlay's `src/` (its Worker entry, middleware, live-collections config, `src/lib/`
     /// modules and the article, feed, sitemap and tag routes), its `astro.config.ts` and its
-    /// `tsconfig.json` (`overlayRootFileNames`), which
-    /// `EmDashScaffold.applyTemplateOverlay` copies over the template; and the template's
-    /// `worker/`, the social Worker the overlay's entry and syndication import, which must move in
-    /// step with them. The overlay's `package.json` and lockfile are dependency sync's
-    /// (`DependencySync`), and its `seed/` is applied once, when the site is made.
+    /// `tsconfig.json` (`overlayRootFileNames`), which `EmDashScaffold.applyTemplateOverlay`
+    /// copies over the template; and the template's `worker/`, the social Worker the overlay's
+    /// entry and syndication import, which must move in step with them. The overlay's
+    /// `package.json` and lockfile are dependency sync's (`DependencySync`), and its `seed/` is
+    /// applied once, when the site is made.
     public static func emdashOverlayFiles(templateRoot: URL) -> [AppOwnedFile] {
         let overlay = templateRoot.appendingPathComponent(EmDashScaffold.overlayDirectoryName)
         var files = enumerate(
