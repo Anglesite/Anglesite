@@ -8,9 +8,10 @@ import AnglesiteCore
 /// becomes a symbol. Clicking shows the public address and when the site last went live, or, for
 /// "Not published", opens the blocked-publish sheet that says what the safety check found.
 ///
-/// VoiceOver hears settled outcomes (Live, Not published, Couldn't publish, Waiting for
-/// connection) as announcements, without moving focus. "Changes waiting" and "Publishing…" pass
-/// by on every edit, so announcing them would talk over the owner's typing.
+/// VoiceOver hears settled outcomes as announcements, without moving focus, by
+/// `PublishStatus.shouldAnnounce(from:to:)`: problems when they begin, and Live only when it ends
+/// one. A routine edit's Changes waiting → Publishing… → Live stays quiet, so it never talks over
+/// the owner's typing.
 struct PublishStatusView: View {
     let status: PublishStatus
     let lastPublished: SiteSettings.LastPublished?
@@ -20,6 +21,8 @@ struct PublishStatusView: View {
     let onShowBlockedDetails: () -> Void
 
     @State private var popoverPresented = false
+    /// The last status that isn't transient, which `shouldAnnounce` compares against.
+    @State private var lastSettled: PublishStatus?
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
     @ScaledMetric(relativeTo: .body) private var glyphSize = 11
 
@@ -51,8 +54,11 @@ struct PublishStatusView: View {
                 .padding(14)
                 .frame(width: 300)
         }
-        .onChange(of: status) { _, newStatus in
-            guard newStatus.isAnnounced else { return }
+        .onChange(of: status) { oldStatus, newStatus in
+            guard !newStatus.isTransient else { return }
+            let previous = lastSettled ?? oldStatus
+            lastSettled = newStatus
+            guard PublishStatus.shouldAnnounce(from: previous, to: newStatus) else { return }
             AccessibilityNotification.Announcement(newStatus.title).post()
         }
     }
@@ -145,14 +151,6 @@ extension PublishStatus {
             String(localized: "A safety check stopped your latest changes from going live. Visitors still see the version before them.")
         case .failed(let reason):
             OwnerFacingCopy.operation(reason: reason, exitCode: nil).summary
-        }
-    }
-
-    /// Whether VoiceOver announces a change to this status (see `PublishStatusView`).
-    var isAnnounced: Bool {
-        switch self {
-        case .live, .blocked, .failed, .waitingForConnection: true
-        case .notPublishedYet, .changesWaiting, .waitingToPublish, .publishing: false
         }
     }
 }

@@ -79,6 +79,9 @@ final class DeployModel {
     /// site opens (``loadLastPublished(configDirectory:)``) and updated by every successful
     /// deploy; the toolbar's publish status shows it.
     private(set) var lastPublished: SiteSettings.LastPublished?
+    /// Whether this site has ever published (`SiteSettings.workerDeployed`), so a site published
+    /// before ``lastPublished`` was recorded still shows as live (#2212).
+    private(set) var hasPublishedBefore = false
 
     /// Bound to a custom slide-up drawer in `SiteWindow`. The view sets this back to false
     /// when the user clicks "Dismiss" (we never auto-close — users want to read the URL).
@@ -934,7 +937,9 @@ final class DeployModel {
     /// Reads this site's last successful publish from its settings (#2212). Called when the site
     /// opens; a missing or unreadable settings file just means "not published yet".
     func loadLastPublished(configDirectory: URL) async {
-        lastPublished = (try? await SiteConfigStore(configDirectory: configDirectory).load())?.lastPublished
+        let settings = try? await SiteConfigStore(configDirectory: configDirectory).load()
+        lastPublished = settings?.lastPublished
+        hasPublishedBefore = settings?.workerDeployed == true
     }
 
     /// What `credentialAvailability(allowingUserInteraction:)` found. Split out from the plain
@@ -1550,6 +1555,7 @@ final class DeployModel {
                 domainConflictPresented = presentation == .foreground
             }
             lastPublished = await PublishStatus.recordPublished(url: displayURL, configDirectory: configDirectory)
+            hasPublishedBefore = true
             transition(siteID: siteID, to: .succeeded(url: displayURL, duration: duration))
         case .failed(let reason, let exit):
             workerNameConflictPresented = false

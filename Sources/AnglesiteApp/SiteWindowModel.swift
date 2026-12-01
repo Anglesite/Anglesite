@@ -131,6 +131,7 @@ final class SiteWindowModel {
             queueState: invisiblePublishState,
             isPublishing: deploy.isRunning,
             lastPublished: deploy.lastPublished,
+            hasPublishedBefore: deploy.hasPublishedBefore,
             queueStateChangedAt: invisiblePublishStateChangedAt)
     }
     var publish = PublishModel()

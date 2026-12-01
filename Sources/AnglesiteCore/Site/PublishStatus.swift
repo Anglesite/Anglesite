@@ -11,7 +11,7 @@ import Foundation
 public enum PublishStatus: Equatable, Sendable {
     /// Visitors see the latest changes.
     case live
-    /// Nothing has been published yet (or not since Anglesite started recording publishes).
+    /// The site has never been published.
     case notPublishedYet
     /// An edit landed and will publish shortly.
     case changesWaiting
@@ -33,6 +33,9 @@ public enum PublishStatus: Equatable, Sendable {
     ///   - isPublishing: Whether any publish is running, including one the owner started with
     ///     Publish Site, which the background queue doesn't see.
     ///   - lastPublished: The site's last successful publish, if any.
+    ///   - hasPublishedBefore: Whether the site has ever published (`SiteSettings.workerDeployed`).
+    ///     A site published before ``SiteSettings/lastPublished`` existed has no record yet but is
+    ///     live all the same, so it reads Live, not "Not published yet".
     ///   - queueStateChangedAt: When `queueState` was entered. A publish that finished after that
     ///     (an owner's Publish Site after a background failure) supersedes a stale failure, block
     ///     or wait, since the live site now has the latest work.
@@ -40,6 +43,7 @@ public enum PublishStatus: Equatable, Sendable {
         queueState: InvisiblePublishQueue.State,
         isPublishing: Bool,
         lastPublished: SiteSettings.LastPublished?,
+        hasPublishedBefore: Bool,
         queueStateChangedAt: Date
     ) {
         if isPublishing {
@@ -55,7 +59,7 @@ public enum PublishStatus: Equatable, Sendable {
         case .queuedOffline:
             self = .waitingForConnection
         case .idle:
-            self = lastPublished == nil ? .notPublishedYet : .live
+            self = lastPublished == nil && !hasPublishedBefore ? .notPublishedYet : .live
         case .blocked(let failureCount):
             self = publishedSince ? .live : .blocked(failureCount: failureCount)
         case .failed(let reason):
@@ -101,6 +105,53 @@ public enum PublishStatus: Equatable, Sendable {
         case .waitingForConnection: "wifi.slash"
         case .blocked: "exclamationmark.shield.fill"
         case .failed: "exclamationmark.triangle.fill"
+        }
+    }
+
+    /// Whether VoiceOver should announce `new`, without moving focus. `old` is the last *settled*
+    /// status (see ``isTransient``), so a failure that clears through a retry (Couldn't publish →
+    /// Changes waiting → Publishing… → Live) still announces Live.
+    ///
+    /// Only settled outcomes are announced, and only when the outcome itself changes: Not
+    /// published, Couldn't publish and Waiting for connection when they begin, and Live only when
+    /// it ends one of those or a wait. A routine edit goes Changes waiting → Publishing… → Live a
+    /// few seconds after every pause in typing, and announcing any of that would talk over the
+    /// owner. A new reason or failure count for the same outcome isn't news either.
+    public static func shouldAnnounce(from old: PublishStatus, to new: PublishStatus) -> Bool {
+        guard old.outcome != new.outcome else { return false }
+        switch new {
+        case .blocked, .failed, .waitingForConnection:
+            return true
+        case .live:
+            switch old {
+            case .blocked, .failed, .waitingForConnection, .waitingToPublish: return true
+            default: return false
+            }
+        case .notPublishedYet, .changesWaiting, .waitingToPublish, .publishing:
+            return false
+        }
+    }
+
+    /// Whether the status passes by on every edit (Changes waiting, Publishing…). The view keeps
+    /// the last status that isn't transient to compare against in ``shouldAnnounce(from:to:)``.
+    public var isTransient: Bool {
+        switch self {
+        case .changesWaiting, .publishing: true
+        default: false
+        }
+    }
+
+    /// The case, without its associated value.
+    private var outcome: Int {
+        switch self {
+        case .live: 0
+        case .notPublishedYet: 1
+        case .changesWaiting: 2
+        case .waitingToPublish: 3
+        case .publishing: 4
+        case .waitingForConnection: 5
+        case .blocked: 6
+        case .failed: 7
         }
     }
 
