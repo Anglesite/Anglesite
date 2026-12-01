@@ -73,6 +73,18 @@ printf 'WEBMENTION_RECEIVE_ENABLED=true\n' >> .site-config
 npm ci --no-audit --no-fund
 npm run build:ci
 
+# An EmDash site made before worker/ had its own tsconfig (#2259) receives the new worker/ (it is
+# app-owned there, TemplateScriptsManifest.emdashOverlayFiles) but keeps its own root tsconfig,
+# which does not exclude worker/ and so still checks it with lib.dom. Its build must keep passing:
+# re-run the type check with that older tsconfig.
+cp tsconfig.json tsconfig.json.current
+node -e 'const fs = require("fs"); const t = JSON.parse(fs.readFileSync("tsconfig.json", "utf8"));
+  if (!t.exclude.includes("worker")) { console.error("the overlay tsconfig no longer excludes worker/; update this check"); process.exit(1); }
+  t.exclude = t.exclude.filter((entry) => entry !== "worker");
+  fs.writeFileSync("tsconfig.json", JSON.stringify(t, null, 2) + "\n");'
+npx astro check || { echo "worker/ no longer type-checks in a site whose tsconfig predates worker/tsconfig.json" >&2; exit 1; }
+mv tsconfig.json.current tsconfig.json
+
 # The article routes render on request, so they must not be prerendered files.
 [[ ! -e dist/client/articles/index.html ]] || { echo "the article index was prerendered" >&2; exit 1; }
 # So do the routes that list articles (#2133): the feeds, the article sitemap and the tag pages.
