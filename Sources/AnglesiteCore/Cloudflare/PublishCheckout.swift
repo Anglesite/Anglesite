@@ -5,38 +5,61 @@ import Foundation
 ///
 /// Since #2244, edits saved in another app reach the preview's working copy (`/workspace/site`)
 /// before they're committed. The owner decided Publish deploys **only committed work** (git is
-/// the source of truth, #72), so every Publish step runs in this checkout instead: a detached
-/// `git worktree` of the host's branch tip (`origin`, the read-only host share) at ``path``, with
+/// the source of truth, #72), so every Publish step runs in a checkout instead: a detached
+/// `git worktree` of the host's branch tip (`origin`, the read-only host share), with
 /// `node_modules` shared from the working copy through a symlink.
+///
+/// Each attempt (one `ContainerDeployExecutor`: a Publish, or one source-push gate run) gets its
+/// own fresh checkout under ``root``, so a Backup that commits and gates while a Publish is
+/// building never moves or resets the directory that Publish is reading. Checkouts are removed
+/// when an attempt releases them, and any left behind are pruned by a later prepare once they're
+/// ``staleAfterMinutes`` old.
 public enum PublishCheckout {
-    /// Where the checkout lives in the guest.
-    public static let path = "/workspace/publish"
+    /// Where attempts' checkouts live in the guest, one directory each.
+    public static let root = "/workspace/publish"
 
-    /// The preview's working copy, which the checkout is made from.
+    /// The preview's working copy, which checkouts are made from.
     public static let workingCopy = "/workspace/site"
 
-    /// `argv` (run in ``workingCopy``) that makes ``path`` an exact checkout of the host's
-    /// committed tip and prints that commit. Reuses an existing checkout already at that commit,
-    /// resetting any tracked file a previous attempt changed (untracked build output is kept and
-    /// rebuilt anyway); otherwise recreates it.
-    public static func prepareArgv() -> [String] {
+    /// How old a leftover checkout must be before a later prepare removes it: far longer than
+    /// any Publish attempt runs.
+    public static let staleAfterMinutes = 360
+
+    /// A new attempt's checkout path, under ``root``.
+    public static func newPath() -> String {
+        root + "/" + UUID().uuidString.lowercased()
+    }
+
+    /// `argv` (run in ``workingCopy``) that makes `path` a fresh, exact checkout of the host's
+    /// committed tip and prints that commit. Any existing directory at `path` is replaced, never
+    /// reused, so nothing a previous run left there survives. Also removes leftover checkouts
+    /// older than ``staleAfterMinutes``.
+    public static func prepareArgv(path: String) -> [String] {
         let script = """
         set -e
-        d="$1"; src="$2"
+        d="$1"; src="$2"; root="$3"; stale="$4"
         git fetch -q origin
         target=$(git rev-parse -q --verify '@{u}^{commit}' 2>/dev/null || git rev-parse 'HEAD^{commit}')
-        if [ "$(git -C "$d" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null)" = "$target" ] \\
-          && [ "$(git -C "$d" rev-parse --show-toplevel 2>/dev/null)" = "$d" ]; then
-          git -C "$d" reset -q --hard "$target"
-        else
-          git worktree remove --force "$d" >/dev/null 2>&1 || rm -rf "$d"
-          git worktree prune
-          git worktree add -q --detach "$d" "$target"
-        fi
-        [ -e "$d/node_modules" ] || ln -s "$src/node_modules" "$d/node_modules"
+        mkdir -p "$root"
+        find "$root" -mindepth 1 -maxdepth 1 -type d -mmin +"$stale" | while IFS= read -r old; do
+          git worktree remove --force "$old" >/dev/null 2>&1 || rm -rf "$old"
+        done
+        git worktree remove --force "$d" >/dev/null 2>&1 || rm -rf "$d"
+        git worktree prune
+        git worktree add -q --detach "$d" "$target"
+        ln -s "$src/node_modules" "$d/node_modules"
         printf '%s\\n' "$target"
         """
-        return ["sh", "-c", script, "anglesite-publish-checkout", path, workingCopy]
+        return ["sh", "-c", script, "anglesite-publish-checkout", path, workingCopy, root, String(staleAfterMinutes)]
+    }
+
+    /// `argv` (run in ``workingCopy``) that removes an attempt's checkout at `path`.
+    public static func releaseArgv(path: String) -> [String] {
+        let script = """
+        git worktree remove --force "$1" >/dev/null 2>&1 || rm -rf "$1"
+        git worktree prune
+        """
+        return ["sh", "-c", script, "anglesite-publish-release", path]
     }
 
     /// The commit `prepareArgv` printed, or `nil` if it printed something else.

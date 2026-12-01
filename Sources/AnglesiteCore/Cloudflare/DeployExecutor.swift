@@ -134,6 +134,8 @@ public struct ContainerDeployExecutor: DeployExecutor {
     let workTree: WorkTree
     /// The committed checkout this executor prepared, pinned for its lifetime (one Publish attempt).
     private let checkoutPin = PublishCheckout.Pin()
+    /// This executor's own checkout directory, so concurrent attempts never share one (#2255).
+    let checkoutPath = PublishCheckout.newPath()
 
     /// Which copy of the site in the guest an executor works in.
     public enum WorkTree: Sendable, Equatable {
@@ -146,7 +148,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
 
     /// The guest directory every step runs in.
     var guestDirectory: String {
-        workTree == .committed ? PublishCheckout.path : PublishCheckout.workingCopy
+        workTree == .committed ? checkoutPath : PublishCheckout.workingCopy
     }
 
     /// Creates an executor that runs steps in `siteID`'s container through `control`.
@@ -173,11 +175,11 @@ public struct ContainerDeployExecutor: DeployExecutor {
     /// ``WorkTree/preview``.
     func ensureWorkTree(source: String) async -> String? {
         guard workTree == .committed else { return nil }
-        let control = control, siteID = siteID, logCenter = logCenter
+        let control = control, siteID = siteID, logCenter = logCenter, path = checkoutPath
         let outcome = await checkoutPin.commit {
             do {
                 let result = try await WranglerInvocation.exec(
-                    control: control, siteID: siteID, argv: PublishCheckout.prepareArgv(),
+                    control: control, siteID: siteID, argv: PublishCheckout.prepareArgv(path: path),
                     environment: [:], workingDirectory: PublishCheckout.workingCopy,
                     logCenter: logCenter, source: source)
                 guard result.exitCode == 0, let commit = PublishCheckout.preparedCommit(from: result.stdout) else {
@@ -194,6 +196,20 @@ public struct ContainerDeployExecutor: DeployExecutor {
         case .success: return nil
         case .failure(let error):
             return "couldn't get the site's saved history ready to publish: \(error.detail)"
+        }
+    }
+
+    /// Removes this executor's committed checkout, once the attempt is over. Best effort: a
+    /// checkout left behind is pruned by a later prepare. No-op for ``WorkTree/preview``.
+    func releaseWorkTree(source: String) async {
+        guard workTree == .committed else { return }
+        do {
+            _ = try await WranglerInvocation.exec(
+                control: control, siteID: siteID, argv: PublishCheckout.releaseArgv(path: checkoutPath),
+                environment: [:], workingDirectory: PublishCheckout.workingCopy,
+                logCenter: logCenter, source: source)
+        } catch {
+            await logCenter.append(source: source, stream: .stderr, text: "couldn't remove the publish checkout: \(error)")
         }
     }
 
@@ -476,7 +492,12 @@ public struct ContainerDeployExecutor: DeployExecutor {
             return [
                 "sh", "-c",
                 // `-C .`: the step's working directory, the committed checkout when publishing (#2255).
-                "tar czf /tmp/source-bundle.tar.gz -C . --exclude=dist --exclude=node_modules . " +
+                // There `.git` is only a pointer file into the guest, so the history goes in as a
+                // git bundle at the archive root instead (`git clone .git.bundle` restores it).
+                "rm -rf /tmp/source-history && mkdir -p /tmp/source-history " +
+                "&& git bundle create /tmp/source-history/.git.bundle HEAD " +
+                "&& tar czf /tmp/source-bundle.tar.gz --exclude=.git --exclude=dist --exclude=node_modules -C . . " +
+                "-C /tmp/source-history .git.bundle " +
                 "&& npx wrangler r2 object put \"$1/source/$(basename \"$1\").tar.gz\" " +
                 "--file=/tmp/source-bundle.tar.gz --remote",
                 "sh", bucket

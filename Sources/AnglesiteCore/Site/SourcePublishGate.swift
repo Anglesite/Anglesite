@@ -129,7 +129,9 @@ public struct SourcePublishGate: Sendable {
     /// `scripts/pre-deploy-check.ts --json --source` run there. The caller commits before gating,
     /// so the scan sees exactly the commit about to be pushed — and, unlike the preview's working
     /// copy, nothing uncommitted from another app (#2244). `syncFromHost` still runs first, to keep
-    /// the preview current. A sync or exec failure is an `.error`, never a pass.
+    /// the preview current, but the scan doesn't depend on it: the checkout fetches the host's
+    /// commits itself, so a failed sync is logged and the scan goes ahead. A checkout or exec
+    /// failure is an `.error`, never a pass. The checkout is removed once the scan is done.
     public static func containerRuntime(
         control: any LocalContainerControl,
         siteID: String,
@@ -147,9 +149,12 @@ public struct SourcePublishGate: Sendable {
                 do {
                     try await syncFromHost()
                 } catch {
-                    return .error(reason: "couldn't bring the site's latest changes into its runtime: \(error)")
+                    await logCenter.append(
+                        source: source, stream: .stderr,
+                        text: "couldn't bring the preview up to date (\(error)); checking the saved site anyway")
                 }
                 if let reason = await executor.ensureWorkTree(source: source) {
+                    await executor.releaseWorkTree(source: source)
                     return .error(reason: reason)
                 }
                 let check = PreDeployCheck(invoke: { _ in
@@ -160,7 +165,9 @@ public struct SourcePublishGate: Sendable {
                         logCenter: logCenter, source: source)
                     return (stdout: result.stdout, exitCode: result.exitCode)
                 })
-                return await check.check(siteID: siteID, siteDirectory: URL(fileURLWithPath: executor.guestDirectory))
+                let verdict = await check.check(siteID: siteID, siteDirectory: URL(fileURLWithPath: executor.guestDirectory))
+                await executor.releaseWorkTree(source: source)
+                return verdict
             })
     }
 }

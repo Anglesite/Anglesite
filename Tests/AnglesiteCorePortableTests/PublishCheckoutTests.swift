@@ -8,13 +8,14 @@ import Foundation
 @Suite("PublishCheckout")
 struct PublishCheckoutTests {
     struct Fixture {
-        let host: URL, guest: URL, publish: URL
+        let host: URL, guest: URL, root: URL, publish: URL
 
         init() throws {
             let base = FileManager.default.temporaryDirectory.appendingPathComponent("publish-\(UUID().uuidString)")
             host = base.appendingPathComponent("Source")
             guest = base.appendingPathComponent("site")
-            publish = base.appendingPathComponent("publish")
+            root = base.appendingPathComponent("publish")
+            publish = root.appendingPathComponent("attempt-1")
             try FileManager.default.createDirectory(at: host, withIntermediateDirectories: true)
             try Self.write("# About\n", host, "src/pages/about.md")
             try Self.write("node_modules/\ndist/\n", host, ".gitignore")
@@ -55,10 +56,12 @@ struct PublishCheckoutTests {
         }
 
         /// The real script, pointed at this fixture's directories instead of `/workspace/…`.
-        func prepare() throws -> ContainerExecResult {
-            var argv = PublishCheckout.prepareArgv()
-            argv[argv.count - 2] = publish.path
-            argv[argv.count - 1] = guest.path
+        func prepare(at path: URL? = nil, staleAfterMinutes: String? = nil) throws -> ContainerExecResult {
+            var argv = PublishCheckout.prepareArgv(path: (path ?? publish).path)
+            // [..., path, workingCopy, root, stale]
+            argv[argv.count - 3] = guest.path
+            argv[argv.count - 2] = root.path
+            if let staleAfterMinutes { argv[argv.count - 1] = staleAfterMinutes }
             return try Self.run(argv, in: guest)
         }
 
@@ -89,17 +92,47 @@ struct PublishCheckoutTests {
         #expect(link == f.guest.appendingPathComponent("node_modules").path)
     }
 
-    @Test("a second prepare at the same commit resets changed files and keeps build output")
-    func reuseResets() throws {
+    @Test("a prepare never reuses a directory: anything a previous run left is gone")
+    func prepareStartsFresh() throws {
         let f = try Fixture()
         _ = try f.prepare()
         try Fixture.write("# Tampered\n", f.publish, "src/pages/about.md")
+        try Fixture.write("stray\n", f.publish, "scripts/restored-by-an-earlier-run.ts")
         try Fixture.write("<html>", f.publish, "dist/index.html")
 
         let again = try f.prepare()
         #expect(again.exitCode == 0, "\(again.stderr)")
         #expect(f.text(f.publish, "src/pages/about.md") == "# About\n")
+        #expect(f.text(f.publish, "scripts/restored-by-an-earlier-run.ts") == nil)
+        #expect(f.text(f.publish, "dist/index.html") == nil)
+    }
+
+    @Test("concurrent attempts get separate checkouts; releasing one leaves the other alone")
+    func attemptsAreSeparate() throws {
+        let f = try Fixture()
+        let other = f.root.appendingPathComponent("attempt-2")
+        #expect(try f.prepare().exitCode == 0)
+        try Fixture.write("<html>", f.publish, "dist/index.html")  // attempt 1 is mid-build
+        #expect(try f.prepare(at: other).exitCode == 0)
         #expect(f.text(f.publish, "dist/index.html") == "<html>")
+
+        let released = try Fixture.run(PublishCheckout.releaseArgv(path: other.path), in: f.guest)
+        #expect(released.exitCode == 0, "\(released.stderr)")
+        #expect(!FileManager.default.fileExists(atPath: other.path))
+        #expect(f.text(f.publish, "dist/index.html") == "<html>")
+    }
+
+    @Test("a prepare removes checkouts left behind long ago")
+    func prunesStale() throws {
+        let f = try Fixture()
+        let old = f.root.appendingPathComponent("attempt-old")
+        #expect(try f.prepare(at: old).exitCode == 0)
+        let longAgo = Date(timeIntervalSinceNow: -7 * 3600)
+        try FileManager.default.setAttributes([.modificationDate: longAgo], ofItemAtPath: old.path)
+
+        #expect(try f.prepare().exitCode == 0)
+        #expect(!FileManager.default.fileExists(atPath: old.path))
+        #expect(f.text(f.publish, "src/pages/about.md") == "# About\n")
     }
 
     @Test("a newer host commit gets a fresh checkout")
