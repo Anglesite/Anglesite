@@ -75,6 +75,10 @@ final class DeployModel {
     private(set) var wasFirstDeploy: Bool = false
     /// True while the failure summary is being generated (drives a spinner in the drawer).
     private(set) var summarizing: Bool = false
+    /// This site's last successful publish, foreground or background (#2212). Loaded when the
+    /// site opens (``loadLastPublished(configDirectory:)``) and updated by every successful
+    /// deploy; the toolbar's publish status shows it.
+    private(set) var lastPublished: SiteSettings.LastPublished?
 
     /// Bound to a custom slide-up drawer in `SiteWindow`. The view sets this back to false
     /// when the user clicks "Dismiss" (we never auto-close — users want to read the URL).
@@ -913,6 +917,26 @@ final class DeployModel {
         blockedPresented = false
     }
 
+    /// Reopens the blocked-publish sheet for the most recent blocked publish, foreground or
+    /// background (a background block records the findings without presenting them). From the
+    /// toolbar's "Not published" status (#2212). No-op unless the last outcome was a block.
+    func presentBlocked() {
+        guard hasBlockedDetails else { return }
+        blockedPresented = true
+    }
+
+    /// Whether the most recent outcome was a block, so ``presentBlocked()`` has findings to show.
+    var hasBlockedDetails: Bool {
+        if case .blocked = phase { return true }
+        return false
+    }
+
+    /// Reads this site's last successful publish from its settings (#2212). Called when the site
+    /// opens; a missing or unreadable settings file just means "not published yet".
+    func loadLastPublished(configDirectory: URL) async {
+        lastPublished = (try? await SiteConfigStore(configDirectory: configDirectory).load())?.lastPublished
+    }
+
     /// What `credentialAvailability(allowingUserInteraction:)` found. Split out from the plain
     /// `hasUsableToken()` Bool for the one caller that has to tell "nothing stored" apart from "a
     /// credential the app may not read without asking" (#1717).
@@ -1525,6 +1549,7 @@ final class DeployModel {
             if case .conflict = domainAttachStatus {
                 domainConflictPresented = presentation == .foreground
             }
+            lastPublished = await PublishStatus.recordPublished(url: displayURL, configDirectory: configDirectory)
             transition(siteID: siteID, to: .succeeded(url: displayURL, duration: duration))
         case .failed(let reason, let exit):
             workerNameConflictPresented = false

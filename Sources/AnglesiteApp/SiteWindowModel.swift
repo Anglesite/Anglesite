@@ -119,7 +119,20 @@ final class SiteWindowModel {
     /// annotations (Siri AI Phase B / #146 + #148).
     var annotationProvider: PreviewAnnotationProvider?
     var deploy: DeployModel
-    private(set) var invisiblePublishState: InvisiblePublishQueue.State = .idle
+    private(set) var invisiblePublishState: InvisiblePublishQueue.State = .idle {
+        didSet { if invisiblePublishState != oldValue { invisiblePublishStateChangedAt = .now } }
+    }
+    /// When ``invisiblePublishState`` was last entered, so a later Publish Site success can
+    /// supersede a stale background failure in ``publishStatus`` (#2212).
+    private(set) var invisiblePublishStateChangedAt: Date = .distantPast
+    /// What visitors see right now, for the toolbar's publish status (#2212).
+    var publishStatus: PublishStatus {
+        PublishStatus(
+            queueState: invisiblePublishState,
+            isPublishing: deploy.isRunning,
+            lastPublished: deploy.lastPublished,
+            queueStateChangedAt: invisiblePublishStateChangedAt)
+    }
     var publish = PublishModel()
     var backup = BackupModel()
     var audit = AuditModel()
@@ -3002,6 +3015,7 @@ final class SiteWindowModel {
             health.ingestDeployOutcome(outcome)
         }
         publish.refreshRemote(source: resolved.sourceDirectory)
+        await deploy.loadLastPublished(configDirectory: resolved.configDirectory)
     }
 
     // MARK: - Invisible publishing (#357)

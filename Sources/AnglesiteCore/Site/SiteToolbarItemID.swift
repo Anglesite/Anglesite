@@ -42,6 +42,9 @@ public enum SiteToolbarItemID: String, CaseIterable, Sendable {
     /// Toggles the Website inspector (Document analog, #714 v2 slice 1/3) — mutually exclusive
     /// with `inspector` (the selection/Format-analog inspector).
     case websiteInspector
+    /// Whether visitors see the latest changes: Live, Changes waiting, Publishing…, Waiting for
+    /// connection, Not published, Couldn't publish (#2212).
+    case publishStatus
 
     /// Whether this item starts in the toolbar's curated default set, vs. hidden in the palette
     /// until a user adds it via View ▸ Customize Toolbar… (#510). `SiteWindow` drives each item's
@@ -55,7 +58,7 @@ public enum SiteToolbarItemID: String, CaseIterable, Sendable {
              .aiSearch, .domain, .integration, .siriReadiness, .relatedPages, .github, .styleGuide:
             return false
         case .openInBrowser, .insert, .deploy, .chat, .inspector, .wysiwygPalette, .sync,
-             .securityReports, .websiteInspector:
+             .securityReports, .websiteInspector, .publishStatus:
             return true
         }
     }

@@ -357,6 +357,9 @@
     "A phone number" : {
 
     },
+    "A safety check stopped your latest changes from going live. Visitors still see the version before them." : {
+
+    },
     "A service or one-off" : {
 
     },
@@ -1158,6 +1161,9 @@
 
     },
     "Changes made on another Mac couldn't be combined with this one automatically." : {
+
+    },
+    "Changes waiting" : {
 
     },
     "Changing your Fediverse handle" : {
@@ -2824,6 +2830,9 @@
     "Last checked %@" : {
 
     },
+    "Last published %@" : {
+
+    },
     "Learn more about Atmosphere" : {
 
     },
@@ -3356,6 +3365,12 @@
     "Not now" : {
 
     },
+    "Not published" : {
+
+    },
+    "Not published yet" : {
+
+    },
     "Not reachable" : {
 
     },
@@ -3797,6 +3812,9 @@
     "Publish Site…" : {
 
     },
+    "Publish Status" : {
+
+    },
     "Publish a private copy of this site to your GitHub account" : {
 
     },
@@ -3810,6 +3828,9 @@
 
     },
     "Publish readiness" : {
+
+    },
+    "Publish status" : {
 
     },
     "Publish this site at least once before connecting it for CMS mode." : {
@@ -3852,6 +3873,9 @@
 
     },
     "Publishing was interrupted." : {
+
+    },
+    "Publishing…" : {
 
     },
     "Purchasing…" : {
@@ -4571,6 +4595,12 @@
 
     },
     "Shows this site's open GitHub security advisories and Dependabot alerts" : {
+
+    },
+    "Shows what the safety check found" : {
+
+    },
+    "Shows where your site is live and when it was last published" : {
 
     },
     "Sidebar" : {
@@ -5367,6 +5397,9 @@
     "Visitors can only reach it if they already know its address." : {
 
     },
+    "Visitors see your latest changes." : {
+
+    },
     "Visits each page your site links to on other sites and reports the ones that are gone. Audits take up to a minute longer, and sites that block automated visitors are reported as not checked rather than broken." : {
 
     },
@@ -5374,6 +5407,9 @@
 
     },
     "Vulnerability reports" : {
+
+    },
+    "Waiting for connection" : {
 
     },
     "Waiting for iCloud to finish copying this site's history." : {
@@ -5568,10 +5604,25 @@
     "Your editing pages" : {
 
     },
+    "Your latest changes are going live." : {
+
+    },
+    "Your latest changes will go live in a moment." : {
+
+    },
+    "Your latest changes will go live once Anglesite can publish them." : {
+
+    },
+    "Your latest changes will go live when your Mac is back online." : {
+
+    },
     "Your own terms" : {
 
     },
     "Your site is live. Connect a domain?" : {
+
+    },
+    "Your site isn't on the web yet. Choose Publish Site to put it there." : {
 
     },
     "Your site wasn't backed up" : {
