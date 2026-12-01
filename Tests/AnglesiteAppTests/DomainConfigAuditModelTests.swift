@@ -415,7 +415,7 @@ struct DomainConfigAuditModelTests {
         model.runAudit()
         // Let the spawned `Task` actually start and suspend inside `reader.resolveZoneID`, so
         // dismissal below races a run that's genuinely still in flight.
-        while await reader.callCount() == 0 { await Task.yield() }
+        try await waitUntil("the audit to start its zone lookup") { await reader.callCount() > 0 }
         #expect(model.phase == .auditing(domain: "example.com"))
 
         model.dismissSheet()
@@ -445,7 +445,7 @@ struct DomainConfigAuditModelTests {
         defer { staleCleanup() }
         model.configure(site: staleSite)
         model.runAudit()
-        while await reader.callCount() == 0 { await Task.yield() }
+        try await waitUntil("the audit to start its zone lookup") { await reader.callCount() > 0 }
 
         model.dismissSheet()
 
@@ -454,7 +454,7 @@ struct DomainConfigAuditModelTests {
         defer { freshCleanup() }
         model.configure(site: freshSite)
         model.runAudit()
-        while await reader.callCount() == 1 { await Task.yield() }
+        try await waitUntil("the second audit to start its zone lookup") { await reader.callCount() > 1 }
         #expect(model.phase == .auditing(domain: "fresh.example"))
 
         // The stale first lookup resolves after the second run has already started — it must not

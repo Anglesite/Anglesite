@@ -6,6 +6,9 @@ import AnglesiteTestSupport
 
 private actor GatedDeployExecutor: DeployExecutor {
     private var buildContinuation: CheckedContinuation<Void, Never>?
+    /// Every `wrangler` subcommand the deploy ran, in order, so a test can see which target's
+    /// steps actually executed.
+    private(set) var wranglerSubcommands: [[String]] = []
 
     func run(
         step: DeployStep,
@@ -31,15 +34,18 @@ private actor GatedDeployExecutor: DeployExecutor {
             return DeployStepResult(exitCode: 0, output: "")
         case .githubPagesPublish:
             return DeployStepResult(exitCode: 0, output: "")
-        case .wranglerSubcommand:
+        case .wranglerSubcommand(let args):
+            wranglerSubcommands.append(args)
             return DeployStepResult(exitCode: 0, output: "")
         }
     }
 
-    func waitUntilBuildIsParked() async {
-        while buildContinuation == nil {
-            await Task.yield()
-        }
+    /// Waits for the deploy to park in the build step. Bounded and cancellation-aware (#2237): it
+    /// used to spin on `Task.yield()` with no deadline, so a deploy that ended before reaching the
+    /// build step left it spinning forever — ignoring `.timeLimit`, pinning cooperative-pool
+    /// threads, and starving every other test in the run until the whole `swift test` stalled.
+    func waitUntilBuildIsParked() async throws {
+        try await waitUntil("the deploy to park in the build step") { buildContinuation != nil }
     }
 
     func resumeBuild() {
@@ -123,7 +129,7 @@ struct DeployModelTests {
             configDirectory: directory,
             currentRoutes: []
         )
-        await executor.waitUntilBuildIsParked()
+        try await executor.waitUntilBuildIsParked()
 
         let isRunning = model.isRunning
         #expect(isRunning)
@@ -244,7 +250,7 @@ struct DeployModelTests {
         // into the real pipeline and parks on a fresh build continuation — wait for it, then
         // resume it, mirroring `suddenTerminationLeaseBracketsDeploy`'s synchronization.
         await model.renameWorkerAndRetry("my-site-2")
-        await executor.waitUntilBuildIsParked()
+        try await executor.waitUntilBuildIsParked()
         await executor.resumeBuild()
         try await waitUntil("the renamed retry to finish") { !model.isRunning }
 
@@ -325,7 +331,7 @@ struct DeployModelTests {
             to: siteDir.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
 
         model.deploy(siteID: "s", siteDirectory: siteDir, configDirectory: siteDir, currentRoutes: [])
-        await executor.waitUntilBuildIsParked()
+        try await executor.waitUntilBuildIsParked()
         await executor.resumeBuild()
         try await waitUntil("the deploy to finish") { !model.isRunning }
 
@@ -365,7 +371,7 @@ struct DeployModelTests {
             to: siteDir.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
 
         model.deploy(siteID: "s", siteDirectory: siteDir, configDirectory: siteDir, currentRoutes: [])
-        await executor.waitUntilBuildIsParked()
+        try await executor.waitUntilBuildIsParked()
         await executor.resumeBuild()
         try await waitUntil("the deploy to finish") { !model.isRunning }
 
@@ -399,7 +405,7 @@ struct DeployModelTests {
             to: siteDir.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
 
         model.deploy(siteID: "s", siteDirectory: siteDir, configDirectory: siteDir, currentRoutes: [])
-        await executor.waitUntilBuildIsParked()
+        try await executor.waitUntilBuildIsParked()
         await executor.resumeBuild()
         try await waitUntil("the deploy to finish") { !model.isRunning }
 
@@ -434,7 +440,7 @@ struct DeployModelTests {
             to: siteDir.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
 
         model.deploy(siteID: "s", siteDirectory: siteDir, configDirectory: siteDir, currentRoutes: [])
-        await executor.waitUntilBuildIsParked()
+        try await executor.waitUntilBuildIsParked()
         await executor.resumeBuild()
         try await waitUntil("the deploy to finish") { !model.isRunning }
 
@@ -464,7 +470,7 @@ struct DeployModelTests {
         try! "CF_PROJECT_NAME=my-site\n".write(to: siteDir.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
 
         model.deploy(siteID: "s", siteDirectory: siteDir, configDirectory: siteDir, currentRoutes: [])
-        await executor.waitUntilBuildIsParked()
+        try await executor.waitUntilBuildIsParked()
         await executor.resumeBuild()
         try await waitUntil("the deploy to finish") { !model.isRunning }
 
@@ -617,7 +623,7 @@ struct DeployModelTests {
         // (as the conflict tests do defensively) would resume nothing and hang this deploy
         // forever.
         model.deploy(siteID: "test-site", siteDirectory: dir, configDirectory: dir, currentRoutes: [])
-        await executor.waitUntilBuildIsParked()
+        try await executor.waitUntilBuildIsParked()
         await executor.resumeBuild()
         try await waitUntil("the deploy to finish") { !model.isRunning }
 
@@ -653,7 +659,7 @@ struct DeployModelTests {
         try await configStore.save(SiteSettings(activeWorkerIDs: ["indieauth"]))
 
         model.deploy(siteID: "test-site", siteDirectory: dir, configDirectory: configDir, currentRoutes: [])
-        await executor.waitUntilBuildIsParked()
+        try await executor.waitUntilBuildIsParked()
         await executor.resumeBuild()
         try await waitUntil("the provisioning-without-container deploy to finish") { !model.isRunning }
 
@@ -690,7 +696,7 @@ struct DeployModelTests {
         // D1/KV-free path as a genuinely static site, so this reaches the build step and
         // succeeds like `staticSiteDeploysUnaffected` — but it must also warn, unlike that case.
         model.deploy(siteID: "test-site", siteDirectory: dir, configDirectory: configDir, currentRoutes: [])
-        await executor.waitUntilBuildIsParked()
+        try await executor.waitUntilBuildIsParked()
         await executor.resumeBuild()
         try await waitUntil("the deploy to finish") { !model.isRunning }
 
@@ -760,7 +766,7 @@ struct DeployModelTests {
         #expect(await providerCalls.count == 1)
 
         await model.renameWorkerAndRetry("my-site-2")
-        await executor.waitUntilBuildIsParked()
+        try await executor.waitUntilBuildIsParked()
         await executor.resumeBuild()
         try await waitUntil("the renamed retry to finish") { !model.isRunning }
 
@@ -782,7 +788,7 @@ struct DeployModelTests {
         try! LicensingStore(sourceDirectory: siteDir).save(LicensingPolicy(licenseChosen: true))
 
         model.deploy(siteID: "s", siteDirectory: siteDir, configDirectory: siteDir, currentRoutes: [])
-        await executor.waitUntilBuildIsParked()
+        try await executor.waitUntilBuildIsParked()
         await executor.resumeBuild()
         try await waitUntil("the first deploy to finish") { !model.isRunning }
         guard case .succeeded = model.phase else {
@@ -792,7 +798,7 @@ struct DeployModelTests {
         #expect(wasFirstDeploy)
 
         model.deploy(siteID: "s", siteDirectory: siteDir, configDirectory: siteDir, currentRoutes: [])
-        await executor.waitUntilBuildIsParked()
+        try await executor.waitUntilBuildIsParked()
         await executor.resumeBuild()
         try await waitUntil("the second deploy to finish") { !model.isRunning }
         guard case .succeeded = model.phase else {
@@ -823,7 +829,7 @@ struct DeployModelTests {
         // `deploy()` starts is a no-op (`buildContinuation` is still nil at that point) and leaves
         // the real gated continuation, set later inside `runDeploy`, waiting forever. Same fix
         // applies below in `signInSuccessPersistsAndDispatches`.
-        await executor.waitUntilBuildIsParked()
+        try await executor.waitUntilBuildIsParked()
         await executor.resumeBuild()
         try await waitUntil("the deploy to finish") { !model.isRunning }
 
@@ -909,7 +915,7 @@ struct DeployModelTests {
         // build step is reached. Wait for it to actually park before resuming it (see the note in
         // `oauthCredentialSatisfiesHasUsableToken` above for why the ordering matters).
         await model.signInWithCloudflare()
-        await executor.waitUntilBuildIsParked()
+        try await executor.waitUntilBuildIsParked()
         await executor.resumeBuild()
         try await waitUntil("the dispatched deploy to finish after sign-in") { !model.isRunning }
 
@@ -1293,7 +1299,7 @@ struct DeployModelTests {
 
         let ccBY = LicenseCatalog.entries.first { $0.id == "cc-by-4.0" }!.ref
         await model.confirmLicenseChoice(ccBY)
-        await executor.waitUntilBuildIsParked()
+        try await executor.waitUntilBuildIsParked()
         await executor.resumeBuild()
         try await waitUntil("the parked deploy to finish after confirming the license") { !model.isRunning }
 
@@ -1321,7 +1327,7 @@ struct DeployModelTests {
 
         model.deploy(siteID: "s", siteDirectory: directory, configDirectory: directory, currentRoutes: [])
         await model.confirmLicenseChoice(nil)
-        await executor.waitUntilBuildIsParked()
+        try await executor.waitUntilBuildIsParked()
         await executor.resumeBuild()
         try await waitUntil("the parked deploy to finish after confirming the license") { !model.isRunning }
 
@@ -1372,15 +1378,18 @@ struct DeployModelTests {
 
         await model.answerWorkersPlan(paid: true)
         let planAfterAnswer = model.workersPlanQuestionPresented
+        let runningAfterAnswer = model.isRunning
         #expect(!planAfterAnswer)
+        #expect(runningAfterAnswer, "answering should resume the parked publish")
         #expect(try SiteConfigStore.read(from: site.configURL).emdashWorkersPaidPlan == true)
-        await executor.waitUntilBuildIsParked()
-        await executor.resumeBuild()
-        try await waitUntil("the parked deploy to finish after answering the Workers plan question") { !model.isRunning }
-        guard case .succeeded = model.phase else {
-            Issue.record("expected the parked deploy to run after answering, got \(model.phase)")
-            return
-        }
+
+        // The resumed publish runs through the EmDash target, whose first step provisions the
+        // site's database. That provisioning (and everything after it) is `EmDashDeployTarget`'s
+        // own tests' business; this gated executor doesn't script wrangler's output for it, so the
+        // publish stops there (#2237). What this test owns is that the answer resumed it.
+        try await waitUntil("the resumed publish to finish after answering the Workers plan question") { !model.isRunning }
+        let ranEmDashProvisioning = await executor.wranglerSubcommands.contains(["d1", "list", "--json"])
+        #expect(ranEmDashProvisioning, "the resumed publish should run the EmDash target, got \(model.phase)")
     }
 
     @Test("cancelling the Workers plan question publishes nothing and asks again next time")
@@ -1465,7 +1474,7 @@ struct DeployModelTests {
 
         // The parked deploy is still there: a valid choice now resumes it.
         await model.confirmLicenseChoice(nil)
-        await executor.waitUntilBuildIsParked()
+        try await executor.waitUntilBuildIsParked()
         await executor.resumeBuild()
         try await waitUntil("the parked deploy to finish after a valid license choice") { !model.isRunning }
         guard case .succeeded = model.phase else {

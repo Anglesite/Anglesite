@@ -168,6 +168,10 @@ final class PlistEditorModelBotPreferenceSyncTests {
 
     @Test("flag on, no Cloudflare token: never attempts resolution")
     func noToken() async throws {
+        // Token lookup checks the `CLOUDFLARE_API_TOKEN` env var before the keychain, and other
+        // suites set it concurrently — so "no token" has to hold the var unset (#2237).
+        let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimClear()
+        defer { cfToken.release() }
         let (model, keychainCleanup) = try makeModel(token: nil)
         defer { keychainCleanup() }
         await model.load()
