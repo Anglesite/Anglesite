@@ -60,11 +60,16 @@ describe("Tabs, enhanced", () => {
     );
     const html = await render("Tabs", { label: options.label }, panels.join(""));
     const { window, document } = page(options.style ? `<div style="${options.style}">${html}</div>` : html, options.hash);
+    // Records what the script scrolls to: this window's own prototype, so no other test sees it.
+    const scrolled: string[] = [];
+    window.HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      scrolled.push(this.id);
+    };
     enhanceTabs(document);
     const tabs = [...document.querySelectorAll<HTMLButtonElement>("[role=tab]")];
     const panelEls = [...document.querySelectorAll<HTMLElement>("[role=tabpanel]")];
     const selected = () => tabs.findIndex((tab) => tab.getAttribute("aria-selected") === "true");
-    return { window, document, tabs, panels: panelEls, selected };
+    return { window, document, tabs, panels: panelEls, selected, scrolled };
   }
 
   it("builds a labelled tab row wired to its panels, first tab selected", async () => {
@@ -135,13 +140,17 @@ describe("Tabs, enhanced", () => {
   });
 
   it("shows the panel a link points into, on load and when the hash changes", async () => {
+    // Selected, and scrolled to: the scroll is the part the visitor notices.
     const loaded = await tabsPage({ hash: "#body-2" });
     expect(loaded.selected()).toBe(2);
+    expect(loaded.scrolled).toEqual(["body-2"]);
 
-    const { window, selected } = await tabsPage();
+    const { window, selected, scrolled } = await tabsPage();
+    expect(scrolled).toEqual([]);
     window.location.hash = "#body-1";
     await new Promise((resolve) => window.setTimeout(resolve, 0));
     expect(selected()).toBe(1);
+    expect(scrolled).toEqual(["body-1"]);
   });
 
   it("enhances a set only once", async () => {

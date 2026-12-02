@@ -2,7 +2,7 @@
  * The script behind `Gallery.astro` (#2219): a click on a thumbnail opens the picture in a larger
  * view on the same page — a native `<dialog>`, so focus is kept inside it while it is open, Escape
  * closes it, and focus goes back to the thumbnail. Previous and next buttons (and Left/Right,
- * flipped on a right-to-left page) step through the gallery. A click with a modifier key (open in
+ * flipped when the gallery reads right to left) step through the gallery. A click with a modifier key (open in
  * a new tab, and so on) is left to the browser.
  *
  * It lives here rather than inline in the component so its behaviour can be tested against a DOM
