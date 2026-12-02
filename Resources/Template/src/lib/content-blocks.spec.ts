@@ -22,6 +22,11 @@ const manifest = JSON.parse(readFileSync("blocks.manifest.json", "utf8")) as { m
 const BLOCKS = ["Callout", "Accordion", "Steps", "Tabs", "Tab", "Gallery", "GalleryImage", "MermaidDiagram"] as const;
 /** Blocks that enhance themselves with a script; every other block ships no JavaScript. */
 const SCRIPTED: ReadonlySet<Block> = new Set(["Tabs", "Gallery"]);
+/** The module each scripted block's `<script>` runs (tested in content-blocks.dom.spec.ts). */
+const ENHANCERS = {
+  Tabs: { fn: "enhanceTabs", file: "tabs-enhance" },
+  Gallery: { fn: "enhanceGalleries", file: "gallery-enhance" },
+} as const;
 /** The owner-facing manifest name, where it isn't the component name. */
 const DISPLAY_NAMES: Partial<Record<Block, string>> = { GalleryImage: "Gallery Image", MermaidDiagram: "Diagram" };
 /** Blocks that take no child content. */
@@ -96,6 +101,15 @@ describe("content blocks: manifest registration", () => {
           // Bare `<script>` only: no is:inline, set:html or other attribute that changes how it ships.
           expect(tags.length).toBeGreaterThan(0);
           for (const tag of tags) expect(tag).toBe("<script>");
+        });
+
+        it("runs the module its behaviour is tested through", () => {
+          // content-blocks.dom.spec.ts drives these modules in a DOM; the component must run the
+          // same code, not a copy of it.
+          const module = ENHANCERS[block as keyof typeof ENHANCERS];
+          const script = scriptBody(source(block));
+          expect(script).toContain(`import { ${module.fn} } from "../lib/${module.file}";`);
+          expect(script).toContain(`${module.fn}(document);`);
         });
       } else {
         it("ships no JavaScript", () => {
@@ -220,16 +234,6 @@ describe("Tabs", () => {
     expect(findings(html)).toEqual([]);
   });
 
-  it("leaves browser shortcuts and page scrolling alone (#2252 review)", () => {
-    // No DOM in this suite, so these guard the source: a keydown with a modifier (Alt/Cmd+Left is
-    // Back) must return before preventDefault, and a horizontal tab row must not take Up/Down.
-    const script = scriptBody(source("Tabs"));
-    expect(script).not.toBe("");
-    expect(script).toMatch(/if \(event\.altKey \|\| event\.ctrlKey \|\| event\.metaKey \|\| event\.shiftKey\) return;/);
-    expect(script.indexOf("event.altKey")).toBeLessThan(script.indexOf("preventDefault"));
-    expect(script).not.toMatch(/ArrowUp|ArrowDown/);
-  });
-
   it("leaves the label off when none is given", async () => {
     expect(await render("Tabs", { label: "  " }, "")).not.toContain("data-tabs-label");
   });
@@ -287,13 +291,6 @@ describe("Gallery", () => {
     expect(findings(named)).toEqual([]);
     const unnamed = await container.renderToString(gallery, { props: {}, slots: { default: items.join("") } });
     expect(unnamed).not.toMatch(/role="group"|aria-label=/);
-  });
-
-  it("leaves modified clicks and keys to the browser", () => {
-    const script = scriptBody(source("Gallery"));
-    expect(script).not.toBe("");
-    expect(script).toMatch(/event\.button !== 0 \|\| event\.altKey \|\| event\.ctrlKey \|\| event\.metaKey \|\| event\.shiftKey/);
-    expect(script).toMatch(/if \(event\.altKey \|\| event\.ctrlKey \|\| event\.metaKey \|\| event\.shiftKey\) return;/);
   });
 });
 

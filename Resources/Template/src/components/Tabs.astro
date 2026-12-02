@@ -11,8 +11,8 @@
  * and Cmd+Left still go Back. A link to something inside a panel selects that panel, and printing
  * shows every panel.
  *
- * The script is an Astro-processed `<script>`, which the build ships as a file — the site's CSP
- * (`script-src 'self'`) runs it, unlike an inline one.
+ * The script (`src/lib/tabs-enhance.ts`) is an Astro-processed `<script>`, which the build ships
+ * as a file — the site's CSP (`script-src 'self'`) runs it, unlike an inline one.
  */
 interface Props {
   /** What the set is about, read to screen readers with the tabs ("Sizes"). Optional. */
@@ -26,105 +26,9 @@ const { label } = Astro.props;
 </div>
 
 <script>
-  let nextId = 0;
+  import { enhanceTabs } from "../lib/tabs-enhance";
 
-  function enhance(root: HTMLElement): void {
-    const panels = [...root.children].filter(
-      (child): child is HTMLElement => child instanceof HTMLElement && child.classList.contains("tab-panel"),
-    );
-    if (panels.length === 0) return;
-    root.dataset.tabsEnhanced = "";
-    const prefix = `tabs-${++nextId}`;
-
-    const tablist = document.createElement("div");
-    tablist.className = "tabs-list";
-    tablist.setAttribute("role", "tablist");
-    if (root.dataset.tabsLabel) tablist.setAttribute("aria-label", root.dataset.tabsLabel);
-
-    const tabs = panels.map((panel, index) => {
-      const tab = document.createElement("button");
-      tab.type = "button";
-      tab.className = "tabs-tab";
-      tab.id = `${prefix}-tab-${index}`;
-      tab.setAttribute("role", "tab");
-      tab.setAttribute("aria-controls", panel.id || (panel.id = `${prefix}-panel-${index}`));
-      // A Tab not yet named has no data-tab-label; number it, so a row of new tabs doesn't read
-      // "Tab, Tab, Tab".
-      tab.textContent = panel.dataset.tabLabel ?? `Tab ${index + 1}`;
-      panel.setAttribute("role", "tabpanel");
-      panel.setAttribute("aria-labelledby", tab.id);
-      // The APG tabs pattern: Tab moves from the tab row into the panel, so a panel with nothing
-      // focusable in it takes focus itself. (Hidden panels can't, so only the selected one does.)
-      panel.tabIndex = 0;
-      panel.removeAttribute("aria-label");
-      tablist.appendChild(tab);
-      return tab;
-    });
-
-    const select = (index: number, focus: boolean): void => {
-      tabs.forEach((tab, i) => {
-        const selected = i === index;
-        tab.setAttribute("aria-selected", String(selected));
-        tab.tabIndex = selected ? 0 : -1;
-        panels[i].hidden = !selected;
-      });
-      if (focus) tabs[index].focus();
-    };
-
-    tablist.addEventListener("click", (event) => {
-      const index = tabs.indexOf((event.target as Element).closest?.(".tabs-tab") as HTMLButtonElement);
-      if (index !== -1) select(index, false);
-    });
-    tablist.addEventListener("keydown", (event) => {
-      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      const current = tabs.indexOf(document.activeElement as HTMLButtonElement);
-      if (current === -1) return;
-      const last = tabs.length - 1;
-      const next = current === last ? 0 : current + 1;
-      const previous = current === 0 ? last : current - 1;
-      const rtl = getComputedStyle(tablist).direction === "rtl";
-      const target = {
-        ArrowRight: rtl ? previous : next,
-        ArrowLeft: rtl ? next : previous,
-        Home: 0,
-        End: last,
-      }[event.key];
-      if (target === undefined) return;
-      event.preventDefault();
-      select(target, true);
-    });
-
-    root.insertBefore(tablist, root.firstChild);
-    select(0, false);
-    targets.push({ panels, select });
-  }
-
-  /** Every enhanced set, so a link into a hidden panel can find the set that holds it. */
-  const targets: { panels: HTMLElement[]; select: (index: number, focus: boolean) => void }[] = [];
-
-  /** Selects the panel holding the URL fragment's target, so a link into it lands somewhere. */
-  function revealHashTarget(): void {
-    let id: string;
-    try {
-      id = decodeURIComponent(location.hash.slice(1));
-    } catch {
-      return;
-    }
-    const target = id && document.getElementById(id);
-    if (!target) return;
-    for (const { panels, select } of targets) {
-      const index = panels.findIndex((panel) => panel.contains(target));
-      if (index === -1 || !panels[index].hidden) continue;
-      select(index, false);
-      target.scrollIntoView();
-    }
-  }
-
-  for (const root of document.querySelectorAll<HTMLElement>("[data-tabs]:not([data-tabs-enhanced])")) {
-    enhance(root);
-  }
-  revealHashTarget();
-  addEventListener("hashchange", revealHashTarget);
+  enhanceTabs(document);
 </script>
 
 <style>
