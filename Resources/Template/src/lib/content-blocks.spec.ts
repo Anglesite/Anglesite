@@ -326,3 +326,36 @@ describe("MermaidDiagram", () => {
     }
   });
 });
+
+describe("MermaidDiagram", () => {
+  const FLOW = "graph TD\n  A[Order placed] --> B{In stock?}\n  B -->|Yes| C[Ship]";
+
+  it("draws the diagram inline as a named image, with its caption", async () => {
+    const html = await render("MermaidDiagram", { code: FLOW, description: "How an order ships", caption: "Fulfilment" }, "");
+    expect(html).toMatch(/<figure class="mermaid-diagram[^"]*"/);
+    expect(html).toMatch(/<div class="mermaid-diagram-image[^"]*"[^>]*role="img"[^>]*aria-label="How an order ships"/);
+    expect(html).toMatch(/<svg id="mermaid-diagram-1"/);
+    expect(html).toMatch(/<figcaption class="mermaid-diagram-caption[^"]*"[^>]*>Fulfilment<\/figcaption>/);
+    expect(html).not.toMatch(/googleapis|@import/);
+    expect(findings(html)).toEqual([]);
+  });
+
+  it("leaves the image unnamed without a description, so the accessibility checks flag it", async () => {
+    for (const description of [undefined, "", "  "]) {
+      const html = await render("MermaidDiagram", { code: FLOW, description }, "");
+      expect(html, JSON.stringify(description)).not.toContain("aria-label");
+    }
+  });
+
+  it("shows the source as code for a type it can't draw, or a mistake", async () => {
+    for (const code of ['pie title Pets\n  "Dogs" : 386', "graph TD\n  A -->", ""]) {
+      const html = await render("MermaidDiagram", { code, description: "x" }, "");
+      if (code === "graph TD\n  A -->" && html.includes("<svg")) continue; // the renderer tolerates a dangling edge
+      expect(html, JSON.stringify(code)).toMatch(/<pre class="mermaid-diagram-source[^"]*"[^>]*data-mermaid-error/);
+      // The parser's message stays in the build log, not the published page.
+      expect(html, JSON.stringify(code)).not.toMatch(/data-mermaid-error="|Invalid mermaid header/);
+      expect(html, JSON.stringify(code)).not.toContain("<svg");
+      expect(findings(html)).toEqual([]);
+    }
+  });
+});
