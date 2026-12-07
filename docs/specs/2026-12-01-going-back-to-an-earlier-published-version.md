@@ -52,13 +52,20 @@ Cloudflare's documentation:
 - **Pages already open during a rollback** can ask for files the restored version lacks
   ([Version skew](https://developers.cloudflare.com/workers/versions-and-deployments/version-skew/)).
   A reload fixes them.
-- **Not documented:** whether a rollback restores earlier secret values or plain-text variables.
-  See Open questions.
+- **Variables and secrets belong to the version, and secrets are guarded.** This isn't
+  documented; it was measured on a throwaway Worker (2026-12-07, see "Spike: secrets and
+  variables on going back" below). Rolling back restores the earlier plain-text variables. If
+  any secret changed since that version, Cloudflare refuses the rollback (error 10220) unless
+  `?force=true` is passed, and a forced rollback serves the **old** secret values.
+- **Secret edits need the newest version live.** While an older version serves traffic, a secret
+  edit is refused
+  ([error 10215](https://developers.cloudflare.com/workers/observability/errors/#secret-modification-with-worker-versions-10215)).
+  That includes the `wrangler secret put` the app's provisioning runs.
 
 The app already holds an OAuth token with `workers_scripts` edit
 (`Sources/AnglesiteCore/Security/AnglesiteTokenTemplate.swift`) and an HTTP client for the
-Cloudflare API (`HTTPCloudflareClient`). Going back can therefore be one API call from the app,
-with no container and no `wrangler` needed.
+Cloudflare API (`HTTPCloudflareClient`). Going back can therefore run from the app with a few API
+calls, with no container and no `wrangler` needed.
 
 ## Design
 
@@ -108,12 +115,25 @@ and page names, and never "commit", "deployment", "rollback" or "Worker".
 
 1. Check that the chosen version is still within the 100 most recent and not deleted. If not,
    remove it from the list and say so.
-2. `POST …/deployments` with `{ strategy: "percentage", versions: [{ version_id, percentage: 100 }],
-   annotations: { "workers/message": "Went back to the version from <time>" } }`.
-3. On success, record a history entry with `origin: wentBack`, and update `lastPublished` and
+2. **Make a new version from the chosen one, with today's secrets**, rather than putting the old
+   version itself live. Read the chosen version's code
+   (`GET …/workers/scripts/{name}/content/v2?version={id}`) and its bindings and compatibility
+   settings (`GET …/versions/{id}`), then upload them as a new version
+   (`POST …/workers/scripts/{name}/versions`) with the current secrets, annotated
+   `"workers/message": "Went back to the version from <time>"`.
+3. `POST …/deployments` with that new version at 100%. No `force` is needed, because no secret
+   changes.
+4. On success, record a history entry with `origin: wentBack`, and update `lastPublished` and
    the status (§4).
-4. **Pause background publishing** (§4) before anything else can publish. Pausing is persisted,
+5. **Pause background publishing** (§4) before anything else can publish. Pausing is persisted,
    so it survives a relaunch.
+
+A plain rollback to the old version was measured and rejected for step 2. If a secret changed
+since that version (the ActivityPub keys or the publish token, #2168), it is refused without
+`force`. With `force`, it brings back keys that may since have been revoked or rotated. And
+while it is live, every secret edit (error 10215) fails, including the app's own provisioning.
+A new version built from the old one has none of these problems. The newest version is the live
+one again, so later publishes and secret edits work as usual.
 
 Going back changes **only the live site**. The site's own files (`Source/`, the git repository)
 still hold the newer work. That is deliberate: #72 makes git the source of truth, and silently
@@ -157,7 +177,7 @@ owner decides what happens to that newer work.
 |---|---|
 | Offline | "Going back needs an internet connection." The button is disabled, and it re-enables when the connection returns, the same rule as `waitingForConnection`. |
 | Version past retention | The row is not listed. If it is chosen just as it expires: "That version is no longer kept. Choose a more recent one." |
-| Cloudflare refuses (Durable Object change, missing storage binding) | "This version can't be restored because your site's settings have changed since then." The details go to the Debug pane (Logs are sacred). |
+| Cloudflare refuses (Durable Object change, missing storage binding, or 10220 "a secret has changed", which §3 avoids but must still be mapped) | "This version can't be restored because your site's settings have changed since then." The details go to the Debug pane (Logs are sacred). |
 | Sign-in expired | The existing sign-in flow, then retry. |
 | A publish is in progress | Wait for it, then go back. The queue serializes them. |
 
@@ -177,19 +197,41 @@ relatively and spoken absolutely ("Tuesday, December 1 at 3:12 PM").
    readable.
 2. **Pause.** Add the queue `paused` state, `PublishStatus.paused`, the menu items and the
    popover actions. This also needs no Cloudflare work.
-3. **Go back.** Add the deployments `POST`, the Earlier Versions sheet, the error mapping and
-   the Undo.
+3. **Go back.** Add the new-version upload and the deployments `POST` (§3), the Earlier Versions
+   sheet, the error mapping and the Undo. Settle open question 1 (static assets) first.
 4. **Resume decision.** Add the resume question and "Keep … and edit from there", the new git
    commit restoring `sourceCommit`.
 
 Each slice ships behind the previous one. Slices 1–2 carry no risk to a live site.
 
+## Spike: secrets and variables on going back
+
+Measured 2026-12-07 on a throwaway Worker (`PLAIN` plain-text variable, `SECRET` secret,
+deleted afterwards), through the API the app would use:
+
+| Step | Live Worker sees |
+|---|---|
+| Version 1 live | `PLAIN=v1`, `SECRET=s1` |
+| Both changed, version 2 live | `v2`, `s2` |
+| Roll back to version 1 | **refused**, 10220: "A secret has changed since this version was active … add a ?force=true query parameter" |
+| Roll back to version 1 with `?force=true` | `v1`, **`s1`** |
+| Secret edit while version 1 is live | **refused**, 10215: "the latest version of your Worker isn't currently deployed" |
+| Next ordinary upload that keeps secrets (`keep_bindings`) | `v3`, **`s2`**, so the newest secret quietly returns |
+| New version from version 1's code and variables plus `SECRET=s2`, put live without `force` | **`v1`, `s2`** |
+| Secret edit afterwards | works (`s3`) |
+
+Version 1's code was readable with `GET …/content/v2?version={id}`. Secret values can't be
+read back, which is why the new version has to be given them.
+
 ## Open questions
 
-1. **Secrets and plain-text variables on going back.** Cloudflare doesn't document whether a
-   rollback restores earlier values. Anglesite pushes some secrets on publish (the ActivityPub
-   keys and the publish token, #2168). This needs a spike on a test Worker before slice 3: set a
-   variable, publish, change it, roll back, then read it.
+1. **Static assets in the new version.** The spike Worker had no assets. A Static Assets site's
+   new version must carry the chosen version's asset manifest, through an assets upload session
+   in which files Cloudflare already holds are not re-sent. Either keep each publish's manifest in
+   the history entry (§1) or read it back from Cloudflare. Test this first in slice 3.
+   A related check: does `keep_bindings: ["secret_text"]` on a version upload carry the current
+   secrets over without the app holding their values? It does on a plain script upload (measured
+   below), but the versions endpoint hasn't been tried.
 2. **What counts as "changed pages"** for a site whose pages render on request (EmDash). The
    route snapshot lists routes, not article edits. The likely answer is "Design or code changed"
    for those sites.
