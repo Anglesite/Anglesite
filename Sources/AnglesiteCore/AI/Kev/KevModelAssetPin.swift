@@ -12,7 +12,7 @@ import Foundation
 /// for availability. The pin moves only through the bump script, as a reviewed commit.
 public enum KevModelAssetPin {
     /// Versioned prefix the files are served under; always ends in `/`.
-    public static let baseURL = URL(string: "https://anglesite.dwk.io/models/kev-0.5b/")!
+    public static let baseURL = URL(string: "https://models.anglesite.dwk.io/kev-0.5b/")!
     /// Lowercase-hex SHA-256 of the manifest bytes at ``baseURL``. Empty until assets are
     /// published: ``isConfigured`` is then `false` and the app never offers the download.
     public static let manifestSHA256 = ""
