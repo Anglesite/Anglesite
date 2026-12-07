@@ -38,6 +38,8 @@ set -euo pipefail
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO_ROOT=$(cd "$SCRIPT_DIR/.." && pwd)
 CONTAINER_DIR="$REPO_ROOT/container"
+# shellcheck source=SCRIPTDIR/lib/sidecar-manifests.sh
+source "$SCRIPT_DIR/lib/sidecar-manifests.sh"
 VERSION_FILE="$SCRIPT_DIR/node-version.txt"
 
 IMAGE_REPO="${IMAGE_REPO:-ghcr.io/anglesite/anglesite-devserver}"
@@ -84,15 +86,16 @@ trap 'rm -rf "$CTX"' EXIT
 
 echo "==> Staging build context"
 cp "$CONTAINER_DIR/Dockerfile" "$CONTAINER_DIR/.dockerignore" "$CTX/"
-cp "$CONTAINER_DIR/entrypoint.sh" "$CONTAINER_DIR/hydrate.sh" "$CONTAINER_DIR/start-dev-server.sh" "$CTX/"
+cp "$CONTAINER_DIR/entrypoint.sh" "$CONTAINER_DIR/hydrate.sh" "$CONTAINER_DIR/start-dev-server.sh" \
+    "$CONTAINER_DIR/install-sidecar-deps.sh" "$CTX/"
 
 # MCP sidecar runtime: server + manifests + lockfile. Production dependencies
-# are installed inside the image.
+# are installed inside the image by install-sidecar-deps.sh.
 mkdir -p "$CTX/mcp-sidecar"
 rsync -a \
     --exclude='node_modules/' --exclude='.git/' \
     "$SIDECAR_SRC/server/" "$CTX/mcp-sidecar/server/"
-cp "$SIDECAR_SRC/package.json" "$SIDECAR_SRC/package-lock.json" "$CTX/mcp-sidecar/"
+stage_sidecar_manifests "$SIDECAR_SRC" "$CTX/mcp-sidecar"
 
 # Template: manifests only. We bake the template's dependency closure, not its source.
 mkdir -p "$CTX/template"
