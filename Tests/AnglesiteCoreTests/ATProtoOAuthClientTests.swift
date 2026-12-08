@@ -66,7 +66,7 @@ struct ATProtoOAuthClientTests {
         }
         let request = try await client.pushAuthorizationRequest(
             parEndpoint: parEndpoint, authorizationEndpoint: authorizationEndpoint,
-            tokenEndpoint: tokenEndpoint, scope: "atproto transition:generic", dpopKeyPair: DPoPKeyPair())
+            tokenEndpoint: tokenEndpoint, scope: ATProtoOAuthScope.requested, dpopKeyPair: DPoPKeyPair())
 
         #expect(capturedRequest?.url == parEndpoint)
         #expect(capturedRequest?.httpMethod == "POST")
@@ -74,7 +74,10 @@ struct ATProtoOAuthClientTests {
         #expect(form["response_type"] == "code")
         #expect(form["client_id"] == clientID.absoluteString)
         #expect(form["redirect_uri"] == redirectURI.absoluteString)
-        #expect(form["scope"] == "atproto transition:generic")
+        // The granular scope carries `?`, `&`, `=`, `*` and `/` inside one form value; an unescaped
+        // `&` or `=` would split it into bogus form fields on the server (#2347).
+        #expect(form["scope"] == ATProtoOAuthScope.requested)
+        #expect(capturedBody?.contains("action=update") == false)
         #expect(form["code_challenge_method"] == "S256")
         #expect(form["code_challenge"]?.isEmpty == false)
         #expect(form["state"]?.isEmpty == false)

@@ -208,9 +208,12 @@ two-key pattern rather than Cloudflare's un-scoped keys:
   currently authenticate via `createSession` + Bearer JWT from the app password; wiring them to
   consume `ATProtoOAuthSession` (DPoP-proofed requests instead of a plain Bearer header) is a
   separate follow-up.
-- **Scope string.** atproto OAuth scopes (`atproto`, `transition:generic`, etc.) aren't finalized
-  here — should be verified against whatever XRPC methods `BlueskyPOSSEClient`/`BlueskyThreadClient`
-  actually call before implementation.
+- **Scope string.** *Resolved in #2347.* The scope is granular, not `transition:generic`: `atproto`,
+  a `repo:` grant for each collection the app writes (narrowed by `action=` where it never deletes),
+  and `blob:image/*`. No `rpc:` grants — backfeed reads use the public AppView without auth. No
+  fallback to a transitional scope. `ATProtoOAuthScope` in `ATProtoOAuthClient.swift` is the source
+  of truth; the callback Worker's client metadata must match it, and `ATProtoOAuthScopeTests`
+  enforces both that and the grant-to-call-site trace.
 
 ## Epic touchpoints
 
