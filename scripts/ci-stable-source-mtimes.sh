@@ -15,9 +15,18 @@
 # epoch-to-date conversion, which is not.
 #
 # Acts on the checkout this script lives in, whatever the current directory. Run it before the
-# cache-backed build. CI only: locally it
-# would make every tracked file look years old to editors and other tools.
+# cache-backed build.
+#
+# CI only, and it refuses to run anywhere else: in a working checkout it would make every
+# tracked file look years old to editors, backup tools and anything else that reads file
+# times. GitHub Actions sets CI=true (in container jobs too). The fixture test, which runs it
+# only on throwaway clones, sets ANGLESITE_ALLOW_SOURCE_MTIMES=1 instead.
 set -euo pipefail
+
+if [ -z "${CI:-}" ] && [ "${ANGLESITE_ALLOW_SOURCE_MTIMES:-}" != 1 ]; then
+  echo "error: ci-stable-source-mtimes.sh rewrites every tracked file's modification time and is meant for CI only (CI is not set)." >&2
+  exit 1
+fi
 
 # The repo root comes from this script's own path, not `git rev-parse`, and git is pointed at
 # a throwaway global config that trusts it: linux-build-test's container runs as a different
@@ -56,4 +65,7 @@ GIT_CONFIG_GLOBAL="$trusting_config" git ls-files -s -z | {
   done
   # -c: never create a file that is tracked but absent from the working tree.
   # -h: stamp a symlink itself, not the (possibly also tracked) file it points at.
-} | xargs -0 -n 2 -P 8 touch -c -h -t
+  # -r: with no input (git failed, or nothing is tracked) run nothing. GNU xargs would
+  #     otherwise run a bare `touch -t` once and bury git's own error under touch's; BSD
+  #     xargs never does, and takes -r as a no-op.
+} | xargs -0 -r -n 2 -P 8 touch -c -h -t
