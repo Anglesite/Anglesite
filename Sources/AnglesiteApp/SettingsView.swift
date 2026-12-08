@@ -220,7 +220,7 @@ private struct AgentsSettingsView: View {
                         try store.add(saved)
                     }
                     actionFailure = nil
-                    reload()
+                    reload(afterChange: true)
                 } catch {
                     actionFailure = SettingsFailure.saveAgent(saved.name, error)
                 }
@@ -231,12 +231,14 @@ private struct AgentsSettingsView: View {
         }
     }
 
-    private func reload() {
+    /// `afterChange`: this reload follows a save or remove that succeeded (see
+    /// `SettingsFailure.loadAgents`).
+    private func reload(afterChange: Bool = false) {
         do {
             agents = try store.load()
             loadFailure = nil
         } catch {
-            loadFailure = SettingsFailure.loadAgents(error)
+            loadFailure = SettingsFailure.loadAgents(error, afterChange: afterChange)
         }
     }
 
@@ -255,7 +257,7 @@ private struct AgentsSettingsView: View {
                 activeAssistantBackend = "foundationModels"
             }
             actionFailure = nil
-            reload()
+            reload(afterChange: true)
         } catch {
             actionFailure = SettingsFailure.removeAgent(agent.name, error)
         }

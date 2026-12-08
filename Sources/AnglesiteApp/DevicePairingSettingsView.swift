@@ -92,19 +92,21 @@ struct DevicePairingSettingsView: View {
         return lastConnectedAt.formatted(date: .abbreviated, time: .shortened)
     }
 
-    private func reloadDevices() {
+    /// `afterChange`: this reload follows a revoke that succeeded (see
+    /// `SettingsFailure.loadDevices`).
+    private func reloadDevices(afterChange: Bool = false) {
         do {
             devices = try store.load()
             devicesFailure = nil
         } catch {
-            devicesFailure = SettingsFailure.loadDevices(error)
+            devicesFailure = SettingsFailure.loadDevices(error, afterChange: afterChange)
         }
     }
 
     private func revoke(_ device: PairedDevice) {
         do {
             try store.remove(id: device.id)
-            reloadDevices()
+            reloadDevices(afterChange: true)
         } catch {
             devicesFailure = SettingsFailure.revokeDevice(device.displayName, error)
         }

@@ -12,10 +12,12 @@ enum SettingsFailure {
 
     // MARK: ACP Agents
 
-    static func loadAgents(_ error: any Error) -> OwnerFacingCopy.Failure {
+    /// `afterChange`: the load is the reload right after a save or remove that succeeded, so the
+    /// saved agents did change and the copy can't say they are unchanged.
+    static func loadAgents(_ error: any Error, afterChange: Bool = false) -> OwnerFacingCopy.Failure {
         OwnerFacingCopy.failure(
             String(localized: "Anglesite couldn't load your agents."),
-            safe: String(localized: "Your saved agents are unchanged."),
+            safe: afterChange ? nil : String(localized: "Your saved agents are unchanged."),
             next: reopen,
             error: error)
     }
@@ -39,10 +41,12 @@ enum SettingsFailure {
 
     // MARK: Paired devices
 
-    static func loadDevices(_ error: any Error) -> OwnerFacingCopy.Failure {
+    /// `afterChange`: the load is the reload right after a revoke that succeeded, so one device is
+    /// no longer paired and the copy can't say they all still are.
+    static func loadDevices(_ error: any Error, afterChange: Bool = false) -> OwnerFacingCopy.Failure {
         OwnerFacingCopy.failure(
             String(localized: "Anglesite couldn't load your paired devices."),
-            safe: String(localized: "Your devices are still paired."),
+            safe: afterChange ? nil : String(localized: "Your devices are still paired."),
             next: reopen,
             error: error)
     }

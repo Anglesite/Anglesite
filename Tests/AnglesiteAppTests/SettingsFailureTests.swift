@@ -43,6 +43,14 @@ struct SettingsFailureTests {
         #expect(SettingsFailure.pairingCode(nil).detail == nil)
     }
 
+    @Test("a reload after a change that succeeded doesn't claim nothing changed")
+    func loadAfterChange() {
+        #expect(SettingsFailure.loadAgents(Boom(), afterChange: true).summary
+            == "Anglesite couldn't load your agents. Close Settings and open it again.")
+        #expect(SettingsFailure.loadDevices(Boom(), afterChange: true).summary
+            == "Anglesite couldn't load your paired devices. Close Settings and open it again.")
+    }
+
     @Test("a build without the shared Keychain group gets no retry it can't win")
     func pairingCodeMissingEntitlement() {
         let failure = SettingsFailure.pairingCode(KeychainStore.Error.unhandled(errSecMissingEntitlement))
