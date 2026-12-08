@@ -114,7 +114,7 @@ struct ContentLicensingTab: View {
 
             if let error = model.licensingError {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+                    .labelStyle(.status(.warning))
                     .font(.callout)
                 if let detail = model.licensingErrorDetail { FailureDetailsView(detail: detail) }
             }
@@ -391,9 +391,8 @@ struct ContentLicensingTab: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                 if let markdownForAgentsError = model.markdownForAgentsError {
-                    Text(markdownForAgentsError)
+                    StatusLabel(markdownForAgentsError, tone: .danger)
                         .font(.callout)
-                        .foregroundStyle(.red)
                     if let detail = model.markdownForAgentsErrorDetail { FailureDetailsView(detail: detail) }
                 }
             }
