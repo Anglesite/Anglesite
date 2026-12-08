@@ -41,7 +41,7 @@ public actor GitHubOAuthTokenSource {
 
     public init() {}
 
-    /// Refreshes the stored sign-in in `store` when it expires within ``refreshLeeway``, then,
+    /// Refreshes the stored sign-in in `store` when it expires within `refreshLeeway` (10 minutes), then,
     /// when `verifier` is given, asks GitHub whether it still accepts the token (`GET /user`, one
     /// request) and removes the sign-in when GitHub answers 401. A caller that arrives while a
     /// run is in progress waits for it and gets its outcome, instead of starting a second refresh
