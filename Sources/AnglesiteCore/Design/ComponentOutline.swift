@@ -163,6 +163,29 @@ public enum ComponentOutline {
         return containsNode(candidateID, in: ancestor)
     }
 
+    /// The id of `parentID`'s child at `index`, or nil if either is out of range. Lets Move Up /
+    /// Move Down (#2293) reselect a moved node by position, since node ids are positional.
+    public static func childID(at index: Int, underParent parentID: String, in root: ComponentModel.Node) -> String? {
+        guard let parent = findNode(parentID, in: root), parent.children.indices.contains(index) else { return nil }
+        return parent.children[index].id
+    }
+
+    /// Where Move Up / Move Down (#2293) puts `nodeID`: its parent and the post-removal index
+    /// `move-node` takes, plus the sibling count for the VoiceOver position announcement. `nil`
+    /// when `nodeID` is the root, isn't found, or is already first (`.up`) or last (`.down`)
+    /// among its siblings — which is what disables the menu item.
+    public static func siblingMoveTarget(
+        of nodeID: String, direction: SiblingMove.Direction, in root: ComponentModel.Node
+    ) -> (parentID: String, newIndex: Int, siblingCount: Int)? {
+        guard let parentID = parentID(of: nodeID, in: root),
+              let parent = findNode(parentID, in: root),
+              let index = parent.children.firstIndex(where: { $0.id == nodeID }),
+              let newIndex = SiblingMove.destinationIndex(
+                from: index, siblingCount: parent.children.count, direction: direction)
+        else { return nil }
+        return (parentID, newIndex, parent.children.count)
+    }
+
     /// Adjusts a computed before/after sibling index for a reorder move: the plugin's
     /// `move-node` handler removes the dragged node from its old position before re-inserting,
     /// and computes the target index against that post-removal list. `targetIndex` here is the

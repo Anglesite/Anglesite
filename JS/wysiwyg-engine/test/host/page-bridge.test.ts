@@ -33,6 +33,7 @@ describe("page bridge boot", () => {
     expect((window as any).anglesiteCanvas).toBeUndefined();
     expect(typeof (window as any).anglesite._enterPlacementMode).toBe("function");
     expect(typeof (window as any).anglesite._enterGoalPickMode).toBe("function");
+    expect(typeof (window as any).anglesite._revealFinding).toBe("function");
   });
 
   it("is idempotent per window", () => {

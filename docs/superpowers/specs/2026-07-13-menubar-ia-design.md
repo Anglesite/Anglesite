@@ -113,10 +113,11 @@ Document verbs follow the **git-backed document model** (§4.1). Site-operations
 | Item | Tag | Notes |
 |---|---|---|
 | Undo ⌘Z / Redo ⇧⌘Z | shipped | #527 |
-| Cut ⌘X / Copy ⌘C / Paste ⌘V / Paste and Match Style ⌥⇧⌘V / Delete | shipped/editor | Focus-scoped |
+| Cut ⌘X / Copy ⌘C / Paste ⌘V / Paste and Match Style ⌥⇧⌘V / Delete | shipped/editor | Focus-scoped. On the page canvas with a block selected and no text session, Cut/Paste act on the whole block, also across pages of one site (#2316); while text is being edited they act on the text. Outline-node Cut/Paste is not yet shipped |
 | Duplicate ⌘D | shipped/editor | Shipped for navigator (#516); extends to editor selection ("Duplicate Selection" folds in) |
 | Select All ⌘A / Deselect All ⇧⌘A | shipped/editor | |
-| Select Parent ⌥⌘↑ | editor | Walks up the element/zone tree (code-editor expand-selection convention) |
+| Move Up ⌥⌘↑ / Move Down ⌥⌘↓ | shipped | Moves the selected canvas block or Component Editor outline node one place among its siblings; the non-drag alternative to reordering by drag (WCAG 2.2 SC 2.5.7, #2293). Also in the block and outline context menus; VoiceOver announces the new position |
+| Select Parent | editor | Walks up the element/zone tree (code-editor expand-selection convention). Its planned ⌥⌘↑ went to Move Up (#2293); choose a free key when it ships |
 | Remove Highlights and Comments | subsystem §4.4 | |
 | Find ▸ Find… ⌘F · Find Next ⌘G · Find Previous ⇧⌘G · Find & Replace… ⌥⌘F · Use Selection for Find ⌘E · Search Site… | app/editor | The #517 work; Search Site… shares the #520 backend |
 | Spelling and Grammar ▸ / Substitutions ▸ / Transformations ▸ / Speech ▸ | app/editor | Standard system menus. Substitutions defaults: Smart Quotes, Smart Dashes, Smart Web/Email Links, Smart @ Mention Links **on**; Smart Phone Number Links, Text Replacements off. See §4.5 for @ mentions and the zone-suppression rule |

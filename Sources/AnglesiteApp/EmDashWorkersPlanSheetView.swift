@@ -25,10 +25,10 @@ struct EmDashWorkersPlanSheetView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if let error = model.workersPlanQuestionError {
-                    Text(error)
+                    StatusLabel(error.summary, tone: .danger)
                         .font(.callout)
-                        .foregroundStyle(.red)
                         .fixedSize(horizontal: false, vertical: true)
+                    if let detail = error.detail { FailureDetailsView(detail: detail) }
                 }
             }
 
