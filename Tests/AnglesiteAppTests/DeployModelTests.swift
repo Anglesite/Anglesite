@@ -158,7 +158,8 @@ struct DeployModelTests {
             ),
             executor: executor
         )
-        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let model = DeployModel(
+            command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true }, automaticWorkerRename: false)
         let siteDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try! FileManager.default.createDirectory(at: siteDir, withIntermediateDirectories: true)
         // A license is already recorded, so these tests (unrelated to the first-publish license
@@ -175,6 +176,70 @@ struct DeployModelTests {
         #expect(name == "my-site")
         let workerNameConflictPresented = model.workerNameConflictPresented
         #expect(workerNameConflictPresented)
+    }
+
+    @Test("A worker-name conflict picks a free name for the owner and publishes without the sheet (#2291)")
+    func workerNameConflictRenamesAutomatically() async throws {
+        let executor = GatedDeployExecutor()
+        let command = DeployCommand(
+            target: CloudflareDeployTarget(
+                tokenSource: { "test-token" },
+                // "my-site" and "my-site-2" are taken, so the model must go on to "my-site-3".
+                workerScriptNamesSource: { _ in ["my-site", "my-site-2"] }
+            ),
+            executor: executor
+        )
+        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let siteDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try! FileManager.default.createDirectory(at: siteDir, withIntermediateDirectories: true)
+        try! LicensingStore(sourceDirectory: siteDir).save(LicensingPolicy(licenseChosen: true))
+        // No wrangler.toml: the automatic rename must repair it rather than fall back to the sheet.
+        try! "CF_PROJECT_NAME=my-site\n".write(to: siteDir.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
+
+        model.deploy(siteID: "s", siteDirectory: siteDir, configDirectory: siteDir, currentRoutes: [])
+        try await executor.waitUntilBuildIsParked()
+        await executor.resumeBuild()
+        try await waitUntil("the renamed publish to succeed") {
+            if case .succeeded = model.phase { return true }
+            return false
+        }
+
+        let workerNameConflictPresented = model.workerNameConflictPresented
+        #expect(!workerNameConflictPresented)
+        let renamed = model.automaticallyRenamedTo
+        #expect(renamed == "my-site-3")
+        let toml = try String(contentsOf: siteDir.appendingPathComponent("wrangler.toml"), encoding: .utf8)
+        #expect(toml.contains(#"name = "my-site-3""#))
+        let config = try String(contentsOf: siteDir.appendingPathComponent(".site-config"), encoding: .utf8)
+        #expect(SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config) == "my-site-3")
+    }
+
+    @Test("After repeated clashes the model stops picking names and asks with the sheet (#2291)")
+    func workerNameConflictFallsBackToSheetAfterRepeatedClashes() async throws {
+        let executor = GatedDeployExecutor()
+        let command = DeployCommand(
+            target: CloudflareDeployTarget(
+                tokenSource: { "test-token" },
+                workerScriptNamesSource: { _ in ["my-site"] + (2...20).map { "my-site-\($0)" } }
+            ),
+            executor: executor
+        )
+        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let siteDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try! FileManager.default.createDirectory(at: siteDir, withIntermediateDirectories: true)
+        try! LicensingStore(sourceDirectory: siteDir).save(LicensingPolicy(licenseChosen: true))
+        try! "CF_PROJECT_NAME=my-site\n".write(to: siteDir.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
+
+        model.deploy(siteID: "s", siteDirectory: siteDir, configDirectory: siteDir, currentRoutes: [])
+        try await waitUntil("the model to give up and present the sheet") {
+            model.workerNameConflictPresented && !model.isRunning
+        }
+
+        guard case .workerNameConflict = model.phase else {
+            Issue.record("expected .workerNameConflict, got \(model.phase)"); return
+        }
+        let renamed = model.automaticallyRenamedTo
+        #expect(renamed == nil)
     }
 
     @Test("Domain config drift blocks the deploy and presents the drift sheet (#1173)")
@@ -231,7 +296,8 @@ struct DeployModelTests {
             ),
             executor: executor
         )
-        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let model = DeployModel(
+            command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true }, automaticWorkerRename: false)
         let siteDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try! FileManager.default.createDirectory(at: siteDir, withIntermediateDirectories: true)
         // A license is already recorded, so these tests (unrelated to the first-publish license
@@ -278,7 +344,8 @@ struct DeployModelTests {
             ),
             executor: executor
         )
-        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let model = DeployModel(
+            command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true }, automaticWorkerRename: false)
         let siteDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try! FileManager.default.createDirectory(at: siteDir, withIntermediateDirectories: true)
         // A license is already recorded, so these tests (unrelated to the first-publish license
@@ -493,7 +560,8 @@ struct DeployModelTests {
             ),
             executor: executor
         )
-        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let model = DeployModel(
+            command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true }, automaticWorkerRename: false)
         let siteDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try! FileManager.default.createDirectory(at: siteDir, withIntermediateDirectories: true)
         // A license is already recorded, so these tests (unrelated to the first-publish license
@@ -542,7 +610,8 @@ struct DeployModelTests {
             ),
             executor: executor
         )
-        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let model = DeployModel(
+            command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true }, automaticWorkerRename: false)
         let siteDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try! FileManager.default.createDirectory(at: siteDir, withIntermediateDirectories: true)
         // A license is already recorded, so these tests (unrelated to the first-publish license
@@ -564,7 +633,7 @@ struct DeployModelTests {
         let workerNameConflictPresented = model.workerNameConflictPresented
         #expect(workerNameConflictPresented)
         let workerNameConflictError = model.workerNameConflictError
-        #expect(workerNameConflictError == "Worker names can only contain lowercase letters, numbers, hyphens, and underscores.")
+        #expect(workerNameConflictError == "Use only lowercase letters, numbers, hyphens, and underscores.")
     }
 
     @Test("Cancelling the conflict prompt clears the parked deploy and dismisses the sheet")
@@ -578,7 +647,8 @@ struct DeployModelTests {
             ),
             executor: executor
         )
-        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let model = DeployModel(
+            command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true }, automaticWorkerRename: false)
         let siteDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try! FileManager.default.createDirectory(at: siteDir, withIntermediateDirectories: true)
         // A license is already recorded, so these tests (unrelated to the first-publish license
@@ -743,7 +813,8 @@ struct DeployModelTests {
             ),
             executor: executor
         )
-        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let model = DeployModel(
+            command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true }, automaticWorkerRename: false)
         let siteDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try! FileManager.default.createDirectory(at: siteDir, withIntermediateDirectories: true)
         // A license is already recorded, so these tests (unrelated to the first-publish license

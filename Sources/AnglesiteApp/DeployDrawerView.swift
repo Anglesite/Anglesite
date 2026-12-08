@@ -65,6 +65,12 @@ struct DeployDrawerView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                if case .succeeded = model.phase, let renamed = model.automaticallyRenamedTo {
+                    // #2291: the owner wasn't asked, so say what changed and why.
+                    Text("Another site on your Cloudflare account already used this site's name, so Anglesite published it as “\(renamed)”. Visitors see this name in your site's address until you connect your own.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 if case .succeeded = model.phase, case .notConnected(let hostname) = model.domainAttachStatus {
                     Text("\(hostname) doesn't lead to your site yet. Point the address to Cloudflare at the company you bought it from, then publish again.")
                         .font(.caption)

@@ -1,12 +1,12 @@
 import SwiftUI
 import AnglesiteCore
 
-/// Fallback sheet for a Worker-name collision at first deploy (#740). Normally the deploy picks a
-/// free `<name>-N` for the owner and never stops to ask (#2291, `WorkerSiteName.firstFreeName`);
-/// this sheet appears only when that automatic rename can't be written (no `wrangler.toml`, or a
-/// hand-edited name line). It still refuses to let `wrangler deploy` take over the existing
-/// Worker. The copy talks about the site's name and address, never "Worker". Prefilled with a
-/// `<name>-2` suggestion, then retries the deploy.
+/// Fallback sheet for a Worker-name collision at first deploy (#740). Normally `DeployModel`
+/// picks a free `<name>-N` for the owner and publishes again without asking (#2291). This sheet
+/// appears only when that can't finish: writing the new name failed, or
+/// `DeployModel.maxAutomaticRenames` names in a row were already taken. It still refuses to let
+/// `wrangler deploy` take over the existing Worker. The copy talks about the site's name and
+/// address, never "Worker". Prefilled with a `<name>-2` suggestion, then retries the deploy.
 struct WorkerNameConflictSheetView: View {
     let model: DeployModel
     let takenName: String
@@ -28,7 +28,7 @@ struct WorkerNameConflictSheetView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Choose a different name for your site")
                     .font(.headline)
-                Text("Another site on your Cloudflare account already uses “\(takenName)”, and Anglesite couldn't pick a new name by itself. Until you connect your own address, visitors see this name in your site's address.")
+                Text("Another site on your Cloudflare account already uses “\(takenName)”, and Anglesite couldn't choose a free name by itself. Until you connect your own address, visitors see this name in your site's address.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

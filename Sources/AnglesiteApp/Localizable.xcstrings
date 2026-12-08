@@ -681,9 +681,6 @@
     "Anglesite couldn't find a Cloudflare account for this sign-in." : {
 
     },
-    "Anglesite couldn't find this site's publishing settings. Try publishing again." : {
-
-    },
     "Anglesite couldn't prepare your site, so the safety check couldn't run." : {
 
     },
@@ -750,10 +747,13 @@
     "Announcements" : {
 
     },
-    "Another site on your Cloudflare account already uses the name “%@”. Open the site in Anglesite and publish to choose a new name." : {
+    "Another site on your Cloudflare account already used this site's name, so Anglesite published it as “%@”. Visitors see this name in your site's address until you connect your own." : {
 
     },
-    "Another site on your Cloudflare account already uses “%@”, and Anglesite couldn't pick a new name by itself. Until you connect your own address, visitors see this name in your site's address." : {
+    "Another site on your Cloudflare account already uses the name “%@”. Publish this site from Anglesite, and Anglesite will choose a free name." : {
+
+    },
+    "Another site on your Cloudflare account already uses “%@”, and Anglesite couldn't choose a free name by itself. Until you connect your own address, visitors see this name in your site's address." : {
 
     },
     "Another tool edited the website details while you had unsaved changes." : {
@@ -4073,9 +4073,6 @@
     "Rename & Publish" : {
 
     },
-    "Rename & retry" : {
-
-    },
     "Rename Site" : {
 
     },
@@ -5163,9 +5160,6 @@
 
     },
     "This site's package is damaged — its identity file is missing." : {
-
-    },
-    "This site's publishing settings are missing its name. Try publishing again." : {
 
     },
     "This site's saved domain settings don't match what's live on Cloudflare. Review and reconcile before publishing again." : {

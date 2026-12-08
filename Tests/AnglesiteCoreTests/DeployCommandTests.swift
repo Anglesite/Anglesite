@@ -724,7 +724,7 @@ struct DeployCommandTests {
         return dir
     }
 
-    @Test("First deploy with a taken name that can't be renamed (no wrangler.toml) returns .workerNameConflict before any step runs")
+    @Test("First deploy with a name that already exists remotely returns .workerNameConflict before any step runs")
     func firstDeployNameTakenReturnsConflict() async {
         let siteDir = makeSiteDirectory(projectName: "taken-name", deployedBefore: false)
         let exec = FakeExecutor().onRun(.build, { Issue.record("build must not run on a worker-name conflict") })
@@ -741,30 +741,6 @@ struct DeployCommandTests {
         }
         #expect(name == "taken-name")
         #expect(!exec.ran(.build))
-    }
-
-    @Test("First deploy with a taken name picks a free one for the owner and proceeds (#2291)")
-    func firstDeployNameTakenRenamesAndProceeds() async throws {
-        let siteDir = makeSiteDirectory(projectName: "taken-name", deployedBefore: false)
-        let configDir = TestSiteLayout.configDirectory(for: siteDir)
-        try WranglerConfigFile.write(#"name = "taken-name""# + "\n", configDirectory: configDir)
-        let exec = FakeExecutor()
-            .set(.build, exitCode: 0, output: "")
-            .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-            .set(.wrangler, exitCode: 0, output: "Published x (0.1 sec)\n  https://x.workers.dev")
-        let cmd = DeployCommand(
-            target: CloudflareDeployTarget(
-                tokenSource: { "tok" },
-                workerScriptNamesSource: { _ in ["taken-name", "taken-name-2"] }
-            ),
-            executor: exec
-        )
-        let result = await cmd.deploy(siteID: "s", siteDirectory: siteDir, configDirectory: configDir)
-        guard case .succeeded = result else { Issue.record("expected .succeeded, got \(result)"); return }
-        let toml = try #require(WranglerConfigFile.read(configDirectory: configDir))
-        #expect(toml.contains(#"name = "taken-name-3""#))
-        let config = try String(contentsOf: siteDir.appendingPathComponent(".site-config"), encoding: .utf8)
-        #expect(SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config) == "taken-name-3")
     }
 
     @Test("First deploy with a name that's free proceeds to build")
