@@ -1460,10 +1460,19 @@
     "Check your connection, then try again." : {
 
     },
+    "Check your internet connection, then click Accept to try again." : {
+
+    },
+    "Check your internet connection, then click Reject to try again." : {
+
+    },
     "Check your internet connection, then click Try Again." : {
 
     },
     "Check your internet connection, then try again." : {
+
+    },
+    "Check your internet connection. Anglesite checks again in a few minutes." : {
 
     },
     "Checking Agent Readiness…" : {
@@ -2103,6 +2112,9 @@
     "Couldn't load this component: %@" : {
 
     },
+    "Couldn't load your followers" : {
+
+    },
     "Couldn't open that site" : {
 
     },
@@ -2113,9 +2125,6 @@
 
     },
     "Couldn't reach Cloudflare. Try again in a moment." : {
-
-    },
-    "Couldn't reach this site" : {
 
     },
     "Couldn't reach this site. Check your connection and try again." : {
@@ -4158,6 +4167,15 @@
 
     },
     "Publish where security researchers should report problems with this site. Anglesite writes an RFC 9116 security.txt from these settings; the first contact is the one researchers should try first." : {
+
+    },
+    "Publish your site again to reconnect Anglesite to it, then click Accept." : {
+
+    },
+    "Publish your site again to reconnect Anglesite to it, then click Reject." : {
+
+    },
+    "Publish your site again to reconnect Anglesite to it." : {
 
     },
     "Publish your site again, then click Try Again." : {

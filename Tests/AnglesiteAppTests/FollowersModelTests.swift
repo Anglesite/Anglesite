@@ -869,4 +869,25 @@ struct FollowersModelTests {
             == "Anglesite couldn't reject the follow request from @alice@mastodon.social. The request is still waiting for you. Click Reject to try again.")
         #expect(failure.detail?.contains("server error") == true)
     }
+
+    @Test("a rejected publish token says to publish again, not to retry")
+    func tokenRejectedCopy() {
+        let rejected = CommunityMembershipError.requestFailed(status: 401, body: "unauthorized")
+        #expect(FollowersFailure.loadPending(rejected).summary
+            == "Anglesite couldn't check for new follow requests. No request was accepted or rejected. Publish your site again to reconnect Anglesite to it.")
+        #expect(FollowersFailure.accept("@alice@mastodon.social", rejected).summary
+            == "Anglesite couldn't accept the follow request from @alice@mastodon.social. The request is still waiting for you. Publish your site again to reconnect Anglesite to it, then click Accept.")
+        #expect(FollowersFailure.reject("@alice@mastodon.social",
+            CommunityMembershipError.requestFailed(status: 403, body: "forbidden")).summary
+            == "Anglesite couldn't reject the follow request from @alice@mastodon.social. The request is still waiting for you. Publish your site again to reconnect Anglesite to it, then click Reject.")
+    }
+
+    @Test("a transport failure on a pending request points at the connection")
+    func membershipOfflineCopy() {
+        let offline = CommunityMembershipError.requestFailed(status: 0, body: "offline")
+        #expect(FollowersFailure.loadPending(offline).summary
+            == "Anglesite couldn't check for new follow requests. No request was accepted or rejected. Check your internet connection. Anglesite checks again in a few minutes.")
+        #expect(FollowersFailure.accept("@alice@mastodon.social", offline).summary
+            == "Anglesite couldn't accept the follow request from @alice@mastodon.social. The request is still waiting for you. Check your internet connection, then click Accept to try again.")
+    }
 }
