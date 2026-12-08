@@ -335,7 +335,7 @@ import Foundation
     @Test func signInFailureShowsPlainMessage() async throws {
         let ops = FakeRegistrarOps()
         await ops.setSearchResult(.failure(.noToken))
-        let model = BuyDomainModel(ops: ops, signIn: { .failed })
+        let model = BuyDomainModel(ops: ops, signIn: { .failed(message: "macOS wouldn't open the Cloudflare sign-in window.") })
         model.openSheet()
         model.queryInput = "example"
         model.submitSearch()
@@ -345,10 +345,49 @@ import Foundation
         await model.signInTask?.value
 
         #expect(model.signInPresented)
-        guard case .failed = model.tokenVerification else {
-            Issue.record("expected .failed, got \(model.tokenVerification)")
-            return
-        }
+        // The shared attempt's specific reason reaches the sheet, not a generic one (#2308).
+        #expect(model.tokenVerification == .failed(message: "macOS wouldn't open the Cloudflare sign-in window."))
+    }
+
+    /// #2308: a sign-in that stays silent shows the same hint Publish Site shows, and logs the
+    /// likely cause with this flow's name. Cancel clears the hint.
+    @Test func silentSignInShowsStallHint() async throws {
+        let ops = FakeRegistrarOps()
+        await ops.setSearchResult(.failure(.noToken))
+        let logCenter = LogCenter()
+        let attempt = CloudflareSignInAttempt(
+            oauthSignIn: CloudflareOAuthSignIn(client: discoveryOnlyOAuthClient(), present: { _ in
+                try await Task.sleep(for: .seconds(60)) // sleep-is-subject: a session that never reports back
+                throw CancellationError()
+            }),
+            logCenter: logCenter, stallHintDelay: .milliseconds(10))
+        let model = BuyDomainModel(
+            ops: ops,
+            signIn: {
+                await CloudflareStandaloneSignIn.signIn(
+                    context: "Buy a Domain", attempt: attempt, keychain: InMemorySecretStore(), logCenter: logCenter)
+            },
+            signInAttempt: attempt)
+        model.openSheet()
+        model.queryInput = "example"
+        model.submitSearch()
+        repeat { await Task.yield() } while model.isRunning
+
+        model.beginSignIn()
+        let task = model.signInTask
+        while model.signInHint == nil { await Task.yield() }
+
+        #expect(model.signInHint?.contains("Cancel") == true)
+        #expect(model.tokenVerification == .checking)
+        let lines = await logCenter.snapshot()
+        #expect(lines.contains {
+            $0.source == "cloudflare-oauth-sign-in" && $0.text.contains("Buy a Domain")
+                && $0.text.contains("Associated Domains")
+        })
+
+        model.cancelSignIn()
+        await task?.value
+        #expect(model.signInHint == nil)
     }
 
     /// Cancel on the sign-in sheet stops a sign-in still in flight; its late result must not

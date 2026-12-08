@@ -7,7 +7,12 @@ import AnglesiteCore
 /// sites, images and plugins, never Workers or databases.
 struct EmDashSetupRow: View {
     @Bindable var model: NewSiteWizardModel
-    @State private var signingIn = false
+    /// The sign-in's timeout and stall hint, the same as Publish Site and Buy a Domain (#2308).
+    @State private var signInAttempt = CloudflareSignInAttempt()
+    /// The running sign-in, so Cancel can stop one still waiting on the system window.
+    @State private var signInTask: Task<Void, Never>?
+    /// The plain reason the last sign-in failed, shown in place of the generic message.
+    @State private var signInFailureMessage: String?
 
     var body: some View {
         @Bindable var search = model.emdashSearch
@@ -23,6 +28,8 @@ struct EmDashSetupRow: View {
                 chooser(search: $search.selectedWorkerName)
             }
         }
+        // Leaving the chooser must not leave a sign-in window waiting behind it.
+        .onDisappear { signInTask?.cancel() }
         // Look as soon as the owner picks "connect", without a second click.
         .task(id: model.connectsExistingEmDash) {
             if model.connectsExistingEmDash, model.emdashSearch.state == .idle {
@@ -38,11 +45,23 @@ struct EmDashSetupRow: View {
                 ProgressView().controlSize(.small)
                 Text("Looking for your EmDash sites…").font(.callout).foregroundStyle(.secondary)
             }
+        case .needsSignIn where signInTask != nil:
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text("Signing in…").font(.callout).foregroundStyle(.secondary)
+                    Button("Cancel") { signInTask?.cancel() }
+                }
+                if let hint = signInAttempt.hint {
+                    Text(hint).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
         case .needsSignIn:
             HStack {
                 Text("Sign in to Cloudflare so Anglesite can find your EmDash sites.")
                     .font(.callout).foregroundStyle(.secondary)
-                Button("Sign In to Cloudflare…") { signIn() }.disabled(signingIn)
+                Button("Sign In to Cloudflare…") { signIn() }
             }
         case .found(let installs) where installs.isEmpty:
             HStack {
@@ -68,7 +87,8 @@ struct EmDashSetupRow: View {
             }
         case .failed(let failure):
             HStack {
-                Text(Self.message(for: failure)).font(.callout).foregroundStyle(.secondary)
+                Text(failure == .signInFailed ? signInFailureMessage ?? Self.message(for: failure) : Self.message(for: failure))
+                    .font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Try Again") { search() }
             }
@@ -80,13 +100,17 @@ struct EmDashSetupRow: View {
     }
 
     private func signIn() {
-        signingIn = true
-        Task {
-            defer { signingIn = false }
-            switch await CloudflareStandaloneSignIn.signIn(context: "New Site") {
+        guard signInTask == nil else { return }
+        signInFailureMessage = nil
+        signInTask = Task {
+            let outcome = await CloudflareStandaloneSignIn.signIn(context: "New Site", attempt: signInAttempt)
+            signInTask = nil
+            switch outcome {
             case .signedIn: await model.emdashSearch.search()
             case .cancelled: break
-            case .failed: model.emdashSearch.signInFailed()
+            case .failed(let message):
+                signInFailureMessage = message
+                model.emdashSearch.signInFailed()
             }
         }
     }
