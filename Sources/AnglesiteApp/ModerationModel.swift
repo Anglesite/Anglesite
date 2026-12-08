@@ -147,8 +147,14 @@ final class ModerationModel {
         moderators = settings.moderators ?? []
         members = await loadedMembers
         posts = await loadedPosts
-        pendingFollowers = await loadedPending
-        reports = await loadedReports
+        let (pending, pendingError) = await loadedPending
+        let (openReports, reportsError) = await loadedReports
+        pendingFollowers = pending
+        reports = openReports
+        // The two loads run concurrently, so they report together here rather than each raising
+        // its own alert: with a revoked token both fail, and the second alert would replace the
+        // first at random (#2324 review).
+        showLoadFailure(pendingError: pendingError, reportsError: reportsError)
         // A member banned in-app and then restored some other way (direct Worker/git access,
         // another Anglesite session) would otherwise show up in both lists at once.
         let currentMemberIDs = Set(members.map(\.id))
@@ -167,20 +173,15 @@ final class ModerationModel {
     /// make a real regression on this endpoint invisible to the owner indefinitely. No-ops
     /// (returns `[]`) until `ownActorURL`/`publishToken` are both available, same guard
     /// ``ban(_:)``/``removePost(_:)`` use.
-    private func loadPendingFollowers() async -> [PendingFollower] {
-        guard let ownActorURL, let publishToken else { return [] }
+    private func loadPendingFollowers() async -> (items: [PendingFollower], error: (any Error)?) {
+        guard let ownActorURL, let publishToken else { return ([], nil) }
         let client = CommunityMembershipClient(ownActorURL: ownActorURL, publishToken: publishToken, transport: membershipTransport)
         do {
-            return try await client.listFollowRequests()
+            return (try await client.listFollowRequests(), nil)
         } catch CommunityMembershipError.requestFailed(status: 404, body: _) {
-            return []
+            return ([], nil)
         } catch {
-            showError(String(localized: "Couldn't Load Join Requests"), OwnerFacingCopy.failure(
-                String(localized: "Anglesite couldn't load your pending join requests."),
-                safe: String(localized: "No request was approved or turned away."),
-                next: String(localized: "Choose Website ▸ Moderation… again to retry."),
-                error: error))
-            return []
+            return ([], error)
         }
     }
 
@@ -190,21 +191,54 @@ final class ModerationModel {
     /// for the same reason: `GET <actor>/reports` (`davidwkeith/workers` PR #500) postdates the
     /// latest tagged `@dwk/workers` release as of this writing. Any other failure surfaces via
     /// `errorMessage`, same as ``loadPendingFollowers()``.
-    private func loadReports() async -> [FlagReport] {
-        guard let ownActorURL, let publishToken else { return [] }
+    private func loadReports() async -> (items: [FlagReport], error: (any Error)?) {
+        guard let ownActorURL, let publishToken else { return ([], nil) }
         let client = CommunityMembershipClient(ownActorURL: ownActorURL, publishToken: publishToken, transport: membershipTransport)
         do {
-            return try await client.listReports()
+            return (try await client.listReports(), nil)
         } catch CommunityMembershipError.requestFailed(status: 404, body: _) {
-            return []
+            return ([], nil)
         } catch {
+            return ([], error)
+        }
+    }
+
+    /// One alert for ``reload()``'s two Worker loads (#2292): the specific copy when one failed,
+    /// a combined one — with both thrown errors under Show Details — when both did.
+    private func showLoadFailure(pendingError: (any Error)?, reportsError: (any Error)?) {
+        let retry = String(localized: "Choose Website ▸ Moderation… again to retry.")
+        switch (pendingError, reportsError) {
+        case (nil, nil):
+            return
+        case let (pendingError?, nil):
+            showError(String(localized: "Couldn't Load Join Requests"), OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't load your pending join requests."),
+                safe: String(localized: "No request was approved or turned away."),
+                next: retry,
+                error: pendingError))
+        case let (nil, reportsError?):
             showError(String(localized: "Couldn't Load Reports"), OwnerFacingCopy.failure(
                 String(localized: "Anglesite couldn't load your community's reports."),
                 safe: String(localized: "No report was changed."),
-                next: String(localized: "Choose Website ▸ Moderation… again to retry."),
-                error: error))
-            return []
+                next: retry,
+                error: reportsError))
+        case let (pendingError?, reportsError?):
+            let combined = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't load your join requests or reports."),
+                safe: String(localized: "No request or report was changed."),
+                next: retry)
+            showError(String(localized: "Couldn't Load Moderation"), OwnerFacingCopy.Failure(
+                summary: combined.summary,
+                detail: [pendingError, reportsError].map(OwnerPhrasing.technicalDetail(for:)).joined(separator: "\n\n")))
         }
+    }
+
+    /// The guard every Worker action shares: with no public URL (no actor to act as) or no
+    /// publish token (minted by the first publish's Worker provisioning), Anglesite didn't try. One place, so the six callers can't drift apart again (#2324 review).
+    private func showNotPublishedYet() {
+        showError(
+            String(localized: "Publish Your Site First"),
+            message: String(localized: "Moderation works on your published site, and Anglesite hasn't set it up there yet. Publish your site, then try again."))
     }
 
     /// Re-evaluates ``canReviewComments`` from disk. No-ops until ``configure(site:)`` has run.
@@ -328,7 +362,7 @@ final class ModerationModel {
 
     func ban(_ member: CommunityMember) async throws {
         guard let ownActorURL, let publishToken else {
-            showError(String(localized: "Couldn't Reach Your Community"), message: String(localized: "This site has no known public URL yet. Publish it at least once, then try again."))
+            showNotPublishedYet()
             return
         }
         let client = CommunityMembershipClient(ownActorURL: ownActorURL, publishToken: publishToken, transport: membershipTransport)
@@ -358,7 +392,7 @@ final class ModerationModel {
     /// ``addModerator(_:)`` already use.
     func unban(_ member: CommunityMember) async {
         guard let ownActorURL, let publishToken else {
-            showError(String(localized: "Couldn't Reach Your Community"), message: String(localized: "This site has no known public URL yet. Publish it at least once, then try again."))
+            showNotPublishedYet()
             return
         }
         let client = CommunityMembershipClient(ownActorURL: ownActorURL, publishToken: publishToken, transport: membershipTransport)
@@ -381,7 +415,7 @@ final class ModerationModel {
     /// precedent.
     func approve(_ follower: PendingFollower) async {
         guard let ownActorURL, let publishToken else {
-            showError(String(localized: "Couldn't Reach Your Community"), message: String(localized: "This site has no known public URL yet. Publish it at least once, then try again."))
+            showNotPublishedYet()
             return
         }
         let client = CommunityMembershipClient(ownActorURL: ownActorURL, publishToken: publishToken, transport: membershipTransport)
@@ -399,7 +433,7 @@ final class ModerationModel {
 
     func removePost(_ post: AnnouncedPost) async throws {
         guard let ownActorURL, let publishToken else {
-            showError(String(localized: "Couldn't Reach Your Community"), message: String(localized: "This site has no known public URL yet. Publish it at least once, then try again."))
+            showNotPublishedYet()
             return
         }
         let client = CommunityMembershipClient(ownActorURL: ownActorURL, publishToken: publishToken, transport: membershipTransport)
@@ -498,7 +532,7 @@ final class ModerationModel {
     /// ``target`` isn't cleared by this).
     func dismissReport(_ report: FlagReport) async {
         guard let ownActorURL, let publishToken else {
-            showError(String(localized: "Couldn't Reach Your Community"), message: String(localized: "This site has no known public URL yet. Publish it at least once, then try again."))
+            showNotPublishedYet()
             return
         }
         let client = CommunityMembershipClient(ownActorURL: ownActorURL, publishToken: publishToken, transport: membershipTransport)
@@ -527,7 +561,7 @@ final class ModerationModel {
             return
         }
         guard let ownActorURL, let publishToken else {
-            showError(String(localized: "Couldn't Reach Your Community"), message: String(localized: "This site has no known public URL yet. Publish it at least once, then try again."))
+            showNotPublishedYet()
             return
         }
         let client = CommunityMembershipClient(ownActorURL: ownActorURL, publishToken: publishToken, transport: membershipTransport)
