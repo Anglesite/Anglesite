@@ -606,6 +606,32 @@ since the last `Package.resolved` or toolchain change; check
 run never reaches its save step, `main` runs are no longer cancelled by the
 next push (GitHub keeps one running + one pending per concurrency group).
 
+**The npm download caches follow the same rule.** The JS lanes install
+through the local `.github/actions/npm-ci` action instead of setup-node's
+`cache: npm`, which saved from every ref: each PR left about 950 MB of npm
+caches that only that PR could read, and four of them were enough to push
+the repo to its cap and evict a SwiftPM cache (measured 2026-12-08, when
+the ThreadSanitizer lane's cache disappeared that way). Entries are named
+`npm-<os>-<arch>-<project dir>-<lockfile hash>`. If `gh cache list` shows
+`node-cache-…` entries on `refs/pull/…` again, some lane has gone back to
+setup-node's built-in caching.
+
+**A restored cache only helps if file times match.** SwiftPM decides what
+to recompile from each source file's modification time, and a fresh
+checkout stamps every file with the current time. Until
+`scripts/ci-stable-source-mtimes.sh` was added, a cache hit skipped the
+dependencies but recompiled every module in this repo. The four caching
+lanes run that script straight after checkout; it gives each tracked file
+a time derived from its git blob hash, so unchanged files match the cache
+and changed ones do not. To check it is working, count the first-party
+`Compiling` lines in a PR's `Build (debug)` log: a PR that touches one
+file should rebuild that file's module and whatever depends on it, not all
+of `AnglesiteCore`. The benefit starts with the first `main` run that
+saves a cache *after* the script landed; a cache built before it has
+checkout-time stamps and matches nothing. If a lane ever reuses a stale
+object for a changed file, bump the cache key's version segment and look
+here first.
+
 ## Related tracking issues
 
 [#646](https://github.com/Anglesite/Anglesite/issues/646),

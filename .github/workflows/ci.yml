@@ -115,14 +115,14 @@ jobs:
 
           swift=false; wysiwyg=false; safariExt=false; emdashGate=false; template=false; helpBook=false; workers=false; docsIndex=false
           matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Template/**' 'Resources/Attributions/**' 'scripts/**' 'packaging/flatpak/**' '.github/workflows/ci.yml' && swift=true
-          matches 'JS/wysiwyg-engine/**' 'scripts/node-version.txt' '.github/workflows/ci.yml' && wysiwyg=true
-          matches 'JS/safari-extension/**' 'scripts/node-version.txt' '.github/workflows/ci.yml' && safariExt=true
-          matches 'JS/anglesite-gate/**' 'Resources/Template/scripts/gate-checks.ts' 'Resources/Template/scripts/emdash-gate/**' 'scripts/node-version.txt' '.github/workflows/ci.yml' && emdashGate=true
+          matches 'JS/wysiwyg-engine/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/workflows/ci.yml' && wysiwyg=true
+          matches 'JS/safari-extension/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/workflows/ci.yml' && safariExt=true
+          matches 'JS/anglesite-gate/**' 'Resources/Template/scripts/gate-checks.ts' 'Resources/Template/scripts/emdash-gate/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/workflows/ci.yml' && emdashGate=true
           # Resources/Template/** covers the EmDash overlay's own package.json/package-lock.json
           # (Resources/Template/emdash/), the input to the emdash-site attributions manifest.
-          matches 'Resources/Template/**' 'scripts/node-version.txt' 'scripts/check-emdash-overlay.sh' 'scripts/check-emdash-gate-runtime.mjs' 'scripts/generate-npm-attributions.mjs' 'scripts/carry-forward-attribution-overrides.mjs' 'scripts/carry-forward-attribution-overrides.test.mjs' 'scripts/carry-forward-swift-attribution-overrides.py' 'scripts/test-carry-forward-swift-attribution-overrides.py' 'scripts/check-upstream-versions.py' 'scripts/test-check-upstream-versions.py' 'scripts/attributions-overrides.json' '.github/workflows/ci.yml' && template=true
+          matches 'Resources/Template/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' 'scripts/check-emdash-overlay.sh' 'scripts/check-emdash-gate-runtime.mjs' 'scripts/generate-npm-attributions.mjs' 'scripts/carry-forward-attribution-overrides.mjs' 'scripts/carry-forward-attribution-overrides.test.mjs' 'scripts/carry-forward-swift-attribution-overrides.py' 'scripts/test-carry-forward-swift-attribution-overrides.py' 'scripts/check-upstream-versions.py' 'scripts/test-check-upstream-versions.py' 'scripts/attributions-overrides.json' '.github/workflows/ci.yml' && template=true
           matches 'Resources/Anglesite.help/**' 'scripts/check-help-links.sh' '.github/workflows/ci.yml' && helpBook=true
-          matches 'Workers/**' 'scripts/node-version.txt' '.github/workflows/ci.yml' && workers=true
+          matches 'Workers/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/workflows/ci.yml' && workers=true
           matches 'docs/specs/**' 'docs/superpowers/**' 'scripts/generate-docs-index.py' 'scripts/test-generate-docs-index.py' '.github/workflows/ci.yml' && docsIndex=true
 
           echo "swift=$swift" >> "$GITHUB_OUTPUT"
@@ -145,12 +145,12 @@ jobs:
         working-directory: JS/safari-extension
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      # Node + `npm ci`, with the npm download cache restored on every run but saved only
+      # from main — see the action's own header for why (PR-ref caches were evicting the
+      # SwiftPM ones). Every JS lane below uses it the same way.
+      - uses: ./.github/actions/npm-ci
         with:
-          node-version-file: scripts/node-version.txt
-          cache: npm
-          cache-dependency-path: JS/safari-extension/package-lock.json
-      - run: npm ci --no-audit --no-fund
+          directory: JS/safari-extension
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
@@ -170,12 +170,9 @@ jobs:
         working-directory: JS/anglesite-gate
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/npm-ci
         with:
-          node-version-file: scripts/node-version.txt
-          cache: npm
-          cache-dependency-path: JS/anglesite-gate/package-lock.json
-      - run: npm ci --no-audit --no-fund
+          directory: JS/anglesite-gate
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
@@ -191,12 +188,9 @@ jobs:
         working-directory: JS/wysiwyg-engine
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/npm-ci
         with:
-          node-version-file: scripts/node-version.txt
-          cache: npm
-          cache-dependency-path: JS/wysiwyg-engine/package-lock.json
-      - run: npm ci --no-audit --no-fund
+          directory: JS/wysiwyg-engine
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
@@ -214,12 +208,9 @@ jobs:
         working-directory: Resources/Template
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/npm-ci
         with:
-          node-version-file: scripts/node-version.txt
-          cache: npm
-          cache-dependency-path: Resources/Template/package-lock.json
-      - run: npm ci --no-audit --no-fund
+          directory: Resources/Template
       # scaffold.sh, build-packs.sh, and scaffold.test.ts run zsh (#1179);
       # ubuntu-latest doesn't ship it.
       - run: sudo apt-get update && sudo apt-get install -y zsh
@@ -227,7 +218,7 @@ jobs:
       # scripts/generate-npm-attributions.mjs lives at the repo root, not under
       # Resources/Template, so it needs its own node:test invocation outside this job's
       # working-directory default — this `template` filter already triggers on changes to
-      # that file (see the `changes` job), and setup-node above already put the right Node
+      # that file (see the `changes` job), and the npm-ci step above already put the right Node
       # on PATH, so this is the natural lane for it (#1797).
       - name: Test the attribution and upstream-version scripts
         working-directory: ${{ github.workspace }}
@@ -280,12 +271,9 @@ jobs:
         working-directory: Workers/${{ matrix.project }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/npm-ci
         with:
-          node-version-file: scripts/node-version.txt
-          cache: npm
-          cache-dependency-path: Workers/${{ matrix.project }}/package-lock.json
-      - run: npm ci --no-audit --no-fund
+          directory: Workers/${{ matrix.project }}
       - run: npm test
 
   help-book-links:
@@ -349,6 +337,11 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # See build-test's step of the same name: makes the restored `.build` cache skip unchanged
+      # first-party sources, not just dependencies.
+      - name: Give source files content-derived modification times
+        run: scripts/ci-stable-source-mtimes.sh
 
       - name: Show toolchain versions
         run: swift --version
@@ -480,6 +473,12 @@ jobs:
       - name: Check bump-kev-assets.sh lock/generated-Swift agreement
         run: scripts/kev/bump-kev-assets.sh --check
 
+      # Throwaway git repos only: two checkouts of one commit must end up with identical file
+      # times, and a changed file with a different one. Runs here for the GNU touch/xargs this
+      # image has; the same script runs under BSD userland in the macOS lanes for real.
+      - name: Test ci-stable-source-mtimes.sh
+        run: scripts/ci-stable-source-mtimes.test.sh
+
       # Pure git grep/awk against the real tree — regression test for #1903 (sleep-lint
       # baseline drain, batch 2 of 2), no fixture or external dependency needed.
       - name: Test sleep-lint baseline batch 2 is drained
@@ -604,6 +603,14 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Without this the restored `.build` cache only ever skipped the dependencies: a fresh
+      # checkout stamps every source file "now", SwiftPM compares modification times, and so
+      # every first-party module recompiled on every run (measured 2026-12-08: all 635
+      # AnglesiteCore files, on a cache hit). See the script header. Must run before the build
+      # and identically on `main`, whose run is what the cache is saved from.
+      - name: Give source files content-derived modification times
+        run: scripts/ci-stable-source-mtimes.sh
 
       # Pure `git grep` over Tests/*.swift, no Xcode/build needed — runs first so a violation
       # fails in seconds instead of after the ~13-14m build+test steps below (#1810).
@@ -925,6 +932,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # See build-test's step of the same name: makes the restored `.build` cache skip unchanged
+      # first-party sources, not just dependencies.
+      - name: Give source files content-derived modification times
+        run: scripts/ci-stable-source-mtimes.sh
+
       - name: Select latest available Xcode
         # The xcode-27 image already defaults /Applications/Xcode.app to Xcode 27.0 beta;
         # this step pins the newest install explicitly (matching every other macOS lane) and
@@ -1142,6 +1154,11 @@ jobs:
     # the same deterministic coverage.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # See build-test's step of the same name: makes the restored `.build` cache skip unchanged
+      # first-party sources, not just dependencies.
+      - name: Give source files content-derived modification times
+        run: scripts/ci-stable-source-mtimes.sh
 
       - name: Select latest available Xcode
         # Same toolchain rationale as build-test: CLAUDE.md mandates Xcode 27+.
