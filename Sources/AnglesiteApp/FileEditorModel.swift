@@ -40,10 +40,16 @@ final class FileEditorModel {
     var loadErrorDetail: String? { loadFailure?.detail }
     /// A failed *write*. Kept apart from `loadFailure` so the editor and its unsaved text stay on
     /// screen and the buffer stays dirty: leaving the editor then retries the save instead of
-    /// dropping the edits, and window teardown still persists them (#2292).
+    /// silently dropping the edits (#2292). Shown only while the buffer is dirty, so a reload,
+    /// an external reload, or editing back to the saved text never leaves a notice that asks for
+    /// a disabled Save.
     private(set) var saveFailure: OwnerFacingCopy.Failure?
-    var saveError: String? { saveFailure?.summary }
-    var saveErrorDetail: String? { saveFailure?.detail }
+    var saveError: String? { isDirty ? saveFailure?.summary : nil }
+    var saveErrorDetail: String? { isDirty ? saveFailure?.detail : nil }
+    /// Bumped on every failed save, including a repeat with the same error, so the view can
+    /// announce each one: a failed leave (Done, a Navigator click) otherwise looks like nothing
+    /// happened.
+    private(set) var saveFailureCount = 0
     private(set) var isLoading = false
     /// Non-nil ⟺ the on-disk file changed under a dirty buffer and the user must choose
     /// Keep/Reload. Drives the conflict alert in `MainPaneEditorView`.
@@ -65,13 +71,15 @@ final class FileEditorModel {
     func load() async {
         isLoading = true
         defer { isLoading = false }
+        // A load replaces the buffer (or, if it fails, the whole editor), so an earlier save
+        // failure no longer describes anything on screen.
+        saveFailure = nil
         let url = file.url
         do {
             var session = fileSession
             text = try await session.load(from: url)
             fileSession = session
             loadFailure = nil
-            saveFailure = nil
             warnIfNoModificationDate(after: "load")
         } catch {
             loadFailure = FileEditorFailure.load(error)
@@ -100,6 +108,7 @@ final class FileEditorModel {
             return true
         } catch {
             saveFailure = FileEditorFailure.save(error)
+            saveFailureCount += 1
             return false
         }
     }
@@ -131,6 +140,7 @@ final class FileEditorModel {
             break
         case .reloadable(let disk):
             text = disk
+            saveFailure = nil
         case .conflict(let disk):
             conflictDiskContents = disk
         }
@@ -146,6 +156,16 @@ final class FileEditorModel {
         }
         fileSession = session
         text = disk
+        saveFailure = nil
+    }
+
+    /// The way out when a save keeps failing (the folder was moved or deleted, or the disk is
+    /// read-only): drop the unsaved edits and go back to the last saved text, without touching
+    /// the disk. That leaves the buffer clean, so leaving the editor works again (#2292 review).
+    func discardUnsavedChanges() {
+        text = savedText
+        saveFailure = nil
+        conflictDiskContents = nil
     }
 
     /// Surface (in the debug pane) when a file has no modification date after a successful load/save:
@@ -180,7 +200,7 @@ enum FileEditorFailure {
         OwnerFacingCopy.failure(
             String(localized: "Anglesite couldn't save this file."),
             safe: String(localized: "Your changes are still here in the editor."),
-            next: String(localized: "Click Save to try again."),
+            next: String(localized: "Click Save to try again, or click Discard Changes to go back to the last saved version."),
             error: error)
     }
 }

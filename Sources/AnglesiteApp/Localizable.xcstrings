@@ -1572,7 +1572,7 @@
     "Click Retry." : {
 
     },
-    "Click Save to try again." : {
+    "Click Save to try again, or click Discard Changes to go back to the last saved version." : {
 
     },
     "Click Try Again." : {
@@ -2283,6 +2283,9 @@
 
     },
     "Discard %@" : {
+
+    },
+    "Discard Changes" : {
 
     },
     "Dismiss" : {
