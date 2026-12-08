@@ -24,16 +24,28 @@ final class PlistEditorModel {
     private(set) var savedEntries: [PlistDocumentIO.PlistEntry] = []
     private var allEntries: [PlistDocumentIO.PlistEntry] = []
     private(set) var lastModified: Date?
-    private(set) var loadError: String?
-    private(set) var iconError: String?
-    private(set) var analyticsError: String?
+    private(set) var loadFailure: OwnerFacingCopy.Failure?
+    /// The owner summary of `loadFailure`; `loadErrorDetail` holds its Show Details text (#2292).
+    var loadError: String? { loadFailure?.summary }
+    var loadErrorDetail: String? { loadFailure?.detail }
+    private(set) var iconFailure: OwnerFacingCopy.Failure?
+    /// The owner summary of `iconFailure`; `iconErrorDetail` holds its Show Details text (#2292).
+    var iconError: String? { iconFailure?.summary }
+    var iconErrorDetail: String? { iconFailure?.detail }
+    private(set) var analyticsFailure: OwnerFacingCopy.Failure?
+    /// The owner summary of `analyticsFailure`; `analyticsErrorDetail` holds its Show Details text (#2292).
+    var analyticsError: String? { analyticsFailure?.summary }
+    var analyticsErrorDetail: String? { analyticsFailure?.detail }
     private(set) var isLoading = false
     private(set) var isInstallingIcons = false
     private(set) var isSavingAnalytics = false
     private(set) var isConfiguringCloudflareAnalytics = false
     private(set) var isLoadingRUMSummary = false
     private(set) var rumSummary: RUMAnalyticsSummary?
-    private(set) var rumSummaryError: String?
+    private(set) var rumSummaryFailure: OwnerFacingCopy.Failure?
+    /// The owner summary of `rumSummaryFailure`; `rumSummaryErrorDetail` holds its Show Details text (#2292).
+    var rumSummaryError: String? { rumSummaryFailure?.summary }
+    var rumSummaryErrorDetail: String? { rumSummaryFailure?.detail }
     private(set) var hasWebsiteIcons = false
     /// Where this site publishes — `anglesite.json`'s `deployTarget` (#1682), as one of
     /// `DeployTargetSelection.selectableIDs`. Always a value the deploy path would actually act
@@ -46,23 +58,32 @@ final class PlistEditorModel {
     var analyticsSettings = WebsiteAnalyticsAsset.Settings() {
         didSet {
             if oldValue.customHeadTag != analyticsSettings.customHeadTag {
-                analyticsError = nil
+                analyticsFailure = nil
             }
         }
     }
     private(set) var savedAnalyticsSettings = WebsiteAnalyticsAsset.Settings()
     var langSettings = SiteLanguageAsset.Settings()
     private(set) var savedLangSettings = SiteLanguageAsset.Settings()
-    private(set) var langError: String?
+    private(set) var langFailure: OwnerFacingCopy.Failure?
+    /// The owner summary of `langFailure`; `langErrorDetail` holds its Show Details text (#2292).
+    var langError: String? { langFailure?.summary }
+    var langErrorDetail: String? { langFailure?.detail }
     private(set) var isSavingLang = false
     var redirectEntries: [RedirectsStore.RedirectEntry] = []
     private(set) var savedRedirectEntries: [RedirectsStore.RedirectEntry] = []
-    private(set) var redirectsError: String?
+    private(set) var redirectsFailure: OwnerFacingCopy.Failure?
+    /// The owner summary of `redirectsFailure`; `redirectsErrorDetail` holds its Show Details text (#2292).
+    var redirectsError: String? { redirectsFailure?.summary }
+    var redirectsErrorDetail: String? { redirectsFailure?.detail }
     private(set) var isSavingRedirects = false
     private(set) var redirectsLoadFailed = false
     var utmCampaigns: [UTMCodesStore.Campaign] = []
     private(set) var savedUTMCampaigns: [UTMCodesStore.Campaign] = []
-    private(set) var utmCodesError: String?
+    private(set) var utmCodesFailure: OwnerFacingCopy.Failure?
+    /// The owner summary of `utmCodesFailure`; `utmCodesErrorDetail` holds its Show Details text (#2292).
+    var utmCodesError: String? { utmCodesFailure?.summary }
+    var utmCodesErrorDetail: String? { utmCodesFailure?.detail }
     private(set) var isSavingUTMCodes = false
     private(set) var utmCodesLoadFailed = false
     var conflictDiskContents: String?
@@ -83,7 +104,10 @@ final class PlistEditorModel {
         }
     }
     private(set) var savedLicensingPolicy = LicensingPolicy()
-    private(set) var licensingError: String?
+    private(set) var licensingFailure: OwnerFacingCopy.Failure?
+    /// The owner summary of `licensingFailure`; `licensingErrorDetail` holds its Show Details text (#2292).
+    var licensingError: String? { licensingFailure?.summary }
+    var licensingErrorDetail: String? { licensingFailure?.detail }
     private(set) var isSavingLicensing = false
     private(set) var licensingLoadFailed = false
     /// The site's Cloudflare zone ID, resolved lazily by `resolveBotPreferenceSyncZoneIfNeeded()`
@@ -104,21 +128,33 @@ final class PlistEditorModel {
     /// `licensing.json`: it's a Cloudflare zone setting applied at deploy time, not generated
     /// content. Defaults to `true` (enabled), matching the feature's default-on ask.
     private(set) var markdownForAgentsEnabled = true
-    private(set) var markdownForAgentsError: String?
+    private(set) var markdownForAgentsFailure: OwnerFacingCopy.Failure?
+    /// The owner summary of `markdownForAgentsFailure`; `markdownForAgentsErrorDetail` holds its Show Details text (#2292).
+    var markdownForAgentsError: String? { markdownForAgentsFailure?.summary }
+    var markdownForAgentsErrorDetail: String? { markdownForAgentsFailure?.detail }
     /// Whether site audits also check links to other sites (#2001) — `Config/`-backed
     /// (`SiteSettings.externalLinkCheckEnabled`), read by `BrokenLinkAuditRunner` at audit time.
     /// Defaults to `false`: network-dependent findings stay opt-in.
     private(set) var externalLinkCheckEnabled = false
-    private(set) var externalLinkCheckError: String?
+    private(set) var externalLinkCheckFailure: OwnerFacingCopy.Failure?
+    /// The owner summary of `externalLinkCheckFailure`; `externalLinkCheckErrorDetail` holds its Show Details text (#2292).
+    var externalLinkCheckError: String? { externalLinkCheckFailure?.summary }
+    var externalLinkCheckErrorDetail: String? { externalLinkCheckFailure?.detail }
     var mtaStsSettings = MTAStsPolicyAsset.Settings()
     private(set) var savedMtaStsSettings = MTAStsPolicyAsset.Settings()
-    private(set) var mtaStsError: String?
+    private(set) var mtaStsFailure: OwnerFacingCopy.Failure?
+    /// The owner summary of `mtaStsFailure`; `mtaStsErrorDetail` holds its Show Details text (#2292).
+    var mtaStsError: String? { mtaStsFailure?.summary }
+    var mtaStsErrorDetail: String? { mtaStsFailure?.detail }
     private(set) var isSavingMtaSts = false
     private(set) var isPublishingMtaStsDNS = false
     private let domainOperations: any DomainOperationsService
     var securityReportingSettings = SecurityReportingAsset.Settings()
     private(set) var savedSecurityReportingSettings = SecurityReportingAsset.Settings()
-    private(set) var securityReportingError: String?
+    private(set) var securityReportingFailure: OwnerFacingCopy.Failure?
+    /// The owner summary of `securityReportingFailure`; `securityReportingErrorDetail` holds its Show Details text (#2292).
+    var securityReportingError: String? { securityReportingFailure?.summary }
+    var securityReportingErrorDetail: String? { securityReportingFailure?.detail }
     private(set) var isSavingSecurityReporting = false
     private(set) var isCheckingRepoSecurity = false
     private(set) var isAdoptingAdvisoryForm = false
@@ -184,11 +220,17 @@ final class PlistEditorModel {
     }
 
     private(set) var workerGroups: [WorkerGroup] = []
-    private(set) var workersError: String?
+    private(set) var workersFailure: OwnerFacingCopy.Failure?
+    /// The owner summary of `workersFailure`; `workersErrorDetail` holds its Show Details text (#2292).
+    var workersError: String? { workersFailure?.summary }
+    var workersErrorDetail: String? { workersFailure?.detail }
     private(set) var isLoadingWorkers = false
     private(set) var inboxCaptureEnabled = false
     private(set) var inboxCaptureNamespaceID: String?
-    private(set) var inboxCaptureError: String?
+    private(set) var inboxCaptureFailure: OwnerFacingCopy.Failure?
+    /// The owner summary of `inboxCaptureFailure`; `inboxCaptureErrorDetail` holds its Show Details text (#2292).
+    var inboxCaptureError: String? { inboxCaptureFailure?.summary }
+    var inboxCaptureErrorDetail: String? { inboxCaptureFailure?.detail }
     private(set) var workerLastDeployedIDs: [String] = []
     /// The site's Workers Issues relay registration (#2095 slice 3), as the last publish left it.
     private(set) var workerIssuesRelay: WorkerIssuesRelayState?
@@ -231,7 +273,10 @@ final class PlistEditorModel {
     /// `StandardSitePublishCommand` themselves, so the Settings toggle's default-on state can
     /// never read "connected" when the actual publish pass would no-op.
     private(set) var blueskyConnected = false
-    private(set) var socialError: String?
+    private(set) var socialFailure: OwnerFacingCopy.Failure?
+    /// The owner summary of `socialFailure`; `socialErrorDetail` holds its Show Details text (#2292).
+    var socialError: String? { socialFailure?.summary }
+    var socialErrorDetail: String? { socialFailure?.detail }
     /// The most recently loaded `SiteSettings`, the base for the Atmosphere toggle's
     /// read-modify-write saves — mirrors `workerSettings`'s role for the Workers tab.
     private var socialSettings = SiteSettings()
@@ -355,23 +400,23 @@ final class PlistEditorModel {
             entries = visibleEntries
             savedEntries = visibleEntries
             lastModified = loaded.modificationDate
-            loadError = nil
+            loadFailure = nil
             hasWebsiteIcons = WebsiteIconInstaller.hasInstalledIcons(in: sourceDirectory)
             deployTargetID = Self.loadDeployTargetID(sourceDirectory: sourceDirectory)
             let (analytics, config) = try Self.loadAnalyticsSettings(sourceDirectory: sourceDirectory)
             analyticsSettings = analytics
             savedAnalyticsSettings = analytics
-            analyticsError = nil
+            analyticsFailure = nil
             do {
                 let redirects = try RedirectsStore(sourceDirectory: sourceDirectory).load()
                 redirectEntries = redirects
                 savedRedirectEntries = redirects
-                redirectsError = nil
+                redirectsFailure = nil
                 redirectsLoadFailed = false
             } catch {
                 redirectEntries = []
                 savedRedirectEntries = []
-                redirectsError = String(localized: "Couldn't read this site's saved redirects — they may be damaged. Saving now would replace them.")
+                redirectsFailure = OwnerFacingCopy.failure(String(localized: "Couldn't read this site's saved redirects — they may be damaged. Saving now would replace them."))
                 logLoadFailure(file: "redirects.json", error: error)
                 redirectsLoadFailed = true
             }
@@ -379,12 +424,12 @@ final class PlistEditorModel {
                 let campaigns = try UTMCodesStore(sourceDirectory: sourceDirectory).load()
                 utmCampaigns = campaigns
                 savedUTMCampaigns = campaigns
-                utmCodesError = nil
+                utmCodesFailure = nil
                 utmCodesLoadFailed = false
             } catch {
                 utmCampaigns = []
                 savedUTMCampaigns = []
-                utmCodesError = String(localized: "Couldn't read this site's saved UTM campaigns — they may be damaged. Saving now would replace them.")
+                utmCodesFailure = OwnerFacingCopy.failure(String(localized: "Couldn't read this site's saved UTM campaigns — they may be damaged. Saving now would replace them."))
                 logLoadFailure(file: "utm-codes.json", error: error)
                 utmCodesLoadFailed = true
             }
@@ -392,7 +437,7 @@ final class PlistEditorModel {
                 let policy = try LicensingStore(sourceDirectory: sourceDirectory).load()
                 licensingPolicy = policy
                 savedLicensingPolicy = policy
-                licensingError = nil
+                licensingFailure = nil
                 licensingLoadFailed = false
                 // Zone resolution (a Keychain/OAuth lookup plus a Cloudflare API round trip) is
                 // deliberately not kicked off here — see `resolveBotPreferenceSyncZoneIfNeeded()`
@@ -402,7 +447,7 @@ final class PlistEditorModel {
             } catch {
                 licensingPolicy = LicensingPolicy()
                 savedLicensingPolicy = LicensingPolicy()
-                licensingError = String(localized: "Couldn't read this site's saved licensing rules — they may be damaged. Saving now would replace them.")
+                licensingFailure = OwnerFacingCopy.failure(String(localized: "Couldn't read this site's saved licensing rules — they may be damaged. Saving now would replace them."))
                 logLoadFailure(file: "licensing.json", error: error)
                 licensingLoadFailed = true
             }
@@ -414,22 +459,25 @@ final class PlistEditorModel {
                 markdownForAgentsEnabled = true
                 externalLinkCheckEnabled = false
             }
-            markdownForAgentsError = nil
-            externalLinkCheckError = nil
+            markdownForAgentsFailure = nil
+            externalLinkCheckFailure = nil
             let lang = SiteLanguageAsset.parseSettings(from: config)
             langSettings = lang
             savedLangSettings = lang
-            langError = nil
+            langFailure = nil
             let mtaSts = MTAStsPolicyAsset.parseSettings(from: config)
             mtaStsSettings = mtaSts
             savedMtaStsSettings = mtaSts
-            mtaStsError = nil
+            mtaStsFailure = nil
             let securityReporting = SecurityReportingAsset.parseSettings(from: config)
             securityReportingSettings = securityReporting
             savedSecurityReportingSettings = securityReporting
-            securityReportingError = nil
+            securityReportingFailure = nil
         } catch {
-            loadError = error.localizedDescription
+            loadFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't read this site's settings."),
+                safe: String(localized: "Nothing was changed."),
+                error: error)
         }
     }
 
@@ -454,7 +502,11 @@ final class PlistEditorModel {
             savedEntries = self.entries
             return true
         } catch {
-            loadError = String(localized: "Save failed: \(error.localizedDescription)")
+            loadFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save these settings."),
+                safe: String(localized: "Your published site is unchanged."),
+                next: String(localized: "Try again."),
+                error: error)
             return false
         }
     }
@@ -523,7 +575,7 @@ final class PlistEditorModel {
     func installWebsiteIcons(from imageURL: URL) async {
         guard !isInstallingIcons else { return }
         isInstallingIcons = true
-        iconError = nil
+        iconFailure = nil
         defer { isInstallingIcons = false }
 
         let siteName = websiteTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -536,7 +588,11 @@ final class PlistEditorModel {
             }.value
             hasWebsiteIcons = true
         } catch {
-            iconError = error.localizedDescription
+            iconFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't make website icons from that image."),
+                safe: String(localized: "Your current icons are unchanged."),
+                next: String(localized: "Try a different image."),
+                error: error)
         }
     }
 
@@ -550,11 +606,11 @@ final class PlistEditorModel {
             for: settings.customHeadTag,
             siteDirectory: sourceDirectory
         ) ?? customAnalyticsValidationMessage {
-            analyticsError = validationMessage
+            analyticsFailure = OwnerFacingCopy.failure(validationMessage)
             return false
         }
         isSavingAnalytics = true
-        analyticsError = nil
+        analyticsFailure = nil
         defer { isSavingAnalytics = false }
 
         do {
@@ -564,7 +620,11 @@ final class PlistEditorModel {
             savedAnalyticsSettings = settings
             return true
         } catch {
-            analyticsError = error.localizedDescription
+            analyticsFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save your analytics settings."),
+                safe: String(localized: "Your published site is unchanged."),
+                next: String(localized: "Try again."),
+                error: error)
             return false
         }
     }
@@ -584,11 +644,11 @@ final class PlistEditorModel {
         guard isRedirectsDirty else { return true }
         guard !isSavingRedirects else { return false }
         guard !redirectsLoadFailed else {
-            redirectsError = String(localized: "Can't save redirects: the ones already saved for this site couldn't be read, and saving would replace them. Reopen this site's settings to try again.")
+            redirectsFailure = OwnerFacingCopy.failure(String(localized: "Can't save redirects: the ones already saved for this site couldn't be read, and saving would replace them. Reopen this site's settings to try again."))
             return false
         }
         isSavingRedirects = true
-        redirectsError = nil
+        redirectsFailure = nil
         defer { isSavingRedirects = false }
         let sourceDirectory = sourceDirectory
         let entries = redirectEntries
@@ -600,7 +660,11 @@ final class PlistEditorModel {
             _ = await gitCommit(sourceDirectory, "redirects.json", "anglesite: update redirects.json")
             return true
         } catch {
-            redirectsError = String(localized: "Couldn't save redirects: \(error.localizedDescription)")
+            redirectsFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save your redirects."),
+                safe: String(localized: "Your published site is unchanged."),
+                next: String(localized: "Try again."),
+                error: error)
             return false
         }
     }
@@ -608,16 +672,16 @@ final class PlistEditorModel {
     @discardableResult
     func saveUTMCodes() async -> Bool {
         guard isUTMCodesDirty else {
-            utmCodesError = nil
+            utmCodesFailure = nil
             return true
         }
         guard !isSavingUTMCodes else { return false }
         guard !utmCodesLoadFailed else {
-            utmCodesError = String(localized: "Can't save UTM campaigns: the ones already saved for this site couldn't be read, and saving would replace them. Reopen this site's settings to try again.")
+            utmCodesFailure = OwnerFacingCopy.failure(String(localized: "Can't save UTM campaigns: the ones already saved for this site couldn't be read, and saving would replace them. Reopen this site's settings to try again."))
             return false
         }
         isSavingUTMCodes = true
-        utmCodesError = nil
+        utmCodesFailure = nil
         defer { isSavingUTMCodes = false }
         let sourceDirectory = sourceDirectory
         let campaigns = utmCampaigns
@@ -629,7 +693,11 @@ final class PlistEditorModel {
             _ = await gitCommit(sourceDirectory, "utm-codes.json", "anglesite: update utm-codes.json")
             return true
         } catch {
-            utmCodesError = String(localized: "Couldn't save UTM codes: \(error.localizedDescription)")
+            utmCodesFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save your UTM campaigns."),
+                safe: String(localized: "Your published site is unchanged."),
+                next: String(localized: "Try again."),
+                error: error)
             return false
         }
     }
@@ -639,11 +707,11 @@ final class PlistEditorModel {
         guard isLicensingDirty else { return true }
         guard !isSavingLicensing else { return false }
         guard !licensingLoadFailed else {
-            licensingError = String(localized: "Can't save licensing rules: the ones already saved for this site couldn't be read, and saving would replace them. Reopen this site's settings to try again.")
+            licensingFailure = OwnerFacingCopy.failure(String(localized: "Can't save licensing rules: the ones already saved for this site couldn't be read, and saving would replace them. Reopen this site's settings to try again."))
             return false
         }
         isSavingLicensing = true
-        licensingError = nil
+        licensingFailure = nil
         defer { isSavingLicensing = false }
         let sourceDirectory = sourceDirectory
         // Canonicalize before persisting: an empty-URL default license (the transient "Custom…
@@ -667,10 +735,14 @@ final class PlistEditorModel {
             _ = await gitCommit(sourceDirectory, LicensingStore.relativePath, "anglesite: update licensing.json")
             return true
         } catch LicensingStore.ValidationError.unsafeLicenseURL(let url) {
-            licensingError = String(localized: "\"\(url)\" isn't a usable license address. Use an https:// URL or a path on this site starting with /.")
+            licensingFailure = OwnerFacingCopy.failure(String(localized: "\"\(url)\" isn't a usable license address. Use an https:// URL or a path on this site starting with /."))
             return false
         } catch {
-            licensingError = String(localized: "Couldn't save content licensing: \(error.localizedDescription)")
+            licensingFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save your content licensing."),
+                safe: String(localized: "Your published site is unchanged."),
+                next: String(localized: "Try again."),
+                error: error)
             return false
         }
     }
@@ -680,7 +752,7 @@ final class PlistEditorModel {
         guard isLangDirty else { return true }
         guard !isSavingLang else { return false }
         isSavingLang = true
-        langError = nil
+        langFailure = nil
         defer { isSavingLang = false }
         let sourceDirectory = sourceDirectory
         let settings = SiteLanguageAsset.Settings(lang: langSettings.lang)
@@ -692,7 +764,11 @@ final class PlistEditorModel {
             savedLangSettings = settings
             return true
         } catch {
-            langError = String(localized: "Couldn't save website language: \(error.localizedDescription)")
+            langFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save your website's language."),
+                safe: String(localized: "Your published site is unchanged."),
+                next: String(localized: "Try again."),
+                error: error)
             return false
         }
     }
@@ -702,7 +778,7 @@ final class PlistEditorModel {
         guard isMtaStsDirty else { return true }
         guard !isSavingMtaSts else { return false }
         isSavingMtaSts = true
-        mtaStsError = nil
+        mtaStsFailure = nil
         defer { isSavingMtaSts = false }
         let sourceDirectory = sourceDirectory
         let settings = mtaStsSettings
@@ -720,7 +796,11 @@ final class PlistEditorModel {
             savedMtaStsSettings = canonical
             return true
         } catch {
-            mtaStsError = String(localized: "Couldn't save MTA-STS policy: \(error.localizedDescription)")
+            mtaStsFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save your email protection settings."),
+                safe: String(localized: "Your published site is unchanged."),
+                next: String(localized: "Try again."),
+                error: error)
             return false
         }
     }
@@ -730,7 +810,7 @@ final class PlistEditorModel {
         guard isSecurityReportingDirty else { return true }
         guard !isSavingSecurityReporting else { return false }
         isSavingSecurityReporting = true
-        securityReportingError = nil
+        securityReportingFailure = nil
         defer { isSavingSecurityReporting = false }
         let sourceDirectory = sourceDirectory
         let settings = securityReportingSettings
@@ -745,7 +825,11 @@ final class PlistEditorModel {
             savedSecurityReportingSettings = canonical
             return true
         } catch {
-            securityReportingError = String(localized: "Couldn't save security reporting settings: \(error.localizedDescription)")
+            securityReportingFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save your security contact settings."),
+                safe: String(localized: "Your published site is unchanged."),
+                next: String(localized: "Try again."),
+                error: error)
             return false
         }
     }
@@ -757,7 +841,7 @@ final class PlistEditorModel {
         guard !isCheckingRepoSecurity else { return }
         isCheckingRepoSecurity = true
         defer { isCheckingRepoSecurity = false }
-        securityReportingError = nil
+        securityReportingFailure = nil
 
         let repo = await currentRemoteRepo()
         if repo != securityReportingRepo {
@@ -773,12 +857,16 @@ final class PlistEditorModel {
         do {
             token = try githubToken()
         } catch {
-            securityReportingError = String(localized: "Couldn't read the GitHub token from the Keychain: \(error.localizedDescription)")
+            securityReportingFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't read your GitHub sign-in."),
+                safe: String(localized: "Nothing was changed."),
+                next: String(localized: "Connect your GitHub account again in Settings."),
+                error: error)
             recordCheckFailure(for: repo)
             return
         }
         guard let token, !token.isEmpty else {
-            securityReportingError = String(localized: "Connect a GitHub account in Settings to check this repository's reporting setup.")
+            securityReportingFailure = OwnerFacingCopy.failure(String(localized: "Connect a GitHub account in Settings to check this repository's reporting setup."))
             recordCheckFailure(for: repo)
             return
         }
@@ -796,7 +884,7 @@ final class PlistEditorModel {
                 repo: repo, isPrivate: isPrivate, pvrEnabled: pvrEnabled,
                 contacts: securityReportingSettings.contacts)
         } catch {
-            securityReportingError = repoSecurityMessage(for: error)
+            securityReportingFailure = OwnerFacingCopy.Failure(summary: repoSecurityMessage(for: error), detail: OwnerPhrasing.technicalDetail(for: error))
             recordCheckFailure(for: repo)
         }
     }
@@ -865,7 +953,7 @@ final class PlistEditorModel {
         guard securityReportingSettings.mode != .manual else { return }
         isAdoptingAdvisoryForm = true
         defer { isAdoptingAdvisoryForm = false }
-        securityReportingError = nil
+        securityReportingFailure = nil
 
         if securityReportingReadiness == .needsPVR {
             guard await enablePVR(owner: repo.owner, name: repo.name) else { return }
@@ -891,7 +979,7 @@ final class PlistEditorModel {
         guard !isAdoptingAdvisoryForm, let repo = securityReportingRepo else { return false }
         isAdoptingAdvisoryForm = true
         defer { isAdoptingAdvisoryForm = false }
-        securityReportingError = nil
+        securityReportingFailure = nil
         return await enablePVR(owner: repo.owner, name: repo.name)
     }
 
@@ -902,17 +990,21 @@ final class PlistEditorModel {
     private func enablePVR(owner: String, name: String) async -> Bool {
         let token: String?
         do { token = try githubToken() } catch {
-            securityReportingError = String(localized: "Couldn't read the GitHub token from the Keychain: \(error.localizedDescription)")
+            securityReportingFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't read your GitHub sign-in."),
+                safe: String(localized: "Nothing was changed."),
+                next: String(localized: "Connect your GitHub account again in Settings."),
+                error: error)
             return false
         }
         guard let token, !token.isEmpty else {
-            securityReportingError = String(localized: "Connect a GitHub account in Settings to enable private vulnerability reporting.")
+            securityReportingFailure = OwnerFacingCopy.failure(String(localized: "Connect a GitHub account in Settings to enable private vulnerability reporting."))
             return false
         }
         do {
             try await repoSecurity.enablePrivateVulnerabilityReporting(owner: owner, name: name, token: token)
         } catch {
-            securityReportingError = repoSecurityMessage(for: error)
+            securityReportingFailure = OwnerFacingCopy.Failure(summary: repoSecurityMessage(for: error), detail: OwnerPhrasing.technicalDetail(for: error))
             return false
         }
         securityReportingPVREnabled = true
@@ -942,7 +1034,7 @@ final class PlistEditorModel {
 
     private func repoSecurityMessage(for error: any Error) -> String {
         guard let apiError = error as? GitHubRepoAPIError else {
-            return "Couldn't check this repository's reporting setup: \(error.localizedDescription)"
+            return String(localized: "Anglesite couldn't check this site's security contact setup on GitHub. Try again.")
         }
         switch apiError {
         case .unauthorized:
@@ -965,7 +1057,7 @@ final class PlistEditorModel {
         let domain = MTAStsPolicyAsset.normalizedDomain(mtaStsSettings.domain)
         guard !domain.isEmpty, !isPublishingMtaStsDNS else { return }
         isPublishingMtaStsDNS = true
-        mtaStsError = nil
+        mtaStsFailure = nil
         defer { isPublishingMtaStsDNS = false }
         switch await domainOperations.listRecords(domain: domain) {
         case .success(let records):
@@ -974,12 +1066,12 @@ final class PlistEditorModel {
                 .map(\.content)
             let normalized = MTAStsPolicyAsset.normalizedMXList(hosts.joined(separator: "\n"))
             guard !normalized.isEmpty else {
-                mtaStsError = String(localized: "No usable MX records were found for \(domain). Enter the receiving mail hosts manually.")
+                mtaStsFailure = OwnerFacingCopy.failure(String(localized: "No usable MX records were found for \(domain). Enter the receiving mail hosts manually."))
                 return
             }
             mtaStsSettings.mxHosts = normalized.joined(separator: "\n")
         case .failure(let error):
-            mtaStsError = mtaStsDNSMessage(for: error)
+            mtaStsFailure = OwnerFacingCopy.Failure(summary: mtaStsDNSMessage(for: error), detail: OwnerPhrasing.technicalDetail(for: error))
         }
     }
 
@@ -993,11 +1085,11 @@ final class PlistEditorModel {
         let desired = MTAStsPolicyAsset.dnsRecords(for: domain, settings: settings)
         guard !domain.isEmpty, !desired.isEmpty, !isPublishingMtaStsDNS else { return }
         isPublishingMtaStsDNS = true
-        mtaStsError = nil
+        mtaStsFailure = nil
         defer { isPublishingMtaStsDNS = false }
         switch await domainOperations.listRecords(domain: domain) {
         case .failure(let error):
-            mtaStsError = mtaStsDNSMessage(for: error)
+            mtaStsFailure = OwnerFacingCopy.Failure(summary: mtaStsDNSMessage(for: error), detail: OwnerPhrasing.technicalDetail(for: error))
         case .success(let existing):
             for record in desired {
                 let matching = existing.filter {
@@ -1006,14 +1098,14 @@ final class PlistEditorModel {
                 }
                 if matching.contains(where: { $0.content == record.content }) { continue }
                 if !matching.isEmpty {
-                    mtaStsError = String(localized: "A TXT record already exists for \(record.name) with different content. Update it in Website → Manage Domain, then try again.")
+                    mtaStsFailure = OwnerFacingCopy.failure(String(localized: "A TXT record already exists for \(record.name) with different content. Update it in Website → Manage Domain, then try again."))
                     return
                 }
                 switch await domainOperations.addRecord(domain: domain, type: "TXT", name: record.name, content: record.content, ttl: 1, priority: nil, purpose: DomainRecordPurpose.Email.mtaSTS, sourceDirectory: sourceDirectory) {
                 case .success:
                     continue
                 case .failure(let error):
-                    mtaStsError = mtaStsDNSMessage(for: error)
+                    mtaStsFailure = OwnerFacingCopy.Failure(summary: mtaStsDNSMessage(for: error), detail: OwnerPhrasing.technicalDetail(for: error))
                     return
                 }
             }
@@ -1026,8 +1118,9 @@ final class PlistEditorModel {
             return CloudflareTokenMessage.notFoundWithHint
         case .zoneNotFound(let domain):
             return "Zone not found for \(domain). Check that the mail domain is managed in Cloudflare."
-        case .cloudflare(let error):
-            return "Couldn't update MTA-STS DNS records: \(error.localizedDescription)"
+        case .cloudflare:
+            // The caller keeps the Cloudflare error for Show Details (#2292).
+            return String(localized: "Anglesite couldn't update your email protection records on Cloudflare. Try again.")
         }
     }
 
@@ -1039,12 +1132,12 @@ final class PlistEditorModel {
         }
         guard !isConfiguringCloudflareAnalytics else { return }
         isConfiguringCloudflareAnalytics = true
-        analyticsError = nil
+        analyticsFailure = nil
         defer { isConfiguringCloudflareAnalytics = false }
 
         do {
             guard let token = try await cloudflareToken(), !token.isEmpty else {
-                analyticsError = CloudflareWebAnalyticsError.missingToken.localizedDescription
+                analyticsFailure = OwnerFacingCopy.failure(CloudflareTokenMessage.notFoundWithHint)
                 return
             }
             let config = try WebsiteAnalyticsAsset.loadConfig(siteDirectory: sourceDirectory)
@@ -1054,7 +1147,11 @@ final class PlistEditorModel {
             analyticsSettings.cloudflareToken = siteTag
             _ = await saveAnalytics()
         } catch {
-            analyticsError = error.localizedDescription
+            analyticsFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save your analytics settings."),
+                safe: String(localized: "Your published site is unchanged."),
+                next: String(localized: "Try again."),
+                error: error)
         }
     }
 
@@ -1065,19 +1162,22 @@ final class PlistEditorModel {
         guard cloudflareAnalyticsEnabled else { return }
         guard !isLoadingRUMSummary else { return }
         isLoadingRUMSummary = true
-        rumSummaryError = nil
+        rumSummaryFailure = nil
         defer { isLoadingRUMSummary = false }
         do {
             guard let token = try await cloudflareToken(), !token.isEmpty else {
                 rumSummary = nil
-                rumSummaryError = CloudflareWebAnalyticsError.missingToken.localizedDescription
+                rumSummaryFailure = OwnerFacingCopy.failure(CloudflareTokenMessage.notFoundWithHint)
                 return
             }
             rumSummary = try await rumAnalyticsProvider.summary(
                 siteTag: analyticsSettings.cloudflareToken, apiToken: token, days: 7)
         } catch {
             rumSummary = nil
-            rumSummaryError = error.localizedDescription
+            rumSummaryFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't load your visitor numbers from Cloudflare."),
+                next: String(localized: "Try again later."),
+                error: error)
         }
     }
 
@@ -1207,8 +1307,8 @@ final class PlistEditorModel {
     func loadWorkers() async {
         guard let configDirectory else {
             workerGroups = []
-            workersError = String(
-                localized: "Workers are unavailable for this site — its package configuration folder couldn't be found.")
+            workersFailure = OwnerFacingCopy.failure(String(
+                localized: "Workers are unavailable for this site — its package configuration folder couldn't be found."))
             return
         }
         isLoadingWorkers = true
@@ -1228,8 +1328,8 @@ final class PlistEditorModel {
         let catalog = await workerCatalogProvider()
         let snapshot = graphSnapshotProvider()
         workerGroups = Self.workerGroups(catalog: catalog, settings: settings, snapshot: snapshot)
-        workersError = catalog.isEmpty
-            ? String(localized: "The worker catalog couldn't be loaded. Check your network connection and reopen this tab.")
+        workersFailure = catalog.isEmpty
+            ? OwnerFacingCopy.failure(String(localized: "The worker catalog couldn't be loaded. Check your network connection and reopen this tab."))
             : nil
         activityPubUsername = DeployCoordinator.resolveEffectiveActivityPubUsername(siteDirectory: sourceDirectory) ?? ""
         activityPubUsernameError = nil
@@ -1296,7 +1396,7 @@ final class PlistEditorModel {
         // activation that `DeployModel`'s `as? CloudflareDeployTarget` fallback would then
         // silently decline to provision — same non-bypassable posture as `PreDeployCheck`.
         guard supportsWorkers else {
-            workersError = Self.workersUnavailableExplanation
+            workersFailure = OwnerFacingCopy.failure(Self.workersUnavailableExplanation)
             return
         }
         guard let configDirectory else { return }
@@ -1308,14 +1408,18 @@ final class PlistEditorModel {
         do {
             try await store.save(settings)
         } catch {
-            workersError = String(localized: "Couldn't save the worker change: \(error.localizedDescription)")
+            workersFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save the Worker change."),
+                safe: String(localized: "Your published site is unchanged."),
+                next: String(localized: "Try again."),
+                error: error)
             return
         }
         settings = await DeployCoordinator.syncWorkerActivationToAnglesiteJSON(
             configStore: store, sourceDirectory: sourceDirectory, settings: settings
         )
         workerSettings = settings
-        workersError = nil
+        workersFailure = nil
         for groupIndex in workerGroups.indices {
             for rowIndex in workerGroups[groupIndex].rows.indices
             where workerGroups[groupIndex].rows[rowIndex].id == workerID {
@@ -1336,7 +1440,7 @@ final class PlistEditorModel {
         // it through would clear a value that becomes live again the moment the site is pointed
         // back at Cloudflare. Same defense-in-depth rationale as `setWorkerActive`.
         guard supportsWorkers else {
-            inboxCaptureError = Self.workersUnavailableExplanation
+            inboxCaptureFailure = OwnerFacingCopy.failure(Self.workersUnavailableExplanation)
             return
         }
         guard let configDirectory else { return }
@@ -1347,28 +1451,36 @@ final class PlistEditorModel {
             do {
                 try await store.save(settings)
             } catch {
-                inboxCaptureError = String(localized: "Couldn't save the inbox capture setting: \(error.localizedDescription)")
+                inboxCaptureFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save the inbox capture setting."),
+                safe: String(localized: "Your published site is unchanged."),
+                next: String(localized: "Try again."),
+                error: error)
                 return
             }
             workerSettings = settings
             inboxCaptureEnabled = false
-            inboxCaptureError = nil
+            inboxCaptureFailure = nil
             return
         }
         let token: String?
         do {
             token = try await cloudflareToken()
         } catch {
-            inboxCaptureError = String(localized: "Couldn't read your Cloudflare API token: \(error.localizedDescription)")
+            inboxCaptureFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't read your Cloudflare sign-in."),
+                safe: String(localized: "Nothing was changed."),
+                next: String(localized: "Sign in to Cloudflare again in Settings."),
+                error: error)
             return
         }
         guard let token, !token.isEmpty else {
-            inboxCaptureError = String(localized: "Connect a Cloudflare API token first, in Settings → Advanced → Credentials.")
+            inboxCaptureFailure = OwnerFacingCopy.failure(String(localized: "Connect a Cloudflare API token first, in Settings → Advanced → Credentials."))
             return
         }
         let capabilities = await capabilityProber.probe(token: token, zoneID: nil)
         guard capabilities.contains(.kv) else {
-            inboxCaptureError = String(localized: "Your Cloudflare token can't manage KV namespaces — recreate it from Settings → Tokens.")
+            inboxCaptureFailure = OwnerFacingCopy.failure(String(localized: "Your Cloudflare token can't manage KV namespaces — recreate it from Settings → Tokens."))
             return
         }
         var settings = (try? await store.load()) ?? workerSettings
@@ -1376,12 +1488,16 @@ final class PlistEditorModel {
         do {
             try await store.save(settings)
         } catch {
-            inboxCaptureError = String(localized: "Couldn't save the inbox capture setting: \(error.localizedDescription)")
+            inboxCaptureFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save the inbox capture setting."),
+                safe: String(localized: "Your published site is unchanged."),
+                next: String(localized: "Try again."),
+                error: error)
             return
         }
         workerSettings = settings
         inboxCaptureEnabled = true
-        inboxCaptureError = nil
+        inboxCaptureFailure = nil
     }
 
     /// Persists the `/inbox` email-forwarding destination to `anglesite.json`'s
@@ -1454,9 +1570,13 @@ final class PlistEditorModel {
         do {
             try await store.save(settings)
             socialSettings = settings
-            socialError = nil
+            socialFailure = nil
         } catch {
-            socialError = String(localized: "Couldn't save the Atmosphere setting: \(error.localizedDescription)")
+            socialFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save the Atmosphere setting."),
+                safe: String(localized: "Your published site is unchanged."),
+                next: String(localized: "Try again."),
+                error: error)
         }
     }
 
@@ -1471,9 +1591,13 @@ final class PlistEditorModel {
         do {
             try await store.save(settings)
             markdownForAgentsEnabled = enabled
-            markdownForAgentsError = nil
+            markdownForAgentsFailure = nil
         } catch {
-            markdownForAgentsError = String(localized: "Couldn't save this change: \(error.localizedDescription)")
+            markdownForAgentsFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save this change."),
+                safe: String(localized: "Your published site is unchanged."),
+                next: String(localized: "Try again."),
+                error: error)
         }
     }
 
@@ -1488,9 +1612,13 @@ final class PlistEditorModel {
         do {
             try await store.save(settings)
             externalLinkCheckEnabled = enabled
-            externalLinkCheckError = nil
+            externalLinkCheckFailure = nil
         } catch {
-            externalLinkCheckError = String(localized: "Couldn't save this change: \(error.localizedDescription)")
+            externalLinkCheckFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save this change."),
+                safe: String(localized: "Your published site is unchanged."),
+                next: String(localized: "Try again."),
+                error: error)
         }
     }
 

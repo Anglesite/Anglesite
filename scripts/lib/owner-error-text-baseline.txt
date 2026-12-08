@@ -20,7 +20,6 @@
 5 Sources/AnglesiteApp/MicrosubReaderModel.swift
 10 Sources/AnglesiteApp/ModerationModel.swift
 2 Sources/AnglesiteApp/OnionRoutingModel.swift
-25 Sources/AnglesiteApp/PlistEditorModel.swift
 2 Sources/AnglesiteApp/PreviewView.swift
 1 Sources/AnglesiteApp/RepurposeModel.swift
 1 Sources/AnglesiteApp/RestrictedPostPublisher.swift
