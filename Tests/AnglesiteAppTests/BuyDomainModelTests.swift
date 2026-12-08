@@ -104,7 +104,7 @@ import Foundation
         #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent(".site-config").path))
     }
 
-    @Test func noTokenPresentsTokenPromptAndRecordsPendingQuery() async throws {
+    @Test func noTokenPresentsSignInAndRecordsPendingQuery() async throws {
         let ops = FakeRegistrarOps()
         await ops.setSearchResult(.failure(.noToken))
 
@@ -117,7 +117,7 @@ import Foundation
         model.submitSearch()
         repeat { await Task.yield() } while model.isRunning
 
-        #expect(model.tokenPromptPresented)
+        #expect(model.signInPresented)
     }
 
     /// Regression test for the double-submit race (final-review fix wave, #1195): `phase` used to
@@ -210,10 +210,10 @@ import Foundation
         #expect(await ops.registeredNames == ["example.dev"])
     }
 
-    /// `dismissSheet()` used to leave `pendingSearchQuery`/`tokenPromptPresented` surviving a
+    /// `dismissSheet()` used to leave `pendingSearchQuery`/`signInPresented` surviving a
     /// close, unlike `phase`/`queryInput` on `openSheet()` — a small state-hygiene gap fixed
     /// alongside Fix 4/5.
-    @Test func dismissSheetResetsTokenPromptState() async throws {
+    @Test func dismissSheetResetsSignInState() async throws {
         let ops = FakeRegistrarOps()
         await ops.setSearchResult(.failure(.noToken))
 
@@ -225,10 +225,111 @@ import Foundation
         model.queryInput = "example"
         model.submitSearch()
         repeat { await Task.yield() } while model.isRunning
-        #expect(model.tokenPromptPresented)
+        #expect(model.signInPresented)
 
         model.dismissSheet()
-        #expect(!model.tokenPromptPresented)
+        #expect(!model.signInPresented)
+    }
+
+    /// #2290: a search with no Cloudflare credential opens sign-in, and a successful sign-in runs
+    /// the parked search again on its own — the owner never pastes a token or re-types the query.
+    @Test func signInSuccessRerunsParkedSearch() async throws {
+        let ops = FakeRegistrarOps()
+        await ops.setSearchResult(.failure(.noToken))
+        await ops.setCheckResult(.success([
+            RegistrarDomainCheck(name: "example.dev", registrable: true, reason: nil, registrationCost: "10.11", currency: "USD"),
+        ]))
+
+        let model = BuyDomainModel(ops: ops, signIn: {
+            await ops.setSearchResult(.success(["example.dev"]))
+            return .signedIn
+        })
+        let (site, dir) = try makeSite()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        model.configure(site: site)
+        model.openSheet()
+        model.queryInput = "example"
+        model.submitSearch()
+        repeat { await Task.yield() } while model.isRunning
+        #expect(model.signInPresented)
+
+        model.beginSignIn()
+        await model.signInTask?.value
+        repeat { await Task.yield() } while model.isRunning
+
+        #expect(!model.signInPresented)
+        #expect(model.tokenVerification == .idle)
+        guard case .results(let query, let candidates) = model.phase else {
+            Issue.record("expected .results, got \(model.phase)")
+            return
+        }
+        #expect(query == "example")
+        #expect(candidates.map(\.name) == ["example.dev"])
+    }
+
+    /// Closing the browser sign-in window is not an error: the sheet stays up, ready to retry.
+    @Test func signInCancelledKeepsSheetOpenWithoutError() async throws {
+        let ops = FakeRegistrarOps()
+        await ops.setSearchResult(.failure(.noToken))
+        let model = BuyDomainModel(ops: ops, signIn: { .cancelled })
+        model.openSheet()
+        model.queryInput = "example"
+        model.submitSearch()
+        repeat { await Task.yield() } while model.isRunning
+
+        model.beginSignIn()
+        await model.signInTask?.value
+
+        #expect(model.signInPresented)
+        #expect(model.tokenVerification == .idle)
+    }
+
+    @Test func signInFailureShowsPlainMessage() async throws {
+        let ops = FakeRegistrarOps()
+        await ops.setSearchResult(.failure(.noToken))
+        let model = BuyDomainModel(ops: ops, signIn: { .failed })
+        model.openSheet()
+        model.queryInput = "example"
+        model.submitSearch()
+        repeat { await Task.yield() } while model.isRunning
+
+        model.beginSignIn()
+        await model.signInTask?.value
+
+        #expect(model.signInPresented)
+        guard case .failed = model.tokenVerification else {
+            Issue.record("expected .failed, got \(model.tokenVerification)")
+            return
+        }
+    }
+
+    /// Cancel on the sign-in sheet stops a sign-in still in flight; its late result must not
+    /// reopen the sheet or run the parked search.
+    @Test func cancelSignInDropsLateOutcome() async throws {
+        let ops = FakeRegistrarOps()
+        await ops.setSearchResult(.failure(.noToken))
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        let model = BuyDomainModel(ops: ops, signIn: {
+            for await _ in stream { break }
+            await ops.setSearchResult(.success(["late.dev"]))
+            return .signedIn
+        })
+        model.openSheet()
+        model.queryInput = "example"
+        model.submitSearch()
+        repeat { await Task.yield() } while model.isRunning
+
+        model.beginSignIn()
+        let task = model.signInTask
+        #expect(model.tokenVerification == .checking)
+        model.cancelSignIn()
+        continuation.yield()
+        continuation.finish()
+        await task?.value
+
+        #expect(!model.signInPresented)
+        #expect(model.tokenVerification == .idle)
+        #expect(model.phase == .searching(query: "example"))
     }
 
     /// `CFRegistrarCheckResult.pricing` decodes as optional, so a `registrable: true` result can

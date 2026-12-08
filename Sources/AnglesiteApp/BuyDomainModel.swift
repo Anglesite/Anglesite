@@ -33,14 +33,19 @@ final class BuyDomainModel {
     var sheetPresented: Bool = false
     var queryInput: String = ""
 
-    /// Progress of the nested token-prompt sheet, shown when a search hits `.noToken`. Presented
-    /// by `BuyDomainSheetView` itself (a sheet stacked on the already-open purchase sheet), not by
-    /// `SiteWindow` — see that view's doc comment.
-    var tokenPromptPresented: Bool = false
+    /// Whether the nested Cloudflare sign-in sheet is up, shown when a search hits `.noToken`.
+    /// Presented by `BuyDomainSheetView` itself (a sheet stacked on the already-open purchase
+    /// sheet), not by `SiteWindow` — see that view's doc comment. Sign-in replaced the old
+    /// pasted-token prompt (#2290): the owner never copies a token between screens.
+    var signInPresented: Bool = false
     private(set) var tokenVerification: CloudflareTokenVerification = .idle
     /// The query `submitSearch()` was trying to run when `.noToken` interrupted it — re-run once
-    /// the prompt reports `.proceed`.
+    /// sign-in succeeds.
     private var pendingSearchQuery: String?
+    /// The in-flight sign-in started by `beginSignIn()`, so `cancelSignIn()` can cancel it — which
+    /// tears down the system sign-in window too (see `CloudflareOAuthSignIn.defaultPresenter`).
+    /// Exposed read-only so tests can await its completion.
+    @ObservationIgnored private(set) var signInTask: Task<Void, Never>?
 
     static let cloudflareDomainsURL = ConnectDomainModel.cloudflareDomainsURL
     /// The Cloudflare dashboard root — used specifically by `.needsAccountSetup`'s "finish setting
@@ -50,19 +55,19 @@ final class BuyDomainModel {
     static let cloudflareDashboardURL = URL(string: "https://dash.cloudflare.com/")!
 
     private let ops: any RegistrarOperationsService
-    private let keychain: KeychainStore
-    private let onboarding: TokenOnboarding
+    private let signIn: @MainActor () async -> CloudflareStandaloneSignIn.Outcome
     private var currentSite: CurrentSite?
     private var inFlight: Task<Void, Never>?
 
+    /// - Parameter signIn: Runs the Cloudflare sign-in and stores the credential. `nil` means the
+    ///   production OAuth flow (`CloudflareStandaloneSignIn`); tests inject a fake. Optional rather
+    ///   than a closure default per #1990 (scripts/check-async-closure-default-args.sh).
     init(
         ops: any RegistrarOperationsService = RegistrarOperations(),
-        keychain: KeychainStore = KeychainStore(),
-        verifier: TokenVerifying = CloudflareAPITokenVerifier()
+        signIn: (@MainActor () async -> CloudflareStandaloneSignIn.Outcome)? = nil
     ) {
         self.ops = ops
-        self.keychain = keychain
-        self.onboarding = TokenOnboarding(verifier: verifier)
+        self.signIn = signIn ?? { await CloudflareStandaloneSignIn.signIn(context: "Buy a Domain") }
     }
 
     func configure(site: CurrentSite) {
@@ -103,8 +108,7 @@ final class BuyDomainModel {
             inFlight = nil
         }
         sheetPresented = false
-        pendingSearchQuery = nil
-        tokenPromptPresented = false
+        cancelSignIn()
     }
 
     func submitSearch() {
@@ -148,40 +152,48 @@ final class BuyDomainModel {
         }
     }
 
-    /// Called by the token-prompt sheet's submit action, mirroring `DeployModel.verifyAndSaveToken`
-    /// exactly (same `TokenOnboarding` ordering, same `isCancelled` shape) — the only difference is
-    /// what "proceed" means: re-running the parked search instead of starting a deploy.
-    func verifyAndSaveToken(_ token: String) async {
-        guard let query = pendingSearchQuery else {
-            tokenVerification = .failed(message: "No search is waiting — close this and search again.")
+    /// Starts the Cloudflare sign-in from the nested sheet's button, in a task the model owns so
+    /// `cancelSignIn()` can stop a sign-in still waiting on the system window. No-op while one is
+    /// already running. On success the parked search runs again on its own — the owner never
+    /// re-types the query or copies anything between screens.
+    func beginSignIn() {
+        guard signInTask == nil else { return }
+        guard pendingSearchQuery != nil else {
+            tokenVerification = .failed(message: String(localized: "No search is waiting — close this and search again."))
             return
         }
         tokenVerification = .checking
-        let outcome = await onboarding.run(
-            token: token,
-            siteDirectory: currentSite?.sourceDirectory ?? FileManager.default.temporaryDirectory,
-            persist: { try keychain.writeCloudflareToken($0) },
-            onConnected: { tokenVerification = .connected(accountName: $0.name) },
-            delay: { try? await Task.sleep(for: .milliseconds(700)) },
-            isCancelled: { Task.isCancelled || !tokenPromptPresented }
-        )
-        switch outcome {
-        case .proceed:
-            pendingSearchQuery = nil
-            tokenPromptPresented = false
-            tokenVerification = .idle
-            queryInput = query
-            submitSearch()
-        case .stay(let message):
-            tokenVerification = .failed(message: message)
-        case .abort:
-            tokenVerification = .idle
+        signInTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let outcome = await signIn()
+            // `cancelSignIn()` already reset the sheet (and cleared `signInTask`, which may now
+            // name a newer attempt); a late outcome must not touch either.
+            guard !Task.isCancelled else { return }
+            signInTask = nil
+            guard signInPresented else { return }
+            switch outcome {
+            case .signedIn:
+                tokenVerification = .idle
+                signInPresented = false
+                if let query = pendingSearchQuery {
+                    pendingSearchQuery = nil
+                    queryInput = query
+                    submitSearch()
+                }
+            case .cancelled:
+                tokenVerification = .idle
+            case .failed:
+                tokenVerification = .failed(message: String(localized: "Couldn't sign in to Cloudflare. Try again in a moment."))
+            }
         }
     }
 
-    func cancelTokenPrompt() {
+    /// The nested sheet's Cancel button, and part of `dismissSheet()`.
+    func cancelSignIn() {
+        signInTask?.cancel()
+        signInTask = nil
         pendingSearchQuery = nil
-        tokenPromptPresented = false
+        signInPresented = false
         tokenVerification = .idle
     }
 
@@ -193,7 +205,7 @@ final class BuyDomainModel {
         case .failure(.noToken):
             pendingSearchQuery = query
             tokenVerification = .idle
-            tokenPromptPresented = true
+            signInPresented = true
             phase = .searching(query: query)
         case .failure(let error):
             phase = .failed(reason: message(for: error))
@@ -251,11 +263,13 @@ final class BuyDomainModel {
     private func message(for error: RegistrarOperationError) -> String {
         switch error {
         case .noToken:
-            return CloudflareTokenMessage.notFoundWithHint
+            // Reached only if the sign-in ends between a search and a check or purchase — a new
+            // search asks the owner to sign in again.
+            return String(localized: "Your Cloudflare sign-in has ended. Search again to sign in.")
         case .cloudflare(let cfError):
             switch cfError {
             case .unauthorized:
-                return "API token is unauthorized. Check that it has Registrar permissions."
+                return String(localized: "Your Cloudflare sign-in can't buy domains. Sign out in Settings ▸ Advanced ▸ Credentials, then search again to sign in.")
             case .http(let status):
                 return "Cloudflare API returned HTTP \(status)."
             case .api(let msg):
