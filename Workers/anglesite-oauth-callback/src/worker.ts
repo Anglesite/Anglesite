@@ -27,11 +27,17 @@ const ATPROTO_CALLBACK_PATH = "/atproto-callback";
 /// URL, per the atproto OAuth profile's "native" client shape.
 /// `dpop_bound_access_tokens` follows the design doc's client mechanics spec.
 ///
+/// `redirect_uris` must be exactly `ATProtoOAuthConfiguration.redirectURI` (#2360): the
+/// authorization server rejects a `redirect_uri` this document doesn't declare, and a
+/// native client's HTTPS redirect must share the `client_id`'s origin.
+/// `ATProtoOAuthClientMetadataTests` evaluates `ORIGIN` and the two path constants above
+/// against the app's values.
+///
 /// `scope` is granular (#2347): only the collections the app writes, plus image blobs.
 /// It must equal `ATProtoOAuthScope.requested` in
 /// `Sources/AnglesiteCore/ATProtoOAuthClient.swift` character for character — an
 /// authorization request's scope must be a subset of this one, and
-/// `ATProtoOAuthScopeTests` fails if the two drift (it reads the scope string literal
+/// `ATProtoOAuthClientMetadataTests` fails if the two drift (it reads the scope string literal
 /// below, so keep it a plain string, not a computed value). Never add a transitional
 /// grant: `transition:generic` is app-password-level access to the whole account.
 const ATPROTO_CLIENT_METADATA = {

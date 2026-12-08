@@ -2,14 +2,61 @@ import Testing
 import Foundation
 @testable import AnglesiteCore
 
-/// Guards the granular atproto OAuth scope (#2347): its exact string, that it never widens back
-/// to a transitional scope, that the callback Worker's client-metadata document declares the same
-/// string, and that every collection the code writes is covered by a grant (and no grant is stale).
-struct ATProtoOAuthScopeTests {
+/// Keeps the app's atproto OAuth client in step with the client-metadata document the callback
+/// Worker serves. The authorization server checks every request against that document, so a
+/// drift fails every sign-in, and only once #1485 wires the flow. Covers the granular scope
+/// (#2347): its exact string, that it never widens back to a transitional scope, that the Worker
+/// declares the same string, and that every collection the code writes is covered by a grant (and
+/// no grant is stale). Covers the redirect URI and client ID too (#2360).
+struct ATProtoOAuthClientMetadataTests {
     private static let repoRoot = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()
         .deletingLastPathComponent()
         .deletingLastPathComponent()
+
+    private static func workerSource() throws -> String {
+        try String(
+            contentsOf: repoRoot.appendingPathComponent("Workers/anglesite-oauth-callback/src/worker.ts"),
+            encoding: .utf8)
+    }
+
+    /// The value of `const <name> = "...";` in `worker.ts`.
+    private static func workerConstant(_ name: String, in source: String) throws -> String? {
+        let pattern = try NSRegularExpression(pattern: #"\bconst "# + name + #"\s*=\s*"([^"]*)";"#)
+        guard let match = pattern.firstMatch(in: source, range: NSRange(source.startIndex..., in: source)),
+              let range = Range(match.range(at: 1), in: source) else { return nil }
+        return String(source[range])
+    }
+
+    /// The metadata's `redirect_uris` is the app's ``ATProtoOAuthConfiguration/redirectURI`` and
+    /// nothing else, and its `client_id` is ``ATProtoOAuthConfiguration/clientID``.
+    @Test("the callback Worker declares the app's redirect URI and client ID")
+    func workerRedirectAndClientIDMatch() throws {
+        let source = try Self.workerSource()
+        let origin = try #require(try Self.workerConstant("ORIGIN", in: source))
+        let callbackPath = try #require(try Self.workerConstant("ATPROTO_CALLBACK_PATH", in: source))
+        let metadataPath = try #require(try Self.workerConstant("ATPROTO_CLIENT_METADATA_PATH", in: source))
+        #expect(source.contains("redirect_uris: [`${ORIGIN}${ATPROTO_CALLBACK_PATH}`],"),
+                "redirect_uris must be the single callback route; update this test if its shape changes")
+        #expect(source.contains("client_id: `${ORIGIN}${ATPROTO_CLIENT_METADATA_PATH}`,"))
+        #expect(origin + callbackPath == ATProtoOAuthConfiguration.redirectURI.absoluteString)
+        #expect(origin + metadataPath == ATProtoOAuthConfiguration.clientID.absoluteString)
+    }
+
+    /// atproto OAuth ▸ Request Fields: a native client's HTTPS redirect "URL origin must be the
+    /// same as the `client_id`". A custom scheme would instead have to be the `client_id` host in
+    /// reverse-domain order with a single slash — the rule the old `io.dwk.anglesite://` value broke.
+    @Test("the redirect URI is HTTPS on the client ID's origin")
+    func redirectSharesClientIDOrigin() {
+        let redirect = ATProtoOAuthConfiguration.redirectURI
+        let clientID = ATProtoOAuthConfiguration.clientID
+        #expect(redirect.scheme == "https")
+        #expect(redirect.scheme == clientID.scheme)
+        #expect(redirect.host == clientID.host)
+        #expect(redirect.port == clientID.port)
+        #expect(ATProtoOAuthConfiguration.callbackHost == "auth.anglesite.dwk.io")
+        #expect(ATProtoOAuthConfiguration.callbackPath == "/atproto-callback")
+    }
 
     @Test("requested scope is atproto, the written collections, and image blobs")
     func requestedString() {
@@ -46,8 +93,7 @@ struct ATProtoOAuthScopeTests {
     /// doesn't matter but a superset or subset does.
     @Test("the callback Worker's client-metadata document declares exactly the requested scope")
     func workerMetadataMatches() throws {
-        let workerURL = Self.repoRoot.appendingPathComponent("Workers/anglesite-oauth-callback/src/worker.ts")
-        let source = try String(contentsOf: workerURL, encoding: .utf8)
+        let source = try Self.workerSource()
         let pattern = try NSRegularExpression(pattern: #"\bscope:\s*["'`]([^"'`]+)["'`]"#)
         let matches = pattern.matches(in: source, range: NSRange(source.startIndex..., in: source))
         #expect(matches.count == 1, "expected one `scope:` in worker.ts, found \(matches.count)")

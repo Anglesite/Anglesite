@@ -15,11 +15,21 @@ import CryptoKit
 public enum ATProtoOAuthConfiguration {
     /// Also the client-metadata document URL (owner-decided, 2026-09-04) — #1889's Worker route.
     public static let clientID = URL(string: "https://auth.anglesite.dwk.io/atproto/client-metadata.json")!
-    /// Custom URI scheme redirect (locked decision in the design doc): simpler than Associated
-    /// Domains, no domain-verification dependency, and the typical shape for atproto native OAuth
-    /// clients — deliberately diverges from `CloudflareOAuthConfiguration`'s universal-link choice.
-    /// Matches `SiteIndieAuthAppAuth`'s existing `io.dwk.anglesite://` scheme shape.
-    public static let redirectURI = URL(string: "io.dwk.anglesite://oauth-callback")!
+    /// The #1889 callback Worker route, reached via Apple Associated Domains — the owner's
+    /// 2026-09-04 decision on #1485, which superseded the design doc's original custom-scheme
+    /// choice and mirrors `CloudflareOAuthConfiguration.redirectURI` on the same host (#2360).
+    ///
+    /// atproto allows a native client an HTTPS redirect only on the `client_id`'s origin, and the
+    /// authorization server rejects any `redirect_uri` the client metadata doesn't declare, so
+    /// this must stay the metadata's `redirect_uris` entry; `ATProtoOAuthClientMetadataTests` checks both.
+    /// Present the sign-in with an `ASWebAuthenticationSession` `.https(host: callbackHost,
+    /// path: callbackPath)` callback. Like the Cloudflare callback, matching needs the
+    /// company-team signature (#1767): a personal-team Debug build can't complete it.
+    public static let redirectURI = URL(string: "https://auth.anglesite.dwk.io/atproto-callback")!
+    /// ``redirectURI``'s host, for `ASWebAuthenticationSession.Callback.https(host:path:)`.
+    public static var callbackHost: String { redirectURI.host ?? "" }
+    /// ``redirectURI``'s path, for `ASWebAuthenticationSession.Callback.https(host:path:)`.
+    public static var callbackPath: String { redirectURI.path }
 }
 
 /// The atproto OAuth permissions Anglesite asks for (#2347): only the repo collections it writes
@@ -39,7 +49,8 @@ public enum ATProtoOAuthConfiguration {
 ///   so the app could not widen it at runtime anyway.
 ///
 /// The callback Worker's client-metadata document (`Workers/anglesite-oauth-callback/src/worker.ts`)
-/// must declare exactly ``requested``; `ATProtoOAuthScopeTests` fails when the two drift, and when
+/// must declare exactly ``requested`` (and ``ATProtoOAuthConfiguration/redirectURI`` as its only
+/// redirect); `ATProtoOAuthClientMetadataTests` fails when the two drift, and when
 /// the code writes a collection that ``repoGrants`` doesn't cover (or a grant no code uses).
 public enum ATProtoOAuthScope {
     /// A record operation a `repo:` permission can allow.
