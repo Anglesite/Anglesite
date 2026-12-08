@@ -3070,23 +3070,86 @@ final class SiteWindowModel {
     }
 
     /// Resumes automatic publishing; changes made while paused publish at once.
+    ///
+    /// After going back, when the site's files hold newer work than the live version, it asks
+    /// one question first (design doc §4): ``resumeQuestion``.
     func resumePublishing() {
         Task {
-            await setPublishingPaused(false)
-            // Announced here, when it happens, rather than when the next publish finishes (which
-            // can take a while, or fail).
-            guard !isPublishingPaused else { return }
-            NSAccessibility.post(
-                element: NSApp as Any, notification: .announcementRequested,
-                userInfo: [
-                    .announcement: String(localized: "Publishing resumed"),
-                    .priority: NSAccessibilityPriorityLevel.high.rawValue,
-                ])
+            guard let site else { return }
+            let entries = await PublishHistoryStore(configDirectory: site.configDirectory).entries()
+            // Only a go-back leaves the site behind its files; skip reading the repository otherwise.
+            var hasNewerWork: Bool?
+            if let newest = entries.last, newest.origin == .wentBack, let commit = newest.sourceCommit {
+                hasNewerWork = await SourceRestore.hasNewerWork(siteDirectory: site.sourceDirectory, than: commit)
+            }
+            switch ResumeDecision.decide(entries: entries, hasNewerWork: hasNewerWork) {
+            case .resume:
+                await resumeNow(publishingSiteFiles: false)
+            case .ask(let date, let restoring):
+                resumeQuestion = ResumeQuestion(liveVersionDate: date, restoring: restoring)
+            }
         }
     }
 
-    private func setPublishingPaused(_ paused: Bool) async {
-        if let now = await invisiblePublish.setPaused(paused) { isPublishingPaused = now }
+    /// The resume question (#2213 §4), while it's showing.
+    struct ResumeQuestion: Equatable {
+        let liveVersionDate: Date
+        /// The commit "Keep … and Edit From There" restores; `nil` hides that choice.
+        let restoring: String?
+    }
+
+    var resumeQuestion: ResumeQuestion?
+    /// Shown when "Keep … and Edit From There" couldn't put the site's pages back.
+    var resumeFailureMessage: String?
+
+    /// "Publish My Newer Changes": resumes, and publishes the site's files as they are.
+    func publishNewerChanges() {
+        resumeQuestion = nil
+        Task { await resumeNow(publishingSiteFiles: true) }
+    }
+
+    /// "Keep … and Edit From There": puts the site's files back to the live version's, as a new
+    /// commit (the newer work stays in the history, #72), then resumes. Publishing stays paused
+    /// if the files couldn't be put back.
+    func keepLiveVersionAndEdit() {
+        guard let question = resumeQuestion, let commit = question.restoring, let site else { return }
+        resumeQuestion = nil
+        Task {
+            let date = question.liveVersionDate.formatted(.iso8601)
+            let result = await SourceRestore.restore(
+                siteDirectory: site.sourceDirectory, toCommit: commit,
+                message: "Go back to the version published \(date)",
+                savingMessage: "Save changes before going back to the version published \(date)")
+            switch result {
+            case .success(let created):
+                await preview.syncContentFromHost()
+                await resumeNow(publishingSiteFiles: created != nil)
+            case .failure(.failed(let reason)):
+                await LogCenter.shared.append(
+                    source: "publish:\(site.id)", stream: .stderr,
+                    text: "couldn't put the site's files back to \(commit): \(reason)")
+                resumeFailureMessage = String(localized: "Your pages couldn't be put back to that version. Nothing was lost, and publishing is still paused.")
+            }
+        }
+    }
+
+    private func resumeNow(publishingSiteFiles: Bool) async {
+        await setPublishingPaused(false, publishingSiteFiles: publishingSiteFiles)
+        // Announced here, when it happens, rather than when the next publish finishes (which
+        // can take a while, or fail).
+        guard !isPublishingPaused else { return }
+        NSAccessibility.post(
+            element: NSApp as Any, notification: .announcementRequested,
+            userInfo: [
+                .announcement: String(localized: "Publishing resumed"),
+                .priority: NSAccessibilityPriorityLevel.high.rawValue,
+            ])
+    }
+
+    private func setPublishingPaused(_ paused: Bool, publishingSiteFiles: Bool = false) async {
+        if let now = await invisiblePublish.setPaused(paused, publishingSiteFiles: publishingSiteFiles) {
+            isPublishingPaused = now
+        }
     }
 
     // MARK: - Earlier versions (#2213)
