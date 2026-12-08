@@ -208,7 +208,7 @@ final class HardenModel {
             message: OwnerPhrasing.compose(
                 happened: String(localized: "Anglesite couldn't find \(domain) in your Cloudflare account."),
                 safe: Step.check.safe,
-                next: String(localized: "Check the spelling of the domain, then try again.")),
+                next: String(localized: "Check the spelling of the domain, and check that it is in the Cloudflare account connected in Settings → Credentials. Then try again.")),
             detail: "No Cloudflare zone matched \"\(domain)\". The API token needs Zone Read permission for it.")
     }
 

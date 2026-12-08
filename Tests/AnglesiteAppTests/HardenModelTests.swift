@@ -207,7 +207,7 @@ struct HardenModelTests {
     @Test("a domain missing from Cloudflare asks to check the spelling; the zone hint is under Show Details")
     func zoneNotFoundCopy() async throws {
         let failed = try await failedPhase(after: StubCloudflareReader(zoneID: nil))
-        #expect(failed?.message == "Anglesite couldn't find example.com in your Cloudflare account. Nothing was changed. Check the spelling of the domain, then try again.")
+        #expect(failed?.message == "Anglesite couldn't find example.com in your Cloudflare account. Nothing was changed. Check the spelling of the domain, and check that it is in the Cloudflare account connected in Settings → Credentials. Then try again.")
         #expect(failed?.detail?.contains("Zone Read") == true)
     }
 
@@ -229,5 +229,55 @@ struct HardenModelTests {
         let failed = try await failedPhase(after: reader)
         #expect(failed?.message == "Anglesite couldn't read the settings for example.com from Cloudflare. Nothing was changed. Check your internet connection, then try again.")
         #expect(failed?.detail?.isEmpty == false)
+    }
+
+    @MainActor
+    @Test("a Cloudflare refusal points at Show Details, and Show Details has Cloudflare's reason")
+    func apiRefusalCopy() async throws {
+        let reader = StubCloudflareReader(zoneID: "z1")
+        reader.resolveZoneIDError = CloudflareError.api(message: "zone locked")
+        let failed = try await failedPhase(after: reader)
+        #expect(failed?.message.hasSuffix("Cloudflare refused the request. Show Details has Cloudflare's reason.") == true)
+        #expect(failed?.detail?.contains("zone locked") == true, "the copy promises Cloudflare's reason under Show Details")
+    }
+
+    @MainActor
+    @Test("a Cloudflare server error is worth another try")
+    func serverErrorCopy() async throws {
+        let reader = StubCloudflareReader(zoneID: "z1")
+        reader.resolveZoneIDError = CloudflareError.http(status: 503)
+        let failed = try await failedPhase(after: reader)
+        #expect(failed?.message.hasSuffix("Try again in a few minutes.") == true)
+        #expect(failed?.detail?.isEmpty == false)
+    }
+
+    /// The token is there for the check and gone by Apply, so the Apply step's own copy shows.
+    /// `CloudflareAPITokenTestEnvironment` claims are exclusive, hence release-then-claim.
+    @MainActor
+    @Test("no Cloudflare token at Apply says nothing was changed on Cloudflare")
+    func noTokenAtApplyCopy() async throws {
+        let model = HardenModel(reader: StubCloudflareReader(), writer: StubCloudflareWriter(), keychain: keychain)
+        model.domainInput = "example.com"
+        let checkToken = await CloudflareAPITokenTestEnvironment.shared.claimSet()
+        model.resolveAndPlan()
+        try await waitUntil("the resolve and plan to finish") { !model.isRunning }
+        checkToken.release()
+        guard case .preview(let plan, _, _) = model.phase, !plan.isEmpty else {
+            Issue.record("expected a non-empty .preview before exercising apply(), got \(model.phase)")
+            return
+        }
+
+        let applyToken = await CloudflareAPITokenTestEnvironment.shared.claimClear()
+        defer { applyToken.release() }
+        model.apply()
+        try await waitUntil("the apply to finish") { !model.isRunning }
+
+        guard case .failed(let title, let message, let detail) = model.phase else {
+            Issue.record("expected .failed, got \(model.phase)")
+            return
+        }
+        #expect(title == "Couldn't Apply Security Settings")
+        #expect(message == "No Cloudflare API token found. Nothing was changed on Cloudflare. Add one in Settings → Credentials, then try again.")
+        #expect(detail == nil)
     }
 }
