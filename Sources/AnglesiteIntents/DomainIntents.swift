@@ -27,25 +27,53 @@ public enum DomainDialogs {
     public static func deleted(domain: String) -> String {
         "Deleted the DNS record from \(domain)."
     }
-    /// Failure dialog shared by all three DNS intents; `reason` is the human-readable rendering
-    /// of a `DomainOperationError`.
-    public static func failed(reason: String, domain: String) -> String {
-        "Couldn't finish that on \(domain): \(reason)."
+    /// What a DNS intent was doing when it failed, for ``failed(_:action:domain:)``.
+    public enum Action: Sendable {
+        case list, add, delete
     }
-}
 
-private func domainErrorMessage(_ error: DomainOperationError, domain: String) -> String {
-    switch error {
-    case .noToken:
-        return "No Cloudflare API token found."
-    case .zoneNotFound(let d):
-        return "Zone not found for \"\(d)\"."
-    case .cloudflare(let cfError):
-        switch cfError {
-        case .unauthorized: return "API token is unauthorized."
-        case .http(let status): return "Cloudflare API returned HTTP \(status)."
-        case .api(let message): return "Cloudflare API error: \(message)"
-        case .malformedResponse: return "Unexpected response from Cloudflare API."
+    /// Failure dialog shared by the three DNS intents (#2292). It never quotes the Cloudflare
+    /// error (an HTTP status or an API message); it says what happened, what is safe, and the
+    /// next step. English-only, like the rest of these dialogs.
+    public static func failed(_ error: DomainOperationError, action: Action, domain: String) -> String {
+        switch error {
+        case .noToken:
+            return "Anglesite couldn't find a Cloudflare API token. Add one in Anglesite's Settings, then try again."
+        case .zoneNotFound(let zone):
+            return "Cloudflare has no domain named \(zone) in your account. Check the spelling, then try again."
+        case .connection:
+            return "Anglesite couldn't reach Cloudflare. \(unchanged(action)) Check your internet connection, then try again."
+        case .writeUnconfirmed:
+            // The change was sent; only the answer is missing (#2454 review).
+            let change = action == .delete ? "deleted the record from" : "added the record to"
+            return "Anglesite couldn't confirm that Cloudflare \(change) \(domain). List the records to check before you try again."
+        case .cloudflare(let cause):
+            let happened: String
+            switch action {
+            case .list: happened = "Anglesite couldn't read the DNS records for \(domain)."
+            case .add: happened = "Cloudflare didn't add the record to \(domain)."
+            case .delete: happened = "Cloudflare didn't delete the record from \(domain)."
+            }
+            let next: String
+            switch cause {
+            case .unauthorized:
+                next = "Check that your Cloudflare API token can read zones and edit DNS."
+            case .http(let status) where status == 429 || status >= 500:
+                next = "Try again in a few minutes."
+            case .malformedResponse:
+                next = "Try again in a few minutes."
+            case .api, .http:
+                next = "Cloudflare refused the request. Open Manage Domain in Anglesite to see why."
+            }
+            return "\(happened) \(unchanged(action)) \(next)"
+        }
+    }
+
+    private static func unchanged(_ action: Action) -> String {
+        switch action {
+        case .list: "Your DNS records are unchanged."
+        case .add: "Your other DNS records are unchanged."
+        case .delete: "The record is still there."
         }
     }
 }
@@ -89,7 +117,7 @@ public struct ListDNSRecordsIntent: AppIntent {
         case .success(let records):
             return DomainDialogs.recordsSummary(records, domain: domain)
         case .failure(let error):
-            return DomainDialogs.failed(reason: domainErrorMessage(error, domain: domain), domain: domain)
+            return DomainDialogs.failed(error, action: .list, domain: domain)
         }
     }
 }
@@ -152,7 +180,7 @@ public struct AddDNSRecordIntent: AppIntent {
         case .success:
             return DomainDialogs.added(type: type, name: name, domain: domain)
         case .failure(let error):
-            return DomainDialogs.failed(reason: domainErrorMessage(error, domain: domain), domain: domain)
+            return DomainDialogs.failed(error, action: .add, domain: domain)
         }
     }
 }
@@ -204,7 +232,7 @@ public struct DeleteDNSRecordIntent: AppIntent {
         case .success:
             return DomainDialogs.deleted(domain: domain)
         case .failure(let error):
-            return DomainDialogs.failed(reason: domainErrorMessage(error, domain: domain), domain: domain)
+            return DomainDialogs.failed(error, action: .delete, domain: domain)
         }
     }
 }

@@ -11,10 +11,24 @@ public enum DomainOperationError: Error, Equatable, Sendable {
     /// The token is valid but resolves no zone for `domain` — typically the domain isn't in
     /// the token's Cloudflare account, or the token's zone scope excludes it.
     case zoneNotFound(domain: String)
-    /// Any Cloudflare API failure after zone resolution began, wrapping the underlying
-    /// ``CloudflareError``. Non-`CloudflareError` throws are folded into
+    /// A Cloudflare API failure that changed nothing, wrapping the underlying ``CloudflareError``.
+    /// A throw that is neither a `CloudflareError` nor a connection error is folded into
     /// ``CloudflareError/malformedResponse`` so this enum stays `Equatable`.
     case cloudflare(CloudflareError)
+    /// The connection failed before the request reached Cloudflare, so nothing changed
+    /// (#2454 review). `detail` is for Show Details.
+    case connection(detail: String)
+    /// An add or delete was sent and no clear answer came back, so it may have happened
+    /// (#2454 review). `detail` is for Show Details.
+    case writeUnconfirmed(detail: String)
+
+    init(_ failure: CloudflareCallFailure) {
+        switch failure {
+        case .cloudflare(let error): self = .cloudflare(error)
+        case .connection(let detail): self = .connection(detail: detail)
+        case .writeUnconfirmed(let detail): self = .writeUnconfirmed(detail: detail)
+        }
+    }
 }
 
 /// Domain/DNS operations for a site's Cloudflare-managed zone: list, add, and delete DNS
@@ -107,10 +121,8 @@ public struct DomainOperations: DomainOperationsService {
                 return .failure(.zoneNotFound(domain: domain))
             }
             return .success(zoneID)
-        } catch let error as CloudflareError {
-            return .failure(.cloudflare(error))
         } catch {
-            return .failure(.cloudflare(.malformedResponse))
+            return .failure(DomainOperationError(CloudflareCallFailure.classify(error, isWrite: false)))
         }
     }
 
@@ -123,10 +135,8 @@ public struct DomainOperations: DomainOperationsService {
         case .success(let zoneID):
             do {
                 return .success(try await reader.listDNSRecords(zoneID: zoneID, apiToken: token))
-            } catch let error as CloudflareError {
-                return .failure(.cloudflare(error))
             } catch {
-                return .failure(.cloudflare(.malformedResponse))
+                return .failure(DomainOperationError(CloudflareCallFailure.classify(error, isWrite: false)))
             }
         }
     }
@@ -152,10 +162,8 @@ public struct DomainOperations: DomainOperationsService {
                         purpose: purpose, domain: domain, sourceDirectory: sourceDirectory)
                 }
                 return .success(())
-            } catch let error as CloudflareError {
-                return .failure(.cloudflare(error))
             } catch {
-                return .failure(.cloudflare(.malformedResponse))
+                return .failure(DomainOperationError(CloudflareCallFailure.classify(error, isWrite: true)))
             }
         }
     }
@@ -178,10 +186,8 @@ public struct DomainOperations: DomainOperationsService {
                         sourceDirectory: sourceDirectory)
                 }
                 return .success(())
-            } catch let error as CloudflareError {
-                return .failure(.cloudflare(error))
             } catch {
-                return .failure(.cloudflare(.malformedResponse))
+                return .failure(DomainOperationError(CloudflareCallFailure.classify(error, isWrite: true)))
             }
         }
     }

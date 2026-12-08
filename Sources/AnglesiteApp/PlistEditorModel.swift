@@ -1136,6 +1136,11 @@ final class PlistEditorModel {
         case .cloudflare:
             // The caller keeps the Cloudflare error for Show Details (#2292).
             return String(localized: "Anglesite couldn't update your email protection records on Cloudflare. Try again.")
+        case .connection:
+            return String(localized: "Anglesite couldn't reach Cloudflare. Your email protection records are unchanged. Check your internet connection, then try again.")
+        case .writeUnconfirmed:
+            // A retry is safe: publishing skips a record that is already there.
+            return String(localized: "Anglesite couldn't confirm that Cloudflare saved your email protection records. Try again: Anglesite skips any record that is already there.")
         }
     }
 

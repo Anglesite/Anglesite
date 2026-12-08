@@ -26,7 +26,27 @@ enum DomainFailureCopy {
                     happened: String(localized: "Cloudflare has no domain named \(zone) in your account."),
                     next: String(localized: "Check the spelling. If the domain is in a different Cloudflare account, use an API token from that account.")),
                 detail: nil)
+        case .connection(let detail):
+            return OwnerFacingCopy.Failure(
+                summary: OwnerPhrasing.compose(
+                    happened: String(localized: "Anglesite couldn't reach Cloudflare."),
+                    safe: String(localized: "Your DNS records are unchanged."),
+                    next: CloudflareFailureCopy.nextStep(forCloudflare: nil, tokenStep: dnsTokenStep)),
+                detail: detail)
+        case .writeUnconfirmed(let detail):
+            // The add or delete was sent; only the answer is missing (#2454 review). Try Again
+            // reloads the list, so the owner sees the result before making the change again.
+            let happened = action == .delete
+                ? String(localized: "Anglesite couldn't confirm that Cloudflare deleted the record from \(domain).")
+                : String(localized: "Anglesite couldn't confirm that Cloudflare added the record to \(domain).")
+            return OwnerFacingCopy.Failure(
+                summary: OwnerPhrasing.compose(
+                    happened: happened,
+                    next: String(localized: "Choose Try Again to reload the records, and check whether the change is there before you make it again.")),
+                detail: detail)
         case .cloudflare(let cause):
+            // Cloudflare answered and changed nothing: `.writeUnconfirmed` takes the uncertain
+            // write failures (5xx, unreadable reply) before they get here.
             let happened: String
             let safe: String
             switch action {
@@ -60,41 +80,42 @@ enum DomainFailureCopy {
     }
 
     static func registrar(_ error: RegistrarOperationError, action: RegistrarAction, hostname: String? = nil) -> OwnerFacingCopy.Failure {
+        let happened: String
+        switch action {
+        case .search:
+            happened = String(localized: "Anglesite couldn't search for domains.")
+        case .purchase:
+            happened = hostname.map { String(localized: "Anglesite couldn't buy \($0).") }
+                ?? String(localized: "Anglesite couldn't buy the domain.")
+        }
         switch error {
         case .noToken:
             return OwnerFacingCopy.Failure(summary: CloudflareTokenMessage.notFoundWithHint, detail: nil)
+        case .connection(let detail):
+            return OwnerFacingCopy.Failure(
+                summary: OwnerPhrasing.compose(
+                    happened: happened,
+                    safe: action == .purchase ? String(localized: "Nothing was bought.") : nil,
+                    next: CloudflareFailureCopy.nextStep(forCloudflare: nil, tokenStep: registrarTokenStep)),
+                detail: detail)
+        case .writeUnconfirmed(let detail):
+            // Only the registration request itself can get here (#2454 review): a failed
+            // account lookup before it is a `.connection` or `.cloudflare` failure.
+            return OwnerFacingCopy.Failure(
+                summary: OwnerPhrasing.compose(
+                    happened: hostname.map { String(localized: "Anglesite couldn't confirm the purchase of \($0).") }
+                        ?? String(localized: "Anglesite couldn't confirm the purchase."),
+                    next: String(localized: "The purchase may have gone through. Check the Domains page of your Cloudflare dashboard before you try again.")),
+                detail: detail)
         case .cloudflare(let cause):
-            switch action {
-            case .search:
-                return OwnerFacingCopy.Failure(
-                    summary: OwnerPhrasing.compose(
-                        happened: String(localized: "Anglesite couldn't search for domains."),
-                        next: CloudflareFailureCopy.nextStep(forCloudflare: cause, tokenStep: registrarTokenStep)),
-                    detail: OwnerPhrasing.technicalDetail(for: cause))
-            case .purchase:
-                return OwnerFacingCopy.Failure(
-                    summary: OwnerPhrasing.compose(
-                        happened: hostname.map { String(localized: "Anglesite couldn't confirm the purchase of \($0).") }
-                            ?? String(localized: "Anglesite couldn't confirm the purchase."),
-                        next: purchaseNextStep(cause)),
-                    detail: OwnerPhrasing.technicalDetail(for: cause))
-            }
-        }
-    }
-
-    /// A refused or unreadable purchase reply. A server error or a lost reply can come after the
-    /// registration went through, so "try again" could be wrong: send the owner to the dashboard
-    /// first. A token problem or an outright refusal means nothing was bought.
-    static func purchaseNextStep(_ cause: CloudflareError) -> String {
-        switch cause {
-        case .unauthorized:
-            return registrarTokenStep
-        case .api:
-            return CloudflareFailureCopy.nextStep(forCloudflare: cause, tokenStep: registrarTokenStep)
-        case .http(let status) where status != 429 && status < 500:
-            return CloudflareFailureCopy.nextStep(forCloudflare: cause, tokenStep: registrarTokenStep)
-        case .http, .malformedResponse:
-            return String(localized: "The purchase may have gone through. Check the Domains page of your Cloudflare dashboard before you try again.")
+            // Cloudflare answered and refused (a 429 included), or the account lookup before the
+            // registration failed: nothing was bought.
+            return OwnerFacingCopy.Failure(
+                summary: OwnerPhrasing.compose(
+                    happened: happened,
+                    safe: action == .purchase ? String(localized: "Nothing was bought.") : nil,
+                    next: CloudflareFailureCopy.nextStep(forCloudflare: cause, tokenStep: registrarTokenStep)),
+                detail: OwnerPhrasing.technicalDetail(for: cause))
         }
     }
 

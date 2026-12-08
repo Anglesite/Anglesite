@@ -15,7 +15,8 @@ struct DomainFailureCopyTests {
 
     @Test("add and delete say what is still true")
     func dnsWrites() {
-        let add = DomainFailureCopy.dns(.cloudflare(.http(status: 503)), action: .add, domain: "example.com")
+        // A 429 is a refusal, so what is safe stays certain (5xx on a write is `.writeUnconfirmed`).
+        let add = DomainFailureCopy.dns(.cloudflare(.http(status: 429)), action: .add, domain: "example.com")
         #expect(add.summary == "Cloudflare didn't add the record to example.com. Your other DNS records are unchanged. Try again in a few minutes.")
         let delete = DomainFailureCopy.dns(.cloudflare(.unauthorized), action: .delete, domain: "example.com")
         #expect(delete.summary.hasPrefix("Cloudflare didn't delete the record from example.com. The record is still there."))
@@ -38,17 +39,45 @@ struct DomainFailureCopyTests {
         #expect(failure.detail != nil)
     }
 
-    @Test("a purchase whose reply was lost points at the dashboard, not at a retry")
+    @Test("a purchase is uncertain only when the registration was sent and no answer came back")
     func purchaseUncertain() {
-        for cause: CloudflareError in [.http(status: 500), .http(status: 429), .malformedResponse] {
+        let unconfirmed = DomainFailureCopy.registrar(.writeUnconfirmed(detail: "HTTP 502"), action: .purchase, hostname: "example.dev")
+        #expect(unconfirmed.summary.hasPrefix("Anglesite couldn't confirm the purchase of example.dev."))
+        #expect(unconfirmed.summary.contains("The purchase may have gone through."))
+        #expect(unconfirmed.detail == "HTTP 502")
+
+        // A 429 is a refusal, and a 5xx can only reach `.cloudflare` from the account lookup
+        // before the registration: nothing was bought (#2454 review).
+        for cause: CloudflareError in [.http(status: 429), .http(status: 500), .api(message: "insufficient funds")] {
             let failure = DomainFailureCopy.registrar(.cloudflare(cause), action: .purchase, hostname: "example.dev")
-            #expect(failure.summary.hasPrefix("Anglesite couldn't confirm the purchase of example.dev."))
-            #expect(failure.summary.contains("The purchase may have gone through."))
+            #expect(failure.summary.hasPrefix("Anglesite couldn't buy example.dev. Nothing was bought."))
+            #expect(!failure.summary.contains("may have gone through"))
         }
         let refused = DomainFailureCopy.registrar(.cloudflare(.api(message: "insufficient funds")), action: .purchase, hostname: "example.dev")
-        #expect(!refused.summary.contains("may have gone through"))
         #expect(!refused.summary.contains("insufficient funds"))
         #expect(refused.detail?.contains("insufficient funds") == true)
+    }
+
+    @Test("offline says so, and that nothing was bought")
+    func offline() {
+        let search = DomainFailureCopy.registrar(.connection(detail: "URLError -1009"), action: .search)
+        #expect(search.summary == "Anglesite couldn't search for domains. Check your internet connection, then try again.")
+        let purchase = DomainFailureCopy.registrar(.connection(detail: "URLError -1009"), action: .purchase, hostname: "example.dev")
+        #expect(purchase.summary == "Anglesite couldn't buy example.dev. Nothing was bought. Check your internet connection, then try again.")
+        let dns = DomainFailureCopy.dns(.connection(detail: "URLError -1009"), action: .delete, domain: "example.com")
+        #expect(dns.summary == "Anglesite couldn't reach Cloudflare. Your DNS records are unchanged. Check your internet connection, then try again.")
+        #expect(dns.detail == "URLError -1009")
+    }
+
+    @Test("an unconfirmed add or delete makes no promise, and sends the owner to the reloaded list")
+    func dnsUnconfirmed() {
+        let delete = DomainFailureCopy.dns(.writeUnconfirmed(detail: "HTTP 503"), action: .delete, domain: "example.com")
+        #expect(delete.summary.hasPrefix("Anglesite couldn't confirm that Cloudflare deleted the record from example.com."))
+        #expect(!delete.summary.contains("still there"))
+        #expect(delete.summary.contains("Try Again to reload the records"))
+        let add = DomainFailureCopy.dns(.writeUnconfirmed(detail: "timed out"), action: .add, domain: "example.com")
+        #expect(add.summary.hasPrefix("Anglesite couldn't confirm that Cloudflare added the record to example.com."))
+        #expect(!add.summary.contains("unchanged"))
     }
 
     @Test("a failed registration keeps Cloudflare's reason for Show Details")

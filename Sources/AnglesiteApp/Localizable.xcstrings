@@ -747,6 +747,12 @@
     "Anglesite couldn't build this site. Nothing was published, and your edits are saved." : {
 
     },
+    "Anglesite couldn't buy %@." : {
+
+    },
+    "Anglesite couldn't buy the domain." : {
+
+    },
     "Anglesite couldn't change the Worker name." : {
 
     },
@@ -766,6 +772,15 @@
 
     },
     "Anglesite couldn't clear this site's chat history." : {
+
+    },
+    "Anglesite couldn't confirm that Cloudflare added the record to %@." : {
+
+    },
+    "Anglesite couldn't confirm that Cloudflare deleted the record from %@." : {
+
+    },
+    "Anglesite couldn't confirm that Cloudflare saved your email protection records. Try again: Anglesite skips any record that is already there." : {
 
     },
     "Anglesite couldn't confirm the purchase of %@." : {
@@ -940,6 +955,12 @@
 
     },
     "Anglesite couldn't publish the post." : {
+
+    },
+    "Anglesite couldn't reach Cloudflare." : {
+
+    },
+    "Anglesite couldn't reach Cloudflare. Your email protection records are unchanged. Check your internet connection, then try again." : {
 
     },
     "Anglesite couldn't reach your site to load your followers." : {
@@ -1813,6 +1834,9 @@
 
     },
     "Choose Logo" : {
+
+    },
+    "Choose Try Again to reload the records, and check whether the change is there before you make it again." : {
 
     },
     "Choose Website ▸ Apply a Theme… to try a new look for your whole site." : {
@@ -4050,6 +4074,9 @@
 
     },
     "Nothing to sync yet — this site has no saved changes." : {
+
+    },
+    "Nothing was bought." : {
 
     },
     "Nothing was changed on Cloudflare." : {
