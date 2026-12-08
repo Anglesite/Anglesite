@@ -125,6 +125,11 @@ public typealias AssistantProposalReviewer =
 /// turn's cards, and a card the stopped turn proposes later is refused at once. A card tagged
 /// with an earlier turn (``AssistantProposal/chatTurn``, #2344) is refused too: that turn was
 /// stopped or has ended, even when its late card arrives while a new turn runs.
+///
+/// One card per change (#2358): the model can call a tool twice for the same change in one
+/// turn. A second proposal equal to one still waiting (same turn, kind, text and files) shows no
+/// second card; it waits for the owner's decision on the first and gets the same outcome. One
+/// equal to a change the owner already applied in this turn gets that result at once.
 @MainActor
 @Observable
 public final class AssistantProposalInbox {
@@ -146,10 +151,21 @@ public final class AssistantProposalInbox {
     @ObservationIgnored
     private var chatTurnStopped = false
 
+    /// Changes applied in the current chat turn, so a repeat of one gets its result (#2358).
+    @ObservationIgnored
+    private var appliedThisTurn: [(proposal: AssistantProposal, outcome: AssistantProposalOutcome)] = []
+
     private struct Entry {
         let turn: UUID?
+        let proposal: AssistantProposal
         let apply: @Sendable (String) async -> Bool
-        let resume: (AssistantProposalOutcome) -> Void
+        /// The first caller's continuation, then any repeat's that joined it (#2358).
+        var resumes: [(AssistantProposalOutcome) -> Void]
+    }
+
+    /// Whether `a` and `b` ask for the same change: same kind, text and files.
+    private static func sameChange(_ a: AssistantProposal, _ b: AssistantProposal) -> Bool {
+        a.kind == b.kind && a.text == b.text && a.filePaths == b.filePaths
     }
 
     public init() {}
@@ -161,6 +177,7 @@ public final class AssistantProposalInbox {
         let turn = UUID()
         chatTurn = turn
         chatTurnStopped = false
+        appliedThisTurn = []
         return turn
     }
 
@@ -182,13 +199,30 @@ public final class AssistantProposalInbox {
         let id = proposal.id
         let turn = proposal.kind.comesFromChat ? (proposal.chatTurn ?? chatTurn) : nil
         if let turn, turn != chatTurn || chatTurnStopped { return .dismissed }
+        if turn != nil {
+            if let done = appliedThisTurn.first(where: { Self.sameChange($0.proposal, proposal) }) {
+                return done.outcome
+            }
+            if let waiting = entries.first(where: {
+                $0.value.turn == turn && Self.sameChange($0.value.proposal, proposal)
+            }) {
+                let waitingID = waiting.key
+                // Join the waiting card. The first caller's task owns the card, so this one
+                // isn't withdrawn on its own cancellation; it ends with the card.
+                return await withCheckedContinuation { continuation in
+                    entries[waitingID]?.resumes.append { continuation.resume(returning: $0) }
+                }
+            }
+        }
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<AssistantProposalOutcome, Never>) in
                 guard !Task.isCancelled else {
                     continuation.resume(returning: .dismissed)
                     return
                 }
-                entries[id] = Entry(turn: turn, apply: apply, resume: { continuation.resume(returning: $0) })
+                entries[id] = Entry(
+                    turn: turn, proposal: proposal, apply: apply,
+                    resumes: [{ continuation.resume(returning: $0) }])
                 pending.append(proposal)
             }
         } onCancel: {
@@ -234,6 +268,9 @@ public final class AssistantProposalInbox {
         guard let entry = entries.removeValue(forKey: id) else { return }
         pending.removeAll { $0.id == id }
         failed.remove(id)
-        entry.resume(outcome)
+        if case .applied = outcome, entry.turn != nil, entry.turn == chatTurn {
+            appliedThisTurn.append((entry.proposal, outcome))
+        }
+        for resume in entry.resumes { resume(outcome) }
     }
 }

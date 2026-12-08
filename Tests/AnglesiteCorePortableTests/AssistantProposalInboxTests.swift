@@ -202,6 +202,69 @@ struct AssistantProposalInboxTests {
         #expect(inbox.pending.isEmpty)
     }
 
+    // MARK: - One card per change (#2358)
+
+    @Test("a repeat of a waiting change shows no second card and gets the same outcome")
+    func repeatJoinsWaitingCard() async {
+        let inbox = AssistantProposalInbox()
+        let recorder = Recorder()
+        let turn = inbox.beginChatTurn()
+        let first = proposal("Hello").tagged(chatTurn: turn)
+        let firstTask = await startReview(inbox, first, recorder: recorder)
+        let repeatTask = Task { @MainActor in
+            await inbox.review(proposal("Hello").tagged(chatTurn: turn)) { text in
+                await recorder.record("repeat:" + text)
+                return true
+            }
+        }
+        for _ in 0..<20 { await Task.yield() }
+        #expect(inbox.pending.map(\.id) == [first.id])
+
+        await inbox.accept(first.id, text: "Hello")
+
+        #expect(await firstTask.value == .applied("Hello"))
+        #expect(await repeatTask.value == .applied("Hello"))
+        #expect(await recorder.applied == ["Hello"])
+    }
+
+    @Test("a repeat of a change applied in this turn gets its result without a card")
+    func repeatAfterApplyReturnsResult() async {
+        let inbox = AssistantProposalInbox()
+        let recorder = Recorder()
+        let turn = inbox.beginChatTurn()
+        let first = proposal("Hello").tagged(chatTurn: turn)
+        let task = await startReview(inbox, first, recorder: recorder)
+        await inbox.accept(first.id, text: "Hi")
+        #expect(await task.value == .applied("Hi"))
+
+        let again = await inbox.review(proposal("Hello").tagged(chatTurn: turn)) { _ in true }
+        #expect(again == .applied("Hi"))
+        #expect(inbox.pending.isEmpty)
+
+        // A new turn may ask for the same change again: it gets a card.
+        let next = inbox.beginChatTurn()
+        let fresh = proposal("Hello").tagged(chatTurn: next)
+        let freshTask = await startReview(inbox, fresh, recorder: recorder)
+        #expect(inbox.pending.map(\.id) == [fresh.id])
+        inbox.dismiss(fresh.id)
+        #expect(await freshTask.value == .dismissed)
+    }
+
+    @Test("a different change in the same turn gets its own card")
+    func differentChangeGetsCard() async {
+        let inbox = AssistantProposalInbox()
+        let recorder = Recorder()
+        let turn = inbox.beginChatTurn()
+        let a = proposal("One").tagged(chatTurn: turn)
+        let b = proposal("Two").tagged(chatTurn: turn)
+        let ta = await startReview(inbox, a, recorder: recorder)
+        let tb = await startReview(inbox, b, recorder: recorder)
+        #expect(inbox.pending.map(\.id) == [a.id, b.id])
+        inbox.dismissAll()
+        #expect(await ta.value == .dismissed)
+        #expect(await tb.value == .dismissed)
+    }
+
     @Test("the turn stamp tags each card with the turn it holds when the tool asks")
     func stampTagsProposals() async {
         let stamp = AssistantChatTurnStamp()

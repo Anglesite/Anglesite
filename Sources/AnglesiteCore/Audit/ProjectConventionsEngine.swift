@@ -108,6 +108,13 @@ public actor ProjectConventionsEngine {
         conventionsBySite[siteID] = conventions
     }
 
+    /// Replaces the site's in-memory conventions with `conventions`, or forgets them for `nil` —
+    /// unlike ``seed(siteID:with:)``, even when a value is present. For Undo of an assistant
+    /// brand-voice save (#2358), which must put back exactly the state before it.
+    public func restore(siteID: String, to conventions: ProjectConventions?) {
+        conventionsBySite[siteID] = conventions
+    }
+
     /// Applies a user override, flipping the field's source to `.userOverride` so later
     /// rebuilds preserve it. Starts from ``ProjectConventions/empty`` when the site has no
     /// state yet — an override must never be dropped just because learning hasn't run.

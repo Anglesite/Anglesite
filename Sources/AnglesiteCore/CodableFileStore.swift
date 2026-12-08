@@ -57,6 +57,12 @@ public struct CodableFileStore<Value: Codable & Sendable>: Sendable {
         fileManager.fileExists(atPath: fileURL.path)
     }
 
+    /// Deletes the backing file. No-op when it doesn't exist.
+    public func remove() throws {
+        guard exists() else { return }
+        try fileManager.removeItem(at: fileURL)
+    }
+
     /// Reads and decodes the file, or `nil` when it doesn't exist.
     ///
     /// - Throws: Whatever `Data(contentsOf:)`, `migrate`, or `decode` throw — a corrupt or

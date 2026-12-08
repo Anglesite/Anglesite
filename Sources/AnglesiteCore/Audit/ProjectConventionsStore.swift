@@ -34,4 +34,11 @@ public actor ProjectConventionsStore {
     public func save(_ conventions: ProjectConventions) {
         try? store.save(conventions)
     }
+
+    /// Puts the file back to `conventions`: saves it, or deletes the file for `nil` (there was
+    /// none). For Undo of an assistant brand-voice save (#2358). Failures are swallowed, as in
+    /// ``save(_:)``.
+    public func restore(_ conventions: ProjectConventions?) {
+        if let conventions { save(conventions) } else { try? store.remove() }
+    }
 }

@@ -1,7 +1,23 @@
 import Foundation
 
-/// Which files a reviewed assistant edit snapshots for ⌘Z (#2344). Not gated, so CI tests it.
+/// What a reviewed assistant edit's dry run decides: which files it snapshots for ⌘Z (#2344),
+/// and whether the card shows at all (#2358). Not gated, so CI tests it.
 enum ApplyEditSnapshot {
+    /// True when the dry run says the site can't apply the edit, so the owner gets no card for
+    /// it and the model gets the refusal instead (#2358): the selector matched several elements,
+    /// or the site refused with a reason (`no-match`, `stale`, `invalid-input`, …). A failure with
+    /// no reason (a transport error, an unparsable reply) still shows the card: the dry run is
+    /// only a check, and the real edit reports its own error. `applyInstruction` always shows
+    /// the card, because the site reads the instruction only when it applies it.
+    static func refuses(_ preview: EditReply, op: String) -> Bool {
+        guard op != EditMessage.Op.applyInstruction else { return false }
+        switch preview.status {
+        case .ambiguous: return true
+        case .failed: return preview.reason != nil
+        case .applied, .preview: return false
+        }
+    }
+
     /// The files to snapshot around a reviewed edit (#2344): the file the model named, plus the
     /// file a dry run says the edit lands in when that differs. A dry run that fails or names no
     /// file adds nothing — the edit itself then reports what went wrong. A target that is not a
@@ -93,6 +109,10 @@ public struct ApplyEditTool: Tool, Sendable {
             let preview = await bridge.applyEdit(
                 siteID: siteID, filePath: filePath, selector: selector, op: op,
                 value: .string(arguments.value), dryRun: true)
+            if ApplyEditSnapshot.refuses(preview, op: op) {
+                // #2358: the site can't apply it, so show no card; tell the model why instead.
+                return Self.replyText(for: preview, filePath: filePath)
+            }
             let snapshotPaths = ApplyEditSnapshot.paths(named: filePath, preview: preview)
             let proposal = AssistantProposal(
                 kind: .pageEdit(Self.pageChange(for: arguments.operation)),
@@ -127,9 +147,14 @@ public struct ApplyEditTool: Tool, Sendable {
                 value: .string(arguments.value)
             )
         }
+        return Self.replyText(for: reply, filePath: arguments.filePath)
+    }
+
+    /// The model-facing sentence for an edit reply.
+    private static func replyText(for reply: EditReply, filePath: String) -> String {
         switch reply.status {
         case .applied:
-            return "Applied edit to \(arguments.filePath)." + (reply.message.map { " \($0)" } ?? "")
+            return "Applied edit to \(filePath)." + (reply.message.map { " \($0)" } ?? "")
         case .ambiguous:
             return "Edit not applied — the selector matched more than one element. "
                 + (reply.message.map { "\($0) " } ?? "")
@@ -137,7 +162,8 @@ public struct ApplyEditTool: Tool, Sendable {
         case .failed:
             return "Edit failed: \(reply.message ?? "unknown error")."
         case .preview:
-            // ApplyEditTool never sets dryRun — a .preview reply is unexpected here.
+            // Only the reviewed path's check is a dry run, and a preview never refuses — so a
+            // .preview reply reaching here is unexpected.
             return "Edit not applied (unexpected preview response)."
         }
     }

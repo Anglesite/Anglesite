@@ -33,6 +33,21 @@ struct AssistantReviewPathsTests {
         }
     }
 
+    // MARK: - Dry-run refusal (#2358)
+
+    @Test("an ambiguous or refused dry run shows no card; an unexplained failure still does")
+    func dryRunRefusal() {
+        let replace = EditMessage.Op.replaceText
+        #expect(ApplyEditSnapshot.refuses(EditReply(id: "1", status: .ambiguous, message: "2 matches"), op: replace))
+        #expect(ApplyEditSnapshot.refuses(
+            EditReply(id: "2", status: .failed, message: "not found", reason: "no-match"), op: replace))
+        #expect(!ApplyEditSnapshot.refuses(EditReply(id: "3", status: .failed, message: "timed out"), op: replace))
+        #expect(!ApplyEditSnapshot.refuses(EditReply(id: "4", status: .preview, message: nil), op: replace))
+        // The site reads an instruction only when it applies it, so its card always shows.
+        #expect(!ApplyEditSnapshot.refuses(
+            EditReply(id: "5", status: .ambiguous, message: nil), op: EditMessage.Op.applyInstruction))
+    }
+
     // MARK: - Integration files (item 4)
 
     @Test("an integration plan names every file it writes, once, with config steps as .site-config")

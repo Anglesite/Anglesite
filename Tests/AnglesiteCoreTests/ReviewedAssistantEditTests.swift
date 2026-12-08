@@ -20,12 +20,19 @@ import FoundationModels
 /// before it shows the card) gets a preview naming `landsIn`, and is counted apart.
 private actor RecordingRouter: EditRouter {
     private let landsIn: String?
+    private let dryRunReply: EditReply.Status
     private(set) var received: [EditMessage] = []
     private(set) var dryRuns = 0
-    init(landsIn: String? = nil) { self.landsIn = landsIn }
+    init(landsIn: String? = nil, dryRunReply: EditReply.Status = .preview) {
+        self.landsIn = landsIn
+        self.dryRunReply = dryRunReply
+    }
     func apply(_ message: EditMessage) async -> EditReply {
         if message.dryRun {
             dryRuns += 1
+            guard dryRunReply == .preview else {
+                return EditReply(id: message.id, status: dryRunReply, message: "matched 2 elements", reason: "ambiguous")
+            }
             return EditReply(id: message.id, status: .preview, message: nil, file: landsIn ?? message.path)
         }
         received.append(message)
@@ -111,6 +118,21 @@ struct ApplyEditToolReviewTests {
         #expect(await router.dryRuns == 1)
         #expect(await router.received.isEmpty)
         #expect(await reviewer.shown.first?.filePaths == ["src/pages/about.md", "src/components/Hero.astro"])
+    }
+
+    @Test("a dry run that finds several elements shows no card and tells the model (#2358)")
+    func ambiguousDryRunShowsNoCard() async throws {
+        let router = RecordingRouter(dryRunReply: .ambiguous)
+        let reviewer = ScriptedReviewer(.accept(nil))
+        let tool = ApplyEditTool(
+            bridge: IntentEditBridge(routerProvider: { _ in router }, makeID: { "id" }),
+            siteID: "site1", contextSelector: element, reviewer: reviewer.reviewer)
+
+        let out = try await tool.call(arguments: command)
+
+        #expect(await reviewer.shown.isEmpty)
+        #expect(await router.received.isEmpty)
+        #expect(out.contains("more than one element"))
     }
 }
 
