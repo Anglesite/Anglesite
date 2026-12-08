@@ -100,7 +100,7 @@ struct BuyDomainSheetView: View {
 
         case .purchased(let hostname):
             Label("We'll connect \(hostname) on your next Publish.", systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.green)
+                .labelStyle(.status(.success))
 
         case .needsAccountSetup(let hostname):
             VStack(alignment: .leading, spacing: 8) {
@@ -120,7 +120,7 @@ struct BuyDomainSheetView: View {
 
         case .failed(let reason):
             VStack(alignment: .leading, spacing: 8) {
-                Text(reason).foregroundStyle(.red)
+                StatusLabel(reason, tone: .danger)
                 escapeHatch
             }
         }
