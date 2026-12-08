@@ -678,6 +678,9 @@
     "Anglesite can't check your site safely until its settings can be read." : {
 
     },
+    "Anglesite can't connect to your Zoho region yet. Paste the key instead." : {
+
+    },
     "Anglesite can't preview this page's share card until the site preview is running." : {
 
     },
@@ -691,6 +694,9 @@
 
     },
     "Anglesite couldn't confirm this publish went through — it may have already succeeded. Check again in a few minutes before trying once more." : {
+
+    },
+    "Anglesite couldn't connect to Zoho. Check your internet connection." : {
 
     },
     "Anglesite couldn't find a Cloudflare account for this sign-in." : {
@@ -715,6 +721,9 @@
 
     },
     "Anglesite couldn't send this site's changes to its online backup. Check your connection and GitHub sign-in, then try again." : {
+
+    },
+    "Anglesite got your signature key from Zoho." : {
 
     },
     "Anglesite is open source. The complete source code for this version, including the libgit2 and LibXDiff code built into it, is published on GitHub with instructions for rebuilding it." : {
@@ -896,6 +905,9 @@
 
     },
     "Association" : {
+
+    },
+    "At Zoho, sign in and enter this code to let Anglesite get your key:" : {
 
     },
     "Atmosphere" : {
@@ -1534,6 +1546,9 @@
 
     },
     "Connected to %@" : {
+
+    },
+    "Connecting to Zoho…" : {
 
     },
     "Connection" : {
@@ -2553,6 +2568,12 @@
 
     },
     "Generates recommended platforms, bios, content pillars, and a weekly calendar — saved with your site, never posted for you." : {
+
+    },
+    "Get It from Zoho" : {
+
+    },
+    "Getting your signature key from Zoho…" : {
 
     },
     "GitHub" : {
@@ -3612,6 +3633,9 @@
 
     },
     "Open Website Anyway" : {
+
+    },
+    "Open Zoho" : {
 
     },
     "Open in Browser" : {
@@ -5094,6 +5118,9 @@
     "The build produced no output." : {
 
     },
+    "The code expired before you entered it. Try again." : {
+
+    },
     "The contacts file may be damaged and couldn't be read. The rest of your site is unaffected." : {
 
     },
@@ -5617,6 +5644,9 @@
     "Waiting for sign-in…" : {
 
     },
+    "Waiting for you to approve…" : {
+
+    },
     "Warning: %@" : {
 
     },
@@ -5794,6 +5824,9 @@
     "You closed the sign-in page before finishing. Sign in when you're ready." : {
 
     },
+    "You didn't let Anglesite in at Zoho. Try again, or paste the key." : {
+
+    },
     "Your Cloudflare sign-in can't read your EmDash sites, so they can't be found. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here." : {
 
     },
@@ -5879,6 +5912,24 @@
 
     },
     "Your writers sign in to EmDash in their browser to write, edit, and publish articles. You keep the website's design here, and Anglesite sets up EmDash for you the first time you publish the website." : {
+
+    },
+    "Zoho asks you to sign in again. Choose Get It from Zoho." : {
+
+    },
+    "Zoho can't see your signature record yet. Choose Check Again later." : {
+
+    },
+    "Zoho code %@" : {
+
+    },
+    "Zoho doesn't have this domain. Add it in the Zoho Mail admin console first." : {
+
+    },
+    "Zoho gave an answer Anglesite didn't expect. Paste the key instead." : {
+
+    },
+    "Zoho now signs your mail with this key." : {
 
     },
     "Zone" : {

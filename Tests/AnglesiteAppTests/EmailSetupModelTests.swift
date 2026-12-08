@@ -2,6 +2,7 @@ import Testing
 import Foundation
 @testable import AnglesiteAppCore
 @testable import AnglesiteCore
+import AnglesiteTestSupport
 
 /// `.timeLimit`: see #1349 — the full `AnglesiteAppTests` target has hung indefinitely under
 /// local machine contention (many concurrent `swift test` runs oversubscribing the cooperative
@@ -247,5 +248,90 @@ import Foundation
         model.choose(appleTier: .registeredBusinessOutsideUS)
         #expect(model.recommendation?.provider == .icloudPlus)
         #expect(!model.availableProviders.contains(.appleBusiness))
+    }
+
+    // MARK: Zoho key from Zoho's API (#2380)
+
+    /// Answers Zoho's Mail API by path and mode: one account, one key `zmail` not yet verified.
+    private static let zohoTransport: CloudflareTransport = { request in
+        let url = request.url!
+        let body = request.httpBody.map { String(decoding: $0, as: UTF8.self) } ?? ""
+        let json: String
+        if url.path == "/api/accounts" {
+            json = #"{"status":{"code":200},"data":[{"zoid":42}]}"#
+        } else if body.contains("verifyDkimKey") {
+            json = #"{"status":{"code":200},"data":{"dkimstatus":true}}"#
+        } else if body.contains("makeDkimDefault") {
+            json = #"{"status":{"code":200}}"#
+        } else {
+            json = #"{"status":{"code":200},"data":{"dkimDetailList":[{"dkimId":"7","selector":"zmail","publicKey":"v=DKIM1; k=rsa; p=\#(key)","isVerified":false,"isDefault":true}]}}"#
+        }
+        return (Data(json.utf8), HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+    }
+
+    private func zohoReview(lookup: DKIMLookup? = nil) async throws -> EmailSetupModel {
+        let store = InMemorySecretStore()
+        try store.writeZohoCredential(.init(
+            accessToken: "at", refreshToken: "rt", expiresAt: Date().addingTimeInterval(3600), region: .us))
+        let zoho = ZohoEmailSetup(
+            signIn: ZohoDeviceSignIn(proxy: URL(string: "https://zoho.example.test")!, transport: Self.zohoTransport),
+            store: store, transport: Self.zohoTransport)
+        let model = EmailSetupModel(
+            siteID: "s1", sourceDirectory: try tempDirectory(), domain: "example.com", ops: FakeOps(),
+            dkimLookup: lookup ?? Self.lookup(), zoho: zoho)
+        model.choose(ecosystem: .mixedOrOther)
+        model.selectProvider(.zohoMail)
+        model.dmarcReportEmail = "owner@example.com"
+        model.buildPlan()
+        repeat { await Task.yield() } while model.isRunning
+        return model
+    }
+
+    private func waitForZohoKey(_ model: EmailSetupModel) async {
+        for _ in 0..<10_000 {
+            switch model.zohoKeyStep {
+            case .filled, .failed: return
+            default: await Task.yield()
+            }
+        }
+    }
+
+    @Test func withoutTheZohoProxyThereIsNoGetItFromZohoButton() async throws {
+        let model = EmailSetupModel(
+            siteID: "s1", sourceDirectory: try tempDirectory(), domain: "example.com", ops: FakeOps(),
+            dkimLookup: Self.lookup(), zoho: nil)
+        model.choose(ecosystem: .mixedOrOther)
+        model.selectProvider(.zohoMail)
+        model.dmarcReportEmail = "owner@example.com"
+        model.buildPlan()
+        repeat { await Task.yield() } while model.isRunning
+        #expect(!model.canGetKeyFromZoho)
+    }
+
+    @Test func getItFromZohoFillsTheKeyAndItsName() async throws {
+        let model = try await zohoReview()
+        #expect(model.canGetKeyFromZoho)
+        model.getKeyFromZoho()
+        await waitForZohoKey(model)
+        #expect(model.zohoKeyStep == .filled)
+        #expect(model.selectorInput == "zmail")
+        #expect(model.providerInputs["signature"] == "v=DKIM1; k=rsa; p=\(Self.key)")
+        #expect(model.canApply)
+    }
+
+    @Test func onceTheRecordAnswersZohoSignsWithTheKey() async throws {
+        let found = DKIMLookup(transport: { request in
+            (Data(#"{"Status":0,"Answer":[{"name":"x","type":16,"data":"v=DKIM1; p=MIIB"}]}"#.utf8),
+             HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        })
+        let model = try await zohoReview(lookup: found)
+        model.getKeyFromZoho()
+        await waitForZohoKey(model)
+        model.apply()
+        for _ in 0..<10_000 where model.isRunning || model.isCheckingSignature || model.zohoSigning == nil {
+            await Task.yield()
+        }
+        #expect(model.appliedSelectors == ["zmail"])
+        #expect(model.zohoSigning == true)
     }
 }
