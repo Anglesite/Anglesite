@@ -678,6 +678,15 @@
     "Anglesite couldn't add that site." : {
 
     },
+    "Anglesite couldn't add the moderator." : {
+
+    },
+    "Anglesite couldn't approve the join request from %@." : {
+
+    },
+    "Anglesite couldn't ban %@." : {
+
+    },
     "Anglesite couldn't build this site." : {
 
     },
@@ -696,6 +705,9 @@
     "Anglesite couldn't confirm this publish went through — it may have already succeeded. Check again in a few minutes before trying once more." : {
 
     },
+    "Anglesite couldn't dismiss this report." : {
+
+    },
     "Anglesite couldn't find a Cloudflare account for this sign-in." : {
 
     },
@@ -711,7 +723,13 @@
     "Anglesite couldn't load this site's earlier chat." : {
 
     },
+    "Anglesite couldn't load your community's reports." : {
+
+    },
     "Anglesite couldn't load your list of sites." : {
+
+    },
+    "Anglesite couldn't load your pending join requests." : {
 
     },
     "Anglesite couldn't load your visitor numbers from Cloudflare." : {
@@ -760,6 +778,15 @@
 
     },
     "Anglesite couldn't read your GitHub sign-in." : {
+
+    },
+    "Anglesite couldn't remove the moderator." : {
+
+    },
+    "Anglesite couldn't remove the reported content." : {
+
+    },
+    "Anglesite couldn't remove this post." : {
 
     },
     "Anglesite couldn't remove “%@” from its list." : {
@@ -838,6 +865,9 @@
 
     },
     "Anglesite couldn't turn on Cloudflare Web Analytics." : {
+
+    },
+    "Anglesite couldn't unban %@." : {
 
     },
     "Anglesite couldn't update your email protection records on Cloudflare. Try again." : {
@@ -1419,6 +1449,9 @@
     "Choose Website ▸ Graph… to see how your pages connect to each other." : {
 
     },
+    "Choose Website ▸ Moderation… again to retry." : {
+
+    },
     "Choose Website ▸ Preview in ▸ Default Browser to see your site in your own browser." : {
 
     },
@@ -1555,6 +1588,9 @@
 
     },
     "Comment" : {
+
+    },
+    "Comment Not Published Yet" : {
 
     },
     "Comment Screening" : {
@@ -1773,16 +1809,52 @@
     "Could be easier to find in search" : {
 
     },
+    "Couldn't Add the Moderator" : {
+
+    },
+    "Couldn't Approve the Request" : {
+
+    },
+    "Couldn't Ban the Member" : {
+
+    },
     "Couldn't Change Your Site" : {
 
     },
     "Couldn't Delete the Item" : {
 
     },
+    "Couldn't Dismiss the Report" : {
+
+    },
     "Couldn't Duplicate the Item" : {
 
     },
+    "Couldn't Finish That" : {
+
+    },
+    "Couldn't Load Join Requests" : {
+
+    },
+    "Couldn't Load Reports" : {
+
+    },
     "Couldn't Publish the Post" : {
+
+    },
+    "Couldn't Reach Your Community" : {
+
+    },
+    "Couldn't Remove the Moderator" : {
+
+    },
+    "Couldn't Remove the Post" : {
+
+    },
+    "Couldn't Remove the Reported Content" : {
+
+    },
+    "Couldn't Unban the Member" : {
 
     },
     "Couldn't Undo or Redo" : {
@@ -3503,6 +3575,12 @@
     "No report handling yet." : {
 
     },
+    "No report was changed." : {
+
+    },
+    "No request was approved or turned away." : {
+
+    },
     "No results. Try a different search." : {
 
     },
@@ -5165,6 +5243,9 @@
     "The contacts file may be damaged and couldn't be read. The rest of your site is unaffected." : {
 
     },
+    "The content is still there, and the report is still open." : {
+
+    },
     "The copy of this site's history in iCloud couldn't be read." : {
 
     },
@@ -5192,10 +5273,19 @@
     "The pages you use to edit your site would be open to everyone." : {
 
     },
+    "The post is still in your community." : {
+
+    },
     "The pre-deploy scan found issues that need fixing before this site can ship." : {
 
     },
     "The preview is paused for %@. Start it again to resume." : {
+
+    },
+    "The report is still open." : {
+
+    },
+    "The request is still waiting for you." : {
 
     },
     "The safety check found a problem it can't describe more simply. Show Details says what it found." : {
@@ -5232,6 +5322,12 @@
 
     },
     "These plugins will stop working: %@." : {
+
+    },
+    "They are still a member of your community." : {
+
+    },
+    "They are still banned." : {
 
     },
     "Thinking…" : {
@@ -5349,6 +5445,9 @@
 
     },
     "This site has no known public URL yet — publish it at least once first." : {
+
+    },
+    "This site has no known public URL yet. Publish it at least once, then try again." : {
 
     },
     "This site hasn't been published yet" : {
@@ -5896,6 +5995,9 @@
 
     },
     "Your latest changes will go live when your Mac is back online." : {
+
+    },
+    "Your list of moderators is unchanged." : {
 
     },
     "Your own terms" : {

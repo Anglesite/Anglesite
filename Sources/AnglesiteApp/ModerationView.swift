@@ -16,6 +16,8 @@ struct ModerationView: View {
     var showsCommunitySections = true
     /// Bound to the "Add Moderator" text field; cleared after a successful add.
     @State private var newModeratorIRI = ""
+    /// The raw error text the alert's Show Details button opened; non-nil shows the sheet.
+    @State private var shownErrorDetail: ShownErrorDetail?
 
     var body: some View {
         List {
@@ -42,10 +44,21 @@ struct ModerationView: View {
             }
         }
         .navigationSubtitle("Moderation")
-        .alert("Error", isPresented: Binding(get: { moderation.errorMessage != nil }, set: { _ in moderation.errorMessage = nil })) {
-            Button("OK") { moderation.errorMessage = nil }
+        // An alert can't hold a disclosure, so its Show Details button opens the thrown error's
+        // text in a sheet instead (#2292). The summary never quotes that text.
+        .alert(moderation.errorTitle, isPresented: Binding(get: { moderation.errorMessage != nil }, set: { if !$0 { moderation.dismissError() } })) {
+            if let detail = moderation.errorMessageDetail {
+                Button("Show Details") {
+                    shownErrorDetail = ShownErrorDetail(text: detail)
+                    moderation.dismissError()
+                }
+            }
+            Button("OK", role: .cancel) { moderation.dismissError() }
         } message: {
             Text(moderation.errorMessage ?? "")
+        }
+        .sheet(item: $shownErrorDetail) { detail in
+            ErrorDetailSheet(detail: detail.text)
         }
         .confirmationDialog(
             "Ban this member?",
@@ -237,5 +250,39 @@ struct ModerationView: View {
                 newModeratorIRI = ""
             }
         }
+    }
+}
+
+/// Identifies one opening of the Moderation alert's Show Details sheet (#2292).
+private struct ShownErrorDetail: Identifiable {
+    let id = UUID()
+    let text: String
+}
+
+/// The thrown error behind a Moderation alert, opened from the alert's Show Details button
+/// (#2292). Selectable, so the owner can paste it into a support conversation.
+private struct ErrorDetailSheet: View {
+    let detail: String
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Details").font(.headline)
+            ScrollView {
+                Text(detail)
+                    .font(.system(.caption, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(minHeight: 80, maxHeight: 240)
+            HStack {
+                Spacer()
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding()
+        .frame(width: 420)
+        .accessibilityIdentifier("failure-details")
     }
 }

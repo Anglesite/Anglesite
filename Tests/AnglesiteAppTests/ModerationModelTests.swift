@@ -140,7 +140,11 @@ struct ModerationModelTests {
 
         await model.unban(member)
 
-        #expect(model.errorMessage != nil)
+        // Three-part owner copy (#2292): the Worker's reply stays under Show Details.
+        #expect(model.errorTitle == "Couldn't Unban the Member")
+        #expect(model.errorMessage == "Anglesite couldn't unban Spammer. They are still banned. Try again.")
+        #expect(model.errorMessageDetail?.contains("server error") == true)
+        #expect(model.errorMessage?.contains("server error") == false)
         #expect(model.bannedMembers.count == 1)
         #expect(model.members.isEmpty)
     }
@@ -224,7 +228,13 @@ struct ModerationModelTests {
         let added = await model.addModerator("not a url")
         #expect(!added)
         #expect(model.moderators.isEmpty)
+        #expect(model.errorTitle == "Couldn't Add the Moderator")
         #expect(model.errorMessage != nil)
+        // No thrown error, so the alert offers no Show Details.
+        #expect(model.errorMessageDetail == nil)
+
+        model.dismissError()
+        #expect(model.errorMessage == nil)
     }
 
     @Test("reload fetches pending follow requests from this site's own actor")
@@ -292,7 +302,9 @@ struct ModerationModelTests {
         await model.configure(site: Self.site(configDirectory: config, sourceDirectory: source))
 
         #expect(model.pendingFollowers.isEmpty)
-        #expect(model.errorMessage != nil)
+        #expect(model.errorTitle == "Couldn't Load Join Requests")
+        #expect(model.errorMessage == "Anglesite couldn't load your pending join requests. No request was approved or turned away. Choose Website ▸ Moderation… again to retry.")
+        #expect(model.errorMessageDetail?.contains("500") == true)
     }
 
     @Test("approving a follower POSTs Accept and drops them from the pending list")
@@ -353,7 +365,9 @@ struct ModerationModelTests {
 
         await model.approve(model.pendingFollowers[0])
 
-        #expect(model.errorMessage != nil)
+        #expect(model.errorTitle == "Couldn't Approve the Request")
+        #expect(model.errorMessage == "Anglesite couldn't approve the join request from https://lemmy.ml/u/newmember. The request is still waiting for you. Try again.")
+        #expect(model.errorMessageDetail?.contains("forbidden") == true)
         #expect(model.pendingFollowers.count == 1)
     }
 
@@ -421,6 +435,8 @@ struct ModerationModelTests {
 
         #expect(model.reports.isEmpty)
         #expect(model.errorMessage != nil)
+        #expect(model.errorMessage?.contains("server error") == false)
+        #expect(model.errorMessageDetail?.contains("server error") == true)
     }
 
     @Test("dismissing a report POSTs Ignore and drops it from the visible list")
@@ -473,7 +489,8 @@ struct ModerationModelTests {
 
         await model.dismissReport(model.reports[0])
 
-        #expect(model.errorMessage != nil)
+        #expect(model.errorMessage == "Anglesite couldn't dismiss this report. The report is still open. Try again.")
+        #expect(model.errorMessageDetail?.contains("forbidden") == true)
         #expect(model.reports.count == 1)
     }
 
