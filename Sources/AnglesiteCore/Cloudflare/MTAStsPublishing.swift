@@ -41,14 +41,17 @@ extension MTAStsPolicyAsset {
     /// compared with those quotes removed.
     /// - An identical record that is alone at the name: no change.
     /// - Other records at the name are removed. Removing one that is clearly Anglesite's own
-    ///   earlier value needs no approval (see ``isEarlierAnglesiteValue(_:replacing:previousReportMailbox:)``).
+    ///   earlier value needs no approval (see `isEarlierAnglesiteValue(_:replacing:previousReportMailbox:)`).
     ///   Removing anything else sets ``MTAStsDNSChange/needsConfirmation`` — a matching `v=` tag
     ///   alone is not enough, because reporting services and hosted MTA-STS providers publish the
     ///   same kind of record (#2320 review).
     /// - The desired record is added unless an identical one is kept.
     ///
-    /// - Parameter previousReportMailbox: The TLS-RPT mailbox this site saved before the current
-    ///   edit, as ``normalizedReportMailbox(_:)`` returns it, or `nil`.
+    /// - Parameters:
+    ///   - desired: The records the site's policy needs, as ``dnsRecords(for:settings:)`` returns them.
+    ///   - existing: The zone's live DNS records.
+    ///   - previousReportMailbox: The TLS-RPT mailbox this site saved before the current
+    ///     edit, as ``normalizedReportMailbox(_:)`` returns it, or `nil`.
     public static func plan(
         desired: [MTAStsPolicyAsset.DNSRecord], existing: [AnglesiteCore.DNSRecord],
         previousReportMailbox: String? = nil
