@@ -382,6 +382,50 @@
       "placement": {
         "allowedParents": null
       }
+    },
+    {
+      "path": "src/components/VideoPlayer.astro",
+      "export": "VideoPlayer",
+      "kind": "astro",
+      "name": "Video Player",
+      "description": "A video from this site that visitors can play, with optional captions and a transcript. It never plays by itself.",
+      "icon": null,
+      "propEditors": [
+        {
+          "prop": "src",
+          "editor": "text"
+        },
+        {
+          "prop": "title",
+          "editor": "text"
+        },
+        {
+          "prop": "poster",
+          "editor": "image"
+        },
+        {
+          "prop": "captions",
+          "editor": "text"
+        },
+        {
+          "prop": "captionsLanguage",
+          "editor": "text"
+        },
+        {
+          "prop": "width",
+          "editor": "number"
+        },
+        {
+          "prop": "height",
+          "editor": "number"
+        }
+      ],
+      "slots": [
+        "default"
+      ],
+      "placement": {
+        "allowedParents": null
+      }
     }
   ]
 }

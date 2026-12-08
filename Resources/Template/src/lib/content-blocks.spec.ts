@@ -19,7 +19,7 @@ interface ManifestModule {
 
 const manifest = JSON.parse(readFileSync("blocks.manifest.json", "utf8")) as { modules: ManifestModule[] };
 
-const BLOCKS = ["Callout", "Accordion", "Steps", "Tabs", "Tab", "Gallery", "GalleryImage", "MermaidDiagram", "AudioPlayer"] as const;
+const BLOCKS = ["Callout", "Accordion", "Steps", "Tabs", "Tab", "Gallery", "GalleryImage", "MermaidDiagram", "AudioPlayer", "VideoPlayer"] as const;
 /** Blocks that enhance themselves with a script; every other block ships no JavaScript. */
 const SCRIPTED: ReadonlySet<Block> = new Set(["Tabs", "Gallery"]);
 /** The module each scripted block's `<script>` runs (tested in content-blocks.dom.spec.ts). */
@@ -28,7 +28,7 @@ const ENHANCERS = {
   Gallery: { fn: "enhanceGalleries", file: "gallery-enhance" },
 } as const;
 /** The owner-facing manifest name, where it isn't the component name. */
-const DISPLAY_NAMES: Partial<Record<Block, string>> = { GalleryImage: "Gallery Image", MermaidDiagram: "Diagram", AudioPlayer: "Audio Player" };
+const DISPLAY_NAMES: Partial<Record<Block, string>> = { GalleryImage: "Gallery Image", MermaidDiagram: "Diagram", AudioPlayer: "Audio Player", VideoPlayer: "Video Player" };
 /** Blocks that take no child content. */
 const SLOTLESS: ReadonlySet<Block> = new Set(["GalleryImage", "MermaidDiagram"]);
 type Block = (typeof BLOCKS)[number];
@@ -408,5 +408,63 @@ describe("AudioPlayer", () => {
     ]) {
       expect((await render("AudioPlayer", { src, title: "x" }, "")).trim(), String(src)).toBe("");
     }
+  });
+});
+
+describe("VideoPlayer", () => {
+  it("is a figure holding the browser's own player, which never plays by itself", async () => {
+    const html = await render("VideoPlayer", { src: "/video/tour.mp4", title: "A tour of the shop", poster: "/images/tour.jpg", width: 1280, height: 720 }, "");
+    expect(html).toMatch(/<figure class="video-player[^"]*"/);
+    expect(html).toMatch(/<figcaption class="video-player-title[^"]*"[^>]*>A tour of the shop<\/figcaption>/);
+    expect(html).toMatch(/<video class="video-player-video u-video[^"]*"/);
+    for (const attr of ['src="/video/tour.mp4"', 'poster="/images/tour.jpg"', 'width="1280"', 'height="720"', "controls", "playsinline", 'preload="metadata"']) {
+      expect(html, attr).toContain(attr);
+    }
+    // Nothing moves or makes sound until the visitor presses play.
+    expect(html).not.toMatch(/autoplay|\sloop|\smuted/i);
+    expect(html).not.toContain("<track");
+    expect(html).not.toContain("<details");
+    expect(findings(html)).toEqual([]);
+  });
+
+  it("adds captions in the site's language, or the one given", async () => {
+    const site = await render("VideoPlayer", { src: "/video/tour.mp4", captions: "/video/tour.vtt" }, "");
+    expect(site).toMatch(/<track kind="captions" src="\/video\/tour\.vtt" srclang="en" label="Captions" default/);
+    expect(findings(site)).toEqual([]);
+    const spanish = await render("VideoPlayer", { src: "/video/tour.mp4", captions: "/video/tour.es.vtt", captionsLanguage: " es-MX " }, "");
+    expect(spanish).toMatch(/<track[^>]*srclang="es-MX"/);
+    const blank = await render("VideoPlayer", { src: "/video/tour.mp4", captions: "/video/tour.vtt", captionsLanguage: "  " }, "");
+    expect(blank).toMatch(/<track[^>]*srclang="en"/);
+  });
+
+  it("shows the transcript in a closed disclosure, and leaves out what isn't written", async () => {
+    const html = await render("VideoPlayer", { src: "/video/tour.mp4", title: "Tour" }, "<p>We open at nine.</p>");
+    expect(html).toMatch(/<details class="video-player-transcript[^"]*"[^>]*>\s*<summary[^>]*>Transcript<\/summary>/);
+    expect(html).not.toMatch(/<details[^>]*\sopen/);
+    expect(html).toContain("<p>We open at nine.</p>");
+    expect(findings(html)).toEqual([]);
+    for (const title of [undefined, "", "  "]) {
+      const bare = await render("VideoPlayer", { src: "/video/tour.mp4", title }, "  ");
+      expect(bare, JSON.stringify(title)).not.toContain("<figcaption");
+      expect(bare, JSON.stringify(title)).not.toContain("<details");
+    }
+  });
+
+  it("drops sizes that aren't whole positive numbers", async () => {
+    const html = await render("VideoPlayer", { src: "/video/tour.mp4", width: 0, height: 2.5 }, "");
+    expect(html).not.toMatch(/\s(width|height)=/);
+  });
+
+  it("renders nothing for a video that isn't on this site, and drops a poster or captions that aren't", async () => {
+    for (const src of [
+      // Another site: the CSP (default-src 'self') would block it with no visible error.
+      "https://cdn.example/a.mp4", "//evil.example/a.mp4", "javascript:alert(1)", "data:video/mp4;base64,AAAA",
+      "video/a.mp4", "", undefined, "/\\evil.example/a.mp4", "/\t/evil.example/a.mp4",
+    ]) {
+      expect((await render("VideoPlayer", { src, title: "x" }, "")).trim(), String(src)).toBe("");
+    }
+    const html = await render("VideoPlayer", { src: "/video/a.mp4", poster: "https://cdn.example/a.jpg", captions: "//evil.example/a.vtt" }, "");
+    expect(html).toContain('src="/video/a.mp4"');
+    expect(html).not.toMatch(/poster=|<track/);
   });
 });

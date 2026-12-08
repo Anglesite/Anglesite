@@ -1,13 +1,13 @@
 ---
+import { sitePath } from "../lib/site-path";
+
 /**
  * Content block (#2348): a sound file the visitor can play — a podcast episode, an interview, a
  * recorded talk. It uses the browser's own `<audio controls>`, so it ships no JavaScript and the
  * controls already work with the keyboard and screen readers in every browser.
  *
- * The file must be on this site (`/audio/episode-1.mp3`). The site's Content-Security-Policy has
- * no `media-src`, so `default-src 'self'` applies, and the browser blocks sound from another site
- * with no visible error. This component refuses such an address instead, so the problem shows
- * up as a missing player in the preview, not a silent one on the live site.
+ * The file must be on this site (`/audio/episode-1.mp3`): see `sitePath` for why another site's
+ * address shows no player.
  *
  * `preload="metadata"` gets only the length of the recording until the visitor presses play, so
  * a page with a long episode on it stays light.
@@ -29,22 +29,6 @@ interface Props {
 }
 
 const { src: requestedSrc, title, download = false } = Astro.props;
-
-/** A path on this site only, never another site and never a `javascript:` URL. Backslashes and
- *  control characters are refused outright, since the URL parser reads `\` as `/` and drops tabs
- *  and newlines (so `/\host/…` would be another site), and the path must still resolve to the
- *  same origin. */
-function sitePath(value: unknown): string | undefined {
-  if (typeof value !== "string") return undefined;
-  const src = value.trim();
-  if (!src.startsWith("/") || /[\\\u0000-\u001f\u007f]/.test(src)) return undefined;
-  const base = "https://site.invalid";
-  try {
-    return new URL(src, base).origin === base ? src : undefined;
-  } catch {
-    return undefined;
-  }
-}
 
 const src = sitePath(requestedSrc);
 const name = title?.trim();
