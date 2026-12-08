@@ -318,9 +318,6 @@
     "A WAF rule was added so Bot Fight Mode doesn't block the AI Search crawler." : {
 
     },
-    "A custom token named “Anglesite” should be pre-filled with all permissions Anglesite uses. If it isn’t, add at least the “Edit Cloudflare Workers” template’s permissions plus **Account Settings: Read** (needed to identify your account) so deploying works — Anglesite will ask again when a feature needs more access. Click **Continue to summary**." : {
-
-    },
     "A few questions so copy suggestions sound like you. Leave anything blank to skip it." : {
 
     },
@@ -397,9 +394,6 @@
 
     },
     "AI systems" : {
-
-    },
-    "API token" : {
 
     },
     "About Anglesite" : {
@@ -624,6 +618,9 @@
     "Allowed MX hosts" : {
 
     },
+    "Already replacing this image — wait for it to finish" : {
+      "comment" : "Block editor notice: a second image was dropped on an image that is still being replaced."
+    },
     "Also check links to other sites during audits" : {
 
     },
@@ -632,6 +629,9 @@
     },
     "Also worth a look" : {
 
+    },
+    "Alt text" : {
+      "comment" : "Block editor, page-quality check category: an image with no description for people who can't see it."
     },
     "An article isn't showing to readers because it needs a fix." : {
 
@@ -918,7 +918,13 @@
     "Anglesite manages named-bot blocking below. This site is also on Cloudflare — switch to Cloudflare if you'd rather its dashboard-managed Bot Preference Sync keep the blocklist current for you." : {
 
     },
+    "Anglesite opened the page, but couldn't find the exact place on it. The item may be in a link or in hidden page data." : {
+
+    },
     "Anglesite plugin" : {
+
+    },
+    "Anglesite uses this access to put your website online, connect its address and email, protect it, and show its visitor numbers. Anglesite buys nothing unless you approve the price first. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ Advanced ▸ Credentials." : {
 
     },
     "Anglesite's safety check couldn't run, so nothing was published." : {
@@ -1026,6 +1032,21 @@
     },
     "Apply a Theme…" : {
 
+    },
+    "Apply fix for alt text issue" : {
+      "comment" : "VoiceOver label for the button that fixes an image with no description."
+    },
+    "Apply fix for broken link issue" : {
+      "comment" : "VoiceOver label for the button that fixes a link that goes nowhere."
+    },
+    "Apply fix for contrast issue" : {
+      "comment" : "VoiceOver label for the button that fixes text that is hard to read."
+    },
+    "Apply fix for heading order issue" : {
+      "comment" : "VoiceOver label for the button that fixes headings that skip a level."
+    },
+    "Apply fix for image size issue" : {
+      "comment" : "VoiceOver label for the button that fixes an image file that is too large."
     },
     "Apply this rewrite?" : {
 
@@ -1234,6 +1255,9 @@
     "Bring to Front" : {
 
     },
+    "Broken link" : {
+      "comment" : "Block editor, page-quality check category: a link that goes nowhere."
+    },
     "Browse All Versions…" : {
 
     },
@@ -1293,6 +1317,9 @@
 
     },
     "Buy directly on the Cloudflare dashboard instead" : {
+
+    },
+    "Buying a domain needs a one-time sign-in to your Cloudflare account." : {
 
     },
     "By Content Type" : {
@@ -1518,6 +1545,9 @@
     "Choose an existing Anglesite site folder to import." : {
 
     },
+    "Choose an image file to replace this image" : {
+      "comment" : "Block editor notice: the file dropped on an image is not an image."
+    },
     "Choose an image to insert into this page." : {
 
     },
@@ -1554,9 +1584,6 @@
     "Clear Filter" : {
 
     },
-    "Click **Create Token**, then copy it and paste it below." : {
-
-    },
     "Click Cancel, then choose Sign In… again." : {
 
     },
@@ -1578,6 +1605,9 @@
     "Close" : {
 
     },
+    "Closes this message and opens %@." : {
+
+    },
     "Cloudflare" : {
 
     },
@@ -1591,6 +1621,9 @@
 
     },
     "Cloudflare didn't accept this publish. Your site online is unchanged, and your edits are saved." : {
+
+    },
+    "Cloudflare didn't let Anglesite buy domains. Remove the Cloudflare sign-in or saved token in Settings ▸ Advanced ▸ Credentials, then search again." : {
 
     },
     "Cloudflare periodically updates this zone's robots.txt with named-bot rules for the categories you choose there (Search, Agent, Training). Anglesite's own \"AI Answers\"/\"AI Training\" signals above still apply either way." : {
@@ -1799,6 +1832,9 @@
     },
     "Continue" : {
 
+    },
+    "Contrast" : {
+      "comment" : "Block editor, page-quality check category: text that is hard to read against its background."
     },
     "Control rate" : {
 
@@ -2106,6 +2142,9 @@
     "Couldn't read the GitHub token from the Keychain: %@" : {
 
     },
+    "Couldn't read the dropped file" : {
+      "comment" : "Block editor notice: the dropped file could not be opened."
+    },
     "Couldn't read this site's saved UTM campaigns — they may be damaged. Saving now would replace them." : {
 
     },
@@ -2312,6 +2351,9 @@
     "Custom…" : {
 
     },
+    "Cut" : {
+
+    },
     "DMARC reports go to this address so you'll hear about delivery problems." : {
 
     },
@@ -2479,6 +2521,12 @@
     },
     "Drag a link from your browser onto the Sites window to start a link post." : {
 
+    },
+    "Drop anywhere to add this image to the page" : {
+      "comment" : "Block editor: hint while the owner drags an image file over a page with no images."
+    },
+    "Drop onto a highlighted image to replace it, or anywhere else to add it to the page" : {
+      "comment" : "Block editor: hint while the owner drags an image file over a page that has images."
     },
     "Duplicate" : {
 
@@ -2915,6 +2963,9 @@
     "Heading 6" : {
 
     },
+    "Heading order" : {
+      "comment" : "Block editor, page-quality check category: headings that skip a level."
+    },
     "Hero" : {
 
     },
@@ -2996,6 +3047,15 @@
     "Image Playground…" : {
 
     },
+    "Image edit failed" : {
+      "comment" : "Block editor notice: replacing an image failed, and the old image is back."
+    },
+    "Image edit timed out" : {
+      "comment" : "Block editor notice: replacing an image took too long, and the old image is back."
+    },
+    "Image size" : {
+      "comment" : "Block editor, page-quality check category: an image file that is too large and slows the page."
+    },
     "Images" : {
 
     },
@@ -3060,6 +3120,15 @@
 
     },
     "Insert" : {
+
+    },
+    "Insert %@" : {
+
+    },
+    "Insert %@ after the selection" : {
+
+    },
+    "Inserts this block at the end of the page" : {
 
     },
     "Inspector" : {
@@ -3209,6 +3278,9 @@
 
     },
     "Last published %@" : {
+
+    },
+    "Later" : {
 
     },
     "Learn more about Atmosphere" : {
@@ -3443,11 +3515,37 @@
     "More Settings…" : {
 
     },
+    "Move Down" : {
+
+    },
     "Move To…" : {
+
+    },
+    "Move Up" : {
 
     },
     "Move to Drafts" : {
 
+    },
+    "Moved down. Position %lld of %lld." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Moved down. Position %1$lld of %2$lld."
+          }
+        }
+      }
+    },
+    "Moved up. Position %lld of %lld." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Moved up. Position %1$lld of %2$lld."
+          }
+        }
+      }
     },
     "Moving from WordPress? Choose File ▸ Import WordPress Export (WXR)… to bring your posts along." : {
 
@@ -3698,6 +3796,9 @@
     "No scoped styles" : {
 
     },
+    "No search is waiting — close this and search again." : {
+
+    },
     "No stylesheets" : {
 
     },
@@ -3852,9 +3953,6 @@
 
     },
     "Open Cloudflare" : {
-
-    },
-    "Open Cloudflare API tokens" : {
 
     },
     "Open Cloudflare Domains" : {
@@ -4019,6 +4117,9 @@
     "Part of a page loads over an unprotected connection, so browsers may block it or warn visitors." : {
 
     },
+    "Paste" : {
+
+    },
     "Paste Animation" : {
 
     },
@@ -4033,6 +4134,16 @@
     },
     "Pasted callback URL" : {
 
+    },
+    "Pasted. Position %lld of %lld." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Pasted. Position %1$lld of %2$lld."
+          }
+        }
+      }
     },
     "Pasting from another app? ⌥⇧⌘V pastes the text without its formatting." : {
 
@@ -4091,7 +4202,7 @@
     "Point at a checkout of the plugin (e.g. `../anglesite`) to iterate without rebuilding the app." : {
 
     },
-    "Point mta-sts.%@ at this published site and ensure it has a valid HTTPS certificate. Add these TXT records automatically, or copy them into Website → Manage Domain. The MTA-STS ID changes automatically when this policy changes." : {
+    "Point mta-sts.%@ at this published site and ensure it has a valid HTTPS certificate. Publish DNS Records adds these TXT records for you. The MTA-STS ID changes automatically when this policy changes." : {
 
     },
     "Polar" : {
@@ -4284,9 +4395,6 @@
 
     },
     "Publishing is set to Hand-authored, so Anglesite isn't generating security.txt for this site. Add this address to your own file if you want to route reports to GitHub:" : {
-
-    },
-    "Publishing needs a one-time API token. It takes about a minute." : {
 
     },
     "Publishing needs a one-time personal access token. It takes about a minute." : {
@@ -4666,6 +4774,9 @@
     "Revoke" : {
 
     },
+    "Rewriting…" : {
+      "comment" : "Block editor: shown while a suggested rewrite of the selected text is being written."
+    },
     "Right" : {
 
     },
@@ -5030,6 +5141,9 @@
 
     },
     "Show related pages" : {
+
+    },
+    "Show the Page" : {
 
     },
     "Show the comment from %@" : {
@@ -6154,6 +6268,9 @@
     "Your Cloudflare sign-in can't read your EmDash sites, so they can't be found. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here." : {
 
     },
+    "Your Cloudflare sign-in has ended. Search again to sign in." : {
+
+    },
     "Your Cloudflare token can't manage KV namespaces — recreate it from Settings → Credentials." : {
 
     },
@@ -6429,6 +6546,42 @@
     },
     "value" : {
 
+    },
+    "wysiwyg.qualityGate.apply" : {
+      "comment" : "Block editor button: apply the suggested fix for a page-quality problem.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Apply"
+          }
+        }
+      }
+    },
+    "wysiwyg.selectionToolbar.accept" : {
+      "comment" : "Block editor button: replace the selected text with the suggested rewrite.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Accept"
+          }
+        }
+      }
+    },
+    "wysiwyg.selectionToolbar.discard" : {
+      "comment" : "Block editor button: throw away the suggested rewrite and keep the text as it was.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Discard"
+          }
+        }
+      }
+    },
+    "{category} issue: {message}" : {
+      "comment" : "VoiceOver label for a page-quality check. Keep {category} and {message} exactly as written; they are replaced at run time with the category name and the problem."
     },
     "—" : {
 
