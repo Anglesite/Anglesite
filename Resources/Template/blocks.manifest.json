@@ -478,6 +478,32 @@
       "placement": {
         "allowedParents": null
       }
+    },
+    {
+      "path": "src/components/Badge.astro",
+      "export": "Badge",
+      "kind": "astro",
+      "name": "Badge",
+      "description": "A small label in a line of text, such as New or Sold out. Write the label inside it; the colour only marks it.",
+      "icon": null,
+      "propEditors": [
+        {
+          "prop": "variant",
+          "editor": "select",
+          "options": [
+            "neutral",
+            "success",
+            "warning",
+            "danger"
+          ]
+        }
+      ],
+      "slots": [
+        "default"
+      ],
+      "placement": {
+        "allowedParents": null
+      }
     }
   ]
 }

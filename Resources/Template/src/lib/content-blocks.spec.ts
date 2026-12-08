@@ -19,7 +19,7 @@ interface ManifestModule {
 
 const manifest = JSON.parse(readFileSync("blocks.manifest.json", "utf8")) as { modules: ManifestModule[] };
 
-const BLOCKS = ["Callout", "Accordion", "Steps", "Tabs", "Tab", "Gallery", "GalleryImage", "MermaidDiagram", "AudioPlayer", "VideoPlayer", "Card", "CardGrid"] as const;
+const BLOCKS = ["Callout", "Accordion", "Steps", "Tabs", "Tab", "Gallery", "GalleryImage", "MermaidDiagram", "AudioPlayer", "VideoPlayer", "Card", "CardGrid", "Badge"] as const;
 /** Blocks that enhance themselves with a script; every other block ships no JavaScript. */
 const SCRIPTED: ReadonlySet<Block> = new Set(["Tabs", "Gallery"]);
 /** The module each scripted block's `<script>` runs (tested in content-blocks.dom.spec.ts). */
@@ -126,6 +126,12 @@ describe("content blocks: manifest registration", () => {
   it("Callout's variant editor offers exactly the variants the component knows", () => {
     const options = manifest.modules.find((m) => m.name === "Callout")?.propEditors.find((e) => e.prop === "variant")?.options;
     const union = source("Callout").match(/type CalloutVariant = ([^;]+);/)?.[1].match(/"([a-z]+)"/g)?.map((v) => v.slice(1, -1));
+    expect(options).toEqual(union);
+  });
+
+  it("Badge's variant editor offers exactly the variants the component knows", () => {
+    const options = manifest.modules.find((m) => m.name === "Badge")?.propEditors.find((e) => e.prop === "variant")?.options;
+    const union = source("Badge").match(/type BadgeVariant = ([^;]+);/)?.[1].match(/"([a-z]+)"/g)?.map((v) => v.slice(1, -1));
     expect(options).toEqual(union);
   });
 });
@@ -602,5 +608,30 @@ describe("CardGrid", () => {
       const unnamed = await container.renderToString(grid, { props: { label }, slots: { default: cards.join("") } });
       expect(unnamed, JSON.stringify(label)).not.toMatch(/role="group"|aria-label=/);
     }
+  });
+});
+
+describe("Badge", () => {
+  it("is an inline label holding the slotted text, marked with its variant", async () => {
+    for (const variant of ["neutral", "success", "warning", "danger"]) {
+      const html = await render("Badge", { variant }, "Sold out");
+      expect(html, variant).toMatch(new RegExp(`<span class="badge badge--${variant}[^"]*"[^>]*>Sold out</span>`));
+      expect(findings(`<p>Lemon cake ${html}</p>`), variant).toEqual([]);
+    }
+    expect(await render("Badge", {}, "New")).toContain("badge--neutral");
+  });
+
+  it("treats an unknown variant as neutral", async () => {
+    for (const variant of ["red", "constructor", "toString", "__proto__"]) {
+      expect(await render("Badge", { variant }, "x"), variant).toContain("badge--neutral");
+    }
+  });
+
+  it("renders nothing when it has no text, and its text once", async () => {
+    for (const body of ["", "   "]) {
+      expect((await render("Badge", {}, body)).trim(), JSON.stringify(body)).toBe("");
+    }
+    const html = await render("Badge", {}, "<em>Only once</em>");
+    expect(html.split("Only once").length - 1).toBe(1);
   });
 });
