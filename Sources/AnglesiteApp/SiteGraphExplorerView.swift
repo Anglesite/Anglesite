@@ -436,12 +436,12 @@ private struct SiteGraphExplainSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("Explain", systemImage: "sparkles")
+            Label("Explain", systemImage: "text.bubble")
                 .font(.subheadline)
                 .fontWeight(.semibold)
             switch model.explainState {
             case .idle:
-                Button("Explain This Node", systemImage: "sparkles") {
+                Button("Explain This Node", systemImage: "text.bubble") {
                     model.explainSelectedNode()
                 }
                 .buttonStyle(.bordered)
