@@ -34,7 +34,7 @@ struct AddRedirectSheet: View {
             .pickerStyle(.segmented)
             if let saveError {
                 Label(saveError, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+                    .labelStyle(.status(.warning))
                     .font(.callout)
             }
             HStack {

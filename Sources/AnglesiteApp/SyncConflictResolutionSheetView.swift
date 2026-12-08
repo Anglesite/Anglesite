@@ -47,7 +47,7 @@ struct SyncConflictResolutionSheetView: View {
                 if let error = model.resolutionError {
                     Section {
                         Label(error, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
+                            .labelStyle(.status(.danger))
                             .accessibilityLabel("Error: \(error)")
                     }
                 }
