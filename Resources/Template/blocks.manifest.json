@@ -360,7 +360,7 @@
       "export": "AudioPlayer",
       "kind": "astro",
       "name": "Audio Player",
-      "description": "A sound file from this site that visitors can play, such as a podcast episode, with an optional transcript.",
+      "description": "A sound file you have added to this site, such as /audio/episode-1.mp3, that visitors can play. Write a transcript inside it.",
       "icon": null,
       "propEditors": [
         {
@@ -388,7 +388,7 @@
       "export": "VideoPlayer",
       "kind": "astro",
       "name": "Video Player",
-      "description": "A video from this site that visitors can play, with optional captions and a transcript. It never plays by itself.",
+      "description": "A video you have added to this site, such as /video/tour.mp4, that visitors can play. It never plays by itself. Add captions, and write a transcript inside it.",
       "icon": null,
       "propEditors": [
         {

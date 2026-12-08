@@ -7,14 +7,17 @@ import { sitePath } from "../lib/site-path";
  * controls already work with the keyboard and screen readers in every browser.
  *
  * The file must be on this site (`/audio/episode-1.mp3`): see `sitePath` for why another site's
- * address shows no player.
+ * address shows no player. While the site is being edited (`astro dev`, which the app's preview
+ * runs), a missing or refused address shows a short notice in the player's place, so the owner
+ * learns what to change; the published page shows nothing there.
  *
  * `preload="metadata"` gets only the length of the recording until the visitor presses play, so
  * a page with a long episode on it stays light.
  *
  * The default slot is the transcript. People who can't hear the recording need it (WCAG 1.2.1),
  * and search engines and feed readers can read it. It is shown in a closed `<details>`, so it
- * doesn't push the rest of the page down.
+ * doesn't push the rest of the page down. The slot is rendered once, to a string, and that string is
+ * both the "is there a transcript?" test and the output, so a component inside it runs only once.
  *
  * The `<audio>` carries `u-audio`, so a post that holds the player gives the recording to the
  * post's h-entry for IndieWeb readers.
@@ -34,6 +37,9 @@ const src = sitePath(requestedSrc);
 const name = title?.trim();
 const transcript = Astro.slots.has("default") ? (await Astro.slots.render("default")).trim() : "";
 ---
+{!src && import.meta.env.DEV && (
+  <p class="media-notice">This audio player shows once its file is a sound file on this site, such as /audio/episode-1.mp3.</p>
+)}
 {src && (
   <figure class="audio-player">
     {name && <figcaption class="audio-player-title">{name}</figcaption>}
@@ -48,7 +54,7 @@ const transcript = Astro.slots.has("default") ? (await Astro.slots.render("defau
     {transcript && (
       <details class="audio-player-transcript">
         <summary>Transcript</summary>
-        <div class="audio-player-transcript-body"><slot /></div>
+        <div class="audio-player-transcript-body"><Fragment set:html={transcript} /></div>
       </details>
     )}
   </figure>
@@ -94,6 +100,14 @@ const transcript = Astro.slots.has("default") ? (await Astro.slots.render("defau
 
   .audio-player-transcript-body > :global(* + *) {
     margin-block-start: calc(var(--spacing-unit) * 3);
+  }
+
+  .media-notice {
+    margin-block: calc(var(--spacing-unit) * 6);
+    padding: calc(var(--spacing-unit) * 3) calc(var(--spacing-unit) * 4);
+    border: 1px dashed var(--color-text-muted);
+    border-radius: var(--radius-md);
+    color: var(--color-text);
   }
 
   .visually-hidden {

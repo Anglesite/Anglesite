@@ -13,11 +13,15 @@ import { siteLang } from "../../scripts/config";
  * page on iPhone instead of jumping to full screen.
  *
  * Every file — the video, its poster picture and its captions — must be on this site
- * (`/video/tour.mp4`): see `sitePath` for why another site's address shows no player.
+ * (`/video/tour.mp4`): see `sitePath` for why another site's address shows no player. While the
+ * site is being edited (`astro dev`, which the app's preview runs), a missing or refused file shows
+ * a short notice, so the owner learns what to change; the published page leaves it out silently.
  *
  * Captions are a WebVTT file (`/video/tour.vtt`). A video with speech needs them (WCAG 1.2.2).
  * They are in the site's language unless `captionsLanguage` says otherwise. The default slot is a
  * transcript, shown in a closed `<details>`, for people who can neither see nor hear the video.
+ * The slot is rendered once, to a string, which is both the "is there a transcript?" test and the
+ * output, so a component inside it runs only once.
  *
  * The `<video>` carries `u-video`, so a post that holds the player gives the video to the post's
  * h-entry for IndieWeb readers.
@@ -45,8 +49,17 @@ const posterSrc = sitePath(poster);
 const captionsSrc = sitePath(captions);
 const name = title?.trim();
 const dimension = (value: unknown) => (Number.isInteger(value) && (value as number) > 0 ? (value as number) : undefined);
+/** Notices for the edit preview only: what the owner gave that the published page will leave out. */
+const given = (value: unknown) => typeof value === "string" && value.trim() !== "";
+const notices: string[] = [];
+if (import.meta.env.DEV) {
+  if (!src) notices.push("This video player shows once its file is a video on this site, such as /video/tour.mp4.");
+  if (src && given(poster) && !posterSrc) notices.push("The poster picture is left out: it must be a picture on this site, such as /images/tour.jpg.");
+  if (src && given(captions) && !captionsSrc) notices.push("The captions are left out: they must be a captions file on this site, such as /video/tour.vtt.");
+}
 const transcript = Astro.slots.has("default") ? (await Astro.slots.render("default")).trim() : "";
 ---
+{notices.map((notice) => <p class="media-notice">{notice}</p>)}
 {src && (
   <figure class="video-player">
     {name && <figcaption class="video-player-title">{name}</figcaption>}
@@ -68,13 +81,21 @@ const transcript = Astro.slots.has("default") ? (await Astro.slots.render("defau
     {transcript && (
       <details class="video-player-transcript">
         <summary>Transcript</summary>
-        <div class="video-player-transcript-body"><slot /></div>
+        <div class="video-player-transcript-body"><Fragment set:html={transcript} /></div>
       </details>
     )}
   </figure>
 )}
 
 <style>
+  .media-notice {
+    margin-block: calc(var(--spacing-unit) * 6);
+    padding: calc(var(--spacing-unit) * 3) calc(var(--spacing-unit) * 4);
+    border: 1px dashed var(--color-text-muted);
+    border-radius: var(--radius-md);
+    color: var(--color-text);
+  }
+
   .video-player {
     margin-block: calc(var(--spacing-unit) * 6);
     margin-inline: 0;

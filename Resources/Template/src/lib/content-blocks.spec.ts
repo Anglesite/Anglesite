@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { validateMarkupHtml } from "../../scripts/markup-validate";
@@ -82,7 +82,11 @@ describe("content blocks: manifest registration", () => {
           expect(source(block)).not.toContain("<slot");
         } else {
           expect(module?.slots).toEqual(["default"]);
-          expect(source(block)).toContain("<slot />");
+          // Either a plain <slot />, or the slot rendered once to a string and reused (the media
+          // blocks test it for emptiness first). Never both: that would run its children twice.
+          const plain = source(block).includes("<slot />");
+          const rendered = source(block).includes('Astro.slots.render("default")');
+          expect(plain !== rendered, `${block} renders its slot exactly one way`).toBe(true);
         }
       });
 
@@ -360,7 +364,17 @@ describe("MermaidDiagram", () => {
   });
 });
 
+/** Renders with `import.meta.env.DEV` set as on the published site (false) or in the edit preview
+ *  (true, which is also vitest's default). */
+function publishedSite(): void {
+  vi.stubEnv("DEV", false);
+}
+
 describe("AudioPlayer", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("is a figure holding the browser's own player, named by its title", async () => {
     const html = await render("AudioPlayer", { src: "/audio/episode-1.mp3", title: "Episode 1: Opening day" }, "");
     expect(html).toMatch(/<figure class="audio-player[^"]*"/);
@@ -398,7 +412,13 @@ describe("AudioPlayer", () => {
     expect(untitled).toMatch(/download[^>]*>Download<\/a>/);
   });
 
-  it("renders nothing for a file that isn't on this site", async () => {
+  it("renders the transcript once", async () => {
+    const html = await render("AudioPlayer", { src: "/audio/a.mp3" }, "<p>Only once.</p>");
+    expect(html.split("Only once.").length - 1).toBe(1);
+  });
+
+  it("on the published site, renders nothing for a file that isn't on this site", async () => {
+    publishedSite();
     for (const src of [
       // Another site: the CSP (default-src 'self') would block it with no visible error.
       "https://cdn.example/a.mp3", "http://cdn.example/a.mp3", "//evil.example/a.mp3",
@@ -409,9 +429,24 @@ describe("AudioPlayer", () => {
       expect((await render("AudioPlayer", { src, title: "x" }, "")).trim(), String(src)).toBe("");
     }
   });
+
+  it("in the edit preview, says what to change in place of the player", async () => {
+    for (const src of ["https://cdn.example/a.mp3", "", undefined]) {
+      const html = await render("AudioPlayer", { src, title: "x" }, "<p>Transcript</p>");
+      expect(html, String(src)).toMatch(/<p class="media-notice[^"]*"[^>]*>This audio player shows once its file is a sound file on this site, such as \/audio\/episode-1\.mp3\.<\/p>/);
+      // Still no player, link or transcript pointing at the refused address.
+      expect(html, String(src)).not.toMatch(/<audio|<a |<details|cdn\.example/);
+      expect(findings(html)).toEqual([]);
+    }
+    expect(await render("AudioPlayer", { src: "/audio/a.mp3" }, "")).not.toContain("media-notice");
+  });
 });
 
 describe("VideoPlayer", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("is a figure holding the browser's own player, which never plays by itself", async () => {
     const html = await render("VideoPlayer", { src: "/video/tour.mp4", title: "A tour of the shop", poster: "/images/tour.jpg", width: 1280, height: 720 }, "");
     expect(html).toMatch(/<figure class="video-player[^"]*"/);
@@ -455,7 +490,13 @@ describe("VideoPlayer", () => {
     expect(html).not.toMatch(/\s(width|height)=/);
   });
 
-  it("renders nothing for a video that isn't on this site, and drops a poster or captions that aren't", async () => {
+  it("renders the transcript once", async () => {
+    const html = await render("VideoPlayer", { src: "/video/a.mp4" }, "<p>Only once.</p>");
+    expect(html.split("Only once.").length - 1).toBe(1);
+  });
+
+  it("on the published site, renders nothing for a video that isn't on this site, and drops a poster or captions that aren't", async () => {
+    publishedSite();
     for (const src of [
       // Another site: the CSP (default-src 'self') would block it with no visible error.
       "https://cdn.example/a.mp4", "//evil.example/a.mp4", "javascript:alert(1)", "data:video/mp4;base64,AAAA",
@@ -465,6 +506,25 @@ describe("VideoPlayer", () => {
     }
     const html = await render("VideoPlayer", { src: "/video/a.mp4", poster: "https://cdn.example/a.jpg", captions: "//evil.example/a.vtt" }, "");
     expect(html).toContain('src="/video/a.mp4"');
-    expect(html).not.toMatch(/poster=|<track/);
+    expect(html).not.toMatch(/poster=|<track|media-notice/);
+  });
+
+  it("in the edit preview, says what it left out and why", async () => {
+    const missing = await render("VideoPlayer", { src: "https://cdn.example/a.mp4" }, "");
+    expect(missing).toMatch(/<p class="media-notice[^"]*"[^>]*>This video player shows once its file is a video on this site, such as \/video\/tour\.mp4\.<\/p>/);
+    expect(missing).not.toMatch(/<video|cdn\.example/);
+    expect(findings(missing)).toEqual([]);
+
+    const dropped = await render("VideoPlayer", { src: "/video/a.mp4", poster: "https://cdn.example/a.jpg", captions: "//evil.example/a.vtt" }, "");
+    expect(dropped).toContain("The poster picture is left out");
+    expect(dropped).toContain("The captions are left out");
+    expect(dropped).toMatch(/<video/);
+    expect(dropped).not.toMatch(/cdn\.example|evil\.example/);
+    expect(findings(dropped)).toEqual([]);
+
+    // Nothing to say when every file is on the site, or a poster or captions aren't given.
+    for (const extra of [{}, { poster: "", captions: "  " }, { poster: "/images/a.jpg", captions: "/video/a.vtt" }]) {
+      expect(await render("VideoPlayer", { src: "/video/a.mp4", ...extra }, ""), JSON.stringify(extra)).not.toContain("media-notice");
+    }
   });
 });
