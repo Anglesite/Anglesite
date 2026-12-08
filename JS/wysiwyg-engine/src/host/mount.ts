@@ -11,7 +11,7 @@ import { DragReorderController, computeDropTarget } from "../drag-drop.js";
 import { renderHoverOutline } from "./hover-outline.js";
 import { wireImageDrop } from "./image-drop.js";
 import { bootPageBridge } from "./page-bridge.js";
-import { showToast } from "./toast.js";
+import { ensureAnnouncer, showToast } from "./toast.js";
 import { computeHandleRect, findBlockElement } from "../selection.js";
 import { BLOCK_ID_ATTR } from "../hit-test.js";
 import { ROOT_PARENT_ID } from "../types.js";
@@ -392,6 +392,8 @@ window.__anglesiteWysiwygMount = {
     // Idempotent: dispose any already-mounted engine/RichTextEditor/QualityGateChips first (#1225
     // final-review round 2, Finding B) — see the original comment on this behavior for why.
     disposeMounted();
+    // Before any notice can show, so VoiceOver reads the first one too.
+    ensureAnnouncer();
     const transport = new NativeHostTransport();
     // Only the ops path is wrapped: it tells the dev server which writes are the editor's own, so
     // a text edit no longer reloads the page and replaces this engine (#2214).

@@ -23,9 +23,10 @@ public enum PageModelBlockAdapter {
         }
         // An element whose whole content `editText` can rewrite (#2393) is one text block: its
         // own tag (so the canvas can find it on the page), its full runs, and no child blocks —
-        // its bold/italic/link children are part of its text, not blocks of their own. A
-        // manifest block keeps its own kind and inspector, even when its content is plain text.
-        if let runs = node.runs, node.block == nil {
+        // its bold/italic/link children are part of its text, not blocks of their own. Only a
+        // plain HTML element: a component (`<Button>Buy</Button>`) renders markup of its own that
+        // stamping can't match by tag, and a manifest block keeps its own kind and inspector.
+        if let runs = node.runs, node.kind == .element, node.block == nil {
             blocks[node.id] = BlockNode(
                 id: node.id,
                 kind: .text,

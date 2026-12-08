@@ -67,6 +67,19 @@ struct PageModelEditableTextTests {
         #expect(model.blocks["n2"]?.kind == .text)
     }
 
+    @Test func componentWithRunsStaysAnElementWithItsChildren() throws {
+        let button = node(
+            "n1", .component, tag: "Button",
+            children: [node("n2", .text, tag: nil, text: "Buy")],
+            runs: [.init(text: "Buy")])
+        let model = PageModelBlockAdapter.adapt(page([button]))
+        let block = try #require(model.blocks["n1"])
+        #expect(block.kind == .element)
+        #expect(block.richText == nil)
+        #expect(block.slots["default"] == ["n2"])
+        #expect(model.blocks["n2"]?.kind == .text)
+    }
+
     @Test func lockedElementStaysAnElementAndIsMarkedLocked() throws {
         let paragraph = node(
             "n1", .element, tag: "p",
