@@ -3619,6 +3619,13 @@
     "homepage": "https://github.com/inspect-js/has-tostringtag#readme"
   },
   {
+    "name": "hash-wasm",
+    "version": "4.13.0",
+    "licenseSPDXId": "MIT",
+    "licenseText": "MIT License\n\nCopyright (c) 2020 Dani Biró\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n\nEmbedded C implementations might use other, similarly permissive licenses.\nCheck the beginning of the files from the /src directory.\n\nSpecial thank you to the authors of original C algorithms:\n- Alexander Peslyak <solar@openwall.com>\n- Aleksey Kravchenko <rhash.admin@gmail.com>\n- Colin Percival\n- Stephan Brumme <create@stephan-brumme.com>\n- Steve Reid <steve@edmweb.com>\n- Samuel Neves <sneves@dei.uc.pt>\n- Solar Designer <solar@openwall.com>\n- Project Nayuki\n- ARM Limited\n- Yanbo Li dreamfly281@gmail.com, goldboar@163.comYanbo Li\n- Mark Adler\n- Yann Collet\n",
+    "homepage": "https://github.com/Daninet/hash-wasm#readme"
+  },
+  {
     "name": "hasown",
     "version": "2.0.4",
     "licenseSPDXId": "MIT",

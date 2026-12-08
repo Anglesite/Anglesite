@@ -103,7 +103,7 @@ final class DeployModel {
     var licenseGatePresented: Bool = false
     /// Set when saving the chosen policy fails (e.g. an unsafe custom license URL). Cleared on
     /// every fresh presentation and on a successful `confirmLicenseChoice(_:)`.
-    private(set) var licenseGateError: String?
+    private(set) var licenseGateError: OwnerFacingCopy.Failure?
     /// Bound to a `.sheet` in `SiteWindow`: the one-time question, the first time an EmDash site
     /// publishes, of whether the owner's Cloudflare account is on the Workers Paid plan (#2116),
     /// which decides whether the site's Worker caches its articles. Raised before the deploy
@@ -112,14 +112,14 @@ final class DeployModel {
     /// publish never asks: the cache stays off until the owner answers here.
     var workersPlanQuestionPresented: Bool = false
     /// Set when saving the answer fails. Cleared on every fresh presentation and on a saved answer.
-    private(set) var workersPlanQuestionError: String?
+    private(set) var workersPlanQuestionError: OwnerFacingCopy.Failure?
     /// Bound to a `.sheet` in `SiteWindow` for the `.workerNameConflict` outcome — the Worker
     /// name is already taken on the connected Cloudflare account and this is the site's first
     /// deploy. Reuses `pendingDeploy` (below) to park and retry, same as the token-prompt flow.
     var workerNameConflictPresented: Bool = false
     /// Set when a rename attempt itself fails (invalid name, or no parked deploy). Cleared on
     /// every fresh presentation and on a successful rename-and-retry.
-    private(set) var workerNameConflictError: String?
+    private(set) var workerNameConflictError: OwnerFacingCopy.Failure?
     /// The name Anglesite picked for the owner after a first-publish name clash (#2291), shown
     /// with the published result so a changed address isn't a surprise. Cleared when the next
     /// owner-started publish begins, or when the rename chain ends without publishing.
@@ -503,7 +503,7 @@ final class DeployModel {
             guard !Task.isCancelled, case .checking = tokenVerification else { return }
             signInHint = String(localized: """
                 Still waiting for Cloudflare. If no sign-in window appeared, click Cancel and try \
-                again — the Debug pane has details.
+                again.
                 """)
         }
         defer {
@@ -529,11 +529,9 @@ final class DeployModel {
                 source: "cloudflare-oauth-sign-in", stream: .stderr,
                 text: "Cloudflare sign-in never reported back within \(Self.seconds(signInTimeout))s; giving up. "
                     + Self.unverifiedAssociationDiagnostic(silentFor: signInTimeout))
-            tokenVerification = .failed(message: String(localized: """
-                Cloudflare's sign-in never finished. If no sign-in window appeared, macOS hasn't \
-                verified this build's Associated Domains — the Debug pane has the fix — or paste a \
-                legacy Cloudflare API token in Settings ▸ Advanced ▸ Credentials.
-                """))
+            // Owner copy says what happened, what is safe, and one next step (#2292); the
+            // Associated Domains diagnosis is in the Debug-pane line above.
+            tokenVerification = .failed(message: Self.signInDidNotOpenMessage)
             return
         } catch CloudflareOAuthPresentationError.sessionRejectedBeforePresenting(let reason) {
             // `start()` succeeded but macOS refused to present — reported as `canceledLogin`, which
@@ -543,11 +541,7 @@ final class DeployModel {
                 source: "cloudflare-oauth-sign-in", stream: .stderr,
                 text: "macOS rejected the Cloudflare sign-in session before it could present ("
                     + (reason ?? "no reason reported") + "). Most likely " + Self.unverifiedAssociationRemedy)
-            tokenVerification = .failed(message: String(localized: """
-                macOS wouldn't open the Cloudflare sign-in window: this build's Associated Domains \
-                aren't verified on this Mac. The Debug pane has the fix, or paste a legacy \
-                Cloudflare API token in Settings ▸ Advanced ▸ Credentials.
-                """))
+            tokenVerification = .failed(message: Self.signInDidNotOpenMessage)
             return
         } catch CloudflareOAuthPresentationError.sessionFailedToStart {
             // The browser sheet never presented — not a user cancel. Most commonly a Debug build
@@ -559,13 +553,10 @@ final class DeployModel {
                 source: "cloudflare-oauth-sign-in", stream: .stderr,
                 text: "Cloudflare sign-in session failed to start — this build likely lacks the "
                     + "Associated Domains entitlement (com.apple.developer.associated-domains) "
-                    + "that OAuth callback matching needs.")
-            tokenVerification = .failed(message: """
-                Cloudflare sign-in needs the Associated Domains entitlement, which this build \
-                doesn't carry (common on an ad-hoc Debug build). Sign the build with a real Team \
-                (see xcconfig/Signing-Debug.local.xcconfig.example) or paste a legacy Cloudflare \
-                API token in Settings ▸ Advanced ▸ Credentials.
-                """)
+                    + "that OAuth callback matching needs. Sign the build with a real Team (see "
+                    + "xcconfig/Signing-Debug.local.xcconfig.example) or paste a legacy Cloudflare "
+                    + "API token in Settings ▸ Advanced ▸ Credentials.")
+            tokenVerification = .failed(message: Self.signInDidNotOpenMessage)
             return
         } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
             // The user dismissed the browser sheet — same "no error banner" treatment a dismissed
@@ -666,6 +657,17 @@ final class DeployModel {
         duration.components.seconds
     }
 
+    /// The owner-facing line for the three ways Cloudflare sign-in can fail to open on this Mac
+    /// (#1766, #1951). The cause is how this copy of the app was signed, which the owner can't
+    /// fix, so the message says what happened, what is safe, and the workaround that does work:
+    /// a pasted API token (#2292). The signing diagnosis goes only to the Debug pane.
+    nonisolated static var signInDidNotOpenMessage: String {
+        String(localized: """
+            Cloudflare sign-in didn't open. Nothing was published, and your edits are saved. Try \
+            again, or paste a Cloudflare API token in Settings ▸ Advanced ▸ Credentials.
+            """)
+    }
+
     /// Debug-pane text for a sign-in that has been silent for `silentFor` — the likely cause and
     /// how to confirm and fix it, aimed at whoever is running this build (#1951). Shared by the
     /// stall hint and the timeout so the two can't drift apart.
@@ -709,7 +711,7 @@ final class DeployModel {
     /// failure path does, so it can't be dropped by app termination.
     func confirmLicenseChoice(_ license: LicenseRef?) async {
         guard let pending = pendingDeploy else {
-            licenseGateError = String(localized: "Nothing is waiting to publish — close this and click Publish Site again.")
+            licenseGateError = OwnerFacingCopy.failure(String(localized: "Nothing is waiting to publish — close this and click Publish Site again."))
             return
         }
         let store = LicensingStore(sourceDirectory: pending.siteDirectory)
@@ -727,14 +729,18 @@ final class DeployModel {
                 await logCenter.append(
                     source: "license-gate:\(pending.siteID)", stream: .stderr,
                     text: "Refused to save an unsafe license URL: \(error)")
-                licenseGateError = String(localized: "\"\(url)\" isn't a usable license address. Use an https:// URL or a path on this site starting with /.")
+                licenseGateError = OwnerFacingCopy.failure(String(localized: "\"\(url)\" isn't a usable license address. Use an https:// URL or a path on this site starting with /."))
             }
             return
         } catch {
             await logCenter.append(
                 source: "license-gate:\(pending.siteID)", stream: .stderr,
                 text: "Saving the content license failed: \(error)")
-            licenseGateError = String(localized: "Couldn't save your license choice: \(error.localizedDescription)")
+            licenseGateError = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save your license choice."),
+                safe: String(localized: "Nothing was published."),
+                next: String(localized: "Try again."),
+                error: error)
             return
         }
         pendingDeploy = nil
@@ -752,7 +758,7 @@ final class DeployModel {
     /// does.
     func answerWorkersPlan(paid: Bool) async {
         guard let pending = pendingDeploy else {
-            workersPlanQuestionError = String(localized: "Nothing is waiting to publish — close this and click Publish Site again.")
+            workersPlanQuestionError = OwnerFacingCopy.failure(String(localized: "Nothing is waiting to publish — close this and click Publish Site again."))
             return
         }
         do {
@@ -761,7 +767,11 @@ final class DeployModel {
             await logCenter.append(
                 source: "deploy:\(pending.siteID)", stream: .stderr,
                 text: "Saving the Cloudflare plan answer failed: \(error)")
-            workersPlanQuestionError = String(localized: "Couldn't save your answer: \(error.localizedDescription)")
+            workersPlanQuestionError = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save your answer."),
+                safe: String(localized: "Nothing was published."),
+                next: String(localized: "Try again."),
+                error: error)
             return
         }
         pendingDeploy = nil
@@ -792,19 +802,34 @@ final class DeployModel {
     /// targets holding the old, taken name they were created with.
     func renameWorkerAndRetry(_ newName: String, automatic: Bool = false) async {
         guard let pending = pendingDeploy else {
-            workerNameConflictError = String(localized: "Nothing is waiting to publish — close this and click Publish Site again.")
+            workerNameConflictError = OwnerFacingCopy.failure(String(localized: "Nothing is waiting to publish — close this and click Publish Site again."))
             return
         }
         do {
             try WorkerNameRename.apply(
                 newName: newName, siteDirectory: pending.siteDirectory, configDirectory: pending.configDirectory,
                 repairingConfig: true)
-        } catch WorkerNameRename.RenameError.invalidName {
-            workerNameConflictError = String(localized: "Use only lowercase letters, numbers, hyphens, and underscores.")
+        } catch let error as WorkerNameRename.RenameError {
+            // `repairingConfig: true` rebuilds a missing settings file or name line, so in practice
+            // only `.invalidName` reaches here; the other cases stay for exhaustiveness.
+            switch error {
+            case .invalidName:
+                workerNameConflictError = OwnerFacingCopy.failure(String(localized: "Use only lowercase letters, numbers, hyphens, and underscores."))
+            case .wranglerConfigMissing, .nameLineNotFound:
+                workerNameConflictError = OwnerFacingCopy.failure(
+                    String(localized: "Anglesite couldn't rename your site."),
+                    safe: String(localized: "Nothing was published."),
+                    next: String(localized: "Try again."),
+                    error: error)
+            }
             showConflictSheetAfterAutomaticRenameFailed(automatic)
             return
         } catch {
-            workerNameConflictError = String(localized: "Anglesite couldn't rename your site: \(error.localizedDescription)")
+            workerNameConflictError = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't rename your site."),
+                safe: String(localized: "Nothing was published."),
+                next: String(localized: "Try again."),
+                error: error)
             showConflictSheetAfterAutomaticRenameFailed(automatic)
             return
         }
