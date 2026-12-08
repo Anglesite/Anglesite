@@ -108,7 +108,8 @@ See [#644](https://github.com/Anglesite/Anglesite/issues/644) /
   `error: fatalError` sentinel at the tail otherwise (misdiagnosed as a
   toolchain crash four times before this annotation step existed — see
   [#1335](https://github.com/Anglesite/Anglesite/issues/1335)). Check the job
-  summary/annotations, not just the raw log tail.
+  summary/annotations, not just the raw log tail. `linux-build-test` has the
+  same steps (see its paragraph below).
 - **Fails at "Check no test UserDefaults suites leaked":** a test used a
   hand-rolled `UserDefaults(suiteName:)` instead of
   `AnglesiteTestSupport`'s `TemporaryUserDefaults` and left a plist behind.
