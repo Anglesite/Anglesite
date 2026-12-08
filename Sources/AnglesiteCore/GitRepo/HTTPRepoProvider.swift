@@ -103,12 +103,16 @@ public struct HTTPRepoProvider: RepoProvider {
         return token
     }
 
-    private static func kind(for error: GitHubRepoAPIError) -> RepoPublishFailureKind {
+    static func kind(for error: GitHubRepoAPIError) -> RepoPublishFailureKind {
         switch error {
-        case .network: return .offline
         case .unauthorized: return .tokenRejected
         case .nameAlreadyExists: return .nameTaken
-        case .http, .api, .malformedResponse: return .githubRefused
+        // `.malformedResponse` comes only after a 2xx, so GitHub created the repository. A 5xx
+        // or a transport error (`.network` doesn't say whether the request left the Mac) may
+        // have come after GitHub created it, too (#2456 review).
+        case .network, .malformedResponse: return .mayHaveCreated
+        case .http(let status) where status >= 500: return .mayHaveCreated
+        case .http, .api: return .githubRefused
         }
     }
 

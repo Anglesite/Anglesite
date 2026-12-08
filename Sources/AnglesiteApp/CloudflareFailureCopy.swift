@@ -40,11 +40,11 @@ enum CloudflareFailureCopy {
 enum CloudflareApplyFailure {
     /// Changing settings needs edit permission, unlike the sheets' read-only check.
     static var applyTokenStep: String {
-        String(localized: "Check your Cloudflare API token in Settings → Credentials. It needs permission to edit zone settings and DNS. Then try again.")
+        String(localized: "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs permission to edit zone settings and DNS. Then try again.")
     }
 
     static var readTokenStep: String {
-        String(localized: "Check your Cloudflare API token in Settings → Credentials. It needs permission to read zone settings and DNS. Then try again.")
+        String(localized: "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs permission to read zone settings and DNS. Then try again.")
     }
 
     /// One item that didn't apply. The row already names the change, so the copy doesn't repeat it.

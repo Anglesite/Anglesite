@@ -10,10 +10,13 @@ enum GitHubPublishFailure {
         let summary: String
         switch kind {
         case .secretFiles:
+            // Not "move the file": the site can need it to build (Astro reads `.env`), and the
+            // fix the detail gives is to keep it out of the published history (#2456 review).
+            // Follow-up: let Anglesite do that itself, as CLAUDE.md asks where the answer is known.
             summary = OwnerPhrasing.compose(
                 happened: String(localized: "Anglesite stopped this publish, because your site has a private settings file that would go to GitHub."),
                 safe: nothingSent,
-                next: String(localized: "Move the file out of your site, then try again. Show Details names it."))
+                next: String(localized: "Keep the file on this Mac: Show Details names it and says how, then try again."))
         case .emptySite:
             summary = OwnerPhrasing.compose(
                 happened: String(localized: "Your site has no files to publish yet."),
@@ -29,6 +32,11 @@ enum GitHubPublishFailure {
                 happened: String(localized: "Anglesite couldn't save your site's history before publishing."),
                 safe: nothingSent,
                 next: String(localized: "Try again."))
+        case .siteNotRunning:
+            summary = OwnerPhrasing.compose(
+                happened: String(localized: "Anglesite's safety check needs your site open, and it isn't."),
+                safe: nothingSent,
+                next: String(localized: "Open your site and wait for its preview to load, then try again."))
         case .safetyCheckUnavailable:
             summary = OwnerPhrasing.compose(
                 happened: String(localized: "Anglesite's safety check couldn't run."),
@@ -38,17 +46,18 @@ enum GitHubPublishFailure {
             summary = OwnerPhrasing.compose(
                 happened: String(localized: "Anglesite couldn't find your GitHub token."),
                 safe: nothingSent,
-                next: String(localized: "Add your GitHub token in Settings → Credentials, then try again."))
+                next: String(localized: "Add your GitHub token in Settings ▸ Advanced ▸ Credentials, then try again."))
         case .tokenRejected:
             summary = OwnerPhrasing.compose(
                 happened: String(localized: "GitHub didn't accept your GitHub token."),
                 safe: nothingSent,
-                next: String(localized: "Update your GitHub token in Settings → Credentials, then try again."))
-        case .offline:
+                next: String(localized: "Update your GitHub token in Settings ▸ Advanced ▸ Credentials, then try again."))
+        case .mayHaveCreated:
+            // No "nothing was sent": the repository may exist, and a plain retry would then
+            // fail as "name taken" (#2456 review).
             summary = OwnerPhrasing.compose(
-                happened: String(localized: "Anglesite couldn't reach GitHub."),
-                safe: nothingSent,
-                next: String(localized: "Check your internet connection, then try again."))
+                happened: String(localized: "Anglesite couldn't confirm that GitHub created the repository."),
+                next: String(localized: "Check your internet connection. If your GitHub account now has an empty repository with this site's name, delete it, then try again."))
         case .nameTaken:
             summary = OwnerPhrasing.compose(
                 happened: String(localized: "Your GitHub account already has a repository with this site's name."),

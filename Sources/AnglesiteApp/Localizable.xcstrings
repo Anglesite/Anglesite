@@ -549,7 +549,7 @@
     "Add one above to get started." : {
 
     },
-    "Add one in Settings → Credentials, then try again." : {
+    "Add one in Settings ▸ Advanced ▸ Credentials, then try again." : {
 
     },
     "Add page ${name} to ${site}" : {
@@ -564,7 +564,7 @@
     "Add record" : {
 
     },
-    "Add your GitHub token in Settings → Credentials, then try again." : {
+    "Add your GitHub token in Settings ▸ Advanced ▸ Credentials, then try again." : {
 
     },
     "Added the community to your list" : {
@@ -786,6 +786,9 @@
     "Anglesite couldn't confirm that Cloudflare saved your email protection records. Try again: Anglesite skips any record that is already there." : {
 
     },
+    "Anglesite couldn't confirm that GitHub created the repository." : {
+
+    },
     "Anglesite couldn't confirm the purchase of %@." : {
 
     },
@@ -970,9 +973,6 @@
 
     },
     "Anglesite couldn't reach Cloudflare. Your email protection records are unchanged. Check your internet connection, then try again." : {
-
-    },
-    "Anglesite couldn't reach GitHub." : {
 
     },
     "Anglesite couldn't reach your site to load your followers." : {
@@ -1240,6 +1240,9 @@
 
     },
     "Anglesite's safety check found something that shouldn't leave this Mac. Nothing was sent, and your edits are saved." : {
+
+    },
+    "Anglesite's safety check needs your site open, and it isn't." : {
 
     },
     "Anglesite's safety check stopped this publish" : {
@@ -1736,7 +1739,7 @@
     "Check that the Safari bridge is running. To see the steps, turn on Show developer tools in Settings → Advanced. Then try again." : {
 
     },
-    "Check that the domain is in the Cloudflare account connected in Settings → Credentials, then try again." : {
+    "Check that the domain is in the Cloudflare account connected in Settings ▸ Advanced ▸ Credentials, then try again." : {
 
     },
     "Check that the file is a WordPress export (WXR), then try again." : {
@@ -1763,7 +1766,7 @@
     "Check the server name in Source, then search again." : {
 
     },
-    "Check the spelling of the domain, and check that it is in the Cloudflare account connected in Settings → Credentials. Then try again." : {
+    "Check the spelling of the domain, and check that it is in the Cloudflare account connected in Settings ▸ Advanced ▸ Credentials. Then try again." : {
 
     },
     "Check the spelling. If the domain is in a different Cloudflare account, use an API token from that account." : {
@@ -1772,25 +1775,25 @@
     "Check whether Siri workflows are ready for this site" : {
 
     },
-    "Check your Cloudflare API token in Settings → Credentials." : {
+    "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials." : {
 
     },
-    "Check your Cloudflare API token in Settings → Credentials. It needs Account Settings Read permission. Then try again." : {
+    "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs Account Settings Read permission. Then try again." : {
 
     },
-    "Check your Cloudflare API token in Settings → Credentials. It needs Registrar permission. Then try again." : {
+    "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs Registrar permission. Then try again." : {
 
     },
-    "Check your Cloudflare API token in Settings → Credentials. It needs permission to edit zone settings and DNS. Then try again." : {
+    "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs permission to edit zone settings and DNS. Then try again." : {
 
     },
-    "Check your Cloudflare API token in Settings → Credentials. It needs permission to read and change zone settings. Then try again." : {
+    "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs permission to read and change zone settings. Then try again." : {
 
     },
-    "Check your Cloudflare API token in Settings → Credentials. It needs permission to read zone settings and DNS. Then try again." : {
+    "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs permission to read zone settings and DNS. Then try again." : {
 
     },
-    "Check your Cloudflare API token in Settings → Credentials. It needs permission to read zones and edit DNS. Then try again." : {
+    "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs permission to read zones and edit DNS. Then try again." : {
 
     },
     "Check your connection, then try again." : {
@@ -1812,6 +1815,9 @@
 
     },
     "Check your internet connection. Anglesite checks again in a few minutes." : {
+
+    },
+    "Check your internet connection. If your GitHub account now has an empty repository with this site's name, delete it, then try again." : {
 
     },
     "Checking Agent Readiness…" : {
@@ -3502,6 +3508,9 @@
     "Keep the Original" : {
 
     },
+    "Keep the file on this Mac: Show Details names it and says how, then try again." : {
+
+    },
     "Keep which version" : {
 
     },
@@ -3776,9 +3785,6 @@
     "Move To…" : {
 
     },
-    "Move the file out of your site, then try again. Show Details names it." : {
-
-    },
     "Move to Drafts" : {
 
     },
@@ -3890,7 +3896,7 @@
     "No Cloudflare API token found." : {
 
     },
-    "No Cloudflare API token found. Add one in Settings → Credentials." : {
+    "No Cloudflare API token found. Add one in Settings ▸ Advanced ▸ Credentials." : {
 
     },
     "No Collection Types" : {
@@ -4293,6 +4299,9 @@
 
     },
     "Open your Cloudflare dashboard to see why, or choose a different domain." : {
+
+    },
+    "Open your site and wait for its preview to load, then try again." : {
 
     },
     "Opens %@" : {
@@ -6295,7 +6304,7 @@
     "Update This File" : {
 
     },
-    "Update your GitHub token in Settings → Credentials, then try again." : {
+    "Update your GitHub token in Settings ▸ Advanced ▸ Credentials, then try again." : {
 
     },
     "Updating %@ zone settings in Cloudflare…" : {
@@ -6625,7 +6634,7 @@
     "Your Cloudflare sign-in can't read your EmDash sites, so they can't be found. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here." : {
 
     },
-    "Your Cloudflare token can't manage KV namespaces — recreate it from Settings → Credentials." : {
+    "Your Cloudflare token can't manage KV namespaces — recreate it from Settings ▸ Advanced ▸ Credentials." : {
 
     },
     "Your DNS records are unchanged." : {

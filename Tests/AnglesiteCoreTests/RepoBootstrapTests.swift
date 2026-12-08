@@ -316,6 +316,20 @@ import Foundation
         #expect(status.stdout.isEmpty)
     }
 
+    @Test func publishSaysOpenTheSiteWhenItIsNotRunning() async throws {
+        // The gate's no-runtime case has its own kind, so the owner copy can say "open your site"
+        // instead of a bare "try again" (#2456 review).
+        let source = try await makeSourceDir(initialized: true, commit: true)
+        try "hello".write(to: source.appendingPathComponent("index.md"), atomically: true, encoding: .utf8)
+        let capturing = CapturingProvider(result: .success(repo()))
+        let b = RepoBootstrap(provider: capturing, run: unusedRunner(), gate: .siteClosed)
+
+        let events = await collect(b.publish(siteID: "site", source: source, repoName: "site", isPrivate: true))
+
+        #expect(events.last == .failed(reason: SourcePublishGate.siteNotRunningReason, kind: .siteNotRunning))
+        #expect(await capturing.capturedName == nil)
+    }
+
     @Test func publishFailsClosedWhenTheGateCannotRun() async throws {
         let source = try await makeSourceDir(initialized: true, commit: true)
         try "hello".write(to: source.appendingPathComponent("index.md"), atomically: true, encoding: .utf8)

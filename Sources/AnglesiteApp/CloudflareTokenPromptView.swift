@@ -10,7 +10,7 @@ enum CloudflareTokenMessage {
     /// No further context available (e.g. the caller doesn't know if Settings can help right now).
     static let notFound = String(localized: "No Cloudflare API token found.")
     /// Points the user at where to fix it.
-    static let notFoundWithHint = String(localized: "No Cloudflare API token found. Add one in Settings → Credentials.")
+    static let notFoundWithHint = String(localized: "No Cloudflare API token found. Add one in Settings ▸ Advanced ▸ Credentials.")
 }
 
 /// Progress of verifying a pasted Cloudflare token, consumed by `CloudflareTokenPromptView`'s

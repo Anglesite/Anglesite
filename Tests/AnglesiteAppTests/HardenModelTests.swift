@@ -199,7 +199,7 @@ struct HardenModelTests {
     func noTokenCopy() async throws {
         let failed = try await failedPhase(after: StubCloudflareReader(), tokenSet: false)
         #expect(failed?.title == "Couldn't Check Security Settings")
-        #expect(failed?.message == "No Cloudflare API token found. Nothing was changed. Add one in Settings → Credentials, then try again.")
+        #expect(failed?.message == "No Cloudflare API token found. Nothing was changed. Add one in Settings ▸ Advanced ▸ Credentials, then try again.")
         #expect(failed?.detail == nil)
     }
 
@@ -207,7 +207,7 @@ struct HardenModelTests {
     @Test("a domain missing from Cloudflare asks to check the spelling; the zone hint is under Show Details")
     func zoneNotFoundCopy() async throws {
         let failed = try await failedPhase(after: StubCloudflareReader(zoneID: nil))
-        #expect(failed?.message == "Anglesite couldn't find example.com in your Cloudflare account. Nothing was changed. Check the spelling of the domain, and check that it is in the Cloudflare account connected in Settings → Credentials. Then try again.")
+        #expect(failed?.message == "Anglesite couldn't find example.com in your Cloudflare account. Nothing was changed. Check the spelling of the domain, and check that it is in the Cloudflare account connected in Settings ▸ Advanced ▸ Credentials. Then try again.")
         #expect(failed?.detail?.contains("Zone Read") == true)
     }
 
@@ -217,7 +217,7 @@ struct HardenModelTests {
         let reader = StubCloudflareReader(zoneID: "z1")
         reader.resolveZoneIDError = CloudflareError.unauthorized
         let failed = try await failedPhase(after: reader)
-        #expect(failed?.message == "Anglesite couldn't read the settings for example.com from Cloudflare. Nothing was changed. Check your Cloudflare API token in Settings → Credentials. It needs permission to read zone settings and DNS. Then try again.")
+        #expect(failed?.message == "Anglesite couldn't read the settings for example.com from Cloudflare. Nothing was changed. Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs permission to read zone settings and DNS. Then try again.")
         #expect(failed?.detail?.isEmpty == false)
     }
 
@@ -277,7 +277,7 @@ struct HardenModelTests {
             return
         }
         #expect(title == "Couldn't Apply Security Settings")
-        #expect(message == "No Cloudflare API token found. Nothing was changed on Cloudflare. Add one in Settings → Credentials, then try again.")
+        #expect(message == "No Cloudflare API token found. Nothing was changed on Cloudflare. Add one in Settings ▸ Advanced ▸ Credentials, then try again.")
         #expect(detail == nil)
     }
 }

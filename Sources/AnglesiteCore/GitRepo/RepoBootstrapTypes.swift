@@ -113,12 +113,16 @@ public enum RepoPublishFailureKind: Sendable, Equatable {
     case historyFailed
     /// The safety check couldn't run. Nothing left the Mac.
     case safetyCheckUnavailable
+    /// The safety check needs the site open, and it isn't. Nothing left the Mac (#2456 review).
+    case siteNotRunning
     /// No GitHub token, or the Keychain couldn't read it.
     case noToken
     /// GitHub rejected the token.
     case tokenRejected
-    /// GitHub couldn't be reached.
-    case offline
+    /// The request to create the repository may have reached GitHub, but no clear answer came
+    /// back: a lost connection or timeout, a server error, or an unreadable reply after a 2xx.
+    /// The repository may exist (#2456 review).
+    case mayHaveCreated
     /// A repository with that name is already on the owner's GitHub account.
     case nameTaken
     /// GitHub refused the request or sent an unexpected reply; no repository was made.

@@ -224,6 +224,8 @@ public actor BackupCommand {
             return .blocked(failures: failures, warnings: warnings)
         case .error(let reason):
             return .failed(reason: reason, exitCode: nil)
+        case .siteNotRunning:
+            return .failed(reason: SourcePublishGate.siteNotRunningReason, exitCode: nil)
         }
     }
 

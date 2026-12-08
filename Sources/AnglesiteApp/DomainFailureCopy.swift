@@ -13,7 +13,7 @@ enum DomainFailureCopy {
 
     /// The DNS sheet reads zones and edits records.
     static var dnsTokenStep: String {
-        String(localized: "Check your Cloudflare API token in Settings → Credentials. It needs permission to read zones and edit DNS. Then try again.")
+        String(localized: "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs permission to read zones and edit DNS. Then try again.")
     }
 
     static func dns(_ error: DomainOperationError, action: DNSAction, domain: String) -> OwnerFacingCopy.Failure {
@@ -76,7 +76,7 @@ enum DomainFailureCopy {
     }
 
     static var registrarTokenStep: String {
-        String(localized: "Check your Cloudflare API token in Settings → Credentials. It needs Registrar permission. Then try again.")
+        String(localized: "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs Registrar permission. Then try again.")
     }
 
     static func registrar(_ error: RegistrarOperationError, action: RegistrarAction, hostname: String? = nil) -> OwnerFacingCopy.Failure {

@@ -19,11 +19,24 @@ struct GitHubPublishFailureTests {
         #expect(!failure.summary.contains("Nothing was sent"))
     }
 
-    @Test("every kind but createdNotPushed and other says nothing was sent")
+    @Test("a reply GitHub may have sent after creating the repository makes no 'nothing sent' promise")
+    func mayHaveCreated() {
+        let failure = GitHubPublishFailure.failure(reason: "GitHub returned an unexpected response.", kind: .mayHaveCreated)
+        #expect(!failure.summary.contains("Nothing was sent"))
+        #expect(failure.summary.contains("delete it, then try again"))
+    }
+
+    @Test("a closed site gets the one step that works: open it")
+    func siteNotRunning() {
+        let failure = GitHubPublishFailure.failure(reason: SourcePublishGate.siteNotRunningReason, kind: .siteNotRunning)
+        #expect(failure.summary.hasSuffix("Open your site and wait for its preview to load, then try again."))
+    }
+
+    @Test("every kind that stops before GitHub says nothing was sent")
     func nothingSent() {
         let kinds: [RepoPublishFailureKind] = [
-            .secretFiles, .emptySite, .noIdentity, .historyFailed, .safetyCheckUnavailable,
-            .noToken, .tokenRejected, .offline, .nameTaken, .githubRefused,
+            .secretFiles, .emptySite, .noIdentity, .historyFailed, .safetyCheckUnavailable, .siteNotRunning,
+            .noToken, .tokenRejected, .nameTaken, .githubRefused,
         ]
         for kind in kinds {
             let summary = GitHubPublishFailure.failure(reason: "r", kind: kind).summary

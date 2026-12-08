@@ -18,6 +18,12 @@ extension SourcePublishGate {
             runtime: { _ in Runtime(scriptsCopy: nil, scan: { _ in outcome }) },
             logCenter: LogCenter(), gitCommitBatch: { _, _, _ in "sha" })
     }
+
+    /// A gate for a site that isn't open: no runtime is registered (#2456 review).
+    static let siteClosed = SourcePublishGate(
+        templateDirectory: { nil },
+        runtime: { _ in nil },
+        logCenter: LogCenter(), gitCommitBatch: { _, _, _ in nil })
 }
 
 /// #1959 (owner decision D5): every push of `Source/` off-device that isn't a deploy runs behind
@@ -64,6 +70,14 @@ extension SourcePublishGate {
         let gate = SourcePublishGate.canned(.blocked(failures: [failure], warnings: []), template: template)
         let outcome = await gate.check(siteID: "s", sourceDirectory: source, configDirectory: nil, source: "test")
         #expect(outcome == .blocked(failures: [failure], warnings: []))
+    }
+
+    @Test func aSiteThatIsNotOpenGetsItsOwnOutcome() async throws {
+        // Its own case, not `.error`, so callers can say "open your site" (#2456 review).
+        let (source, _) = try intactFixture()
+        let outcome = await SourcePublishGate.siteClosed.check(
+            siteID: "s", sourceDirectory: source, configDirectory: nil, source: "test")
+        #expect(outcome == .siteNotRunning)
     }
 
     @Test func aScanThatCannotRunRefusesThePushInsteadOfPassing() async throws {

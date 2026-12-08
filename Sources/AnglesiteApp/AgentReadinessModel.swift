@@ -162,7 +162,7 @@ enum AgentReadinessFailure {
             safe: safe,
             next: CloudflareFailureCopy.nextStep(
                 for: error,
-                tokenStep: String(localized: "Check your Cloudflare API token in Settings → Credentials. It needs Account Settings Read permission. Then try again.")),
+                tokenStep: String(localized: "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs Account Settings Read permission. Then try again.")),
             error: error)
     }
 }

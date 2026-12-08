@@ -280,6 +280,9 @@ public actor RepoBootstrap {
                         emit(.blocked(failures: failures, warnings: warnings)); continuation.finish(); return
                     case .error(let reason):
                         emit(.failed(reason: reason, kind: .safetyCheckUnavailable)); continuation.finish(); return
+                    case .siteNotRunning:
+                        emit(.failed(reason: SourcePublishGate.siteNotRunningReason, kind: .siteNotRunning))
+                        continuation.finish(); return
                     }
                     emit(.progress(step: .creatingRepo, message: "Creating private repository on GitHub…"))
                     // Sanitize the display name: callers pass human names ("My Cool Site!"); GitHub
