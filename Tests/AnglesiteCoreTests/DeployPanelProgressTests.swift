@@ -60,4 +60,69 @@ struct DeployPanelProgressTests {
             previous = count
         }
     }
+
+    @Test("No milestone yet has no named step")
+    func noMilestoneNoStep() {
+        #expect(DeployPanelProgress.step(currentMilestonePhase: nil) == nil)
+    }
+
+    @Test("Named steps count up 1...4 across the real emission order")
+    func namedStepsFollowEmissionOrder() {
+        let order = [
+            OperationProgress.deployBuilding.phase,
+            OperationProgress.deployPreflight.phase,
+            OperationProgress.deployDeploying.phase,
+            OperationProgress.deployFinalizing.phase,
+        ]
+        let steps = order.compactMap { DeployPanelProgress.step(currentMilestonePhase: $0) }
+        #expect(steps.map(\.number) == [1, 2, 3, 4])
+        #expect(steps.map(\.kind) == [.preparingPages, .checkingSite, .puttingOnline, .finishingUp])
+        #expect(steps.allSatisfy { $0.total == DeployPanelProgress.stepCount })
+    }
+
+    @Test("finalizing, which every publish emits, is the neutral Finishing Up step")
+    func finalizingIsNeutral() {
+        #expect(DeployPanelProgress.step(
+            currentMilestonePhase: OperationProgress.deployFinalizing.phase)?.kind == .finishingUp)
+    }
+
+    @Test("Only milestones that tell other sites read as notifying, and only while running")
+    func notifyingOnlyWhileANotifyingMilestoneRuns() {
+        let notifying = [
+            OperationProgress.deployWebmentions.phase,
+            OperationProgress.deployStandardSitePublishing.phase,
+            OperationProgress.deployStandardSiteGraphPublishing.phase,
+            OperationProgress.deploySyndicating.phase,
+            OperationProgress.deployNotifyingSubscribers.phase,
+            OperationProgress.deployBackfillingActivityPub.phase,
+        ]
+        for phase in notifying {
+            #expect(DeployPanelProgress.step(currentMilestonePhase: phase)?.kind == .notifyingOtherSites)
+            // DeployModel keeps the phase but clears the label once the milestone ends.
+            #expect(DeployPanelProgress.step(
+                currentMilestonePhase: phase, milestoneInProgress: false)?.kind == .finishingUp)
+        }
+        for phase in [
+            OperationProgress.deployPushingContactsAllowlist.phase,
+            OperationProgress.deployPushingVouchTrustList.phase,
+            "someFutureMilestone",
+        ] {
+            #expect(DeployPanelProgress.step(currentMilestonePhase: phase)?.kind == .finishingUp)
+        }
+    }
+
+    @Test("Every after-upload milestone reads as the last step, never backward")
+    func lateMilestonesReadAsLastStep() {
+        let phases = [
+            OperationProgress.deployFinalizing.phase,
+            OperationProgress.deployWebmentions.phase,
+            OperationProgress.deploySyndicating.phase,
+            OperationProgress.deployNotifyingSubscribers.phase,
+            OperationProgress.deployBackfillingActivityPub.phase,
+            "someFutureMilestone",
+        ]
+        for phase in phases {
+            #expect(DeployPanelProgress.step(currentMilestonePhase: phase)?.number == DeployPanelProgress.stepCount)
+        }
+    }
 }

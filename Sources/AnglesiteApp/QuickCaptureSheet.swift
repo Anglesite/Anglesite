@@ -50,7 +50,7 @@ struct QuickCaptureSheet: View {
                 Section("Link Post") {
                     TextField("URL", text: $urlString, prompt: Text(verbatim: "https://example.com/article"))
                     HStack {
-                        TextField("Title", text: $title, prompt: Text("optional"))
+                        TextField("Title", text: $title, prompt: Text("Optional"))
                         if isFetching {
                             ProgressView().controlSize(.small)
                         }
