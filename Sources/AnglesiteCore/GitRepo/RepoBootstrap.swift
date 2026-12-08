@@ -322,13 +322,18 @@ public actor RepoBootstrap {
         }
         let created = try await provider.create(name: slug, isPrivate: isPrivate, source: source)
         let log = "publish:\(siteID)"
-        if case .failed(let reason) = await snapshots.prepare(source, branch, log) {
-            throw RepoBootstrapError(reason: "Created \(created.url.absoluteString), but couldn't send the site: \(reason)")
+        // The repository now exists and `origin` points at it, so a second "Publish to GitHub"
+        // reports it as published. Say how to send the site instead (#2384 review); Back Up
+        // refuses `main`, so only suggest it elsewhere.
+        func failure(_ reason: String) -> RepoBootstrapError {
+            let next = branch == "main" ? "" : " Back Up sends it there."
+            return RepoBootstrapError(
+                reason: "Created \(created.url.absoluteString), but couldn't send the site: \(reason)"
+                    + (reason.hasSuffix(".") ? "" : ".") + next)
         }
+        if case .failed(let reason) = await snapshots.prepare(source, branch, log) { throw failure(reason) }
         let subject = "Publish \(ISO8601DateFormatter().string(from: Date()))"
-        if case .failed(let reason) = await snapshots.push(source, branch, subject, log) {
-            throw RepoBootstrapError(reason: "Created \(created.url.absoluteString), but couldn't send the site: \(reason)")
-        }
+        if case .failed(let reason) = await snapshots.push(source, branch, subject, log) { throw failure(reason) }
         return created
     }
 

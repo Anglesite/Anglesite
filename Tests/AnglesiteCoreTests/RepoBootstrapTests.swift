@@ -385,4 +385,19 @@ import Foundation
         #expect(await capturing.capturedCall == "create")
         #expect(steps.all == ["prepare:main", "push:main"])
     }
+
+    @Test func aFailedSnapshotPublishSaysHowToSendTheSite() async throws {
+        let source = try await makeSourceDir(initialized: true, commit: true)
+        let snapshots = SnapshotBackup.Operations(
+            detect: { _, _, _ in false },
+            prepare: { _, _, _ in .failed(reason: "offline") },
+            push: { _, _, _, _ in .failed(reason: "unexpected") },
+            currentBranch: { _ in "draft" })
+        let b = RepoBootstrap(
+            provider: StubProvider(authed: true, result: .success(repo())), run: unusedRunner(),
+            gate: historyGate(), snapshots: snapshots)
+        let events = await collect(b.publish(siteID: "site", source: source, repoName: "site", isPrivate: true, snapshot: true))
+        #expect(events.last == .failed(
+            reason: "Created https://github.com/acme/site, but couldn't send the site: offline. Back Up sends it there."))
+    }
 }
