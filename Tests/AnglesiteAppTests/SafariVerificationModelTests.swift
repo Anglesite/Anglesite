@@ -56,7 +56,7 @@ struct SafariVerificationModelTests {
             return
         }
         #expect(failure.summary
-            == "The preview isn't running yet, so there is nothing for Safari to check. Wait until the preview shows your site, then try again.")
+            == "The preview isn't running, so there is nothing for Safari to check. Wait until the preview shows your site. If the preview stopped, choose Website ▸ Live Preview ▸ Start. Then try again.")
     }
 
     @MainActor
@@ -95,8 +95,8 @@ struct SafariVerificationModelTests {
             Issue.record("expected .failed, got \(model.phase)")
             return
         }
-        #expect(failure.summary.hasPrefix("Safari couldn't open the preview."))
-        #expect(!failure.summary.contains("connection refused"))
+        #expect(failure.summary
+            == "Safari couldn't open the preview. Your site is unchanged. Check that the preview shows your site and that the Safari bridge is running, then try again.")
         #expect(failure.detail == "connection refused")
     }
 
@@ -134,7 +134,7 @@ struct SafariVerificationModelTests {
             return
         }
         #expect(failure.summary
-            == "This version of Safari can't open the preview for a check. Your site is unchanged. Update Safari, then try again.")
+            == "This version of Safari Technology Preview can't open the preview for a check. Your site is unchanged. Update Safari Technology Preview, then try again.")
         #expect(failure.detail == nil)
     }
 

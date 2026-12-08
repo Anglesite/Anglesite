@@ -120,10 +120,12 @@ enum SafariVerificationFailure {
         String(localized: "Check that the Safari bridge is running. To see the steps, turn on Show developer tools in Settings → Advanced. Then try again.")
     }
 
+    /// No preview URL: the preview is still starting, or it stopped or failed to start. The
+    /// next step covers both, and names the menu item that starts it again.
     static var noPreview: OwnerFacingCopy.Failure {
         OwnerFacingCopy.failure(
-            String(localized: "The preview isn't running yet, so there is nothing for Safari to check."),
-            next: String(localized: "Wait until the preview shows your site, then try again."))
+            String(localized: "The preview isn't running, so there is nothing for Safari to check."),
+            next: String(localized: "Wait until the preview shows your site. If the preview stopped, choose Website ▸ Live Preview ▸ Start. Then try again."))
     }
 
     static func pass(_ error: SafariVerificationPass.PassError) -> OwnerFacingCopy.Failure {
@@ -133,16 +135,20 @@ enum SafariVerificationFailure {
                 summary: OwnerPhrasing.compose(happened: happenedBridge, safe: safe, next: checkBridge),
                 detail: detail)
         case .navigateToolUnavailable:
+            // The bridge is Safari Technology Preview's MCP (see the setup text in Settings), so
+            // regular Safari's Software Update doesn't add the missing tool.
             return OwnerFacingCopy.failure(
-                String(localized: "This version of Safari can't open the preview for a check."),
+                String(localized: "This version of Safari Technology Preview can't open the preview for a check."),
                 safe: safe,
-                next: String(localized: "Update Safari, then try again."))
+                next: String(localized: "Update Safari Technology Preview, then try again."))
         case .navigateFailed(let detail):
+            // Any error from the navigate call: the page didn't load, or the bridge dropped or
+            // timed out during the call. The next step covers both causes.
             return OwnerFacingCopy.Failure(
                 summary: OwnerPhrasing.compose(
                     happened: String(localized: "Safari couldn't open the preview."),
                     safe: safe,
-                    next: String(localized: "Wait until the preview shows your site, then try again.")),
+                    next: String(localized: "Check that the preview shows your site and that the Safari bridge is running, then try again.")),
                 detail: detail)
         }
     }

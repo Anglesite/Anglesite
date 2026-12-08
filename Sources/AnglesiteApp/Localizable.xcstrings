@@ -1505,6 +1505,9 @@
     "Check that the file is a WordPress export (WXR), then try again." : {
 
     },
+    "Check that the preview shows your site and that the Safari bridge is running, then try again." : {
+
+    },
     "Check that this site's domain settings match what's live on Cloudflare" : {
 
     },
@@ -5403,7 +5406,7 @@
     "The preview is paused for %@. Start it again to resume." : {
 
     },
-    "The preview isn't running yet, so there is nothing for Safari to check." : {
+    "The preview isn't running, so there is nothing for Safari to check." : {
 
     },
     "The report is still open." : {
@@ -5619,7 +5622,7 @@
     "This site's saved domain settings don't match what's live on Cloudflare. Review and reconcile before publishing again." : {
 
     },
-    "This version of Safari can't open the preview for a check." : {
+    "This version of Safari Technology Preview can't open the preview for a check." : {
 
     },
     "This will remove the file from your site. You can bring it back with Edit ▸ Undo." : {
@@ -5794,7 +5797,7 @@
     "Update Link" : {
 
     },
-    "Update Safari, then try again." : {
+    "Update Safari Technology Preview, then try again." : {
 
     },
     "Update This File" : {
@@ -5917,7 +5920,7 @@
     "Wait a few minutes, then click Try Again." : {
 
     },
-    "Wait until the preview shows your site, then try again." : {
+    "Wait until the preview shows your site. If the preview stopped, choose Website ▸ Live Preview ▸ Start. Then try again." : {
 
     },
     "Waiting for connection" : {
