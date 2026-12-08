@@ -173,7 +173,7 @@ struct AISearchModelTests {
         model.confirmCost()
         try await waitUntil("the provisioning to finish") { !model.isRunning }
 
-        guard case .failed(let reason) = model.phase else {
+        guard case .failed(let reason, _) = model.phase else {
             Issue.record("expected .failed, got \(model.phase)")
             return
         }
@@ -198,7 +198,7 @@ struct AISearchModelTests {
         try await waitUntil("the policy check and preflight to finish") { !model.isRunning }
 
         #expect(preflight.checkedDomains == ["example.com"])
-        guard case .failed(let reason) = model.phase else {
+        guard case .failed(let reason, _) = model.phase else {
             Issue.record("expected .failed before cost confirmation, got \(model.phase)")
             return
         }
