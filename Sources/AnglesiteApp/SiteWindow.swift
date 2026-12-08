@@ -301,6 +301,7 @@ struct SiteWindow: View {
             .focusedSceneValue(\.siteID, model.site?.id ?? siteID)
             .focusedSceneValue(\.newContentActions, newContentActions)
             .focusedSceneValue(\.navigatorSelectionActions, navigatorSelectionActions(for: model))
+            .focusedSceneValue(\.canvasBlockMoveActions, canvasBlockMoveActions(for: model))
             // `focusedSceneValue` (not `focusedValue`): publishes while this site window is the
             // active scene, regardless of where keyboard focus sits. The preview pane is a
             // WKWebView (an AppKit responder), so nothing in SwiftUI's focus system is focused and
@@ -2329,6 +2330,21 @@ struct SiteWindow: View {
         content()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(NSColor.windowBackgroundColor))
+    }
+
+    /// Edit ▸ Move Up / Move Down for the canvas's selected block (#2293), published only while
+    /// the canvas holds real keyboard focus — the same gate `navigatorSelectionActions(for:)`
+    /// uses for ⌘D, so ⌥⌘↑/↓ never act on a block the owner isn't working in. Each action is
+    /// `nil` at the first/last place, which disables its menu item.
+    private func canvasBlockMoveActions(for model: SiteWindowModel) -> BlockMoveActions? {
+        guard let canvas = model.preview.wysiwygCanvas, canvas.hasKeyboardFocus, canvas.selectedBlockId != nil else {
+            return nil
+        }
+        func action(_ direction: SiblingMove.Direction) -> (@MainActor () -> Void)? {
+            guard canvas.canMoveSelectedBlock(direction) else { return nil }
+            return { Task { await canvas.moveSelectedBlock(direction) } }
+        }
+        return BlockMoveActions(moveUp: action(.up), moveDown: action(.down))
     }
 
     /// Builds the Edit-menu Duplicate/Publish/Unpublish actions for whichever selection currently

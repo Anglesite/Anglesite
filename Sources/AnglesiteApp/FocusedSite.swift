@@ -143,6 +143,9 @@ struct NavigatorEditCommands: Commands {
             .keyboardShortcut("d", modifiers: [.command])
             .disabled(actions?.duplicate == nil)
 
+            // Move Up / Move Down for a canvas block or outline node (#2293).
+            BlockMoveMenuItems()
+
             Divider()
 
             Button("Publish Post") {
