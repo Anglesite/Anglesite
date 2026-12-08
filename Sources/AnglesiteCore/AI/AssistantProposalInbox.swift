@@ -130,8 +130,10 @@ public final class AssistantProposalInbox {
     /// The chat turn now running (or last stopped); `nil` before the first turn.
     @ObservationIgnored
     private var chatTurn: UUID?
+    /// Whether ``chatTurn`` was stopped. Only the current turn matters: a proposal is tagged
+    /// with the turn running when it arrives.
     @ObservationIgnored
-    private var stoppedTurns: Set<UUID> = []
+    private var chatTurnStopped = false
 
     private struct Entry {
         let turn: UUID?
@@ -144,6 +146,7 @@ public final class AssistantProposalInbox {
     /// Call when the chat sends a new prompt: chat proposals from now on belong to this turn.
     public func beginChatTurn() {
         chatTurn = UUID()
+        chatTurnStopped = false
     }
 
     /// Call when the owner stops the chat turn: withdraws its waiting cards (each returns
@@ -151,7 +154,7 @@ public final class AssistantProposalInbox {
     /// finishes.
     public func stopChatTurn() {
         guard let turn = chatTurn else { return }
-        stoppedTurns.insert(turn)
+        chatTurnStopped = true
         let ids = entries.filter { $0.value.turn == turn && !applying.contains($0.key) }.map(\.key)
         for id in ids { finish(id, with: failed.contains(id) ? .failed : .dismissed) }
     }
@@ -163,7 +166,7 @@ public final class AssistantProposalInbox {
     ) async -> AssistantProposalOutcome {
         let id = proposal.id
         let turn = proposal.kind.comesFromChat ? chatTurn : nil
-        if let turn, stoppedTurns.contains(turn) { return .dismissed }
+        if turn != nil, chatTurnStopped { return .dismissed }
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<AssistantProposalOutcome, Never>) in
                 guard !Task.isCancelled else {

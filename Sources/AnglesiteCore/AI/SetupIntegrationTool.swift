@@ -136,20 +136,29 @@ public struct SetupIntegrationTool: Tool, Sendable {
             // The card shows only the plan's warnings (already in owner words); its steps name
             // site files, which stay out of the owner's view. No file snapshot: setup can touch
             // files the plan can't name up front, so a partial ⌘Z record would mislead.
-            let box = AssistantResultBox<IntegrationScaffolder.SetupStep>()
+            let box = AssistantResultBox<String>()
             let proposal = AssistantProposal(
                 kind: .integration(name: descriptor.displayName),
                 text: plan.warnings.map(\.message).joined(separator: "\n"))
-            let outcome = await reviewer(proposal) { [service, siteID] _ in
-                let terminal = await service.apply(plan, siteID: siteID)
-                await box.set(terminal)
+            let outcome = await reviewer(proposal) { [service, siteID, answers] _ in
+                // Re-plan on every attempt: after a failed run left some steps applied, the
+                // first plan no longer matches the site (an append step would repeat). Planning
+                // again re-runs its checks against the site as it is now.
+                let current = await service.plan(integrationID: id, answers: answers, siteID: siteID)
+                guard case .success(let currentPlan) = current else {
+                    // Nothing to try again: the reply explains why.
+                    await box.set(SetupIntegrationArguments.reply(for: current, descriptor: descriptor))
+                    return true
+                }
+                let terminal = await service.apply(currentPlan, siteID: siteID)
+                await box.set(SetupIntegrationArguments.applyReply(for: terminal))
                 if case .failed = terminal { return false }
                 return true
             }
-            guard outcome != .dismissed, let terminal = await box.value else {
+            guard outcome != .dismissed, let reply = await box.value else {
                 return AssistantProposalReply.integrationDismissed
             }
-            return SetupIntegrationArguments.applyReply(for: terminal)
+            return reply
         }
         if arguments.apply == true {
             let terminal = await service.apply(plan, siteID: siteID)

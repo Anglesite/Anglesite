@@ -127,11 +127,16 @@ public struct SaveSyndicationTool: Tool, Sendable {
         self.reviewer = reviewer
     }
 
-    /// Splits the owner's (or model's) link list on commas and new lines.
+    /// Splits the owner's (or model's) link list on commas and new lines, keeping only web
+    /// links (http or https with a host), so a mistyped line never reaches the post.
     static func links(_ raw: String) -> [String] {
         raw.split(whereSeparator: { $0 == "," || $0.isNewline })
             .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
+            .filter { entry in
+                guard let url = URL(string: entry), let scheme = url.scheme?.lowercased(),
+                      scheme == "http" || scheme == "https", url.host?.isEmpty == false else { return false }
+                return true
+            }
     }
 
     /// Appends the URLs to the post's `syndication:` frontmatter on disk (via

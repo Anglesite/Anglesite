@@ -55,12 +55,13 @@ enum AssistantProposalCopy {
                 text: proposal.text, fieldLabel: "", emptyExplanation: "")
 
         case .socialCalendar(let weeks, let pillars):
-            let topics = pillars.formatted(.list(type: .and))
+            // One number per string, so the catalog's plural variants ("next week" / "next 4
+            // weeks") apply cleanly.
+            let span = String(localized: "A posting calendar for the next \(weeks) weeks.")
+            let topics = String(localized: "Topics: \(pillars.formatted(.list(type: .and))).")
             return Card(
                 label: String(localized: "Suggested social media plan"),
-                detail: pillars.isEmpty
-                    ? String(localized: "A posting calendar for the next \(weeks) weeks.")
-                    : String(localized: "A posting calendar for the next \(weeks) weeks, about \(topics)."),
+                detail: pillars.isEmpty ? span : "\(span) \(topics)",
                 text: proposal.text.isEmpty ? "" : String(localized: "Where to post: \(proposal.text)"),
                 fieldLabel: "",
                 emptyExplanation: String(localized: "Use Suggestion saves the calendar with your site."))

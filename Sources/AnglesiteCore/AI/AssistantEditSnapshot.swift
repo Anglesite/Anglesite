@@ -31,13 +31,13 @@ public enum AssistantEditSnapshot {
         return candidate
     }
 
-    /// Wraps `apply` so a change that lands is registered as one undo record covering every file
-    /// in `relativePaths` that it changed.
+    /// Wraps `apply` so each attempt is registered as one undo record covering every file in
+    /// `relativePaths` that it changed.
     ///
-    /// Registers nothing when the change does not land, when it changed none of the files, when
-    /// any path is outside the site, or when a file that existed could not be read before (Undo
-    /// would then remove it). A partial record would undo only part of the change, so it is all
-    /// or nothing.
+    /// Registers whatever the attempt changed, even an attempt that reports failure after writing
+    /// some files. Registers nothing when it changed none of the files, when any path is outside
+    /// the site, or when a file that existed could not be read before (Undo would then remove
+    /// it): a partial record would undo only part of the change, so it is all or nothing.
     public static func wrap(
         _ apply: @escaping @Sendable (String) async -> Bool,
         relativePaths: [String],
@@ -66,7 +66,10 @@ public enum AssistantEditSnapshot {
                 }
             }
             let landed = await apply(text)
-            guard landed, readable else { return landed }
+            // Record whatever changed even when the change reports failure: a theme can write
+            // some files and then fail (#2330 review). The owner can undo that part, and a
+            // Try Again stacks its own record on top, taken from the state the failure left.
+            guard readable else { return landed }
             let changes = zip(snapshotFiles, before).compactMap { file, before -> FileChange? in
                 let after = try? String(contentsOf: file.url, encoding: .utf8)
                 return after == before ? nil : FileChange(relativePath: file.path, before: before, after: after)

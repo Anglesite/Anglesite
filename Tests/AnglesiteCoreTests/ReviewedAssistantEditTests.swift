@@ -195,9 +195,11 @@ struct SetupThemeToolReviewTests {
 struct SetupIntegrationToolReviewTests {
     private actor Service: IntegrationOperationsService {
         private(set) var applied = 0
+        private(set) var planned = 0
         nonisolated func descriptors() -> [IntegrationDescriptor] { IntegrationCatalog.all }
         func plan(integrationID: IntegrationID, answers: Answers, siteID: String) async -> Result<OperationPlan, IntegrationError> {
-            .success(OperationPlan(integrationID: integrationID, steps: [.addCSP(["x"])], warnings: [PlanWarning("Check your inbox.")]))
+            planned += 1
+            return .success(OperationPlan(integrationID: integrationID, steps: [.addCSP(["x"])], warnings: [PlanWarning("Check your inbox.")]))
         }
         func apply(_ plan: OperationPlan, siteID: String) async -> IntegrationScaffolder.SetupStep {
             applied += 1
@@ -229,6 +231,8 @@ struct SetupIntegrationToolReviewTests {
         let reply = try await tool.call(arguments: .init(integrationType: "giscus", provider: nil, config: nil, apply: true))
 
         #expect(await service.applied == 1)
+        // Planned again inside the accept, so a Try Again never runs a plan the site has outgrown.
+        #expect(await service.planned == 2)
         #expect(reply.hasPrefix("Set up"))
     }
 }
@@ -276,6 +280,21 @@ struct SaveSyndicationToolReviewTests {
         #expect(post.contains("https://c.example"))
         #expect(post.contains("https://d.example"))
         #expect(!post.contains("a.example"))
+    }
+
+    @Test("a line that isn't a web link is left out")
+    func dropsNonLinks() async throws {
+        let root = try makeSite()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let tool = SaveSyndicationTool(
+            siteDirectory: root, reviewer: ScriptedReviewer(.accept("https://c.example\nc.example typo\njavascript:alert(1)")).reviewer)
+
+        let reply = try await tool.call(arguments: .init(slug: "hello", urls: "https://a.example"))
+
+        #expect(reply.hasPrefix("Recorded 1"))
+        let post = try String(contentsOf: root.appendingPathComponent("src/content/blog/hello.md"), encoding: .utf8)
+        #expect(!post.contains("typo"))
+        #expect(!post.contains("javascript"))
     }
 }
 #endif

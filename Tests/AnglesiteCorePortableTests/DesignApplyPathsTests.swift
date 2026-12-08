@@ -36,4 +36,17 @@ struct DesignApplyPathsTests {
         let input = DesignApplyInput(cssVars: [:], rationaleMarkdown: nil, brandSummary: "Warm", sourceLabel: "test")
         #expect(DesignApplyService.relativePaths(writtenBy: input) == ["docs/brand.md"])
     }
+
+    @Test("applying the same design again doesn't repeat its brand entry")
+    func brandEntryNotRepeated() throws {
+        let root = try makeSite()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let input = DesignApplyInput(cssVars: ["--a": "2"], rationaleMarkdown: nil, brandSummary: "Warm and plain.", sourceLabel: "Built-in theme: Warm")
+
+        _ = DesignApplyService.apply(input, to: root)
+        _ = DesignApplyService.apply(input, to: root)
+
+        let brand = try String(contentsOf: root.appendingPathComponent("docs/brand.md"), encoding: .utf8)
+        #expect(brand.components(separatedBy: "Warm and plain.").count == 2)
+    }
 }

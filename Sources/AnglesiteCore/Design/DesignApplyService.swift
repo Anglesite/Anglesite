@@ -151,7 +151,11 @@ public enum DesignApplyService {
             try fileManager.createDirectory(at: brandURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             let existingBrand = (try? String(contentsOf: brandURL, encoding: .utf8)) ?? ""
             let entry = "\n## \(input.sourceLabel)\n\n\(input.brandSummary)\n"
-            try (existingBrand + entry).write(to: brandURL, atomically: true, encoding: .utf8)
+            // Skip a repeat of the last entry, so applying the same design again (e.g. Try Again
+            // after a later write failed) doesn't stack a duplicate.
+            if !existingBrand.hasSuffix(entry) {
+                try (existingBrand + entry).write(to: brandURL, atomically: true, encoding: .utf8)
+            }
             written.append(brandRelativePath)
 
             if let designContextMarkdown = input.designContextMarkdown {

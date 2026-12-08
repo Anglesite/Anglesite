@@ -360,11 +360,27 @@
     "A phone number" : {
 
     },
-    "A posting calendar for the next %lld weeks, about %@." : {
-
-    },
     "A posting calendar for the next %lld weeks." : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "A posting calendar for the next week."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "A posting calendar for the next %lld weeks."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "A safety check stopped your latest changes from going live. Visitors still see the version before them." : {
 
@@ -5374,6 +5390,9 @@
 
     },
     "Top" : {
+
+    },
+    "Topics: %@." : {
 
     },
     "Track errors in your site's Workers" : {

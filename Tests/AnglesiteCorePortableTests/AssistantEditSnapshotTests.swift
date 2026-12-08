@@ -87,6 +87,26 @@ struct AssistantEditSnapshotTests {
         #expect(await records.groups.isEmpty)
     }
 
+    @Test("an attempt that fails after writing some files still gets a record, so the owner can undo it")
+    func recordsPartialFailure() async throws {
+        let root = try makeSite()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("src/pages/index.astro")
+        let records = Records()
+        let wrapped = AssistantEditSnapshot.wrap(
+            { _ in
+                try? "<h1>Half</h1>\n".write(to: url, atomically: true, encoding: .utf8)
+                return false
+            },
+            relativePaths: ["src/pages/index.astro", "docs/brand.md"], sourceDirectory: root,
+            register: { await records.add($0) })
+
+        #expect(await !wrapped("x"))
+        #expect(await records.groups == [[
+            .init(relativePath: "src/pages/index.astro", before: "<h1>Hello</h1>\n", after: "<h1>Half</h1>\n"),
+        ]])
+    }
+
     @Test("a path outside the site means no record at all, but the change still runs")
     func outsidePathSkipsRecord() async throws {
         let root = try makeSite()
