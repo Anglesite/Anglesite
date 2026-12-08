@@ -33,6 +33,12 @@ describe("wysiwyg engine host mount entry point (#1225)", () => {
     expect(window.__anglesiteWysiwygRichTextEditor).toBeDefined();
   });
 
+  it("mount() puts the VoiceOver live region in the page before any notice shows (#2404)", () => {
+    document.querySelectorAll("[data-anglesite-announcer]").forEach((el) => el.remove());
+    window.__anglesiteWysiwygMount!.mount(model);
+    expect(document.querySelector("[data-anglesite-announcer]")?.getAttribute("aria-live")).toBe("polite");
+  });
+
   it("unmount() disposes and clears both globals", () => {
     window.__anglesiteWysiwygMount!.mount(model);
     expect(window.__anglesiteWysiwygEngine).toBeDefined();
