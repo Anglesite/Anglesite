@@ -792,6 +792,9 @@
     "Anglesite couldn't open this file." : {
 
     },
+    "Anglesite couldn't read the settings for %@ from Cloudflare." : {
+
+    },
     "Anglesite couldn't read this component's layout, so it can't be edited visually. It may use code Anglesite doesn't understand yet, or an edit made outside Anglesite may have left it incomplete. Your other pages and components aren't affected." : {
 
     },
@@ -799,6 +802,9 @@
 
     },
     "Anglesite couldn't read this site's AI usage settings." : {
+
+    },
+    "Anglesite couldn't read this site's domain settings." : {
 
     },
     "Anglesite couldn't read this site's history from iCloud Drive. Your site on this Mac is unchanged, and sync tries again on its own." : {
@@ -1421,6 +1427,9 @@
     "Check for domain config drift" : {
 
     },
+    "Check that the domain is in your Cloudflare account, then try again." : {
+
+    },
     "Check that this site's domain settings match what's live on Cloudflare" : {
 
     },
@@ -1440,6 +1449,9 @@
 
     },
     "Check your Cloudflare API token in Settings → Credentials. It needs permission to read and change zone settings. Then try again." : {
+
+    },
+    "Check your Cloudflare API token in Settings → Credentials. It needs permission to read zone settings and DNS. Then try again." : {
 
     },
     "Check your connection, then try again." : {
@@ -1497,7 +1509,13 @@
     "Choose Website ▸ Assistant ▸ Review Copy… for a second look at the writing on your pages." : {
 
     },
+    "Choose Website ▸ Connect a Domain… first, then try again." : {
+
+    },
     "Choose Website ▸ Connect a Domain… to give your site its own web address." : {
+
+    },
+    "Choose Website ▸ Connect a Domain… to set up the domain again, then try again." : {
 
     },
     "Choose Website ▸ Graph… to see how your pages connect to each other." : {
@@ -1884,6 +1902,9 @@
     "Couldn't Add the Moderator" : {
 
     },
+    "Couldn't Apply Domain Changes" : {
+
+    },
     "Couldn't Apply the Rewrite" : {
 
     },
@@ -1894,6 +1915,9 @@
 
     },
     "Couldn't Change Your Site" : {
+
+    },
+    "Couldn't Check Domain Settings" : {
 
     },
     "Couldn't Check Onion Routing" : {
@@ -3590,6 +3614,9 @@
     "No scoped styles" : {
 
     },
+    "No site is open." : {
+
+    },
     "No stylesheets" : {
 
     },
@@ -3666,6 +3693,9 @@
 
     },
     "Nothing to sync yet — this site has no saved changes." : {
+
+    },
+    "Nothing was changed on Cloudflare." : {
 
     },
     "Nothing was changed." : {
@@ -3792,6 +3822,9 @@
 
     },
     "Open Website Anyway" : {
+
+    },
+    "Open a site, then try again." : {
 
     },
     "Open in Browser" : {
@@ -5485,6 +5518,9 @@
 
     },
     "This site does not have any collection-backed content types." : {
+
+    },
+    "This site doesn't have a domain yet." : {
 
     },
     "This site doesn't offer IndieAuth sign-in yet. Redeploy it with a current Anglesite build." : {

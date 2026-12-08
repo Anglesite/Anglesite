@@ -184,25 +184,12 @@ final class OnionRoutingModel {
             detail: "No Cloudflare zone matched \"\(domain)\". The API token needs Zone Read permission for it.")
     }
 
-    /// A thrown failure in the three-part shape. The next step depends on the cause; the error
-    /// itself goes only in `detail` (#2292):
-    /// - a rejected token is fixed in Settings;
-    /// - a Cloudflare refusal (`.api`, `success: false`) fails the same way on retry, so the
-    ///   owner is pointed at Cloudflare's reason instead;
-    /// - other Cloudflare failures (5xx, 429, an unreadable reply) are worth another try;
-    /// - anything else is a connection problem.
+    /// A thrown failure in the three-part shape. The next step depends on the cause
+    /// (`CloudflareFailureCopy`); the error itself goes only in `detail` (#2292).
     private static func failure(_ step: Step, _ happened: String, error: any Error) -> Phase {
-        let next: String
-        switch error as? CloudflareError {
-        case .unauthorized:
-            next = String(localized: "Check your Cloudflare API token in Settings → Credentials. It needs permission to read and change zone settings. Then try again.")
-        case .api:
-            next = String(localized: "Cloudflare refused the request. Show Details has Cloudflare's reason.")
-        case .http, .malformedResponse:
-            next = String(localized: "Try again in a few minutes.")
-        case nil:
-            next = String(localized: "Check your internet connection, then try again.")
-        }
+        let next = CloudflareFailureCopy.nextStep(
+            for: error,
+            tokenStep: String(localized: "Check your Cloudflare API token in Settings → Credentials. It needs permission to read and change zone settings. Then try again."))
         let failure = OwnerFacingCopy.failure(happened, safe: step.safe, next: next, error: error)
         return .error(title: step.title, message: failure.summary, detail: failure.detail)
     }

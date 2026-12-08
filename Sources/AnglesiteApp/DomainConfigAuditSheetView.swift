@@ -66,8 +66,8 @@ struct DomainConfigAuditSheetView: View {
                 return "\(result.appliedCount) change\(result.appliedCount == 1 ? "" : "s") applied"
             }
             return "\(result.appliedCount) applied, \(result.failedItems.count) failed"
-        case .failed:
-            return "Domain config audit failed"
+        case .failed(let title, _, _):
+            return title
         }
     }
 
@@ -112,14 +112,16 @@ struct DomainConfigAuditSheetView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .succeeded(let result):
             succeededView(result)
-        case .failed(let reason):
+        case .failed(_, let message, let detail):
             VStack(spacing: 12) {
                 Image(systemName: "xmark.circle.fill")
                     .foregroundStyle(.red).font(.largeTitle)
-                Text(reason)
+                Text(message)
                     .font(.callout).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 440)
+                // The raw error stays under Show Details, never in the message (#2292).
+                if let detail { FailureDetailsView(detail: detail).frame(maxWidth: 440) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
