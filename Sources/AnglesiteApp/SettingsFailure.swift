@@ -1,0 +1,66 @@
+import Foundation
+import AnglesiteCore
+
+/// Owner-facing failure copy for the Settings panes' inline notes (#2292): ACP Agents
+/// (`AgentsSettingsView`) and Anglesite on iPhone/iPad (`DevicePairingSettingsView`). What
+/// happened, what is safe, and the next step; the thrown error goes only in `detail` (Show
+/// Details). Both panes reload when they appear (`.task`), so reopening Settings is a retry that
+/// works for a failed load.
+enum SettingsFailure {
+    private static var reopen: String { String(localized: "Close Settings and open it again.") }
+
+    // MARK: ACP Agents
+
+    static func loadAgents(_ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't load your agents."),
+            safe: String(localized: "Your saved agents are unchanged."),
+            next: reopen,
+            error: error)
+    }
+
+    /// The editor sheet closes either way, so the retry is to open it again.
+    static func saveAgent(_ name: String, _ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't save the agent “\(name)”."),
+            safe: String(localized: "Your other agents are unchanged."),
+            next: String(localized: "Click Add Agent… or Edit… to try again."),
+            error: error)
+    }
+
+    static func removeAgent(_ name: String, _ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't remove the agent “\(name)”."),
+            safe: String(localized: "It is still in the list."),
+            next: String(localized: "Click Remove to try again."),
+            error: error)
+    }
+
+    // MARK: Paired devices
+
+    static func loadDevices(_ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't load your paired devices."),
+            safe: String(localized: "Your devices are still paired."),
+            next: reopen,
+            error: error)
+    }
+
+    static func revokeDevice(_ name: String, _ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't revoke “\(name)”."),
+            safe: String(localized: "The device is still paired."),
+            next: String(localized: "Click Revoke to try again."),
+            error: error)
+    }
+
+    /// The pairing key couldn't be read or made (`error`), or the QR image couldn't be drawn
+    /// (`nil`: nothing was thrown, so there is no detail).
+    static func pairingCode(_ error: (any Error)?) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't make a pairing code for this Mac."),
+            safe: String(localized: "Devices that are already paired are unchanged."),
+            next: reopen,
+            error: error)
+    }
+}

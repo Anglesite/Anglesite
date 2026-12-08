@@ -783,6 +783,9 @@
     "Anglesite couldn't load your Reader channels." : {
 
     },
+    "Anglesite couldn't load your agents." : {
+
+    },
     "Anglesite couldn't load your community's reports." : {
 
     },
@@ -792,6 +795,9 @@
     "Anglesite couldn't load your list of sites." : {
 
     },
+    "Anglesite couldn't load your paired devices." : {
+
+    },
     "Anglesite couldn't load your pending join requests." : {
 
     },
@@ -799,6 +805,9 @@
 
     },
     "Anglesite couldn't look up %@ on Cloudflare." : {
+
+    },
+    "Anglesite couldn't make a pairing code for this Mac." : {
 
     },
     "Anglesite couldn't make website icons from that image." : {
@@ -861,6 +870,9 @@
     "Anglesite couldn't reject the follow request from %@." : {
 
     },
+    "Anglesite couldn't remove the agent “%@”." : {
+
+    },
     "Anglesite couldn't remove the moderator." : {
 
     },
@@ -876,10 +888,16 @@
     "Anglesite couldn't rename “%@”." : {
 
     },
+    "Anglesite couldn't revoke “%@”." : {
+
+    },
     "Anglesite couldn't save the Atmosphere setting." : {
 
     },
     "Anglesite couldn't save the Worker change." : {
+
+    },
+    "Anglesite couldn't save the agent “%@”." : {
 
     },
     "Anglesite couldn't save the annotation." : {
@@ -1665,6 +1683,9 @@
     "Click Accept to try again." : {
 
     },
+    "Click Add Agent… or Edit… to try again." : {
+
+    },
     "Click Cancel, then choose Sign In… again." : {
 
     },
@@ -1683,10 +1704,16 @@
     "Click Reject to try again." : {
 
     },
+    "Click Remove to try again." : {
+
+    },
     "Click Resolve on some of them in the chat, then try again." : {
 
     },
     "Click Retry." : {
+
+    },
+    "Click Revoke to try again." : {
 
     },
     "Click Save to try again, or click Discard Changes to go back to the last saved version." : {
@@ -1711,6 +1738,9 @@
 
     },
     "Close" : {
+
+    },
+    "Close Settings and open it again." : {
 
     },
     "Cloudflare" : {
@@ -2349,6 +2379,9 @@
 
     },
     "Developer Tools" : {
+
+    },
+    "Devices that are already paired are unchanged." : {
 
     },
     "Diagnostics" : {
@@ -3030,6 +3063,9 @@
 
     },
     "It couldn't be checked, so it's being held back to be safe." : {
+
+    },
+    "It is still in the list." : {
 
     },
     "It links to a page for editing the site." : {
@@ -5292,6 +5328,9 @@
     "The copy of this site's history in iCloud couldn't be read. Your site on this Mac is unchanged." : {
 
     },
+    "The device is still paired." : {
+
+    },
     "The domain must be managed in Cloudflare. Your API token needs Zone DNS Edit, Zone Settings Edit, and WAF Edit permissions." : {
 
     },
@@ -6064,6 +6103,9 @@
     "Your current icons are unchanged." : {
 
     },
+    "Your devices are still paired." : {
+
+    },
     "Your editing pages" : {
 
     },
@@ -6100,6 +6142,9 @@
     "Your new title is still in the Title field, and your published site is unchanged." : {
 
     },
+    "Your other agents are unchanged." : {
+
+    },
     "Your other annotations are kept." : {
 
     },
@@ -6110,6 +6155,9 @@
 
     },
     "Your published site is unchanged." : {
+
+    },
+    "Your saved agents are unchanged." : {
 
     },
     "Your site couldn't send your followers list." : {
@@ -6186,34 +6234,6 @@
 
     },
     "claude-code-acp" : {
-
-    },
-    "couldn't load agents: %@" : {
-
-    },
-    "couldn't load paired devices: %@" : {
-
-    },
-    "couldn't prepare pairing key: %@" : {
-
-    },
-    "couldn't remove agent: %@" : {
-
-    },
-    "couldn't render the pairing QR code." : {
-
-    },
-    "couldn't revoke %@: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "couldn't revoke %1$@: %2$@"
-          }
-        }
-      }
-    },
-    "couldn't save: %@" : {
 
     },
     "default" : {

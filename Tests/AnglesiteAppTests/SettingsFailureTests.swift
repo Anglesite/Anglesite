@@ -1,0 +1,43 @@
+import Testing
+import Foundation
+@testable import AnglesiteAppCore
+
+/// The Settings panes' inline failure copy (#2292): each summary names what happened, what is
+/// safe, and a next step, and never quotes the thrown error, which stays in `detail`.
+@Suite("SettingsFailure (#2292)")
+struct SettingsFailureTests {
+    private struct Boom: LocalizedError {
+        var errorDescription: String? { "The file “acp-agents.json” couldn’t be opened." }
+    }
+
+    @Test("agent failures keep the raw reason for Show Details only")
+    func agentCopy() {
+        let load = SettingsFailure.loadAgents(Boom())
+        #expect(load.summary
+            == "Anglesite couldn't load your agents. Your saved agents are unchanged. Close Settings and open it again.")
+        #expect(!load.summary.contains("acp-agents.json"))
+        #expect(load.detail?.contains("acp-agents.json") == true)
+
+        #expect(SettingsFailure.saveAgent("Helper", Boom()).summary
+            == "Anglesite couldn't save the agent “Helper”. Your other agents are unchanged. Click Add Agent… or Edit… to try again.")
+        #expect(SettingsFailure.removeAgent("Helper", Boom()).summary
+            == "Anglesite couldn't remove the agent “Helper”. It is still in the list. Click Remove to try again.")
+    }
+
+    @Test("device failures say the devices are still paired")
+    func deviceCopy() {
+        #expect(SettingsFailure.loadDevices(Boom()).summary
+            == "Anglesite couldn't load your paired devices. Your devices are still paired. Close Settings and open it again.")
+        #expect(SettingsFailure.revokeDevice("iPhone", Boom()).summary
+            == "Anglesite couldn't revoke “iPhone”. The device is still paired. Click Revoke to try again.")
+    }
+
+    @Test("a pairing-code failure has detail only when something was thrown")
+    func pairingCodeCopy() {
+        let thrown = SettingsFailure.pairingCode(Boom())
+        #expect(thrown.summary
+            == "Anglesite couldn't make a pairing code for this Mac. Devices that are already paired are unchanged. Close Settings and open it again.")
+        #expect(thrown.detail != nil)
+        #expect(SettingsFailure.pairingCode(nil).detail == nil)
+    }
+}

@@ -122,7 +122,8 @@ private struct AgentsSettingsView: View {
     @State private var agents: [ACPAgentConnection] = []
     @State private var editingAgent: ACPAgentConnection?
     @State private var isPresentingEditor = false
-    @State private var loadError: String?
+    /// The ACP Agents section's inline failure (#2292): owner copy, raw reason under Show Details.
+    @State private var failure: OwnerFacingCopy.Failure?
 
     private let store = ACPAgentStore()
 
@@ -193,8 +194,8 @@ private struct AgentsSettingsView: View {
                     editingAgent = nil
                     isPresentingEditor = true
                 }
-                if let loadError {
-                    Text(loadError).font(.caption).foregroundStyle(.red)
+                if let failure {
+                    FailureNote(failure: failure)
                 }
             }
         }
@@ -211,7 +212,7 @@ private struct AgentsSettingsView: View {
                     }
                     reload()
                 } catch {
-                    loadError = String(localized: "couldn't save: \(error.localizedDescription)")
+                    failure = SettingsFailure.saveAgent(saved.name, error)
                 }
                 isPresentingEditor = false
             } onCancel: {
@@ -223,9 +224,9 @@ private struct AgentsSettingsView: View {
     private func reload() {
         do {
             agents = try store.load()
-            loadError = nil
+            failure = nil
         } catch {
-            loadError = String(localized: "couldn't load agents: \(error.localizedDescription)")
+            failure = SettingsFailure.loadAgents(error)
         }
     }
 
@@ -245,7 +246,7 @@ private struct AgentsSettingsView: View {
             }
             reload()
         } catch {
-            loadError = String(localized: "couldn't remove agent: \(error.localizedDescription)")
+            failure = SettingsFailure.removeAgent(agent.name, error)
         }
     }
 

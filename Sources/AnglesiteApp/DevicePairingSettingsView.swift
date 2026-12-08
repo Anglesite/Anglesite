@@ -17,7 +17,8 @@ import AnglesiteCore
 struct DevicePairingSettingsView: View {
     @State private var qrImage: NSImage?
     @State private var devices: [PairedDevice] = []
-    @State private var loadError: String?
+    /// The pane's one inline failure (#2292): owner copy, raw reason under Show Details.
+    @State private var failure: OwnerFacingCopy.Failure?
 
     private let store = PairedDeviceStore()
 
@@ -43,8 +44,8 @@ struct DevicePairingSettingsView: View {
                 Text("Open the Anglesite app on your iPhone or iPad and scan this code to pair it with this Mac. The code carries this Mac's device ID and public key — nothing leaves your iCloud account.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                if let loadError {
-                    Text(loadError).font(.caption).foregroundStyle(.red)
+                if let failure {
+                    FailureNote(failure: failure)
                 }
             }
 
@@ -84,9 +85,9 @@ struct DevicePairingSettingsView: View {
     private func reloadDevices() {
         do {
             devices = try store.load()
-            loadError = nil
+            failure = nil
         } catch {
-            loadError = String(localized: "couldn't load paired devices: \(error.localizedDescription)")
+            failure = SettingsFailure.loadDevices(error)
         }
     }
 
@@ -95,7 +96,7 @@ struct DevicePairingSettingsView: View {
             try store.remove(id: device.id)
             reloadDevices()
         } catch {
-            loadError = String(localized: "couldn't revoke \(device.displayName): \(error.localizedDescription)")
+            failure = SettingsFailure.revokeDevice(device.displayName, error)
         }
     }
 
@@ -130,13 +131,13 @@ struct DevicePairingSettingsView: View {
             let payload = DevicePairingPayload(deviceID: Self.ownDeviceID(), publicKey: keyPair.publicKeyData)
             let payloadData = try payload.encodedJSON()
             guard let image = Self.qrCodeImage(from: payloadData) else {
-                loadError = String(localized: "couldn't render the pairing QR code.")
+                failure = SettingsFailure.pairingCode(nil)
                 return
             }
             qrImage = image
-            loadError = nil
+            failure = nil
         } catch {
-            loadError = String(localized: "couldn't prepare pairing key: \(error.localizedDescription)")
+            failure = SettingsFailure.pairingCode(error)
         }
     }
 

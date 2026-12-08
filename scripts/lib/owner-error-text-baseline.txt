@@ -4,12 +4,10 @@
 8 Sources/AnglesiteApp/AppleScriptCommands.swift
 1 Sources/AnglesiteApp/CompletionNotifier.swift
 1 Sources/AnglesiteApp/ComponentEditorModel.swift
-3 Sources/AnglesiteApp/DevicePairingSettingsView.swift
 1 Sources/AnglesiteApp/EffectsGalleryView.swift
 1 Sources/AnglesiteApp/InvisiblePublishCoordinator.swift
 1 Sources/AnglesiteApp/RestrictedPostPublisher.swift
 1 Sources/AnglesiteApp/SafariVerificationModel.swift
-3 Sources/AnglesiteApp/SettingsView.swift
 1 Sources/AnglesiteApp/SiteGraphExplorerModel.swift
 1 Sources/AnglesiteApp/SiteNavigatorModel.swift
 1 Sources/AnglesiteApp/SiteWindowModel.swift
