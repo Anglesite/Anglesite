@@ -51,7 +51,7 @@ struct RestrictedPostPublisher {
     }
 
     /// A site owner-facing sentence for each `MicropubError` case. `MicropubError` is a plain
-    /// `Error` with no `LocalizedError` conformance, so `localizedDescription` renders the raw
+    /// `Error` with no `LocalizedError` conformance, so its error description renders the raw
     /// Swift type dump ("The operation couldn't be completed. (AnglesiteCore.MicropubError error
     /// 3.)") — never a string to show someone publishing a post.
     ///
