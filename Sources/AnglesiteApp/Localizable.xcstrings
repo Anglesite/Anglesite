@@ -1139,6 +1139,9 @@
     "Can't save redirects: the ones already saved for this site couldn't be read, and saving would replace them. Reopen this site's settings to try again." : {
 
     },
+    "Can't start yet" : {
+
+    },
     "Cancel" : {
 
     },
@@ -1158,6 +1161,12 @@
 
     },
     "Change ${element} \\u{2014} ${instruction}" : {
+
+    },
+    "Change Address…" : {
+
+    },
+    "Change Email…" : {
 
     },
     "Change File Type" : {
@@ -2126,6 +2135,9 @@
     "Distribute Objects" : {
 
     },
+    "Do these in any order. Anglesite checks each one for you." : {
+
+    },
     "Do you use Apple devices (iPhone, Mac) for this business?" : {
 
     },
@@ -2220,6 +2232,9 @@
 
     },
     "EmDash:" : {
+
+    },
+    "Email" : {
 
     },
     "Email Setup…" : {
@@ -2435,6 +2450,12 @@
     "Find…" : {
 
     },
+    "Finish Address Setup…" : {
+
+    },
+    "Finish Email Setup…" : {
+
+    },
     "Finish setting up billing for %@ in the Cloudflare dashboard, then come back and try again." : {
 
     },
@@ -2624,6 +2645,9 @@
     "Hide Related Pages" : {
 
     },
+    "Hide Setup Tasks" : {
+
+    },
     "Hide Website Inspector" : {
 
     },
@@ -2658,6 +2682,9 @@
 
     },
     "Horizontally" : {
+
+    },
+    "Hosting" : {
 
     },
     "How many products?" : {
@@ -2715,6 +2742,9 @@
 
     },
     "In Cloudflare, open this site's Issues page, choose Automations ▸ Add automation, set it to run after 1 occurrence, and pick Generic Webhook as the destination. Paste the address and secret below, then turn it on." : {
+
+    },
+    "In progress" : {
 
     },
     "In the dashboard: open this instance's Settings, locate \"NLWeb Worker\", and enable it." : {
@@ -2847,6 +2877,9 @@
     "Keep which version of %@" : {
 
     },
+    "Keeps your email working at your own name" : {
+
+    },
     "Key Props" : {
 
     },
@@ -2934,6 +2967,9 @@
 
     },
     "Lets Tor Browser users reach your site over the Tor network without exiting through a third-party relay. No changes to your site or URLs." : {
+
+    },
+    "Lets people find you at your own name" : {
 
     },
     "Lets you choose, per site, whether Anglesite's own AI-bot blocklist or Cloudflare's Bot Preference Sync (a Cloudflare dashboard setting) manages named-bot blocking in robots.txt. Off by default — Cloudflare's feature isn't generally available yet." : {
@@ -3153,6 +3189,9 @@
 
     },
     "Navigation" : {
+
+    },
+    "Needs an address first." : {
 
     },
     "Needs re-authorization" : {
@@ -3434,6 +3473,9 @@
     "Not reviewed" : {
 
     },
+    "Not started" : {
+
+    },
     "Notes" : {
 
     },
@@ -3468,6 +3510,9 @@
 
     },
     "On the free plan, keeping copies would use up the plan's daily limit of visits sooner, so Anglesite leaves it off. If you're not sure, choose Free Plan. You can change this later in the Website inspector." : {
+
+    },
+    "One more setting from your email provider keeps your email out of spam folders." : {
 
     },
     "One more step to start sending error reports" : {
@@ -3869,6 +3914,9 @@
     "Publish" : {
 
     },
+    "Publish Again…" : {
+
+    },
     "Publish DNS Records" : {
 
     },
@@ -3941,6 +3989,9 @@
     "Publishing needs a one-time sign-in to your Cloudflare account." : {
 
     },
+    "Publishing now…" : {
+
+    },
     "Publishing was interrupted." : {
 
     },
@@ -3951,6 +4002,9 @@
 
     },
     "Purpose" : {
+
+    },
+    "Puts your website online" : {
 
     },
     "Putting your site online" : {
@@ -4549,6 +4603,12 @@
     "Set Up Brand Voice…" : {
 
     },
+    "Set Up Email…" : {
+
+    },
+    "Set Up Your Website" : {
+
+    },
     "Set Up a New One" : {
 
     },
@@ -4619,6 +4679,9 @@
 
     },
     "Show Related Pages" : {
+
+    },
+    "Show Setup Tasks" : {
 
     },
     "Show Source" : {
@@ -4814,6 +4877,9 @@
 
     },
     "Software or SaaS" : {
+
+    },
+    "Some email settings weren't added. Open Email Setup to add them again." : {
 
     },
     "Some of your site's regular checkups haven't run for a while." : {
@@ -5702,6 +5768,9 @@
 
     },
     "Your Cloudflare token can't manage KV namespaces — recreate it from Settings → Tokens." : {
+
+    },
+    "Your address is chosen, but your website isn't live there yet." : {
 
     },
     "Your changes weren't published" : {

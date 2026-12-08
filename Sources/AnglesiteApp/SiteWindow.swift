@@ -315,7 +315,9 @@ struct SiteWindow: View {
                 isAvailable: model.inspectorSelection != nil,
                 toggle: { toggleSelectionInspector() },
                 isWebsiteShown: inspectorShown && activeInspector == .website,
-                toggleWebsite: { toggleWebsiteInspector() }
+                toggleWebsite: { toggleWebsiteInspector() },
+                isSetupShown: inspectorShown && activeInspector == .setup,
+                toggleSetup: { activateInspector(.setup) }
             ))
             .onChange(of: model.site?.id, initial: true) { _, _ in refreshNewContentActions() }
             .onChange(of: model.editingSurfaces) { _, _ in
@@ -857,6 +859,7 @@ struct SiteWindow: View {
         let inspectorPresented = Binding(
             get: {
                 websiteInspectorVisible
+                    || (inspectorShown && activeInspector == .setup)
                     || (inspectorShown && activeInspector == .selection && model.inspectorSelection != nil)
             },
             set: { newValue in
@@ -874,7 +877,8 @@ struct SiteWindow: View {
                 // The website inspector always has content, so while it's the active panel a
                 // write-back really is the user's own show/hide. Selection keeps the #968 guard:
                 // never persist an auto-hide caused by a transient-nil selection.
-                if activeInspector == .website || model.inspectorSelection != nil {
+                // The setup task list (#2312) always has content too.
+                if activeInspector == .website || activeInspector == .setup || model.inspectorSelection != nil {
                     inspectorShown = newValue
                 }
             }
@@ -1822,6 +1826,16 @@ struct SiteWindow: View {
     @ViewBuilder
     private var inspectorContent: some View {
         switch activeInspector {
+        case .setup:
+            // A plain stack in a scroll view — no `Form`, so no AppKit-hosted subtree to
+            // invalidate layout inside a collapsing column (the #1126 class the website panel's
+            // gate below guards against). Still rendered only while shown.
+            if inspectorShown {
+                SetupTasksPanel(model: model)
+                    .id(model.site?.id)
+            } else {
+                Color.clear.frame(width: 0, height: 0)
+            }
         case .selection:
             if let selection = model.inspectorSelection {
                 SiteInspectorView(
