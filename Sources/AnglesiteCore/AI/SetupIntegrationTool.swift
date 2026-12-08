@@ -108,9 +108,13 @@ public struct SetupIntegrationTool: Tool, Sendable {
 
     private let service: any IntegrationOperationsService
     private let siteID: String
+    /// With a reviewer (production, #2330), a ready plan waits as a suggestion card — the card is
+    /// the owner's confirmation, so `apply` no longer decides — and is applied only on Use
+    /// Suggestion. `nil` keeps the plan-then-`apply: true` flow.
+    private let reviewer: AssistantProposalReviewer?
     /// Creates the tool over the injected operations service (the seam tests fake) for one site.
-    public init(service: any IntegrationOperationsService, siteID: String) {
-        self.service = service; self.siteID = siteID
+    public init(service: any IntegrationOperationsService, siteID: String, reviewer: AssistantProposalReviewer? = nil) {
+        self.service = service; self.siteID = siteID; self.reviewer = reviewer
     }
 
     /// Plans the integration and replies with a confirm-before-apply summary; applies only when
@@ -127,6 +131,25 @@ public struct SetupIntegrationTool: Tool, Sendable {
         let result = await service.plan(integrationID: id, answers: answers, siteID: siteID)
         guard case .success(let plan) = result else {
             return SetupIntegrationArguments.reply(for: result, descriptor: descriptor)
+        }
+        if let reviewer {
+            // The card shows only the plan's warnings (already in owner words); its steps name
+            // site files, which stay out of the owner's view. No file snapshot: setup can touch
+            // files the plan can't name up front, so a partial ⌘Z record would mislead.
+            let box = AssistantResultBox<IntegrationScaffolder.SetupStep>()
+            let proposal = AssistantProposal(
+                kind: .integration(name: descriptor.displayName),
+                text: plan.warnings.map(\.message).joined(separator: "\n"))
+            let outcome = await reviewer(proposal) { [service, siteID] _ in
+                let terminal = await service.apply(plan, siteID: siteID)
+                await box.set(terminal)
+                if case .failed = terminal { return false }
+                return true
+            }
+            guard outcome != .dismissed, let terminal = await box.value else {
+                return AssistantProposalReply.integrationDismissed
+            }
+            return SetupIntegrationArguments.applyReply(for: terminal)
         }
         if arguments.apply == true {
             let terminal = await service.apply(plan, siteID: siteID)

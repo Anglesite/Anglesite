@@ -86,6 +86,18 @@ public enum DesignApplyService {
     static let designContextRelativePath = "DESIGN.md"
     static let productContextRelativePath = "PRODUCT.md"
 
+    /// The `Source/`-relative files ``apply(_:to:fileManager:)`` may write for `input`, so a
+    /// caller can snapshot them first (an accepted assistant theme is one ⌘Z step, #2330).
+    public static func relativePaths(writtenBy input: DesignApplyInput) -> [String] {
+        var paths: [String] = []
+        if !input.cssVars.isEmpty { paths.append(globalCSSRelativePath) }
+        if input.rationaleMarkdown != nil { paths.append(rationaleRelativePath) }
+        paths.append(brandRelativePath)
+        if input.designContextMarkdown != nil { paths.append(designContextRelativePath) }
+        if input.productContextMarkdown != nil { paths.append(productContextRelativePath) }
+        return paths
+    }
+
     /// Applies `input` to a site's `Source/` directory: upserts the CSS vars into `global.css`
     /// (skipped when `cssVars` is empty — see the inline note), overwrites `docs/DESIGN.md` with
     /// the rationale, appends the brand summary to `docs/brand.md`, and (re)generates the

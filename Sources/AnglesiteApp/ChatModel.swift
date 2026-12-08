@@ -261,6 +261,8 @@ final class ChatModel {
         persist(userMessage)
 
         isStreaming = true
+        // Suggestions this turn's tools make belong to it, so Stop can withdraw them (#2330).
+        proposals?.beginChatTurn()
         streamTask = Task { @MainActor [weak self] in
             await self?.consumeAssistantStream(prompt: trimmed, searchOptions: searchOptions)
         }
@@ -354,6 +356,9 @@ final class ChatModel {
     /// Stops the in-flight turn. The current assistant message is marked finished as-is.
     func cancel() {
         wasCancelledMidTurn = true
+        // The model's stream can't be cancelled (it keeps draining in the background), so its
+        // waiting tool would keep its card up. Withdraw the turn's cards, and refuse later ones.
+        proposals?.stopChatTurn()
         streamTask?.cancel()
         Task { await assistant.cancel() }
     }

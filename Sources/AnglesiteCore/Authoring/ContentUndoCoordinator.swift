@@ -136,6 +136,23 @@ public final class ContentUndoCoordinator {
         )
     }
 
+    /// Registers several single-file records as **one** Edit ▸ Undo step, e.g. an accepted
+    /// assistant theme that wrote a stylesheet and two documents (#2330). Each record keeps its own
+    /// bridge token, inside one outer undo group, so ⌘Z (and ⇧⌘Z) realizes all of them together.
+    /// If one record's undo fails, it is re-armed on its own (the bridge's retry rule), so the
+    /// retry is a step for that file only. No-op for an empty group or no ``undoManager``.
+    public func register(group mutations: [Mutation]) {
+        guard let undoManager, !mutations.isEmpty else { return }
+        guard mutations.count > 1 else { return register(mutations[0]) }
+        let opensGroup = !undoManager.isUndoing && !undoManager.isRedoing
+        if opensGroup { undoManager.beginUndoGrouping() }
+        for mutation in mutations { register(mutation) }
+        if opensGroup {
+            undoManager.endUndoGrouping()
+            undoManager.setActionName(mutations[0].actionName)
+        }
+    }
+
     /// Removes a still-pending record from either stack — call when the record can no longer be
     /// meaningfully applied. No-op for unknown or already-fired records.
     public func invalidate(id: UUID) {

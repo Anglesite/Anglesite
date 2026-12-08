@@ -62,6 +62,10 @@ public struct PlanSocialMediaTool: Tool, Sendable {
     private let siteDirectory: URL
     /// Injected clock so the calendar's start is testable/deterministic where needed.
     private let now: @Sendable () -> Date
+    /// With a reviewer (production, #2330), the generated plan waits as a suggestion card — the
+    /// card is the confirmation, so `apply` no longer decides — and is saved only on Use
+    /// Suggestion. `nil` keeps the preview-then-`apply: true` flow.
+    private let reviewer: AssistantProposalReviewer?
 
     /// Creates the tool for one site's chat session.
     ///
@@ -74,12 +78,14 @@ public struct PlanSocialMediaTool: Tool, Sendable {
     ///     and the destination for `docs/social-calendar.md` on apply.
     ///   - now: Injected clock so the calendar's start date is deterministic in tests.
     public init(planner: any SocialMediaPlanning, conventionsStore: ProjectConventionsStore?,
-                siteID: String, siteDirectory: URL, now: @escaping @Sendable () -> Date = { Date() }) {
+                siteID: String, siteDirectory: URL, now: @escaping @Sendable () -> Date = { Date() },
+                reviewer: AssistantProposalReviewer? = nil) {
         self.planner = planner
         self.conventionsStore = conventionsStore
         self.siteID = siteID
         self.siteDirectory = siteDirectory
         self.now = now
+        self.reviewer = reviewer
     }
 
     /// Runs one turn: regenerates the plan, then either previews it or (on `apply: true`)
@@ -97,6 +103,28 @@ public struct PlanSocialMediaTool: Tool, Sendable {
             siteName: siteName, businessType: businessType, preamble: preamble,
             weeks: weeks, startDate: now(), siteID: siteID, siteDirectory: siteDirectory) else {
             return ContentHelpDialogs.assistantUnavailable(feature: "Social planning")
+        }
+        if let reviewer {
+            let markdown = SocialCalendarMarkdown.render(plan: plan, siteName: siteName)
+            let box = AssistantResultBox<String>()
+            let proposal = AssistantProposal(
+                kind: .socialCalendar(weeks: plan.weeks.count, pillars: plan.pillars.map(\.name)),
+                text: plan.platforms.map(\.platform).joined(separator: ", "),
+                filePaths: [SocialCalendarMarkdown.relativePath])
+            let outcome = await reviewer(proposal) { [siteDirectory] _ in
+                do {
+                    try SocialCalendarMarkdown.write(markdown: markdown, sourceDirectory: siteDirectory)
+                    await box.set(PlanSocialMediaReply.saved(weeks: plan.weeks.count))
+                    return true
+                } catch {
+                    await box.set("I generated the plan but couldn't save it: \(error.localizedDescription)")
+                    return false
+                }
+            }
+            guard outcome != .dismissed, let reply = await box.value else {
+                return AssistantProposalReply.socialCalendarDismissed
+            }
+            return reply
         }
         if arguments.apply == true {
             let markdown = SocialCalendarMarkdown.render(plan: plan, siteName: siteName)

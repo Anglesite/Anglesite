@@ -69,7 +69,8 @@ struct ApplyEditToolReviewTests {
         let shown = await reviewer.shown
         #expect(shown.count == 1)
         #expect(shown.first?.text == "About Us")
-        #expect(shown.first?.filePath == "src/pages/about.md")
+        #expect(shown.first?.filePaths == ["src/pages/about.md"])
+        #expect(shown.first?.kind == .pageEdit(.text))
     }
 
     @Test("Use Suggestion with an edit sends the owner's text, once")
@@ -133,6 +134,148 @@ struct RewriteBlockToolReviewTests {
 
         #expect(await access.submitted == ["Punchier paragraph."])
         #expect(reply == RewriteBlockReply.confirmation(for: .success))
+    }
+}
+
+// MARK: - #2330: the tools that used to change the site directly
+
+private func makeTempSite() throws -> URL {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    return root
+}
+
+@Suite("SetupThemeTool with a reviewer")
+struct SetupThemeToolReviewTests {
+    private let catalog = ThemeCatalog(themes: [
+        Theme(id: "warm", name: "Warm", blurb: "Soft and friendly.", swatch: [], cssVars: ["--color-primary": "#aa3300"]),
+    ])
+
+    private func makeSite() throws -> URL {
+        let root = try makeTempSite()
+        let styles = root.appendingPathComponent("src/styles")
+        try FileManager.default.createDirectory(at: styles, withIntermediateDirectories: true)
+        try ":root {\n  --color-primary: #000000;\n}\n".write(
+            to: styles.appendingPathComponent("global.css"), atomically: true, encoding: .utf8)
+        return root
+    }
+
+    @Test("Dismiss leaves the stylesheet unchanged")
+    func dismissLeavesSite() async throws {
+        let root = try makeSite()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let reviewer = ScriptedReviewer(.dismiss)
+        let tool = SetupThemeTool(catalog: catalog, sourceDirectory: root, reviewer: reviewer.reviewer)
+
+        let reply = try await tool.call(arguments: .init(themeID: "warm"))
+
+        #expect(reply == AssistantProposalReply.themeDismissed)
+        let css = try String(contentsOf: root.appendingPathComponent("src/styles/global.css"), encoding: .utf8)
+        #expect(!css.contains("#aa3300"))
+        let shown = await reviewer.shown
+        #expect(shown.first?.kind == .theme(name: "Warm"))
+        #expect(shown.first?.filePaths.contains("src/styles/global.css") == true)
+    }
+
+    @Test("Use Suggestion applies the theme")
+    func acceptApplies() async throws {
+        let root = try makeSite()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let tool = SetupThemeTool(catalog: catalog, sourceDirectory: root, reviewer: ScriptedReviewer(.accept(nil)).reviewer)
+
+        let reply = try await tool.call(arguments: .init(themeID: "warm"))
+
+        #expect(reply.contains("Warm"))
+        let css = try String(contentsOf: root.appendingPathComponent("src/styles/global.css"), encoding: .utf8)
+        #expect(css.contains("#aa3300"))
+    }
+}
+
+@Suite("SetupIntegrationTool with a reviewer")
+struct SetupIntegrationToolReviewTests {
+    private actor Service: IntegrationOperationsService {
+        private(set) var applied = 0
+        nonisolated func descriptors() -> [IntegrationDescriptor] { IntegrationCatalog.all }
+        func plan(integrationID: IntegrationID, answers: Answers, siteID: String) async -> Result<OperationPlan, IntegrationError> {
+            .success(OperationPlan(integrationID: integrationID, steps: [.addCSP(["x"])], warnings: [PlanWarning("Check your inbox.")]))
+        }
+        func apply(_ plan: OperationPlan, siteID: String) async -> IntegrationScaffolder.SetupStep {
+            applied += 1
+            return .done(integrationID: plan.integrationID.rawValue)
+        }
+    }
+
+    @Test("a ready plan waits for the owner even without apply: true; Dismiss applies nothing")
+    func dismissAppliesNothing() async throws {
+        let service = Service()
+        let reviewer = ScriptedReviewer(.dismiss)
+        let tool = SetupIntegrationTool(service: service, siteID: "s", reviewer: reviewer.reviewer)
+
+        let reply = try await tool.call(arguments: .init(integrationType: "giscus", provider: nil, config: nil, apply: nil))
+
+        #expect(reply == AssistantProposalReply.integrationDismissed)
+        #expect(await service.applied == 0)
+        let shown = await reviewer.shown
+        // Only the owner-worded warnings are shown, never the file steps.
+        #expect(shown.first?.text == "Check your inbox.")
+        #expect(shown.first?.filePaths.isEmpty == true)
+    }
+
+    @Test("Use Suggestion applies the plan once")
+    func acceptAppliesOnce() async throws {
+        let service = Service()
+        let tool = SetupIntegrationTool(service: service, siteID: "s", reviewer: ScriptedReviewer(.accept(nil)).reviewer)
+
+        let reply = try await tool.call(arguments: .init(integrationType: "giscus", provider: nil, config: nil, apply: true))
+
+        #expect(await service.applied == 1)
+        #expect(reply.hasPrefix("Set up"))
+    }
+}
+
+@Suite("SaveSyndicationTool with a reviewer")
+struct SaveSyndicationToolReviewTests {
+    private func makeSite() throws -> URL {
+        let root = try makeTempSite()
+        let blog = root.appendingPathComponent("src/content/blog")
+        try FileManager.default.createDirectory(at: blog, withIntermediateDirectories: true)
+        try "---\ntitle: Hello\n---\nBody\n".write(
+            to: blog.appendingPathComponent("hello.md"), atomically: true, encoding: .utf8)
+        return root
+    }
+
+    @Test("Dismiss leaves the post unchanged")
+    func dismissLeavesPost() async throws {
+        let root = try makeSite()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let reviewer = ScriptedReviewer(.dismiss)
+        let tool = SaveSyndicationTool(siteDirectory: root, reviewer: reviewer.reviewer)
+
+        let reply = try await tool.call(arguments: .init(slug: "hello", urls: "https://a.example, https://b.example"))
+
+        #expect(reply == AssistantProposalReply.syndicationDismissed)
+        let post = try String(contentsOf: root.appendingPathComponent("src/content/blog/hello.md"), encoding: .utf8)
+        #expect(!post.contains("a.example"))
+        let shown = await reviewer.shown
+        #expect(shown.first?.kind == .syndication(postTitle: "Hello"))
+        #expect(shown.first?.text == "https://a.example\nhttps://b.example")
+        #expect(shown.first?.filePaths == ["src/content/blog/hello.md"])
+    }
+
+    @Test("Use Suggestion records the owner's edited links")
+    func acceptRecordsEditedLinks() async throws {
+        let root = try makeSite()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let tool = SaveSyndicationTool(
+            siteDirectory: root, reviewer: ScriptedReviewer(.accept("https://c.example\nhttps://d.example")).reviewer)
+
+        let reply = try await tool.call(arguments: .init(slug: "hello", urls: "https://a.example"))
+
+        #expect(reply.hasPrefix("Recorded 2"))
+        let post = try String(contentsOf: root.appendingPathComponent("src/content/blog/hello.md"), encoding: .utf8)
+        #expect(post.contains("https://c.example"))
+        #expect(post.contains("https://d.example"))
+        #expect(!post.contains("a.example"))
     }
 }
 #endif

@@ -118,8 +118,21 @@ public struct SaveSyndicationTool: Tool, Sendable {
     }
 
     private let siteDirectory: URL
+    /// With a reviewer (production, #2330), the links wait as a suggestion card the owner can
+    /// edit, and are recorded only on Use Suggestion. `nil` records them at once.
+    private let reviewer: AssistantProposalReviewer?
     /// Creates the tool for one site's `Source/` tree.
-    public init(siteDirectory: URL) { self.siteDirectory = siteDirectory }
+    public init(siteDirectory: URL, reviewer: AssistantProposalReviewer? = nil) {
+        self.siteDirectory = siteDirectory
+        self.reviewer = reviewer
+    }
+
+    /// Splits the owner's (or model's) link list on commas and new lines.
+    static func links(_ raw: String) -> [String] {
+        raw.split(whereSeparator: { $0 == "," || $0.isNewline })
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+    }
 
     /// Appends the URLs to the post's `syndication:` frontmatter on disk (via
     /// `SyndicationFrontmatter.adding`). Replies — including failures — are conversational
@@ -128,9 +141,32 @@ public struct SaveSyndicationTool: Tool, Sendable {
         guard let post = PostSource.load(slug: arguments.slug, sourceDirectory: siteDirectory) else {
             return "I couldn't find a post with the slug \"\(arguments.slug)\"."
         }
-        let urls = BrandVoiceInterview.list(arguments.urls)
+        let urls = Self.links(arguments.urls)
         guard !urls.isEmpty else { return "I need at least one published URL." }
         let fileURL = siteDirectory.appendingPathComponent(post.filePath)
+        if let reviewer {
+            let box = AssistantResultBox<String>()
+            let proposal = AssistantProposal(
+                kind: .syndication(postTitle: post.title), text: urls.joined(separator: "\n"),
+                filePaths: [post.filePath])
+            let outcome = await reviewer(proposal) { chosen in
+                let urls = Self.links(chosen)
+                guard !urls.isEmpty,
+                      let contents = try? String(contentsOf: fileURL, encoding: .utf8),
+                      (try? SyndicationFrontmatter.adding(urls: urls, to: contents)
+                        .write(to: fileURL, atomically: true, encoding: .utf8)) != nil
+                else {
+                    await box.set("Couldn't update the post.")
+                    return false
+                }
+                await box.set("Recorded \(urls.count) syndication URL\(urls.count == 1 ? "" : "s") on \"\(post.title)\".")
+                return true
+            }
+            guard outcome != .dismissed, let reply = await box.value else {
+                return AssistantProposalReply.syndicationDismissed
+            }
+            return reply
+        }
         do {
             let contents = try String(contentsOf: fileURL, encoding: .utf8)
             try SyndicationFrontmatter.adding(urls: urls, to: contents)

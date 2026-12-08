@@ -617,10 +617,11 @@ public actor FoundationModelAssistant: ConversationalAssistant {
             tools.append(FindLinkOpportunitiesTool(index: knowledgeIndex, siteID: context.siteID))
         }
         if let integrationService {
-            tools.append(SetupIntegrationTool(service: integrationService, siteID: context.siteID))
+            tools.append(SetupIntegrationTool(service: integrationService, siteID: context.siteID, reviewer: editReviewer))
         }
         if let conventionsEngine, let conventionsStore {
-            tools.append(SaveBrandVoiceTool(engine: conventionsEngine, store: conventionsStore, siteID: context.siteID))
+            tools.append(SaveBrandVoiceTool(
+                engine: conventionsEngine, store: conventionsStore, siteID: context.siteID, reviewer: editReviewer))
         }
         if let copyEditAuditor {
             tools.append(ReviewCopyTool(
@@ -630,13 +631,13 @@ public actor FoundationModelAssistant: ConversationalAssistant {
         if let socialMediaPlanner {
             tools.append(PlanSocialMediaTool(
                 planner: socialMediaPlanner, conventionsStore: conventionsStore,
-                siteID: context.siteID, siteDirectory: context.siteDirectory))
+                siteID: context.siteID, siteDirectory: context.siteDirectory, reviewer: editReviewer))
         }
         if let postRepurposer {
             tools.append(RepurposePostTool(
                 repurposer: postRepurposer, conventionsStore: conventionsStore,
                 siteID: context.siteID, siteDirectory: context.siteDirectory))
-            tools.append(SaveSyndicationTool(siteDirectory: context.siteDirectory))
+            tools.append(SaveSyndicationTool(siteDirectory: context.siteDirectory, reviewer: editReviewer))
         }
         // Presence check only — like every other optional dependency in this function. The provider
         // closure itself is handed to `RewriteBlockTool`, which resolves it fresh at the moment the
@@ -648,7 +649,7 @@ public actor FoundationModelAssistant: ConversationalAssistant {
                 siteID: context.siteID, siteDirectory: context.siteDirectory, reviewer: editReviewer))
         }
         if let themeCatalog {
-            tools.append(SetupThemeTool(catalog: themeCatalog, sourceDirectory: context.siteDirectory))
+            tools.append(SetupThemeTool(catalog: themeCatalog, sourceDirectory: context.siteDirectory, reviewer: editReviewer))
         }
         if designInterviewFactory != nil {
             // The provider routes through the actor's cache so every call in this chat session

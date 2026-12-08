@@ -66,11 +66,9 @@ public struct ApplyEditTool: Tool, Sendable {
             // owner's text if they edited it. The app snapshots `filePath` around it for ⌘Z.
             let holder = ReplyHolder()
             let proposal = AssistantProposal(
-                label: "Suggested edit",
-                detail: Self.proposalDetail(for: arguments.operation),
+                kind: .pageEdit(Self.pageChange(for: arguments.operation)),
                 text: arguments.value,
-                fieldLabel: "New text",
-                filePath: arguments.filePath)
+                filePaths: [arguments.filePath])
             let filePath = arguments.filePath
             let op = Self.opString(for: arguments.operation)
             let outcome = await reviewer(proposal) { [bridge, siteID] chosen in
@@ -147,13 +145,13 @@ public struct ApplyEditTool: Tool, Sendable {
         }
     }
 
-    /// What the proposal card says the change is, in owner terms (#2318).
-    private static func proposalDetail(for op: EditOperation) -> String {
+    /// What the proposal card says the change is (#2318); the app words it (#2330).
+    static func pageChange(for op: EditOperation) -> AssistantProposal.Kind.PageChange {
         switch op {
-        case .replaceText: return "Changes the text of an element on this page."
-        case .replaceAttr: return "Changes a setting of an element on this page."
-        case .replaceImageSrc: return "Replaces an image on this page."
-        case .applyInstruction: return "Asks Anglesite to make this change to the page."
+        case .replaceText: return .text
+        case .replaceAttr: return .setting
+        case .replaceImageSrc: return .image
+        case .applyInstruction: return .instruction
         }
     }
 
