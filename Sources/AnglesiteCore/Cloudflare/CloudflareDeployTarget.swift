@@ -63,6 +63,11 @@ public struct CloudflareDeployTarget: DeployTarget {
     /// The account-id seam this target was constructed with — see ``AccountIDSource``'s doc for
     /// why its default is inert `nil` rather than a production closure.
     public let accountIDSource: AccountIDSource
+    /// Records each successful publish in the site's publish history (#2213), or `nil` to record
+    /// nothing. Like `accountIDSource` it defaults to inert, so a test never reaches Cloudflare
+    /// through it; the production call sites (`DeployTargetSelection.target(forID:)`, and
+    /// `DeployModel` forwarding it into `SocialWorkerProvisionCommand`) pass `.live`.
+    public let publishHistoryRecorder: PublishHistoryRecorder?
 
     /// All six dependencies are injectable seams, so tests can drive a full deploy — credential
     /// gate, name-conflict check, domain-config-drift check, publish — with a literal token, a
@@ -75,7 +80,8 @@ public struct CloudflareDeployTarget: DeployTarget {
         customDomainAttachCommand: CustomDomainAttachCommand = CustomDomainAttachCommand(),
         markdownForAgentsCommand: MarkdownForAgentsCommand = MarkdownForAgentsCommand(),
         domainConfigDriftSource: @escaping DomainConfigDriftSource = CloudflareDeployTarget.defaultDomainConfigDriftSource,
-        accountIDSource: @escaping AccountIDSource = { _ in nil }
+        accountIDSource: @escaping AccountIDSource = { _ in nil },
+        publishHistoryRecorder: PublishHistoryRecorder? = nil
     ) {
         self.tokenSource = tokenSource
         self.workerScriptNamesSource = workerScriptNamesSource
@@ -83,6 +89,7 @@ public struct CloudflareDeployTarget: DeployTarget {
         self.markdownForAgentsCommand = markdownForAgentsCommand
         self.domainConfigDriftSource = domainConfigDriftSource
         self.accountIDSource = accountIDSource
+        self.publishHistoryRecorder = publishHistoryRecorder
     }
 
     // MARK: DeployTarget
@@ -132,8 +139,20 @@ public struct CloudflareDeployTarget: DeployTarget {
         // `checkWorkerNameConflict`/`checkDomainConfigDrift` above: a token that genuinely can't
         // resolve an account is no worse off than before this fix, since wrangler still gets its
         // own shot at auto-discovery.
-        if let accountID = await accountIDSource(context.credential) {
+        let accountID = await accountIDSource(context.credential)
+        if let accountID {
             wranglerEnvironment["CLOUDFLARE_ACCOUNT_ID"] = accountID
+        }
+
+        // #2213: the files this publish uploads, recorded so the version can be gone back to,
+        // and a summary of what changed for Cloudflare's own version list.
+        var assetManifest: AssetManifest?
+        if publishHistoryRecorder != nil {
+            assetManifest = await context.executor.assetManifest(
+                siteDirectory: context.siteDirectory, source: "deploy:\(context.siteID)")
+            if let message = await PublishHistoryRecorder.message(for: assetManifest, configDirectory: context.configDirectory) {
+                wranglerEnvironment[DeployVersionMessage.environmentKey] = message
+            }
         }
 
         let started = Date()
@@ -189,6 +208,12 @@ public struct CloudflareDeployTarget: DeployTarget {
             siteDirectory: context.siteDirectory, configDirectory: configDirectory,
             environment: wranglerEnvironment, executor: context.executor, siteID: context.siteID
         )
+        if let publishHistoryRecorder {
+            await publishHistoryRecorder.record(.init(
+                configDirectory: configDirectory, accountID: accountID, apiToken: context.credential,
+                manifest: assetManifest, sourceCommit: await context.executor.publishedCommit(),
+                origin: context.publishOrigin, startedAt: started, logSource: "deploy:\(context.siteID)"))
+        }
         return .succeeded(url: url, duration: duration)
     }
 

@@ -85,7 +85,10 @@ markers (D6), it is app-owned state, never in `Source/`:
 | `restoredFrom` | `wentBack` only: the `versionID` of the entry gone back to. Going back makes a **new** version (§3), so this links it to the version it reproduces. A `wentBack` entry copies that entry's `sourceCommit` and points at the same `assetManifest` (a reference, not a copy), so the resume question (§4) has a commit to restore and the next publish's `changedPages` compares against the pages actually live. |
 
 The deploy also gains `--tag anglesite --message "<summary>"`, so the history reads sensibly in
-Cloudflare's own dashboard. The summary is plain text, e.g. "Updated Home, Menu".
+Cloudflare's own dashboard. The summary is plain text built from the same manifest comparison as
+`changedPages`, naming up to ten routes ("Changed /, /menu/ and 3 more", within Cloudflare's
+1000-byte limit), "No page changes", or "Published with Anglesite" for the first recorded
+publish. Owner-facing page names come with the Earlier Versions window (slice 3).
 
 The file keeps the entries for versions Cloudflare still has, and is trimmed to the 100 most
 recent. Versions published before this feature, or from outside the app (e.g. `wrangler deploy`
@@ -268,7 +271,10 @@ relatively and spoken absolutely ("Tuesday, December 1 at 3:12 PM").
    each publish, and write `Config/publish-history.json` with each publish's verified asset
    manifest (§1). It is `AnglesiteCore` plus one template script (`scripts/asset-manifest.ts`),
    tested against recorded API responses and a wrangler fixture. It is useful on its own:
-   Cloudflare's dashboard becomes readable. The script lands first, on its own.
+   Cloudflare's dashboard becomes readable. The script lands first, on its own (#2335); the
+   wiring follows (`PublishHistoryRecorder`, called from `CloudflareDeployTarget.publish` on
+   every Cloudflare path, so a provision or EmDash publish is recorded too). Recording never
+   fails a publish: each problem is logged and the entry is kept with what is known.
 2. **Pause.** Add the queue `paused` state, `PublishStatus.paused`, the menu items and the
    popover actions. This also needs no Cloudflare work.
 3. **Go back.** Add the new-version upload and the deployments `POST` (§3), the Earlier Versions
