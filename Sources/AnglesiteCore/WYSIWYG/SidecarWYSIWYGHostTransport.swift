@@ -35,12 +35,13 @@ public actor SidecarWYSIWYGHostTransport: WYSIWYGServerInvertibleTransport {
         var insertBlockContent: BlockNodeContent?
         var isDuplicate = false
         if case .insertBlock(_, _, _, _, let block) = envelope.op {
-            // A duplicate (#2351) is a copy of the original's source markup, attributes and text
-            // included, so it needs none of the props/richText follow-up calls a fresh insert does.
-            if block.duplicateOf == nil {
-                insertBlockContent = block
-            } else {
+            // A duplicate (#2351) is a copy of the original's source markup, and a pasted block's
+            // markup (#2316) is the block's whole source: both already carry their props and text,
+            // so neither gets `applyInsertFollowUp` calls.
+            if block.duplicateOf != nil {
                 isDuplicate = true
+            } else if block.markup == nil {
+                insertBlockContent = block
             }
         }
         return await applyMessageAndAdapt(

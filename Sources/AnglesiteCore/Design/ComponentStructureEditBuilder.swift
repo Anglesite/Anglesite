@@ -4,8 +4,43 @@ import Foundation
 /// ops (`insert-node`, `move-node`, `remove-node`, `set-attr`). Pure and testable — no MCP/router
 /// dependency, mirrors `ComponentStyleEditBuilder`'s shape exactly.
 public enum ComponentStructureEditBuilder {
+    /// One component import a raw insert needs — mirrors the sidecar's `component.node.imports`
+    /// entry (`anglesite-skills#475`). Exactly one of `componentPath` (project-relative `.astro`;
+    /// the sidecar computes the specifier for the edited file) or `specifier` (verbatim, e.g. an
+    /// `@/` alias or a package) is set. The sidecar validates both; the app only carries them.
+    public struct RawImport: Equatable, Codable, Sendable {
+        public var localName: String
+        public var componentPath: String?
+        public var specifier: String?
+
+        public init(localName: String, componentPath: String? = nil, specifier: String? = nil) {
+            self.localName = localName
+            self.componentPath = componentPath
+            self.specifier = specifier
+        }
+
+        /// Reads one entry from a sidecar reply (the delete inverse's `node.imports`). `nil` when
+        /// the entry has no string `localName` or neither source field.
+        public init?(json: JSONValue) {
+            guard case .object(let obj) = json, case .string(let name)? = obj["localName"] else { return nil }
+            var path: String?
+            var spec: String?
+            if case .string(let p)? = obj["componentPath"] { path = p }
+            if case .string(let s)? = obj["specifier"] { spec = s }
+            guard path != nil || spec != nil else { return nil }
+            self.init(localName: name, componentPath: path, specifier: spec)
+        }
+
+        var jsonValue: JSONValue {
+            var obj: [String: JSONValue] = ["localName": .string(localName)]
+            if let componentPath { obj["componentPath"] = .string(componentPath) }
+            if let specifier { obj["specifier"] = .string(specifier) }
+            return .object(obj)
+        }
+    }
+
     /// New-node spec for `insertNode` — mirrors the plugin's `component.node` schema.
-    public enum NodeSpec: Equatable, Codable {
+    public enum NodeSpec: Equatable, Codable, Sendable {
         /// A plain HTML element, inserted by tag name — the plugin owns what the new element's
         /// markup looks like, so the app only names the tag.
         case element(tag: String)
@@ -18,9 +53,11 @@ public enum ComponentStructureEditBuilder {
         /// entirely (not sent as null) for the default slot.
         case slot(name: String? = nil)
         /// Pre-serialized markup, inserted verbatim — used when reinstating a block whose
-        /// content the app already has (e.g. undo of a delete), not when creating a brand-new
-        /// empty node.
-        case raw(markup: String)
+        /// content the app already has (e.g. undo of a delete, or block Paste #2316), not when
+        /// creating a brand-new empty node. `imports` are the component imports the markup needs;
+        /// the sidecar adds each one the edited file lacks (`anglesite-skills#475`). Empty is
+        /// omitted from the wire, so a plain raw insert keeps its `{kind, markup}` shape.
+        case raw(markup: String, imports: [RawImport] = [])
 
         var jsonValue: JSONValue {
             switch self {
@@ -32,8 +69,10 @@ public enum ComponentStructureEditBuilder {
                 var obj: [String: JSONValue] = ["kind": .string("slot")]
                 if let name { obj["slotName"] = .string(name) }
                 return .object(obj)
-            case .raw(let markup):
-                return .object(["kind": .string("raw"), "markup": .string(markup)])
+            case .raw(let markup, let imports):
+                var obj: [String: JSONValue] = ["kind": .string("raw"), "markup": .string(markup)]
+                if !imports.isEmpty { obj["imports"] = .array(imports.map(\.jsonValue)) }
+                return .object(obj)
             }
         }
     }
