@@ -32,9 +32,19 @@ final class WebsiteInspectorModel {
     private(set) var workersPaidPlan: Bool?
     /// `SiteFileTree.scan`'s `.styles` group for this site, or empty if none.
     private(set) var stylesheets: [FileRef] = []
-    /// The last save failure (#2292): owner copy plus the thrown error for Show Details.
-    private(set) var saveFailure: OwnerFacingCopy.Failure?
-    var saveError: String? { saveFailure?.summary }
+    /// Each field's last save failure (#2292): owner copy plus the thrown error for Show Details.
+    /// One per field, not one shared slot: the title copy promises "Your new title is still in
+    /// the Title field", so a later, successful language save must not hide it (#2391 review).
+    /// Each is cleared only by its own field's next save, or when that field is no longer dirty.
+    private(set) var titleFailure: OwnerFacingCopy.Failure?
+    private(set) var langFailure: OwnerFacingCopy.Failure?
+    private(set) var workersPlanFailure: OwnerFacingCopy.Failure?
+    /// Every save failure that still applies, in field order, for the view to list.
+    var saveFailures: [OwnerFacingCopy.Failure] {
+        [titleFailure, langFailure, workersPlanFailure].compactMap { $0 }
+    }
+    /// The first save failure's summary.
+    var saveError: String? { saveFailures.first?.summary }
     /// True while `saveTitle()`'s off-main read-modify-write is in flight — guards against a
     /// double-fire (e.g. a field commit racing a window close) launching two concurrent writes
     /// to the same `Info.plist`. Mirrors `PlistEditorModel.isSavingLang`'s role for its sibling.
@@ -73,7 +83,10 @@ final class WebsiteInspectorModel {
         self.packageURL = packageURL
     }
 
+    /// Re-entrancy guarded: the view's Try Again could otherwise start overlapping loads that
+    /// race to set the fields (#2391 review).
     func load() async {
+        guard !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
         loadFailure = nil
@@ -118,13 +131,16 @@ final class WebsiteInspectorModel {
 
     @discardableResult
     func saveTitle() async -> Bool {
-        guard isTitleDirty else { return true }
+        guard isTitleDirty else {
+            titleFailure = nil
+            return true
+        }
         guard !isSavingTitle else { return false }
         isSavingTitle = true
-        saveFailure = nil
+        titleFailure = nil
         defer { isSavingTitle = false }
         guard let infoPlistURL = SiteFileTree.layout(for: packageURL).infoPlist else {
-            saveFailure = WebsiteInspectorFailure.titleFileDamaged(nil)
+            titleFailure = WebsiteInspectorFailure.titleFileDamaged(nil)
             return false
         }
         let newTitle = title
@@ -140,10 +156,10 @@ final class WebsiteInspectorModel {
             savedTitle = newTitle
             return true
         } catch SaveError.titleEntryMissing {
-            saveFailure = WebsiteInspectorFailure.titleFileDamaged(SaveError.titleEntryMissing)
+            titleFailure = WebsiteInspectorFailure.titleFileDamaged(SaveError.titleEntryMissing)
             return false
         } catch {
-            saveFailure = WebsiteInspectorFailure.title(error)
+            titleFailure = WebsiteInspectorFailure.title(error)
             return false
         }
     }
@@ -165,21 +181,24 @@ final class WebsiteInspectorModel {
     func saveWorkersPaidPlan(_ paid: Bool) async {
         guard workersPaidPlan != nil, workersPaidPlan != paid,
               let configDir = SiteFileTree.layout(for: packageURL).configDir else { return }
-        saveFailure = nil
+        workersPlanFailure = nil
         do {
             try await EmDashDeployTarget.recordWorkersPlan(paid: paid, configDirectory: configDir)
             workersPaidPlan = paid
         } catch {
-            saveFailure = WebsiteInspectorFailure.workersPlan(error)
+            workersPlanFailure = WebsiteInspectorFailure.workersPlan(error)
         }
     }
 
     @discardableResult
     func saveLang() async -> Bool {
-        guard isLangDirty else { return true }
+        guard isLangDirty else {
+            langFailure = nil
+            return true
+        }
         guard !isSavingLang else { return false }
         isSavingLang = true
-        saveFailure = nil
+        langFailure = nil
         defer { isSavingLang = false }
         let sourceDir = SiteFileTree.layout(for: packageURL).sourceDir
         let settings = SiteLanguageAsset.Settings(lang: lang)
@@ -191,7 +210,7 @@ final class WebsiteInspectorModel {
             savedLang = settings.lang
             return true
         } catch {
-            saveFailure = WebsiteInspectorFailure.language(error)
+            langFailure = WebsiteInspectorFailure.language(error)
             return false
         }
     }
