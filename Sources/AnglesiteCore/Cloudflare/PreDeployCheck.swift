@@ -111,6 +111,8 @@ public actor PreDeployCheck {
         /// The scan's suggested fix, when it has one — shown to the owner because the app
         /// surfaces failures rather than resolving them silently.
         public let remediation: String?
+        /// Where in `file` the first match is, for a check that matches a value (#2306).
+        public let location: Location?
 
         /// Memberwise initializer, used by tests and by Swift-side scanners (e.g.
         /// `WellKnownInventory`) that merge their own findings into the scan outcome.
@@ -119,13 +121,15 @@ public actor PreDeployCheck {
             message: String,
             file: String? = nil,
             detail: String? = nil,
-            remediation: String? = nil
+            remediation: String? = nil,
+            location: Location? = nil
         ) {
             self.category = category
             self.message = message
             self.file = file
             self.detail = detail
             self.remediation = remediation
+            self.location = location
         }
     }
 
@@ -202,6 +206,8 @@ public actor PreDeployCheck {
         public let detail: String?
         /// The scan's suggested fix, when it has one.
         public let remediation: String?
+        /// Where in `file` the first match is, when the check reports one (#2306).
+        public let location: Location?
 
         /// Memberwise initializer, used by tests and by Swift-side scanners
         /// (`RouteCoverageScanner`, `WellKnownInventory`) that merge their own findings into
@@ -211,13 +217,15 @@ public actor PreDeployCheck {
             message: String,
             file: String? = nil,
             detail: String? = nil,
-            remediation: String? = nil
+            remediation: String? = nil,
+            location: Location? = nil
         ) {
             self.category = category
             self.message = message
             self.file = file
             self.detail = detail
             self.remediation = remediation
+            self.location = location
         }
     }
 
@@ -231,6 +239,30 @@ public actor PreDeployCheck {
 
     /// Checked before a full `ScanReport` decode so an unsupported future envelope version
     /// reports a specific remediation instead of a generic malformed-JSON error.
+    /// Where a finding's match is in its file (#2306): a 1-based line and column (UTF-16 code
+    /// units, as the scan's JavaScript counts them) and a masked excerpt. The scan masks the
+    /// excerpt itself (`maskExcerpt` in `gate-checks.ts`), so a secret or a personal detail never
+    /// reaches the app; `excerpt` only helps the owner recognise which value it is.
+    public struct Location: Sendable, Equatable, Codable {
+        public let line: Int
+        public let column: Int
+        public let excerpt: String
+
+        public init(line: Int, column: Int, excerpt: String) {
+            self.line = line
+            self.column = column
+            self.excerpt = excerpt
+        }
+
+        /// The Details-disclosure line for this location: `file:line:column (excerpt)`, the
+        /// shape editors and terminals recognise. With no file, only the position and excerpt.
+        public func detailLine(file: String?) -> String {
+            let position = "\(line):\(column)"
+            let place = file.map { "\($0):\(position)" } ?? "line \(position)"
+            return "\(place) (\(excerpt))"
+        }
+    }
+
     private struct VersionProbe: Decodable { let version: Int }
 
     /// The single decoder for `pre-deploy-check.ts --json` output (#742). Both `check` below and
