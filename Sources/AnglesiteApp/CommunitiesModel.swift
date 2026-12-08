@@ -394,9 +394,11 @@ enum CommunitiesFailure {
         OwnerFacingCopy.failure(
             String(localized: "Anglesite couldn't join \(input)."),
             safe: nothingJoined,
-            next: isAddressProblem(error)
-                ? String(localized: "Check the community's address, then try again.")
-                : String(localized: "Check your internet connection, then try again."),
+            next: isTokenRejected(error)
+                ? reconnect
+                : isAddressProblem(error)
+                    ? String(localized: "Check the community's address, then try again.")
+                    : String(localized: "Check your internet connection, then try again."),
             error: error)
     }
 
@@ -413,7 +415,9 @@ enum CommunitiesFailure {
         OwnerFacingCopy.failure(
             String(localized: "Anglesite couldn't leave \(name)."),
             safe: stillMember,
-            next: String(localized: "Check your internet connection, then try again."),
+            next: isTokenRejected(error)
+                ? reconnect
+                : String(localized: "Check your internet connection, then try again."),
             error: error)
     }
 
@@ -448,6 +452,23 @@ enum CommunitiesFailure {
             String(localized: "Anglesite couldn't search \(source)."),
             next: next,
             error: error)
+    }
+
+    /// Join and leave send the site's publish token to its own Worker. Publishing runs
+    /// `SocialWorkerProvisionCommand`, which sends this Mac's token again, so a 401/403 is fixed
+    /// by publishing, not by retrying (#2386 review).
+    private static var reconnect: String {
+        String(localized: "Publish your site again to reconnect Anglesite to it, then try again.")
+    }
+
+    private static func isTokenRejected(_ error: any Error) -> Bool {
+        switch error {
+        case CommunityMembershipError.requestFailed(status: 401, body: _),
+             CommunityMembershipError.requestFailed(status: 403, body: _):
+            return true
+        default:
+            return false
+        }
     }
 
     /// Resolver failures that mean the typed address is wrong, not that the network is down.

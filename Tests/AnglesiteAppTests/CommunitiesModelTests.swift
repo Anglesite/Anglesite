@@ -889,4 +889,14 @@ final class CommunitiesModelTests {
         #expect(failure.summary
             == "Anglesite couldn't search not a host. Check the server name in Source, then search again.")
     }
+
+    @Test("a rejected publish token on join or leave says to publish again")
+    func tokenRejectedCopy() {
+        let rejected = CommunityMembershipError.requestFailed(status: 401, body: "unauthorized")
+        #expect(CommunitiesFailure.join("!birding@lemmy.ml", rejected).summary
+            == "Anglesite couldn't join !birding@lemmy.ml. Nothing was joined. Publish your site again to reconnect Anglesite to it, then try again.")
+        #expect(CommunitiesFailure.leave("Birding",
+            CommunityMembershipError.requestFailed(status: 403, body: "forbidden")).summary
+            == "Anglesite couldn't leave Birding. You are still a member of this community. Publish your site again to reconnect Anglesite to it, then try again.")
+    }
 }
