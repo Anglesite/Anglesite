@@ -127,6 +127,18 @@ import FoundationNetworking
         #expect(put?.body?.contains(#""hostname":"mta-sts.example.com""#) == true)
     }
 
+    /// A fully qualified hostname (trailing dot) finds its zone and is attached without the dot.
+    @Test func attachTrailingDotHostnameIsNormalized() async throws {
+        let recorder = RequestRecorder()
+        let client = HTTPCloudflareClient(transport: cloudflareTransport(zones: ["example.com": "zone1"], recorder: recorder))
+        let result = try await client.attachWorkersCustomDomain(
+            hostname: "mta-sts.example.com.", workerScriptName: "my-site", apiToken: "t")
+        #expect(result == .attached)
+        let put = await recorder.requests.first { $0.method == "PUT" }
+        #expect(put?.body?.contains(#""hostname":"mta-sts.example.com""#) == true)
+        #expect(put?.body?.contains(#"mta-sts.example.com.""#) == false)
+    }
+
     /// No zone at any level: not connected, after one zone listing (#2325) and no write.
     @Test func attachWithNoZoneIsNotConnected() async throws {
         let recorder = RequestRecorder()
@@ -255,8 +267,8 @@ private actor RequestRecorder {
 }
 
 /// A Cloudflare v4 API fake: `zones` maps zone name → id, for the one-page zone listing and for
-/// `/zones?name=` lookups; the account
-/// and Workers-domain endpoints answer with one account and no existing attachment.
+/// `/zones?name=` lookups; the account and Workers-domain endpoints answer with one account and
+/// no existing attachment.
 private func cloudflareTransport(zones: [String: String], recorder: RequestRecorder) -> CloudflareTransport {
     { request in
         let url = request.url!.absoluteString
