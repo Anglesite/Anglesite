@@ -241,7 +241,7 @@ public struct AppleScriptCommandService: Sendable {
             return "Added a \(kind) at \(identifier) on \(siteName)."
         case .siteNotFound:
             return "Could not find \(siteName)."
-        case .failed(let reason):
+        case .failed(let reason, _):
             return "Could not add the \(kind): \(reason)"
         }
     }

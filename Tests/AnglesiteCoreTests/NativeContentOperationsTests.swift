@@ -54,7 +54,7 @@ struct NativeContentOperationsTests {
     func createPageRoot() async {
         let (ops, _, _) = makeOps()
         let result = await ops.createPage(siteID: "s1", name: "/", route: "/")
-        guard case let .failed(reason) = result else { Issue.record("expected .failed"); return }
+        guard case let .failed(reason, _) = result else { Issue.record("expected .failed"); return }
         #expect(reason.contains("site root"))
     }
 
@@ -65,8 +65,9 @@ struct NativeContentOperationsTests {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try? "x".write(to: dir.appendingPathComponent("about.astro"), atomically: true, encoding: .utf8)
         let result = await ops.createPage(siteID: "s1", name: "About", route: nil)
-        guard case let .failed(reason) = result else { Issue.record("expected .failed"); return }
+        guard case let .failed(reason, kind) = result else { Issue.record("expected .failed"); return }
         #expect(reason.contains("already exists"))
+        #expect(kind == .alreadyExists)
     }
 
     @Test("createPage uses the copy generator's suggested description")
@@ -132,7 +133,7 @@ struct NativeContentOperationsTests {
     func createPostBadCollection() async {
         let (ops, _, _) = makeOps()
         let result = await ops.createPost(siteID: "s1", title: "X", collection: "../escape", slug: nil)
-        guard case let .failed(reason) = result else { Issue.record("expected .failed"); return }
+        guard case let .failed(reason, _) = result else { Issue.record("expected .failed"); return }
         #expect(reason.contains("Invalid collection name"))
     }
 
@@ -209,7 +210,7 @@ struct NativeContentOperationsTests {
 
         let result = await ops.createPost(siteID: "s1", title: "Hello World", collection: nil, slug: nil)
 
-        guard case let .failed(reason) = result else { Issue.record("expected .failed, got \(result)"); return }
+        guard case let .failed(reason, _) = result else { Issue.record("expected .failed, got \(result)"); return }
         #expect(reason.contains("blog collection"))
         #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("src/content/posts").path))
         #expect(await spy.calls.isEmpty)
@@ -231,7 +232,7 @@ struct NativeContentOperationsTests {
 
         let result = await ops.createPost(siteID: "s1", title: "Hello World", collection: nil, slug: nil)
 
-        guard case let .failed(reason) = result else { Issue.record("expected .failed, got \(result)"); return }
+        guard case let .failed(reason, _) = result else { Issue.record("expected .failed, got \(result)"); return }
         #expect(reason.contains("articles"))
         #expect(reason.contains("schema"))
         #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("src/content").path))
@@ -285,7 +286,7 @@ struct NativeContentOperationsTests {
         let (ops, root, spy) = makeOps()
         // The #916 regression guard: this is what the New Collection sheet used to do.
         let result = await ops.createTyped(siteID: "s1", typeID: "like", title: "Cool post", slug: nil)
-        guard case let .failed(reason) = result else { Issue.record("expected .failed"); return }
+        guard case let .failed(reason, _) = result else { Issue.record("expected .failed"); return }
         #expect(reason.contains("likeOf"))
         #expect(!FileManager.default.fileExists(
             atPath: root.appendingPathComponent("src/content/likes/cool-post.md").path))
@@ -299,7 +300,7 @@ struct NativeContentOperationsTests {
         let result = await ops.createTyped(
             siteID: "s1", typeID: "bookmark", title: "Cool post", slug: nil,
             fieldValues: ["bookmarkOf": "example.com/post"])
-        guard case let .failed(reason) = result else { Issue.record("expected .failed"); return }
+        guard case let .failed(reason, _) = result else { Issue.record("expected .failed"); return }
         #expect(reason.contains("bookmarkOf"))
         #expect(!FileManager.default.fileExists(
             atPath: root.appendingPathComponent("src/content/bookmarks/cool-post.md").path))
@@ -311,7 +312,7 @@ struct NativeContentOperationsTests {
         let result = await ops.createTyped(
             siteID: "s1", typeID: "note", title: "Hello", slug: nil,
             fieldValues: ["audience": "nope"])
-        guard case let .failed(reason) = result else { Issue.record("expected .failed"); return }
+        guard case let .failed(reason, _) = result else { Issue.record("expected .failed"); return }
         #expect(reason.contains("audience"))
     }
 
@@ -386,7 +387,7 @@ struct NativeContentOperationsTests {
         let (ops, _, _) = makeOps()
         _ = await ops.createTypedSingleton(siteID: "s1", typeID: "businessProfile", name: "Acme")
         let second = await ops.createTypedSingleton(siteID: "s1", typeID: "personalProfile", name: "Ada")
-        #expect(second == .failed(reason: "A site identity already exists at src/data/profile.json"))
+        #expect(second == .failed(reason: "A site identity already exists at src/data/profile.json", kind: .alreadyExists))
     }
 
     @Test("createTypedSingleton rejects collection types and unknown ids")
@@ -776,7 +777,7 @@ struct NativeContentOperationsTests {
     func publishUnknownCollection() async {
         let (ops, _, _) = makePublishOps()
         let result = await ops.publish(siteID: "s1", relativePath: "src/content/blog/hello.md", collection: "blog")
-        guard case let .failed(reason) = result else { Issue.record("expected .failed"); return }
+        guard case let .failed(reason, _) = result else { Issue.record("expected .failed"); return }
         #expect(reason.contains("blog"))
     }
 
@@ -784,7 +785,7 @@ struct NativeContentOperationsTests {
     func publishDraftlessCollection() async {
         let (ops, _, _) = makePublishOps()
         let result = await ops.publish(siteID: "s1", relativePath: "src/content/events/party.md", collection: "events")
-        guard case let .failed(reason) = result else { Issue.record("expected .failed"); return }
+        guard case let .failed(reason, _) = result else { Issue.record("expected .failed"); return }
         #expect(reason.contains("events"))
     }
 
@@ -855,7 +856,7 @@ struct NativeContentOperationsDeleteTests {
 
         let result = await ops.deleteContent(siteID: "site-1", relativePath: "src/pages/missing.astro")
 
-        guard case .failed = result else { Issue.record("expected .failed, got \(result)"); return }
+        guard case .failed(_, .notFound) = result else { Issue.record("expected .failed, got \(result)"); return }
     }
 
     @Test("fails when gitDelete refuses (dirty tree, no HEAD copy, etc.)")
@@ -1107,7 +1108,7 @@ struct NativeContentOperationsDuplicateTests {
 
         let result = await ops.duplicatePage(siteID: "site-1", relativePath: "src/pages/missing.astro", title: "Missing")
 
-        guard case .failed = result else { Issue.record("expected .failed, got \(result)"); return }
+        guard case .failed(_, .notFound) = result else { Issue.record("expected .failed, got \(result)"); return }
     }
 }
 
@@ -1319,7 +1320,7 @@ struct NativeContentOperationsComponentTests {
 
         let result = await ops.createComponent(siteID: "site-1", name: "Call To Action")
 
-        guard case .failed = result else { Issue.record("expected .failed, got \(result)"); return }
+        guard case .failed(_, .alreadyExists) = result else { Issue.record("expected .failed, got \(result)"); return }
     }
 
     @Test("fails on an empty name")
@@ -1574,7 +1575,7 @@ struct NativeContentOperationsPromoteVariantTests {
 
         let result = await ops.promoteVariant(siteID: "s1", experiment: makeExperiment())
 
-        guard case .failed(let reason) = result else { Issue.record("expected .failed, got \(result)"); return }
+        guard case .failed(let reason, _) = result else { Issue.record("expected .failed, got \(result)"); return }
         #expect(reason.contains("Promoted the variant"))
         // The control page was already promoted before the delete failed.
         let written = try String(contentsOf: root.appendingPathComponent(controlRelPath), encoding: .utf8)

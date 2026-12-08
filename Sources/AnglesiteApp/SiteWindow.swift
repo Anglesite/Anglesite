@@ -29,6 +29,8 @@ struct SiteWindow: View {
     /// persisted across launches — the palette is only meaningful while Site ▸ Edit Page is on
     /// (see the toolbar item's `.disabled`), so there's no stable state to restore between runs.
     @State private var showWYSIWYGPalette = false
+    /// The content-action alert's Show Details text (#2292), opened after the alert closes.
+    @State private var shownContentActionDetail: FailureDetailsItem?
     /// `NSMenuItem.target` for the AppKit shell's Insert menu (#1699 slice 2) and the lazy home
     /// of its search field. Both are per-window and outlive any single `body` evaluation; see
     /// `ShellInsertMenuActions` / `ShellSearchItemStore` below for why each has to be an object
@@ -1694,10 +1696,21 @@ struct SiteWindow: View {
                 get: { model.contentActionError != nil },
                 set: { if !$0 { model.contentActionError = nil } }),
             presenting: model.contentActionError
-        ) { _ in
+        ) { failure in
+            if let detail = failure.detail {
+                Button("Show Details") {
+                    model.contentActionError = nil
+                    // Present on the next main-actor turn, after the alert has started closing:
+                    // some macOS releases drop a sheet presented in the same action (#2324 review).
+                    Task { @MainActor in shownContentActionDetail = FailureDetailsItem(detail: detail) }
+                }
+            }
             Button("OK", role: .cancel) { model.contentActionError = nil }
-        } message: { msg in
-            Text(msg)
+        } message: { failure in
+            Text(failure.summary)
+        }
+        .sheet(item: $shownContentActionDetail) { item in
+            FailureDetailsSheet(detail: item.detail)
         }
         .sheet(item: Binding(
             get: { model.pendingRedirectOfferRoute.map { IdentifiableRoute($0) } },
@@ -1740,7 +1753,8 @@ struct SiteWindow: View {
                     switch await model.createPost(title: title) {
                     case .created: return .success
                     case .siteNotFound: return .siteNotFound
-                    case .failed(let reason): return .failed(reason: reason)
+                    case .failed(let reason, let kind):
+                        return .contentFailed(ContentActionFailure.failure(.createPost, reason: reason, kind: kind))
                     }
                 case .contacts:
                     return await model.createRestrictedPost(title: title, body: body)

@@ -11,7 +11,11 @@ import AnglesiteIOS
 enum ComposerCreateOutcome: Equatable {
     case success
     case siteNotFound
+    /// An owner sentence with nothing behind it (the restricted-post path's own messages).
     case failed(reason: String)
+    /// A public post's `ContentCreateResult` failure as owner copy, with the operation's reason
+    /// under Show Details (#2292).
+    case contentFailed(OwnerFacingCopy.Failure)
 }
 
 /// Publishes a new restricted (`visibility: contacts`) post straight to the site's Micropub

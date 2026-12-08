@@ -480,7 +480,9 @@ import AnglesiteTestSupport
         model.proposeCustom(name: "Hero headline")
         await model.scaffoldVariant()
 
-        #expect(model.scaffoldFailureReason?.contains("src/pages/index.astro") == true)
+        // The path stays out of the owner text and in Show Details (#2292).
+        #expect(model.scaffoldFailureReason?.summary == "Anglesite couldn't create the variant page. The page to copy is no longer in your site.")
+        #expect(model.scaffoldFailureReason?.detail?.contains("src/pages/index.astro") == true)
         guard case .configure(let draft) = model.step else {
             Issue.record("expected .configure, got \(model.step)")
             return

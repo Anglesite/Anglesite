@@ -267,16 +267,17 @@ final class ExperimentStatsModel: Identifiable {
             draft.variantPage = route
             step = .configure(draft)
             persistDraft(draft)
-        case .failed(let reason):
-            scaffoldFailureReason = reason
+        case .failed(let reason, let kind):
+            scaffoldFailureReason = ContentActionFailure.failure(.createVariant, reason: reason, kind: kind)
         case .siteNotFound:
-            scaffoldFailureReason = "Couldn't find this site's files on disk."
+            scaffoldFailureReason = Self.siteFilesMissing
         }
     }
 
     /// Why the last "Create the Variant Page" attempt didn't produce a variant — `nil` when none
     /// has failed since the last success. Surfaced by `ExperimentConfigureView` beside the button.
-    private(set) var scaffoldFailureReason: String?
+    /// Owner copy, with the operation's reason under Show Details (#2292).
+    private(set) var scaffoldFailureReason: OwnerFacingCopy.Failure?
 
     /// Sets a pageview goal (reaching `path` counts as a conversion) and persists the draft.
     ///
@@ -439,7 +440,12 @@ final class ExperimentStatsModel: Identifiable {
     /// Why the last conclude attempt failed — `nil` when none has failed since the last success.
     /// Surfaced by `ExperimentRunningStatusView` beside the conclude buttons, same idiom as
     /// `scaffoldFailureReason`/`startFailureReason`.
-    private(set) var concludeFailureReason: String?
+    /// Owner copy, with the operation's reason under Show Details (#2292).
+    private(set) var concludeFailureReason: OwnerFacingCopy.Failure?
+
+    private static var siteFilesMissing: OwnerFacingCopy.Failure {
+        ContentActionFailure.plain(String(localized: "Anglesite couldn't find this site's files."))
+    }
 
     /// Arms `pendingConclude`, which the view's confirmation dialog reads. A no-op outside
     /// `.running` or while a previous conclude is still in flight.
@@ -478,14 +484,18 @@ final class ExperimentStatsModel: Identifiable {
         case .promote:
             switch await contentOps.promoteVariant(siteID: siteID, experiment: experiment) {
             case .created: succeeded = true
-            case .failed(let reason): concludeFailureReason = reason; succeeded = false
-            case .siteNotFound: concludeFailureReason = "Couldn't find this site's files on disk."; succeeded = false
+            case .failed(let reason, let kind):
+                concludeFailureReason = ContentActionFailure.failure(.endExperiment, reason: reason, kind: kind)
+                succeeded = false
+            case .siteNotFound: concludeFailureReason = Self.siteFilesMissing; succeeded = false
             }
         case .keep, .discard:
             switch await contentOps.discardVariant(siteID: siteID, experiment: experiment) {
             case .deleted: succeeded = true
-            case .failed(let reason): concludeFailureReason = reason; succeeded = false
-            case .siteNotFound: concludeFailureReason = "Couldn't find this site's files on disk."; succeeded = false
+            case .failed(let reason, let kind):
+                concludeFailureReason = ContentActionFailure.failure(.endExperiment, reason: reason, kind: kind)
+                succeeded = false
+            case .siteNotFound: concludeFailureReason = Self.siteFilesMissing; succeeded = false
             }
         }
         guard succeeded else { return }

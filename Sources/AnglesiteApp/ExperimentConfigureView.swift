@@ -34,8 +34,8 @@ struct ExperimentConfigureView: View {
                         Button("Create the Variant Page") {
                             Task { await model.scaffoldVariant() }
                         }
-                        if let reason = model.scaffoldFailureReason {
-                            Text(reason).font(.caption).foregroundStyle(.orange)
+                        if let failure = model.scaffoldFailureReason {
+                            FailureNote(failure: failure)
                         }
                     } else {
                         LabeledContent("Variant page", value: draft.variantPage ?? "")

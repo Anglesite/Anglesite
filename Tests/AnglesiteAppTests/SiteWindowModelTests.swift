@@ -294,7 +294,7 @@ extension SiteWindowModelTests {
         // redirect offer (correctly: nothing was actually deleted) and `contentActionError` reports
         // it (#987 — this used to be a silent no-op here too).
         #expect(model.pendingRedirectOfferRoute == nil)
-        #expect(model.contentActionError == "This site is no longer available.")
+        #expect(model.contentActionError?.summary == "This site is no longer available.")
     }
 
     // MARK: - ⌘Z for structural content operations (#675)
@@ -375,7 +375,7 @@ extension SiteWindowModelTests {
         #expect(model.activeEditor != nil)
         #expect(model.mainPaneMode == .editor(editor.file))
         #expect(FileManager.default.fileExists(atPath: fileURL.path))
-        #expect(model.contentActionError == "This site is no longer available.")
+        #expect(model.contentActionError?.summary == "This site is no longer available.")
     }
 }
 
@@ -402,7 +402,7 @@ extension SiteWindowModelTests {
 
         await model.duplicate(id: "site-a:page:/ghost")
 
-        #expect(model.contentActionError == "This item is no longer part of this site's content.")
+        #expect(model.contentActionError?.summary == "This item is no longer part of this site's content.")
     }
 
     @Test("publish reports an error when the row has no matching post")
@@ -412,7 +412,7 @@ extension SiteWindowModelTests {
 
         await model.publish(id: "site-a:post:ghost")
 
-        #expect(model.contentActionError == "This item is no longer part of this site's content.")
+        #expect(model.contentActionError?.summary == "This item is no longer part of this site's content.")
     }
 
     @Test("unpublish reports an error when the row has no matching post")
@@ -422,7 +422,7 @@ extension SiteWindowModelTests {
 
         await model.unpublish(id: "site-a:post:ghost")
 
-        #expect(model.contentActionError == "This item is no longer part of this site's content.")
+        #expect(model.contentActionError?.summary == "This item is no longer part of this site's content.")
     }
 
     @Test("duplicate reports an error when contentCreation resolves .siteNotFound")
@@ -438,7 +438,7 @@ extension SiteWindowModelTests {
         await model.duplicate(id: page.id)
 
         // `SiteStore.shared` doesn't know "site-a" — `duplicatePage` resolves `.siteNotFound`.
-        #expect(model.contentActionError == "This site is no longer available.")
+        #expect(model.contentActionError?.summary == "This site is no longer available.")
     }
 
     @Test("publish reports an error when contentCreation resolves .siteNotFound")
@@ -455,7 +455,7 @@ extension SiteWindowModelTests {
 
         await model.publish(id: post.id)
 
-        #expect(model.contentActionError == "This site is no longer available.")
+        #expect(model.contentActionError?.summary == "This site is no longer available.")
     }
 
     @Test("unpublish reports an error when contentCreation resolves .siteNotFound")
@@ -472,7 +472,7 @@ extension SiteWindowModelTests {
 
         await model.unpublish(id: post.id)
 
-        #expect(model.contentActionError == "This site is no longer available.")
+        #expect(model.contentActionError?.summary == "This site is no longer available.")
     }
 
     @Test("applyContentUndo's delete branch reports an error when contentCreation resolves .siteNotFound")
@@ -485,7 +485,7 @@ extension SiteWindowModelTests {
             actionName: "Create \u{201C}About\u{201D}"))
 
         #expect(outcome == .failed)
-        #expect(model.contentActionError == "This site is no longer available.")
+        #expect(model.contentActionError?.summary == "This site is no longer available.")
     }
 
     @Test("applyContentUndo's restore branch reports an error when contentCreation resolves .siteNotFound")
@@ -498,7 +498,7 @@ extension SiteWindowModelTests {
             actionName: "Delete \u{201C}About\u{201D}"))
 
         #expect(outcome == .failed)
-        #expect(model.contentActionError == "This site is no longer available.")
+        #expect(model.contentActionError?.summary == "This site is no longer available.")
     }
 }
 
