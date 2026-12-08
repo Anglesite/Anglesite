@@ -6,14 +6,14 @@ import Foundation
 /// (#1963, decision D1 in `docs/specs/2026-09-08-product-direction-review-decisions.md`).
 ///
 /// The raw reason is never thrown away: ``detail(reason:exitCode:)`` folds it (plus the exit
-/// code, when there is one) into a single technical line the app keeps under a "Details"
+/// code, when there is one) into a single technical line the app keeps under a "Show Details"
 /// disclosure or in the Debug pane for support conversations. This module is deliberately
 /// copy-free — `AnglesiteCore` isn't localized, so each kind's owner-facing sentence lives in the
 /// app (`OwnerFacingCopy`) where `String(localized:)` puts it in the String Catalog.
 ///
 /// Classification is keyword-based on the reason text the operations emit today; unrecognized
 /// reasons fall through to each enum's `unknown` case, which the app renders with a generic
-/// sentence and the raw reason under Details. Adding a new raw reason shape to an operation
+/// sentence and the raw reason under Show Details. Adding a new raw reason shape to an operation
 /// should come with a keyword here (and a test in `OwnerPhrasingTests`).
 public enum OwnerPhrasing {
     // MARK: - iCloud sync
@@ -165,7 +165,7 @@ public enum OwnerPhrasing {
 
     /// The technical line kept for support: the raw reason, plus the exit code when the
     /// operation had one and the reason doesn't already spell it out. Never shown on the
-    /// primary surface — it belongs under a "Details" disclosure or in the Debug pane.
+    /// primary surface — it belongs under a "Show Details" disclosure or in the Debug pane.
     public static func detail(reason: String, exitCode: Int32?) -> String {
         let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let exitCode else { return trimmed }
@@ -173,6 +173,33 @@ public enum OwnerPhrasing {
         // "wrangler exited with code 1") — appending it again produced "(exit N) (exit N)" once.
         if trimmed.contains("exit \(exitCode)") || trimmed.contains("code \(exitCode)") { return trimmed }
         return trimmed.isEmpty ? "exit code \(exitCode)" : "\(trimmed) (exit code \(exitCode))"
+    }
+
+    // MARK: - Three-part failure message (#2292)
+
+    /// Joins the three parts of an owner-facing failure message into one paragraph: what
+    /// happened, what is safe, and the one next step (Meridian, "When something goes wrong").
+    /// Example: "Anglesite couldn't publish your changes. Your edits are saved. Try again in a
+    /// few minutes." Empty or blank parts are left out, so a caller can omit the parts it can't
+    /// state truthfully. The parts are owner copy that the app localizes; this only joins them.
+    public static func compose(happened: String, safe: String? = nil, next: String? = nil) -> String {
+        [happened, safe, next]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+    }
+
+    /// The technical text for `error`, for a Show Details disclosure or the Debug pane — never
+    /// for the primary message. It keeps `localizedDescription` (which can name file paths,
+    /// codes, or tools) and adds the error's type and case when the description doesn't
+    /// already say them, because a bare Swift error's description is only "The operation
+    /// couldn't be completed."
+    public static func technicalDetail(for error: any Error) -> String {
+        let described = error.localizedDescription.trimmingCharacters(in: .whitespacesAndNewlines)
+        let reflected = String(reflecting: error).trimmingCharacters(in: .whitespacesAndNewlines)
+        if reflected.isEmpty || described.contains(reflected) { return described }
+        if described.isEmpty { return reflected }
+        return "\(described)\n\(reflected)"
     }
 
     // MARK: - Backup destination
