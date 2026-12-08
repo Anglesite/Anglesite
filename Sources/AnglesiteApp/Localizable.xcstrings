@@ -714,6 +714,9 @@
     "Anglesite uses this access to put your website online, connect its address and email, protect it, and show its visitor numbers. Anglesite buys nothing unless you approve the price first. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ Advanced ▸ Credentials." : {
 
     },
+    "Anglesite will no longer be able to publish your sites or manage their addresses and email until you sign in to Cloudflare again." : {
+
+    },
     "Anglesite's safety check couldn't run, so nothing was published." : {
 
     },
@@ -1498,6 +1501,9 @@
 
     },
     "Connected to %@" : {
+
+    },
+    "Connected with an older API token" : {
 
     },
     "Connection" : {
@@ -4615,6 +4621,9 @@
     "Sign Out" : {
 
     },
+    "Sign Out…" : {
+
+    },
     "Sign in again to save changes to this site's CMS." : {
 
     },
@@ -4628,6 +4637,9 @@
 
     },
     "Sign in with this site's own IndieAuth server to enable editing it as a CMS from other devices." : {
+
+    },
+    "Sign out of Cloudflare?" : {
 
     },
     "Sign-In Canceled" : {
@@ -4648,7 +4660,7 @@
     "Signed in as %@" : {
 
     },
-    "Signing in to Cloudflare from a Publish sheet stores this credential; it's what every Cloudflare-backed feature (publishing, Harden, Domain Config Audit, Onion Routing, Analytics, domain buy/transfer, and inbound Webmention/Micropub sync) uses first. Refreshed automatically when it expires." : {
+    "Signing in to Cloudflare from a Publish sheet stores this credential; it's what every Cloudflare-backed feature (publishing, Harden, Domain Config Audit, Onion Routing, Analytics, domain buy/transfer, and inbound Webmention/Micropub sync) uses first. Refreshed automatically when it expires. Sign Out also removes the older API token below, so Anglesite keeps no Cloudflare access on this Mac." : {
 
     },
     "Signing in…" : {
