@@ -99,13 +99,47 @@ public struct RemoteRepo: Sendable, Equatable {
     }
 }
 
+/// Why a publish to GitHub stopped, for owner copy (#2292). `reason` stays the full text for
+/// Show Details (it can name paths, git, or GitHub's own message); the app uses `kind` to say what
+/// happened, what is safe, and the next step.
+public enum RepoPublishFailureKind: Sendable, Equatable {
+    /// A `.env` file would have been published.
+    case secretFiles
+    /// The site has no files to commit.
+    case emptySite
+    /// No name and email to sign the site's history with.
+    case noIdentity
+    /// A local history step (git init, status, add, rm, commit) failed. Nothing left the Mac.
+    case historyFailed
+    /// The safety check couldn't run. Nothing left the Mac.
+    case safetyCheckUnavailable
+    /// No GitHub token, or the Keychain couldn't read it.
+    case noToken
+    /// GitHub rejected the token.
+    case tokenRejected
+    /// GitHub couldn't be reached.
+    case offline
+    /// A repository with that name is already on the owner's GitHub account.
+    case nameTaken
+    /// GitHub refused the request or sent an unexpected reply; no repository was made.
+    case githubRefused
+    /// The repository was created on GitHub, but the push (or wiring it up) failed.
+    case createdNotPushed
+    /// Anything else.
+    case other
+}
+
 /// User-facing failure from the bootstrap pipeline.
 public struct RepoBootstrapError: LocalizedError, Equatable, Sendable {
-    /// The user-facing explanation — written for the site owner (what went wrong and what to do),
-    /// not as a git diagnostic. Surfaced verbatim via `RepoBootstrap.Event.failed`.
+    /// The full explanation, for Show Details. Surfaced via `RepoBootstrap.Event.failed`.
     public let reason: String
-    /// Wraps a user-facing failure message.
-    public init(reason: String) { self.reason = reason }
+    /// What kind of failure it is, for the owner copy (#2292).
+    public let kind: RepoPublishFailureKind
+    /// Wraps a failure message.
+    public init(reason: String, kind: RepoPublishFailureKind = .other) {
+        self.reason = reason
+        self.kind = kind
+    }
     /// `LocalizedError` conformance so `error.localizedDescription` shows `reason` rather than a
     /// generic "operation couldn't be completed".
     public var errorDescription: String? { reason }

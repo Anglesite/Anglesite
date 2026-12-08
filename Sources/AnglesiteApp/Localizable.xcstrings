@@ -564,6 +564,9 @@
     "Add record" : {
 
     },
+    "Add your GitHub token in Settings → Credentials, then try again." : {
+
+    },
     "Added the community to your list" : {
 
     },
@@ -843,6 +846,9 @@
     "Anglesite couldn't find where your site keeps its colors and fonts, so it didn't apply the theme." : {
 
     },
+    "Anglesite couldn't find your GitHub token." : {
+
+    },
     "Anglesite couldn't finish ending the experiment." : {
 
     },
@@ -957,10 +963,16 @@
     "Anglesite couldn't publish the post." : {
 
     },
+    "Anglesite couldn't publish your site to GitHub." : {
+
+    },
     "Anglesite couldn't reach Cloudflare." : {
 
     },
     "Anglesite couldn't reach Cloudflare. Your email protection records are unchanged. Check your internet connection, then try again." : {
+
+    },
+    "Anglesite couldn't reach GitHub." : {
 
     },
     "Anglesite couldn't reach your site to load your followers." : {
@@ -1137,6 +1149,12 @@
     "Anglesite couldn't save your security contact settings." : {
 
     },
+    "Anglesite couldn't save your site's history before publishing." : {
+
+    },
+    "Anglesite couldn't save your site's history, because this Mac has no name and email set for it." : {
+
+    },
     "Anglesite couldn't save your social media plan." : {
 
     },
@@ -1185,6 +1203,9 @@
     "Anglesite couldn't update your email protection records on Cloudflare. Try again." : {
 
     },
+    "Anglesite created the repository on GitHub, but couldn't send your site to it." : {
+
+    },
     "Anglesite is open source. The complete source code for this version, including the libgit2 and LibXDiff code built into it, is published on GitHub with instructions for rebuilding it." : {
 
     },
@@ -1206,7 +1227,13 @@
     "Anglesite saved your choices but couldn't update this site's files to match." : {
 
     },
+    "Anglesite stopped this publish, because your site has a private settings file that would go to GitHub." : {
+
+    },
     "Anglesite's safety check couldn't run, so nothing was published. Your edits are saved." : {
+
+    },
+    "Anglesite's safety check couldn't run." : {
 
     },
     "Anglesite's safety check found something that shouldn't go public. Nothing was published — your live site hasn't changed, and your edits are saved." : {
@@ -2626,6 +2653,9 @@
     "Delete record" : {
 
     },
+    "Delete the empty repository on GitHub, then try again." : {
+
+    },
     "Dependency Updates" : {
 
     },
@@ -3134,6 +3164,12 @@
 
     },
     "GitHub" : {
+
+    },
+    "GitHub didn't accept your GitHub token." : {
+
+    },
+    "GitHub didn't create the repository." : {
 
     },
     "Give it a different name, then try again." : {
@@ -3740,6 +3776,9 @@
     "Move To…" : {
 
     },
+    "Move the file out of your site, then try again. Show Details names it." : {
+
+    },
     "Move to Drafts" : {
 
     },
@@ -4092,6 +4131,9 @@
 
     },
     "Nothing was published." : {
+
+    },
+    "Nothing was sent to GitHub." : {
 
     },
     "Nothing was set up." : {
@@ -4833,6 +4875,9 @@
 
     },
     "Rename failed" : {
+
+    },
+    "Rename the repository on GitHub, or rename this site, then try again." : {
 
     },
     "Rename…" : {
@@ -6111,6 +6156,9 @@
     "Try again in a few minutes." : {
 
     },
+    "Try again in a few minutes. Show Details has GitHub's reason." : {
+
+    },
     "Try again in a moment." : {
 
     },
@@ -6121,6 +6169,9 @@
 
     },
     "Try again." : {
+
+    },
+    "Try again. Show Details has more information." : {
 
     },
     "Turn On" : {
@@ -6242,6 +6293,9 @@
 
     },
     "Update This File" : {
+
+    },
+    "Update your GitHub token in Settings → Credentials, then try again." : {
 
     },
     "Updating %@ zone settings in Cloudflare…" : {
@@ -6577,6 +6631,9 @@
     "Your DNS records are unchanged." : {
 
     },
+    "Your GitHub account already has a repository with this site's name." : {
+
+    },
     "Your Mac doesn't have enough free space for the screening model (%@)." : {
 
     },
@@ -6673,6 +6730,9 @@
     "Your site doesn't have a followers list online yet." : {
 
     },
+    "Your site has no files to publish yet." : {
+
+    },
     "Your site is live. Connect a domain?" : {
 
     },
@@ -6680,6 +6740,9 @@
 
     },
     "Your site isn't on the web yet. Choose Publish Site to put it there." : {
+
+    },
+    "Your site on this Mac is unchanged." : {
 
     },
     "Your site wasn't backed up" : {

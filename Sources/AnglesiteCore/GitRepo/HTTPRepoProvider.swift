@@ -46,7 +46,7 @@ public struct HTTPRepoProvider: RepoProvider {
         do {
             created = try await client.createRepo(name: name, isPrivate: isPrivate, token: token)
         } catch let apiError as GitHubRepoAPIError {
-            throw RepoBootstrapError(reason: Self.message(for: apiError))
+            throw RepoBootstrapError(reason: Self.message(for: apiError), kind: Self.kind(for: apiError))
         }
 
         // The remote repository now exists — every failure past this point must say so in its
@@ -54,12 +54,12 @@ public struct HTTPRepoProvider: RepoProvider {
         // GitHub actually has a (possibly empty) repo the user now owns.
         SwiftGit2Bootstrap.ensureInitialized
         guard case .success(let repo) = Repository.at(source) else {
-            throw RepoBootstrapError(reason: "Created \(created.url.absoluteString), but \(source.path) isn't a git repository to push from.")
+            throw RepoBootstrapError(reason: "Created \(created.url.absoluteString), but \(source.path) isn't a git repository to push from.", kind: .createdNotPushed)
         }
 
         let url = remoteURL(created)
         if case .failure(let error) = repo.addRemote(named: "origin", url: url) {
-            throw RepoBootstrapError(reason: "Created \(created.url.absoluteString), but couldn't set its origin remote: \(error.localizedDescription)")
+            throw RepoBootstrapError(reason: "Created \(created.url.absoluteString), but couldn't set its origin remote: \(error.localizedDescription)", kind: .createdNotPushed)
         }
 
         // `ensureCommittable` (RepoBootstrap's preflight) has already run by the time
@@ -84,7 +84,7 @@ public struct HTTPRepoProvider: RepoProvider {
 
         let refspec = "refs/heads/\(branch):refs/heads/\(branch)"
         if case .failure(let error) = repo.push(remoteName: "origin", refspec: refspec, credentials: credentials) {
-            throw RepoBootstrapError(reason: "Created \(created.url.absoluteString), but the push failed: \(error.localizedDescription)")
+            throw RepoBootstrapError(reason: "Created \(created.url.absoluteString), but the push failed: \(error.localizedDescription)", kind: .createdNotPushed)
         }
 
         return created
@@ -95,12 +95,21 @@ public struct HTTPRepoProvider: RepoProvider {
         do {
             token = try tokenProvider()
         } catch {
-            throw RepoBootstrapError(reason: "Couldn't read the GitHub token from the Keychain: \(error)")
+            throw RepoBootstrapError(reason: "Couldn't read the GitHub token from the Keychain: \(error)", kind: .noToken)
         }
         guard let token, !token.isEmpty else {
-            throw RepoBootstrapError(reason: "No GitHub token found — add one in Settings → Advanced → Credentials.")
+            throw RepoBootstrapError(reason: "No GitHub token found — add one in Settings → Advanced → Credentials.", kind: .noToken)
         }
         return token
+    }
+
+    private static func kind(for error: GitHubRepoAPIError) -> RepoPublishFailureKind {
+        switch error {
+        case .network: return .offline
+        case .unauthorized: return .tokenRejected
+        case .nameAlreadyExists: return .nameTaken
+        case .http, .api, .malformedResponse: return .githubRefused
+        }
     }
 
     private static func message(for error: GitHubRepoAPIError) -> String {
