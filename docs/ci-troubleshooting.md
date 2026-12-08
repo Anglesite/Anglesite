@@ -47,7 +47,7 @@ in this repo's Swift code.
 ## `build-test` — main macOS build/test (macos-26)
 
 **What it runs:** checks out the sibling `anglesite-skills` plugin (pinned to
-a specific tag — see `ref: v1.9.0` in the job), installs its deps, verifies
+a specific tag — see `ref: v1.14.0` in the job), installs its deps, verifies
 the `container-image.json`, `website-template.json` and `emdash-site.json`
 attributions manifests, builds the package in debug, runs the full `swift test --parallel`
 (skipping the timing-sensitive filter), then runs the timing-sensitive
@@ -436,6 +436,21 @@ are deliberately redundant (static lint + runtime leak detection).
 directly instead of `AnglesiteTestSupport`'s `TemporaryUserDefaults` /
 `withTemporaryUserDefaults`. Fix at the source — see `CONTRIBUTING.md` ▸
 Testing.
+
+**Also in this lane:** `scripts/check-owner-error-text.sh` and its fixture
+test ([#2292](https://github.com/Anglesite/Anglesite/issues/2292)). It is a
+per-file ratchet on `localizedDescription` in `Sources/AnglesiteApp`, against
+`scripts/lib/owner-error-text-baseline.txt`. It matches only the word
+`localizedDescription`, so `"\(error)"` or `String(describing: error)` in owner
+text gets past it: green is not proof that no raw error reaches the owner. A
+red means one of these:
+
+- A file has more uses than its limit. Write the message with
+  `OwnerFacingCopy.failure(_:safe:next:error:)` and show the error with
+  `FailureDetailsView`. A Debug-pane log line can carry the marker
+  `owner-error-text: not shown` instead.
+- A file has fewer uses than its limit. Good: run
+  `scripts/check-owner-error-text.sh --update` and commit the lower number.
 
 ## AppIntents schema conformance — `ios-build`'s last step (macos-26)
 

@@ -12,6 +12,7 @@ import { renderHoverOutline } from "./hover-outline.js";
 import { wireImageDrop } from "./image-drop.js";
 import { bootPageBridge } from "./page-bridge.js";
 import { showToast } from "./toast.js";
+import { setStrings } from "../strings.js";
 import { computeHandleRect, findBlockElement } from "../selection.js";
 import { BLOCK_ID_ATTR } from "../hit-test.js";
 import { ROOT_PARENT_ID } from "../types.js";
@@ -35,7 +36,7 @@ declare global {
     __anglesiteWysiwygKeyboardNav?: KeyboardNavigation;
     __anglesiteWysiwygAccessibility?: AccessibilityAnnotator;
     __anglesiteWysiwygMount?: {
-      mount: (initialModel: BlockModel, displayNames?: Record<string, string>, selectedBlockId?: BlockId | null) => WysiwygEngine;
+      mount: (initialModel: BlockModel, displayNames?: Record<string, string>, selectedBlockId?: BlockId | null, strings?: Record<string, string>) => WysiwygEngine;
       unmount: () => void;
       dropTargetAt: (x: number, y: number) => { parentId: string; slot: string; index: number };
     };
@@ -382,7 +383,15 @@ snapshotSourceAnnotations(document);
 // WysiwygEngine needs an initialModel, which is only known once the native host has fetched one —
 // so this just exposes a `mount()` entry point the Swift host calls via `evaluateJavaScript`.
 window.__anglesiteWysiwygMount = {
-  mount(initialModel: BlockModel, displayNames: Record<string, string> = {}, selectedBlockId: BlockId | null = null): WysiwygEngine {
+  mount(
+    initialModel: BlockModel,
+    displayNames: Record<string, string> = {},
+    selectedBlockId: BlockId | null = null,
+    strings: Record<string, string> = {},
+  ): WysiwygEngine {
+    // The app's translations of the engine's own text (#2408), installed before anything below
+    // can render a label or a notice.
+    setStrings(strings);
     // Idempotent: dispose any already-mounted engine/RichTextEditor/QualityGateChips first (#1225
     // final-review round 2, Finding B) — see the original comment on this behavior for why.
     disposeMounted();

@@ -34,7 +34,9 @@ struct SitesLauncherView: View {
         let id = UUID()
         let urlString: String
     }
-    @State private var loadError: String?
+    /// The failure the launcher shows in place of its list: an owner summary plus the thrown
+    /// error under Show Details (#2292).
+    @State private var loadError: OwnerFacingCopy.Failure?
     @State private var deciding = true
     /// Guards `presentNewSite()` against a double-trigger while it is preparing (it `await`s
     /// before `newSiteSession` is set, so two near-simultaneous callers could both pass a
@@ -211,7 +213,7 @@ struct SitesLauncherView: View {
         HStack {
             Text("Sites").font(.title2.bold())
             Spacer()
-            Button("Reload sites", systemImage: "arrow.clockwise") {
+            Button("Reload Sites", systemImage: "arrow.clockwise") {
                 Task { await refreshSites() }
             }
             .labelStyle(.iconOnly)
@@ -301,7 +303,8 @@ struct SitesLauncherView: View {
             }
             Button("OK", role: .cancel) {}
         } message: { site in
-            Text("“\(site.name)” is missing required files: \(site.missingSentinels.joined(separator: ", ")). Restore them to open the site, or remove it from Anglesite with its row menu.")
+            // #2292: no file names here — say what happened, what's safe, and the next step.
+            Text("Anglesite can't open “\(site.name)” because some of its files are missing. Nothing was deleted. Restore the missing files from a backup, or remove the site from Anglesite with its row menu.")
         }
         .confirmationDialog(
             "Remove “\(siteToRemoveName)” from Anglesite?",
@@ -320,7 +323,7 @@ struct SitesLauncherView: View {
         } message: { site in
             // Removal only forgets the site here — the package on disk is untouched, matching
             // `SiteStore.remove(id:)`. Owners can still open it in Finder, VS Code, or the CLI.
-            Text("This removes it from Anglesite's list only. The files in \(site.packageURL.path) are left on disk.")
+            Text("This removes it from Anglesite's list only. Its files stay on this Mac.")
         }
         .alert(
             "Rename Site",
@@ -413,13 +416,15 @@ struct SitesLauncherView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func errorState(_ message: String) -> some View {
+    private func errorState(_ failure: OwnerFacingCopy.Failure) -> some View {
         VStack(spacing: 8) {
             Image(systemName: "exclamationmark.triangle")
                 .font(.largeTitle).foregroundStyle(.orange)
-            Text("Couldn't load sites").font(.headline)
-            Text(message).font(.callout).foregroundStyle(.secondary)
+            Text(failure.summary).font(.callout)
                 .multilineTextAlignment(.center).frame(maxWidth: 360)
+            if let detail = failure.detail {
+                FailureDetailsView(detail: detail).frame(maxWidth: 360)
+            }
             Button("Retry") { Task { await refreshSites() } }
         }
         .padding(24)
@@ -430,8 +435,8 @@ struct SitesLauncherView: View {
         HStack {
             Spacer()
             Menu {
-                Button("Create new site…") { Task { await presentNewSite() } }
-                Button("Import existing site…") { openFolder() }
+                Button("Create New Site…") { Task { await presentNewSite() } }
+                Button("Import Existing Site…") { openFolder() }
             } label: {
                 Label("Add Site", systemImage: "plus")
             }
@@ -454,7 +459,7 @@ struct SitesLauncherView: View {
         if site.needsReauthorization {
             return String(localized: "Anglesite lost access to this site, likely after a restart. Double-click to relocate it and restore access.")
         }
-        return String(localized: "Site is missing required files: \(site.missingSentinels.joined(separator: ", "))")
+        return String(localized: "Some of this site's files are missing. Double-click for what to do.")
     }
 
     /// The row's VoiceOver value: the site's validity, mirroring `helpText(for:)`'s three states.
@@ -493,7 +498,11 @@ struct SitesLauncherView: View {
             openWindow(value: healed.id)
             dismissWindow()
         } catch {
-            loadError = error.localizedDescription
+            loadError = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't get access to “\(site.name)” again."),
+                safe: String(localized: "Its files are unchanged."),
+                next: String(localized: "Double-click the site and find it again."),
+                error: error)
         }
     }
 
@@ -521,7 +530,11 @@ struct SitesLauncherView: View {
                     sites[index].name = updated.name
                 }
             } catch {
-                loadError = String(localized: "Couldn't rename \(site.name): \(error.localizedDescription)")
+                loadError = OwnerFacingCopy.failure(
+                    String(localized: "Anglesite couldn't rename “\(site.name)”."),
+                    safe: String(localized: "The site is unchanged."),
+                    next: String(localized: "Try again."),
+                    error: error)
             }
         }
     }
@@ -540,7 +553,11 @@ struct SitesLauncherView: View {
                 try await SiteStore.shared.remove(id: site.id)
                 sites.removeAll { $0.id == site.id }
             } catch {
-                loadError = String(localized: "Couldn't remove \(site.name): \(error.localizedDescription)")
+                loadError = OwnerFacingCopy.failure(
+                    String(localized: "Anglesite couldn't remove “\(site.name)” from its list."),
+                    safe: String(localized: "The site's files are unchanged."),
+                    next: String(localized: "Try again."),
+                    error: error)
             }
         }
     }
@@ -552,8 +569,12 @@ struct SitesLauncherView: View {
                 await refreshSites()
                 open(site: site)
             } catch {
-                // `SiteActions.ImportError.localizedDescription` names the package and the reason.
-                loadError = error.localizedDescription
+                // `SiteActions.ImportError`'s description names the package and the
+                // reason — technical detail, so it goes under Show Details (#2292).
+                loadError = OwnerFacingCopy.failure(
+                    String(localized: "Anglesite couldn't add that site."),
+                    next: String(localized: "Try again, or choose a different folder."),
+                    error: error)
             }
         }
     }
@@ -640,7 +661,11 @@ struct SitesLauncherView: View {
             sites = await SiteStore.shared.sites
             loadError = nil
         } catch {
-            loadError = String(localized: "\(error.localizedDescription)")
+            loadError = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't load your list of sites."),
+                safe: String(localized: "Your sites' files are unchanged."),
+                next: String(localized: "Click Retry."),
+                error: error)
         }
     }
 

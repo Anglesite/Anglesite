@@ -5,8 +5,9 @@ import AnglesiteCore
 /// it against GitHub, store it in the Keychain, and let the parked publish proceed. Surfaced by
 /// `PublishModel` when `RepoBootstrap` reports `.needsAuth` — i.e. no token is in the Keychain yet.
 ///
-/// Modeled directly on `CloudflareTokenPromptView`. GitHub has no token-template pre-fill (unlike
-/// Cloudflare's `AnglesiteTokenTemplate`), so there's a single numbered step rather than three.
+/// Modeled on the Cloudflare pasted-token prompt that #1204 and #2290 replaced with OAuth sign-in.
+/// GitHub has no token-template pre-fill (unlike Cloudflare's `AnglesiteTokenTemplate`), so
+/// there's a single numbered step.
 ///
 /// The view only onboards the token. Long-term management (replacing, clearing) happens in
 /// Settings → Advanced → Credentials, which shares the same Keychain slot (`SecretAccounts.gitHubToken`),
@@ -56,7 +57,7 @@ struct GitHubTokenPromptView: View {
             .font(.callout)
             .fixedSize(horizontal: false, vertical: true)
 
-            SecureField("Personal access token", text: $token, prompt: Text("paste token"))
+            SecureField("Personal access token", text: $token, prompt: Text("Required"))
                 .textFieldStyle(.roundedBorder)
                 .focused($fieldFocused)
                 .disabled(isInputLocked)

@@ -106,6 +106,8 @@ public actor SocialWorkerProvisionCommand {
     private let markdownForAgentsCommand: MarkdownForAgentsCommand
     private let domainConfigDriftSource: CloudflareDeployTarget.DomainConfigDriftSource
     private let emdashEncryptionKeySource: EmDashDeployTarget.EncryptionKeySource
+    /// Forwarded into the internal `CloudflareDeployTarget` (#2213).
+    private let publishHistoryRecorder: PublishHistoryRecorder?
 
     /// Creates a provisioner. Every dependency defaults to its production conformer; tests (and
     /// `DeployModel`, which threads its own executor) override only the seams they need.
@@ -135,7 +137,10 @@ public actor SocialWorkerProvisionCommand {
         /// what lets a test's injected fake actually govern `provision()`'s internal target.
         domainConfigDriftSource: @escaping CloudflareDeployTarget.DomainConfigDriftSource = CloudflareDeployTarget.defaultDomainConfigDriftSource,
         /// An EmDash site's `EMDASH_ENCRYPTION_KEY` (#2103), for `EmDashDeployTarget`.
-        emdashEncryptionKeySource: @escaping EmDashDeployTarget.EncryptionKeySource = EmDashDeployTarget.defaultEncryptionKeySource
+        emdashEncryptionKeySource: @escaping EmDashDeployTarget.EncryptionKeySource = EmDashDeployTarget.defaultEncryptionKeySource,
+        /// Mirrors `CloudflareDeployTarget.publishHistoryRecorder` (#2213): `nil` (no publish
+        /// history, no network) unless a caller forwards one, as `DeployModel` does.
+        publishHistoryRecorder: PublishHistoryRecorder? = nil
     ) {
         self.tokenSource = tokenSource
         self.executor = executor
@@ -149,6 +154,7 @@ public actor SocialWorkerProvisionCommand {
         self.markdownForAgentsCommand = markdownForAgentsCommand
         self.domainConfigDriftSource = domainConfigDriftSource
         self.emdashEncryptionKeySource = emdashEncryptionKeySource
+        self.publishHistoryRecorder = publishHistoryRecorder
     }
 
     /// Provisions every Cloudflare resource the active workers need (D1, KV, R2, Queues,
@@ -201,7 +207,7 @@ public actor SocialWorkerProvisionCommand {
         /// Explicit per-deploy opt-in that the user has acknowledged inbound Webmention requires
         /// the Cloudflare Workers Paid plan (#359) — `DeployModel` sets this from
         /// `SiteSettings.webmentionReceivePaidPlanAcknowledged` plus the in-flight confirmation
-        /// sheet's "Enable & retry" action. Ignored unless a `webmention` worker is active.
+        /// sheet's "Enable & Retry" action. Ignored unless a `webmention` worker is active.
         acknowledgesPaidPlan: Bool = false,
         /// Effective active dynamic `/.well-known/` route claims (#746), with owner attribution —
         /// forwarded verbatim to `DeployCommand.deploy`'s pre-build #744 collision check, the same
@@ -263,7 +269,9 @@ public actor SocialWorkerProvisionCommand {
         /// Agents step's outcome as it happens.
         onMarkdownForAgents: DeployCommand.MarkdownForAgentsObserver? = nil,
         /// Forwarded verbatim to `DeployCommand.deploy` so a caller can surface deploy progress.
-        onProgress: ProgressHandler? = nil
+        onProgress: ProgressHandler? = nil,
+        /// Forwarded verbatim to `DeployCommand.deploy`, for the site's publish history (#2213).
+        publishOrigin: PublishHistoryEntry.Origin = .manual
     ) async -> Result {
         // #1821 PR review: `knownResources` (from `SiteSettings.provisionedWorkerResources`) is
         // the primary source of truth, but it's only backfilled by a *successful* `provision()`
@@ -301,7 +309,8 @@ public actor SocialWorkerProvisionCommand {
             customDomainAttachCommand: customDomainAttachCommand,
             markdownForAgentsCommand: markdownForAgentsCommand,
             domainConfigDriftSource: domainConfigDriftSource,
-            accountIDSource: { apiToken in await self.accountIDSource(apiToken) })
+            accountIDSource: { apiToken in await self.accountIDSource(apiToken) },
+            publishHistoryRecorder: publishHistoryRecorder)
 
         // #2103: an EmDash site is its EmDash Worker, provisioned and published by
         // `EmDashDeployTarget`. Routed here so the app's Publish Site and the headless App Intents
@@ -344,7 +353,8 @@ public actor SocialWorkerProvisionCommand {
                 wellKnownDynamicClaims: composable.isEmpty
                     ? [] : EmDashSocialComposition.composableClaims(wellKnownDynamicClaims, workers: workers),
                 onPreflight: onPreflight, onDomainAttach: onDomainAttach,
-                onMarkdownForAgents: onMarkdownForAgents, onProgress: onProgress)
+                onMarkdownForAgents: onMarkdownForAgents, onProgress: onProgress,
+                publishOrigin: publishOrigin)
             // EmDash's own resources are in `SiteSettings.emdashResources`, recorded by the
             // target; these are the social endpoints'.
             return Self.result(deployResult, resources: await target.socialResources ?? resources)
@@ -365,7 +375,8 @@ public actor SocialWorkerProvisionCommand {
             siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory,
             currentRoutes: currentRoutes, wellKnownDynamicClaims: wellKnownDynamicClaims,
             onPreflight: onPreflight, onDomainAttach: onDomainAttach,
-            onMarkdownForAgents: onMarkdownForAgents, onProgress: onProgress)
+            onMarkdownForAgents: onMarkdownForAgents, onProgress: onProgress,
+            publishOrigin: publishOrigin)
         return Self.result(deployResult, resources: await target.resources)
     }
 

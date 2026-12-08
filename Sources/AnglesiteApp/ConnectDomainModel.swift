@@ -104,7 +104,7 @@ final class ConnectDomainModel {
         sheetPresented = false
     }
 
-    /// "Not now" — dismisses without writing anything. `DOMAIN_CHOICE` stays whatever it already
+    /// "Not Now" — dismisses without writing anything. `DOMAIN_CHOICE` stays whatever it already
     /// was (`later` by default), so this is a true no-op.
     func notNow() {
         dismissSheet()
@@ -125,7 +125,7 @@ final class ConnectDomainModel {
         phase = .enteringHostname
     }
 
-    /// "Use a different domain" — from `.connected`, lets the owner correct a previously-declared
+    /// "Use a Different Domain" — from `.connected`, lets the owner correct a previously-declared
     /// hostname (a typo, or switching domains entirely) instead of being stuck with only "Done"
     /// (#1194 review round 3: the sheet had become a dead end once a transfer was declared). Seeds
     /// `hostnameInput` with the currently-connected hostname so `submitTransfer()` reaches it

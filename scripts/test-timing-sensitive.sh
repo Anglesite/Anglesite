@@ -17,8 +17,10 @@
 # concurrent load" the suites below need — no extra flag required.
 #
 # Prerequisites:
-#   - Xcode 27+ toolchain selected (CI selects the newest installed Xcode before
+#   - macOS: Xcode 27+ toolchain selected (CI selects the newest installed Xcode before
 #     invoking this script; locally, point DEVELOPER_DIR at one).
+#   - Linux: the swift:6.3.3-noble image's toolchain (the linux-build-test lane runs this
+#     script too; there the filter matches only the suites the off-Darwin manifest builds).
 #
 # Usage:
 #   scripts/test-timing-sensitive.sh

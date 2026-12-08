@@ -738,7 +738,7 @@ struct SiteWindow: View {
             Button {
                 model.openSiriReadiness()
             } label: {
-                Label("Siri AI Readiness", systemImage: "sparkles")
+                Label("Siri AI Readiness", systemImage: "waveform")
             }
             .disabled(!model.canOpenSiriReadiness)
             .help("Check whether Siri workflows are ready for this site")
@@ -1333,9 +1333,12 @@ struct SiteWindow: View {
             }
         }
         .sheet(isPresented: $bindableModel.deploy.tokenPromptPresented) {
-            CloudflareOAuthSignInView(model: model.deploy) {
-                model.deploy.cancelTokenPrompt()
-            }
+            CloudflareOAuthSignInView(
+                reason: String(localized: "Publishing needs a one-time sign-in to your Cloudflare account."),
+                tokenVerification: model.deploy.tokenVerification,
+                signInHint: model.deploy.signInHint,
+                onSignIn: { model.deploy.beginSignInWithCloudflare() },
+                onCancel: { model.deploy.cancelTokenPrompt() })
         }
         .sheet(isPresented: $bindableModel.deploy.workerNameConflictPresented) {
             if case .workerNameConflict(let name) = model.deploy.phase {
@@ -1559,7 +1562,7 @@ struct SiteWindow: View {
                         // `update()` so the version stamp lands and the sheet doesn't
                         // re-nag on every site open.
                         ToolbarItem(placement: .confirmationAction) {
-                            Button("OK") { updateModel.update() }
+                            Button("Done") { updateModel.update() }
                         }
                     } else {
                         ToolbarItem(placement: .cancellationAction) {
@@ -1714,7 +1717,7 @@ struct SiteWindow: View {
             Text("This will remove the file from your site. You can bring it back with Edit ▸ Undo.")
         }
         .alert(
-            "Couldn't complete that action",
+            model.contentActionKind.failureTitle,
             isPresented: Binding(
                 get: { model.contentActionError != nil },
                 set: { if !$0 { model.contentActionError = nil } }),
@@ -2135,7 +2138,7 @@ struct SiteWindow: View {
                         } catch {
                             await logCenter.append(
                                 source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
-                                text: "failed to embed license metadata into dropped image: \(error.localizedDescription)")
+                                text: "failed to embed license metadata into dropped image: \(error.localizedDescription)") // owner-error-text: not shown (Debug pane)
                         }
                     }
 
@@ -2150,7 +2153,7 @@ struct SiteWindow: View {
                     } catch {
                         await logCenter.append(
                             source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
-                            text: "failed to write dropped image into public/images: \(error.localizedDescription)")
+                            text: "failed to write dropped image into public/images: \(error.localizedDescription)") // owner-error-text: not shown (Debug pane)
                         return
                     }
                     guard let assetPath else { return }

@@ -256,7 +256,10 @@ private struct InspectorChrome<M: InspectorEditorModel & Observable, Form: View>
                 if let loadError = model.loadError {
                     ContentUnavailableView {
                         Label("Can't open \(model.file.name)", systemImage: "exclamationmark.triangle")
-                    } description: { Text(loadError) } actions: {
+                    } description: {
+                        Text(loadError)
+                        if let detail = model.loadErrorDetail { FailureDetailsView(detail: detail) }
+                    } actions: {
                         Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([model.file.url]) }
                     }
                 } else if model.isLoading {
