@@ -81,7 +81,8 @@ markers (D6), it is app-owned state, never in `Source/`:
 | `sourceCommit` | the commit `PublishCheckout` pinned for this attempt (#2255), which today is only logged |
 | `changedPages` | the difference between this publish's page list and the previous entry's, using the same route list `DeployedRoutesSnapshot` already saves |
 | `origin` | `edit` (background publish), `manual` (Publish Now) or `wentBack` (§3) |
-| `restoredFrom` | `wentBack` only: the `versionID` of the entry gone back to. Going back makes a **new** version (§3), so this links it to the version it reproduces. A `wentBack` entry copies that entry's `sourceCommit` and route list, so the resume question (§4) has a commit to restore and the next publish's `changedPages` compares against the pages actually live. |
+| `assetManifest` | the static-asset manifest this publish uploaded (path → `{hash, size}`), stored beside the history as `Config/publish-manifests/<versionID>.json` and trimmed with it. Cloudflare doesn't report a version's manifest (measured, see "Spike: static assets"), so going back (§3) needs this copy. Hashes must be wrangler's own (the first 32 hex characters of BLAKE3 over the file's base64 content plus its extension), computed from `dist/` just before the deploy, so Cloudflare recognises files it already holds. |
+| `restoredFrom` | `wentBack` only: the `versionID` of the entry gone back to. Going back makes a **new** version (§3), so this links it to the version it reproduces. A `wentBack` entry copies that entry's `sourceCommit`, route list and `assetManifest`, so the resume question (§4) has a commit to restore and the next publish's `changedPages` compares against the pages actually live. |
 
 The deploy also gains `--tag anglesite --message "<summary>"`, so the history reads sensibly in
 Cloudflare's own dashboard. The summary is plain text, e.g. "Updated Home, Menu".
@@ -128,14 +129,20 @@ and page names, and never "commit", "deployment", "rollback" or "Worker".
    settings (`GET …/versions/{id}`). Upload them with the secret bindings left out and
    `keep_bindings: ["secret_text"]`, so Cloudflare carries the current secrets over. The app
    never sends or needs secret values.
-   - **Measured path:** the script upload (`PUT …/workers/scripts/{name}`), which makes the new
-     version and deploys it at 100% in one call. The spike confirmed that it keeps the newest
-     secrets, even while an older version was live.
-   - **Preferred if it works:** the versions upload (`POST …/workers/scripts/{name}/versions`)
-     followed by `POST …/deployments` at 100%. It can carry the
-     `"workers/message": "Went back to the version from <time>"` annotation and separate the
-     upload from the switch. Whether it honours `keep_bindings` is not yet measured (open
-     question 1). If it doesn't, use the measured path.
+   The static files come from the chosen entry's `assetManifest`: open an assets upload session
+   (`POST …/workers/scripts/{name}/assets-upload-session`) with that manifest, and put the
+   completion token it returns in the upload's `assets` metadata.
+   - **Upload:** the versions upload (`POST …/workers/scripts/{name}/versions`), then
+     `POST …/deployments` at 100%, carrying the
+     `"workers/message": "Went back to the version from <time>"` annotation. Both measured: it
+     honours `keep_bindings` and needs no `force`.
+   - **Alternative:** the script upload (`PUT …/workers/scripts/{name}`), which makes the version
+     and deploys it in one call. Also measured to keep the newest secrets, but it can't separate
+     the upload from the switch.
+   - **If Cloudflare asks for files** (the session's `buckets` aren't empty), it no longer holds
+     some of the chosen version's files. The app doesn't keep old builds, so going back stops
+     with the "files are no longer kept" message (§5) and leaves the live site as it was. Open question
+     1 asks whether that can happen within the 30-day window.
    - **Not a fallback: re-sending values.** The app does hold the ActivityPub signing key and
      the publish token in `SecretStore` (`ActivityPubKeyProvisioning`), but not every secret: some
      are set outside the app (e.g. IndieAuth's). Copying held values into an upload would make
@@ -197,6 +204,7 @@ owner decides what happens to that newer work.
 | Cloudflare refuses (Durable Object change, missing storage binding) | "This version can't be restored because your site's settings have changed since then." The details go to the Debug pane (Logs are sacred). |
 | Cloudflare answers 10220 ("a secret has changed") | Never expected, because §3 doesn't roll back. It means the app sent the wrong request, so it is logged as an internal error: the generic "Going back didn't work. Your site is unchanged." with the details in the Debug pane, not the "settings have changed" copy, which would hide the bug. |
 | An older version is live outside the app (someone rolled back in Cloudflare's dashboard), so secret edits fail with 10215 | The app notices that the live version isn't the newest one, both at publish and when provisioning's `wrangler secret put` fails with 10215, and shows the site as gone back: the status reads "Publishing paused" and the list marks the matching row "Live now". Going back to that row through §3 makes the newest version the live one again, so provisioning works afterwards. |
+| Cloudflare no longer holds some of the version's files (§3) | "That version's pages are no longer kept. Choose a more recent one." The live site is unchanged, and the pause from §3 step 1 is undone. |
 | Sign-in expired | The existing sign-in flow, then retry. |
 | A publish is in progress | Wait for it, then go back. The queue serializes them. |
 
@@ -211,13 +219,13 @@ relatively and spoken absolutely ("Tuesday, December 1 at 3:12 PM").
 ## Implementation slices
 
 1. **History.** Add `--tag`/`--message` to the deploy, read the version and deployment after
-   each publish, and write `Config/publish-history.json`. This is `AnglesiteCore` only, tested
+   each publish, and write `Config/publish-history.json` with each publish's asset manifest. This is `AnglesiteCore` only, tested
    against recorded API responses. It is useful on its own: Cloudflare's dashboard becomes
    readable.
 2. **Pause.** Add the queue `paused` state, `PublishStatus.paused`, the menu items and the
    popover actions. This also needs no Cloudflare work.
 3. **Go back.** Add the new-version upload and the deployments `POST` (§3), the Earlier Versions
-   sheet, the error mapping and the Undo. Settle open question 1 (static assets) first.
+   sheet, the error mapping and the Undo. Record `assetManifest` in slice 1 so versions published from then on can be gone back to.
 4. **Resume decision.** Add the resume question and "Keep … and edit from there", the new git
    commit restoring `sourceCommit`.
 
@@ -242,15 +250,37 @@ deleted afterwards), through the API the app would use:
 Version 1's code was readable with `GET …/content/v2?version={id}`. Secret values can't be
 read back, which is why §3 keeps them with `keep_bindings` rather than sending them.
 
+## Spike: static assets
+
+Measured 2026-12-08 on a throwaway Static Assets Worker (one page, `PLAIN`, `SECRET`, deleted
+afterwards). Its files went through the assets upload API, keyed by `{hash, size}`:
+
+| Step | Result |
+|---|---|
+| Version 1 live: page "v1", `PLAIN=v1`, `SECRET=s1` | served as published |
+| Version 2 live: page "v2", `v2`, `s2` | served as published |
+| `GET …/versions/{v1}` | code, bindings and `assets` config (`serve_directly`, `base_path`) only: **no manifest, no file list** |
+| New assets upload session with version 1's manifest, as the app kept it | `buckets: []`: Cloudflare still held every file, so **none was re-sent** and the session returned its completion token directly |
+| Versions upload (`POST …/versions`) of version 1's code, `PLAIN=v1` and that token, with **no** secret binding sent and `keep_bindings: ["secret_text"]` | accepted; the new version lists `SECRET` |
+| Deploy it at 100%, no `force` | page **"v1"**, `PLAIN=v1`, `SECRET=`**`s2`** |
+| Secret edit afterwards | works (`s3`) |
+
+The session ran minutes after version 2 replaced version 1, so it shows that files survive a
+newer publish, not how long they survive (open question 1).
+
+One limit was in this test environment only: its network proxy injects the API token on
+`api.cloudflare.com`, which replaces the one-time upload token. The file uploads therefore went
+to the upload service's own host (`api.workers.cloudflare.com/assets/public/upload`), which
+Cloudflare's 401 names. The app and wrangler talk to Cloudflare directly and aren't affected.
+
 ## Open questions
 
-1. **Static assets in the new version.** The spike Worker had no assets. A Static Assets site's
-   new version must carry the chosen version's asset manifest, through an assets upload session
-   in which files Cloudflare already holds are not re-sent. Either keep each publish's manifest in
-   the history entry (§1) or read it back from Cloudflare. Test this first in slice 3.
-   A related check: does `keep_bindings: ["secret_text"]` on the versions upload
-   (`POST …/versions`) carry the current secrets over, as it does on the script upload
-   (`PUT …/scripts/{name}`, measured above)? If not, §3 uses the script upload.
+1. **How long Cloudflare keeps an old version's files.** The spike showed that files survive a
+   newer publish. It didn't show whether files of a version that is still listed (within the
+   100 most recent, or 30 days) can be cleaned up sooner. If they can, §3's "Cloudflare asks
+   for files" case needs a better answer than "can't be restored": for example, keeping each
+   publish's built `dist/` in `Config/`, or rebuilding from `sourceCommit`. Ask Cloudflare, or
+   repeat the session check against a version a few weeks old.
 2. **What counts as "changed pages"** for a site whose pages render on request (EmDash). The
    route snapshot lists routes, not article edits. The likely answer is "Design or code changed"
    for those sites.
