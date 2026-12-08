@@ -14,7 +14,10 @@ final class EarlierVersionsModel {
     /// Bound to the sheet in `SiteWindow`.
     var sheetPresented = false
     private(set) var rows: [EarlierVersion] = []
-    var selection: EarlierVersion.ID?
+    var selection: EarlierVersion.ID? {
+        // A failure belongs to the row it was for.
+        didSet { if selection != oldValue { failure = nil } }
+    }
     /// True while a go-back runs; the action is disabled and a progress indicator shows.
     private(set) var isGoingBack = false
     /// Why the last go-back didn't happen, for the sheet's message. Cleared by the next attempt.
@@ -24,9 +27,14 @@ final class EarlierVersionsModel {
     private var manifests: [String: AssetManifest] = [:]
     private var configDirectory: URL?
 
-    /// Goes back to an entry: pauses, calls Cloudflare, records it. Returns `nil` on success.
-    var performGoBack: (PublishHistoryEntry) async -> PublishGoBack.Failure? = { _ in .failed }
-    /// The window's undo manager, for Edit ▸ Undo Go Back while the sheet is open (§4).
+    /// Goes back to an entry: pauses, calls Cloudflare, records it. Returns `nil` on success. The
+    /// flag is whether to leave publishing paused afterwards (always, except an Undo that puts
+    /// back an unpaused state).
+    var performGoBack: (PublishHistoryEntry, _ leavingPaused: Bool) async -> PublishGoBack.Failure? = { _, _ in .failed }
+    /// Whether automatic publishing is paused now, so an Undo can put that back.
+    var isPublishingPaused: () -> Bool = { false }
+    /// The undo manager Edit ▸ Undo uses while the sheet is key: the sheet's own, set by the view
+    /// from its environment, so Undo Go Back is offered only while the sheet is open (§4).
     weak var undoManager: UndoManager?
 
     var selectedRow: EarlierVersion? { rows.first { $0.id == selection } }
@@ -66,14 +74,25 @@ final class EarlierVersionsModel {
     func goBackToSelection() async {
         guard let row = selectedRow, !row.isLive, !isGoingBack else { return }
         let previous = liveRow
-        guard await goBack(to: row) else { return }
-        guard let previous, previous.entry.assetManifest != nil, let undoManager else { return }
+        let wasPaused = isPublishingPaused()
+        guard await goBack(to: row, leavingPaused: true) else { return }
+        guard let previous, previous.entry.assetManifest != nil else { return }
+        registerUndo(goingBackTo: previous, leavingPaused: wasPaused)
+    }
+
+    /// Offers Edit ▸ Undo Go Back: going back to `previous`, and putting publishing back to
+    /// paused or not as it was. If the undo can't run (a go-back is still running, or it fails),
+    /// it's offered again rather than used up.
+    private func registerUndo(goingBackTo previous: EarlierVersion, leavingPaused: Bool) {
+        guard let undoManager else { return }
         undoManager.beginUndoGrouping()
         undoManager.registerUndo(withTarget: self) { model in
             MainActor.assumeIsolated {
                 Task { @MainActor in
                     model.selection = previous.id
-                    _ = await model.goBack(to: previous)
+                    if await !model.goBack(to: previous, leavingPaused: leavingPaused) {
+                        model.registerUndo(goingBackTo: previous, leavingPaused: leavingPaused)
+                    }
                 }
             }
         }
@@ -82,13 +101,14 @@ final class EarlierVersionsModel {
     }
 
     /// Goes back to `row` and refreshes the list. Returns whether it went back.
-    private func goBack(to row: EarlierVersion) async -> Bool {
+    private func goBack(to row: EarlierVersion, leavingPaused: Bool) async -> Bool {
+        guard !isGoingBack else { return false }
         isGoingBack = true
         failure = nil
         defer { isGoingBack = false }
-        let result = await performGoBack(row.entry)
-        failure = result
+        let result = await performGoBack(row.entry, leavingPaused)
         await reload()
+        failure = result
         return result == nil
     }
 

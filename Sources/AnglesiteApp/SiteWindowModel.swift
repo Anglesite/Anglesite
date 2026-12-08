@@ -3099,11 +3099,11 @@ final class SiteWindowModel {
     /// Opens the Earlier Versions sheet.
     func showEarlierVersions() {
         guard let site, canShowEarlierVersions else { return }
-        earlierVersions.undoManager = windowUndoManager
-        earlierVersions.performGoBack = { [weak self] entry in
+        earlierVersions.performGoBack = { [weak self] entry, leavingPaused in
             guard let self else { return .failed }
-            return await self.goBack(to: entry)
+            return await self.goBack(to: entry, leavingPaused: leavingPaused)
         }
+        earlierVersions.isPublishingPaused = { [weak self] in self?.isPublishingPaused ?? false }
         Task { await earlierVersions.open(configDirectory: site.configDirectory) }
     }
 
@@ -3111,10 +3111,20 @@ final class SiteWindowModel {
     /// publish lands in the middle or right after, and leaves it paused on success, so newer
     /// changes don't replace the version the owner chose. On failure, publishing returns to how
     /// it was. Returns `nil` on success.
-    func goBack(to entry: PublishHistoryEntry) async -> PublishGoBack.Failure? {
+    ///
+    /// `leavingPaused: false` (Undo Go Back, when publishing wasn't paused before the go-back it
+    /// undoes) resumes publishing once it has gone back, so Undo puts things back as they were.
+    func goBack(to entry: PublishHistoryEntry, leavingPaused: Bool = true) async -> PublishGoBack.Failure? {
         guard let site else { return .notRestorable }
         let wasPaused = isPublishingPaused
         await setPublishingPaused(true)
+        // §3 step 1: never go back unpaused, or a waiting edit would publish over the version.
+        guard isPublishingPaused else {
+            await LogCenter.shared.append(
+                source: "deploy:\(site.id)", stream: .stderr,
+                text: "couldn't go back: automatic publishing couldn't be paused first (it hasn't started yet)")
+            return .failed
+        }
         let date = entry.publishedAt.formatted(.dateTime.weekday(.wide).month(.wide).day().hour().minute())
         let result = await deploy.goBack(
             to: entry, siteID: site.id, siteDirectory: site.sourceDirectory, configDirectory: site.configDirectory,
@@ -3122,6 +3132,7 @@ final class SiteWindowModel {
         switch result {
         case .success:
             await refreshLiveVersionDate()
+            if !leavingPaused { await setPublishingPaused(false) }
             return nil
         case .failure(let failure):
             if !wasPaused { await setPublishingPaused(false) }

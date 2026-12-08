@@ -13,6 +13,8 @@ struct EarlierVersionsSheetView: View {
     /// Whether the site's articles live in EmDash, so going back changes design and pages only.
     let isEmDashSite: Bool
     let onSignIn: () -> Void
+    /// The sheet's own undo manager: the one Edit ▸ Undo uses while the sheet is key.
+    @Environment(\.undoManager) private var undoManager
 
     var body: some View {
         VStack(spacing: 0) {
@@ -44,6 +46,9 @@ struct EarlierVersionsSheetView: View {
         .frame(minWidth: 640, idealWidth: 720, minHeight: 400, idealHeight: 480)
         .onChange(of: model.selection) { _, _ in
             Task { await model.loadSelectionDetail() }
+        }
+        .onChange(of: undoManager, initial: true) { _, manager in
+            model.undoManager = manager
         }
     }
 
