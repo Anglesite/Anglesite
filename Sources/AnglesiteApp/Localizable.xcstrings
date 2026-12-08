@@ -7,9 +7,6 @@
     "!community@instance or URL" : {
 
     },
-    "Your site is showing the version from %@. You may have newer changes that aren't on it." : {
-
-    },
     "\"%@\" isn't a usable license address. Use an https:// URL or a path on this site starting with /." : {
 
     },
@@ -6545,6 +6542,8 @@
 
     },
     "Your pages couldn't be put back to that version. Nothing was lost, and publishing is still paused." : {
+
+    },
     "Your pages will look the same; only design or code will change." : {
 
     },
@@ -6564,6 +6563,9 @@
 
     },
     "Your site is showing the version from %@. You have newer changes that aren't on it." : {
+
+    },
+    "Your site is showing the version from %@. You may have newer changes that aren't on it." : {
 
     },
     "Your site is unchanged." : {
