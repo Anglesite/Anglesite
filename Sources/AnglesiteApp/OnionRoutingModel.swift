@@ -98,7 +98,7 @@ final class OnionRoutingModel {
 
         do {
             guard let zoneID = try await reader.resolveZoneID(domain: domain, apiToken: token) else {
-                phase = .error(message: "Zone not found for \"\(domain)\". Check the domain and ensure your API token has Zone Read permission.")
+                phase = .error(message: OwnerFacingCopy.addressNotOnAccount(domain))
                 return
             }
 
@@ -119,7 +119,7 @@ final class OnionRoutingModel {
 
         do {
             guard let zoneID = try await reader.resolveZoneID(domain: domain, apiToken: token) else {
-                phase = .error(message: "Zone not found for \"\(domain)\". Check the domain and ensure your API token has Zone Read permission.")
+                phase = .error(message: OwnerFacingCopy.addressNotOnAccount(domain))
                 return
             }
 
@@ -133,15 +133,6 @@ final class OnionRoutingModel {
     }
 
     private func cloudflareErrorMessage(_ error: CloudflareError) -> String {
-        switch error {
-        case .unauthorized:
-            return "API token is unauthorized. Check that it has Zone Settings Edit permission."
-        case .http(let status):
-            return "Cloudflare API returned HTTP \(status)."
-        case .api(let message):
-            return "Cloudflare API error: \(message)"
-        case .malformedResponse:
-            return "Unexpected response from Cloudflare API."
-        }
+        OwnerFacingCopy.cloudflare(error)
     }
 }

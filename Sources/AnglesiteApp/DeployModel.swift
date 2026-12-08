@@ -441,9 +441,9 @@ final class DeployModel {
         case .blocked(let failures, _):
             return .blocked(failureCount: failures.count)
         case .workerNameConflict(let name):
-            return .failed(reason: "Worker name \"\(name)\" is already in use on your Cloudflare account — rename it in the app and publish again.")
+            return .failed(reason: String(localized: "Another site on your Cloudflare account already uses the name “\(name)”. Open the site in Anglesite and publish to choose a new name."))
         case .domainConfigDrift(let findings):
-            return .failed(reason: "\(findings.count) declared domain configuration item(s) don't match your live Cloudflare setup — review the Domain Config Audit in the app and deploy again.")
+            return .failed(reason: String(localized: "Some of your address's settings on Cloudflare don't match what this site expects. Open the site in Anglesite to review them, then publish again."))
         case .webmentionPaidPlanConfirmationNeeded:
             return .failed(reason: "unexpected: paid-plan confirmation needed outside worker provisioning")
         case .failed(let reason, _):
@@ -781,15 +781,15 @@ final class DeployModel {
         } catch let error as WorkerNameRename.RenameError {
             switch error {
             case .invalidName:
-                workerNameConflictError = String(localized: "Worker names can only contain lowercase letters, numbers, hyphens, and underscores.")
+                workerNameConflictError = String(localized: "Use only lowercase letters, numbers, hyphens, and underscores.")
             case .wranglerConfigMissing:
-                workerNameConflictError = String(localized: "Couldn't find this site's publishing settings — try publishing again.")
+                workerNameConflictError = String(localized: "Anglesite couldn't find this site's publishing settings. Try publishing again.")
             case .nameLineNotFound:
-                workerNameConflictError = String(localized: "This site's publishing settings are missing its Worker name — try publishing again.")
+                workerNameConflictError = String(localized: "This site's publishing settings are missing its name. Try publishing again.")
             }
             return
         } catch {
-            workerNameConflictError = String(localized: "Couldn't rename the Worker: \(error.localizedDescription)")
+            workerNameConflictError = String(localized: "Anglesite couldn't rename your site: \(error.localizedDescription)")
             return
         }
         pendingDeploy = nil

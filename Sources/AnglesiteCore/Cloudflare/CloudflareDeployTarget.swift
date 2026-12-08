@@ -385,8 +385,9 @@ public struct CloudflareDeployTarget: DeployTarget {
     /// connected Cloudflare account, but only when neither `SiteSettings.workerDeployed` (a full
     /// deploy has already succeeded under this name) nor `.workerProvisioned` (this site's own
     /// earlier provisioning already confirmed the name as ours, #1075) is set yet in
-    /// `Config/settings.plist` (#1960). Returns
-    /// `.workerNameConflict` on a confirmed collision, or `nil` when the check doesn't apply
+    /// `Config/settings.plist` (#1960). On a confirmed collision it renames the site to the first
+    /// free `<name>-N` (`WorkerSiteName.firstFreeName`) and returns `nil` (#2291); it returns
+    /// `.workerNameConflict` only when that rename can't be written. Also `nil` when the check doesn't apply
     /// (redeploy, already-provisioned, no candidate name) or can't be confirmed — a Cloudflare API
     /// failure here must never block a deploy that would otherwise succeed (fail open).
     static func checkWorkerNameConflict(
@@ -410,6 +411,15 @@ public struct CloudflareDeployTarget: DeployTarget {
         else { return nil }
         guard let names = try? await workerScriptNamesSource(apiToken) else { return nil }
         guard names.contains(candidateName) else { return nil }
+        // #2291: decide for the owner. Never deploy over the existing Worker (#740), but don't
+        // ask the owner to name machinery either — pick the first free `<name>-N` and carry on.
+        // Only if that rename can't be written (no `wrangler.toml`, hand-edited name line) does
+        // the conflict reach the app, which then falls back to its sheet.
+        if let freeName = WorkerSiteName.firstFreeName(after: candidateName, taken: Set(names)),
+           (try? WorkerNameRename.apply(
+               newName: freeName, siteDirectory: siteDirectory, configDirectory: configDirectory)) != nil {
+            return nil
+        }
         return .workerNameConflict(name: candidateName)
     }
 

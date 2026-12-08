@@ -253,16 +253,7 @@ final class BuyDomainModel {
         case .noToken:
             return CloudflareTokenMessage.notFoundWithHint
         case .cloudflare(let cfError):
-            switch cfError {
-            case .unauthorized:
-                return "API token is unauthorized. Check that it has Registrar permissions."
-            case .http(let status):
-                return "Cloudflare API returned HTTP \(status)."
-            case .api(let msg):
-                return "Cloudflare API error: \(msg)"
-            case .malformedResponse:
-                return "Unexpected response from Cloudflare API."
-            }
+            return OwnerFacingCopy.cloudflare(cfError)
         }
     }
 

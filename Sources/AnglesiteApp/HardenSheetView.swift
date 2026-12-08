@@ -94,7 +94,7 @@ struct HardenSheetView: View {
         case .resolvingZone:
             VStack(spacing: 8) {
                 ProgressView()
-                Text("Resolving zone and reading current state…")
+                Text("Finding your address and reading its current protection…")
                     .font(.callout).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

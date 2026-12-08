@@ -59,6 +59,9 @@
     "%@ changed on disk" : {
 
     },
+    "%@ doesn't lead to your site yet. Point the address to Cloudflare at the company you bought it from, then publish again." : {
+
+    },
     "%@ has been changed since this edit. Undoing will overwrite those changes." : {
 
     },
@@ -79,9 +82,6 @@
 
     },
     "%@ is verified as your Bluesky handle." : {
-
-    },
-    "%@ isn't connected yet — add it to Cloudflare and point its nameservers there, then redeploy." : {
 
     },
     "%@ tool" : {
@@ -468,7 +468,7 @@
     "Add Contact…" : {
 
     },
-    "Add DNS Records" : {
+    "Add Email Settings" : {
 
     },
     "Add Google verification" : {
@@ -663,6 +663,9 @@
     "Anglesite can't check your site safely until its settings can be read." : {
 
     },
+    "Anglesite can't find %@ in your Cloudflare account. Check the spelling. If the address is new, add it to Cloudflare first, or sign in again in Settings." : {
+
+    },
     "Anglesite can't preview this page's share card until the site preview is running." : {
 
     },
@@ -678,6 +681,12 @@
     "Anglesite couldn't find a Cloudflare account for this sign-in." : {
 
     },
+    "Anglesite couldn't find this site's publishing settings. Try publishing again." : {
+
+    },
+    "Anglesite couldn't prepare your site, so the safety check couldn't run." : {
+
+    },
     "Anglesite couldn't read this component's layout, so it can't be edited visually. It may use code Anglesite doesn't understand yet, or an edit made outside Anglesite may have left it incomplete. Your other pages and components aren't affected." : {
 
     },
@@ -688,6 +697,9 @@
 
     },
     "Anglesite couldn't read your Cloudflare sign-in. Sign in again in Settings." : {
+
+    },
+    "Anglesite couldn't rename your site: %@" : {
 
     },
     "Anglesite couldn't save this site's changes into its history." : {
@@ -736,6 +748,12 @@
 
     },
     "Announcements" : {
+
+    },
+    "Another site on your Cloudflare account already uses the name “%@”. Open the site in Anglesite and publish to choose a new name." : {
+
+    },
+    "Another site on your Cloudflare account already uses “%@”, and Anglesite couldn't pick a new name by itself. Until you connect your own address, visitors see this name in your site's address." : {
 
     },
     "Another tool edited the website details while you had unsaved changes." : {
@@ -1269,6 +1287,9 @@
     "Choose a WordPress export (WXR) file to import." : {
 
     },
+    "Choose a different name for your site" : {
+
+    },
     "Choose a provider" : {
 
     },
@@ -1317,7 +1338,7 @@
     "Click **Create Token**, then copy it and paste it below." : {
 
     },
-    "Click Recheck to run the pre-deploy scan against this site." : {
+    "Click Recheck to run the safety check on this site." : {
 
     },
     "Click the element in the preview…" : {
@@ -1341,7 +1362,16 @@
     "Cloudflare didn't accept this publish." : {
 
     },
+    "Cloudflare didn't answer as expected (error %lld). Try again in a few minutes." : {
+
+    },
     "Cloudflare periodically updates this zone's robots.txt with named-bot rules for the categories you choose there (Search, Agent, Training). Anglesite's own \"AI Answers\"/\"AI Training\" signals above still apply either way." : {
+
+    },
+    "Cloudflare reported a problem: %@" : {
+
+    },
+    "Cloudflare sent a reply Anglesite couldn't read. Try again in a few minutes." : {
 
     },
     "Cloudflare's Agent Readiness score checks whether AI agents and assistants can discover, read, and act on your published site — the 2026 equivalent of a Lighthouse score, but for AI agents instead of browsers." : {
@@ -1663,9 +1693,6 @@
     "Couldn't fetch the page's info — you can still add your own title." : {
 
     },
-    "Couldn't find this site's publishing settings — try publishing again." : {
-
-    },
     "Couldn't finish setup" : {
 
     },
@@ -1823,9 +1850,6 @@
         }
       }
     },
-    "Couldn't rename the Worker: %@" : {
-
-    },
     "Couldn't rename: %@" : {
 
     },
@@ -1974,9 +1998,6 @@
 
     },
     "DMARC reports go to this address so you'll hear about delivery problems." : {
-
-    },
-    "DNS records to add" : {
 
     },
     "Dashboard" : {
@@ -2387,13 +2408,16 @@
     "Find on local network" : {
 
     },
+    "Finding your address and reading its current protection…" : {
+
+    },
     "Find…" : {
 
     },
-    "Finish setting up billing for %@ in the Cloudflare dashboard, then come back and try again." : {
+    "Finish any manual steps shown earlier on your email provider's website. Email to your address starts working when the change reaches the whole internet, usually within a few hours." : {
 
     },
-    "Finish setup in your email provider's dashboard for any manual steps shown earlier, then your email will start working once DNS propagates (usually within a few hours)." : {
+    "Finish setting up billing for %@ in the Cloudflare dashboard, then come back and try again." : {
 
     },
     "Finished" : {
@@ -2487,6 +2511,9 @@
 
     },
     "GitHub" : {
+
+    },
+    "Give your site an address of your own." : {
 
     },
     "Got it" : {
@@ -2775,10 +2802,10 @@
     "Keep My Version" : {
 
     },
-    "Keep it at your current registrar — you'll add it to Cloudflare and point its nameservers there. We'll connect it automatically on your next Publish once that's done." : {
+    "Keep it hidden" : {
 
     },
-    "Keep it hidden" : {
+    "Keep it with the company you bought it from. You'll change one setting there so the address points to Cloudflare. Anglesite connects it to your site the next time you publish." : {
 
     },
     "Keep the original" : {
@@ -3158,6 +3185,9 @@
     "New attribute name" : {
 
     },
+    "New name" : {
+
+    },
     "New selector, e.g. .card-footer" : {
 
     },
@@ -3258,9 +3288,6 @@
 
     },
     "No followers yet" : {
-
-    },
-    "No issues found in the most recent scan." : {
 
     },
     "No issues found." : {
@@ -4043,6 +4070,9 @@
     "Rename" : {
 
     },
+    "Rename & Publish" : {
+
+    },
     "Rename & retry" : {
 
     },
@@ -4062,9 +4092,6 @@
 
     },
     "Replace With" : {
-
-    },
-    "Replace the workers.dev address with your own." : {
 
     },
     "Replies" : {
@@ -4131,9 +4158,6 @@
     "Resolve…" : {
 
     },
-    "Resolving zone and reading current state…" : {
-
-    },
     "Restart" : {
 
     },
@@ -4143,7 +4167,7 @@
     "Restarting (attempt %lld)" : {
 
     },
-    "Restricted posts are stored on your site's server, not alongside your public content. Contact-only access turns on once your site's read gate ships." : {
+    "Restricted posts are kept on your site, apart from its public pages. Only your contacts can read them once a future Anglesite update turns this on." : {
 
     },
     "Restricted to Contacts" : {
@@ -4495,6 +4519,9 @@
     "Settings" : {
 
     },
+    "Settings to add to your address" : {
+
+    },
     "Share published URL" : {
 
     },
@@ -4586,9 +4613,6 @@
 
     },
     "Shows another tip." : {
-
-    },
-    "Shows the most recent pre-deploy scan results" : {
 
     },
     "Shows this site's iCloud sync status" : {
@@ -4733,6 +4757,9 @@
 
     },
     "Software or SaaS" : {
+
+    },
+    "Some of your address's settings on Cloudflare don't match what this site expects. Open the site in Anglesite to review them, then publish again." : {
 
     },
     "Some of your site's regular checkups haven't run for a while." : {
@@ -4943,6 +4970,9 @@
     "The live Cloudflare zone matches everything in this site's domain settings." : {
 
     },
+    "The most recent safety check found no issues." : {
+
+    },
     "The page text changed since the review — this excerpt no longer matches." : {
 
     },
@@ -4959,6 +4989,9 @@
 
     },
     "The safety check noticed something that may need attention. Show Details says what it found." : {
+
+    },
+    "The safety check stopped before it finished." : {
 
     },
     "The traffic split looks off from what you'd expect — check your test setup before trusting these numbers." : {
@@ -5087,10 +5120,13 @@
     "This report doesn't name a specific member or post to remove." : {
 
     },
+    "This site can't accept posts from other apps yet. Update Anglesite, then publish the site again." : {
+
+    },
     "This site does not have any collection-backed content types." : {
 
     },
-    "This site doesn't offer IndieAuth sign-in yet. Redeploy it with a current Anglesite build." : {
+    "This site doesn't offer sign-in yet. Update Anglesite, then publish the site again." : {
 
     },
     "This site has no known public URL yet — deploy it at least once first." : {
@@ -5120,9 +5156,6 @@
     "This site's Info.plist couldn't be found." : {
 
     },
-    "This site's Worker doesn't include Micropub yet. Redeploy it with a current Anglesite build." : {
-
-    },
     "This site's history is in an unexpected state, so iCloud sync is paused." : {
 
     },
@@ -5132,7 +5165,7 @@
     "This site's package is damaged — its identity file is missing." : {
 
     },
-    "This site's publishing settings are missing its Worker name — try publishing again." : {
+    "This site's publishing settings are missing its name. Try publishing again." : {
 
     },
     "This site's saved domain settings don't match what's live on Cloudflare. Review and reconcile before publishing again." : {
@@ -5317,6 +5350,9 @@
 
     },
     "Use a temporary Cloudflare Workers domain later, such as %@." : {
+
+    },
+    "Use only lowercase letters, numbers, hyphens, and underscores." : {
 
     },
     "Use site default (%@)" : {
@@ -5529,15 +5565,6 @@
     "Worker features aren't available for this site — it publishes to GitHub Pages, which doesn't run Cloudflare Workers. Switch its publishing destination back to Cloudflare to use them." : {
 
     },
-    "Worker name" : {
-
-    },
-    "Worker name already in use" : {
-
-    },
-    "Worker names can only contain lowercase letters, numbers, hyphens, and underscores." : {
-
-    },
     "Workers Paid" : {
 
     },
@@ -5584,6 +5611,9 @@
 
     },
     "Your Cloudflare sign-in can't read your EmDash sites, so they can't be found. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here." : {
+
+    },
+    "Your Cloudflare sign-in doesn't allow this. Sign in again in Settings, then try again." : {
 
     },
     "Your Cloudflare token can't manage KV namespaces — recreate it from Settings → Tokens." : {
@@ -5850,9 +5880,6 @@
           }
         }
       }
-    },
-    "“%@” already exists on your connected Cloudflare account. Choose a different name to publish this site under." : {
-
     },
     "“%@” is already connected to another site (%@). The site is live at its workers.dev address, but won't use %@ until that's resolved in your Cloudflare dashboard." : {
       "localizations" : {

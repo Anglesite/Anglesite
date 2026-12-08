@@ -66,7 +66,7 @@ struct DeployDrawerView: View {
                         .foregroundStyle(.secondary)
                 }
                 if case .succeeded = model.phase, case .notConnected(let hostname) = model.domainAttachStatus {
-                    Text("\(hostname) isn't connected yet — add it to Cloudflare and point its nameservers there, then redeploy.")
+                    Text("\(hostname) doesn't lead to your site yet. Point the address to Cloudflare at the company you bought it from, then publish again.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

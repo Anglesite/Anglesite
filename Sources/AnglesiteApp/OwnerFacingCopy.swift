@@ -238,6 +238,31 @@ enum OwnerFacingCopy {
         return unique.isEmpty ? nil : unique.joined(separator: "\n")
     }
 
+    // MARK: Cloudflare account (domain tools)
+
+    /// The one sentence for "this address isn't on the owner's Cloudflare account" (#2291) —
+    /// shared by every domain tool (Domain, Harden, AI Search, Onion Routing, Domain Config
+    /// Audit) so they no longer each carry their own "Zone not found… Zone Read permission" copy.
+    static func addressNotOnAccount(_ domain: String) -> String {
+        String(localized: "Anglesite can't find \(domain) in your Cloudflare account. Check the spelling. If the address is new, add it to Cloudflare first, or sign in again in Settings.")
+    }
+
+    /// The owner sentence for a `CloudflareError` from a domain or account tool (#2291). The
+    /// owner can't change token permissions by name, so an unauthorized reply asks for a fresh
+    /// sign-in, which requests the permissions Anglesite needs.
+    static func cloudflare(_ error: CloudflareError) -> String {
+        switch error {
+        case .unauthorized:
+            return String(localized: "Your Cloudflare sign-in doesn't allow this. Sign in again in Settings, then try again.")
+        case .http(let status):
+            return String(localized: "Cloudflare didn't answer as expected (error \(status)). Try again in a few minutes.")
+        case .api(let message):
+            return String(localized: "Cloudflare reported a problem: \(message)")
+        case .malformedResponse:
+            return String(localized: "Cloudflare sent a reply Anglesite couldn't read. Try again in a few minutes.")
+        }
+    }
+
     // MARK: Backup success
 
     /// "Backed up to GitHub" — the destination as the owner knows it, never the remote URL or

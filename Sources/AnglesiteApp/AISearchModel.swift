@@ -145,7 +145,7 @@ final class AISearchModel {
         async let sitemapReachability = preflight.checkSitemap(domain: domain)
         do {
             guard let zoneID = try await reader.resolveZoneID(domain: domain, apiToken: token) else {
-                setPhase(.failed(reason: "Zone not found for \"\(domain)\". Check the domain and ensure your API token has Zone Read permission."))
+                setPhase(.failed(reason: OwnerFacingCopy.addressNotOnAccount(domain)))
                 return
             }
             let reachability = await sitemapReachability
@@ -194,15 +194,6 @@ final class AISearchModel {
     }
 
     private func cloudflareErrorMessage(_ error: CloudflareError) -> String {
-        switch error {
-        case .unauthorized:
-            return "API token is unauthorized. Check that it has AI Search Edit permission for this account."
-        case .http(let status):
-            return "Cloudflare API returned HTTP \(status)."
-        case .api(let message):
-            return "Cloudflare API error: \(message)"
-        case .malformedResponse:
-            return "Unexpected response from Cloudflare API."
-        }
+        OwnerFacingCopy.cloudflare(error)
     }
 }

@@ -331,18 +331,9 @@ final class DomainModel {
         case .noToken:
             return CloudflareTokenMessage.notFoundWithHint
         case .zoneNotFound(let d):
-            return "Zone not found for \"\(d)\". Check the domain and ensure your API token has Zone Read permission."
+            return OwnerFacingCopy.addressNotOnAccount(d)
         case .cloudflare(let cfError):
-            switch cfError {
-            case .unauthorized:
-                return "API token is unauthorized. Check that it has Zone Read and DNS Edit permissions."
-            case .http(let status):
-                return "Cloudflare API returned HTTP \(status)."
-            case .api(let msg):
-                return "Cloudflare API error: \(msg)"
-            case .malformedResponse:
-                return "Unexpected response from Cloudflare API."
-            }
+            return OwnerFacingCopy.cloudflare(cfError)
         }
     }
 }

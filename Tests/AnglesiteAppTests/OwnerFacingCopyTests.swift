@@ -162,4 +162,32 @@ struct OwnerFacingCopyTests {
         #expect(finding.page == nil)
         #expect(finding.detail == nil)
     }
+
+    /// #2291: the domain tools' shared Cloudflare messages name the owner's address and sign-in,
+    /// never the zone, API token or permission names they used to.
+    private static let cloudflareJargon = try! NSRegularExpression(
+        pattern: #"\bzone\b|\bAPI\b|\btoken\b|\bpermissions?\b|\bHTTP\b|\bDNS\b|\bWorker\b"#,
+        options: [.caseInsensitive]
+    )
+
+    private static func usesCloudflareJargon(_ text: String) -> Bool {
+        cloudflareJargon.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
+    }
+
+    @Test("the address-not-on-account message names the address and no machinery (#2291)")
+    func addressNotOnAccount() {
+        let line = OwnerFacingCopy.addressNotOnAccount("example.com")
+        #expect(line.contains("example.com"))
+        #expect(!Self.usesForbiddenVocabulary(line))
+        #expect(!Self.usesCloudflareJargon(line), "leaked jargon: \(line)")
+    }
+
+    @Test("Cloudflare errors read in owner terms (#2291)",
+          arguments: [CloudflareError.unauthorized, .http(status: 503), .malformedResponse])
+    func cloudflareErrors(_ error: CloudflareError) {
+        let line = OwnerFacingCopy.cloudflare(error)
+        #expect(!line.isEmpty)
+        #expect(!Self.usesForbiddenVocabulary(line))
+        #expect(!Self.usesCloudflareJargon(line), "leaked jargon: \(line)")
+    }
 }

@@ -59,9 +59,9 @@ struct EmailSetupSheetView: View {
         case .ecosystem: return "Set Up Business Email"
         case .appleTier: return "Personal or business?"
         case .details: return "Email provider details"
-        case .buildingPlan: return "Checking existing DNS records…"
+        case .buildingPlan: return "Checking your address's current email settings…"
         case .review(let plan, _): return "Review \(plan.provider.displayName) setup"
-        case .applying: return "Adding DNS records…"
+        case .applying: return "Adding the email settings to your address…"
         case .result(let result):
             return "Added \(result.addedCount) record\(result.addedCount == 1 ? "" : "s")"
         }
@@ -90,11 +90,11 @@ struct EmailSetupSheetView: View {
         case .details:
             detailsStep
         case .buildingPlan:
-            progressView("Reading existing DNS records…")
+            progressView("Reading your address's current email settings…")
         case .review(let plan, _):
             reviewStep(plan)
         case .applying:
-            progressView("Adding DNS records…")
+            progressView("Adding the email settings to your address…")
         case .result(let result):
             resultStep(result)
         }
@@ -176,7 +176,7 @@ struct EmailSetupSheetView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("DNS records to add").font(.subheadline.weight(.semibold))
+                    Text("Settings to add to your address").font(.subheadline.weight(.semibold))
                     ForEach(Array(plan.records.enumerated()), id: \.offset) { _, record in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(EmailSetupPlanner.explanation(forRecordType: record.type, name: record.name))
@@ -220,7 +220,7 @@ struct EmailSetupSheetView: View {
                         }
                     }
                 }
-                Text("Finish setup in your email provider's dashboard for any manual steps shown earlier, then your email will start working once DNS propagates (usually within a few hours).")
+                Text("Finish any manual steps shown earlier on your email provider's website. Email to your address starts working when the change reaches the whole internet, usually within a few hours.")
                     .font(.callout).foregroundStyle(.secondary)
             }
             .padding(16)
@@ -245,7 +245,7 @@ struct EmailSetupSheetView: View {
                     .disabled(model.domain.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                         || model.dmarcReportEmail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             case .review:
-                Button("Add DNS Records") { model.apply() }
+                Button("Add Email Settings") { model.apply() }
                     .buttonStyle(.borderedProminent)
             case .result:
                 Button("Done") { onDone() }.keyboardShortcut(.defaultAction)

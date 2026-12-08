@@ -126,15 +126,6 @@ final class AgentReadinessModel {
     }
 
     private static func message(for error: CloudflareError) -> String {
-        switch error {
-        case .unauthorized:
-            return "API token is unauthorized. Check that it has Account Settings Read permission."
-        case .http(let status):
-            return "Cloudflare API returned HTTP \(status)."
-        case .api(let message):
-            return "Cloudflare API error: \(message)"
-        case .malformedResponse:
-            return "Unexpected response from Cloudflare API."
-        }
+        OwnerFacingCopy.cloudflare(error)
     }
 }

@@ -82,7 +82,7 @@ struct DomainSheetView: View {
         case .idle:
             domainInputForm
         case .resolvingZone:
-            progressView("Resolving zone and reading DNS records…")
+            progressView("Finding your address and reading its settings…")
         case .loaded:
             recordList
         case .addingRecord(let draft, _, _):
