@@ -1465,6 +1465,13 @@ struct SiteWindow: View {
                 model.publish.cancelTokenPrompt()
             }
         }
+        .sheet(isPresented: $bindableModel.publish.signInPresented) {
+            if let signIn = model.publish.gitHubSignIn {
+                GitHubSignInView(model: signIn) {
+                    model.publish.cancelSignIn()
+                }
+            }
+        }
         .sheet(item: $bindableModel.siriReadinessModel) { readinessModel in
             NavigationStack {
                 ScrollView {

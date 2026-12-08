@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import AnglesiteCore
 
@@ -38,8 +39,15 @@ final class PublishModel {
     /// Bound to the blocked sheet in `SiteWindow` for the `.blocked` phase (#1959) — dismiss-only,
     /// like `DeployModel.blockedPresented`.
     var blockedPresented: Bool = false
-    /// Bound to `GitHubTokenPromptView` when the provider needs a GitHub token.
+    /// Bound to `GitHubTokenPromptView` when the provider needs a GitHub token and no GitHub App
+    /// is registered for sign-in.
     var tokenPromptPresented: Bool = false
+    /// Bound to `GitHubSignInView` when the provider needs a GitHub token and the Anglesite GitHub
+    /// App is registered (#2310).
+    var signInPresented: Bool = false
+    /// The GitHub sign-in, or `nil` while no GitHub App is registered
+    /// (`GitHubAppRegistration.anglesite`) — then the pasted-token prompt stays.
+    let gitHubSignIn: GitHubSignInModel?
     private(set) var tokenVerification: TokenVerification = .idle
 
     var isRunning: Bool { if case .running = phase { return true }; return false }
@@ -52,15 +60,41 @@ final class PublishModel {
     /// Site parked while the token prompt is open; retried once a token verifies. `nil` outside
     /// that flow.
     private var pendingPublish: (siteID: String, source: URL, repoName: String)?
+    /// Refreshes a GitHub sign-in that is about to expire, before each publish reads the token.
+    private let refreshSignIn: @MainActor () async -> Void
 
+    /// - gitHubApp: the GitHub App to sign in with; `nil` keeps the pasted-token prompt.
+    /// - gitHubSignIn: tests inject a model; production builds one from `gitHubApp`.
+    /// - refreshSignIn: tests inject a stub; production refreshes through
+    ///   `GitHubOAuthTokenSource.shared`.
     init(
         bootstrap: RepoBootstrap = .live(),
         verifier: GitHubTokenVerifying = GitHubAPITokenVerifier(),
-        keychain: KeychainStore = KeychainStore()
+        keychain: KeychainStore = KeychainStore(),
+        gitHubApp: GitHubAppRegistration? = GitHubAppRegistration.anglesite,
+        gitHubSignIn: GitHubSignInModel? = nil,
+        refreshSignIn: (@MainActor () async -> Void)? = nil
     ) {
         self.bootstrap = bootstrap
         self.onboarding = GitHubTokenOnboarding(verifier: verifier)
         self.keychain = keychain
+        self.gitHubSignIn = gitHubSignIn ?? gitHubApp.map { registration in
+            GitHubSignInModel(
+                registration: registration,
+                copyToClipboard: { code in
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(code, forType: .string)
+                },
+                openURL: { NSWorkspace.shared.open($0) })
+        }
+        self.refreshSignIn = refreshSignIn ?? {
+            guard let gitHubApp else { return }
+            let client = GitHubDeviceFlowClient()
+            _ = await GitHubOAuthTokenSource.shared.refreshIfNeeded(
+                in: keychain,
+                refresh: { try await client.refresh(clientID: gitHubApp.clientID, refreshToken: $0) })
+        }
+        self.gitHubSignIn?.onConnected = { [weak self] account in self?.signInConnected(account) }
     }
 
     /// Cheap read of `origin` to decide the toolbar label. Safe to call on window open; a rapid
@@ -122,6 +156,22 @@ final class PublishModel {
         }
     }
 
+    /// The sign-in sheet finished: remember the account and continue the parked publish.
+    private func signInConnected(_ account: GitHubAccount) {
+        AppSettings.shared.gitHubAccount = account
+        signInPresented = false
+        guard let pending = pendingPublish else { return }
+        pendingPublish = nil
+        start(siteID: pending.siteID, source: pending.source, repoName: pending.repoName)
+    }
+
+    /// Cancel on the sign-in sheet, or the sheet closing.
+    func cancelSignIn() {
+        pendingPublish = nil
+        signInPresented = false
+        gitHubSignIn?.cancel()
+    }
+
     func cancelTokenPrompt() {
         pendingPublish = nil
         tokenPromptPresented = false
@@ -151,6 +201,7 @@ final class PublishModel {
         sheetPresented = true
         blockedPresented = false
         inFlight = Task {
+            await self.refreshSignIn()
             await self.consume(
                 bootstrap.publish(siteID: siteID, source: source, repoName: repoName, isPrivate: true),
                 siteID: siteID,
@@ -167,9 +218,15 @@ final class PublishModel {
             case .needsAuth:
                 phase = .needsAuth
                 pendingPublish = (siteID, source, repoName)
-                tokenVerification = .idle
-                tokenPromptPresented = true
                 sheetPresented = false
+                if let gitHubSignIn {
+                    // Start from the explanation, whatever an earlier sign-in left behind.
+                    gitHubSignIn.cancel()
+                    signInPresented = true
+                } else {
+                    tokenVerification = .idle
+                    tokenPromptPresented = true
+                }
             case .published(let repo):
                 phase = .published(repo)
                 existingRemote = repo
