@@ -678,6 +678,9 @@
     "Anglesite couldn't find a Cloudflare account for this sign-in." : {
 
     },
+    "Anglesite couldn't make this email address a link. It's marked on the page: select it, then choose Format ▸ Add Link, or delete it." : {
+
+    },
     "Anglesite couldn't read this component's layout, so it can't be edited visually. It may use code Anglesite doesn't understand yet, or an edit made outside Anglesite may have left it incomplete. Your other pages and components aren't affected." : {
 
     },
@@ -688,6 +691,9 @@
 
     },
     "Anglesite couldn't read your Cloudflare sign-in. Sign in again in Settings." : {
+
+    },
+    "Anglesite couldn't remove it. Show Details says how to fix it by hand." : {
 
     },
     "Anglesite couldn't save this site's changes into its history." : {
@@ -1330,6 +1336,9 @@
 
     },
     "Closes this message and opens %@." : {
+
+    },
+    "Closes this message, opens %@, and makes the email address a link visitors can use." : {
 
     },
     "Cloudflare" : {
@@ -2420,6 +2429,9 @@
     "Fix each item below, then publish again." : {
 
     },
+    "Fixed. The file stays on this Mac, and Anglesite won't send it." : {
+
+    },
     "Flip Horizontally" : {
 
     },
@@ -2793,6 +2805,9 @@
     "Keep which version of %@" : {
 
     },
+    "Keeps this file on this Mac, and stops Anglesite from sending it anywhere." : {
+
+    },
     "Key Props" : {
 
     },
@@ -2994,6 +3009,9 @@
 
     },
     "Lower numbers are preferred mail servers, e.g. 10." : {
+
+    },
+    "Make It a Link" : {
 
     },
     "MCP port" : {
@@ -4022,6 +4040,9 @@
     "Remove Highlights and Comments" : {
 
     },
+    "Remove It" : {
+
+    },
     "Remove Link" : {
 
     },
@@ -4920,6 +4941,9 @@
 
     },
     "That's a different site — choose the original package folder instead." : {
+
+    },
+    "The email address is now a link." : {
 
     },
     "The Fediverse isn't turned on for this site" : {

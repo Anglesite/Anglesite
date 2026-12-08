@@ -84,8 +84,25 @@ const SKIPPED_PARENTS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE"]);
 /** Finds the first match of `kind` whose mask equals `excerpt` (else the first match of `kind`),
  *  scrolls it into view, marks it, and reports its block. Never returns the value. */
 export function revealFinding(kind: FindingKind, excerpt: string, doc: Document = document): RevealResult {
+  const match = findMatch(kind, excerpt, doc);
+  if (!match) return { found: false, exact: false, blockId: null };
+  const { range, exact } = match;
+  const element = range.startContainer.parentElement;
+  element?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+  mark(range, doc);
+  const blockId = blockIdForElement(element);
+  if (blockId) {
+    const engineWin = doc.defaultView as unknown as EngineWindow | null;
+    engineWin?.__anglesiteWysiwygEngine?.selection?.select?.(blockId);
+  }
+  return { found: true, exact, blockId };
+}
+
+/** The first page-text match of `kind` whose mask equals `excerpt`, else the first match of
+ *  `kind`; `null` when there is none. */
+function findMatch(kind: FindingKind, excerpt: string, doc: Document): { range: Range; exact: boolean } | null {
   const find = FINDERS[kind];
-  if (!find || !doc.body) return { found: false, exact: false, blockId: null };
+  if (!find || !doc.body) return null;
 
   let first: Range | null = null;
   let exact: Range | null = null;
@@ -106,16 +123,38 @@ export function revealFinding(kind: FindingKind, excerpt: string, doc: Document 
   }
 
   const range = exact ?? first;
-  if (!range) return { found: false, exact: false, blockId: null };
+  return range ? { range, exact: exact !== null } : null;
+}
+
+export type LinkFindingResult =
+  | { linked: true; blockId: string }
+  | { linked: false; reason: "not-found" | "already-linked" | "not-editable"; blockId: string | null };
+
+/** "Make It a Link" on a blocked-publish email finding (#2306): turns the address whose mask
+ *  equals `excerpt` into a `mailto:` link through the block editor, so the change is an ordinary
+ *  edit — saved to the page's source and undoable like one. Only the exact match is linked, never
+ *  a guess. The safety check accepts a link whose text is its own address. Never returns the
+ *  address. */
+export function linkFinding(excerpt: string, doc: Document = document): LinkFindingResult {
+  const match = findMatch("email", excerpt, doc);
+  if (!match?.exact) return { linked: false, reason: "not-found", blockId: null };
+  const { range } = match;
   const element = range.startContainer.parentElement;
-  element?.scrollIntoView?.({ block: "center", behavior: "smooth" });
-  mark(range, doc);
   const blockId = blockIdForElement(element);
-  if (blockId) {
-    const engineWin = doc.defaultView as unknown as EngineWindow | null;
-    engineWin?.__anglesiteWysiwygEngine?.selection?.select?.(blockId);
-  }
-  return { found: true, exact: exact !== null, blockId };
+  if (element?.closest("a")) return { linked: false, reason: "already-linked", blockId };
+  const editor = (doc.defaultView as unknown as EngineWindow | null)?.__anglesiteWysiwygRichTextEditor;
+  if (!blockId || !editor) return { linked: false, reason: "not-editable", blockId };
+
+  const address = range.toString();
+  editor.enter(blockId, doc);
+  if (editor.activeBlockId !== blockId) return { linked: false, reason: "not-editable", blockId };
+  const selection = doc.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+  editor.setLink(`mailto:${address}`);
+  editor.exit();
+  element?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+  return { linked: true, blockId };
 }
 
 /** Marks `range` with the CSS Custom Highlight API, which changes no DOM (so the block editor's
@@ -147,15 +186,26 @@ function installStyles(doc: Document): void {
  *  import the engine (`mount.ts` sets it). */
 interface EngineWindow {
   __anglesiteWysiwygEngine?: { selection?: { select?: (blockId: string) => void } };
+  __anglesiteWysiwygRichTextEditor?: {
+    readonly activeBlockId: string | null;
+    enter(blockId: string, root?: ParentNode): void;
+    setLink(href: string): void;
+    exit(): void;
+  };
 }
 
 interface RevealWindow {
-  anglesite?: { _revealFinding?: (kind: FindingKind, excerpt: string) => RevealResult };
+  anglesite?: {
+    _revealFinding?: (kind: FindingKind, excerpt: string) => RevealResult;
+    _linkFinding?: (excerpt: string) => LinkFindingResult;
+  };
 }
 
-/** Installs `window.anglesite._revealFinding(kind, excerpt)`, called only by native. */
+/** Installs `window.anglesite._revealFinding(kind, excerpt)` and `_linkFinding(excerpt)`, called
+ *  only by native. */
 export function installRevealFinding(win: Window & typeof globalThis = window): void {
   const w = win as unknown as RevealWindow;
   w.anglesite = w.anglesite ?? {};
   w.anglesite._revealFinding = (kind, excerpt) => revealFinding(kind, excerpt, win.document);
+  w.anglesite._linkFinding = (excerpt) => linkFinding(excerpt, win.document);
 }

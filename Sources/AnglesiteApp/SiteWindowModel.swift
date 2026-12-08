@@ -1870,8 +1870,8 @@ final class SiteWindowModel {
             BlockedFindingDestination.isSamePage(path: $0.path, address: target.page)
         } ?? false
         pendingFindingReveal = (target.reveal != nil && !alreadyThere) ? target : nil
-        if alreadyThere, let reveal = target.reveal {
-            Task { await revealFinding(reveal) }
+        if alreadyThere, target.reveal != nil {
+            Task { await handleFinding(target) }
         }
         let pageAddress = target.page
         switch BlockedFindingDestination.resolve(
@@ -2229,10 +2229,78 @@ final class SiteWindowModel {
     /// page never re-marks a stale finding.
     @MainActor
     private func revealPendingFinding(at url: URL?) async {
-        guard let pending = pendingFindingReveal, let reveal = pending.reveal else { return }
+        guard let pending = pendingFindingReveal, pending.reveal != nil else { return }
         pendingFindingReveal = nil
         guard let url, BlockedFindingDestination.isSamePage(path: url.path, address: pending.page) else { return }
+        await handleFinding(pending)
+    }
+
+    /// Marks the finding on the open page; for "Make It a Link", first makes it a link (#2306).
+    @MainActor
+    private func handleFinding(_ target: BlockedFindingTarget) async {
+        guard let reveal = target.reveal else { return }
+        if target.makeLink { await linkFinding(reveal) }
         await revealFinding(reveal)
+    }
+
+    /// "Make It a Link" (#2306): asks the page to make the email a `mailto:` link through the block
+    /// editor, so the change is an ordinary edit, saved to the page's source and undoable. When the
+    /// page can't (the address is in a layout, or already the text of another link), the owner is
+    /// told, and the address is still marked so they can change it by hand. The owner publishes
+    /// or backs up again when ready (owner decision 2026-12-08): nothing retries automatically.
+    @MainActor
+    private func linkFinding(_ reveal: FindingReveal) async {
+        guard let webView = preview.webView else { return }
+        let raw: String?
+        do {
+            raw = try await webView.evaluateJavaScript(reveal.linkScript) as? String
+        } catch {
+            raw = nil
+            await LogCenter.shared.append(
+                source: "safety-check", stream: .stderr,
+                text: "Make It a Link: couldn't ask the page to link the email: \(error.localizedDescription)")
+        }
+        let result = raw.flatMap(FindingReveal.LinkResult.decode)
+        await LogCenter.shared.append(
+            source: "safety-check", stream: result?.linked == true ? .stdout : .stderr,
+            text: "Make It a Link: linked=\(result?.linked ?? false) reason=\(result?.reason?.rawValue ?? "none") block=\(result?.blockId ?? "none")")
+        if result?.linked == true {
+            // The change is on the page, not in this window's chrome, so VoiceOver hears it here.
+            if let window = NSApp.mainWindow {
+                NSAccessibility.post(
+                    element: window,
+                    notification: .announcementRequested,
+                    userInfo: [
+                        .announcement: String(localized: "The email address is now a link."),
+                        .priority: NSAccessibilityPriorityLevel.high.rawValue,
+                    ])
+            }
+        } else {
+            contentActionError = String(localized: "Anglesite couldn't make this email address a link. It's marked on the page: select it, then choose Format ▸ Add Link, or delete it.")
+        }
+    }
+
+    /// "Remove It" on an environment-file finding (#2306): keeps the file on this Mac and out of
+    /// git (``IgnoreFileRepair``). The sheet shows the outcome; the owner publishes or backs up
+    /// again when ready.
+    @MainActor
+    func removeFindingFile(_ path: String) async -> IgnoreFileRepair.Outcome {
+        guard let site else { return .failed("No site is open.") }
+        let outcome = await IgnoreFileRepair().repair(sourceDirectory: site.sourceDirectory, relPath: path)
+        let text: String
+        switch outcome {
+        case .repaired: text = "Remove It: \(path) added to .gitignore and no longer tracked; the file is still on disk."
+        case .alreadyRepaired: text = "Remove It: \(path) was already ignored and untracked."
+        case .refused: text = "Remove It: refused \(path), which isn't an environment file inside the site."
+        case .failed(let reason): text = "Remove It: \(path): \(reason)"
+        }
+        let failed: Bool
+        switch outcome {
+        case .repaired, .alreadyRepaired: failed = false
+        case .refused, .failed: failed = true
+        }
+        await LogCenter.shared.append(source: "safety-check", stream: failed ? .stderr : .stdout, text: text)
+        return outcome
     }
 
     /// Asks the preview page to find, mark and select the finding (#2306). The page never returns

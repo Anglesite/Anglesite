@@ -115,6 +115,8 @@ enum OwnerFacingCopy {
         let detail: String?
         /// What "Show the Page" marks on the page, for a finding that is page text (#2306).
         var reveal: FindingReveal? = nil
+        /// The repair the sheet offers, when the scan says the app may make one (#2306).
+        var repair: FindingRepair? = nil
     }
 
     /// The owner-facing reading of a blocker the pre-deploy scan reported.
@@ -167,12 +169,15 @@ enum OwnerFacingCopy {
         let detail = failure.category == .appOwnedScriptRestored
             ? gateDetail(message: nil, detail: failure.detail, remediation: failure.remediation, file: nil)
             : gateDetail(message: failure.message, detail: failure.detail, remediation: failure.remediation, file: failure.file, location: failure.location)
+        let page = failure.file.flatMap(PreDeployCheck.pageAddress(forPublishedFile:))
+        let reveal = FindingReveal(category: failure.category, location: failure.location)
         return GateFinding(
             title: title,
             consequence: consequence,
-            page: failure.file.flatMap(PreDeployCheck.pageAddress(forPublishedFile:)),
+            page: page,
             detail: detail,
-            reveal: FindingReveal(category: failure.category, location: failure.location)
+            reveal: reveal,
+            repair: FindingRepair(fix: failure.fix, file: failure.file, page: page, reveal: reveal)
         )
     }
 
