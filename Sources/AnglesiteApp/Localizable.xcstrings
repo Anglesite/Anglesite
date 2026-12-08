@@ -2000,16 +2000,19 @@
     "Delete" : {
 
     },
-    "Delete Record" : {
+    "Delete %@" : {
 
     },
-    "Delete UTM Code" : {
+    "Delete UTM code" : {
 
     },
     "Delete a DNS record from ${domain}" : {
 
     },
     "Delete failed" : {
+
+    },
+    "Delete record" : {
 
     },
     "Dependency Updates" : {
@@ -2043,6 +2046,9 @@
 
     },
     "Design It For Me" : {
+
+    },
+    "Desktop" : {
 
     },
     "Destination" : {
@@ -2355,6 +2361,9 @@
 
     },
     "Files iCloud saved as separate conflict copies. Their content already exists in this site's history; you can discard them." : {
+
+    },
+    "Fill" : {
 
     },
     "Filter retrieval by content type" : {
@@ -3042,6 +3051,9 @@
 
     },
     "Missing required files" : {
+
+    },
+    "Mobile" : {
 
     },
     "Mode" : {
@@ -4019,19 +4031,10 @@
     "Remove %@" : {
 
     },
-    "Remove Attribute" : {
-
-    },
-    "Remove Declaration" : {
-
-    },
     "Remove Highlights and Comments" : {
 
     },
     "Remove Link" : {
-
-    },
-    "Remove Prop" : {
 
     },
     "Remove RSS Feed" : {
@@ -4040,10 +4043,19 @@
     "Remove Screening Model" : {
 
     },
+    "Remove attribute" : {
+
+    },
+    "Remove declaration" : {
+
+    },
     "Remove from Anglesite" : {
 
     },
     "Remove from Anglesite…" : {
+
+    },
+    "Remove prop" : {
 
     },
     "Remove the reported content?" : {
@@ -4893,6 +4905,9 @@
 
     },
     "Table" : {
+
+    },
+    "Tablet" : {
 
     },
     "Tag" : {

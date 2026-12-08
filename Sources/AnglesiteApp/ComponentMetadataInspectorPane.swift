@@ -47,12 +47,13 @@ struct ComponentMetadataInspectorPane: View {
                     Button(role: .destructive) {
                         model.removeAttr(node: node, name: attr.name)
                     } label: {
-                        Label("Remove Attribute", systemImage: "minus.circle")
+                        Label("Remove attribute", systemImage: "minus.circle")
                             .labelStyle(.iconOnly)
                             .minimumHitRegion()
                     }
                     .buttonStyle(.plain)
-                    .help("Remove Attribute")
+                    .help("Remove attribute")
+                    .accessibilityLabel("Remove \(attr.name)")
                 }
             }
             HStack {
@@ -106,12 +107,14 @@ struct ComponentMetadataInspectorPane: View {
                         Button(role: .destructive) {
                             model.propsDraft.removeAll { $0.id == prop.id }
                         } label: {
-                            Label("Remove Prop", systemImage: "minus.circle")
+                            Label("Remove prop", systemImage: "minus.circle")
                                 .labelStyle(.iconOnly)
                                 .minimumHitRegion()
                         }
                         .buttonStyle(.plain)
-                        .help("Remove Prop")
+                        .help("Remove prop")
+                        // A just-added prop has no name yet; fall back to the generic action.
+                        .accessibilityLabel(prop.name.isEmpty ? Text("Remove prop") : Text("Remove \(prop.name)"))
                     }
                 }
                 HStack {
