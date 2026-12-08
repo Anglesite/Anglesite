@@ -23,7 +23,15 @@ final class MicrosubReaderModel {
     private(set) var selectedChannelID: String?
     private(set) var timeline: [MicrosubTimelineEntry] = []
     private(set) var isLoading = false
-    var errorMessage: String?
+    /// The failure the alert shows (#2292): an owner-phrased three-part `summary` (what
+    /// happened, what is safe, the next step) and the thrown error as `detail`, which the alert's
+    /// Show Details button opens. Set through ``showError(_:_:)``; cleared by ``dismissError()``.
+    private(set) var errorFailure: OwnerFacingCopy.Failure?
+    /// The alert title: what couldn't be done, in the owner's terms.
+    private(set) var errorTitle = String(localized: "Couldn't Finish That")
+    /// The owner summary of `errorFailure`; `errorMessageDetail` holds its Show Details text.
+    var errorMessage: String? { errorFailure?.summary }
+    var errorMessageDetail: String? { errorFailure?.detail }
     var followURLText = ""
     var pastedCallbackText = ""
 
@@ -73,10 +81,10 @@ final class MicrosubReaderModel {
     /// and calls `completeSignIn()`.
     func startSignIn() {
         guard let siteURL else {
-            errorMessage = String(localized: "This site has no known public URL yet — publish it at least once first.")
+            showError(String(localized: "Couldn't Start Sign-In"), message: String(localized: "This site has no known public URL yet. Publish it at least once, then try again."))
             return
         }
-        errorMessage = nil
+        errorFailure = nil
         Task {
             do {
                 let request = try await indieAuthClient.makeAuthorizationRequest(
@@ -89,7 +97,11 @@ final class MicrosubReaderModel {
                 signInState = .awaitingCallback
                 NSWorkspace.shared.open(request.authorizeURL)
             } catch {
-                errorMessage = String(localized: "Couldn't start sign-in: \(error.localizedDescription)")
+                showError(String(localized: "Couldn't Start Sign-In"), OwnerFacingCopy.failure(
+                    String(localized: "Anglesite couldn't start signing in to your site."),
+                    safe: String(localized: "Nothing was changed."),
+                    next: String(localized: "Try again."),
+                    error: error))
             }
         }
     }
@@ -99,10 +111,10 @@ final class MicrosubReaderModel {
         guard let request = pendingAuthRequest, let siteID, let siteURL else { return }
         let trimmed = pastedCallbackText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let callbackURL = URL(string: trimmed), !trimmed.isEmpty else {
-            errorMessage = String(localized: "That doesn't look like a URL.")
+            showError(String(localized: "Couldn't Sign In"), message: String(localized: "That doesn't look like a web address. Copy the whole address from your browser's address bar, then paste it again."))
             return
         }
-        errorMessage = nil
+        errorFailure = nil
         Task {
             do {
                 let code = try SiteIndieAuthClient.authorizationCode(from: callbackURL, matching: request)
@@ -119,9 +131,25 @@ final class MicrosubReaderModel {
                 )
                 await loadChannels()
             } catch {
-                errorMessage = String(localized: "Sign-in failed: \(error.localizedDescription)")
+                showError(String(localized: "Couldn't Sign In"), OwnerFacingCopy.failure(
+                    String(localized: "Anglesite couldn't finish signing in to your site."),
+                    safe: String(localized: "You aren't signed in yet, and your feeds are unchanged."),
+                    next: String(localized: "Click Cancel, then choose Sign In… again."),
+                    error: error))
             }
         }
+    }
+
+    func dismissError() { errorFailure = nil }
+
+    private func showError(_ title: String, _ failure: OwnerFacingCopy.Failure) {
+        errorTitle = title
+        errorFailure = failure
+    }
+
+    /// A failure with nothing technical to hide: the message is the whole story.
+    private func showError(_ title: String, message: String) {
+        showError(title, OwnerFacingCopy.Failure(summary: message, detail: nil))
     }
 
     func cancelSignIn() {
@@ -159,7 +187,11 @@ final class MicrosubReaderModel {
             }
             await loadTimeline()
         } catch {
-            errorMessage = String(localized: "Couldn't load channels: \(error.localizedDescription)")
+            showError(String(localized: "Couldn't Load Your Channels"), OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't load your Reader channels."),
+                safe: String(localized: "The feeds you follow are unchanged."),
+                next: String(localized: "Choose Website ▸ Reader… again to retry."),
+                error: error))
         }
     }
 
@@ -177,7 +209,11 @@ final class MicrosubReaderModel {
             let page = try await microsubClient.timeline(channel: selectedChannelID)
             timeline = page.items
         } catch {
-            errorMessage = String(localized: "Couldn't load the timeline: \(error.localizedDescription)")
+            showError(String(localized: "Couldn't Load the Timeline"), OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't load the posts in this channel."),
+                safe: String(localized: "The feeds you follow are unchanged."),
+                next: String(localized: "Choose Website ▸ Reader… again to retry."),
+                error: error))
         }
     }
 
@@ -186,11 +222,11 @@ final class MicrosubReaderModel {
     func follow() {
         let url = followURLText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !url.isEmpty, let microsubClient else { return }
-        errorMessage = nil
+        errorFailure = nil
         Task {
             if channels.isEmpty { await loadChannels() }
             guard let channel = selectedChannelID ?? channels.first?.id else {
-                errorMessage = String(localized: "No channel to follow into.")
+                showError(String(localized: "Couldn't Follow the Feed"), message: String(localized: "Anglesite couldn't find a channel to follow this feed in. Choose Website ▸ Reader… again, then try again."))
                 return
             }
             do {
@@ -198,7 +234,11 @@ final class MicrosubReaderModel {
                 followURLText = ""
                 await loadTimeline()
             } catch {
-                errorMessage = String(localized: "Couldn't follow \(url): \(error.localizedDescription)")
+                showError(String(localized: "Couldn't Follow the Feed"), OwnerFacingCopy.failure(
+                    String(localized: "Anglesite couldn't follow \(url)."),
+                    safe: String(localized: "The feeds you already follow are unchanged."),
+                    next: String(localized: "Check the address, then try again."),
+                    error: error))
             }
         }
     }

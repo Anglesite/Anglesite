@@ -21,3 +21,39 @@ struct FailureDetailsView: View {
         .accessibilityIdentifier("failure-details")
     }
 }
+
+/// Identifies one opening of an alert's Show Details sheet (#2292).
+struct ShownErrorDetail: Identifiable {
+    let id = UUID()
+    let text: String
+}
+
+/// The thrown error behind an alert, opened from the alert's Show Details button (#2292). An
+/// alert can't hold `FailureDetailsView`'s disclosure, so a pane whose failures show in an alert
+/// (Moderation, Reader) uses this sheet instead. Selectable, so the owner can paste it into a
+/// support conversation.
+struct ErrorDetailSheet: View {
+    let detail: String
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Details").font(.headline)
+            ScrollView {
+                Text(detail)
+                    .font(.system(.caption, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(minHeight: 80, maxHeight: 240)
+            HStack {
+                Spacer()
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding()
+        .frame(width: 420)
+        .accessibilityIdentifier("failure-details")
+    }
+}

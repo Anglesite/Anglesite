@@ -7,6 +7,8 @@ import AnglesiteCore
 /// model, no in-content pane picker (#519's toolbar/View-menu switcher stays the only navigation).
 struct MicrosubReaderView: View {
     @Bindable var reader: MicrosubReaderModel
+    /// The raw error text the alert's Show Details button opened; non-nil shows the sheet.
+    @State private var shownErrorDetail: ShownErrorDetail?
 
     var body: some View {
         Group {
@@ -18,16 +20,27 @@ struct MicrosubReaderView: View {
             }
         }
         .navigationSubtitle("Reader")
+        // An alert can't hold a disclosure, so its Show Details button opens the thrown error's
+        // text in a sheet instead (#2292). The summary never quotes that text.
         .alert(
-            "Reader error",
+            reader.errorTitle,
             isPresented: Binding(
                 get: { reader.errorMessage != nil },
-                set: { if !$0 { reader.errorMessage = nil } }),
-            presenting: reader.errorMessage
-        ) { _ in
-            Button("OK", role: .cancel) { reader.errorMessage = nil }
-        } message: { message in
-            Text(message)
+                set: { if !$0 { reader.dismissError() } }),
+            presenting: reader.errorFailure
+        ) { failure in
+            if let detail = failure.detail {
+                Button("Show Details") {
+                    shownErrorDetail = ShownErrorDetail(text: detail)
+                    reader.dismissError()
+                }
+            }
+            Button("OK", role: .cancel) { reader.dismissError() }
+        } message: { failure in
+            Text(failure.summary)
+        }
+        .sheet(item: $shownErrorDetail) { detail in
+            ErrorDetailSheet(detail: detail.text)
         }
     }
 

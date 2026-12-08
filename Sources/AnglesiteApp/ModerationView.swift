@@ -252,37 +252,3 @@ struct ModerationView: View {
         }
     }
 }
-
-/// Identifies one opening of the Moderation alert's Show Details sheet (#2292).
-private struct ShownErrorDetail: Identifiable {
-    let id = UUID()
-    let text: String
-}
-
-/// The thrown error behind a Moderation alert, opened from the alert's Show Details button
-/// (#2292). Selectable, so the owner can paste it into a support conversation.
-private struct ErrorDetailSheet: View {
-    let detail: String
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Details").font(.headline)
-            ScrollView {
-                Text(detail)
-                    .font(.system(.caption, design: .monospaced))
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(minHeight: 80, maxHeight: 240)
-            HStack {
-                Spacer()
-                Button("Done") { dismiss() }
-                    .keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding()
-        .frame(width: 420)
-        .accessibilityIdentifier("failure-details")
-    }
-}

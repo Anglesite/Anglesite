@@ -711,16 +711,31 @@
     "Anglesite couldn't find a Cloudflare account for this sign-in." : {
 
     },
+    "Anglesite couldn't find a channel to follow this feed in. Choose Website ▸ Reader… again, then try again." : {
+
+    },
+    "Anglesite couldn't finish signing in to your site." : {
+
+    },
+    "Anglesite couldn't follow %@." : {
+
+    },
     "Anglesite couldn't get access to “%@” again." : {
 
     },
     "Anglesite couldn't load its site designs." : {
 
     },
+    "Anglesite couldn't load the posts in this channel." : {
+
+    },
     "Anglesite couldn't load this site's annotations." : {
 
     },
     "Anglesite couldn't load this site's earlier chat." : {
+
+    },
+    "Anglesite couldn't load your Reader channels." : {
 
     },
     "Anglesite couldn't load your community's reports." : {
@@ -862,6 +877,9 @@
 
     },
     "Anglesite couldn't set up AI Search." : {
+
+    },
+    "Anglesite couldn't start signing in to your site." : {
 
     },
     "Anglesite couldn't turn on Cloudflare Web Analytics." : {
@@ -1388,6 +1406,9 @@
     "Check the AI usage settings in the Website inspector, then try again." : {
 
     },
+    "Check the address, then try again." : {
+
+    },
     "Check whether Siri workflows are ready for this site" : {
 
     },
@@ -1455,6 +1476,9 @@
     "Choose Website ▸ Preview in ▸ Default Browser to see your site in your own browser." : {
 
     },
+    "Choose Website ▸ Reader… again to retry." : {
+
+    },
     "Choose Website ▸ Reader… to follow other people’s websites without leaving Anglesite." : {
 
     },
@@ -1513,6 +1537,9 @@
 
     },
     "Click **Create Token**, then copy it and paste it below." : {
+
+    },
+    "Click Cancel, then choose Sign In… again." : {
 
     },
     "Click Recheck to run the pre-deploy scan against this site." : {
@@ -1833,10 +1860,19 @@
     "Couldn't Finish That" : {
 
     },
+    "Couldn't Follow the Feed" : {
+
+    },
     "Couldn't Load Join Requests" : {
 
     },
     "Couldn't Load Reports" : {
+
+    },
+    "Couldn't Load Your Channels" : {
+
+    },
+    "Couldn't Load the Timeline" : {
 
     },
     "Couldn't Publish the Post" : {
@@ -1852,6 +1888,12 @@
 
     },
     "Couldn't Remove the Reported Content" : {
+
+    },
+    "Couldn't Sign In" : {
+
+    },
+    "Couldn't Start Sign-In" : {
 
     },
     "Couldn't Unban the Member" : {
@@ -5225,6 +5267,9 @@
     "That doesn't look like a URL." : {
 
     },
+    "That doesn't look like a web address. Copy the whole address from your browser's address bar, then paste it again." : {
+
+    },
     "That's a different site — choose the original package folder instead." : {
 
     },
@@ -5256,6 +5301,12 @@
 
     },
     "The domain must be managed in Cloudflare. Your API token needs Zone DNS Read and Edit permissions." : {
+
+    },
+    "The feeds you already follow are unchanged." : {
+
+    },
+    "The feeds you follow are unchanged." : {
 
     },
     "The host your next publish goes to. Whatever you published before stays online until you publish again. GitHub Pages publishes with the GitHub token in Settings → Advanced → Credentials." : {
@@ -5941,6 +5992,9 @@
 
     },
     "Yes, mostly Apple" : {
+
+    },
+    "You aren't signed in yet, and your feeds are unchanged." : {
 
     },
     "You can still apply this theme as it is." : {
