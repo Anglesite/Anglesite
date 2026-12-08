@@ -56,12 +56,12 @@ struct OnionRoutingModelTests {
         model.load()
         try await waitUntil("the load to finish") { !model.isRunning }
 
-        guard case .error(let message, let detail) = model.phase else {
+        guard case .error(let title, let message, let detail) = model.phase else {
             Issue.record("expected .error phase, got \(model.phase)")
             return
         }
         // Three-part owner copy; the token-permission hint stays under Show Details (#2292).
-        #expect(model.errorTitle == "Couldn't Check Onion Routing")
+        #expect(title == "Couldn't Check Onion Routing")
         #expect(message == "Anglesite couldn't find missing.com in your Cloudflare account. Nothing was changed. Check the spelling of the domain, then try again.")
         #expect(detail?.contains("Zone Read") == true)
     }
@@ -81,12 +81,12 @@ struct OnionRoutingModelTests {
         model.toggle()
         try await waitUntil("the toggle to finish") { !model.isRunning }
 
-        guard case .error(let message, let detail) = model.phase else {
+        guard case .error(let title, let message, let detail) = model.phase else {
             Issue.record("expected .error phase, got \(model.phase)")
             return
         }
-        #expect(model.errorTitle == "Couldn't Turn On Onion Routing")
-        #expect(message == "Anglesite couldn't turn on Onion Routing for example.com. The setting is unchanged. Check your Cloudflare API token in Settings → Credentials. It needs permission to edit zone settings. Then try again.")
+        #expect(title == "Couldn't Turn On Onion Routing")
+        #expect(message == "Anglesite couldn't turn on Onion Routing for example.com. The setting is unchanged. Check your Cloudflare API token in Settings → Credentials. It needs permission to read and change zone settings. Then try again.")
         #expect(detail?.contains("unauthorized") == true)
     }
 
@@ -105,7 +105,7 @@ struct OnionRoutingModelTests {
         model.toggle()
         try await waitUntil("the toggle to finish") { !model.isRunning }
 
-        guard case .error(let message, let detail) = model.phase else {
+        guard case .error(_, let message, let detail) = model.phase else {
             Issue.record("expected .error phase, got \(model.phase)")
             return
         }
@@ -136,6 +136,84 @@ struct OnionRoutingModelTests {
         #expect(writer.lastOnionRoutingZoneID == "z1")
         #expect(writer.lastOnionRoutingEnabled == true)
         #expect(model.phase == .configured(domain: "example.com", enabled: true))
+    }
+
+    @MainActor
+    @Test("a connection failure while checking names the check and points at the connection")
+    func loadTransportFailure() async throws {
+        let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimSet()
+        defer { cfToken.release() }
+        let reader = StubCloudflareReader(zoneID: "z1")
+        reader.resolveZoneIDError = URLError(.notConnectedToInternet)
+        let model = OnionRoutingModel(reader: reader, writer: StubCloudflareWriter())
+
+        model.domainInput = "example.com"
+        model.load()
+        try await waitUntil("the load to finish") { !model.isRunning }
+
+        guard case .error(let title, let message, let detail) = model.phase else {
+            Issue.record("expected .error phase, got \(model.phase)")
+            return
+        }
+        #expect(title == "Couldn't Check Onion Routing")
+        #expect(message == "Anglesite couldn't check the Onion Routing setting for example.com on Cloudflare. Nothing was changed. Check your internet connection, then try again.")
+        #expect(detail != nil)
+    }
+
+    /// `.api` is Cloudflare refusing the request (`success: false`): retrying fails the same way,
+    /// so the copy points at Cloudflare's reason, not at "try again in a few minutes" (#2332
+    /// review). Starts from an enabled zone to cover the turn-off wording too.
+    @MainActor
+    @Test("a Cloudflare refusal while turning off points at Cloudflare's reason")
+    func toggleOffAPIRefusal() async throws {
+        let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimSet()
+        defer { cfToken.release() }
+        let state = CloudflareZoneState(
+            dnssecActive: false, sslMode: "flexible", alwaysUseHTTPS: false, hsts: nil,
+            caaRecords: [], mxRecords: [], spfRecords: [], dmarcRecords: [], onionRouting: true)
+        let writer = StubCloudflareWriter()
+        writer.errorToThrow = .api(message: "This setting is not available on this zone.")
+        let model = OnionRoutingModel(reader: StubCloudflareReader(zoneID: "z1", state: state), writer: writer)
+
+        model.domainInput = "example.com"
+        model.load()
+        try await waitUntil("the load to finish") { !model.isRunning }
+        model.toggle()
+        try await waitUntil("the toggle to finish") { !model.isRunning }
+
+        guard case .error(let title, let message, let detail) = model.phase else {
+            Issue.record("expected .error phase, got \(model.phase)")
+            return
+        }
+        #expect(title == "Couldn't Turn Off Onion Routing")
+        #expect(message == "Anglesite couldn't turn off Onion Routing for example.com. The setting is unchanged. Cloudflare refused the request. Show Details has Cloudflare's reason.")
+        #expect(detail?.contains("not available on this zone") == true)
+    }
+
+    /// With no Cloudflare credential, Anglesite doesn't try. The message still says what is safe
+    /// and where to add one (#2332 review). The token is present for the load and gone for the
+    /// save, so this covers the save path's message.
+    @MainActor
+    @Test("turning on with no Cloudflare token says the setting is unchanged and where to add one")
+    func toggleWithoutToken() async throws {
+        let model = OnionRoutingModel(
+            reader: StubCloudflareReader(zoneID: "z1"), writer: StubCloudflareWriter(),
+            keychain: InMemorySecretStore())
+
+        let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimSet()
+        model.domainInput = "example.com"
+        model.load()
+        try await waitUntil("the load to finish") { !model.isRunning }
+        cfToken.release()
+
+        let cleared = await CloudflareAPITokenTestEnvironment.shared.claimClear()
+        defer { cleared.release() }
+        model.toggle()
+        try await waitUntil("the toggle to finish") { !model.isRunning }
+
+        #expect(model.phase == .error(
+            title: "Couldn't Turn On Onion Routing",
+            message: "No Cloudflare API token found. The setting is unchanged. Add one in Settings → Credentials, then try again."))
     }
 
     @MainActor

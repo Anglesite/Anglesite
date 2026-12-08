@@ -50,8 +50,8 @@ struct OnionRoutingSheetView: View {
             return domain
         case .saving(let domain):
             return "Updating \(domain)…"
-        case .error:
-            return model.errorTitle
+        case .error(let title, _, _):
+            return title
         }
     }
 
@@ -79,7 +79,7 @@ struct OnionRoutingSheetView: View {
                 toggleView(enabled: enabled)
             case .saving(let domain):
                 savingView(domain: domain)
-            case .error(let message, let detail):
+            case .error(_, let message, let detail):
                 errorView(message: message, detail: detail)
             }
         }
@@ -153,7 +153,7 @@ struct OnionRoutingSheetView: View {
         .padding(16)
     }
 
-    /// The header already names what failed (`model.errorTitle`), so this shows the owner
+    /// The header already names what failed (the `.error` case's `title`), so this shows the owner
     /// summary, with the technical reason one click away under Show Details (#2292).
     private func errorView(message: String, detail: String?) -> some View {
         VStack(spacing: 12) {

@@ -14,16 +14,14 @@ final class OnionRoutingModel {
         case loading(domain: String)
         case configured(domain: String, enabled: Bool)
         case saving(domain: String)
-        /// `message` is the owner's three-part summary (what happened, what is safe, the next
-        /// step); `detail` is the technical reason for Show Details, `nil` when there is none
-        /// (#2292).
-        case error(message: String, detail: String? = nil)
+        /// `title` names the step that failed, in the owner's terms; `message` is the three-part
+        /// summary (what happened, what is safe, the next step); `detail` is the technical reason
+        /// for Show Details, `nil` when there is none (#2292). The title lives in the case so a
+        /// later failure can never show an earlier attempt's title.
+        case error(title: String, message: String, detail: String? = nil)
     }
 
     private(set) var phase: Phase = .idle
-    /// The error screen's title: which step failed, in the owner's terms (#2292). Only read
-    /// while `phase` is `.error`.
-    private(set) var errorTitle = String(localized: "Couldn't Check Onion Routing")
     var sheetPresented: Bool = false
     var domainInput: String = ""
 
@@ -97,15 +95,15 @@ final class OnionRoutingModel {
     }
 
     private func loadOnionRouting(domain: String) async {
-        errorTitle = String(localized: "Couldn't Check Onion Routing")
+        let step = Step.check
         guard let token = await apiToken() else {
-            phase = .error(message: CloudflareTokenMessage.notFoundWithHint)
+            phase = Self.noToken(step)
             return
         }
 
         do {
             guard let zoneID = try await reader.resolveZoneID(domain: domain, apiToken: token) else {
-                phase = Self.zoneNotFound(domain: domain, safe: String(localized: "Nothing was changed."))
+                phase = Self.zoneNotFound(step, domain: domain)
                 return
             }
 
@@ -113,24 +111,22 @@ final class OnionRoutingModel {
             phase = .configured(domain: domain, enabled: zoneState.onionRouting)
         } catch {
             phase = Self.failure(
+                step,
                 String(localized: "Anglesite couldn't check the Onion Routing setting for \(domain) on Cloudflare."),
-                safe: String(localized: "Nothing was changed."),
                 error: error)
         }
     }
 
     private func saveOnionRouting(domain: String, enabled: Bool) async {
-        errorTitle = enabled
-            ? String(localized: "Couldn't Turn On Onion Routing")
-            : String(localized: "Couldn't Turn Off Onion Routing")
+        let step: Step = enabled ? .turnOn : .turnOff
         guard let token = await apiToken() else {
-            phase = .error(message: CloudflareTokenMessage.notFoundWithHint)
+            phase = Self.noToken(step)
             return
         }
 
         do {
             guard let zoneID = try await reader.resolveZoneID(domain: domain, apiToken: token) else {
-                phase = Self.zoneNotFound(domain: domain, safe: String(localized: "The setting is unchanged."))
+                phase = Self.zoneNotFound(step, domain: domain)
                 return
             }
 
@@ -138,39 +134,76 @@ final class OnionRoutingModel {
             phase = .configured(domain: domain, enabled: enabled)
         } catch {
             phase = Self.failure(
+                step,
                 enabled
                     ? String(localized: "Anglesite couldn't turn on Onion Routing for \(domain).")
                     : String(localized: "Anglesite couldn't turn off Onion Routing for \(domain)."),
-                safe: String(localized: "The setting is unchanged."),
                 error: error)
         }
     }
 
+    /// Which step failed: it picks the error title and the "what is safe" sentence (#2292).
+    private enum Step {
+        case check, turnOn, turnOff
+
+        var title: String {
+            switch self {
+            case .check: String(localized: "Couldn't Check Onion Routing")
+            case .turnOn: String(localized: "Couldn't Turn On Onion Routing")
+            case .turnOff: String(localized: "Couldn't Turn Off Onion Routing")
+            }
+        }
+
+        var safe: String {
+            switch self {
+            case .check: String(localized: "Nothing was changed.")
+            case .turnOn, .turnOff: String(localized: "The setting is unchanged.")
+            }
+        }
+    }
+
+    /// No Cloudflare credential at all, so Anglesite didn't try.
+    private static func noToken(_ step: Step) -> Phase {
+        .error(
+            title: step.title,
+            message: OwnerPhrasing.compose(
+                happened: CloudflareTokenMessage.notFound,
+                safe: step.safe,
+                next: String(localized: "Add one in Settings → Credentials, then try again.")))
+    }
+
     /// No Cloudflare zone matched the typed domain. Nothing was thrown, so the technical hint
     /// (the token's Zone Read permission) goes in `detail` by hand.
-    private static func zoneNotFound(domain: String, safe: String) -> Phase {
+    private static func zoneNotFound(_ step: Step, domain: String) -> Phase {
         .error(
+            title: step.title,
             message: OwnerPhrasing.compose(
                 happened: String(localized: "Anglesite couldn't find \(domain) in your Cloudflare account."),
-                safe: safe,
+                safe: step.safe,
                 next: String(localized: "Check the spelling of the domain, then try again.")),
             detail: "No Cloudflare zone matched \"\(domain)\". The API token needs Zone Read permission for it.")
     }
 
-    /// A thrown failure in the three-part shape. The next step depends on the cause: a rejected
-    /// token is fixed in Settings, anything else is worth another try. The error itself goes
-    /// only in `detail` (#2292).
-    private static func failure(_ happened: String, safe: String, error: any Error) -> Phase {
+    /// A thrown failure in the three-part shape. The next step depends on the cause; the error
+    /// itself goes only in `detail` (#2292):
+    /// - a rejected token is fixed in Settings;
+    /// - a Cloudflare refusal (`.api`, `success: false`) fails the same way on retry, so the
+    ///   owner is pointed at Cloudflare's reason instead;
+    /// - other Cloudflare failures (5xx, 429, an unreadable reply) are worth another try;
+    /// - anything else is a connection problem.
+    private static func failure(_ step: Step, _ happened: String, error: any Error) -> Phase {
         let next: String
         switch error as? CloudflareError {
         case .unauthorized:
-            next = String(localized: "Check your Cloudflare API token in Settings → Credentials. It needs permission to edit zone settings. Then try again.")
-        case .some:
+            next = String(localized: "Check your Cloudflare API token in Settings → Credentials. It needs permission to read and change zone settings. Then try again.")
+        case .api:
+            next = String(localized: "Cloudflare refused the request. Show Details has Cloudflare's reason.")
+        case .http, .malformedResponse:
             next = String(localized: "Try again in a few minutes.")
         case nil:
             next = String(localized: "Check your internet connection, then try again.")
         }
-        let failure = OwnerFacingCopy.failure(happened, safe: safe, next: next, error: error)
-        return .error(message: failure.summary, detail: failure.detail)
+        let failure = OwnerFacingCopy.failure(happened, safe: step.safe, next: next, error: error)
+        return .error(title: step.title, message: failure.summary, detail: failure.detail)
     }
 }
