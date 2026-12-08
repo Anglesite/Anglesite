@@ -44,7 +44,9 @@ struct InvisiblePublishQueuePauseTests {
             configDirectory: dir,
             publisher: { await probe.publish() },
             onStateChange: { state in Task { await states?.append(state) } },
-            sleep: { _ in try await Task.sleep(for: .seconds(3600)) })
+            // The debounce never elapses on its own: these tests drive publishing by pausing
+            // and resuming, so a timer firing would publish behind their back.
+            sleep: { _ in try await Task.sleep(for: .seconds(3600)) })  // sleep-is-subject
     }
 
     private func settle(_ queue: InvisiblePublishQueue, _ until: @escaping @Sendable () async -> Bool) async throws {
