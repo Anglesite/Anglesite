@@ -1,13 +1,9 @@
 import AppKit
 
-/// The AppKit counterpart of `FailureDetailsView`/`FailureDetailsSheet` for failures shown in
-/// an `NSAlert` (#2292): the owner summary as the informative text, and — when there is a
-/// technical detail — a Show Details button that opens it in a second alert, in selectable
-/// monospaced text so it can be pasted into a support conversation. The detail is never in the
-/// first alert's text.
 /// An error that carries its own owner-facing alert copy (#2292): a title naming what couldn't be
 /// done and the three-part failure. `errorDescription` is the summary only, so even a plain
-/// `NSAlert(error:)` never shows the underlying error's text.
+/// `NSAlert(error:)` never shows the underlying error's text. A caller that shows the error in
+/// its own surface should use ``failure`` rather than wrap the error in new copy.
 protocol OwnerPresentableError: LocalizedError {
     var title: String { get }
     var failure: OwnerFacingCopy.Failure { get }
@@ -17,6 +13,11 @@ extension OwnerPresentableError {
     var errorDescription: String? { failure.summary }
 }
 
+/// The AppKit counterpart of `FailureDetailsView`/`FailureDetailsSheet` for failures shown in
+/// an `NSAlert` (#2292): the owner summary as the informative text, and — when there is a
+/// technical detail — a Show Details button that opens it in a second alert, in selectable
+/// monospaced text so it can be pasted into a support conversation. The detail is never in the
+/// first alert's text.
 @MainActor
 enum FailureAlert {
     /// Shows an ``OwnerPresentableError`` with its own title and copy.
