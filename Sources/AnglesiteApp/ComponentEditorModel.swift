@@ -898,8 +898,16 @@ enum ComponentEditorFailure {
             next = String(localized: "Update Anglesite, then try again.")
             detail = "decode-failed: \(reason)"
         case .toolFailed(let reason, let toolDetail):
-            next = String(localized: "Click Try Again.")
-            detail = "\(reason): \(toolDetail)"
+            switch reason {
+            case "read-failed", "invalid-input":
+                // The file was moved, renamed or deleted outside Anglesite (Source/ is editable
+                // anywhere), or it isn't under the site's source folder: a retry fails the same way.
+                next = String(localized: "The component's file may have been moved or deleted. Open it again from Components in the sidebar.")
+            default:
+                // `internal-error`, `unknown`: worth another try.
+                next = String(localized: "Click Try Again.")
+            }
+            detail = toolDetail.isEmpty ? reason : "\(reason): \(toolDetail)"
         case .notConnected, nil:
             next = String(localized: "Click Try Again.")
             detail = OwnerPhrasing.technicalDetail(for: error)

@@ -30,13 +30,32 @@ struct ComponentLoadFailureCopyTests {
     func toolFailure() async {
         let model = await loadedModel { _, _ in
             MCPClient.ToolCallResult(
-                content: [.init(type: "text", text: #"{"reason":"read-failed","detail":"EACCES: permission denied"}"#)],
+                content: [.init(type: "text", text: #"{"reason":"internal-error","detail":"boom"}"#)],
                 isError: true)
         }
         #expect(model.loadErrorReason == .other)
         #expect(model.loadError
             == "Anglesite couldn't open this component. Your site is unchanged. Click Try Again.")
-        #expect(model.loadErrorDetail == "read-failed: EACCES: permission denied")
+        #expect(model.loadErrorDetail == "internal-error: boom")
+    }
+
+    @Test("a file that can't be read or isn't in the site points back to the sidebar, not to a retry")
+    func deterministicToolFailures() {
+        for reason in ["read-failed", "invalid-input"] {
+            let failure = ComponentEditorFailure.load(
+                ComponentModelClient.ModelError.toolFailed(reason: reason, detail: "ENOENT"))
+            #expect(failure.summary
+                == "Anglesite couldn't open this component. Your site is unchanged. The component's file may have been moved or deleted. Open it again from Components in the sidebar.")
+            #expect(failure.detail == "\(reason): ENOENT")
+        }
+    }
+
+    @Test("an unknown failure with no text shows just the reason under Show Details")
+    func emptyToolDetail() {
+        let failure = ComponentEditorFailure.load(
+            ComponentModelClient.ModelError.toolFailed(reason: "unknown", detail: ""))
+        #expect(failure.summary.hasSuffix("Click Try Again."))
+        #expect(failure.detail == "unknown")
     }
 
     @Test("a thrown error keeps its text out of the summary")

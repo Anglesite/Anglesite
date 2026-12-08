@@ -188,10 +188,7 @@ struct EffectsGalleryView: View {
                 Label("Effects Unavailable", systemImage: "sparkles.slash")
             } description: {
                 Text(loadFailure.summary)
-            } actions: {
-                if let detail = loadFailure.detail {
-                    FailureDetailsView(detail: detail).frame(maxWidth: 420)
-                }
+                if let detail = loadFailure.detail { FailureDetailsView(detail: detail) }
             }
         } else if let catalog = model.catalog {
             NavigationSplitView {

@@ -202,12 +202,15 @@ struct ComponentEditorView: View {
                 ContentUnavailableView {
                     Label("Can't Open Component", systemImage: "exclamationmark.triangle")
                 } description: {
+                    // Same layout as MainPaneEditorView's and PageInspectorView's failure panes.
                     Text(error)
+                    if let detail = model.loadErrorDetail { FailureDetailsView(detail: detail) }
                 } actions: {
-                    Button("Try Again") { Task { await model.load() } }
-                        .disabled(model.isLoading)
-                    if let detail = model.loadErrorDetail {
-                        FailureDetailsView(detail: detail).frame(maxWidth: 420)
+                    // `load()` keeps `loadError` set while it runs, so show the retry happening.
+                    if model.isLoading {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Button("Try Again") { Task { await model.load() } }
                     }
                 }
             }
