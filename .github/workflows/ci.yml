@@ -376,8 +376,21 @@ jobs:
       - name: Build (debug)
         run: swift build -c debug
 
+      # Same split as build-test: the main parallel run --skips the timing-sensitive suites
+      # (scripts/lib/timing-sensitive-tests.sh is the single list), and the next step runs them
+      # in their own process. Before this, the portable ones (e.g.
+      # ProcessSupervisorRunLoggingPortableTests, whose `runDetaching` case asserts a 2.5s
+      # wall-clock bound) ran here under full --parallel load and missed their bounds on PRs
+      # that changed no Swift (PR #2353: 2.61s, with unrelated suites also at ~2.6s).
       - name: Test
-        run: swift test -c debug --parallel
+        run: |
+          source scripts/lib/timing-sensitive-tests.sh
+          swift test -c debug --parallel --skip "$TIMING_SENSITIVE_TEST_FILTER"
+
+      # Plain bash + `swift test --filter`, no python3 — works as-is in the swift:6.3.3-noble
+      # image. Suites in the filter that are Darwin-only simply match nothing here.
+      - name: Test (timing-sensitive suites, isolated process)
+        run: scripts/test-timing-sensitive.sh
 
       - name: Test install-swift-linux.sh retry/backoff loop
         run: scripts/install-swift-linux.test.sh
