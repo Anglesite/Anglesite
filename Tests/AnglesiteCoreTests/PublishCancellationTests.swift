@@ -36,6 +36,24 @@ struct PublishCancellationTests {
         #expect(!gate.isCanceled)
     }
 
+    @Test("onCommit fires once when the upload window closes, and not when Cancel won")
+    func onCommitFiresOnceOnCommit() {
+        let counter = CommitCounter()
+        let gate = PublishCancellation(onCommit: { counter.increment() })
+        gate.openForCancel()
+        #expect(counter.value == 0)
+        #expect(gate.commitToPublish())
+        #expect(gate.commitToPublish())
+        #expect(counter.value == 1)
+
+        let canceledCounter = CommitCounter()
+        let canceled = PublishCancellation(onCommit: { canceledCounter.increment() })
+        canceled.openForCancel()
+        canceled.requestCancel()
+        #expect(canceled.commitToPublish() == false)
+        #expect(canceledCounter.value == 0)
+    }
+
     @Test("openForCancel does not reopen a committed or canceled gate")
     func openIsOneWay() {
         let committed = PublishCancellation()
@@ -173,4 +191,11 @@ private final class PreflightRecorder: @unchecked Sendable {
     private var outcomes = 0
     func record(_: PreDeployCheck.Outcome) { lock.lock(); outcomes += 1; lock.unlock() }
     func count() -> Int { lock.lock(); defer { lock.unlock() }; return outcomes }
+}
+
+private final class CommitCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    func increment() { lock.lock(); count += 1; lock.unlock() }
+    var value: Int { lock.lock(); defer { lock.unlock() }; return count }
 }

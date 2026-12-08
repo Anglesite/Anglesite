@@ -34,9 +34,14 @@ final class DeployModel {
     }
 
     private(set) var phase: Phase = .idle
-    /// True while the running publish is one the owner started and can stop (#2315): bound to a
-    /// `PublishCancellation` gate. Background (invisible-queue) publishes are never cancellable.
+    /// True while the running publish is one the owner started and can still stop (#2315): bound
+    /// to a `PublishCancellation` gate that hasn't committed to the upload yet. Cleared the moment
+    /// the gate commits (its `onCommit`), not when the upload milestone arrives, which can follow
+    /// a network round trip (#2322 review). Background publishes are never cancellable.
     private(set) var runIsCancellable = false
+    /// True when the owner pressed Stop Publishing just after the upload started, so the press
+    /// couldn't take effect. The drawer says so instead of silently ignoring the press.
+    private(set) var stopCameTooLate = false
     /// True once the owner has pressed Cancel and it took effect, until the run ends — drives the
     /// drawer's "Stopping…" state.
     private(set) var cancelRequested = false
@@ -383,7 +388,11 @@ final class DeployModel {
         let suddenTerminationLease = suddenTerminationController.acquire()
         // #2315: the owner can stop a publish they started, between the build starting and the
         // upload starting. The gate travels to `DeployCommand` as a task-local.
-        let gate = PublishCancellation()
+        // `onCommit` fires inside DeployCommand as the upload begins; hop to the main actor and
+        // stop offering Cancel for this run (a later run has its own gate).
+        let gate = PublishCancellation(onCommit: { [weak self] in
+            Task { @MainActor [weak self] in self?.gateDidCommit() }
+        })
         publishGate = gate
         inFlight = Task { @MainActor [weak self, suddenTerminationLease] in
             await PublishCancellation.$current.withValue(gate) {
@@ -472,10 +481,30 @@ final class DeployModel {
     /// The drawer's Cancel (#2315). Takes effect only while the site is being built or checked:
     /// the gate refuses it before the build and once the upload has started, and then this is a
     /// no-op. On success the build or check process is stopped, and the run ends as `.canceled`.
-    func cancelPublish() {
-        guard isRunning, let gate = publishGate, gate.requestCancel() else { return }
+    ///
+    /// Returns whether the stop took effect. A press that loses the race with the upload hides
+    /// the button at once and sets `stopCameTooLate`, so the drawer can say why nothing stopped.
+    @discardableResult
+    func cancelPublish() -> Bool {
+        guard isRunning, let gate = publishGate else { return false }
+        guard gate.requestCancel() else {
+            // Lost the race with the upload: hide the button now and say why. (Before the build,
+            // the drawer doesn't show the button, so a refusal there changes nothing.)
+            if gate.state == .committed {
+                runIsCancellable = false
+                stopCameTooLate = true
+            }
+            return false
+        }
         cancelRequested = true
         inFlight?.cancel()
+        return true
+    }
+
+    /// The running publish's gate committed to the upload: Cancel no longer applies.
+    private func gateDidCommit() {
+        guard publishGate?.state == .committed else { return }
+        runIsCancellable = false
     }
 
     /// Called by the sign-in sheet's "Sign in with Cloudflare" button: runs
@@ -1074,10 +1103,12 @@ final class DeployModel {
         let gate = PublishCancellation.current
         runIsCancellable = gate != nil
         cancelRequested = false
+        stopCameTooLate = false
         defer {
             if publishGate === gate { publishGate = nil }
             runIsCancellable = false
             cancelRequested = false
+            stopCameTooLate = false
         }
         transition(siteID: siteID, to: .running(siteID: siteID, since: Date()))
         wasFirstDeploy = await !CloudflareDeployTarget.hasDeployedBefore(configDirectory: configDirectory)

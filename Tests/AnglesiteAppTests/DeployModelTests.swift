@@ -175,6 +175,40 @@ struct DeployModelTests {
         #expect(!model.runIsCancellable)
     }
 
+    @Test("Stop is withdrawn as soon as the upload commits, before its milestone arrives (#2322)")
+    func stopWithdrawnWhenGateCommits() async throws {
+        let executor = GatedDeployExecutor()
+        await executor.resumeBuild()  // never parks the build in this test
+        let accountLookup = AccountLookupLatch()
+        // `CloudflareDeployTarget.publish` awaits the account lookup after the gate commits and
+        // before it emits "deploying" — hold it open to stand in for that network round trip.
+        let command = DeployCommand(
+            target: CloudflareDeployTarget(
+                tokenSource: { "test-token" },
+                accountIDSource: { _ in await accountLookup.wait() }),
+            executor: executor)
+        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let directory = try! makeLicenseGateSiteDirectory()
+        try! LicensingStore(sourceDirectory: directory).save(LicensingPolicy(licenseChosen: true))
+
+        model.deploy(siteID: "test-site", siteDirectory: directory, configDirectory: directory, currentRoutes: [])
+        try await waitUntil("the publish to reach the account lookup") { await accountLookup.isWaiting }
+        try await waitUntil("the committed gate to withdraw Stop") { !model.runIsCancellable }
+
+        // A press that still lands now is refused, and says why.
+        #expect(model.cancelPublish() == false)
+        #expect(model.stopCameTooLate)
+        #expect(!model.cancelRequested)
+
+        await accountLookup.open()
+        try await waitUntil("the publish to finish") { !model.isRunning }
+        guard case .succeeded = model.phase else {
+            Issue.record("Expected .succeeded, got \(model.phase)"); return
+        }
+        #expect(await executor.uploadRan)
+        #expect(!model.stopCameTooLate)
+    }
+
     @Test("Stop Publishing with no publish running does nothing (#2315)")
     func cancelWhenIdleIsNoOp() {
         let model = DeployModel()
@@ -1599,5 +1633,23 @@ private actor RecordingLocalContainerControl: LocalContainerControl {
         onOutput: @escaping @Sendable (String, LogCenter.Stream) -> Void
     ) async throws -> InteractiveExecHandle {
         InteractiveExecHandle(write: { _ in }, terminate: {})
+    }
+}
+
+/// Holds `CloudflareDeployTarget`'s account lookup open until the test releases it (#2322).
+private actor AccountLookupLatch {
+    private var continuation: CheckedContinuation<Void, Never>?
+    private var released = false
+    var isWaiting: Bool { continuation != nil }
+
+    func wait() async -> String? {
+        if !released { await withCheckedContinuation { continuation = $0 } }
+        return nil
+    }
+
+    func open() {
+        released = true
+        continuation?.resume()
+        continuation = nil
     }
 }

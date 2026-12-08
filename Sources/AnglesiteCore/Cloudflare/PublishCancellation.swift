@@ -31,8 +31,14 @@ public final class PublishCancellation: @unchecked Sendable {
 
     private let lock = NSLock()
     private var _state: State = .waiting
+    private let onCommit: @Sendable () -> Void
 
-    public init() {}
+    /// `onCommit` runs once, outside the lock, when ``commitToPublish()`` closes the window — so a
+    /// UI can stop offering Cancel at that moment, rather than when the target's first upload
+    /// milestone arrives (which can follow a network round trip, #2322 review).
+    public init(onCommit: @escaping @Sendable () -> Void = {}) {
+        self.onCommit = onCommit
+    }
 
     public var state: State {
         lock.lock(); defer { lock.unlock() }
@@ -61,9 +67,12 @@ public final class PublishCancellation: @unchecked Sendable {
     /// Called by `DeployCommand` just before the upload. Returns `false` if the owner already
     /// canceled, in which case the upload must not start.
     public func commitToPublish() -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        guard _state != .canceled else { return false }
+        lock.lock()
+        guard _state != .canceled else { lock.unlock(); return false }
+        let wasCommitted = _state == .committed
         _state = .committed
+        lock.unlock()
+        if !wasCommitted { onCommit() }
         return true
     }
 

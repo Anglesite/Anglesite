@@ -95,6 +95,11 @@ struct DeployDrawerView: View {
                        milestoneInProgress: model.currentMilestone != nil) {
                     Text(Self.caption(for: step)).font(.caption).foregroundStyle(.secondary)
                 }
+                // #2322 review: a Stop pressed just as the upload began can't take effect; say so.
+                if case .running = model.phase, model.stopCameTooLate {
+                    Text("Too late to stop: your changes are already going online.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 if case .succeeded = model.phase, case .dirty = model.sourceBundleStatus {
                     Text("Recent changes aren't in the copy used by CMS Mode yet.")
                         .font(.caption)
@@ -345,10 +350,20 @@ struct DeployDrawerView: View {
         }
     }
 
+    /// Presses Stop Publishing; if the upload already began, VoiceOver hears why nothing stopped
+    /// (the caption under the title says the same for everyone).
+    private func stopPublishing() {
+        guard !model.cancelPublish(), model.stopCameTooLate,
+              AppSettings.shared.announcesLiveUpdates else { return }
+        AccessibilityNotification.Announcement(
+            String(localized: "Too late to stop: your changes are already going online.")).post()
+    }
+
     /// Cancel is offered only while it can still work (#2315): a publish the owner started, while
-    /// the site is being built or checked. From "Putting your site online" on, the upload can't be
-    /// quietly taken back, so the button goes away; `DeployModel.cancelPublish()` and its gate
-    /// refuse a late press regardless of what this view last rendered.
+    /// the site is being built or checked. `runIsCancellable` goes false the moment the gate
+    /// commits to the upload — before the "Putting your site online" milestone, which can follow
+    /// a network round trip (#2322 review) — and `DeployModel.cancelPublish()` refuses a press
+    /// that still loses the race.
     private var showsStopPublishing: Bool {
         guard model.isRunning, model.runIsCancellable,
               let step = DeployPanelProgress.step(currentMilestonePhase: model.currentMilestonePhase)
@@ -370,7 +385,9 @@ struct DeployDrawerView: View {
             } else if showsStopPublishing {
                 // Named by outcome, and bordered: stopping removes nothing. Not the Esc
                 // shortcut — Esc keeps meaning Hide, which leaves the publish running.
-                Button("Stop Publishing") { model.cancelPublish() }
+                Button("Stop Publishing") { stopPublishing() }
+                    // ⌘. is the Mac's "stop this operation" shortcut; Esc stays Hide.
+                    .keyboardShortcut(".", modifiers: .command)
                     .help("Stop before anything goes public. Your edits stay saved.")
             }
             if canCopyLog {
