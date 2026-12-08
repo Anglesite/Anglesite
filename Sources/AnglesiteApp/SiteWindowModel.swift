@@ -267,18 +267,20 @@ final class SiteWindowModel {
             if case .brandVoice = proposal.kind {
                 apply = BrandVoiceUndo.wrap(
                     apply, engine: engine, store: conventionsStore, siteID: siteID,
-                    register: { before, after in
+                    register: { change in
+                        // Puts the changed brand-voice fields back to one side (#2398), then
+                        // shows the result in an open Style Guide. A failed write re-arms ⌘Z.
+                        let restore: @Sendable (BrandVoiceUndo.Fields) async -> Bool = { [weak self] side in
+                            let landed = await BrandVoiceUndo.restore(
+                                side, fields: change.fields, engine: engine, store: conventionsStore, siteID: siteID)
+                            await self?.styleGuide?.refresh()
+                            return landed
+                        }
                         await MainActor.run {
                             self?.stateUndoCoordinator.register(StateUndoCoordinator.Step(
                                 actionName: String(localized: "Assistant Suggestion"),
-                                undo: {
-                                    await BrandVoiceUndo.restore(before, engine: engine, store: conventionsStore, siteID: siteID)
-                                    return true
-                                },
-                                redo: {
-                                    await BrandVoiceUndo.restore(after, engine: engine, store: conventionsStore, siteID: siteID)
-                                    return true
-                                }))
+                                undo: { await restore(change.before) },
+                                redo: { await restore(change.after) }))
                         }
                     })
             }

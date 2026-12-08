@@ -108,11 +108,18 @@ public actor ProjectConventionsEngine {
         conventionsBySite[siteID] = conventions
     }
 
-    /// Replaces the site's in-memory conventions with `conventions`, or forgets them for `nil` —
-    /// unlike ``seed(siteID:with:)``, even when a value is present. For Undo of an assistant
-    /// brand-voice save (#2358), which must put back exactly the state before it.
-    public func restore(siteID: String, to conventions: ProjectConventions?) {
+    /// Changes the site's conventions with `change` in one actor step, starting from the
+    /// current value, else `fallback`, else ``ProjectConventions/empty``. Returns the result.
+    /// For Undo of an assistant brand-voice save (#2398): it sets only the fields that save
+    /// changed, so a rebuild or a Style Guide change made since then is kept.
+    public func update(
+        siteID: String, fallback: ProjectConventions? = nil,
+        _ change: @Sendable (inout ProjectConventions) -> Void
+    ) -> ProjectConventions {
+        var conventions = conventionsBySite[siteID] ?? fallback ?? .empty
+        change(&conventions)
         conventionsBySite[siteID] = conventions
+        return conventions
     }
 
     /// Applies a user override, flipping the field's source to `.userOverride` so later

@@ -35,10 +35,9 @@ public actor ProjectConventionsStore {
         try? store.save(conventions)
     }
 
-    /// Puts the file back to `conventions`: saves it, or deletes the file for `nil` (there was
-    /// none). For Undo of an assistant brand-voice save (#2358). Failures are swallowed, as in
-    /// ``save(_:)``.
-    public func restore(_ conventions: ProjectConventions?) {
-        if let conventions { save(conventions) } else { try? store.remove() }
+    /// Like ``save(_:)``, but says whether the write landed. For Undo of an assistant
+    /// brand-voice save (#2398): a failed write must re-arm ⌘Z rather than report success.
+    public func write(_ conventions: ProjectConventions) -> Bool {
+        (try? store.save(conventions)) != nil
     }
 }

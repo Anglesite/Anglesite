@@ -250,6 +250,27 @@ struct AssistantProposalInboxTests {
         #expect(await freshTask.value == .dismissed)
     }
 
+    @Test("a cancelled repeat leaves the card; the first caller still decides (#2398)")
+    func cancelledRepeatLeaves() async {
+        let inbox = AssistantProposalInbox()
+        let recorder = Recorder()
+        let turn = inbox.beginChatTurn()
+        let first = proposal("Hello").tagged(chatTurn: turn)
+        let firstTask = await startReview(inbox, first, recorder: recorder)
+        let repeatTask = Task { @MainActor in
+            await inbox.review(proposal("Hello").tagged(chatTurn: turn)) { _ in true }
+        }
+        for _ in 0..<20 { await Task.yield() }
+
+        repeatTask.cancel()
+        #expect(await repeatTask.value == .dismissed)
+        #expect(inbox.pending.map(\.id) == [first.id])
+
+        await inbox.accept(first.id, text: "Hello")
+        #expect(await firstTask.value == .applied("Hello"))
+        #expect(await recorder.applied == ["Hello"])
+    }
+
     @Test("a different change in the same turn gets its own card")
     func differentChangeGetsCard() async {
         let inbox = AssistantProposalInbox()

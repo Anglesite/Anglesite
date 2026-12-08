@@ -3,17 +3,31 @@ import Foundation
 /// What a reviewed assistant edit's dry run decides: which files it snapshots for ⌘Z (#2344),
 /// and whether the card shows at all (#2358). Not gated, so CI tests it.
 enum ApplyEditSnapshot {
+    /// Whether the sidecar can preview `op` (anglesite-skills `server/apply-edit-dispatcher.mjs`,
+    /// #2398). It refuses a dry run of an image edit (`not-implemented`: the preview would have
+    /// to write optimized images), and it refuses `apply-instruction` at all (`needs-agent`).
+    /// For those the tool skips the dry run: it could only fail, and costs a round trip.
+    static func canDryRun(op: String) -> Bool {
+        op != EditMessage.Op.applyInstruction && op != EditMessage.Op.replaceImageSrc
+    }
+
+    /// The sidecar's refusal reasons that the real edit would also give, for the same page and
+    /// element (#2398, checked against anglesite-skills `server/`): no element matches, several
+    /// match, the text comes from a dynamic expression, or the page source doesn't parse.
+    /// Others — `not-implemented`, `needs-agent`, `write-failed`, `internal-error`, and
+    /// `invalid-input`, which can depend on the text the owner may still edit — keep the card.
+    static let refusingReasons: Set<String> = ["no-match", "ambiguous", "dynamic-expression", "parse-failed"]
+
     /// True when the dry run says the site can't apply the edit, so the owner gets no card for
-    /// it and the model gets the refusal instead (#2358): the selector matched several elements,
-    /// or the site refused with a reason (`no-match`, `stale`, `invalid-input`, …). A failure with
-    /// no reason (a transport error, an unparsable reply) still shows the card: the dry run is
-    /// only a check, and the real edit reports its own error. `applyInstruction` always shows
-    /// the card, because the site reads the instruction only when it applies it.
+    /// it and the model gets the refusal instead (#2358): a refusal with one of the
+    /// ``refusingReasons``, or an `.ambiguous` reply. Anything else — a transport error, an
+    /// unparsable reply, a reason not in the list — still shows the card: the dry run is only a
+    /// check, and the real edit reports its own error.
     static func refuses(_ preview: EditReply, op: String) -> Bool {
-        guard op != EditMessage.Op.applyInstruction else { return false }
+        guard canDryRun(op: op) else { return false }
         switch preview.status {
         case .ambiguous: return true
-        case .failed: return preview.reason != nil
+        case .failed: return preview.reason.map(refusingReasons.contains) ?? false
         case .applied, .preview: return false
         }
     }
@@ -106,14 +120,17 @@ public struct ApplyEditTool: Tool, Sendable {
             let op = Self.opString(for: arguments.operation)
             // #2344: the site can apply the edit in another file than the one the model named
             // (e.g. a component). A dry run says which, so that file is snapshotted too.
-            let preview = await bridge.applyEdit(
-                siteID: siteID, filePath: filePath, selector: selector, op: op,
-                value: .string(arguments.value), dryRun: true)
-            if ApplyEditSnapshot.refuses(preview, op: op) {
+            // Skipped for an op the sidecar can't preview (#2398).
+            let preview: EditReply? = ApplyEditSnapshot.canDryRun(op: op)
+                ? await bridge.applyEdit(
+                    siteID: siteID, filePath: filePath, selector: selector, op: op,
+                    value: .string(arguments.value), dryRun: true)
+                : nil
+            if let preview, ApplyEditSnapshot.refuses(preview, op: op) {
                 // #2358: the site can't apply it, so show no card; tell the model why instead.
                 return Self.replyText(for: preview, filePath: filePath)
             }
-            let snapshotPaths = ApplyEditSnapshot.paths(named: filePath, preview: preview)
+            let snapshotPaths = preview.map { ApplyEditSnapshot.paths(named: filePath, preview: $0) } ?? [filePath]
             let proposal = AssistantProposal(
                 kind: .pageEdit(Self.pageChange(for: arguments.operation)),
                 text: arguments.value,

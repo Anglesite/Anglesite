@@ -130,6 +130,8 @@ public typealias AssistantProposalReviewer =
 /// turn. A second proposal equal to one still waiting (same turn, kind, text and files) shows no
 /// second card; it waits for the owner's decision on the first and gets the same outcome. One
 /// equal to a change the owner already applied in this turn gets that result at once.
+/// "Equal" means the exact text, on purpose (#2398): two wordings are two choices the owner may
+/// want to compare, and a looser match could hide the one they'd pick.
 @MainActor
 @Observable
 public final class AssistantProposalInbox {
@@ -159,8 +161,9 @@ public final class AssistantProposalInbox {
         let turn: UUID?
         let proposal: AssistantProposal
         let apply: @Sendable (String) async -> Bool
-        /// The first caller's continuation, then any repeat's that joined it (#2358).
-        var resumes: [(AssistantProposalOutcome) -> Void]
+        /// The first caller's continuation (keyed by the proposal id), then any repeat's that
+        /// joined it (#2358), each keyed by its own id so it can leave on cancel (#2398).
+        var waiters: [(id: UUID, resume: (AssistantProposalOutcome) -> Void)]
     }
 
     /// Whether `a` and `b` ask for the same change: same kind, text and files.
@@ -207,10 +210,19 @@ public final class AssistantProposalInbox {
                 $0.value.turn == turn && Self.sameChange($0.value.proposal, proposal)
             }) {
                 let waitingID = waiting.key
-                // Join the waiting card. The first caller's task owns the card, so this one
-                // isn't withdrawn on its own cancellation; it ends with the card.
-                return await withCheckedContinuation { continuation in
-                    entries[waitingID]?.resumes.append { continuation.resume(returning: $0) }
+                // Join the waiting card. The first caller's task owns the card; this one only
+                // waits on it, and on its own cancellation it leaves, with `.dismissed` (#2398).
+                let joinID = UUID()
+                return await withTaskCancellationHandler {
+                    await withCheckedContinuation { continuation in
+                        guard !Task.isCancelled else {
+                            continuation.resume(returning: .dismissed)
+                            return
+                        }
+                        entries[waitingID]?.waiters.append((joinID, { continuation.resume(returning: $0) }))
+                    }
+                } onCancel: {
+                    Task { @MainActor [weak self] in self?.leave(waitingID, waiter: joinID) }
                 }
             }
         }
@@ -222,7 +234,7 @@ public final class AssistantProposalInbox {
                 }
                 entries[id] = Entry(
                     turn: turn, proposal: proposal, apply: apply,
-                    resumes: [{ continuation.resume(returning: $0) }])
+                    waiters: [(id, { continuation.resume(returning: $0) })])
                 pending.append(proposal)
             }
         } onCancel: {
@@ -259,6 +271,14 @@ public final class AssistantProposalInbox {
         }
     }
 
+    /// Removes a repeat caller that joined card `id` and resumes it with `.dismissed`; the card
+    /// and its other callers stay. Ignored for the card's own (first) caller.
+    private func leave(_ id: UUID, waiter: UUID) {
+        guard waiter != id, let index = entries[id]?.waiters.firstIndex(where: { $0.id == waiter }) else { return }
+        let left = entries[id]?.waiters.remove(at: index)
+        left?.resume(.dismissed)
+    }
+
     private func withdraw(_ id: UUID) {
         guard !applying.contains(id) else { return }
         finish(id, with: failed.contains(id) ? .failed : .dismissed)
@@ -271,6 +291,6 @@ public final class AssistantProposalInbox {
         if case .applied = outcome, entry.turn != nil, entry.turn == chatTurn {
             appliedThisTurn.append((entry.proposal, outcome))
         }
-        for resume in entry.resumes { resume(outcome) }
+        for waiter in entry.waiters { waiter.resume(outcome) }
     }
 }
