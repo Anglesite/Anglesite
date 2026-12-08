@@ -76,7 +76,7 @@ struct ChatView: View {
                     // `.keyboardShortcut(.defaultAction)` (#1738's shape).
                     Button("Cancel") { model.dismissConflictPrompt() }
                         .keyboardShortcut(.cancelAction)
-                    Button("Undo anyway", role: .destructive) {
+                    Button("Undo Anyway", role: .destructive) {
                         Task { await model.confirmConflictUndo() }
                     }
                 }
@@ -102,7 +102,7 @@ struct ChatView: View {
                     .accessibilityValue(usageSummary(usage))
             }
             Menu {
-                Button("Reset conversation", role: .destructive) {
+                Button("Reset Conversation", role: .destructive) {
                     Task { await model.resetConversation() }
                 }
             } label: {
@@ -182,13 +182,14 @@ struct ChatView: View {
                 .onSubmit(submitIfReady)
                 .disabled(model.isStreaming)
             if model.isStreaming {
-                Button("Cancel response", systemImage: "stop.fill") {
+                // Bordered, not a filled red button (#2296): stopping a reply removes no data,
+                // and Meridian keeps red for actions that do.
+                Button("Cancel Response", systemImage: "stop.fill") {
                     model.cancel()
                 }
                 .labelStyle(.iconOnly)
-                .help("Cancel response")
-                .buttonStyle(.borderedProminent)
-                .tint(.red)
+                .help("Cancel Response")
+                .buttonStyle(.bordered)
             } else {
                 Button("Send", systemImage: "paperplane.fill") {
                     submitIfReady()
@@ -210,7 +211,7 @@ struct ChatView: View {
                 Toggle(kind.rawValue.capitalized, isOn: kindBinding(for: kind))
             }
             Divider()
-            Button("Clear filter") { activeKinds = nil }
+            Button("Clear Filter") { activeKinds = nil }
                 .disabled(activeKinds == nil)
         } label: {
             Image(systemName: activeKinds != nil
