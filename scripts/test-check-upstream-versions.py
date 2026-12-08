@@ -161,5 +161,48 @@ class WebRTCAdvisoryTests(unittest.TestCase):
         self.assertIn("build may lack them", out)
 
 
+class BranchCoverageTests(unittest.TestCase):
+    def same_milestone(self):
+        r = cuv.compare("libwebrtc", "158.0.0", "158.0.0")
+        r["advisories_fixed"], r["advisories_unfixed"] = [], []
+        r["advisories_same_milestone"] = ["CVE-4"]
+        r["releases"] = "u"
+        return r
+
+    def test_build_after_the_last_branch_commit_covers_the_fixes(self):
+        r = cuv.apply_branch_coverage(self.same_milestone(), "branch-heads/8127",
+                                      "2026-11-04T10:00:00+00:00", "2026-11-19T00:40:27+01:00")
+        self.assertEqual(r["advisories_same_milestone"], [])
+        self.assertEqual(r["advisories_same_milestone_covered"], ["CVE-4"])
+        out = cuv.report([r], [])
+        self.assertIn("has every WebRTC fix of that milestone", out)
+        self.assertNotIn("may lack them", out)
+        self.assertNotIn("OSV lists no advisory", out)
+
+    def test_build_before_the_last_branch_commit_may_lack_them(self):
+        r = cuv.apply_branch_coverage(self.same_milestone(), "branch-heads/8127",
+                                      "2026-11-20T10:00:00+00:00", "2026-11-19T00:40:27+01:00")
+        self.assertEqual(r["advisories_same_milestone"], ["CVE-4"])
+        out = cuv.report([r], [])
+        self.assertIn("may lack them", out)
+        self.assertIn("is not newer than the last commit on WebRTC branch-heads/8127 (2026-11-20)", out)
+
+    def test_dates_compare_across_time_zones(self):
+        r = cuv.apply_branch_coverage(self.same_milestone(), "b",
+                                      "2026-11-19T00:00:00+00:00", "2026-11-19T00:40:27+01:00")
+        self.assertEqual(r["advisories_same_milestone"], ["CVE-4"])  # 23:40 UTC the day before
+
+    def test_failed_lookup_keeps_the_warning(self):
+        r = self.same_milestone()
+        r["branch_coverage_error"] = "boom"
+        out = cuv.report([r], [])
+        self.assertIn("may lack them", out)
+        self.assertIn("Could not compare the build with its WebRTC branch: boom", out)
+
+    def test_webrtc_branch_for_milestone(self):
+        self.assertEqual(cuv.webrtc_branch_for_milestone(b'[{"mstone": 158, "webrtc_branch": "8127"}]'), "8127")
+        self.assertIsNone(cuv.webrtc_branch_for_milestone(b"[]"))
+
+
 if __name__ == "__main__":
     unittest.main()

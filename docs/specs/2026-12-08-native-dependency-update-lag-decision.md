@@ -82,7 +82,12 @@ issue does steps 2 to 5 on the day they see it:
   from them. When a newer `stasel/WebRTC` build has fixes the pin lacks, the issue title says
   "fixes N security advisories", the body lists them, and the 7-day deadline applies.
   The run report also lists fixes with no `stasel/WebRTC` build yet, and fixes in a later point
-  release of the pinned milestone, which the pinned build may lack.
+  release of the pinned milestone. For those, the check finds the milestone's WebRTC branch
+  (`webrtc_branch` from [Chromium Dash](https://chromiumdash.appspot.com/branches)) and compares
+  the date of its last commit with the date of the pinned `stasel/WebRTC` commit (#2435). A build
+  newer than the branch has every WebRTC fix of the milestone, and the report says so. An older
+  build, or a lookup that fails, is reported as "may lack them"; triage it like an issue. This
+  assumes `stasel/WebRTC` builds the head of the branch, which its build workflow does.
 
 ## Consequences
 
