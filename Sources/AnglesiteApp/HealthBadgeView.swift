@@ -17,13 +17,8 @@ struct HealthBadgeView: View {
 
     @State private var popoverPresented: Bool = false
 
-    /// When set, the badge can't rely on color alone to convey state, so it draws a
-    /// state-specific glyph instead of a plain dot (HIG: differentiate without color).
-    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
-
-    /// Badge geometry scales with Dynamic Type so the differentiate-without-color glyph stays
-    /// legible at larger text sizes — the very users who turn that setting on. Anchored to
-    /// `.body` so it tracks the system text size rather than a fixed point size.
+    /// Badge geometry scales with Dynamic Type so the state glyph stays legible at larger text
+    /// sizes. Anchored to `.body` so it tracks the system text size rather than a fixed point size.
     @ScaledMetric(relativeTo: .body) private var badgeDimension = 18
     @ScaledMetric(relativeTo: .body) private var glyphSize = 11
 
@@ -49,15 +44,12 @@ struct HealthBadgeView: View {
     @ViewBuilder
     private var indicator: some View {
         ZStack {
-            if differentiateWithoutColor {
-                Image(systemName: stateSymbol)
-                    .font(.system(size: glyphSize, weight: .bold))
-                    .foregroundStyle(color)
-            } else {
-                Circle()
-                    .fill(color)
-                    .frame(width: 10, height: 10)
-            }
+            // Always a state-specific glyph, never a plain colored dot: the shape carries the
+            // state, the color only reinforces it (#2294).
+            Image(systemName: stateSymbol)
+                .font(.system(size: glyphSize, weight: .bold))
+                .foregroundStyle(color)
+                .accessibilityHidden(true)
             if model.isRunning {
                 Circle()
                     .strokeBorder(Color.secondary.opacity(0.5), lineWidth: 1)
