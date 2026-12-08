@@ -12,7 +12,7 @@
 // fails loudly and a person writes the override. The Dependabot attributions workflow lists every
 // carried entry in its commit message, where the reviewer confirms it before merge
 // (docs/superpowers/specs/2026-07-31-oss-attributions-design.md ▸ "Overrides and failure mode").
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { basename } from "node:path";
 import { collectPackages, findLicenseText, loadOverrides } from "./generate-npm-attributions.mjs";
