@@ -10,10 +10,10 @@
 #
 # Requires: `swift package resolve` already run (app-binary), `npm ci` in Resources/Template
 # (website-template) and in Resources/Template/emdash (emdash-site — the EmDash overlay's own
-# lockfile, #2088), and — only for the container-image bucket — a sidecar checkout with
-# production deps installed (`container/install-sidecar-deps.sh <dir>`) at
+# lockfile, #2088), and — only for the container-image bucket — a sidecar checkout at
 # $ANGLESITE_SIDECAR_SRC (falls back to ../anglesite, same convention as
-# scripts/lib/stage-dev-image-context.sh). Missing sidecar is a warning, not a failure: this
+# scripts/lib/stage-dev-image-context.sh), which scripts/generate-container-attributions.sh
+# installs for the Linux images in a temp dir. Missing sidecar is a warning, not a failure: this
 # script must still succeed for contributors who don't have the sidecar checked out.
 #
 # The two npm buckets must be generated from a darwin-arm64 install: `npm ci` resolves
@@ -58,12 +58,12 @@ fi
 node "$ROOT/scripts/generate-npm-attributions.mjs" "$ROOT/Resources/Template/emdash/node_modules" "$WORK_DIR/emdash-site.json" "$OVERRIDES"
 
 SIDECAR_SRC="${ANGLESITE_SIDECAR_SRC:-${ANGLESITE_PLUGIN_SRC:-$(cd "$ROOT/.." && pwd)/anglesite}}"
-if [[ -d "$SIDECAR_SRC/node_modules" ]]; then
-    echo "==> container-image ($SIDECAR_SRC/node_modules)"
-    node "$ROOT/scripts/generate-npm-attributions.mjs" "$SIDECAR_SRC/node_modules" "$WORK_DIR/container-image.json" "$OVERRIDES"
+if [[ -f "$SIDECAR_SRC/package.json" ]]; then
+    echo "==> container-image ($SIDECAR_SRC, Linux install)"
+    "$ROOT/scripts/generate-container-attributions.sh" "$SIDECAR_SRC" "$WORK_DIR/container-image.json"
 else
-    echo "warning: $SIDECAR_SRC/node_modules not found — skipping container-image attributions." >&2
-    echo "         Set ANGLESITE_SIDECAR_SRC and run 'container/install-sidecar-deps.sh \$ANGLESITE_SIDECAR_SRC' to include it." >&2
+    echo "warning: $SIDECAR_SRC/package.json not found — skipping container-image attributions." >&2
+    echo "         Set ANGLESITE_SIDECAR_SRC to a sidecar checkout to include it." >&2
 fi
 
 if [[ $CHECK -eq 1 ]]; then

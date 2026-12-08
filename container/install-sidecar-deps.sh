@@ -27,9 +27,15 @@
 # Single source for container/Dockerfile, Containers/anglesite-dev/Dockerfile
 # (both staged into their build contexts like hydrate.sh) and CI.
 #
-# Usage: install-sidecar-deps.sh [--allow-drift] [--dry-run] <dir>
+# Usage: install-sidecar-deps.sh [--allow-drift] [--dry-run] [--linux-images] <dir>
 #   --allow-drift  if the frozen install fails (lockfile out of sync with
 #                  package.json), warn and retry with a non-frozen install
+#   --linux-images install the packages the Linux container images get
+#                  (linux, arm64 + x64) instead of the host's, with install
+#                  scripts off. For the container-image attributions manifest
+#                  only (scripts/generate-container-attributions.sh) — the
+#                  result can't run on a macOS host. pnpm lockfiles only: npm
+#                  can't target two CPUs in one install.
 #   --dry-run      print the install command (and, with --allow-drift, the
 #                  fallback) instead of running it. The pnpm integrity check
 #                  still runs, against $INSTALL_SIDECAR_PNPM_TARBALL when set
@@ -37,15 +43,17 @@
 
 set -euo pipefail
 
-usage() { echo "usage: install-sidecar-deps.sh [--allow-drift] [--dry-run] <dir>" >&2; exit 2; }
+usage() { echo "usage: install-sidecar-deps.sh [--allow-drift] [--dry-run] [--linux-images] <dir>" >&2; exit 2; }
 
 allow_drift=0
 dry_run=0
+linux_images=0
 dir=""
 for arg in "$@"; do
     case "$arg" in
         --allow-drift) allow_drift=1 ;;
         --dry-run) dry_run=1 ;;
+        --linux-images) linux_images=1 ;;
         -*) echo "install-sidecar-deps: unknown option $arg" >&2; usage ;;
         *) [[ -z "$dir" ]] || usage; dir="$arg" ;;
     esac
@@ -107,9 +115,16 @@ if [[ -f "$dir/pnpm-lock.yaml" ]]; then
         pnpm_bin="$work/pnpm/bin/pnpm"
     fi
     pnpm_args=(--prod --config.node-linker=hoisted --config.store-dir="$store")
+    # No --libc: the lockfile doesn't record sharp's glibc/musl split, so pnpm installs
+    # both variants on a real Linux host too, and the manifest should list what ships.
+    [[ $linux_images -eq 0 ]] || pnpm_args+=(--os=linux --cpu=arm64 --cpu=x64 --ignore-scripts)
     frozen=("$pnpm_bin" install --frozen-lockfile "${pnpm_args[@]}")
     drift=("$pnpm_bin" install --no-frozen-lockfile "${pnpm_args[@]}")
 elif [[ -f "$dir/package-lock.json" ]]; then
+    if [[ $linux_images -eq 1 ]]; then
+        echo "install-sidecar-deps: --linux-images needs a pnpm-lock.yaml sidecar (npm can't target two CPUs at once)" >&2
+        exit 1
+    fi
     frozen=(npm ci --omit=dev)
     drift=(npm install --omit=dev)
 else

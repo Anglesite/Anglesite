@@ -114,7 +114,7 @@ jobs:
           }
 
           swift=false; wysiwyg=false; safariExt=false; emdashGate=false; template=false; helpBook=false; workers=false; docsIndex=false
-          matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Template/**' 'Resources/Attributions/**' 'scripts/**' 'packaging/flatpak/**' '.github/workflows/ci.yml' && swift=true
+          matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Template/**' 'Resources/Attributions/**' 'scripts/**' 'container/install-sidecar-deps*' 'packaging/flatpak/**' '.github/workflows/ci.yml' && swift=true
           matches 'JS/wysiwyg-engine/**' 'scripts/node-version.txt' '.github/workflows/ci.yml' && wysiwyg=true
           matches 'JS/safari-extension/**' 'scripts/node-version.txt' '.github/workflows/ci.yml' && safariExt=true
           matches 'JS/anglesite-gate/**' 'Resources/Template/scripts/gate-checks.ts' 'Resources/Template/scripts/emdash-gate/**' 'scripts/node-version.txt' '.github/workflows/ci.yml' && emdashGate=true
@@ -647,19 +647,17 @@ jobs:
         run: container/install-sidecar-deps.test.sh
 
       # Production-only, via the same helper the container images use (npm or pnpm, whichever
-      # lockfile the pinned sidecar ships) — matches the committed container-image.json manifest
-      # (regenerated prod-only, see Resources/Attributions/). The e2e tests below only ever spawn
-      # server/index.mjs directly, never the sidecar's own test suite, so its devDependencies are
-      # never needed here either.
+      # lockfile the pinned sidecar ships). The e2e tests below only ever spawn server/index.mjs
+      # directly, never the sidecar's own test suite, so its devDependencies are never needed.
       - name: Install plugin dependencies
         run: container/install-sidecar-deps.sh anglesite-plugin
 
+      # Generated from a separate Linux-targeted install (linux arm64 + x64), not the macOS tree
+      # above: the manifest describes what the container images ship, on any host.
       - name: Check container-image attributions manifest
-        env:
-          ANGLESITE_SIDECAR_SRC: ${{ github.workspace }}/anglesite-plugin
         run: |
           set -euo pipefail
-          node scripts/generate-npm-attributions.mjs "$ANGLESITE_SIDECAR_SRC/node_modules" /tmp/container-image.json scripts/attributions-overrides.json
+          scripts/generate-container-attributions.sh anglesite-plugin /tmp/container-image.json
           diff -u Resources/Attributions/container-image.json /tmp/container-image.json
 
       # Committed Resources/Attributions/website-template.json was generated on macOS-arm64
