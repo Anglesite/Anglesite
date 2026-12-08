@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
+import { posix } from "node:path";
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { validateMarkupHtml } from "../../scripts/markup-validate";
 import { validateHtml } from "../../scripts/a11y-validate";
@@ -133,6 +134,51 @@ describe("content blocks: manifest registration", () => {
     const options = manifest.modules.find((m) => m.name === "Badge")?.propEditors.find((e) => e.prop === "variant")?.options;
     const union = source("Badge").match(/type BadgeVariant = ([^;]+);/)?.[1].match(/"([a-z]+)"/g)?.map((v) => v.slice(1, -1));
     expect(options).toEqual(union);
+  });
+});
+
+describe("every block can be added to a site made before it", () => {
+  // When a site opens, the app adds each template block its manifest lacks by copying only the
+  // block's own file (BlockManifestSync). Everything else a block needs must reach the site some
+  // other way: `src/lib/` and `scripts/` are app-owned and kept current on every open
+  // (TemplateScriptsManifest), and the template's packages are added to the site's package.json
+  // (DependencySyncChecker). A block that imports anything else — another component, say — would
+  // arrive without it, and the site's `astro check` would fail even with no page using the block.
+  const pkg = JSON.parse(readFileSync("package.json", "utf8")) as { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
+  const packages = new Set([...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})]);
+  const APP_OWNED = ["src/lib/", "scripts/"];
+
+  /** Every module specifier a file imports, statically or for side effects. */
+  function specifiers(text: string): string[] {
+    return [...text.matchAll(/\bimport\s+(?:[^"'`;]*?\sfrom\s+)?["']([^"']+)["']/g)].map((m) => m[1]);
+  }
+
+  /** The package a bare specifier names: "@scope/name" or "name", without a subpath. */
+  function packageName(specifier: string): string {
+    const parts = specifier.split("/");
+    return specifier.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0];
+  }
+
+  for (const module of manifest.modules) {
+    it(`${module.export} imports only app-owned files and template packages`, () => {
+      const text = readFileSync(module.path, "utf8");
+      const imports = specifiers(text);
+      for (const specifier of imports) {
+        if (specifier.startsWith(".")) {
+          const target = posix.normalize(posix.join(posix.dirname(module.path), specifier));
+          expect(APP_OWNED.some((dir) => target.startsWith(dir)), `${module.path} imports ${target}`).toBe(true);
+        } else if (!specifier.startsWith("astro:") && !specifier.startsWith("node:")) {
+          expect(packages.has(packageName(specifier)), `${module.path} imports the package ${specifier}`).toBe(true);
+        }
+      }
+    });
+  }
+
+  it("finds the imports it checks", () => {
+    // Guards the parser above: these blocks are known to import app-owned helpers.
+    expect(specifiers(readFileSync("src/components/Tabs.astro", "utf8"))).toContain("../lib/tabs-enhance");
+    expect(specifiers(readFileSync("src/components/AudioPlayer.astro", "utf8"))).toContain("../lib/site-path");
+    expect(specifiers('import X from "./X.astro";\nimport "./side.css";\nimport { a, b } from "pkg/sub";')).toEqual(["./X.astro", "./side.css", "pkg/sub"]);
   });
 });
 

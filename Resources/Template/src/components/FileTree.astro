@@ -6,29 +6,57 @@
  * a note. Static HTML, no JavaScript.
  *
  * A folder is told apart by its trailing `/` in the text itself, not by an icon or colour, so it
- * reads the same to everyone. Folders with something in them can be folded away (`<details>`).
+ * reads the same to everyone. A folder with something in it is a native `<details open>`, so a
+ * visitor can fold it away with no JavaScript. Nested lists keep their list semantics, so screen
+ * readers say how deep each name is and how many are at that level.
+ *
+ * Each folder's contents are drawn by this same component (`Astro.self`, with `entries`), not by a
+ * helper component: the app adds a new block to an older site by copying only the block's own file
+ * (plus `src/lib/`, which it keeps current), so a block must not import another component.
  *
  * An empty tree renders nothing on the published page. While the site is being edited
  * (`astro dev`, which the app's preview runs), it shows a short notice saying what to write.
  */
-import FileTreeList from "./FileTreeList.astro";
-import { parseFileTree } from "../lib/file-tree";
+import { parseFileTree, type FileTreeEntry } from "../lib/file-tree";
 
 interface Props {
   /** The files and folders, one per line ("public/\n  favicon.ico"). */
   tree: string;
   /** A line shown under the tree. */
   caption?: string;
+  /** Internal: one folder's contents, when this component draws a level of its own tree. */
+  entries?: FileTreeEntry[];
 }
 
-const { tree = "", caption } = Astro.props;
-const entries = parseFileTree(typeof tree === "string" ? tree : "");
+const { tree = "", caption, entries: level } = Astro.props;
+const entries = level ?? parseFileTree(typeof tree === "string" ? tree : "");
 const note = caption?.trim();
 ---
-{entries.length > 0 ? (
+{level ? (
+  <ul class="file-tree-list" role="list">
+    {level.map((entry) => (
+      <li class:list={["file-tree-item", entry.folder ? "file-tree-folder" : "file-tree-file"]}>
+        {entry.children.length > 0 ? (
+          <details open>
+            <summary>
+              <span class="file-tree-name">{entry.name}</span>
+              {entry.note && <span class="file-tree-note">{entry.note}</span>}
+            </summary>
+            <Astro.self tree="" entries={entry.children} />
+          </details>
+        ) : (
+          <>
+            <span class="file-tree-name">{entry.name}</span>
+            {entry.note && <span class="file-tree-note">{entry.note}</span>}
+          </>
+        )}
+      </li>
+    ))}
+  </ul>
+) : entries.length > 0 ? (
   <figure class="file-tree">
     <div class="file-tree-body">
-      <FileTreeList entries={entries} />
+      <Astro.self tree="" entries={entries} />
     </div>
     {note && <figcaption class="file-tree-caption">{note}</figcaption>}
   </figure>
