@@ -173,7 +173,7 @@ enum SiteActions {
     /// depending on `Bundle.main` (never the app bundle under `swift test`) or this machine's
     /// real iCloud state.
     ///
-    /// `onFailure`, when supplied, is called with a user-facing message on the two failure paths
+    /// `onFailure`, when supplied, is called with an owner-facing failure on the two failure paths
     /// a caller would otherwise have no way to explain to the user: the template is missing, or
     /// the theme catalog fails to load (both signs of a broken install). It is deliberately NOT
     /// called when the MAS sites-root-access grant panel is cancelled — that's a user choice, not
@@ -184,18 +184,25 @@ enum SiteActions {
     ///   (under MAS, outside the iCloud container) the user cancels the access-grant panel.
     @MainActor
     static func resolveScaffoldingContext(
-        settings: AppSettings = .shared, bundle: Bundle = .main, onFailure: ((String) -> Void)? = nil
+        settings: AppSettings = .shared, bundle: Bundle = .main, onFailure: ((OwnerFacingCopy.Failure) -> Void)? = nil
     ) async -> ScaffoldingContext? {
         let resolution = TemplateRuntime.resolve(settings: settings, bundle: bundle)
         guard let templateURL = resolution.url else {
-            onFailure?("Template not found — can't create a site. Reinstall the app.")
+            onFailure?(OwnerFacingCopy.failure(
+                String(localized: "Anglesite can't create a site because part of the app is missing."),
+                safe: String(localized: "Your existing sites are unchanged."),
+                next: String(localized: "Reinstall Anglesite, then try again.")))
             return nil
         }
         let catalog: ThemeCatalog
         do {
             catalog = try ThemeCatalog.load(templateURL: templateURL)
         } catch {
-            onFailure?("Couldn't load themes: \(error.localizedDescription)")
+            onFailure?(OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't load its site designs."),
+                safe: String(localized: "Your existing sites are unchanged."),
+                next: String(localized: "Reinstall Anglesite, then try again."),
+                error: error))
             return nil
         }
 
@@ -505,7 +512,10 @@ enum SiteActions {
         // WordPress Export… silently do nothing, the same gap Task 6's review caught and fixed for
         // the New Site/New Community launcher flows.
         var setupFailureMessage: String?
-        guard let context = await resolveScaffoldingContext(onFailure: { setupFailureMessage = $0 })
+        // Summary only: `WXRImportError` puts this text on the primary surface, so the technical
+        // detail must not ride along (#2292). Giving the import alert a Show Details disclosure is
+        // the follow-up that brings the detail back.
+        guard let context = await resolveScaffoldingContext(onFailure: { setupFailureMessage = $0.summary })
         else {
             if let setupFailureMessage {
                 throw WXRImportError(fileName: url.lastPathComponent,
