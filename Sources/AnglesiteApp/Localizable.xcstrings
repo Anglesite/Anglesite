@@ -741,6 +741,9 @@
     "Anglesite couldn't load your community's reports." : {
 
     },
+    "Anglesite couldn't load your join requests or reports." : {
+
+    },
     "Anglesite couldn't load your list of sites." : {
 
     },
@@ -1866,6 +1869,9 @@
     "Couldn't Load Join Requests" : {
 
     },
+    "Couldn't Load Moderation" : {
+
+    },
     "Couldn't Load Reports" : {
 
     },
@@ -1876,9 +1882,6 @@
 
     },
     "Couldn't Publish the Post" : {
-
-    },
-    "Couldn't Reach Your Community" : {
 
     },
     "Couldn't Remove the Moderator" : {
@@ -3368,6 +3371,9 @@
     "Moderation" : {
 
     },
+    "Moderation works on your published site, and Anglesite hasn't set it up there yet. Publish your site, then try again." : {
+
+    },
     "Moderation…" : {
 
     },
@@ -3618,6 +3624,9 @@
 
     },
     "No report was changed." : {
+
+    },
+    "No request or report was changed." : {
 
     },
     "No request was approved or turned away." : {
@@ -4152,6 +4161,9 @@
 
     },
     "Publish Status" : {
+
+    },
+    "Publish Your Site First" : {
 
     },
     "Publish a private copy of this site to your GitHub account" : {

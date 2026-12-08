@@ -8,7 +8,7 @@ import AnglesiteCore
 struct MicrosubReaderView: View {
     @Bindable var reader: MicrosubReaderModel
     /// The raw error text the alert's Show Details button opened; non-nil shows the sheet.
-    @State private var shownErrorDetail: ShownErrorDetail?
+    @State private var shownErrorDetail: FailureDetailsItem?
 
     var body: some View {
         Group {
@@ -31,16 +31,18 @@ struct MicrosubReaderView: View {
         ) { failure in
             if let detail = failure.detail {
                 Button("Show Details") {
-                    shownErrorDetail = ShownErrorDetail(text: detail)
                     reader.dismissError()
+                    // Present on the next main-actor turn, after the alert has started closing:
+                    // some macOS releases drop a sheet presented in the same action (#2324 review).
+                    Task { @MainActor in shownErrorDetail = FailureDetailsItem(detail: detail) }
                 }
             }
             Button("OK", role: .cancel) { reader.dismissError() }
         } message: { failure in
             Text(failure.summary)
         }
-        .sheet(item: $shownErrorDetail) { detail in
-            ErrorDetailSheet(detail: detail.text)
+        .sheet(item: $shownErrorDetail) { item in
+            FailureDetailsSheet(detail: item.detail)
         }
     }
 
