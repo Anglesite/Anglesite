@@ -1014,6 +1014,9 @@
     "Apple Intelligence Required" : {
 
     },
+    "Apple Intelligence · on this Mac" : {
+
+    },
     "Applied" : {
 
     },
@@ -1157,9 +1160,6 @@
 
     },
     "Auto-Align Table Cell" : {
-
-    },
-    "Auto-generate alt text for dropped images" : {
 
     },
     "Auto-scroll" : {
@@ -2465,6 +2465,9 @@
     "Describe what you're going for…" : {
 
     },
+    "Describe…" : {
+
+    },
     "Description" : {
 
     },
@@ -2601,6 +2604,9 @@
 
     },
     "Earlier versions" : {
+
+    },
+    "Edit" : {
 
     },
     "Edit Contact" : {
@@ -3134,6 +3140,9 @@
     "Image Playground…" : {
 
     },
+    "Image description" : {
+
+    },
     "Image edit failed" : {
       "comment" : "Block editor notice: replacing an image failed, and the old image is back."
     },
@@ -3316,6 +3325,9 @@
 
     },
     "Keep @%@" : {
+
+    },
+    "Keep Empty" : {
 
     },
     "Keep It Hidden" : {
@@ -5580,10 +5592,19 @@
     "Styles…" : {
 
     },
+    "Suggest descriptions for dropped images" : {
+
+    },
     "Suggested Links" : {
 
     },
     "Suggested fix: %@" : {
+
+    },
+    "Suggested image description" : {
+
+    },
+    "Suggested image description ready in the inspector." : {
 
     },
     "Suggestions" : {
@@ -5838,6 +5859,9 @@
     "This image isn't stored in the site, so its license can't be read or changed here." : {
 
     },
+    "This image looks decorative. Leave its description empty so screen readers skip it." : {
+
+    },
     "This image's file is missing from the site." : {
 
     },
@@ -6049,7 +6073,7 @@
     "Turn on the Fediverse in Settings ▸ Workers, then publish again." : {
 
     },
-    "Turn on “Auto-generate alt text for dropped images” in Settings, and Anglesite describes new images for people using screen readers." : {
+    "Turn on “Suggest descriptions for dropped images” in Settings, and Anglesite offers a description of each new image for people using screen readers." : {
 
     },
     "Two files for the same special address" : {
@@ -6151,10 +6175,16 @@
     "Use %lld%% scrolled" : {
 
     },
+    "Use Description" : {
+
+    },
     "Use MX Records from DNS" : {
 
     },
     "Use Selection for Find" : {
+
+    },
+    "Use Suggestion" : {
 
     },
     "Use This Page" : {
@@ -6367,7 +6397,7 @@
     "When you create a page or post, Anglesite uses Apple's on-device model to suggest a short SEO description. Runs locally; requires Apple Intelligence to be enabled. Falls back to a title-derived description when off or unavailable." : {
 
     },
-    "When you drop an image onto the preview, Anglesite uses Apple's on-device vision model to write descriptive alt text and applies it automatically. Runs locally; requires Apple Intelligence to be enabled. Purely decorative images get empty alt text and role=\"presentation\"." : {
+    "When you drop an image onto a page you're editing, Anglesite uses Apple's on-device vision model to suggest a description for screen readers. The suggestion waits in the inspector, and nothing changes until you choose Use Suggestion. Runs locally; requires Apple Intelligence to be enabled." : {
 
     },
     "When you have these values, open Set Up Business Email again. Anglesite adds only what is new." : {
