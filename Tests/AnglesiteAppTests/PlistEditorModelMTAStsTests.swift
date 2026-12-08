@@ -15,6 +15,8 @@ struct PlistEditorModelMTAStsTests {
         var added: [(type: String, name: String, content: String)] = []
         var addedPurposes: [String?] = []
         var deletedIDs: [String] = []
+        /// Every add/delete in call order, e.g. `add:_mta-sts.example.com`, `delete:old`.
+        var operations: [String] = []
         init(existing: [DNSRecord] = []) { self.existing = existing }
         func listRecords(domain: String) async -> Result<[DNSRecord], DomainOperationError> { .success(existing) }
         func addRecord(
@@ -23,6 +25,7 @@ struct PlistEditorModelMTAStsTests {
         ) async -> Result<Void, DomainOperationError> {
             added.append((type, name, content))
             addedPurposes.append(purpose)
+            operations.append("add:\(name)")
             return .success(())
         }
         func deleteRecord(
@@ -30,15 +33,18 @@ struct PlistEditorModelMTAStsTests {
             sourceDirectory: URL?
         ) async -> Result<Void, DomainOperationError> {
             deletedIDs.append(recordID)
+            operations.append("delete:\(recordID)")
             return .success(())
         }
     }
 
     /// A host command that never touches the network: the attach always succeeds and the policy
     /// fetch answers `status` with `body`.
-    private static func hostCommand(status: Int = 200, body: String = "version: STSv1\nmode: testing\nmx: mx.example.com\n") -> MTAStsPolicyHostCommand {
+    private static func hostCommand(
+        status: Int = 200, body: String = "version: STSv1\nmode: testing\nmx: mx.example.com\n", token: String? = "t"
+    ) -> MTAStsPolicyHostCommand {
         MTAStsPolicyHostCommand(
-            client: StubCloudflareWriter(), tokenProvider: { "t" },
+            client: StubCloudflareWriter(), tokenProvider: { token },
             transport: { request in
                 (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
             })
@@ -85,7 +91,7 @@ struct PlistEditorModelMTAStsTests {
     @Test("publishes the required MTA-STS and optional TLS-RPT TXT records through DomainOperations")
     func publishDNS() async throws {
         let dns = RecordingDNS()
-        let model = try makeModel(domainOperations: dns)
+        let model = try makeModel(config: Self.publishedConfig, domainOperations: dns)
         await model.load()
         model.mtaStsSettings = .init(mode: .testing, domain: "example.com", mxHosts: "mx.example.com", reportMailbox: "reports@example.com")
         await model.publishMtaStsDNSRecords()
@@ -118,14 +124,66 @@ struct PlistEditorModelMTAStsTests {
         #expect(model.mtaStsHostOutcome == .ready(host: "mta-sts.example.com"))
     }
 
-    @Test("an unpublished site is told to publish first")
+    /// #2320 review: the host is checked first. If it can't be connected, the records stay as
+    /// they are — a new `_mta-sts` id would send mail servers to a host that can't answer.
+    @Test("an unpublished site is told to publish first, and no record changes")
     func unpublishedSiteReportsPublishFirst() async throws {
-        let model = try makeModel(domainOperations: RecordingDNS())
+        let dns = RecordingDNS()
+        let model = try makeModel(domainOperations: dns)
         await model.load()
         model.mtaStsSettings = Self.settings
         await model.publishMtaStsDNSRecords()
         #expect(model.mtaStsHostOutcome == .siteNotPublished)
         #expect(PlistEditorModel.mtaStsHostMessage(.siteNotPublished).isProblem)
+        #expect(await dns.operations.isEmpty)
+    }
+
+    @Test("no Cloudflare credential: no record changes")
+    func noTokenLeavesRecordsAlone() async throws {
+        let dns = RecordingDNS()
+        let model = try makeModel(config: Self.publishedConfig, domainOperations: dns, mtaStsHost: Self.hostCommand(token: nil))
+        await model.load()
+        model.mtaStsSettings = Self.settings
+        await model.publishMtaStsDNSRecords()
+        #expect(model.mtaStsHostOutcome == .noToken)
+        #expect(await dns.operations.isEmpty)
+    }
+
+    /// #2320 review: add first, then delete, so a failure part-way leaves a record at the name.
+    @Test("the new record is added before the old one is removed")
+    func addsBeforeDeleting() async throws {
+        let dns = RecordingDNS(existing: [Self.txt("old", "_mta-sts.example.com", "v=STSv1; id=old0;")])
+        let model = try makeModel(config: Self.publishedConfig, domainOperations: dns)
+        await model.load()
+        model.mtaStsSettings = Self.settings
+        await model.publishMtaStsDNSRecords()
+        #expect(await dns.operations == ["add:_mta-sts.example.com", "delete:old"])
+    }
+
+    /// The report mailbox saved before this edit is the site's own earlier record.
+    @Test("a TLS-RPT record with the previously saved mailbox is replaced without asking")
+    func previousMailboxReplacedWithoutAsking() async throws {
+        let dns = RecordingDNS(existing: [Self.txt("rpt", "_smtp._tls.example.com", "v=TLSRPTv1; rua=mailto:old@example.com")])
+        let model = try makeModel(
+            config: Self.publishedConfig + "MTA_STS_MODE=testing\nMTA_STS_DOMAIN=example.com\nMTA_STS_MX=mx.example.com\nTLS_RPT_RUA=mailto:old@example.com\n",
+            domainOperations: dns)
+        await model.load()
+        model.mtaStsSettings.reportMailbox = "new@example.com"
+        await model.publishMtaStsDNSRecords()
+        #expect(!model.mtaStsReplaceConfirmationPresented)
+        #expect(await dns.deletedIDs == ["rpt"])
+    }
+
+    @Test("a reporting service's TLS-RPT record asks first")
+    func foreignMailboxAsks() async throws {
+        let dns = RecordingDNS(existing: [Self.txt("vendor", "_smtp._tls.example.com", "v=TLSRPTv1; rua=mailto:tls@reports.vendor.example")])
+        let model = try makeModel(config: Self.publishedConfig, domainOperations: dns)
+        await model.load()
+        model.mtaStsSettings = .init(mode: .testing, domain: "example.com", mxHosts: "mx.example.com", reportMailbox: "reports@example.com")
+        await model.publishMtaStsDNSRecords()
+        #expect(model.mtaStsReplaceConfirmationPresented)
+        #expect(model.mtaStsReplacementNames == ["_smtp._tls.example.com"])
+        #expect(await dns.deletedIDs.isEmpty)
     }
 
     /// An older policy id is the same setting: replaced without a question.
@@ -157,6 +215,7 @@ struct PlistEditorModelMTAStsTests {
         // The alert clears its binding as it closes; that must not drop the plan.
         model.mtaStsReplaceConfirmationPresented = false
         await model.confirmMtaStsReplacement()
+        #expect(await dns.operations == ["add:_mta-sts.example.com", "delete:other"])
         #expect(await dns.deletedIDs == ["other"])
         #expect(await dns.added.map { $0.name } == ["_mta-sts.example.com"])
         #expect(model.mtaStsHostOutcome == .ready(host: "mta-sts.example.com"))

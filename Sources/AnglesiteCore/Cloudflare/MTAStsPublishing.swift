@@ -6,7 +6,7 @@ import FoundationNetworking
 #endif
 
 /// What publishing one MTA-STS / TLS-RPT TXT record does to the records already at its name
-/// (#2313). Built by ``MTAStsPolicyAsset/plan(desired:existing:)`` — pure, so the settings model
+/// (#2313). Built by ``MTAStsPolicyAsset/plan(desired:existing:previousReportMailbox:)`` — pure, so the settings model
 /// can ask the owner before anything changes and tests can cover every case without a network.
 public struct MTAStsDNSChange: Sendable, Equatable {
     /// The record Anglesite wants at this name.
@@ -16,9 +16,9 @@ public struct MTAStsDNSChange: Sendable, Equatable {
     public let remove: [DNSRecord]
     /// Whether ``record`` must be added (`false` when an identical record is already there).
     public let add: Bool
-    /// Whether ``remove`` holds a record that is not an older version of the same setting (for
-    /// example a hand-made record, or one from another service). Such a change needs the owner's
-    /// approval first; replacing an older MTA-STS `id` or TLS-RPT mailbox does not.
+    /// Whether ``remove`` holds a record that isn't clearly Anglesite's own earlier value (for
+    /// example a hand-made record, or one from a reporting or hosted MTA-STS service). Such a
+    /// change needs the owner's approval first. See ``MTAStsPolicyAsset/plan(desired:existing:previousReportMailbox:)``.
     public let needsConfirmation: Bool
 
     /// Memberwise init.
@@ -40,11 +40,19 @@ extension MTAStsPolicyAsset {
     /// considered. Cloudflare can return TXT content wrapped in double quotes, so content is
     /// compared with those quotes removed.
     /// - An identical record that is alone at the name: no change.
-    /// - Other records at the name are removed. Removing one whose content starts with the same
-    ///   version tag as the desired record (`v=STSv1`, `v=TLSRPTv1`) is a policy update and needs
-    ///   no approval. Removing anything else sets ``MTAStsDNSChange/needsConfirmation``.
+    /// - Other records at the name are removed. Removing one that is clearly Anglesite's own
+    ///   earlier value needs no approval (see ``isEarlierAnglesiteValue(_:replacing:previousReportMailbox:)``).
+    ///   Removing anything else sets ``MTAStsDNSChange/needsConfirmation`` — a matching `v=` tag
+    ///   alone is not enough, because reporting services and hosted MTA-STS providers publish the
+    ///   same kind of record (#2320 review).
     /// - The desired record is added unless an identical one is kept.
-    public static func plan(desired: [MTAStsPolicyAsset.DNSRecord], existing: [AnglesiteCore.DNSRecord]) -> [MTAStsDNSChange] {
+    ///
+    /// - Parameter previousReportMailbox: The TLS-RPT mailbox this site saved before the current
+    ///   edit, as ``normalizedReportMailbox(_:)`` returns it, or `nil`.
+    public static func plan(
+        desired: [MTAStsPolicyAsset.DNSRecord], existing: [AnglesiteCore.DNSRecord],
+        previousReportMailbox: String? = nil
+    ) -> [MTAStsDNSChange] {
         desired.map { record in
             let atName = existing.filter {
                 $0.type.caseInsensitiveCompare("TXT") == .orderedSame
@@ -52,8 +60,9 @@ extension MTAStsPolicyAsset {
             }
             let keeper = atName.first { unquoted($0.content) == record.content }
             let remove = atName.filter { $0.id != keeper?.id }
-            let tag = versionTag(of: record.content)
-            let needsConfirmation = remove.contains { versionTag(of: unquoted($0.content)).caseInsensitiveCompare(tag) != .orderedSame }
+            let needsConfirmation = remove.contains {
+                !isEarlierAnglesiteValue($0, replacing: record, previousReportMailbox: previousReportMailbox)
+            }
             return MTAStsDNSChange(record: record, remove: remove, add: keeper == nil, needsConfirmation: needsConfirmation)
         }
     }
@@ -70,9 +79,26 @@ extension MTAStsPolicyAsset {
         return String(trimmed.dropFirst().dropLast())
     }
 
-    /// The `v=…` tag a record starts with, e.g. `v=STSv1` from `v=STSv1; id=abc;`.
-    static func versionTag(of content: String) -> String {
-        content.split(separator: ";", maxSplits: 1).first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+    /// Whether `old` is clearly a value Anglesite published earlier for `desired`'s name, so
+    /// replacing it is only a policy update:
+    /// - it carries the comment Anglesite stamps on records it adds (`anglesite:email:mta-sts`);
+    /// - or, for `_mta-sts`, it is exactly Anglesite's `v=STSv1; id=<id>;` shape, so only the `id`
+    ///   differs. (A hosted MTA-STS provider's record has the same shape; such a provider also
+    ///   holds `mta-sts.<domain>`, which `MTAStsPolicyHostCommand` reports before any record
+    ///   changes, so the record is never reached.);
+    /// - or, for `_smtp._tls`, it is `v=TLSRPTv1; rua=<the mailbox this site saved before>`.
+    static func isEarlierAnglesiteValue(
+        _ old: AnglesiteCore.DNSRecord, replacing desired: MTAStsPolicyAsset.DNSRecord, previousReportMailbox: String?
+    ) -> Bool {
+        if old.comment == "anglesite:\(DomainRecordPurpose.Email.mtaSTS)" { return true }
+        let content = unquoted(old.content)
+        if desired.content.hasPrefix("v=STSv1;") {
+            return content.wholeMatch(of: #/v=STSv1;\s*id=[A-Za-z0-9]{1,32};?/#) != nil
+        }
+        if desired.content.hasPrefix("v=TLSRPTv1;"), let previousReportMailbox {
+            return content == "v=TLSRPTv1; rua=\(previousReportMailbox)"
+        }
+        return false
     }
 }
 
@@ -101,6 +127,16 @@ public struct MTAStsPolicyHostCommand: Sendable {
         case noToken
         /// Cloudflare refused or failed the attach; details go to the Debug pane.
         case failed(host: String)
+
+        /// Whether the host is connected, so publishing the TXT records helps. On any other
+        /// outcome a new `_mta-sts` id would send mail servers to a host that can't answer, so
+        /// callers leave the records alone (#2320 review).
+        public var allowsPublishingRecords: Bool {
+            switch self {
+            case .ready, .connectedNotServingYet: return true
+            case .siteNotPublished, .notConnected, .inUseElsewhere, .noToken, .failed: return false
+            }
+        }
     }
 
     private let client: any CloudflareWriting
@@ -111,7 +147,7 @@ public struct MTAStsPolicyHostCommand: Sendable {
     ///   - client: Cloudflare writer; tests inject a fake.
     ///   - tokenProvider: `nil` means the shared resolver (`DomainOperations.defaultTokenProvider`).
     ///     Optional rather than a closure default per #1990.
-    ///   - transport: The HTTPS fetch for the policy check; `nil` means a plain `URLSession` request.
+    ///   - transport: The HTTPS fetch for the policy check; `nil` means ``noRedirectTransport``.
     public init(
         client: any CloudflareWriting = HTTPCloudflareClient(),
         tokenProvider: (@Sendable () async -> String?)? = nil,
@@ -119,7 +155,43 @@ public struct MTAStsPolicyHostCommand: Sendable {
     ) {
         self.client = client
         self.tokenProvider = tokenProvider ?? DomainOperations.defaultTokenProvider
-        self.transport = transport ?? HTTPServedHeadersProbe.defaultTransport
+        self.transport = transport ?? Self.noRedirectTransport
+    }
+
+    /// The production policy fetch: a `URLSession` that never follows a redirect, so a 3xx comes
+    /// back as itself and fails the `200` check. RFC 8461 §3.3 senders don't follow redirects, so
+    /// a policy reached only through one — even on the same host — doesn't work for them
+    /// (#2320 review). Ephemeral: the check must not reuse cookies or cached answers.
+    public static let noRedirectTransport: CloudflareTransport = { request in
+        let (data, response) = try await noRedirectSession.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        return (data, http)
+    }
+
+    private static let noRedirectSession = URLSession(
+        configuration: .ephemeral, delegate: RefuseRedirects(), delegateQueue: nil)
+
+    /// Answers every redirect with `nil`, which hands the 3xx response itself to the caller.
+    /// Darwin gets the async form (its completion-handler form is `@Sendable` there, and a
+    /// signature that only nearly matches would be silently ignored); swift-corelibs-foundation
+    /// gets the completion-handler form it calls. `servesPolicy` also checks the final URL, so a
+    /// redirect still fails even if this delegate were bypassed.
+    private final class RefuseRedirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+        #if canImport(FoundationNetworking)
+        func urlSession(
+            _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
+        ) {
+            completionHandler(nil)
+        }
+        #else
+        func urlSession(
+            _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest
+        ) async -> URLRequest? {
+            nil
+        }
+        #endif
     }
 
     /// Attaches `mta-sts.<settings.domain>` to the site's Worker (`CF_PROJECT_NAME` in the site's
@@ -158,17 +230,18 @@ public struct MTAStsPolicyHostCommand: Sendable {
             ? .ready(host: host) : .connectedNotServingYet(host: host)
     }
 
-    /// `GET https://<host>/.well-known/mta-sts.txt` and check it is the policy this site set. A
-    /// redirect counts as failure: RFC 8461 §3.3 says senders must not follow one.
+    /// `GET https://<host>/.well-known/mta-sts.txt` and check it is the policy this site set. Only
+    /// a direct `200` counts: the transport doesn't follow redirects (``noRedirectTransport``),
+    /// because RFC 8461 §3.3 senders don't either.
     func servesPolicy(host: String, mode: MTAStsPolicyAsset.Mode, source: String) async -> Bool {
         guard let url = URL(string: "https://\(host)/.well-known/mta-sts.txt") else { return false }
         do {
             let (data, http) = try await transport(URLRequest(url: url, timeoutInterval: 10))
-            guard http.statusCode == 200, http.url == nil || http.url?.host?.lowercased() == host.lowercased()
-            else {
+            // `http.url` differs from `url` only if a redirect was followed after all.
+            guard http.statusCode == 200, http.url == nil || http.url == url else {
                 await LogCenter.shared.append(
                     source: source, stream: .stderr,
-                    text: "\(url.absoluteString) answered HTTP \(http.statusCode) from \(http.url?.absoluteString ?? "?"); the MTA-STS policy isn't served yet.")
+                    text: "\(url.absoluteString) answered HTTP \(http.statusCode) at \(http.url?.absoluteString ?? "?"); mail servers need a direct 200, so the MTA-STS policy isn't served yet.")
                 return false
             }
             return Self.isPolicy(String(decoding: data, as: UTF8.self), mode: mode)

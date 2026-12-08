@@ -34,11 +34,46 @@ import FoundationNetworking
         #expect(plan == [MTAStsDNSChange(record: sts, remove: [old], add: true, needsConfirmation: false)])
     }
 
-    @Test func olderReportMailboxIsReplacedWithoutAsking() {
+    /// The mailbox this site saved before is its own earlier value.
+    @Test func previousReportMailboxIsReplacedWithoutAsking() {
         let old = txt("r2", "_smtp._tls.example.com", "v=TLSRPTv1; rua=mailto:old@example.com")
-        let plan = MTAStsPolicyAsset.plan(desired: [tls], existing: [old])
+        let plan = MTAStsPolicyAsset.plan(desired: [tls], existing: [old], previousReportMailbox: "mailto:old@example.com")
         #expect(plan.first?.remove == [old])
         #expect(plan.first?.needsConfirmation == false)
+    }
+
+    /// #2320 review: a reporting service's TLS-RPT record has the same `v=` tag. Replacing it
+    /// would silently stop that service's reports, so it needs the owner's approval.
+    @Test func sameTagForeignReportMailboxNeedsConfirmation() {
+        let vendor = txt("r2", "_smtp._tls.example.com", "v=TLSRPTv1; rua=mailto:tls@reports.vendor.example")
+        #expect(MTAStsPolicyAsset.plan(desired: [tls], existing: [vendor])
+            .first?.needsConfirmation == true)
+        #expect(MTAStsPolicyAsset.plan(desired: [tls], existing: [vendor], previousReportMailbox: "mailto:old@example.com")
+            .first?.needsConfirmation == true)
+    }
+
+    /// An MTA-STS record with anything beyond Anglesite's `v=STSv1; id=…;` shape isn't ours.
+    @Test func mtaStsRecordWithExtraFieldsNeedsConfirmation() {
+        let other = txt("r1", "_mta-sts.example.com", "v=STSv1; id=abc; ext=provider")
+        #expect(MTAStsPolicyAsset.plan(desired: [sts], existing: [other]).first?.needsConfirmation == true)
+    }
+
+    /// A record Anglesite added carries its `anglesite:email:mta-sts` comment: always ours.
+    @Test func anglesiteStampedRecordIsReplacedWithoutAsking() {
+        let stamped = DNSRecord(
+            id: "r2", type: "TXT", name: "_smtp._tls.example.com", content: "v=TLSRPTv1; rua=mailto:x@example.com",
+            ttl: 1, proxied: false, comment: "anglesite:email:mta-sts")
+        #expect(MTAStsPolicyAsset.plan(desired: [tls], existing: [stamped]).first?.needsConfirmation == false)
+    }
+
+    @Test func onlyAConnectedHostAllowsPublishingRecords() {
+        #expect(MTAStsPolicyHostCommand.Outcome.ready(host: "h").allowsPublishingRecords)
+        #expect(MTAStsPolicyHostCommand.Outcome.connectedNotServingYet(host: "h").allowsPublishingRecords)
+        #expect(!MTAStsPolicyHostCommand.Outcome.siteNotPublished.allowsPublishingRecords)
+        #expect(!MTAStsPolicyHostCommand.Outcome.notConnected(host: "h").allowsPublishingRecords)
+        #expect(!MTAStsPolicyHostCommand.Outcome.inUseElsewhere(host: "h", ownedBy: "w").allowsPublishingRecords)
+        #expect(!MTAStsPolicyHostCommand.Outcome.noToken.allowsPublishingRecords)
+        #expect(!MTAStsPolicyHostCommand.Outcome.failed(host: "h").allowsPublishingRecords)
     }
 
     /// Anything that isn't the same kind of record needs the owner's approval first.
@@ -147,11 +182,22 @@ import FoundationNetworking
         #expect(await cmd.run(settings: settings, siteDirectory: dir) == .connectedNotServingYet(host: "mta-sts.example.com"))
     }
 
-    /// RFC 8461 §3.3: senders don't follow redirects, so a redirected fetch is not "ready".
-    @Test func redirectedPolicyIsNotReady() async throws {
+    /// RFC 8461 §3.3: senders don't follow redirects. The production transport doesn't either,
+    /// so a redirect arrives as its 3xx — even one that stays on the same host (#2320 review).
+    @Test(arguments: [301, 302, 307, 308])
+    func redirectStatusIsNotReady(status: Int) async throws {
         let dir = try makeSite()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let (cmd, _) = command(body: policy, finalURL: "https://example.com/.well-known/mta-sts.txt")
+        let (cmd, _) = command(status: status, body: "")
+        #expect(await cmd.run(settings: settings, siteDirectory: dir) == .connectedNotServingYet(host: "mta-sts.example.com"))
+    }
+
+    /// Belt and braces: if a redirect were followed anyway, the final URL differs from the one
+    /// asked for, and that is not ready either.
+    @Test func followedRedirectIsNotReady() async throws {
+        let dir = try makeSite()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let (cmd, _) = command(body: policy, finalURL: "https://mta-sts.example.com/.well-known/mta-sts.txt/")
         #expect(await cmd.run(settings: settings, siteDirectory: dir) == .connectedNotServingYet(host: "mta-sts.example.com"))
     }
 
