@@ -68,7 +68,7 @@ struct WebsiteInspectorView: View {
                 }
                 if let saveError = model.saveError {
                     Label(saveError, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange).font(.callout)
+                        .labelStyle(.status(.warning)).font(.callout)
                 }
                 Section {
                     Button("More Settings…") { openMoreSettings() }
