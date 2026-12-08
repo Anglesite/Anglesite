@@ -3,7 +3,7 @@
 # bash, git, touch and xargs, so it runs in the swift:*-noble image (GNU) and on macOS (BSD).
 set -euo pipefail
 
-SCRIPT="$(cd "$(dirname "$0")" && pwd)/ci-stable-source-mtimes.sh"
+SOURCE_SCRIPT="$(cd "$(dirname "$0")" && pwd)/ci-stable-source-mtimes.sh"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
@@ -25,6 +25,9 @@ git init -q "$WORK/origin"
   echo 'dash' > ./-leading-dash.txt
   ln -s Sources/A/one.swift link-to-one
   echo 'doomed' > deleted-later.txt
+  # The script acts on the checkout it lives in, so the fixture carries its own copy.
+  mkdir scripts
+  cp "$SOURCE_SCRIPT" scripts/ci-stable-source-mtimes.sh
   git add -A
 )
 commit "$WORK/origin" init
@@ -41,9 +44,9 @@ rm "$WORK/second/deleted-later.txt"
 echo 'untracked' > "$WORK/second/untracked.txt"
 touch -r "$WORK/second/untracked.txt" "$WORK/untracked-reference"
 
-(cd "$WORK/first" && "$SCRIPT")
+"$WORK/first/scripts/ci-stable-source-mtimes.sh"
 # From a subdirectory: the script must still cover the whole checkout.
-(cd "$WORK/second/Sources/A" && "$SCRIPT")
+(cd "$WORK/second/Sources/A" && ../../scripts/ci-stable-source-mtimes.sh)
 
 for f in Sources/A/one.swift Sources/A/two.swift "dir with space/file name.txt" ./-leading-dash.txt; do
   same_mtime "$WORK/first/$f" "$WORK/second/$f" || fail "$f differs between two checkouts of the same commit"
@@ -65,13 +68,24 @@ echo 'TWO' > "$WORK/origin/Sources/A/two.swift"
 git -C "$WORK/origin" add -A
 commit "$WORK/origin" change
 git clone -q "$WORK/origin" "$WORK/third"
-(cd "$WORK/third" && "$SCRIPT")
+# As root (the linux-build-test container), hand the checkout to another user first: git
+# then refuses it as "dubious ownership" unless the script arranges for it to be trusted,
+# which is how the real CI checkout looks from inside that container.
+if [ "$(id -u)" = 0 ]; then
+  chown -R 65534 "$WORK/third"
+  if git -C "$WORK/third" status >/dev/null 2>&1; then
+    echo "note: git did not object to the foreign-owned fixture; ownership case not exercised"
+  else
+    echo "foreign-owned fixture: plain git refuses it, as in CI"
+  fi
+fi
+"$WORK/third/scripts/ci-stable-source-mtimes.sh"
 same_mtime "$WORK/first/Sources/A/one.swift" "$WORK/third/Sources/A/one.swift" || fail "an unchanged file's time moved"
 same_mtime "$WORK/first/Sources/A/two.swift" "$WORK/third/Sources/A/two.swift" && fail "a changed file kept its old time"
 
 # Running it twice changes nothing.
 touch -r "$WORK/third/Sources/A/two.swift" "$WORK/third-reference"
-(cd "$WORK/third" && "$SCRIPT")
+"$WORK/third/scripts/ci-stable-source-mtimes.sh"
 same_mtime "$WORK/third/Sources/A/two.swift" "$WORK/third-reference" || fail "second run changed a time"
 
 echo "ci-stable-source-mtimes.test.sh: all checks passed"

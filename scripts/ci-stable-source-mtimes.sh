@@ -14,14 +14,25 @@
 # is the same on BSD (macOS) and GNU (the swift:*-noble image) touch, and needs no
 # epoch-to-date conversion, which is not.
 #
-# Run from anywhere inside the checkout, before the cache-backed build. CI only: locally it
+# Acts on the checkout this script lives in, whatever the current directory. Run it before the
+# cache-backed build. CI only: locally it
 # would make every tracked file look years old to editors and other tools.
 set -euo pipefail
 
-cd "$(git rev-parse --show-toplevel)"
+# The repo root comes from this script's own path, not `git rev-parse`, and git is pointed at
+# a throwaway global config that trusts it: linux-build-test's container runs as a different
+# user than the one that owns the checkout, and git refuses such a repo ("detected dubious
+# ownership") unless safe.directory says otherwise. safe.directory is only honoured from a
+# global or system config, never from `-c` or the environment, hence the file.
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+cd "$repo_root"
 export TZ=UTC
 
-git ls-files -s -z | {
+trusting_config=$(mktemp)
+trap 'rm -f "$trusting_config"' EXIT
+printf '[safe]\n\tdirectory = %s\n' "$repo_root" > "$trusting_config"
+
+GIT_CONFIG_GLOBAL="$trusting_config" git ls-files -s -z | {
   while IFS= read -r -d '' entry; do
     meta=${entry%%$'\t'*}
     path=${entry#*$'\t'}
