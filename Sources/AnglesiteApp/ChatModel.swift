@@ -427,7 +427,8 @@ final class ChatModel {
 
     /// Mirrors the transcript's error + usage telemetry into the `@Observable` properties bound by
     /// `ChatView`. Called after each applied event; the transcript is the source of truth during a
-    /// turn (out-of-band setters — load/undo/annotation failures — write `lastError` directly).
+    /// turn. Out-of-band failures (load, clear, annotation, assistant start) go through
+    /// `recordFailure(_:)` instead; the undo paths set `lastError` directly.
     private func syncObservedTelemetry() {
         if lastError != transcript.lastError { lastErrorDetail = nil }
         lastError = transcript.lastError
