@@ -19,12 +19,12 @@ struct RepurposeView: View {
             if model.showsModelTierBadge { ModelTierNoticeView(tier: .privateCloudCompute) }
             if model.unavailable {
                 ContentUnavailableView(
-                    "Apple Intelligence Required", systemImage: "sparkles",
+                    "Apple Intelligence Required", systemImage: "cpu",
                     description: Text(ContentHelpDialogs.assistantUnavailable(feature: "Repurposing")))
             } else {
                 if let domainWarning = model.domainWarning {
                     Label(domainWarning, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
+                        .labelStyle(.status(.warning))
                         .font(.callout)
                 }
                 if model.variants.isEmpty && !model.running {
@@ -41,7 +41,7 @@ struct RepurposeView: View {
                     HStack {
                         Spacer()
                         if model.syndicationSaved {
-                            Label("Syndication recorded", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                            Label("Syndication recorded", systemImage: "checkmark.circle.fill").labelStyle(.status(.success))
                         }
                         Button("Record Published URLs") { model.saveSyndication() }
                             .disabled(model.publishedURLs.values.allSatisfy(\.isEmpty) || model.syndicationSaved)
@@ -49,7 +49,7 @@ struct RepurposeView: View {
                 }
             }
             if let error = model.errorMessage {
-                Text(error).foregroundStyle(.red).font(.callout)
+                StatusLabel(error, tone: .danger).font(.callout)
             }
         }
         .padding(20)

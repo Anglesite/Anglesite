@@ -12,7 +12,7 @@
 # This is a static, heuristic check (not a real extraction): it scans Sources/AnglesiteApp for
 # common SwiftUI call sites whose first positional argument is a LocalizedStringKey-typed string
 # literal (Text, Button, Label, Toggle, TextField, SecureField, Menu, Section, Picker, GroupBox,
-# ContentUnavailableView) plus explicit String(localized:) and LocalizedStringKey(...) calls, and
+# ContentUnavailableView, and the app's own StatusLabel) plus explicit String(localized:) and LocalizedStringKey(...) calls, and
 # checks each literal is a key in Localizable.xcstrings. It does NOT type-check call sites (so a
 # same-named local type/function would false-positive) and does NOT catch every extraction vector
 # Xcode recognizes (e.g. a custom view whose init parameter happens to be typed
@@ -76,6 +76,8 @@ with open(catalog_path, encoding="utf-8") as f:
 CALL_NAMES = [
     "Text", "Button", "Label", "Toggle", "TextField", "SecureField",
     "Menu", "Section", "Picker", "GroupBox", "ContentUnavailableView",
+    # The app's own status message view (#2294); its literal init takes a LocalizedStringKey.
+    "StatusLabel",
 ]
 # These only match up to and including the opening quote - the scanner below (which
 # understands nested string literals inside `\(...)` interpolations, e.g.

@@ -199,6 +199,10 @@ struct SiteWindow: View {
         .onChange(of: model.router.pendingDesignInterview) { _, _ in
             if let id = model.site?.id { model.applyPendingDesignInterviewRequest(for: id) }
         }
+        // Same warm/cold split, for a click on a blocked-publish notification (#2288).
+        .onChange(of: model.router.pendingBlockedPublishDetails) { _, _ in
+            if let id = model.site?.id { model.applyPendingBlockedPublishRequest(for: id) }
+        }
         .onChange(of: model.site?.id) { _, _ in model.handleSiteChanged() }
         // `initial: true` covers the common case where the environment value is already set on
         // first render; the change handler covers SwiftUI delivering/replacing it later.
@@ -297,6 +301,7 @@ struct SiteWindow: View {
             .focusedSceneValue(\.siteID, model.site?.id ?? siteID)
             .focusedSceneValue(\.newContentActions, newContentActions)
             .focusedSceneValue(\.navigatorSelectionActions, navigatorSelectionActions(for: model))
+            .focusedSceneValue(\.canvasBlockMoveActions, canvasBlockMoveActions(for: model))
             // `focusedSceneValue` (not `focusedValue`): publishes while this site window is the
             // active scene, regardless of where keyboard focus sits. The preview pane is a
             // WKWebView (an AppKit responder), so nothing in SwiftUI's focus system is focused and
@@ -734,7 +739,7 @@ struct SiteWindow: View {
             Button {
                 model.openSiriReadiness()
             } label: {
-                Label("Siri AI Readiness", systemImage: "sparkles")
+                Label("Siri AI Readiness", systemImage: "waveform")
             }
             .disabled(!model.canOpenSiriReadiness)
             .help("Check whether Siri workflows are ready for this site")
@@ -1314,17 +1319,27 @@ struct SiteWindow: View {
                 ))
             }
         }
-        .sheet(isPresented: $bindableModel.deploy.blockedPresented) {
+        .sheet(isPresented: $bindableModel.deploy.blockedPresented,
+               onDismiss: { model.showPendingBlockedFindingPage() }) {
             if case .blocked(let failures, let warnings) = model.deploy.phase {
-                BlockedDeploySheetView(failures: failures, warnings: warnings) {
+                BlockedDeploySheetView(
+                    failures: failures, warnings: warnings,
+                    onShowPage: { target in
+                        model.pendingBlockedFinding = target
+                        model.deploy.dismissBlocked()
+                    }
+                ) {
                     model.deploy.dismissBlocked()
                 }
             }
         }
         .sheet(isPresented: $bindableModel.deploy.tokenPromptPresented) {
-            CloudflareOAuthSignInView(model: model.deploy) {
-                model.deploy.cancelTokenPrompt()
-            }
+            CloudflareOAuthSignInView(
+                reason: String(localized: "Publishing needs a one-time sign-in to your Cloudflare account."),
+                tokenVerification: model.deploy.tokenVerification,
+                signInHint: model.deploy.signInHint,
+                onSignIn: { model.deploy.beginSignInWithCloudflare() },
+                onCancel: { model.deploy.cancelTokenPrompt() })
         }
         .sheet(isPresented: $bindableModel.deploy.workerNameConflictPresented) {
             if case .workerNameConflict(let name) = model.deploy.phase {
@@ -1443,16 +1458,30 @@ struct SiteWindow: View {
         // #1959: a publish or backup the source push gate refused shows the same no-override
         // sheet a blocked deploy does — one presentation for every "this can't leave your Mac
         // yet" outcome.
-        .sheet(isPresented: $bindableModel.publish.blockedPresented) {
+        .sheet(isPresented: $bindableModel.publish.blockedPresented,
+               onDismiss: { model.showPendingBlockedFindingPage() }) {
             if case .blocked(let failures, let warnings) = model.publish.phase {
-                BlockedDeploySheetView(failures: failures, warnings: warnings) {
+                BlockedDeploySheetView(
+                    failures: failures, warnings: warnings,
+                    onShowPage: { target in
+                        model.pendingBlockedFinding = target
+                        model.publish.dismissBlocked()
+                    }
+                ) {
                     model.publish.dismissBlocked()
                 }
             }
         }
-        .sheet(isPresented: $bindableModel.backup.blockedPresented) {
+        .sheet(isPresented: $bindableModel.backup.blockedPresented,
+               onDismiss: { model.showPendingBlockedFindingPage() }) {
             if case .blocked(let failures, let warnings) = model.backup.phase {
-                BlockedDeploySheetView(context: .backup, failures: failures, warnings: warnings) {
+                BlockedDeploySheetView(
+                    context: .backup, failures: failures, warnings: warnings,
+                    onShowPage: { target in
+                        model.pendingBlockedFinding = target
+                        model.backup.dismissBlocked()
+                    }
+                ) {
                     model.backup.dismissBlocked()
                 }
             }
@@ -1534,7 +1563,7 @@ struct SiteWindow: View {
                         // `update()` so the version stamp lands and the sheet doesn't
                         // re-nag on every site open.
                         ToolbarItem(placement: .confirmationAction) {
-                            Button("OK") { updateModel.update() }
+                            Button("Done") { updateModel.update() }
                         }
                     } else {
                         ToolbarItem(placement: .cancellationAction) {
@@ -1689,7 +1718,7 @@ struct SiteWindow: View {
             Text("This will remove the file from your site. You can bring it back with Edit ▸ Undo.")
         }
         .alert(
-            "Couldn't complete that action",
+            model.contentActionKind.failureTitle,
             isPresented: Binding(
                 get: { model.contentActionError != nil },
                 set: { if !$0 { model.contentActionError = nil } }),
@@ -2110,7 +2139,7 @@ struct SiteWindow: View {
                         } catch {
                             await logCenter.append(
                                 source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
-                                text: "failed to embed license metadata into dropped image: \(error.localizedDescription)")
+                                text: "failed to embed license metadata into dropped image: \(error.localizedDescription)") // owner-error-text: not shown (Debug pane)
                         }
                     }
 
@@ -2125,7 +2154,7 @@ struct SiteWindow: View {
                     } catch {
                         await logCenter.append(
                             source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
-                            text: "failed to write dropped image into public/images: \(error.localizedDescription)")
+                            text: "failed to write dropped image into public/images: \(error.localizedDescription)") // owner-error-text: not shown (Debug pane)
                         return
                     }
                     guard let assetPath else { return }
@@ -2224,6 +2253,26 @@ struct SiteWindow: View {
                 model.preview.wysiwygCanvas?.copySelectedBlock()
                 return []
             }
+            // #2316: block Cut and Paste, same `active:`-gated shape as Copy above. Both step
+            // aside while the owner edits text in a block (`isEditingText`), so Cut/Paste then act
+            // on the text. Paste is scoped to the block pasteboard type, so pasting anything else
+            // still reaches the window's URL paste (#531) and the web view. Both closures read
+            // and write `NSPasteboard.general` themselves, like Copy's.
+            .onCutCommand(
+                active: model.preview.wysiwygCanvas.map { $0.hasKeyboardFocus && !$0.isEditingText } == true,
+                perform: model.preview.wysiwygCanvas?.canCutSelectedBlock == true ? {
+                    guard let canvas = model.preview.wysiwygCanvas else { return [] }
+                    Task { await canvas.cutSelectedBlock() }
+                    return []
+                } : nil)
+            .onPasteCommand(
+                active: model.preview.wysiwygCanvas.map { $0.hasKeyboardFocus && !$0.isEditingText } == true,
+                of: [.anglesiteWYSIWYGBlockClipboard],
+                validator: { model.preview.wysiwygCanvas?.canPasteBlock() == true }
+            ) {
+                guard let canvas = model.preview.wysiwygCanvas else { return }
+                Task { await canvas.pasteBlock() }
+            }
             // #1588 Task 19: Edit ▸ Find… over the WYSIWYG canvas. `WYSIWYGFindBar` itself checks
             // `isFindBarPresented`, so this overlay is inert (renders nothing) outside edit mode
             // and while the bar isn't showing.
@@ -2301,6 +2350,21 @@ struct SiteWindow: View {
         content()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(NSColor.windowBackgroundColor))
+    }
+
+    /// Edit ▸ Move Up / Move Down for the canvas's selected block (#2293), published only while
+    /// the canvas holds real keyboard focus — the same gate `navigatorSelectionActions(for:)`
+    /// uses for ⌘D, so ⌥⌘↑/↓ never act on a block the owner isn't working in. Each action is
+    /// `nil` at the first/last place, which disables its menu item.
+    private func canvasBlockMoveActions(for model: SiteWindowModel) -> BlockMoveActions? {
+        guard let canvas = model.preview.wysiwygCanvas, canvas.hasKeyboardFocus, canvas.selectedBlockId != nil else {
+            return nil
+        }
+        func action(_ direction: SiblingMove.Direction) -> (@MainActor () -> Void)? {
+            guard canvas.canMoveSelectedBlock(direction) else { return nil }
+            return { Task { await canvas.moveSelectedBlock(direction) } }
+        }
+        return BlockMoveActions(moveUp: action(.up), moveDown: action(.down))
     }
 
     /// Builds the Edit-menu Duplicate/Publish/Unpublish actions for whichever selection currently

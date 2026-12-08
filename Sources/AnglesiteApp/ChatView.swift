@@ -72,7 +72,7 @@ struct ChatView: View {
                     // `.keyboardShortcut(.defaultAction)` (#1738's shape).
                     Button("Cancel") { model.dismissConflictPrompt() }
                         .keyboardShortcut(.cancelAction)
-                    Button("Undo anyway", role: .destructive) {
+                    Button("Undo Anyway", role: .destructive) {
                         Task { await model.confirmConflictUndo() }
                     }
                 }
@@ -98,7 +98,7 @@ struct ChatView: View {
                     .accessibilityValue(usageSummary(usage))
             }
             Menu {
-                Button("Reset conversation", role: .destructive) {
+                Button("Reset Conversation", role: .destructive) {
                     Task { await model.resetConversation() }
                 }
             } label: {
@@ -125,9 +125,9 @@ struct ChatView: View {
                     if let error = model.lastError, !model.messages.contains(where: { $0.role == .error && $0.content == error }) {
                         // Surface a one-shot inline error if the model has set lastError but
                         // didn't materialize a message for it (e.g. couldn't even spawn).
-                        Text(error)
+                        StatusLabel(error, tone: .danger)
                             .font(.callout)
-                            .foregroundStyle(.red)
+                        if let detail = model.lastErrorDetail { FailureDetailsView(detail: detail) }
                     }
                     // Sentinel for scroll-anchoring during streaming. Tracks the bottom edge
                     // even as the latest assistant message grows char-by-char.
@@ -178,13 +178,14 @@ struct ChatView: View {
                 .onSubmit(submitIfReady)
                 .disabled(model.isStreaming)
             if model.isStreaming {
-                Button("Cancel response", systemImage: "stop.fill") {
+                // Bordered, not a filled red button (#2296): stopping a reply removes no data,
+                // and Meridian keeps red for actions that do.
+                Button("Cancel Response", systemImage: "stop.fill") {
                     model.cancel()
                 }
                 .labelStyle(.iconOnly)
-                .help("Cancel response")
-                .buttonStyle(.borderedProminent)
-                .tint(.red)
+                .help("Cancel Response")
+                .buttonStyle(.bordered)
             } else {
                 Button("Send", systemImage: "paperplane.fill") {
                     submitIfReady()
@@ -206,7 +207,7 @@ struct ChatView: View {
                 Toggle(kind.rawValue.capitalized, isOn: kindBinding(for: kind))
             }
             Divider()
-            Button("Clear filter") { activeKinds = nil }
+            Button("Clear Filter") { activeKinds = nil }
                 .disabled(activeKinds == nil)
         } label: {
             Image(systemName: activeKinds != nil

@@ -184,9 +184,9 @@ struct ExperimentStatsSheetView: View {
                 Label(
                     "The traffic split looks off from what you'd expect — check your test setup before trusting these numbers.",
                     systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption).foregroundStyle(.orange)
+                    .font(.caption).labelStyle(.status(.warning))
             }
-            Button("Edit and re-analyze") { model.editAgain() }
+            Button("Edit and Reanalyze") { model.editAgain() }
         }
     }
 
