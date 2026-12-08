@@ -75,9 +75,8 @@ struct QuickCaptureSheet: View {
                     }
                 }
                 if let errorMessage {
-                    Text(errorMessage)
+                    StatusLabel(errorMessage, tone: .danger)
                         .font(.callout)
-                        .foregroundStyle(.red)
                 }
             }
             .formStyle(.grouped)
