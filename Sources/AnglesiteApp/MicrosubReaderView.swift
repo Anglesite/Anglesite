@@ -37,6 +37,9 @@ struct MicrosubReaderView: View {
                     Task { @MainActor in shownErrorDetail = FailureDetailsItem(detail: detail) }
                 }
             }
+            if reader.errorRetry != nil {
+                Button("Try Again") { Task { await reader.retryAfterError() } }
+            }
             Button("OK", role: .cancel) { reader.dismissError() }
         } message: { failure in
             Text(failure.summary)
@@ -58,14 +61,14 @@ struct MicrosubReaderView: View {
                 Text("Approve sign-in in your browser, then copy the final URL from the address bar (it will fail to load — that's expected) and paste it here.")
                 TextField("Pasted callback URL", text: $reader.pastedCallbackText)
                     .textFieldStyle(.roundedBorder)
-                    .onSubmit { reader.completeSignIn() }
+                    .onSubmit { Task { await reader.completeSignIn() } }
                 HStack {
-                    Button("Complete Sign In") { reader.completeSignIn() }
+                    Button("Complete Sign In") { Task { await reader.completeSignIn() } }
                         .disabled(reader.pastedCallbackText.trimmingCharacters(in: .whitespaces).isEmpty)
                     Button("Cancel", role: .cancel) { reader.cancelSignIn() }
                 }
             } else {
-                Button("Sign In…") { reader.startSignIn() }
+                Button("Sign In…") { Task { await reader.startSignIn() } }
                     .disabled(!reader.canStartSignIn)
             }
         }
@@ -79,8 +82,8 @@ struct MicrosubReaderView: View {
             HStack {
                 TextField("Follow a feed or site URL…", text: $reader.followURLText)
                     .textFieldStyle(.roundedBorder)
-                    .onSubmit { reader.follow() }
-                Button("Follow") { reader.follow() }
+                    .onSubmit { Task { await reader.follow() } }
+                Button("Follow") { Task { await reader.follow() } }
                     .disabled(reader.followURLText.trimmingCharacters(in: .whitespaces).isEmpty)
                 Spacer()
                 Button("Sign Out") { reader.signOut() }

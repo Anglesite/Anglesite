@@ -711,7 +711,7 @@
     "Anglesite couldn't find a Cloudflare account for this sign-in." : {
 
     },
-    "Anglesite couldn't find a channel to follow this feed in. Choose Website ▸ Reader… again, then try again." : {
+    "Anglesite couldn't find a channel to follow this feed in. Click Try Again." : {
 
     },
     "Anglesite couldn't finish signing in to your site." : {
@@ -1479,9 +1479,6 @@
     "Choose Website ▸ Preview in ▸ Default Browser to see your site in your own browser." : {
 
     },
-    "Choose Website ▸ Reader… again to retry." : {
-
-    },
     "Choose Website ▸ Reader… to follow other people’s websites without leaving Anglesite." : {
 
     },
@@ -1549,6 +1546,9 @@
 
     },
     "Click Retry." : {
+
+    },
+    "Click Try Again." : {
 
     },
     "Click the element in the preview…" : {
