@@ -303,7 +303,7 @@ public actor SyncConflictResolver {
 
     // MARK: - Blob preview
 
-    private static func blobText(repo: Repository, commitOID: OID, path: String) -> String? {
+    static func blobText(repo: Repository, commitOID: OID, path: String) -> String? {
         var oid = commitOID.oid
         var commitObject: OpaquePointer?
         guard git_object_lookup(&commitObject, repo.pointer, &oid, GIT_OBJECT_COMMIT) == GIT_OK.rawValue, let commitObject else {
