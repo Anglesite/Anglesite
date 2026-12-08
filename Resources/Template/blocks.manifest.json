@@ -426,6 +426,58 @@
       "placement": {
         "allowedParents": null
       }
+    },
+    {
+      "path": "src/components/CardGrid.astro",
+      "export": "CardGrid",
+      "kind": "astro",
+      "name": "Card Grid",
+      "description": "Cards side by side, as many to a row as fit. Put Card blocks inside.",
+      "icon": null,
+      "propEditors": [
+        {
+          "prop": "label",
+          "editor": "text"
+        }
+      ],
+      "slots": [
+        "default"
+      ],
+      "placement": {
+        "allowedParents": null
+      }
+    },
+    {
+      "path": "src/components/Card.astro",
+      "export": "Card",
+      "kind": "astro",
+      "name": "Card",
+      "description": "A short item in a box, such as a service or a product, with an optional picture and link. Put several in a Card Grid.",
+      "icon": null,
+      "propEditors": [
+        {
+          "prop": "title",
+          "editor": "text"
+        },
+        {
+          "prop": "href",
+          "editor": "text"
+        },
+        {
+          "prop": "image",
+          "editor": "image"
+        },
+        {
+          "prop": "imageAlt",
+          "editor": "text"
+        }
+      ],
+      "slots": [
+        "default"
+      ],
+      "placement": {
+        "allowedParents": null
+      }
     }
   ]
 }

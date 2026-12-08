@@ -19,7 +19,7 @@ interface ManifestModule {
 
 const manifest = JSON.parse(readFileSync("blocks.manifest.json", "utf8")) as { modules: ManifestModule[] };
 
-const BLOCKS = ["Callout", "Accordion", "Steps", "Tabs", "Tab", "Gallery", "GalleryImage", "MermaidDiagram", "AudioPlayer", "VideoPlayer"] as const;
+const BLOCKS = ["Callout", "Accordion", "Steps", "Tabs", "Tab", "Gallery", "GalleryImage", "MermaidDiagram", "AudioPlayer", "VideoPlayer", "Card", "CardGrid"] as const;
 /** Blocks that enhance themselves with a script; every other block ships no JavaScript. */
 const SCRIPTED: ReadonlySet<Block> = new Set(["Tabs", "Gallery"]);
 /** The module each scripted block's `<script>` runs (tested in content-blocks.dom.spec.ts). */
@@ -28,7 +28,7 @@ const ENHANCERS = {
   Gallery: { fn: "enhanceGalleries", file: "gallery-enhance" },
 } as const;
 /** The owner-facing manifest name, where it isn't the component name. */
-const DISPLAY_NAMES: Partial<Record<Block, string>> = { GalleryImage: "Gallery Image", MermaidDiagram: "Diagram", AudioPlayer: "Audio Player", VideoPlayer: "Video Player" };
+const DISPLAY_NAMES: Partial<Record<Block, string>> = { GalleryImage: "Gallery Image", MermaidDiagram: "Diagram", AudioPlayer: "Audio Player", VideoPlayer: "Video Player", CardGrid: "Card Grid" };
 /** Blocks that take no child content. */
 const SLOTLESS: ReadonlySet<Block> = new Set(["GalleryImage", "MermaidDiagram"]);
 type Block = (typeof BLOCKS)[number];
@@ -525,6 +525,82 @@ describe("VideoPlayer", () => {
     // Nothing to say when every file is on the site, or a poster or captions aren't given.
     for (const extra of [{}, { poster: "", captions: "  " }, { poster: "/images/a.jpg", captions: "/video/a.vtt" }]) {
       expect(await render("VideoPlayer", { src: "/video/a.mp4", ...extra }, ""), JSON.stringify(extra)).not.toContain("media-notice");
+    }
+  });
+});
+
+describe("Card", () => {
+  it("is a box with a plain-text title (not a heading) and the slotted text", async () => {
+    const html = await render("Card", { title: "Wedding cakes" }, "<p>Three tiers, any flavour.</p>");
+    expect(html).toMatch(/<div class="card[^"]*"/);
+    expect(html).toMatch(/<p class="card-title[^"]*"[^>]*>Wedding cakes<\/p>/);
+    expect(html).not.toMatch(/<h[1-6]/);
+    expect(html).not.toContain("<a ");
+    expect(html).toContain("<p>Three tiers, any flavour.</p>");
+    expect(findings(html)).toEqual([]);
+  });
+
+  it("with href, makes the title one link named by the title", async () => {
+    for (const href of ["/cakes/", "https://example.com/menu"]) {
+      const html = await render("Card", { title: "Wedding cakes", href }, "<p>x</p>");
+      expect(html, href).toMatch(/<div class="card card--link[^"]*"/);
+      expect(html, href).toMatch(new RegExp(`<p class="card-title[^"]*"[^>]*><a class="card-link[^"]*"[^>]*href="${href.replace(/[./]/g, "\\$&")}"[^>]*>Wedding cakes</a></p>`));
+      expect(html.match(/<a /g)?.length, href).toBe(1);
+      expect(findings(html)).toEqual([]);
+    }
+  });
+
+  it("gives a link a name before the title is written, and leaves the title out otherwise", async () => {
+    for (const title of [undefined, "", "  "]) {
+      expect(await render("Card", { title, href: "/cakes/" }, "x"), JSON.stringify(title)).toMatch(/<a class="card-link[^"]*"[^>]*>Learn more<\/a>/);
+      expect(await render("Card", { title }, "x"), JSON.stringify(title)).not.toContain("card-title");
+    }
+  });
+
+  it("drops a link that isn't this site or http(s)", async () => {
+    for (const href of [
+      "javascript:alert(1)", "JavaScript:alert(1)", "data:text/html,x", "//evil.example/", "/\\evil.example/", "/\t/evil.example/",
+      "https:///x", "ftp://example.com/", "cakes/", "", "  ", undefined,
+    ]) {
+      const html = await render("Card", { title: "x", href }, "y");
+      expect(html, String(href)).not.toContain("<a ");
+      expect(html, String(href)).not.toContain("card--link");
+    }
+  });
+
+  it("shows a picture from this site, lazy-loaded, and leaves alt off when it isn't written", async () => {
+    const html = await render("Card", { title: "Cakes", image: "/images/cake.jpg", imageAlt: "A three-tier cake" }, "x");
+    for (const attr of ['class="card-image', 'src="/images/cake.jpg"', 'alt="A three-tier cake"', 'loading="lazy"', 'decoding="async"']) {
+      expect(html, attr).toContain(attr);
+    }
+    expect(findings(html)).toEqual([]);
+    for (const imageAlt of [undefined, "", "  "]) {
+      const bare = await render("Card", { title: "Cakes", image: "/images/cake.jpg", imageAlt }, "x");
+      expect(bare, JSON.stringify(imageAlt)).not.toMatch(/\salt=/);
+      expect(findings(bare).join(" "), JSON.stringify(imageAlt)).toMatch(/alt/i);
+    }
+    // Another site's picture would be blocked by the CSP (img-src 'self'), so it is left out.
+    for (const image of ["https://cdn.example/a.jpg", "javascript:alert(1)", "//evil.example/a.jpg"]) {
+      expect(await render("Card", { title: "x", image, imageAlt: "x" }, "y"), image).not.toContain("<img");
+    }
+  });
+});
+
+describe("CardGrid", () => {
+  it("is a grid holding its cards, named only when given a label", async () => {
+    const container = await AstroContainer.create();
+    const card = (await import("../components/Card.astro")).default;
+    const grid = (await import("../components/CardGrid.astro")).default;
+    const cards = await Promise.all(
+      ["Cakes", "Bread"].map((title) => container.renderToString(card, { props: { title, href: `/${title.toLowerCase()}/` }, slots: { default: `<p>${title} body</p>` } })),
+    );
+    const named = await container.renderToString(grid, { props: { label: "Our baking" }, slots: { default: cards.join("") } });
+    expect(named).toMatch(/<div class="card-grid[^"]*"[^>]*role="group"[^>]*aria-label="Our baking"/);
+    expect(named.match(/class="card card--link/g)?.length).toBe(2);
+    expect(findings(named)).toEqual([]);
+    for (const label of [undefined, "", "  "]) {
+      const unnamed = await container.renderToString(grid, { props: { label }, slots: { default: cards.join("") } });
+      expect(unnamed, JSON.stringify(label)).not.toMatch(/role="group"|aria-label=/);
     }
   });
 });
