@@ -45,12 +45,63 @@ import AnglesiteCore
         let saved = await model.save()
 
         #expect(saved == false)
-        #expect(model.saveError == "Anglesite couldn't save this file. Your changes are still here in the editor. Click Save to try again.")
+        #expect(model.saveError == "Anglesite couldn't save this file. Your changes are still here in the editor. Click Save to try again, or click Discard Changes to go back to the last saved version.")
         #expect(model.saveErrorDetail?.isEmpty == false)
         #expect(model.loadError == nil, "a save failure must not replace the editor with the Can't open state")
         #expect(model.text == "edited")
         #expect(model.isDirty, "the buffer stays dirty, so leaving the editor retries instead of dropping the edits")
         #expect(await model.flushBeforeLeaving() == false)
+        #expect(model.saveFailureCount == 2, "each failed save counts, so the view announces a repeat too")
+    }
+
+    /// A model whose save has just failed because its folder is gone.
+    private func modelWithFailedSave(in folder: URL) async throws -> (FileEditorModel, URL) {
+        let url = folder.appendingPathComponent("note.md")
+        try "original".write(to: url, atomically: true, encoding: .utf8)
+        let model = FileEditorModel(file: FileRef(url: url, group: .components, name: "note.md"))
+        await model.load()
+        model.text = "edited"
+        try FileManager.default.removeItem(at: folder)
+        #expect(await model.save() == false)
+        return (model, url)
+    }
+
+    @Test("a load after a failed save drops the save notice (Revert to Saved on a missing file)")
+    func loadAfterFailedSaveClearsNotice() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let (model, _) = try await modelWithFailedSave(in: folder)
+
+        await model.load()
+
+        #expect(model.loadError != nil)
+        #expect(model.saveError == nil, "the editor is gone, so the notice can't say the changes are still in it")
+    }
+
+    @Test("the save notice hides once the buffer is clean again")
+    func noticeHidesWhenClean() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let (model, _) = try await modelWithFailedSave(in: folder)
+
+        model.text = "original"
+
+        #expect(model.isDirty == false)
+        #expect(model.saveError == nil, "the notice must not ask for a Save that is disabled")
+    }
+
+    @Test("Discard Changes is the way out when the save keeps failing")
+    func discardUnsavedChanges() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let (model, _) = try await modelWithFailedSave(in: folder)
+
+        model.discardUnsavedChanges()
+
+        #expect(model.text == "original")
+        #expect(model.isDirty == false)
+        #expect(model.saveError == nil)
+        #expect(await model.flushBeforeLeaving() == true, "a clean buffer lets the owner leave the editor")
     }
 
     @Test("a later successful save clears the save failure")

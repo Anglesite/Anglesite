@@ -91,6 +91,13 @@ struct MainPaneEditorView: View {
         }
         // Load off-main when the file changes; re-fires for a new file id.
         .task(id: model.file.id) { await model.load() }
+        // Announce every failed save, a repeat included: a leave attempt (Done, a Navigator click)
+        // that fails again otherwise changes nothing on screen (#2292 review).
+        .onChange(of: model.saveFailureCount) {
+            if let saveError = model.saveError {
+                AccessibilityNotification.Announcement(saveError).post()
+            }
+        }
         // Re-check the file when the window regains focus — chat/canvas/CLI may have written it.
         .onChange(of: controlActiveState) { _, new in
             if new == .key { Task { await model.checkExternalChange() } }
@@ -142,13 +149,21 @@ struct MainPaneEditorView: View {
     }
 
     /// A failed save keeps the editor (and the unsaved text) on screen, so the failure shows as a
-    /// notice above it rather than replacing it (#2292). It clears on the next successful save.
+    /// notice above it rather than replacing it (#2292). It clears on the next successful save,
+    /// and Discard Changes is the way out when the save keeps failing.
     private func saveFailureNotice(_ message: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Label(message, systemImage: "exclamationmark.triangle")
-                .foregroundStyle(.red)
-                .font(.callout)
-            if let detail = model.saveErrorDetail { FailureDetailsView(detail: detail) }
+            Label {
+                Text(message)
+            } icon: {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
+            }
+            .font(.callout)
+            HStack {
+                Button("Discard Changes") { model.discardUnsavedChanges() }
+                    .controlSize(.small)
+                if let detail = model.saveErrorDetail { FailureDetailsView(detail: detail) }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12)

@@ -1649,7 +1649,17 @@ final class SiteWindowModel {
         case .text(let model) where model.isDirty:
             let url = model.file.url
             let contents = model.text
-            return Task.detached(priority: .userInitiated) { _ = try? FileDocumentIO.save(contents, to: url) }
+            return Task.detached(priority: .userInitiated) {
+                do {
+                    _ = try FileDocumentIO.save(contents, to: url)
+                } catch {
+                    // No owner surface is left at teardown, so the Debug pane is the only record
+                    // that these edits were not written (#2292 review: logs are sacred).
+                    await LogCenter.shared.append(
+                        source: "editor", stream: .stderr,
+                        text: "couldn't save \(url.lastPathComponent) when its editor closed; the unsaved edits were not written: \(error.localizedDescription)") // owner-error-text: not shown (Debug pane)
+                }
+            }
         case .plist(let model):
             guard model.hasAnyUnsavedEdits else { return nil }
             return Task { await model.saveAllDirty() }
