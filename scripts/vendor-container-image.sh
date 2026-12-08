@@ -24,17 +24,15 @@ stage_dev_image_context "$CTX"
 # below to stamp vendor-manifest.json once the image itself is built.
 SIDECAR_VERSION="$(grep -m1 '"version"' "$CTX/mcp-sidecar/package.json" | sed -E 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/')"
 
-# Build from a world-readable copy of the context under /tmp, not from the checkout. The
-# `container` CLI's builder reads the context from the host on its own, and it can get nothing
-# from some checkout paths: it then reports "transferring context: 2B" and every COPY fails with
-# "not found", although the files are staged. The same context copied to /tmp builds. a+rX also
-# covers staged files whose source modes keep other users out (e.g. a sidecar checkout with a
-# restrictive umask). mktemp -d makes the directory 0700, so open it up too.
+# Build from a copy of the context under /tmp, not from the checkout. Observed with container CLI
+# 1.1.0 (builder shim 0.12.0) and a checkout at ~/Developer/github.com/Anglesite/anglesite: the
+# build log showed "transferring context: 2B" and every COPY of a staged file failed with "not
+# found", also after a builder restart; a copy of the same staged context in /tmp got its COPY
+# steps through. The cause is not confirmed. The chmod makes the copy readable by every user
+# (mktemp -d creates it 0700), in case the builder cannot read files with restrictive modes.
 BUILD_CTX="$(mktemp -d /tmp/anglesite-dev-context.XXXXXX)"
-# stage_dev_image_context set an EXIT trap that removes the staged files; keep it and add the copy.
-eval "set -- $(trap -p EXIT)"
-STAGE_CLEANUP="${3:-}"
-trap "${STAGE_CLEANUP:+$STAGE_CLEANUP; }rm -rf '$BUILD_CTX'" EXIT
+# Keep stage_dev_image_context's cleanup of the staged files, and add the removal of the copy.
+trap "$STAGE_DEV_IMAGE_CLEANUP; rm -rf '$BUILD_CTX'" EXIT
 cp -R "$CTX/." "$BUILD_CTX/"
 chmod -R a+rX "$BUILD_CTX"
 

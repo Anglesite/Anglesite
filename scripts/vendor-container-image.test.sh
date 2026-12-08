@@ -2,10 +2,13 @@
 #
 # Exercises vendor-container-image.sh's build-context handling without the Apple `container` CLI:
 # a stub `container` on PATH records the context `container build` gets and fakes `image save`.
-# Checks that the build runs from a world-readable copy under /tmp (not from the checkout, which
-# the builder cannot always read: "transferring context: 2B"), that the copy holds every staged
+# Checks that the build runs from a world-readable copy under /tmp (not from the checkout, where
+# a real build once saw "transferring context: 2B"), that the copy holds every staged
 # file even when a source file is mode 0600, and that both the copy and the staged files are gone
 # afterwards. Runs against a throwaway copy of the files the script needs, never the real tree.
+#
+# It guards the mechanism only: the stub inspects mode bits and paths, and CI runs as root. It
+# cannot show what the real builder reads or skips; only a real run on a Mac can show that.
 # `rsync` is stubbed too (the staging helper uses it), so the swift-image Linux lane needs nothing.
 set -euo pipefail
 
