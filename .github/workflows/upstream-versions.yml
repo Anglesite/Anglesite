@@ -1,0 +1,110 @@
+name: Upstream versions
+
+# libgit2 (vendored in Anglesite/SwiftGit2) and libwebrtc (stasel/WebRTC's prebuilt xcframework)
+# are pinned by git revision in Package.resolved, so neither Dependabot nor the advisory databases
+# match them to their real upstream (#2383). This checks weekly whether either needs an update under
+# docs/specs/2026-12-08-native-dependency-update-lag-decision.md — a newer upstream release,
+# libwebrtc more than one milestone behind Chrome stable, or an OSV advisory (for libwebrtc, a
+# Chrome advisory that names WebRTC) that the latest release fixes — and keeps one open issue per
+# component that does.
+#
+# scripts/check-upstream-versions.py does the lookups with plain git and the OSV API (no token
+# needed) and exits 1
+# when a lookup fails, so a broken check shows as a red run instead of silence.
+
+on:
+  schedule:
+    - cron: '23 15 * * 2' # weekly, Tuesday 15:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check libgit2 and libwebrtc against upstream
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write # open or update one issue per component that is behind
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test the check script
+        run: python3 scripts/test-check-upstream-versions.py
+
+      - name: Compare pinned versions with upstream
+        id: check
+        run: |
+          set -euo pipefail
+          status=0
+          python3 scripts/check-upstream-versions.py . --json "$RUNNER_TEMP/upstream.json" \
+            | tee "$RUNNER_TEMP/report.md" || status=$?
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+
+      - name: Open or update an issue per component that is behind
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          jq -c '.results[] | select(.behind)' "$RUNNER_TEMP/upstream.json" | while read -r row; do
+            component=$(jq -r .component <<<"$row")
+            pinned=$(jq -r .pinned <<<"$row")
+            latest=$(jq -r .latest <<<"$row")
+            releases=$(jq -r .releases <<<"$row")
+            title=$(jq -r .title <<<"$row")
+            {
+              echo "The weekly [upstream version check]($RUN_URL) found that **$component** needs an update:"
+              echo
+              cat "$RUNNER_TEMP/report.md"
+              echo
+              echo "Release notes: $releases. Dependabot cannot raise this pin (see #2383)."
+              echo
+              echo "**Deadline** ([lag decision](https://github.com/$REPO/blob/main/docs/specs/2026-12-08-native-dependency-update-lag-decision.md)), counted from when the release appeared:"
+              case "$component" in
+                libgit2)
+                  if [ "$(jq -r '.security' <<<"$row")" = true ]; then
+                    echo "- **7 days.** OSV lists advisories against the pinned $pinned that $latest fixes (above), so this is a security update."
+                  else
+                    echo "- 7 days if the release fixes a security advisory; 30 days for any other patch release; 90 days for a new minor release."
+                    echo
+                    echo "**Triage:** this check found no OSV advisory that $latest fixes, but OSV can lag. Do steps 2–5 of the [libgit2 triage](https://github.com/$REPO/blob/main/docs/specs/2026-12-08-native-dependency-update-lag-decision.md#triage-of-a-libgit2-release) and write the result in a comment here (this body is replaced each week)."
+                  fi
+                  echo
+                  echo "To update: move the \`libgit2\` submodule in [Anglesite/SwiftGit2](https://github.com/Anglesite/SwiftGit2) to $latest, then bump the SwiftGit2 pin here and regenerate \`Resources/Attributions/app-binary.json\`." ;;
+                libwebrtc)
+                  if [ "$(jq -r '.security' <<<"$row")" = true ]; then
+                    echo "- **7 days.** This update brings Chrome's fixes for the WebRTC advisories listed above (from OSV), which the pinned $pinned lacks, so this is a security update. The 7 days count from the later of the build's release and the advisory's publication."
+                  else
+                    echo "- 14 days after a new \`stasel/WebRTC\` release, and never more than 1 milestone behind Chrome stable."
+                  fi
+                  echo "- If no \`stasel/WebRTC\` build exists within these limits, that is itself a decision for the owner (see the lag decision)."
+                  echo
+                  echo "To update: bump the \`stasel/WebRTC\` pin to $latest and regenerate \`Resources/Attributions/app-binary.json\`; check the P2P runtime (#1208)." ;;
+              esac
+            } > "$RUNNER_TEMP/body.md"
+            existing=$(gh api "repos/$REPO/issues?state=open&labels=dependencies&per_page=100" \
+              --jq ".[] | select(.pull_request == null) | select(.title | startswith(\"Upstream: $component \")) | .number" | head -1)
+            if [ -n "$existing" ]; then
+              gh api -X PATCH "repos/$REPO/issues/$existing" -f title="$title" -F body=@"$RUNNER_TEMP/body.md" --jq .html_url
+            else
+              gh api "repos/$REPO/issues" -f title="$title" -F body=@"$RUNNER_TEMP/body.md" \
+                -f "labels[]=dependencies" -f "labels[]=🎯 Security" --jq .html_url
+            fi
+          done
+
+      - name: Fail if a lookup failed
+        if: steps.check.outputs.status != '0'
+        run: |
+          echo "::error::An upstream lookup failed; see the report in this run's summary."
+          exit 1

@@ -62,6 +62,23 @@ public final class WindowRouter {
         pendingDesignInterview.remove(siteID) != nil
     }
 
+    /// Pending "show the blocked-publish panel" request per site, set when the owner clicks the
+    /// notification for a publish the safety check stopped (#2288). Same set-then-consume shape
+    /// as ``pendingDesignInterview``; a separate `Set` because it targets a different surface.
+    public private(set) var pendingBlockedPublishDetails: Set<String> = []
+
+    /// Requests that `siteID`'s window open (or focus), then show its blocked-publish panel.
+    public func requestBlockedPublishDetails(siteID: String) {
+        pendingBlockedPublishDetails.insert(siteID)
+        requested = siteID
+    }
+
+    /// Take (and clear) the pending blocked-publish request for `siteID`. `true` when one was
+    /// pending, `false` otherwise.
+    public func consumeBlockedPublishDetailsRequest(for siteID: String) -> Bool {
+        pendingBlockedPublishDetails.remove(siteID) != nil
+    }
+
     /// Set by File ▸ New Site (which can't host the wizard sheet itself). The "Sites"
     /// launcher observes this, runs `presentNewSite()`, then clears it via
     /// `clearNewSiteRequest()`. `private(set)` so only the two methods below mutate it —
