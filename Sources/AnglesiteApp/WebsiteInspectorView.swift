@@ -38,10 +38,33 @@ struct WebsiteInspectorView: View {
         }
     }
 
+    /// The owner sentence with a warning icon, then the raw reason under Show Details (#2292).
+    @ViewBuilder
+    private func failureNote(_ failure: OwnerFacingCopy.Failure) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Label {
+                Text(failure.summary)
+            } icon: {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
+            }
+            .font(.callout)
+            if let detail = failure.detail {
+                FailureDetailsView(detail: detail)
+            }
+        }
+    }
+
     @ViewBuilder private var content: some View {
         switch tab {
         case .metadata:
             Form {
+                // A failed load leaves the fields empty; say so, with a way to load again (#2292).
+                if let failure = model.loadFailure {
+                    VStack(alignment: .leading, spacing: 4) {
+                        failureNote(failure)
+                        Button("Try Again") { Task { await model.load() } }
+                    }
+                }
                 TextField("Title", text: $model.title)
                     .focused($titleFocused)
                     .onSubmit { Task { await model.saveTitle() } }
@@ -66,9 +89,8 @@ struct WebsiteInspectorView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                if let saveError = model.saveError {
-                    Label(saveError, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange).font(.callout)
+                if let failure = model.saveFailure {
+                    failureNote(failure)
                 }
                 Section {
                     Button("More Settings…") { openMoreSettings() }
