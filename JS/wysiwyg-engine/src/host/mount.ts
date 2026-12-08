@@ -412,7 +412,12 @@ window.__anglesiteWysiwygMount = {
     disposeStamping = wireBlockStamping(engine);
     disposeSetAside = wireSetAsideNotice(engine);
     window.__anglesiteWysiwygEngine = engine;
-    window.__anglesiteWysiwygRichTextEditor = new RichTextEditor(engine);
+    // The host gates its block Cut/Paste on this (#2316): while a text session is open, Edit ▸
+    // Cut/Paste act on the text, as the owner expects, not on the whole block.
+    window.__anglesiteWysiwygRichTextEditor = new RichTextEditor(engine, {
+      onEditingChange: (editing) =>
+        window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "text-editing-changed", editing }),
+    });
     // Same `transport` instance passed to both — `NativeHostTransport` implements both
     // `HostTransport` and `QualityGateTransport` (#1226 Task 12), so one object owns the whole
     // `window.__anglesiteWysiwygHost` bridge.
