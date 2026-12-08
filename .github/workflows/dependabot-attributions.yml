@@ -19,8 +19,10 @@ name: Dependabot attributions
 #   Swift (Package.swift, Package.resolved):
 #     4. Resolve the full package graph with the Xcode build-test selects, and with
 #        ANGLESITE_SKIP_CONTAINER=0 (the app's real graph, as ci.yml ▸ "Check app-binary
-#        attributions manifest"), then regenerate app-binary.json. No carry-forward here: a Swift
-#        package with no license file fails generation for a person to fix.
+#        attributions manifest"), carry Swift overrides forward the same way, then regenerate
+#        app-binary.json. A Swift package has no license field, so its test is its git history: no
+#        license-declaring file (LICENSE/COPYING/NOTICE/README, *.podspec, Package*.swift) changed
+#        since the earlier version's tag (scripts/carry-forward-swift-attribution-overrides.py).
 #
 # Then commit the manifests to the Dependabot branch and start CI on that commit. A push made with
 # GITHUB_TOKEN starts no workflow run, so CI is dispatched explicitly (workflow_dispatch is the
@@ -133,6 +135,8 @@ jobs:
         run: |
           set -euo pipefail
           swift package resolve
+          python3 scripts/carry-forward-swift-attribution-overrides.py "$PWD" scripts/attributions-overrides.json \
+            | tee -a "$RUNNER_TEMP/carried.txt"
           scripts/generate-swift-attributions.sh "$PWD" Resources/Attributions/app-binary.json \
             scripts/attributions-overrides.json
           # Generated after resolve, as CI's check does; then put back the PR's own lock file in
@@ -160,8 +164,9 @@ jobs:
             if [ "$SWIFT" = true ]; then echo "app-binary.json from swift package resolve (full graph)."; fi
             if [ -s "$RUNNER_TEMP/carried.txt" ]; then
               echo
-              echo "License overrides carried forward (same license declaration as the"
-              echo "earlier version; confirm before merging):"
+              echo "License overrides carried forward (npm: same license declaration as the"
+              echo "earlier version; Swift: no license-declaring file changed since its tag)."
+              echo "Confirm before merging:"
               echo
               sed 's/^/- /' "$RUNNER_TEMP/carried.txt"
             fi
