@@ -54,8 +54,26 @@ struct PlistEditorModelRedirectsTests {
         model.redirectEntries.append(RedirectsStore.RedirectEntry(source: "/a", destination: "/a", code: .permanent))
         let saved = await model.saveRedirects()
         #expect(saved == false)
-        #expect(model.redirectsError != nil)
+        // #2292: the owner sentence names a fix, and the validation case is under Show Details.
+        #expect(model.redirectsError == "One of your redirects isn't valid, so none were saved. Your published site is unchanged. Show Details names the redirect. Fix it, then save again.")
+        #expect(model.redirectsErrorDetail?.isEmpty == false)
         #expect(model.isRedirectsDirty == true)
+    }
+
+    /// The generic `catch` (#2292): a write that fails for a reason the owner can't fix gets the
+    /// three-part sentence, and the thrown error goes under Show Details.
+    @Test("saveRedirects reports a write failure in three parts with the error under Show Details")
+    func saveWriteFailureSurfacesThreePartError() async throws {
+        let model = try makeModel()
+        await model.load()
+        // A directory where redirects.json should go makes the write throw.
+        try FileManager.default.createDirectory(
+            at: model.sourceDirectory.appendingPathComponent("redirects.json"), withIntermediateDirectories: true)
+        model.redirectEntries.append(RedirectsStore.RedirectEntry(source: "/old", destination: "/new", code: .permanent))
+        let saved = await model.saveRedirects()
+        #expect(saved == false)
+        #expect(model.redirectsError == "Anglesite couldn't save your redirects. Your published site is unchanged. Try again.")
+        #expect(model.redirectsErrorDetail?.isEmpty == false)
     }
 
     /// A saved redirects.json must land in git the same way any other content mutation does,

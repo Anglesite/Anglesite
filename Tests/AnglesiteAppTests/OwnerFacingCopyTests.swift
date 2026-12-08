@@ -91,6 +91,40 @@ struct OwnerFacingCopyTests {
         #expect(withExit.detail == "audit runner crashed (exit code 3)")
     }
 
+    // MARK: Any thrown error (#2292)
+
+    private struct PathError: LocalizedError {
+        var errorDescription: String? { "“settings.plist” couldn’t be saved in the folder “Config”." }
+    }
+
+    @Test("failure(_:safe:next:error:) keeps the thrown error out of the summary")
+    func failureKeepsErrorInDetail() throws {
+        let failure = OwnerFacingCopy.failure(
+            "Anglesite couldn't save your answer.",
+            safe: "Nothing was published.",
+            next: "Try again.",
+            error: PathError())
+        #expect(failure.summary == "Anglesite couldn't save your answer. Nothing was published. Try again.")
+        #expect(!failure.summary.contains("Config"))
+        let detail = try #require(failure.detail)
+        #expect(detail.contains("settings.plist"))
+    }
+
+    @Test("failure(_:) with no error has nothing to disclose")
+    func failureWithoutError() {
+        let failure = OwnerFacingCopy.failure("Nothing is waiting to publish.")
+        #expect(failure.summary == "Nothing is waiting to publish.")
+        #expect(failure.detail == nil)
+    }
+
+    @Test("publish and build failures say what is safe")
+    func operationSummariesSayWhatIsSafe() {
+        for reason in ["npm run build failed (exit 1)", "wrangler exited with code 1"] {
+            let summary = OwnerFacingCopy.operation(reason: reason, exitCode: 1).summary
+            #expect(summary.contains("your edits are saved"), "no safe statement: \(summary)")
+        }
+    }
+
     @Test("backup destination is the host the owner knows")
     func backupDestination() {
         #expect(OwnerFacingCopy.backupDestination(remote: "https://github.com/me/site.git") == "GitHub")
