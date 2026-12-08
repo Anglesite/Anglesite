@@ -127,16 +127,16 @@ import FoundationNetworking
         #expect(put?.body?.contains(#""hostname":"mta-sts.example.com""#) == true)
     }
 
-    /// No zone at any level: not connected, and the walk never asks about the bare TLD.
-    @Test func attachWithNoZoneStopsBeforeTLD() async throws {
+    /// No zone at any level: not connected, after one zone listing (#2325) and no write.
+    @Test func attachWithNoZoneIsNotConnected() async throws {
         let recorder = RequestRecorder()
         let client = HTTPCloudflareClient(transport: cloudflareTransport(zones: [:], recorder: recorder))
         let result = try await client.attachWorkersCustomDomain(
             hostname: "mta-sts.example.com", workerScriptName: "my-site", apiToken: "t")
         #expect(result == .zoneNotFound)
-        let zoneQueries = await recorder.requests.compactMap { $0.url.contains("/zones?name=") ? $0.url : nil }
-        #expect(zoneQueries.count == 2)
-        #expect(!zoneQueries.contains { $0.contains("name=com&") })
+        let requests = await recorder.requests
+        #expect(requests.count == 1)
+        #expect(requests.first?.url.contains("/zones?status=active") == true)
     }
 
     // MARK: - Connect-and-check command
@@ -254,7 +254,8 @@ private actor RequestRecorder {
     func record(_ request: Request) { requests.append(request) }
 }
 
-/// A Cloudflare v4 API fake: `zones` maps zone name → id for `/zones?name=` lookups; the account
+/// A Cloudflare v4 API fake: `zones` maps zone name → id, for the one-page zone listing and for
+/// `/zones?name=` lookups; the account
 /// and Workers-domain endpoints answer with one account and no existing attachment.
 private func cloudflareTransport(zones: [String: String], recorder: RequestRecorder) -> CloudflareTransport {
     { request in
@@ -263,7 +264,10 @@ private func cloudflareTransport(zones: [String: String], recorder: RequestRecor
             method: request.httpMethod ?? "GET", url: url,
             body: request.httpBody.map { String(decoding: $0, as: UTF8.self) }))
         let result: String
-        if url.contains("/zones?name=") {
+        if url.contains("/zones?status=active") {
+            result = "[" + zones.map { #"{"id":"\#($0.value)","name":"\#($0.key)","status":"active"}"# }
+                .joined(separator: ",") + "]"
+        } else if url.contains("/zones?name=") {
             let name = URLComponents(string: url)?.queryItems?.first { $0.name == "name" }?.value ?? ""
             result = zones[name].map { #"[{"id":"\#($0)","name":"\#(name)","status":"active"}]"# } ?? "[]"
         } else if url.contains("/accounts?") {

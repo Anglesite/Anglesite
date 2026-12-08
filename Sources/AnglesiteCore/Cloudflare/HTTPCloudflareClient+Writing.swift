@@ -161,11 +161,42 @@ extension HTTPCloudflareClient: CloudflareWriting {
     }
 
     /// The id of the active zone that holds `hostname`: the hostname itself when it is a zone,
-    /// otherwise the closest parent that is (`mta-sts.example.com` → `example.com`). Stops before
-    /// a single label, so it never asks about a bare TLD. `nil` when no level is a zone on this
-    /// account. Exact-match lookups stay on `resolveZoneID(domain:apiToken:)`; this walk is
-    /// only for attaching a hostname, where Cloudflare needs the zone that will hold its record.
+    /// otherwise the closest parent that is (`mta-sts.example.com` → `example.com`). `nil` when no
+    /// level is a zone on this account. Exact-match lookups stay on
+    /// `resolveZoneID(domain:apiToken:)`; this is only for attaching a hostname, where Cloudflare
+    /// needs the zone that will hold its record.
+    ///
+    /// One request on a typical account (#2325): list the account's active zones once and pick
+    /// the longest zone name that is `hostname` or a parent of it. When the account has more
+    /// zones than one page holds, one name lookup per level (`resolveZoneIDByWalking`) costs
+    /// fewer requests than reading every page, so it falls back to that.
     func resolveZoneID(containing hostname: String, apiToken: String) async throws -> String? {
+        let page = try await core.getEnvelope(
+            "/zones?status=active&per_page=\(Self.zoneListPageSize)", apiToken: apiToken, as: [CFZone].self)
+        if let info = page.result_info, info.total_pages > 1 {
+            return try await resolveZoneIDByWalking(hostname, apiToken: apiToken)
+        }
+        return Self.closestZoneID(containing: hostname, in: (page.result ?? []).map { ($0.id, $0.name) })
+    }
+
+    /// Cloudflare's largest page for `GET /zones`.
+    static let zoneListPageSize = 50
+
+    /// The id of the longest zone name in `zones` that equals `hostname` or is a parent of it,
+    /// matched case-insensitively on a label boundary (`example.com` never matches
+    /// `notexample.com`). Ignores single-label names, so a bare TLD never matches.
+    static func closestZoneID(containing hostname: String, in zones: [(id: String, name: String)]) -> String? {
+        let host = hostname.lowercased()
+        return zones
+            .map { (id: $0.id, name: $0.name.lowercased()) }
+            .filter { $0.name.contains(".") && (host == $0.name || host.hasSuffix("." + $0.name)) }
+            .max { $0.name.count < $1.name.count }?
+            .id
+    }
+
+    /// One `resolveZoneID(domain:apiToken:)` per level, from the full hostname to its last two
+    /// labels. Stops before a single label, so it never asks about a bare TLD.
+    func resolveZoneIDByWalking(_ hostname: String, apiToken: String) async throws -> String? {
         var labels = hostname.lowercased().split(separator: ".").map(String.init)
         while labels.count >= 2 {
             if let zoneID = try await resolveZoneID(domain: labels.joined(separator: "."), apiToken: apiToken) {

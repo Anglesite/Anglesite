@@ -345,11 +345,8 @@ func attachCustomDomainCreatesFresh() async throws {
 
 @Test("attachWorkersCustomDomain attaches a subdomain site address to its parent zone (#2320)")
 func attachCustomDomainSubdomainUsesParentZone() async throws {
-    // Longest needle wins in `spyTransport`, so the exact `www.` lookup answers empty and the
-    // parent lookup answers the zone.
     let routes: [String: (Int, String)] = [
-        "/zones?name=www.example.com": (200, #"{"success":true,"errors":[],"messages":[],"result":[]}"#),
-        "/zones?name=example.com": (200, #"{"success":true,"errors":[],"messages":[],"result":[{"id":"zone1","name":"example.com","status":"active"}]}"#),
+        "/zones?status=active": (200, #"{"success":true,"errors":[],"messages":[],"result":[{"id":"zone1","name":"example.com","status":"active"}],"result_info":{"page":1,"total_pages":1}}"#),
         "/accounts?per_page=1": (200, #"{"success":true,"errors":[],"messages":[],"result":[{"id":"acct1"}]}"#),
         "/workers/domains?hostname=": (200, #"{"success":true,"errors":[],"messages":[],"result":[]}"#),
     ]
@@ -364,22 +361,20 @@ func attachCustomDomainSubdomainUsesParentZone() async throws {
     #expect(body.contains(#""hostname":"www.example.com""#))
 }
 
-@Test("attachWorkersCustomDomain asks for the exact name first, then the parent, in that order (#2320)")
-func attachCustomDomainZoneWalkOrder() async throws {
+@Test("attachWorkersCustomDomain finds the zone with one zone listing when the account's zones fit one page (#2325)")
+func attachCustomDomainOneZoneListing() async throws {
     let routes: [String: (Int, String)] = [
-        "/zones?name=www.example.com": (200, #"{"success":true,"errors":[],"messages":[],"result":[]}"#),
-        "/zones?name=example.com": (200, #"{"success":true,"errors":[],"messages":[],"result":[{"id":"zone1","name":"example.com","status":"active"}]}"#),
+        "/zones?status=active": (200, #"{"success":true,"errors":[],"messages":[],"result":[{"id":"zone1","name":"example.com","status":"active"},{"id":"zone2","name":"example.org","status":"active"}],"result_info":{"page":1,"total_pages":1}}"#),
         "/accounts?per_page=1": (200, #"{"success":true,"errors":[],"messages":[],"result":[{"id":"acct1"}]}"#),
         "/workers/domains?hostname=": (200, #"{"success":true,"errors":[],"messages":[],"result":[]}"#),
     ]
     let spy = TransportSpy()
     let client = HTTPCloudflareClient(transport: spyTransport(routes, spy: spy))
     _ = try await client.attachWorkersCustomDomain(
-        hostname: "www.example.com", workerScriptName: "my-site", apiToken: "t")
-    let zoneLookups = spy.requests.compactMap { $0.url?.absoluteString }.filter { $0.contains("/zones?name=") }
-    #expect(zoneLookups.count == 2)
-    #expect(zoneLookups.first?.contains("name=www.example.com") == true)
-    #expect(zoneLookups.last?.contains("name=example.com") == true)
+        hostname: "mta-sts.example.com", workerScriptName: "my-site", apiToken: "t")
+    let zoneRequests = spy.requests.compactMap { $0.url?.absoluteString }.filter { $0.contains("/zones?") }
+    #expect(zoneRequests.count == 1)
+    #expect(zoneRequests.first?.contains("per_page=50") == true)
 }
 
 @Test("attachWorkersCustomDomain returns .alreadyAttached without writing when this site's own Worker already owns it")
