@@ -376,8 +376,18 @@ jobs:
       - name: Build (debug)
         run: swift build -c debug
 
+      # Same split as build-test (#1344): the timing-sensitive suites assert wall-clock
+      # budgets and miss them under the full `--parallel` run's thread-pool contention —
+      # ProcessSupervisorRunLoggingPortableTests' `runDetaching` case took 4.7s against its
+      # 2.5s bound here (run 47933693693) on a PR that changed no Swift. Skip them in the
+      # parallel run and run them on their own, not in parallel.
       - name: Test
-        run: swift test -c debug --parallel
+        run: |
+          source scripts/lib/timing-sensitive-tests.sh
+          swift test -c debug --parallel --skip "$TIMING_SENSITIVE_TEST_FILTER"
+
+      - name: Test (timing-sensitive suites, isolated process)
+        run: scripts/test-timing-sensitive.sh
 
       - name: Test install-swift-linux.sh retry/backoff loop
         run: scripts/install-swift-linux.test.sh
