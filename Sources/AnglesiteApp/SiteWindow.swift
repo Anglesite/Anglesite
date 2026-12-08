@@ -706,7 +706,7 @@ struct SiteWindow: View {
             }
             .disabled(!model.canRunOnionRouting)
             .help(site.isValid
-                  ? "Enable Tor Browser access for this site via Cloudflare's zone-level setting"
+                  ? "Let visitors reach this site from Tor Browser"
                   : "Site is missing required files")
             .accessibilityIdentifier(AXID.toolbar(.onionRouting))
 
@@ -717,7 +717,7 @@ struct SiteWindow: View {
                 Label("Domain", systemImage: "globe")
             }
             .disabled(!model.canOpenDomain)
-            .help("View and manage this domain's DNS records")
+            .help("View and manage your address's settings")
             .accessibilityIdentifier(AXID.toolbar(.domain))
 
         case .integration:

@@ -45,7 +45,7 @@ struct OnionRoutingSheetView: View {
         case .idle:
             return "Onion Routing"
         case .loading(let domain):
-            return "Reading zone settings for \(domain)…"
+            return String(localized: "Reading the settings for \(domain)…")
         case .configured(let domain, _):
             return domain
         case .saving(let domain):
@@ -133,7 +133,7 @@ struct OnionRoutingSheetView: View {
         VStack(spacing: 12) {
             Spacer()
             ProgressView().controlSize(.large)
-            Text("Reading \(domain) zone settings from Cloudflare…")
+            Text("Reading the settings for \(domain)…")
                 .font(.callout)
                 .foregroundStyle(.secondary)
             Spacer()
@@ -145,7 +145,7 @@ struct OnionRoutingSheetView: View {
         VStack(spacing: 12) {
             Spacer()
             ProgressView().controlSize(.large)
-            Text("Updating \(domain) zone settings in Cloudflare…")
+            Text("Saving the settings for \(domain)…")
                 .font(.callout)
                 .foregroundStyle(.secondary)
             Spacer()
@@ -157,7 +157,7 @@ struct OnionRoutingSheetView: View {
         VStack(spacing: 12) {
             Spacer()
             Image(systemName: "exclamationmark.network").font(.system(size: 40)).foregroundStyle(.red)
-            Text("Failed to load zone settings")
+            Text("Couldn't read this address's settings")
                 .font(.headline)
             Text(message)
                 .font(.callout)

@@ -140,7 +140,7 @@ struct AgentReadinessSheetView: View {
                 Text(check.displayName).font(.callout.weight(.medium))
                 Text(check.hint).font(.caption).foregroundStyle(.secondary)
                 if check.status == .fail && check.anglesiteProvides {
-                    Text("Anglesite already supports this — redeploy the site to pick it up.")
+                    Text("Anglesite already supports this. Publish the site again to turn it on.")
                         .font(.caption).foregroundStyle(.blue)
                 }
             }

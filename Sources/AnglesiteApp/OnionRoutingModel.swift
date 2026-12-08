@@ -107,7 +107,7 @@ final class OnionRoutingModel {
         } catch let error as CloudflareError {
             phase = .error(message: cloudflareErrorMessage(error))
         } catch {
-            phase = .error(message: "Failed to load zone settings: \(error.localizedDescription)")
+            phase = .error(message: String(localized: "Anglesite couldn't read this address's settings: \(error.localizedDescription)"))
         }
     }
 
@@ -128,7 +128,7 @@ final class OnionRoutingModel {
         } catch let error as CloudflareError {
             phase = .error(message: cloudflareErrorMessage(error))
         } catch {
-            phase = .error(message: "Failed to save zone settings: \(error.localizedDescription)")
+            phase = .error(message: String(localized: "Anglesite couldn't save this address's settings: \(error.localizedDescription)"))
         }
     }
 

@@ -974,7 +974,7 @@ final class PlistEditorModel {
                 .map(\.content)
             let normalized = MTAStsPolicyAsset.normalizedMXList(hosts.joined(separator: "\n"))
             guard !normalized.isEmpty else {
-                mtaStsError = String(localized: "No usable MX records were found for \(domain). Enter the receiving mail hosts manually.")
+                mtaStsError = String(localized: "Anglesite couldn't find the mail servers for \(domain). Type them in yourself.")
                 return
             }
             mtaStsSettings.mxHosts = normalized.joined(separator: "\n")
@@ -1006,7 +1006,7 @@ final class PlistEditorModel {
                 }
                 if matching.contains(where: { $0.content == record.content }) { continue }
                 if !matching.isEmpty {
-                    mtaStsError = String(localized: "A TXT record already exists for \(record.name) with different content. Update it in Website → Manage Domain, then try again.")
+                    mtaStsError = String(localized: "\(record.name) already has a different setting of this kind. Change it in Website → Manage Domain, then try again.")
                     return
                 }
                 switch await domainOperations.addRecord(domain: domain, type: "TXT", name: record.name, content: record.content, ttl: 1, priority: nil, purpose: DomainRecordPurpose.Email.mtaSTS, sourceDirectory: sourceDirectory) {
@@ -1025,9 +1025,9 @@ final class PlistEditorModel {
         case .noToken:
             return CloudflareTokenMessage.notFoundWithHint
         case .zoneNotFound(let domain):
-            return "Zone not found for \(domain). Check that the mail domain is managed in Cloudflare."
+            return OwnerFacingCopy.addressNotOnAccount(domain)
         case .cloudflare(let error):
-            return "Couldn't update MTA-STS DNS records: \(error.localizedDescription)"
+            return OwnerFacingCopy.cloudflare(error)
         }
     }
 
@@ -1176,7 +1176,7 @@ final class PlistEditorModel {
     /// `.githubPages` is the only non-Cloudflare kind today — revisit this wording (and probably
     /// make it a function of ``DeployTargetKind``) when a third one lands.
     static let workersUnavailableExplanation = String(
-        localized: "Worker features aren't available for this site — it publishes to GitHub Pages, which doesn't run Cloudflare Workers. Switch its publishing destination back to Cloudflare to use them.")
+        localized: "These features aren't available for this site, because it publishes to GitHub Pages. Publish it with Cloudflare to use them.")
 
     /// Where this site publishes, read straight from `Source/anglesite.json` at each access —
     /// the same one-off-read pattern `ExperimentStatsModel`/`ConnectDomainModel`/
@@ -1208,7 +1208,7 @@ final class PlistEditorModel {
         guard let configDirectory else {
             workerGroups = []
             workersError = String(
-                localized: "Workers are unavailable for this site — its package configuration folder couldn't be found.")
+                localized: "These features aren't available right now, because Anglesite can't find this site's settings. Close the site and open it again.")
             return
         }
         isLoadingWorkers = true
@@ -1359,16 +1359,16 @@ final class PlistEditorModel {
         do {
             token = try await cloudflareToken()
         } catch {
-            inboxCaptureError = String(localized: "Couldn't read your Cloudflare API token: \(error.localizedDescription)")
+            inboxCaptureError = String(localized: "Anglesite couldn't read your Cloudflare sign-in. Sign in again in Settings.")
             return
         }
         guard let token, !token.isEmpty else {
-            inboxCaptureError = String(localized: "Connect a Cloudflare API token first, in Settings → Advanced → Credentials.")
+            inboxCaptureError = String(localized: "Sign in to Cloudflare first, in Settings.")
             return
         }
         let capabilities = await capabilityProber.probe(token: token, zoneID: nil)
         guard capabilities.contains(.kv) else {
-            inboxCaptureError = String(localized: "Your Cloudflare token can't manage KV namespaces — recreate it from Settings → Tokens.")
+            inboxCaptureError = String(localized: "Your Cloudflare sign-in doesn't allow Anglesite to store messages. Sign in again in Settings, then try again.")
             return
         }
         var settings = (try? await store.load()) ?? workerSettings

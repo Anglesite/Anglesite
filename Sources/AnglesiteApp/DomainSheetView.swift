@@ -114,7 +114,7 @@ struct DomainSheetView: View {
             Spacer()
             Image(systemName: "globe").font(.system(size: 40)).foregroundStyle(.secondary)
             Text("Enter the domain to manage").font(.headline)
-            Text("The domain must be managed in Cloudflare. Your API token needs Zone DNS Read and Edit permissions.")
+            Text("The address must be in your Cloudflare account. If Anglesite can't read it, sign in to Cloudflare again in Settings.")
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 400)
             // Outside a Form, a hidden label never reaches the AX tree (verified by attribute
             // dump, #1734) — the explicit label is what VoiceOver announces.
@@ -136,7 +136,7 @@ struct DomainSheetView: View {
                 } label: {
                     Label("Use this domain as your Bluesky handle", systemImage: "at")
                 }
-                .help("Verifies via /.well-known/atproto-did when the site is published here; otherwise adds a DNS record.")
+                .help("Proves to Bluesky that this address is yours.")
                 .disabled(model.isRunning)
                 Button {
                     model.beginAddRecord(context: .google)
@@ -149,7 +149,7 @@ struct DomainSheetView: View {
                 } label: {
                     Label("Set up email", systemImage: "envelope")
                 }
-                .help("Recommend an email provider and pre-fill its DNS records")
+                .help("Recommends an email provider and fills in the settings it needs")
                 .disabled(model.isRunning)
                 Spacer()
                 Button {
@@ -157,7 +157,7 @@ struct DomainSheetView: View {
                 } label: {
                     Label("Refresh", systemImage: "arrow.clockwise")
                 }
-                .help("Reload DNS records for this domain")
+                .help("Reload this address's settings")
                 .disabled(model.isRunning)
                 Button {
                     model.beginAddRecord(context: .generic)

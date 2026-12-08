@@ -50,7 +50,7 @@ struct HardenSheetView: View {
         case .idle:
             return "Harden Cloudflare"
         case .resolvingZone(let domain):
-            return "Reading zone state for \(domain)…"
+            return String(localized: "Reading the current protection for \(domain)…")
         case .preview(let plan, let domain, _):
             if plan.isEmpty { return "\(domain) is fully hardened" }
             return "\(plan.items.count) change\(plan.items.count == 1 ? "" : "s") for \(domain)"
@@ -130,7 +130,7 @@ struct HardenSheetView: View {
                 .foregroundStyle(.secondary)
             Text("Enter the domain to harden")
                 .font(.headline)
-            Text("The domain must be managed in Cloudflare. Your API token needs Zone DNS Edit, Zone Settings Edit, and WAF Edit permissions.")
+            Text("The address must be in your Cloudflare account. If Anglesite can't make a change, sign in to Cloudflare again in Settings.")
                 .font(.callout).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 400)
@@ -150,7 +150,7 @@ struct HardenSheetView: View {
                 Image(systemName: "checkmark.shield.fill")
                     .foregroundStyle(.green).font(.largeTitle)
                 Text("No changes needed.").font(.headline)
-                Text("This zone already has all recommended hardening settings.")
+                Text("This address already has all the recommended protection.")
                     .font(.callout).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

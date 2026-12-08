@@ -162,7 +162,7 @@ final class AISearchModel {
         } catch let error as CloudflareError {
             setPhase(.failed(reason: cloudflareErrorMessage(error)))
         } catch {
-            setPhase(.failed(reason: "Failed to resolve zone: \(error.localizedDescription)"))
+            setPhase(.failed(reason: String(localized: "Anglesite couldn't find this address in your Cloudflare account: \(error.localizedDescription)")))
         }
     }
 

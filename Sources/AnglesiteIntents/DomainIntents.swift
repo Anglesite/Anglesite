@@ -37,15 +37,15 @@ public enum DomainDialogs {
 private func domainErrorMessage(_ error: DomainOperationError, domain: String) -> String {
     switch error {
     case .noToken:
-        return "No Cloudflare API token found."
+        return "you aren't signed in to Cloudflare. Sign in in Anglesite's Settings"
     case .zoneNotFound(let d):
-        return "Zone not found for \"\(d)\"."
+        return "Anglesite can't find \(d) in your Cloudflare account"
     case .cloudflare(let cfError):
         switch cfError {
-        case .unauthorized: return "API token is unauthorized."
-        case .http(let status): return "Cloudflare API returned HTTP \(status)."
-        case .api(let message): return "Cloudflare API error: \(message)"
-        case .malformedResponse: return "Unexpected response from Cloudflare API."
+        case .unauthorized: return "your Cloudflare sign-in doesn't allow this. Sign in again in Anglesite's Settings"
+        case .http(let status): return "Cloudflare didn't answer as expected (error \(status)). Try again in a few minutes"
+        case .api(let message): return "Cloudflare reported a problem: \(message)"
+        case .malformedResponse: return "Cloudflare sent a reply Anglesite couldn't read. Try again in a few minutes"
         }
     }
 }

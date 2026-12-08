@@ -145,7 +145,7 @@ final class HardenModel {
         } catch let error as CloudflareError {
             setPhase(.failed(reason: cloudflareErrorMessage(error, domain: domain)))
         } catch {
-            setPhase(.failed(reason: "Failed to read zone state: \(error.localizedDescription)"))
+            setPhase(.failed(reason: String(localized: "Anglesite couldn't read this address's current protection: \(error.localizedDescription)")))
         }
     }
 

@@ -8,9 +8,9 @@ import AnglesiteCore
 /// message text.
 enum CloudflareTokenMessage {
     /// No further context available (e.g. the caller doesn't know if Settings can help right now).
-    static let notFound = String(localized: "No Cloudflare API token found.")
+    static let notFound = String(localized: "You aren't signed in to Cloudflare.")
     /// Points the user at where to fix it.
-    static let notFoundWithHint = String(localized: "No Cloudflare API token found. Add one in Settings → Credentials.")
+    static let notFoundWithHint = String(localized: "You aren't signed in to Cloudflare. Sign in in Settings.")
 }
 
 /// Progress of verifying a pasted Cloudflare token, consumed by `CloudflareTokenPromptView`'s
@@ -68,7 +68,7 @@ struct CloudflareTokenPromptView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Connect to Cloudflare")
                     .font(.headline)
-                Text("Publishing needs a one-time API token. It takes about a minute.")
+                Text("Publishing needs a one-time key from Cloudflare. It takes about a minute.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

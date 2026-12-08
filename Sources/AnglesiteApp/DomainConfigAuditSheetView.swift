@@ -97,7 +97,7 @@ struct DomainConfigAuditSheetView: View {
         case .auditing:
             VStack(spacing: 8) {
                 ProgressView()
-                Text("Reading this site's domain settings and the live Cloudflare zone…")
+                Text("Comparing this site's address settings with what's live on Cloudflare…")
                     .font(.callout).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -131,9 +131,9 @@ struct DomainConfigAuditSheetView: View {
             Image(systemName: "arrow.triangle.2.circlepath")
                 .font(.system(size: 40))
                 .foregroundStyle(.secondary)
-            Text("Check for domain config drift")
+            Text("Check your address settings")
                 .font(.headline)
-            Text("Compares this site's saved domain settings (domain, managed DNS records, edge hardening) against what's actually live on Cloudflare.")
+            Text("Compares the address settings this site expects with what's actually live on Cloudflare.")
                 .font(.callout).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 420)
@@ -149,7 +149,7 @@ struct DomainConfigAuditSheetView: View {
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundStyle(.green).font(.largeTitle)
                 Text("No drift found.").font(.headline)
-                Text("The live Cloudflare zone matches everything in this site's domain settings.")
+                Text("Everything live on Cloudflare matches this site's address settings.")
                     .font(.callout).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

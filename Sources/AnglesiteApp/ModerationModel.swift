@@ -440,7 +440,7 @@ final class ModerationModel {
     /// ``target`` isn't cleared by this).
     func dismissReport(_ report: FlagReport) async {
         guard let ownActorURL, let publishToken else {
-            errorMessage = String(localized: "This site has no known public URL yet — deploy it at least once first.")
+            errorMessage = String(localized: "This site has no public address yet. Publish it once first.")
             return
         }
         let client = CommunityMembershipClient(ownActorURL: ownActorURL, publishToken: publishToken, transport: membershipTransport)
@@ -465,7 +465,7 @@ final class ModerationModel {
             return
         }
         guard let ownActorURL, let publishToken else {
-            errorMessage = String(localized: "This site has no known public URL yet — deploy it at least once first.")
+            errorMessage = String(localized: "This site has no public address yet. Publish it once first.")
             return
         }
         let client = CommunityMembershipClient(ownActorURL: ownActorURL, publishToken: publishToken, transport: membershipTransport)
