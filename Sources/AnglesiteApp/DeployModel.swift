@@ -159,7 +159,7 @@ final class DeployModel {
     /// Progress of the Cloudflare sign-in, consumed by `CloudflareOAuthSignInView`'s status line
     /// and button-enabled logic. The credential is only persisted once verification reaches
     /// `.connected`; a `.failed` state keeps the sheet open and leaves storage untouched. Shared
-    /// with `BuyDomainModel` (`CloudflareTokenPromptView.swift`) since the case shape is identical.
+    /// with `BuyDomainModel` (`CloudflareTokenVerification.swift`) since the case shape is identical.
     private(set) var tokenVerification: CloudflareTokenVerification = .idle
     /// Advisory shown under the sign-in spinner once a pending Cloudflare sign-in has been silent
     /// for `signInStallHintDelay` (#1951). `nil` whenever no sign-in is pending or it reported
@@ -1343,7 +1343,9 @@ final class DeployModel {
             domainConfigDriftSource: { declared, hostname, apiToken in
                 guard let cloudflareTarget else { return [] }
                 return try await cloudflareTarget.domainConfigDriftSource(declared, hostname, apiToken)
-            }
+            },
+            // #2213: the same recorder the resolved target publishes with (none for a test's fake).
+            publishHistoryRecorder: cloudflareTarget?.publishHistoryRecorder
         )
 
         // Worker-name resolution precedence (#740, #825): moved to
@@ -1429,7 +1431,10 @@ final class DeployModel {
                     self?.currentMilestonePhase = progress.phase
                     self?.onMilestone?(siteID, progress)
                 }
-            }
+            },
+            // #2213: the site's publish history records whether background publishing or Publish
+            // Now made each version.
+            publishOrigin: presentation == .background ? .edit : .manual
         )
 
         // #1821 final review finding 1: persist the resources provisioned so far on EVERY

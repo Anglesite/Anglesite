@@ -253,9 +253,13 @@ private struct ImageFieldControl: View {
                 }
             }
             if let uploadError {
-                Text(verbatim: uploadError)
-                    .font(.caption)
-                    .foregroundStyle(.red)
+                // Only the symbol is red; the words stay `.primary` (#2294).
+                Label {
+                    Text(verbatim: uploadError)
+                } icon: {
+                    Image(systemName: "xmark.octagon.fill").foregroundStyle(.red)
+                }
+                .font(.caption)
             }
         }
         .onChange(of: pickerItem) { _, item in
@@ -374,9 +378,13 @@ private struct StringListEditor: View {
                 }
             }
             if let uploadError {
-                Text(verbatim: uploadError)
-                    .font(.caption)
-                    .foregroundStyle(.red)
+                // Only the symbol is red; the words stay `.primary` (#2294).
+                Label {
+                    Text(verbatim: uploadError)
+                } icon: {
+                    Image(systemName: "xmark.octagon.fill").foregroundStyle(.red)
+                }
+                .font(.caption)
             }
         }
         .buttonStyle(.borderless)

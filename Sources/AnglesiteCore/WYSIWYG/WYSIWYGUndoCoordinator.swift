@@ -72,7 +72,10 @@ public final class WYSIWYGUndoCoordinator {
     /// exactly where #1602 item 2's id-drift bug lives: whenever the applying transport reported a
     /// server-computed `WireInverse` (Task 5), the caller passes `.wire(_:)` here instead of
     /// `.op(WYSIWYGOpInverter.invert(op))`.
-    public func registerApplied(op: Op, inverse: WYSIWYGReversal) {
+    ///
+    /// `actionName` is the Edit-menu name ("Undo Cut"); a command with its own name passes it
+    /// (block Cut/Paste, #2316), and every other op is an "Edit".
+    public func registerApplied(op: Op, inverse: WYSIWYGReversal, actionName: String = "Edit") {
         // Typing coalescing (design doc; #1225 final-review fix wave, Finding 5): without this, a
         // long typing session emitted one undo entry per debounced commit, every one of them
         // sharing the SAME `enter()`-time baseline as `previousRuns` — so N stacked undo entries
@@ -99,7 +102,7 @@ public final class WYSIWYGUndoCoordinator {
             bridge.remove(last.token)
         }
         let token = bridge.register(
-            inverse, redo: .op(op), actionName: "Edit",
+            inverse, redo: .op(op), actionName: actionName,
             onFire: { [weak self] _ in self?.lastEditTextRegistration = nil }
         )
         if case .editText(let blockId, _, let previousRuns) = op, let token {
