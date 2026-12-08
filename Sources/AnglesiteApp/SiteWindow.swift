@@ -1324,8 +1324,8 @@ struct SiteWindow: View {
             if case .blocked(let failures, let warnings) = model.deploy.phase {
                 BlockedDeploySheetView(
                     failures: failures, warnings: warnings,
-                    onShowPage: { page in
-                        model.pendingBlockedFindingPage = page
+                    onShowPage: { target in
+                        model.pendingBlockedFinding = target
                         model.deploy.dismissBlocked()
                     }
                 ) {
@@ -1463,8 +1463,8 @@ struct SiteWindow: View {
             if case .blocked(let failures, let warnings) = model.publish.phase {
                 BlockedDeploySheetView(
                     failures: failures, warnings: warnings,
-                    onShowPage: { page in
-                        model.pendingBlockedFindingPage = page
+                    onShowPage: { target in
+                        model.pendingBlockedFinding = target
                         model.publish.dismissBlocked()
                     }
                 ) {
@@ -1477,8 +1477,8 @@ struct SiteWindow: View {
             if case .blocked(let failures, let warnings) = model.backup.phase {
                 BlockedDeploySheetView(
                     context: .backup, failures: failures, warnings: warnings,
-                    onShowPage: { page in
-                        model.pendingBlockedFindingPage = page
+                    onShowPage: { target in
+                        model.pendingBlockedFinding = target
                         model.backup.dismissBlocked()
                     }
                 ) {

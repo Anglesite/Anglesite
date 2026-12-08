@@ -137,6 +137,8 @@ enum OwnerFacingCopy {
         let consequence: String
         let page: String?
         let detail: String?
+        /// What "Show the Page" marks on the page, for a finding that is page text (#2306).
+        var reveal: FindingReveal? = nil
     }
 
     /// The owner-facing reading of a blocker the pre-deploy scan reported.
@@ -193,7 +195,8 @@ enum OwnerFacingCopy {
             title: title,
             consequence: consequence,
             page: failure.file.flatMap(PreDeployCheck.pageAddress(forPublishedFile:)),
-            detail: detail
+            detail: detail,
+            reveal: FindingReveal(category: failure.category, location: failure.location)
         )
     }
 
