@@ -6,11 +6,23 @@ import { DEFAULT_STRINGS, setStrings, t } from "../src/strings.js";
 
 const SWIFT_TABLE = fileURLToPath(new URL("../../../Sources/AnglesiteApp/WYSIWYGEngineStrings.swift", import.meta.url));
 
-/** `"key": String(localized: "English")` pairs from the app's table, with Swift escapes undone. */
-function swiftTable(): Map<string, string> {
+const LITERAL = String.raw`"((?:[^"\\]|\\.)*)"`;
+/** One table entry: `"key": String(localized: "<catalog key>"[, defaultValue: "<English>"], comment: "…")`. */
+const ENTRY = new RegExp(String.raw`"([^"]+)":\s*String\(localized:\s*${LITERAL}(?:,\s*defaultValue:\s*${LITERAL})?,\s*comment:\s*${LITERAL}\)`, "g");
+const unescape = (s: string) => s.replace(/\\(.)/g, "$1");
+
+interface SwiftEntry { catalogKey: string; english: string; comment: string }
+
+/** The app's table, keyed by engine key. The English text is the `defaultValue:` when there is
+ *  one, else the catalog key itself. */
+function swiftTable(): Map<string, SwiftEntry> {
   const source = readFileSync(SWIFT_TABLE, "utf8");
-  const pairs = source.matchAll(/"([^"]+)":\s*String\(localized:\s*"((?:[^"\\]|\\.)*)"\)/g);
-  return new Map([...pairs].map(([, key, value]) => [key as string, (value as string).replace(/\\(.)/g, "$1")]));
+  return new Map(
+    [...source.matchAll(ENTRY)].map(([, key, catalogKey, defaultValue, comment]) => [
+      key as string,
+      { catalogKey: unescape(catalogKey as string), english: unescape(defaultValue ?? (catalogKey as string)), comment: unescape(comment as string) },
+    ]),
+  );
 }
 
 describe("engine strings (#2408)", () => {
@@ -18,7 +30,20 @@ describe("engine strings (#2408)", () => {
 
   it("the app's table has every engine key, with the same English text, and nothing else", () => {
     const table = swiftTable();
-    expect(Object.fromEntries(table)).toEqual(DEFAULT_STRINGS);
+    expect(Object.fromEntries([...table].map(([key, entry]) => [key, entry.english]))).toEqual(DEFAULT_STRINGS);
+  });
+
+  it("every string tells translators what it is, and names its placeholders", () => {
+    for (const [key, entry] of swiftTable()) {
+      expect(entry.comment, key).not.toBe("");
+      for (const [placeholder] of entry.english.matchAll(/\{[A-Za-z]+\}/g)) expect(entry.comment, key).toContain(placeholder);
+    }
+  });
+
+  it("an ID catalog key is this table's own, so its translation can't be shared with another screen", () => {
+    for (const [key, entry] of swiftTable()) {
+      if (entry.catalogKey !== entry.english) expect(entry.catalogKey, key).toBe(`wysiwyg.${key}`);
+    }
   });
 
   it("uses the English default until the host sends a translation", () => {

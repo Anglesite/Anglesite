@@ -247,11 +247,11 @@ struct WYSIWYGCanvasControllerTests {
         #expect(try JSONDecoder().decode([String: String].self, from: Data(stringsJSON.utf8)) == strings)
     }
 
-    @Test("WYSIWYGEngineStrings sends every engine string (#2408)")
+    @Test("WYSIWYGEngineStrings has text for every entry (#2408)")
     func engineStringsTableIsComplete() {
-        let table = WYSIWYGEngineStrings.table
-        #expect(table.count == 22)
-        #expect(table.values.allSatisfy { !$0.isEmpty })
+        // The key set itself is checked against the engine by `strings.test.ts`; here, only that
+        // every entry resolves to text (a missing catalog entry still yields its default).
+        #expect(WYSIWYGEngineStrings.table.values.allSatisfy { !$0.isEmpty })
     }
 
     @Test("unmountScript is the literal unmount() call")

@@ -625,7 +625,7 @@
 
     },
     "Already replacing this image — wait for it to finish" : {
-
+      "comment" : "Block editor notice: a second image was dropped on an image that is still being replaced."
     },
     "Also check links to other sites during audits" : {
 
@@ -637,7 +637,7 @@
 
     },
     "Alt text" : {
-
+      "comment" : "Block editor, page-quality check category: an image with no description for people who can't see it."
     },
     "An article isn't showing to readers because it needs a fix." : {
 
@@ -836,19 +836,19 @@
 
     },
     "Apply fix for alt text issue" : {
-
+      "comment" : "VoiceOver label for the button that fixes an image with no description."
     },
     "Apply fix for broken link issue" : {
-
+      "comment" : "VoiceOver label for the button that fixes a link that goes nowhere."
     },
     "Apply fix for contrast issue" : {
-
+      "comment" : "VoiceOver label for the button that fixes text that is hard to read."
     },
     "Apply fix for heading order issue" : {
-
+      "comment" : "VoiceOver label for the button that fixes headings that skip a level."
     },
     "Apply fix for image size issue" : {
-
+      "comment" : "VoiceOver label for the button that fixes an image file that is too large."
     },
     "Apply this rewrite?" : {
 
@@ -1055,7 +1055,7 @@
 
     },
     "Broken link" : {
-
+      "comment" : "Block editor, page-quality check category: a link that goes nowhere."
     },
     "Browse All Versions…" : {
 
@@ -1321,7 +1321,7 @@
 
     },
     "Choose an image file to replace this image" : {
-
+      "comment" : "Block editor notice: the file dropped on an image is not an image."
     },
     "Choose an image to insert into this page." : {
 
@@ -1585,7 +1585,7 @@
 
     },
     "Contrast" : {
-
+      "comment" : "Block editor, page-quality check category: text that is hard to read against its background."
     },
     "Control rate" : {
 
@@ -1825,7 +1825,7 @@
 
     },
     "Couldn't read the dropped file" : {
-
+      "comment" : "Block editor notice: the dropped file could not be opened."
     },
     "Couldn't read this site's saved UTM campaigns — they may be damaged. Saving now would replace them." : {
 
@@ -2199,10 +2199,10 @@
 
     },
     "Drop anywhere to add this image to the page" : {
-
+      "comment" : "Block editor: hint while the owner drags an image file over a page with no images."
     },
     "Drop onto a highlighted image to replace it, or anywhere else to add it to the page" : {
-
+      "comment" : "Block editor: hint while the owner drags an image file over a page that has images."
     },
     "Duplicate" : {
 
@@ -2640,7 +2640,7 @@
 
     },
     "Heading order" : {
-
+      "comment" : "Block editor, page-quality check category: headings that skip a level."
     },
     "Hero" : {
 
@@ -2724,13 +2724,13 @@
 
     },
     "Image edit failed" : {
-
+      "comment" : "Block editor notice: replacing an image failed, and the old image is back."
     },
     "Image edit timed out" : {
-
+      "comment" : "Block editor notice: replacing an image took too long, and the old image is back."
     },
     "Image size" : {
-
+      "comment" : "Block editor, page-quality check category: an image file that is too large and slows the page."
     },
     "Images" : {
 
@@ -4349,7 +4349,7 @@
 
     },
     "Rewriting…" : {
-
+      "comment" : "Block editor: shown while a suggested rewrite of the selected text is being written."
     },
     "Right" : {
 
@@ -6001,8 +6001,41 @@
     "value" : {
 
     },
+    "wysiwyg.qualityGate.apply" : {
+      "comment" : "Block editor button: apply the suggested fix for a page-quality problem.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Apply"
+          }
+        }
+      }
+    },
+    "wysiwyg.selectionToolbar.accept" : {
+      "comment" : "Block editor button: replace the selected text with the suggested rewrite.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Accept"
+          }
+        }
+      }
+    },
+    "wysiwyg.selectionToolbar.discard" : {
+      "comment" : "Block editor button: throw away the suggested rewrite and keep the text as it was.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Discard"
+          }
+        }
+      }
+    },
     "{category} issue: {message}" : {
-
+      "comment" : "VoiceOver label for a page-quality check. Keep {category} and {message} exactly as written; they are replaced at run time with the category name and the problem."
     },
     "—" : {
 
