@@ -734,7 +734,7 @@ struct SiteWindow: View {
             Button {
                 model.openSiriReadiness()
             } label: {
-                Label("Siri AI Readiness", systemImage: "sparkles")
+                Label("Siri AI Readiness", systemImage: "waveform")
             }
             .disabled(!model.canOpenSiriReadiness)
             .help("Check whether Siri workflows are ready for this site")
@@ -1537,7 +1537,7 @@ struct SiteWindow: View {
                         // `update()` so the version stamp lands and the sheet doesn't
                         // re-nag on every site open.
                         ToolbarItem(placement: .confirmationAction) {
-                            Button("OK") { updateModel.update() }
+                            Button("Done") { updateModel.update() }
                         }
                     } else {
                         ToolbarItem(placement: .cancellationAction) {

@@ -95,7 +95,7 @@ struct ComponentMetadataInspectorPane: View {
                         TextField("type", text: $prop.type)
                             .font(.system(.caption, design: .monospaced))
                             .frame(width: 70)
-                        Toggle("optional", isOn: $prop.optional)
+                        Toggle("Optional", isOn: $prop.optional)
                             .labelsHidden()
                             .help("Optional")
                         TextField("default", text: $prop.defaultValue)

@@ -57,7 +57,7 @@ struct GitHubTokenPromptView: View {
             .font(.callout)
             .fixedSize(horizontal: false, vertical: true)
 
-            SecureField("Personal access token", text: $token, prompt: Text("paste token"))
+            SecureField("Personal access token", text: $token, prompt: Text("Required"))
                 .textFieldStyle(.roundedBorder)
                 .focused($fieldFocused)
                 .disabled(isInputLocked)

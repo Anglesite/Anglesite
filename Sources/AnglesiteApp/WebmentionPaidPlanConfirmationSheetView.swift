@@ -25,7 +25,7 @@ struct WebmentionPaidPlanConfirmationSheetView: View {
                 Spacer()
                 Button("Cancel") { onCancel() }
                     .keyboardShortcut(.cancelAction)
-                Button("Enable & retry") {
+                Button("Enable & Retry") {
                     Task { await model.acknowledgeWebmentionPaidPlanAndRetry() }
                 }
                 .keyboardShortcut(.defaultAction)
