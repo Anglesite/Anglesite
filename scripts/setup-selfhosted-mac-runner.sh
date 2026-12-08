@@ -108,10 +108,11 @@ else
   fi
   echo "$RUNNER_SHA256  $staging/$tarball" | shasum -a 256 --check >/dev/null \
     || die "$tarball does not match the pinned SHA-256; not installing it."
-  chmod 755 "$staging" && chmod 644 "$staging/$tarball"
 
   as_runner mkdir -p "$home/actions-runner"
-  as_runner tar -xzf "$staging/$tarball" -C "$home/actions-runner"
+  # Fed on stdin: root opens the verified file, the runner account only unpacks the bytes.
+  # (root's temp directory sits under a path that account cannot traverse.)
+  as_runner tar -xzf - -C "$home/actions-runner" < "$staging/$tarball"
   # --disableupdate is deliberately absent: GitHub stops sending jobs to runners that fall
   # too far behind, and an unattended machine will.
   (cd "$home/actions-runner" && as_runner ./config.sh --unattended --url "$REPO_URL" --token "$token" \
