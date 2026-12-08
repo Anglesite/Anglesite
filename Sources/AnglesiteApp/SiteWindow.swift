@@ -1306,14 +1306,14 @@ struct SiteWindow: View {
                         toolbarItemContent(.wysiwygPalette, site: site)
                     }
 
-                    // Far trailing, immediately before the selection inspector toggle (#714 v2 slice 3) —
-                    // the Website inspector (Document analog) is always available, unlike `inspector`
-                    // (Format analog) which disables with no selection, so this item never disables.
                     // Setup tasks share the inspector panel, so the toggle sits with the other two.
                     ToolbarItem(id: SiteToolbarItemID.setupTasks.rawValue, placement: .primaryAction) {
                         toolbarItemContent(.setupTasks, site: site)
                     }
 
+                    // Far trailing, immediately before the selection inspector toggle (#714 v2 slice 3) —
+                    // the Website inspector (Document analog) is always available, unlike `inspector`
+                    // (Format analog) which disables with no selection, so this item never disables.
                     ToolbarItem(id: SiteToolbarItemID.websiteInspector.rawValue, placement: .primaryAction) {
                         toolbarItemContent(.websiteInspector, site: site)
                     }
