@@ -44,7 +44,7 @@ struct DevicePairingSettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if let loadError {
-                    Text(loadError).font(.caption).foregroundStyle(.red)
+                    StatusLabel(loadError, tone: .danger).font(.caption)
                 }
             }
 
