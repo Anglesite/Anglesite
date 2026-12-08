@@ -926,15 +926,28 @@ jobs:
             --target AnglesiteP2P \
             --warnings-as-errors
 
-      - name: Build (release)
-        run: swift build -c release
-
       - name: Save SwiftPM build cache (main only)
         if: github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build
           key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      # Not on pull requests. An optimized build of the whole package took about 5.5 of this
+      # job's 22 minutes on every push (measured 2026-12-08), on runners that five slots share
+      # across every open PR, to catch a rare class of error: code that compiles in debug but
+      # not with optimization (`#if DEBUG`-only declarations used outside it, an optimizer
+      # crash). It still runs on every push to `main` and on manual runs, so such an error is
+      # caught on `main` right after merge instead of before it. To check a branch before
+      # merging, run this workflow on it by hand (Actions ▸ CI ▸ Run workflow), or run
+      # `swift build -c release` locally.
+      #
+      # After the cache save on purpose: no PR builds release any more, so release products in
+      # the cache would be dead weight in every PR's restore, and a release failure on `main`
+      # must not cost the next PRs their debug cache.
+      - name: Build (release, not on pull requests)
+        if: github.event_name != 'pull_request'
+        run: swift build -c release
 
       # The `changes` job skips this job and concurrency-tsan for PRs that only touch the
       # Swift-6.4-gated app targets, on the grounds that this image's Xcode cannot compile them

@@ -83,8 +83,9 @@ attributions manifests, builds the package in debug, runs the full `swift test -
 (skipping the timing-sensitive filter), then runs the timing-sensitive
 suites in their own isolated `swift test` process (see below), checks for
 leaked test `UserDefaults` suites, builds the DocC documentation for the
-library targets (see below), builds in release, and — only on `main` —
-saves the SwiftPM `.build` cache. The timing-sensitive and DocC steps were
+library targets (see below), and — only on `main` — saves the SwiftPM
+`.build` cache. Last, except on pull requests, it builds the package in
+release (see "Release build" below). The timing-sensitive and DocC steps were
 separate macOS jobs until [#1865](https://github.com/Anglesite/Anglesite/issues/1865):
 each rebuilt the same package for minutes to run seconds of checks, and each
 queued up to an hour for one of the org's five concurrent macOS runner
@@ -606,6 +607,23 @@ compile error shows as an annotation with a repo-relative path, and the job
 summary has the error digest. A failing *test* is annotated on its source
 line too, and listed in the summary above the log tail (#2405; see the
 `build-test` "failing test" bullet above).
+
+## Release build (`main` and manual runs only)
+
+`build-test`'s `swift build -c release` step does not run on pull requests.
+It cost about 5.5 of the job's 22 minutes on every push, to catch a rare
+kind of error: code that compiles in debug but not with optimization (a
+declaration that only exists under `#if DEBUG` used outside it, or an
+optimizer crash). It runs on every push to `main` that runs `build-test`,
+and on manual runs. So if `build-test` is red on `main` at "Build (release,
+not on pull requests)" while the PR that introduced the change was green,
+that is this trade-off, not a flake: the fix goes in a follow-up PR, and
+`swift build -c release` reproduces it locally. Two things to know when
+reading `main`'s history: a `main` run that was superseded while still
+pending never ran the step, so the first red run may cover several merges;
+and the step runs after the cache save, so a release failure does not cost
+later PRs their build cache. To check a risky branch before merging, start
+the workflow on it by hand (Actions ▸ CI ▸ Run workflow).
 
 ## Cache-key troubleshooting (all lanes)
 
