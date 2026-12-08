@@ -686,7 +686,7 @@ struct PlistEditorView: View {
             if model.mtaStsSettings.mode != .disabled {
                 SettingsBox(title: "Required DNS Records") {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Point mta-sts.\(displayDomain) at this published site and ensure it has a valid HTTPS certificate. Add these TXT records automatically, or copy them into Website → Manage Domain. The MTA-STS ID changes automatically when this policy changes.")
+                        Text("Point mta-sts.\(displayDomain) at this published site and ensure it has a valid HTTPS certificate. Publish DNS Records adds these TXT records for you. The MTA-STS ID changes automatically when this policy changes.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                         if mtaStsDNSRecords.isEmpty {
