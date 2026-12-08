@@ -11,10 +11,10 @@ struct PublishStatusTests {
     private func status(
         _ state: InvisiblePublishQueue.State, publishing: Bool = false,
         last: SiteSettings.LastPublished? = published, publishedBefore: Bool = false,
-        changedAt: Date = t0.addingTimeInterval(60)
+        changedAt: Date = t0.addingTimeInterval(60), paused: Bool = false
     ) -> PublishStatus {
         PublishStatus(queueState: state, isPublishing: publishing, lastPublished: last,
-                      hasPublishedBefore: publishedBefore, queueStateChangedAt: changedAt)
+                      hasPublishedBefore: publishedBefore, queueStateChangedAt: changedAt, isPaused: paused)
     }
 
     @Test("each queue state maps to the issue's states")
@@ -27,6 +27,37 @@ struct PublishStatusTests {
         #expect(status(.blocked(failureCount: 2)) == .blocked(failureCount: 2))
         #expect(status(.failed(reason: "boom")) == .failed(reason: "boom"))
         #expect(status(.deferred(reason: "the site runtime is not ready")) == .waitingToPublish(reason: "the site runtime is not ready"))
+        #expect(status(.paused) == .paused)
+    }
+
+    @Test("paused reads as paused even after a Publish Site, and is announced when it begins")
+    func paused() {
+        #expect(status(.paused, changedAt: Self.t0.addingTimeInterval(-60)) == .paused)
+        #expect(status(.paused, publishing: true) == .publishing)
+        #expect(PublishStatus.paused.tone == .neutral)
+        #expect(PublishStatus.paused.symbolName == "pause.circle")
+        #expect(PublishStatus.waitingToPublish(reason: "x").symbolName != PublishStatus.paused.symbolName)
+        #expect(!PublishStatus.paused.isTransient)
+        #expect(PublishStatus.shouldAnnounce(from: .live, to: .paused))
+        // The app announces "Publishing resumed" when the owner resumes, so the Live that
+        // follows isn't announced again.
+        #expect(!PublishStatus.shouldAnnounce(from: .paused, to: .live))
+    }
+
+    @Test("a failure while paused shows until a Publish Site supersedes it, then paused shows again")
+    func failureWhilePaused() {
+        // A publish that was running when the owner paused fails: the failure is current.
+        #expect(status(.failed(reason: "boom"), paused: true) == .failed(reason: "boom"))
+        #expect(status(.blocked(failureCount: 1), paused: true) == .blocked(failureCount: 1))
+        // The owner then chooses Publish Site, and it succeeds: still paused, not Live.
+        let later = Self.t0.addingTimeInterval(-60)
+        #expect(status(.failed(reason: "boom"), changedAt: later, paused: true) == .paused)
+        #expect(status(.blocked(failureCount: 1), changedAt: later, paused: true) == .paused)
+        // Whatever else the queue holds while paused reads as paused.
+        #expect(status(.idle, paused: true) == .paused)
+        #expect(status(.deferred(reason: "x"), paused: true) == .paused)
+        #expect(status(.paused, publishing: true, paused: true) == .publishing)
+        #expect(status(.publishing, paused: true) == .publishing)
     }
 
     @Test("a site published before publishes were recorded reads Live, not \"Not published yet\"")

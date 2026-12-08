@@ -48,7 +48,7 @@ struct WorkerNameConflictSheetView: View {
                 Spacer()
                 Button("Cancel") { onCancel() }
                     .keyboardShortcut(.cancelAction)
-                Button("Rename & retry") { submit() }
+                Button("Rename & Retry") { submit() }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
                     .disabled(!canSubmit)

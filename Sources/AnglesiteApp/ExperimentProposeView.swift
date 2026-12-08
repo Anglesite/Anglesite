@@ -27,7 +27,7 @@ struct ExperimentProposeView: View {
             }
             Section("Or describe your own idea") {
                 TextField("What are you testing?", text: $customName)
-                Button("Start with this idea") { model.proposeCustom(name: customName) }
+                Button("Start with This Idea") { model.proposeCustom(name: customName) }
                     .disabled(customName.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }

@@ -319,7 +319,7 @@ final class DeployModel {
         return nil
     }
 
-    /// Renders the captured log lines as plain text for the "Copy log" affordance on failure.
+    /// Renders the captured log lines as plain text for the "Copy Log" affordance on failure.
     var logText: String {
         logLines.map(\.text).joined(separator: "\n")
     }
@@ -766,7 +766,7 @@ final class DeployModel {
         workersPlanQuestionError = nil
     }
 
-    /// Called by the worker-name-conflict sheet's "Rename & retry" button. Applies the rename to
+    /// Called by the worker-name-conflict sheet's "Rename & Retry" button. Applies the rename to
     /// `wrangler.toml`/`.site-config` via `WorkerNameRename.apply`, then retries the parked
     /// deploy — which re-runs the collision check against the new name and loops back to this
     /// same sheet if it's also taken.
@@ -835,7 +835,7 @@ final class DeployModel {
         domainConfigDriftPresented = false
     }
 
-    /// Called by the paid-plan confirmation sheet's "Enable & retry" button. Persists the
+    /// Called by the paid-plan confirmation sheet's "Enable & Retry" button. Persists the
     /// acknowledgment into `SiteSettings` (so future deploys never re-prompt) and retries the
     /// parked deploy — `runDeploy` re-reads settings and passes `acknowledgesPaidPlan: true`
     /// into `SocialWorkerProvisionCommand.provision`, which then creates the Queue.

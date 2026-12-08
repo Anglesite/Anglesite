@@ -122,6 +122,9 @@ final class SiteWindowModel {
     private(set) var invisiblePublishState: InvisiblePublishQueue.State = .idle {
         didSet { if invisiblePublishState != oldValue { invisiblePublishStateChangedAt = .now } }
     }
+    /// Whether the owner paused automatic publishing for this site (#2213). Separate from
+    /// ``invisiblePublishState``, which can show a failure while paused.
+    private(set) var isPublishingPaused = false
     /// When ``invisiblePublishState`` was last entered, so a later Publish Site success can
     /// supersede a stale background failure in ``publishStatus`` (#2212).
     private(set) var invisiblePublishStateChangedAt: Date = .distantPast
@@ -132,7 +135,8 @@ final class SiteWindowModel {
             isPublishing: deploy.isRunning,
             lastPublished: deploy.lastPublished,
             hasPublishedBefore: deploy.hasPublishedBefore,
-            queueStateChangedAt: invisiblePublishStateChangedAt)
+            queueStateChangedAt: invisiblePublishStateChangedAt,
+            isPaused: isPublishingPaused)
     }
     var publish = PublishModel()
     var backup = BackupModel()
@@ -3028,13 +3032,52 @@ final class SiteWindowModel {
                 guard let self else { return .deferred(reason: "the site window closed") }
                 return await self.performInvisiblePublish(siteID: site.id)
             },
-            onStateChange: { [weak self] state in self?.invisiblePublishState = state }
+            onStateChange: { [weak self] state in self?.invisiblePublishState = state },
+            onPausedChange: { [weak self] paused in self?.isPublishingPaused = paused }
         )
     }
 
     private func stopInvisiblePublishing() {
         invisiblePublish.stop()
         invisiblePublishState = .idle
+        isPublishingPaused = false
+    }
+
+    /// Whether Website ▸ Pause Automatic Publishing applies: a site is open, it has been
+    /// published (pausing holds visitors on the last published version, so there must be one),
+    /// and publishing isn't already paused.
+    var canPauseAutomaticPublishing: Bool {
+        site?.isValid == true && !isPublishingPaused
+            && (deploy.lastPublished != nil || deploy.hasPublishedBefore)
+    }
+
+    /// Whether Website ▸ Resume Publishing applies.
+    var canResumePublishing: Bool { site?.isValid == true && isPublishingPaused }
+
+    /// Holds automatic publishing until the owner resumes (#2213, design doc §4). Edits keep
+    /// being saved; they publish on resume.
+    func pauseAutomaticPublishing() {
+        Task { await setPublishingPaused(true) }
+    }
+
+    /// Resumes automatic publishing; changes made while paused publish at once.
+    func resumePublishing() {
+        Task {
+            await setPublishingPaused(false)
+            // Announced here, when it happens, rather than when the next publish finishes (which
+            // can take a while, or fail).
+            guard !isPublishingPaused else { return }
+            NSAccessibility.post(
+                element: NSApp as Any, notification: .announcementRequested,
+                userInfo: [
+                    .announcement: String(localized: "Publishing resumed"),
+                    .priority: NSAccessibilityPriorityLevel.high.rawValue,
+                ])
+        }
+    }
+
+    private func setPublishingPaused(_ paused: Bool) async {
+        if let now = await invisiblePublish.setPaused(paused) { isPublishingPaused = now }
     }
 
     private func performInvisiblePublish(siteID: String) async -> InvisiblePublishQueue.Result {
