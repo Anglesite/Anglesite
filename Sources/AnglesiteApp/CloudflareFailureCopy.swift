@@ -48,10 +48,15 @@ enum CloudflareApplyFailure {
     }
 
     /// One item that didn't apply. The row already names the change, so the copy doesn't repeat it.
-    static func item(error: String, cause: CloudflareError?) -> OwnerFacingCopy.Failure {
+    /// `oldRecordRemoved`: a DNS record replacement whose delete went through and whose add
+    /// failed, so "didn't make this change" would be false (#2447 review). Check Again finds the
+    /// record missing and offers to add it.
+    static func item(error: String, cause: CloudflareError?, oldRecordRemoved: Bool = false) -> OwnerFacingCopy.Failure {
         OwnerFacingCopy.Failure(
             summary: OwnerPhrasing.compose(
-                happened: String(localized: "Cloudflare didn't make this change."),
+                happened: oldRecordRemoved
+                    ? String(localized: "Cloudflare removed the old record but didn't add the new one.")
+                    : String(localized: "Cloudflare didn't make this change."),
                 next: CloudflareFailureCopy.nextStep(forCloudflare: cause, tokenStep: applyTokenStep)),
             detail: error)
     }

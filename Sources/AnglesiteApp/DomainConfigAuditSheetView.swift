@@ -259,6 +259,10 @@ struct DomainConfigAuditSheetView: View {
                 Button("Try Again") {
                     model.retryFromFailed()
                 }
+            case .succeeded(let result) where result.auditFailure != nil || !result.failedItems.isEmpty:
+                // The failure copy's "try again" needs something to click on this screen
+                // (#2447 review): a fresh check brings back what is left as a new plan.
+                Button("Check Again") { model.runAudit() }
             default:
                 EmptyView()
             }

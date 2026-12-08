@@ -240,13 +240,25 @@ public actor SyncConflictResolver {
         guard case .success(let oursCommit) = repo.commit(ourOID), case .success(let theirsCommit) = repo.commit(theirOID) else {
             return .failure(.libgit2("couldn't re-read this conflict's parent commits."))
         }
-        let signature = await GitIdentity.signature(for: repo)
-        let message = "Merge synced history into \(conflict.branch) (resolved conflict)"
-        switch repo.commit(tree: OID(mergedTreeOID), parents: [oursCommit, theirsCommit], message: message, signature: signature) {
-        case .failure(let error):
-            return .failure(.libgit2(error.localizedDescription))
-        case .success:
-            break
+        // Idempotent after `.checkoutFailed` (#2447 review): that attempt already committed this
+        // resolution and moved HEAD to it. Committing again with the same parents fails, because
+        // SwiftGit2 updates "HEAD" and libgit2 refuses when HEAD's tip isn't the first parent. So
+        // when HEAD already is this exact resolution, only the checkout below runs again.
+        let alreadyCommitted: Bool = {
+            guard case .success(let head) = repo.HEAD(), case .success(let headCommit) = repo.commit(head.oid) else {
+                return false
+            }
+            return headCommit.parents.map(\.oid) == [ourOID, theirOID] && headCommit.tree.oid == OID(mergedTreeOID)
+        }()
+        if !alreadyCommitted {
+            let signature = await GitIdentity.signature(for: repo)
+            let message = "Merge synced history into \(conflict.branch) (resolved conflict)"
+            switch repo.commit(tree: OID(mergedTreeOID), parents: [oursCommit, theirsCommit], message: message, signature: signature) {
+            case .failure(let error):
+                return .failure(.libgit2(error.localizedDescription))
+            case .success:
+                break
+            }
         }
 
         guard case .success = repo.checkout(strategy: [.force, .recreateMissing]) else {

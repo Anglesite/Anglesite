@@ -62,6 +62,28 @@ struct DomainConfigReconcilerTests {
         #expect(writer.addedRecords.first?.comment == "anglesite:verification:bluesky")
     }
 
+    @Test("a failed add after a good delete records that the old record is gone (#2447 review)")
+    func replaceManagedRecordHalfDone() async {
+        let record = DomainConfig.DNSRecord(
+            type: "TXT", name: "_atproto", content: "did=did:plc:NEW", purpose: "verification:bluesky")
+        let plan = DomainConfigReconcilePlan(items: [.replaceManagedRecord(staleRecordID: "stale1", declared: record)])
+
+        let addFails = MockCloudflareWriter()
+        addFails.failOn = "addDNSRecord:TXT:did=did:plc:NEW"
+        let half = await DomainConfigReconciler(reader: MockCloudflareReader(), writer: addFails).execute(
+            plan: plan, zoneID: "z", domain: "example.com", apiToken: "t", declared: DomainConfig())
+        #expect(half.appliedCount == 0)
+        #expect(half.failedItems.count == 1)
+        #expect(half.failedItems.first?.oldRecordRemoved == true)
+
+        let deleteFails = MockCloudflareWriter()
+        deleteFails.failOn = "deleteDNSRecord:stale1"
+        let none = await DomainConfigReconciler(reader: MockCloudflareReader(), writer: deleteFails).execute(
+            plan: plan, zoneID: "z", domain: "example.com", apiToken: "t", declared: DomainConfig())
+        #expect(none.failedItems.first?.oldRecordRemoved == false)
+        #expect(deleteFails.addedRecords.isEmpty)
+    }
+
     @Test("hardenEdge items apply via the writer, same as HardenExecutor")
     func hardenEdgeItemsApplyViaWriter() async {
         let writer = MockCloudflareWriter()
