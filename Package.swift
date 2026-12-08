@@ -493,11 +493,15 @@ packageDependencies.append(
 // pinning to anglesite/main's tip would silently pick up unreviewed future commits. Bump
 // deliberately.
 //
-// Fork-tracking plan (#1804): `anglesite/main` carries 9 substantive commits beyond upstream's
+// TEMPORARY PIN (#2406): 335890d8 is the head of Anglesite/SwiftGit2#6, not yet on anglesite/main.
+// Re-pin to that PR's merge commit before this app PR merges.
+//
+// Fork-tracking plan (#1804): `anglesite/main` carries 10 substantive commits beyond upstream's
 // `develop` — the unborn-HEAD commit fix, defaultSignature(), remove/headHasEntry/
 // restorePathFromHEAD (delete+undo), push/addAll/aheadBehind/addRemote (backup/publish),
 // sandboxed remote/credential/error hardening, the #994 GIT_THREADS threading fix, git-bundle
-// read support (#988), and the libgit2 1.9.7 security bump (Anglesite/SwiftGit2#5) — none
+// read support (#988), the libgit2 1.9.7 security bump (Anglesite/SwiftGit2#5), and the
+// server-timeout wrapper for the variadic `git_libgit2_opts` (#2406, Anglesite/SwiftGit2#6) — none
 // offered upstream yet, though mbernson/SwiftGit2 is actively maintained (pushed as recently as
 // 2026-08), not dead. libgit2 itself is a vendored submodule inside the fork, pinned at v1.9.7
 // (moved from v1.9.4 for CVE-2026-53584..53587); nothing automated watches it for security
@@ -508,7 +512,7 @@ packageDependencies.append(
 // that are correctness/safety fixes rather than added convenience API. See #1804 for the full
 // commit-by-commit accounting.
 packageDependencies.append(
-    .package(url: "https://github.com/Anglesite/SwiftGit2.git", revision: "cabf713c7db9b6c82d36ad45ff14b22f4d915be2")
+    .package(url: "https://github.com/Anglesite/SwiftGit2.git", revision: "335890d8ca9a9c7ccbbada14c952fa6cdebf080e")
 )
 
 // Anywhere runtime (#1208): prebuilt libwebrtc for the P2P transport core.

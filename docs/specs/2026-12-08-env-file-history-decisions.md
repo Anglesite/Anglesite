@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-08
 **Status:** current
-**Issue:** #2350, #2389 (follows #2306 "Remove It"; related: #1959 source push gate, #72 git is the source of truth)
+**Issue:** #2350, #2389, #2406 (follows #2306 "Remove It"; related: #1959 source push gate, #72 git is the source of truth)
 
 ## Context
 
@@ -55,6 +55,9 @@ The owner answered four questions on 2026-12-08, and two more for #2389 the same
 6. **Offline: stop (#2389).** When `origin` cannot be listed (no network, an expired sign-in),
    the gate refuses with "Anglesite couldn't reach your backup copy to see what it already
    has." It never falls back to the old view.
+   The listing has a 30 s deadline, and a cancelled backup returns at once. On the Mac,
+   libgit2's own server timeouts (15 s to connect, 60 s per read or write; #2406) also end the
+   stalled call itself.
 
 ## Consequences
 
