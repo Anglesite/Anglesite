@@ -87,13 +87,15 @@ struct BlockedDeploySheetView: View {
             HStack {
                 Spacer()
                 // "Later", not "OK" (#2288): nothing here is acknowledged as fine — the owner
-                // is choosing to fix it another time. Escape also dismisses.
+                // is choosing to fix it another time. Escape also dismisses (`onExitCommand`
+                // below), since no button carries `.cancelAction`.
                 Button("Later", action: onDismiss)
                     .keyboardShortcut(.defaultAction)
             }
             .padding(16)
         }
         .frame(width: 560, height: 480)
+        .onExitCommand(perform: onDismiss)
         // The sheet is an alert in Meridian's terms (`role="alert"`), so VoiceOver reads the
         // outcome as it appears instead of waiting for the owner to find it (#2288).
         .onAppear {

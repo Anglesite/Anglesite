@@ -1318,13 +1318,14 @@ struct SiteWindow: View {
                 ))
             }
         }
-        .sheet(isPresented: $bindableModel.deploy.blockedPresented) {
+        .sheet(isPresented: $bindableModel.deploy.blockedPresented,
+               onDismiss: { model.showPendingBlockedFindingPage() }) {
             if case .blocked(let failures, let warnings) = model.deploy.phase {
                 BlockedDeploySheetView(
                     failures: failures, warnings: warnings,
                     onShowPage: { page in
+                        model.pendingBlockedFindingPage = page
                         model.deploy.dismissBlocked()
-                        model.showBlockedFindingPage(page)
                     }
                 ) {
                     model.deploy.dismissBlocked()
@@ -1453,26 +1454,28 @@ struct SiteWindow: View {
         // #1959: a publish or backup the source push gate refused shows the same no-override
         // sheet a blocked deploy does — one presentation for every "this can't leave your Mac
         // yet" outcome.
-        .sheet(isPresented: $bindableModel.publish.blockedPresented) {
+        .sheet(isPresented: $bindableModel.publish.blockedPresented,
+               onDismiss: { model.showPendingBlockedFindingPage() }) {
             if case .blocked(let failures, let warnings) = model.publish.phase {
                 BlockedDeploySheetView(
                     failures: failures, warnings: warnings,
                     onShowPage: { page in
+                        model.pendingBlockedFindingPage = page
                         model.publish.dismissBlocked()
-                        model.showBlockedFindingPage(page)
                     }
                 ) {
                     model.publish.dismissBlocked()
                 }
             }
         }
-        .sheet(isPresented: $bindableModel.backup.blockedPresented) {
+        .sheet(isPresented: $bindableModel.backup.blockedPresented,
+               onDismiss: { model.showPendingBlockedFindingPage() }) {
             if case .blocked(let failures, let warnings) = model.backup.phase {
                 BlockedDeploySheetView(
                     context: .backup, failures: failures, warnings: warnings,
                     onShowPage: { page in
+                        model.pendingBlockedFindingPage = page
                         model.backup.dismissBlocked()
-                        model.showBlockedFindingPage(page)
                     }
                 ) {
                     model.backup.dismissBlocked()
