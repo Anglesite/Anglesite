@@ -12,6 +12,7 @@ import { renderHoverOutline } from "./hover-outline.js";
 import { wireImageDrop } from "./image-drop.js";
 import { bootPageBridge } from "./page-bridge.js";
 import { ensureAnnouncer, showToast } from "./toast.js";
+import { setStrings, t } from "../strings.js";
 import { computeHandleRect, findBlockElement } from "../selection.js";
 import { BLOCK_ID_ATTR } from "../hit-test.js";
 import { ROOT_PARENT_ID } from "../types.js";
@@ -35,7 +36,7 @@ declare global {
     __anglesiteWysiwygKeyboardNav?: KeyboardNavigation;
     __anglesiteWysiwygAccessibility?: AccessibilityAnnotator;
     __anglesiteWysiwygMount?: {
-      mount: (initialModel: BlockModel, displayNames?: Record<string, string>, selectedBlockId?: BlockId | null) => WysiwygEngine;
+      mount: (initialModel: BlockModel, displayNames?: Record<string, string>, selectedBlockId?: BlockId | null, strings?: Record<string, string>) => WysiwygEngine;
       unmount: () => void;
       dropTargetAt: (x: number, y: number) => { parentId: string; slot: string; index: number };
     };
@@ -314,12 +315,6 @@ function postLog(message: string, isWarning = false): void {
   window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "log", level: isWarning ? "warning" : "info", message });
 }
 
-/** Shown on Return over text that can't be edited in place (#2393). About the page, not the
- *  markup: the owner sees a button or a value that fills in by itself, not a component or an
- *  expression. English only, like this engine's other toasts (`image-drop.ts`). */
-export const LOCKED_TEXT_NOTICE =
-  "This text includes a button or a value that fills in by itself, so it can't be edited here.";
-
 const SET_ASIDE_NOTICE_KEY = "anglesite-wysiwyg-set-aside-notice";
 const SET_ASIDE_NOTICE_MS = 10_000;
 
@@ -388,7 +383,15 @@ snapshotSourceAnnotations(document);
 // WysiwygEngine needs an initialModel, which is only known once the native host has fetched one —
 // so this just exposes a `mount()` entry point the Swift host calls via `evaluateJavaScript`.
 window.__anglesiteWysiwygMount = {
-  mount(initialModel: BlockModel, displayNames: Record<string, string> = {}, selectedBlockId: BlockId | null = null): WysiwygEngine {
+  mount(
+    initialModel: BlockModel,
+    displayNames: Record<string, string> = {},
+    selectedBlockId: BlockId | null = null,
+    strings: Record<string, string> = {},
+  ): WysiwygEngine {
+    // The app's translations of the engine's own text (#2408), installed before anything below
+    // can render a label or a notice.
+    setStrings(strings);
     // Idempotent: dispose any already-mounted engine/RichTextEditor/QualityGateChips first (#1225
     // final-review round 2, Finding B) — see the original comment on this behavior for why.
     disposeMounted();
@@ -432,7 +435,7 @@ window.__anglesiteWysiwygMount = {
       // dispatched independently, so a fast select-then-Tab could otherwise land the focus
       // request against native's still-stale prior selection.
       (direction, blockId) => window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "focus-inspector", direction, blockId }),
-      () => showToast(LOCKED_TEXT_NOTICE),
+      () => showToast(t("keyboard.lockedText")),
     );
     window.__anglesiteWysiwygAccessibility = new AccessibilityAnnotator(engine, displayNames);
     // `wireSelection` below posts every `"selection-changed"` engine event to native regardless of

@@ -79,13 +79,16 @@ markers (D6), it is app-owned state, never in `Source/`:
 | `versionID`, `deploymentID` | `GET …/workers/scripts/{name}/deployments` after `wrangler deploy` returns: the newest deployment and its 100% version. Reading the API avoids parsing wrangler's text output, which has no `--json` for deploy. |
 | `publishedAt` | the deployment's `created_on` |
 | `sourceCommit` | the commit `PublishCheckout` pinned for this attempt (#2255), which today is only logged |
-| `changedPages` | the difference between this publish's page list and the previous entry's, using the same route list `DeployedRoutesSnapshot` already saves |
+| `changedPages` | the pages whose files differ from the previous entry's: an `.html` file added, removed or changed between the two asset manifests, as routes (`/`, `/menu/`). `nil` when either manifest is missing. |
 | `origin` | `edit` (background publish), `manual` (Publish Now) or `wentBack` (§3) |
 | `assetManifest` | a reference to the static-asset manifest this publish uploaded (path → `{hash, size}`), or `none` when it couldn't be recorded or verified. See "Asset manifests" below. |
-| `restoredFrom` | `wentBack` only: the `versionID` of the entry gone back to. Going back makes a **new** version (§3), so this links it to the version it reproduces. A `wentBack` entry copies that entry's `sourceCommit` and route list, and points at the same `assetManifest` (a reference, not a copy), so the resume question (§4) has a commit to restore and the next publish's `changedPages` compares against the pages actually live. |
+| `restoredFrom` | `wentBack` only: the `versionID` of the entry gone back to. Going back makes a **new** version (§3), so this links it to the version it reproduces. A `wentBack` entry copies that entry's `sourceCommit` and points at the same `assetManifest` (a reference, not a copy), so the resume question (§4) has a commit to restore and the next publish's `changedPages` compares against the pages actually live. |
 
 The deploy also gains `--tag anglesite --message "<summary>"`, so the history reads sensibly in
-Cloudflare's own dashboard. The summary is plain text, e.g. "Updated Home, Menu".
+Cloudflare's own dashboard. The summary is plain text built from the same manifest comparison as
+`changedPages`, naming up to ten routes ("Changed /, /menu/ and 3 more", within Cloudflare's
+1000-byte limit), "No page changes", or "Published with Anglesite" for the first recorded
+publish. Owner-facing page names come with the Earlier Versions window (slice 3).
 
 The file keeps the entries for versions Cloudflare still has, and is trimmed to the 100 most
 recent. Versions published before this feature, or from outside the app (e.g. `wrangler deploy`
@@ -102,14 +105,22 @@ going back (§3) depends on the app's own copy.
   hex characters of BLAKE3 over the file's base64 content plus its extension: wrangler's
   `createFileHasher`, an internal detail rather than a documented contract. Apple's frameworks
   have no BLAKE3, and computing it in `AnglesiteCore` would mean a new Swift dependency or a
-  hand-written hash. The container already runs Node. The script would use `hash-wasm`, the
+  hand-written hash. The container already runs Node. The script uses `hash-wasm`, the
   library wrangler bundles (wrangler doesn't export it, and the `blake3-wasm` in today's tree
-  arrives only through a nested older wrangler). **That is a new template dependency and needs
-  the owner's approval (CONTRIBUTING) before slice 1.**
-- **Drift from what wrangler sent.** The script applies wrangler's own exclusions
-  (`.assetsignore`, `_headers`, `_redirects`, `_worker.js`, the size limit). Two checks keep a
-  mismatch from turning into the wrong owner message. First, CI runs a fixture test of the script
-  against the pinned wrangler (the template pins it exactly) on a sample `dist/`. Second, right
+  arrives only through a nested older wrangler), pinned exactly to wrangler's copy. The owner
+  approved it as a template dependency on 2026-12-08 (#2213).
+- **Drift from what wrangler sent.** The script leaves out what wrangler leaves out
+  (`.assetsignore`, `_headers`, `_redirects` and whatever `.assetsignore` lists). It fails where
+  wrangler checks a file or `.assetsignore` and would refuse (a Pages `_worker.js`, a file over
+  the size limit, an `.assetsignore` that isn't UTF-8), but not on wrangler's plan-dependent file
+  count. `.assetsignore` takes gitignore patterns; the script reproduces only those that name
+  paths outright (plain names, a leading or trailing `/`, CRLF lines), which is what the EmDash
+  build writes. For any other pattern, or any other failure (including a site that doesn't have
+  `hash-wasm` installed yet), it records no manifest rather than guess, and that publish gets
+  `assetManifest: none`. Two checks keep a mismatch from turning into the wrong owner message.
+  First, CI runs the script's test, which runs the pinned wrangler (the template pins it exactly)
+  against a fake Cloudflare API on sample files and compares the manifest wrangler sends with
+  the script's. Second, right
   after each publish, the app opens an assets upload session for the manifest it recorded and
   abandons it: `buckets` must be empty, since wrangler has just uploaded every file. If they
   aren't, the app logs an internal "manifest drift" error to the Debug pane and stores
@@ -121,7 +132,9 @@ going back (§3) depends on the app's own copy.
   only its path → hash map as a diff from the previous entry, with a full map every 20th entry.
   An edit that changes two pages then adds a few lines. Trimming the history drops only the pairs
   that no remaining entry uses. A `wentBack` entry references its `restoredFrom` entry's
-  manifest, so that manifest is kept for as long as either entry is.
+  manifest, so that manifest is kept for as long as either entry is. In `PublishHistoryStore`,
+  `publish-manifests/<versionID>.json` holds a map or its changes and `publish-manifests/files.json`
+  holds each hash's size; a manifest whose base is trimmed is rewritten as a full map.
 
 ### 2. Earlier Versions window
 
@@ -256,9 +269,17 @@ relatively and spoken absolutely ("Tuesday, December 1 at 3:12 PM").
 
 1. **History.** Add `--tag`/`--message` to the deploy, read the version and deployment after
    each publish, and write `Config/publish-history.json` with each publish's verified asset
-   manifest (§1). It needs the owner's approval of `hash-wasm` first. It is `AnglesiteCore` plus
-   one template script, tested against recorded API responses and a wrangler fixture. It is
-   useful on its own: Cloudflare's dashboard becomes readable.
+   manifest (§1). It is `AnglesiteCore` plus one template script (`scripts/asset-manifest.ts`),
+   tested against recorded API responses and a wrangler fixture. It is useful on its own:
+   Cloudflare's dashboard becomes readable. The script lands first, on its own (#2335); the
+   wiring follows (`PublishHistoryRecorder`, called from `CloudflareDeployTarget.publish` on
+   every Cloudflare path, so a provision or EmDash publish is recorded too). Recording never
+   fails a publish: each problem is logged and the entry is kept with what is known. It runs
+   inline, during "Finishing up…", because the next publish's message reads the history it
+   writes: usually one deployments read and one upload-session check, and at most three
+   retries with 1 s, 2 s and 3 s back-off when Cloudflare doesn't show the new version yet. The
+   version is matched by the `Current Version ID` wrangler prints, so a stale read of the
+   previous publish is never recorded as this one.
 2. **Pause.** Add the queue `paused` state, `PublishStatus.paused`, the menu items and the
    popover actions. This also needs no Cloudflare work.
 3. **Go back.** Add the new-version upload and the deployments `POST` (§3), the Earlier Versions
