@@ -32,7 +32,7 @@ import Foundation
 /// whose remote tip is a snapshot stays in snapshot mode on later backups, and a normal push that
 /// is rejected checks (with a fetch) whether another Mac switched the branch to snapshots.
 public actor BackupCommand {
-    /// Terminal outcome of one ``BackupCommand/backup(siteID:siteDirectory:onProgress:)`` run.
+    /// Terminal outcome of one ``BackupCommand/backup(siteID:siteDirectory:snapshot:onProgress:)`` run.
     /// Deliberately a
     /// three-way enum rather than a thrown error: a clean, in-sync tree is a normal outcome the
     /// UI narrates ("nothing to back up"), not a failure, and refusals carry a user-facing

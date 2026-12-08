@@ -17,7 +17,7 @@ import SwiftGit2
 ///
 /// A snapshot replaces the remote's files with this Mac's, so it is only made when the remote
 /// tip's content is already in `HEAD`'s history: the tip is an ancestor of `HEAD`, or its trailer
-/// names one. Otherwise ``Operations/prepare`` refuses (``divergedReason``) rather than undo work
+/// names one. Otherwise ``Operations/prepare`` refuses (`divergedReason`) rather than undo work
 /// pushed from somewhere else (#72; #2350 review).
 ///
 /// It is pushed as `<snapshot>:refs/heads/<branch>` (a fast-forward on the remote), and
