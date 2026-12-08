@@ -79,7 +79,7 @@ struct ConnectDomainSheetView: View {
         case .connected(let hostname):
             VStack(alignment: .leading, spacing: 8) {
                 Label("We'll connect \(hostname) on your next Publish.", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
+                    .labelStyle(.status(.success))
                 registrarInfoView
                 Button("Use a different domain") { model.beginChangeDomain() }
                     .buttonStyle(.link)

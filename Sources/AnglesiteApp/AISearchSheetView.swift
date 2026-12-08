@@ -91,8 +91,8 @@ struct AISearchSheetView: View {
                     Text("A WAF rule was added so Bot Fight Mode doesn't block the AI Search crawler.")
                         .font(.callout).foregroundStyle(.secondary)
                 } else if let warning = result.wafSkipRuleWarning {
-                    Text(warning)
-                        .font(.callout).foregroundStyle(.orange)
+                    StatusLabel(warning, tone: .warning)
+                        .font(.callout)
                 }
                 Text("NLWeb enablement is still manual — finish setup in the Cloudflare dashboard:")
                 Link("Open AI Search instance settings", destination: result.dashboardURL)

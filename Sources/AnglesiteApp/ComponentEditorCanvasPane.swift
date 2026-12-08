@@ -43,16 +43,19 @@ struct ComponentEditorCanvasPane: View {
     /// as its own increment if needed.
     private var viewportToolbar: some View {
         HStack(spacing: 2) {
-            ForEach(ComponentViewportPreset.allCases) { preset in
-                Button {
-                    viewportPreset = preset
-                } label: {
+            // A segmented control, not accent-tinted buttons: it marks the selected preset by
+            // shape as well as color, and VoiceOver hears it as selected (#2294).
+            Picker("Preview width", selection: $viewportPreset) {
+                ForEach(ComponentViewportPreset.allCases) { preset in
                     Image(systemName: preset.systemImage)
+                        .accessibilityLabel(preset.label)
+                        .help(preset.label)
+                        .tag(preset)
                 }
-                .buttonStyle(.borderless)
-                .foregroundStyle(viewportPreset == preset ? Color.accentColor : Color.secondary)
-                .help(preset.label)
             }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
             Spacer()
         }
         .padding(.horizontal, 8)

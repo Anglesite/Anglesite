@@ -50,9 +50,8 @@ struct NewPageSheet: View {
                     }
                 }
                 if let errorMessage {
-                    Text(errorMessage)
+                    StatusLabel(errorMessage, tone: .danger)
                         .font(.callout)
-                        .foregroundStyle(.red)
                 }
             }
             .formStyle(.grouped)
@@ -242,9 +241,8 @@ struct NewCollectionEntrySheet: View {
                     }
                 }
                 if let errorMessage {
-                    Text(errorMessage)
+                    StatusLabel(errorMessage, tone: .danger)
                         .font(.callout)
-                        .foregroundStyle(.red)
                 }
             }
             .formStyle(.grouped)
@@ -384,9 +382,8 @@ struct NewPostSheet: View {
                     }
                 }
                 if let errorMessage {
-                    Text(errorMessage)
+                    StatusLabel(errorMessage, tone: .danger)
                         .font(.callout)
-                        .foregroundStyle(.red)
                 }
             }
             .formStyle(.grouped)
@@ -458,9 +455,8 @@ struct ExtractComponentSheet: View {
                         .foregroundStyle(.secondary)
                 }
                 if let errorMessage {
-                    Text(errorMessage)
+                    StatusLabel(errorMessage, tone: .danger)
                         .font(.callout)
-                        .foregroundStyle(.red)
                 }
             }
             .formStyle(.grouped)
@@ -523,9 +519,8 @@ struct NewComponentSheet: View {
                     TextField("Name", text: $name, prompt: Text("MyComponent"))
                 }
                 if let errorMessage {
-                    Text(errorMessage)
+                    StatusLabel(errorMessage, tone: .danger)
                         .font(.callout)
-                        .foregroundStyle(.red)
                 }
             }
             .formStyle(.grouped)

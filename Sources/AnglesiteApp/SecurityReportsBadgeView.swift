@@ -14,7 +14,6 @@ struct SecurityReportsBadgeView: View {
     let onViewAll: () -> Void
 
     @State private var popoverPresented = false
-    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
     @ScaledMetric(relativeTo: .body) private var badgeDimension = 18
     @ScaledMetric(relativeTo: .body) private var glyphSize = 11
 
@@ -42,15 +41,12 @@ struct SecurityReportsBadgeView: View {
     @ViewBuilder
     private var indicator: some View {
         ZStack {
-            if differentiateWithoutColor {
-                Image(systemName: stateSymbol)
-                    .font(.system(size: glyphSize, weight: .bold))
-                    .foregroundStyle(color)
-            } else {
-                Circle()
-                    .fill(color)
-                    .frame(width: 10, height: 10)
-            }
+            // Always a state-specific glyph, never a plain colored dot: the shape carries the
+            // state, the color only reinforces it (#2294).
+            Image(systemName: stateSymbol)
+                .font(.system(size: glyphSize, weight: .bold))
+                .foregroundStyle(color)
+                .accessibilityHidden(true)
             if model.isRunning {
                 Circle()
                     .strokeBorder(Color.secondary.opacity(0.5), lineWidth: 1)
@@ -92,8 +88,7 @@ struct SecurityReportsBadgeView: View {
             Divider()
             VStack(alignment: .leading, spacing: 6) {
                 // The leading glyph distinguishes *kind* (advisory vs. dependency alert); severity
-                // is carried by the word next to it, never by its tint alone — so this doesn't need
-                // `differentiateWithoutColor` gating the way the badge indicator above does.
+                // is carried by the word next to it, never by its tint alone.
                 ForEach(model.openAdvisories.prefix(5)) { advisory in
                     reportRow(severity: advisory.severity, symbol: "exclamationmark.triangle.fill",
                               text: advisory.summary)

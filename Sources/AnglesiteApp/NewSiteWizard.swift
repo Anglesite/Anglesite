@@ -136,7 +136,7 @@ struct NewSiteWizard: View {
                     .accessibilityLabel(accessibilityLabel(for: s))
             }
             if case .failed(_, let msg) = model.fatal {
-                Text(msg).font(.caption).foregroundStyle(.red).textSelection(.enabled)
+                StatusLabel(msg, tone: .danger).font(.caption).textSelection(.enabled)
                     .accessibilityLabel("Build failed")
                     .accessibilityValue(msg)
             }

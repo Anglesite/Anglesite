@@ -98,7 +98,7 @@ struct CopyEditReportView: View {
                 Text(finding.category).font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 if model.appliedFindingIDs.contains(finding.id) {
-                    Label("Applied", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.caption)
+                    Label("Applied", systemImage: "checkmark.circle.fill").labelStyle(.status(.success)).font(.caption)
                 }
             }
             Text(finding.issue)

@@ -35,7 +35,7 @@ struct ExperimentConfigureView: View {
                             Task { await model.scaffoldVariant() }
                         }
                         if let reason = model.scaffoldFailureReason {
-                            Text(reason).font(.caption).foregroundStyle(.orange)
+                            StatusLabel(reason, tone: .warning).font(.caption)
                         }
                     } else {
                         LabeledContent("Variant page", value: draft.variantPage ?? "")
@@ -76,7 +76,7 @@ struct ExperimentConfigureView: View {
                             }
                         }
                         if case .failed(let reason) = model.goalPickController.state {
-                            Text(reason).font(.caption).foregroundStyle(.orange)
+                            StatusLabel(reason, tone: .warning).font(.caption)
                         }
                     }
                 }
@@ -86,7 +86,7 @@ struct ExperimentConfigureView: View {
                     }
                     .disabled(!model.canStart)
                     if let reason = model.startFailureReason {
-                        Text(reason).font(.caption).foregroundStyle(.orange)
+                        StatusLabel(reason, tone: .warning).font(.caption)
                     }
                 }
             }

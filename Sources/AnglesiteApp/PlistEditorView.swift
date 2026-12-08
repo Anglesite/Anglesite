@@ -182,42 +182,42 @@ struct PlistEditorView: View {
 
                     if let validationMessage = model.validationMessage {
                         Label(validationMessage, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                            .labelStyle(.status(.warning))
                             .font(.callout)
                     }
                     if selectedTab != .analytics, let analyticsError = model.analyticsError {
                         Label(analyticsError, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                            .labelStyle(.status(.warning))
                             .font(.callout)
                     }
                     if selectedTab != .analytics, let utmCodesError = model.utmCodesError {
                         Label(utmCodesError, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                            .labelStyle(.status(.warning))
                             .font(.callout)
                     }
                     if selectedTab != .website, let langError = model.langError {
                         Label(langError, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                            .labelStyle(.status(.warning))
                             .font(.callout)
                     }
                     if selectedTab != .redirects, let redirectsError = model.redirectsError {
                         Label(redirectsError, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                            .labelStyle(.status(.warning))
                             .font(.callout)
                     }
                     if selectedTab != .licensing, let licensingError = model.licensingError {
                         Label(licensingError, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                            .labelStyle(.status(.warning))
                             .font(.callout)
                     }
                     if selectedTab != .emailSecurity, let mtaStsError = model.mtaStsError {
                         Label(mtaStsError, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                            .labelStyle(.status(.warning))
                             .font(.callout)
                     }
                     if selectedTab != .securityReports, let securityReportingError = model.securityReportingError {
                         Label(securityReportingError, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                            .labelStyle(.status(.warning))
                             .font(.callout)
                     }
 
@@ -299,7 +299,7 @@ struct PlistEditorView: View {
             }
             if let iconError = model.iconError {
                 Label(iconError, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+                    .labelStyle(.status(.warning))
                     .font(.callout)
             }
             publishingSection
@@ -324,9 +324,8 @@ struct PlistEditorView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if let externalLinkCheckError = model.externalLinkCheckError {
-                    Text(externalLinkCheckError)
+                    StatusLabel(externalLinkCheckError, tone: .danger)
                         .font(.callout)
-                        .foregroundStyle(.red)
                 }
             }
         }
@@ -445,7 +444,7 @@ struct PlistEditorView: View {
                 }
                 if let customAnalyticsMessage {
                     Label(customAnalyticsMessage, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
+                        .labelStyle(.status(.warning))
                         .font(.callout)
                 }
             }
@@ -478,7 +477,7 @@ struct PlistEditorView: View {
                             .controlSize(.small)
                     } else if let rumSummaryError = model.rumSummaryError {
                         Label(rumSummaryError, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                            .labelStyle(.status(.warning))
                             .font(.callout)
                     } else if let summary = model.rumSummary {
                         if summary.dailyPageviews.isEmpty {
@@ -667,9 +666,10 @@ struct PlistEditorView: View {
                             .font(.callout)
                             .foregroundStyle(.secondary)
                         if mtaStsDNSRecords.isEmpty {
-                            Text("Enter a valid mail domain and at least one MX host to prepare the DNS records.")
+                            Label("Enter a valid mail domain and at least one MX host to prepare the DNS records.",
+                                  systemImage: StatusTone.warning.systemImage)
                                 .font(.callout)
-                                .foregroundStyle(.orange)
+                                .labelStyle(.status(.warning))
                         } else {
                             ForEach(mtaStsDNSRecords, id: \.name) { record in
                                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -733,7 +733,7 @@ struct PlistEditorView: View {
 
             if let securityReportingError = model.securityReportingError {
                 Label(securityReportingError, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+                    .labelStyle(.status(.warning))
                     .font(.callout)
             }
 
@@ -772,12 +772,12 @@ struct PlistEditorView: View {
                                 if model.securityReportingRepoIsPrivate {
                                     Label("\(repo.owner)/\(repo.name) is now private, so researchers outside it can't reach this form. Make the repository public, or publish a different contact.", systemImage: "exclamationmark.triangle.fill")
                                         .font(.callout)
-                                        .foregroundStyle(.orange)
+                                        .labelStyle(.status(.warning))
                                 }
                                 if !model.securityReportingPVREnabled {
                                     Label("\(repo.owner)/\(repo.name) has private vulnerability reporting turned off, so this form can't accept reports yet. Turn it on, or publish a different contact.", systemImage: "exclamationmark.triangle.fill")
                                         .font(.callout)
-                                        .foregroundStyle(.orange)
+                                        .labelStyle(.status(.warning))
                                     Button("Enable Private Reporting") { isConfirmingEnablePVRForConfiguredRepo = true }
                                         .buttonStyle(.bordered)
                                         .disabled(model.isCheckingRepoSecurity || model.isSavingSecurityReporting || model.isAdoptingAdvisoryForm)
@@ -883,7 +883,7 @@ struct PlistEditorView: View {
                 if let lastError = model.securityReports.lastError {
                     Label(lastError, systemImage: "exclamationmark.triangle.fill")
                         .font(.callout)
-                        .foregroundStyle(.orange)
+                        .labelStyle(.status(.warning))
                 }
 
                 HStack {
@@ -1010,7 +1010,7 @@ struct PlistEditorView: View {
                     }
                     if let socialError = model.socialError {
                         Label(socialError, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                            .labelStyle(.status(.warning))
                             .font(.callout)
                     }
                     Link(destination: URL(string: "https://standard.site/")!) {
@@ -1128,7 +1128,7 @@ struct PlistEditorView: View {
 
             if let workersError = model.workersError {
                 Label(workersError, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+                    .labelStyle(.status(.warning))
                     .font(.callout)
             }
 
@@ -1174,7 +1174,7 @@ struct PlistEditorView: View {
             }
             if let inboxCaptureError = model.inboxCaptureError {
                 Label(inboxCaptureError, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+                    .labelStyle(.status(.warning))
                     .font(.callout)
             }
             if model.inboxCaptureEnabled {
@@ -1193,9 +1193,8 @@ struct PlistEditorView: View {
                         }
                         .frame(minWidth: 240)
                     if let inboxForwardEmailError = model.inboxForwardEmailError {
-                        Text(inboxForwardEmailError)
+                        StatusLabel(inboxForwardEmailError, tone: .danger)
                             .font(.caption)
-                            .foregroundStyle(.red)
                     }
                     Text("Optional — also sends each submission to this address by email. Leave blank to keep submissions only in your site's inbox.")
                         .font(.caption)
@@ -1222,9 +1221,8 @@ struct PlistEditorView: View {
                         .frame(minWidth: 200)
                 }
                 if let error = model.activityPubUsernameError {
-                    Text(error)
+                    StatusLabel(error, tone: .danger)
                         .font(.caption)
-                        .foregroundStyle(.red)
                 }
                 Text(model.activityPubUsernameLocked
                     ? "People already follow you at this handle — it can't change without losing them."
