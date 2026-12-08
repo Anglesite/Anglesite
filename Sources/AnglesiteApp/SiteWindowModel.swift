@@ -150,7 +150,7 @@ final class SiteWindowModel {
     /// doesn't live in iCloud Drive — see `SyncModel.start(package:)`.
     var sync = SyncModel()
     /// Website ▸ Earlier Versions… (#2213).
-    let earlierVersions = EarlierVersionsModel()
+    var earlierVersions = EarlierVersionsModel()
     /// When the version visitors see was published: the newest publish, or the one the newest
     /// go-back copied (#2213). Refreshed when publishing pauses and after going back, so the
     /// Publishing paused popover names the right version.
