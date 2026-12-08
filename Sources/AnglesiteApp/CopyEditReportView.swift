@@ -54,7 +54,13 @@ struct CopyEditReportView: View {
             isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
             presenting: confirming
         ) { finding in
-            Button("Replace") { model.apply(finding); confirming = nil }
+            Button("Replace") {
+                confirming = nil
+                // Apply on the next main-actor turn, after the dialog has started closing: a
+                // failure presents the alert, and some macOS releases drop a presentation made in
+                // the same action that dismisses another (#2324, #2357 review).
+                Task { @MainActor in model.apply(finding) }
+            }
             Button("Cancel", role: .cancel) { confirming = nil }
         } message: { finding in
             Text("“\(finding.excerpt)”\n\nbecomes\n\n“\(finding.suggestedRewrite)”")

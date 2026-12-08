@@ -130,19 +130,20 @@ enum CopyEditFailure {
             error: error)
     }
 
-    /// The annotation couldn't be stored. Annotations live beside the page, so the page itself
-    /// is never touched here.
+    /// The annotation couldn't be stored. What the owner may worry about is their existing
+    /// annotations, not the page: `AnnotationStore.add` either throws before writing (the limit)
+    /// or writes `annotations.json` atomically, so a failure leaves the others as they were.
     static func annotationFailed(_ error: any Error) -> OwnerFacingCopy.Failure {
         if case AnnotationStore.AnnotationStoreError.limitReached(let limit) = error {
             return OwnerFacingCopy.failure(
                 String(localized: "You already have \(limit) open annotations, the most Anglesite keeps."),
-                safe: String(localized: "Your page is unchanged."),
+                safe: String(localized: "Your other annotations are kept."),
                 next: String(localized: "Click Resolve on some of them in the chat, then try again."),
                 error: error)
         }
         return OwnerFacingCopy.failure(
             String(localized: "Anglesite couldn't save the annotation."),
-            safe: String(localized: "Your page is unchanged."),
+            safe: String(localized: "Your other annotations are kept."),
             next: String(localized: "Try again."),
             error: error)
     }

@@ -128,14 +128,14 @@ import AnglesiteCore
     @Test("the open-annotation limit names the limit and the way out")
     func annotationLimitCopy() {
         let failure = CopyEditFailure.annotationFailed(AnnotationStore.AnnotationStoreError.limitReached(50))
-        #expect(failure.summary == "You already have 50 open annotations, the most Anglesite keeps. Your page is unchanged. Click Resolve on some of them in the chat, then try again.")
+        #expect(failure.summary == "You already have 50 open annotations, the most Anglesite keeps. Your other annotations are kept. Click Resolve on some of them in the chat, then try again.")
         #expect(failure.detail?.isEmpty == false)
     }
 
-    @Test("any other annotation failure says the page is unchanged")
+    @Test("any other annotation failure says the other annotations are kept")
     func annotationOtherCopy() {
         let failure = CopyEditFailure.annotationFailed(CocoaError(.fileWriteNoPermission))
-        #expect(failure.summary == "Anglesite couldn't save the annotation. Your page is unchanged. Try again.")
+        #expect(failure.summary == "Anglesite couldn't save the annotation. Your other annotations are kept. Try again.")
         #expect(failure.detail?.isEmpty == false)
     }
 }
