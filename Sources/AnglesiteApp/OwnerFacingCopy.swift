@@ -91,7 +91,7 @@ enum OwnerFacingCopy {
         case .safetyCheckUnavailable:
             return Failure(summary: String(localized: "Anglesite's safety check couldn't run, so nothing was published."), detail: detail)
         case .cloudflareSignInUnreadable:
-            return Failure(summary: String(localized: "Anglesite couldn't read your Cloudflare sign-in. Sign in again in Settings."), detail: detail)
+            return cloudflareSignInUnreadable(detail: detail)
         case .canceled:
             return Failure(summary: String(localized: "Canceled."), detail: nil)
         case .unknown:
@@ -236,6 +236,20 @@ enum OwnerFacingCopy {
         var seen = Set<String>()
         let unique = lines.filter { seen.insert($0).inserted }
         return unique.isEmpty ? nil : unique.joined(separator: "\n")
+    }
+
+    /// "Couldn't read your Cloudflare sign-in" — shared by the publish path and any feature that
+    /// reads the stored credential itself (#2314), with the keychain error as `detail`.
+    static func cloudflareSignInUnreadable(detail: String?) -> Failure {
+        Failure(summary: String(localized: "Anglesite couldn't read your Cloudflare sign-in. Sign in again in Settings."), detail: detail)
+    }
+
+    // MARK: Site not yet published
+
+    /// The guard line for anything that needs the site's public address before the first
+    /// publish (moderation, communities, the reader). One sentence, so the sites can't drift.
+    static var noPublicAddressYet: String {
+        String(localized: "This site has no public address yet. Publish it once first.")
     }
 
     // MARK: Cloudflare account (domain tools)

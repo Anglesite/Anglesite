@@ -128,7 +128,7 @@ struct HardenSheetView: View {
             Image(systemName: "shield.lefthalf.filled")
                 .font(.system(size: 40))
                 .foregroundStyle(.secondary)
-            Text("Enter the domain to harden")
+            Text("Enter the address to protect")
                 .font(.headline)
             Text("The address must be in your Cloudflare account. If Anglesite can't make a change, sign in to Cloudflare again in Settings.")
                 .font(.callout).foregroundStyle(.secondary)

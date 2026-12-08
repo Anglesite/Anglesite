@@ -974,7 +974,7 @@ final class PlistEditorModel {
                 .map(\.content)
             let normalized = MTAStsPolicyAsset.normalizedMXList(hosts.joined(separator: "\n"))
             guard !normalized.isEmpty else {
-                mtaStsError = String(localized: "Anglesite couldn't find the mail servers for \(domain). Type them in yourself.")
+                mtaStsError = String(localized: "No usable MX records were found for \(domain). Enter the receiving mail hosts manually.")
                 return
             }
             mtaStsSettings.mxHosts = normalized.joined(separator: "\n")
@@ -1006,7 +1006,7 @@ final class PlistEditorModel {
                 }
                 if matching.contains(where: { $0.content == record.content }) { continue }
                 if !matching.isEmpty {
-                    mtaStsError = String(localized: "\(record.name) already has a different setting of this kind. Change it in Website → Manage Domain, then try again.")
+                    mtaStsError = String(localized: "A TXT record already exists for \(record.name) with different content. Update it in Website → Manage Domain, then try again.")
                     return
                 }
                 switch await domainOperations.addRecord(domain: domain, type: "TXT", name: record.name, content: record.content, ttl: 1, priority: nil, purpose: DomainRecordPurpose.Email.mtaSTS, sourceDirectory: sourceDirectory) {
@@ -1359,7 +1359,14 @@ final class PlistEditorModel {
         do {
             token = try await cloudflareToken()
         } catch {
-            inboxCaptureError = String(localized: "Anglesite couldn't read your Cloudflare sign-in. Sign in again in Settings.")
+            let failure = OwnerFacingCopy.cloudflareSignInUnreadable(detail: error.localizedDescription)
+            inboxCaptureError = failure.summary
+            // D1 (#1963): the owner sees the sentence; the keychain error goes to the Debug pane.
+            Task {
+                await LogCenter.shared.append(
+                    source: "settings", stream: .stderr,
+                    text: "inbox capture: couldn't read the Cloudflare credential: \(failure.detail ?? "")")
+            }
             return
         }
         guard let token, !token.isEmpty else {

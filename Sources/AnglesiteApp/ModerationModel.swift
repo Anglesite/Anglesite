@@ -300,7 +300,7 @@ final class ModerationModel {
 
     func ban(_ member: CommunityMember) async throws {
         guard let ownActorURL, let publishToken else {
-            errorMessage = String(localized: "This site has no known public URL yet — publish it at least once first.")
+            errorMessage = OwnerFacingCopy.noPublicAddressYet
             return
         }
         let client = CommunityMembershipClient(ownActorURL: ownActorURL, publishToken: publishToken, transport: membershipTransport)
@@ -323,7 +323,7 @@ final class ModerationModel {
     /// ``addModerator(_:)`` already use.
     func unban(_ member: CommunityMember) async {
         guard let ownActorURL, let publishToken else {
-            errorMessage = String(localized: "This site has no known public URL yet — publish it at least once first.")
+            errorMessage = OwnerFacingCopy.noPublicAddressYet
             return
         }
         let client = CommunityMembershipClient(ownActorURL: ownActorURL, publishToken: publishToken, transport: membershipTransport)
@@ -342,7 +342,7 @@ final class ModerationModel {
     /// precedent.
     func approve(_ follower: PendingFollower) async {
         guard let ownActorURL, let publishToken else {
-            errorMessage = String(localized: "This site has no known public URL yet — publish it at least once first.")
+            errorMessage = OwnerFacingCopy.noPublicAddressYet
             return
         }
         let client = CommunityMembershipClient(ownActorURL: ownActorURL, publishToken: publishToken, transport: membershipTransport)
@@ -356,7 +356,7 @@ final class ModerationModel {
 
     func removePost(_ post: AnnouncedPost) async throws {
         guard let ownActorURL, let publishToken else {
-            errorMessage = String(localized: "This site has no known public URL yet — publish it at least once first.")
+            errorMessage = OwnerFacingCopy.noPublicAddressYet
             return
         }
         let client = CommunityMembershipClient(ownActorURL: ownActorURL, publishToken: publishToken, transport: membershipTransport)
@@ -440,7 +440,7 @@ final class ModerationModel {
     /// ``target`` isn't cleared by this).
     func dismissReport(_ report: FlagReport) async {
         guard let ownActorURL, let publishToken else {
-            errorMessage = String(localized: "This site has no public address yet. Publish it once first.")
+            errorMessage = OwnerFacingCopy.noPublicAddressYet
             return
         }
         let client = CommunityMembershipClient(ownActorURL: ownActorURL, publishToken: publishToken, transport: membershipTransport)
@@ -465,7 +465,7 @@ final class ModerationModel {
             return
         }
         guard let ownActorURL, let publishToken else {
-            errorMessage = String(localized: "This site has no public address yet. Publish it once first.")
+            errorMessage = OwnerFacingCopy.noPublicAddressYet
             return
         }
         let client = CommunityMembershipClient(ownActorURL: ownActorURL, publishToken: publishToken, transport: membershipTransport)

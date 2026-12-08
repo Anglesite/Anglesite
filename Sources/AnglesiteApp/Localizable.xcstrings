@@ -53,9 +53,6 @@
         }
       }
     },
-    "%@ already has a different setting of this kind. Change it in Website → Manage Domain, then try again." : {
-
-    },
     "%@ already permits this use. Crawlers reading both your license and these signals will see them disagree." : {
 
     },
@@ -315,6 +312,9 @@
     "A Social Security number" : {
 
     },
+    "A TXT record already exists for %@ with different content. Update it in Website → Manage Domain, then try again." : {
+
+    },
     "A WAF rule was added so Bot Fight Mode doesn't block the AI Search crawler." : {
 
     },
@@ -498,9 +498,6 @@
     "Add Site" : {
 
     },
-    "Add These Settings" : {
-
-    },
     "Add UTM Code" : {
 
     },
@@ -682,9 +679,6 @@
 
     },
     "Anglesite couldn't find a Cloudflare account for this sign-in." : {
-
-    },
-    "Anglesite couldn't find the mail servers for %@. Type them in yourself." : {
 
     },
     "Anglesite couldn't find this address in your Cloudflare account: %@" : {
@@ -2270,22 +2264,22 @@
     "Enter a valid email address." : {
 
     },
+    "Enter a valid mail domain and at least one MX host to prepare the DNS records." : {
+
+    },
     "Enter an absolute URL, e.g. https://example.com/article" : {
 
     },
     "Enter an absolute URL, e.g. https://example.com/post" : {
 
     },
-    "Enter the domain to harden" : {
+    "Enter the address to manage" : {
 
     },
-    "Enter the domain to manage" : {
+    "Enter the address to protect" : {
 
     },
     "Enter the domain you already own." : {
-
-    },
-    "Enter your mail address's domain and at least one mail server to prepare these settings." : {
 
     },
     "Entries" : {
@@ -2718,9 +2712,6 @@
 
     },
     "Inbound Webmention and WebSub require the Workers Paid plan" : {
-
-    },
-    "Inbound Webmention requires the Workers Paid plan" : {
 
     },
     "Inbox Capture" : {
@@ -3356,6 +3347,9 @@
     "No unused files found" : {
 
     },
+    "No usable MX records were found for %@. Enter the receiving mail hosts manually." : {
+
+    },
     "No website details" : {
 
     },
@@ -3834,6 +3828,9 @@
 
     },
     "Publish" : {
+
+    },
+    "Publish DNS Records" : {
 
     },
     "Publish Post" : {
@@ -4334,9 +4331,6 @@
 
     },
     "Save…" : {
-
-    },
-    "Saving Cloudflare zone settings…" : {
 
     },
     "Saving the settings for %@…" : {
@@ -4976,9 +4970,6 @@
     "The pages you use to edit your site would be open to everyone." : {
 
     },
-    "The pre-deploy scan found issues that need fixing before this site can ship." : {
-
-    },
     "The preview is paused for %@. Start it again to resume." : {
 
     },
@@ -5129,9 +5120,6 @@
     "This site doesn't offer sign-in yet. Update Anglesite, then publish the site again." : {
 
     },
-    "This site has no known public URL yet — publish it at least once first." : {
-
-    },
     "This site has no public address yet. Publish it once first." : {
 
     },
@@ -5166,6 +5154,9 @@
 
     },
     "This site's saved domain settings don't match what's live on Cloudflare. Review and reconcile before publishing again." : {
+
+    },
+    "This takes a few seconds." : {
 
     },
     "This will remove the file from your site. You can bring it back with Edit ▸ Undo." : {
@@ -5328,7 +5319,7 @@
     "Use %lld%% scrolled" : {
 
     },
-    "Use Current Mail Servers" : {
+    "Use MX Records from DNS" : {
 
     },
     "Use Selection for Find" : {
@@ -5338,9 +5329,6 @@
 
     },
     "Use a temporary Cloudflare Pages domain later, such as %@." : {
-
-    },
-    "Use a temporary Cloudflare Workers domain later, such as %@." : {
 
     },
     "Use only lowercase letters, numbers, hyphens, and underscores." : {
@@ -5580,7 +5568,7 @@
     "You aren't signed in to Cloudflare." : {
 
     },
-    "You aren't signed in to Cloudflare. Sign in in Settings." : {
+    "You aren't signed in to Cloudflare. Open Settings to sign in." : {
 
     },
     "You can still apply this theme as it is." : {

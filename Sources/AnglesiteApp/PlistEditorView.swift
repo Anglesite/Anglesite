@@ -646,7 +646,7 @@ struct PlistEditorView: View {
                                     .frame(minWidth: 260, minHeight: 72)
                                     .overlay { RoundedRectangle(cornerRadius: 5).stroke(.secondary.opacity(0.25)) }
                                     .accessibilityLabel("Allowed MX hosts")
-                                Button("Use Current Mail Servers") { Task { await model.detectMtaStsMXHosts() } }
+                                Button("Use MX Records from DNS") { Task { await model.detectMtaStsMXHosts() } }
                                     .disabled(MTAStsPolicyAsset.normalizedDomain(model.mtaStsSettings.domain).isEmpty || model.isPublishingMtaStsDNS)
                             }
                         }
@@ -661,13 +661,13 @@ struct PlistEditorView: View {
             }
 
             if model.mtaStsSettings.mode != .disabled {
-                SettingsBox(title: "Settings to Add to Your Address") {
+                SettingsBox(title: "Required DNS Records") {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Point mta-sts.\(displayDomain) at this published site and ensure it has a valid HTTPS certificate. Add these TXT records automatically, or copy them into Website → Manage Domain. The MTA-STS ID changes automatically when this policy changes.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                         if mtaStsDNSRecords.isEmpty {
-                            Text("Enter your mail address's domain and at least one mail server to prepare these settings.")
+                            Text("Enter a valid mail domain and at least one MX host to prepare the DNS records.")
                                 .font(.callout)
                                 .foregroundStyle(.orange)
                         } else {
@@ -677,7 +677,7 @@ struct PlistEditorView: View {
                                     Text(record.content).font(.callout.monospaced()).textSelection(.enabled)
                                 }
                             }
-                            Button("Add These Settings") { Task { await model.publishMtaStsDNSRecords() } }
+                            Button("Publish DNS Records") { Task { await model.publishMtaStsDNSRecords() } }
                                 .buttonStyle(.borderedProminent)
                                 .disabled(model.isPublishingMtaStsDNS)
                         }

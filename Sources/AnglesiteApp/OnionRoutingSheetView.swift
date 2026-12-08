@@ -133,7 +133,7 @@ struct OnionRoutingSheetView: View {
         VStack(spacing: 12) {
             Spacer()
             ProgressView().controlSize(.large)
-            Text("Reading the settings for \(domain)…")
+            Text("This takes a few seconds.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
             Spacer()
