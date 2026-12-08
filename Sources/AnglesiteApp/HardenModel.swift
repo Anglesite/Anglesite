@@ -212,24 +212,12 @@ final class HardenModel {
             detail: "No Cloudflare zone matched \"\(domain)\". The API token needs Zone Read permission for it.")
     }
 
-    /// A thrown failure while reading the live zone. The next step depends on the cause, as in
-    /// `OnionRoutingModel`/`DomainConfigAuditModel`; the error itself goes only in `detail`:
-    /// - a rejected token is fixed in Settings;
-    /// - a Cloudflare refusal (`.api`) fails the same way on retry, so point at its reason;
-    /// - other Cloudflare failures (5xx, 429, an unreadable reply) are worth another try;
-    /// - anything else is a connection problem.
+    /// A thrown failure while reading the live zone. The next step depends on the cause
+    /// (`CloudflareFailureCopy`); the error itself goes only in `detail`.
     private static func checkFailure(domain: String, error: any Error) -> Phase {
-        let next: String
-        switch error as? CloudflareError {
-        case .unauthorized:
-            next = String(localized: "Check your Cloudflare API token in Settings → Credentials. It needs permission to read zone settings and DNS. Then try again.")
-        case .api:
-            next = String(localized: "Cloudflare refused the request. Show Details has Cloudflare's reason.")
-        case .http, .malformedResponse:
-            next = String(localized: "Try again in a few minutes.")
-        case nil:
-            next = String(localized: "Check your internet connection, then try again.")
-        }
+        let next = CloudflareFailureCopy.nextStep(
+            for: error,
+            tokenStep: String(localized: "Check your Cloudflare API token in Settings → Credentials. It needs permission to read zone settings and DNS. Then try again."))
         let failure = OwnerFacingCopy.failure(
             String(localized: "Anglesite couldn't read the settings for \(domain) from Cloudflare."),
             safe: Step.check.safe, next: next, error: error)
