@@ -45,6 +45,7 @@ extension SiteToolbarItemID {
         case .insert: String(localized: "Insert")
         case .websiteInspector: String(localized: "Website Inspector")
         case .publishStatus: String(localized: "Publish Status")
+        case .setupTasks: String(localized: "Setup Tasks")
         }
     }
 }

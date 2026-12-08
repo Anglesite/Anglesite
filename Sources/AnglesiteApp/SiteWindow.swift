@@ -828,6 +828,17 @@ struct SiteWindow: View {
             .help("Show or hide the block palette")
             .accessibilityIdentifier(AXID.toolbar(.wysiwygPalette))
 
+        case .setupTasks:
+            // Same toggle as View ▸ Show/Hide Setup Tasks (⌥⌘K); the shortcut lives on the menu
+            // item only, so it isn't registered twice.
+            Button {
+                activateInspector(.setup)
+            } label: {
+                Label("Setup Tasks", systemImage: "checklist")
+            }
+            .help("Show or hide setup tasks")
+            .accessibilityIdentifier(AXID.toolbar(.setupTasks))
+
         case .websiteInspector:
             Button {
                 toggleWebsiteInspector()
@@ -1298,6 +1309,11 @@ struct SiteWindow: View {
                     // Far trailing, immediately before the selection inspector toggle (#714 v2 slice 3) —
                     // the Website inspector (Document analog) is always available, unlike `inspector`
                     // (Format analog) which disables with no selection, so this item never disables.
+                    // Setup tasks share the inspector panel, so the toggle sits with the other two.
+                    ToolbarItem(id: SiteToolbarItemID.setupTasks.rawValue, placement: .primaryAction) {
+                        toolbarItemContent(.setupTasks, site: site)
+                    }
+
                     ToolbarItem(id: SiteToolbarItemID.websiteInspector.rawValue, placement: .primaryAction) {
                         toolbarItemContent(.websiteInspector, site: site)
                     }

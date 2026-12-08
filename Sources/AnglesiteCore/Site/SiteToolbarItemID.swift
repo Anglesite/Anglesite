@@ -45,6 +45,9 @@ public enum SiteToolbarItemID: String, CaseIterable, Sendable {
     /// Whether visitors see the latest changes: Live, Changes waiting, Publishing…, Waiting for
     /// connection, Not published, Couldn't publish (#2212).
     case publishStatus
+    /// Toggles the setup task list (#2370 follow-up): Hosting, Address, Email and how far along
+    /// each is. Default-visible so a first-time owner finds the list without the View menu.
+    case setupTasks
 
     /// Whether this item starts in the toolbar's curated default set, vs. hidden in the palette
     /// until a user adds it via View ▸ Customize Toolbar… (#510). `SiteWindow` drives each item's
@@ -58,7 +61,7 @@ public enum SiteToolbarItemID: String, CaseIterable, Sendable {
              .aiSearch, .domain, .integration, .siriReadiness, .relatedPages, .github, .styleGuide:
             return false
         case .openInBrowser, .insert, .deploy, .chat, .inspector, .wysiwygPalette, .sync,
-             .securityReports, .websiteInspector, .publishStatus:
+             .securityReports, .websiteInspector, .publishStatus, .setupTasks:
             return true
         }
     }

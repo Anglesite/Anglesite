@@ -4636,6 +4636,9 @@
     "Settings" : {
 
     },
+    "Setup Tasks" : {
+
+    },
     "Share published URL" : {
 
     },
@@ -4700,6 +4703,9 @@
 
     },
     "Show or hide %@" : {
+
+    },
+    "Show or hide setup tasks" : {
 
     },
     "Show or hide the block palette" : {
