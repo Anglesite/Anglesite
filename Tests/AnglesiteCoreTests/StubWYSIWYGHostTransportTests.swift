@@ -109,4 +109,42 @@ struct StubWYSIWYGHostTransportTests {
         }
         #expect(model.blocks["s"]?.slots["default"] == ["c"])
     }
+
+    // #2351 review: Duplicate → Undo → Redo on the stub, with the client-side inverse the
+    // controller registers for a non-invertible transport. The original's subtree must stay as it
+    // was the whole time, and the redone copy must again have children of its own. (The stub's
+    // deleteBlock keeps descendants in `blocks`, as it does for any delete, so that undoing a
+    // delete can reinsert the block with its child ids.)
+    @Test("Duplicate, Undo, Redo leaves the original's subtree untouched")
+    func duplicateUndoRedoKeepsOriginal() async throws {
+        let h2 = BlockNode(id: "h2", kind: .text, componentName: "h2", props: [:], slots: [:], sourceSpan: [0, 0])
+        let section = BlockNode(id: "s", kind: .element, componentName: "section", props: [:], slots: ["default": ["h2"]], sourceSpan: [0, 0])
+        let seeded = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: ["s"], blocks: ["s": section, "h2": h2])
+        let transport = StubWYSIWYGHostTransport(model: seeded)
+
+        let content = BlockNodeContent(kind: .element, componentName: "section", props: [:], slots: ["default": ["h2"]], sourceSpan: [0, 0], duplicateOf: "s")
+        let duplicate = Op.insertBlock(parentId: rootParentID, slot: "main", index: 1, newId: "s2", block: content)
+
+        guard case .applied(let afterDuplicate) = await transport.sendOp(OpEnvelope(id: "1", targetVersion: "v0", op: duplicate)) else {
+            Issue.record("duplicate was not applied"); return
+        }
+        let undo = WYSIWYGOpInverter.invert(duplicate)
+        guard case .applied(let afterUndo) = await transport.sendOp(OpEnvelope(id: "2", targetVersion: afterDuplicate.version, op: undo)) else {
+            Issue.record("undo was not applied"); return
+        }
+        #expect(afterUndo.rootIds == ["s"])
+        #expect(afterUndo.blocks["s2"] == nil)
+        #expect(afterUndo.blocks["s"] == section)
+        #expect(afterUndo.blocks["h2"] == h2)
+
+        guard case .applied(let afterRedo) = await transport.sendOp(OpEnvelope(id: "3", targetVersion: afterUndo.version, op: duplicate)) else {
+            Issue.record("redo was not applied"); return
+        }
+        #expect(afterRedo.rootIds == ["s", "s2"])
+        let redoneChildren = try #require(afterRedo.blocks["s2"]?.slots["default"])
+        #expect(redoneChildren.count == 1)
+        #expect(redoneChildren.first != "h2")
+        #expect(afterRedo.blocks["s"] == section)
+        #expect(afterRedo.blocks["h2"] == h2)
+    }
 }

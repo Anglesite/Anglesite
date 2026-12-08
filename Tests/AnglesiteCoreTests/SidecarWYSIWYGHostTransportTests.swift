@@ -499,4 +499,28 @@ struct SidecarWYSIWYGHostTransportTests {
         #expect(undoRouter.messages.first?.op == EditMessage.Op.deleteBlock)
         #expect(undoRouter.messages.first.flatMap { attrValue($0, "nodeId") } == .string("n12"))
     }
+
+    // #2351 review: the only correct undo for a duplicate is the sidecar's deleteBlock of the copy.
+    // An applied reply with no inverse must not let the controller fall back to the client-side
+    // inverse (which names the app-side newId), so it comes back as a rejection that still carries
+    // the fresh model.
+    @Test func duplicateAppliedWithoutInverseIsRejectedWithTheFreshModel() async {
+        let pageModelClient = PageModelClient(toolCaller: { _, _ in
+            let data = try! JSONEncoder().encode(emptyPageModel(version: "sha256:fresh999999"))
+            return MCPClient.ToolCallResult(content: [.init(type: "text", text: String(data: data, encoding: .utf8))], isError: false)
+        })
+        let editRouter = SequencedEditRouter(replies: [EditReply(id: "req-dup", status: .applied, message: nil)])
+        let transport = SidecarWYSIWYGHostTransport(path: "src/pages/index.astro", pageModelClient: pageModelClient, editRouter: editRouter, rootId: "n0")
+
+        let content = BlockNodeContent(
+            kind: .element, componentName: "section", props: [:], slots: ["default": ["n6"]], sourceSpan: [0, 0], duplicateOf: "n5")
+        let op = Op.insertBlock(parentId: "n2", slot: "default", index: 1, newId: "app-uuid", block: content)
+        let (result, serverInverse) = await transport.sendOpReportingServerInverse(
+            OpEnvelope(id: "req-dup", targetVersion: "sha256:base", op: op))
+
+        guard case .rejected(let reason, _, let freshModel) = result else { Issue.record("expected .rejected, got \(result)"); return }
+        #expect(reason == .hostError)
+        #expect(freshModel?.version == "sha256:fresh999999")
+        #expect(serverInverse == nil)
+    }
 }

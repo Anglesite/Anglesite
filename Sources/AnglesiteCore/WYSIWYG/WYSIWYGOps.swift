@@ -128,8 +128,13 @@ public struct BlockNodeContent: Codable, Equatable, Sendable {
     /// (`SidecarWYSIWYGHostTransport` sends the sidecar's `duplicateBlock` op), because the other
     /// fields here describe only the block's own tag, props, and text: `slots` names the
     /// original's children, and copying those ids would make the two blocks share children.
-    /// `StubWYSIWYGHostTransport` deep-copies the subtree with fresh ids. App-side only: the JS
-    /// engine never sends or reads it.
+    /// `StubWYSIWYGHostTransport` deep-copies the subtree with fresh ids.
+    ///
+    /// When this is set, the op's `parentId`/`slot`/`index` are ignored on the sidecar: the copy
+    /// always lands as the original's next sibling. Set it only for an insert at that position.
+    ///
+    /// Swift-only addition to TS's `Omit<BlockNode, "id">`: the synthesized `Codable` encodes it
+    /// when set, but the JS engine never sets it, and it ignores the key if it ever sees it.
     public var duplicateOf: BlockId?
 
     public init(kind: BlockKind, componentName: String, props: [String: PropValue], slots: [String: [BlockId]], sourceSpan: [Int], richText: [RichTextRun]? = nil, manifestName: String? = nil, duplicateOf: BlockId? = nil) {

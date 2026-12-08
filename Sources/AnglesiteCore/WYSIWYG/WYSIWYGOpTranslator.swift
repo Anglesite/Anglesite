@@ -27,8 +27,9 @@ public enum WYSIWYGOpTranslator {
             if let original = block.duplicateOf {
                 // Duplicate (#2351): `nodeSpec(for:)` names only a tag, so the original's children
                 // would never reach the wire. The sidecar copies the original's source markup
-                // itself and places the copy right after it, which is the same parent/index the
-                // controller asked for (`location.index + 1`).
+                // itself and places the copy right after it. The op's parent/index are not sent:
+                // `duplicateOf`'s contract is that the copy goes right after the original, which is
+                // what the controller asks for (`location.index + 1`).
                 return ComponentStructureEditBuilder.duplicateBlock(
                     id: requestId, path: path, baseVersion: baseVersion, nodeId: original)
             }
