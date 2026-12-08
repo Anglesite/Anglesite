@@ -864,6 +864,9 @@
     "Anglesite couldn't reach your site to load your followers." : {
 
     },
+    "Anglesite couldn't read the redirects already saved for this site." : {
+
+    },
     "Anglesite couldn't read the settings for %@ from Cloudflare." : {
 
     },
@@ -4836,9 +4839,6 @@
 
     },
     "Save this site's latest changes to its online backup" : {
-
-    },
-    "Save to docs/social-calendar.md" : {
 
     },
     "Save your website" : {

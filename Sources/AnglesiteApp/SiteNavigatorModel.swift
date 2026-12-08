@@ -374,8 +374,24 @@ final class SiteNavigatorModel {
         guard let sourceDirectory else { return false }
         redirectSaveError = nil
         let store = RedirectsStore(sourceDirectory: sourceDirectory)
+        // A read failure (e.g. a `redirects.json` edited outside Anglesite that no longer
+        // decodes) fails the same way on every retry, so it gets its own copy (#2424 review).
+        var entries: [RedirectsStore.RedirectEntry]
         do {
-            var entries = try store.load()
+            entries = try store.load()
+        } catch {
+            redirectSaveError = RedirectSaveFailure.readFailure(error)
+            return false
+        }
+        // Checked before `validate`, which tests the destination rules first: an owner who typed a
+        // bad destination for an address that already has a redirect would otherwise fix the
+        // destination only to be told to click Skip.
+        if entries.contains(where: { $0.source == source }) {
+            redirectSaveError = RedirectSaveFailure.failure(
+                RedirectsStore.ValidationError.duplicateSource(source), source: source, destination: destination)
+            return false
+        }
+        do {
             entries.append(RedirectsStore.RedirectEntry(source: source, destination: destination, code: code))
             try store.save(entries)
             _ = await gitCommit(sourceDirectory, "redirects.json", "anglesite: add redirect \(source) → \(destination)")
@@ -395,6 +411,15 @@ enum RedirectSaveFailure {
     private static var safe: String { String(localized: "No redirect was added.") }
     private static var fixExisting: String {
         String(localized: "Fix it in Website ▸ Website Settings… ▸ Redirects, then try again.")
+    }
+
+    /// The redirects already saved for the site couldn't be read: a retry fails the same way.
+    static func readFailure(_ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't read the redirects already saved for this site."),
+            safe: safe,
+            next: String(localized: "Click Skip."),
+            error: error)
     }
 
     static func failure(_ error: any Error, source: String, destination: String) -> OwnerFacingCopy.Failure {

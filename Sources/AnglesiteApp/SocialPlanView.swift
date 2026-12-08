@@ -41,7 +41,7 @@ struct SocialPlanView: View {
                     HStack {
                         Spacer()
                         if model.saved { Label("Saved", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
-                        Button("Save to docs/social-calendar.md") { model.save() }
+                        Button("Save") { model.save() }
                             .keyboardShortcut(.defaultAction)
                             .disabled(model.saved)
                     }
