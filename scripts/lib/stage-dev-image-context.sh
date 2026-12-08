@@ -86,7 +86,9 @@ stage_dev_image_context() {
     # artifact (never rebuilt automatically), a checkout that predates this requirement would
     # otherwise bake that mismatch into the image with no signal until a `tools/call` fails at
     # runtime. Matches the CI sidecar pin in .github/workflows/ci.yml — bump both together.
-    require_min_sidecar_version "$sidecar_src" "1.9.0"
+    # v1.15.0 adds the `duplicateBlock` op (sidecar #476) that the canvas's Duplicate sends for a
+    # block with child blocks (#2351); an older image refuses it.
+    require_min_sidecar_version "$sidecar_src" "1.15.0"
 
     local sidecar_stage="$ctx/mcp-sidecar"
     echo "Staging MCP sidecar from $sidecar_src → $sidecar_stage"
