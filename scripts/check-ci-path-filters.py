@@ -6,12 +6,14 @@ job, which list individual scripts instead of `scripts/**`. If a job gains a ste
 a script its group does not list, a PR changing only that script would skip the job that
 exercises it. This reads ci.yml as text (stdlib only, no YAML parser) and fails when:
 
-  * a guarded job's `if:` no longer names its expected group, or
-  * a `scripts/…` or `container/…` path on a non-comment line of a guarded job matches no
-    pattern in that group's `matches … && <group>=true` line.
+  * a guarded job's `if:` no longer names its expected group,
+  * a group no longer lists one of the inputs every Swift build depends on (COMPILE_INPUTS), or
+  * a repo path on a non-comment line of a guarded job — under `scripts/`, `container/`,
+    `Resources/` or `.github/actions/`, written bare or as `./…`, `$VAR/…` or `${VAR}/…` —
+    matches no pattern in that group's `matches … && <group>=true` line.
 
 It cannot see what a listed script sources in turn, so when you list a script, list what it
-sources too. Usage: check-ci-path-filters.py [path/to/ci.yml]
+sources too. scripts/check-ci-path-filters.test.sh holds the failure cases. Usage: check-ci-path-filters.py [path/to/ci.yml]
 """
 import fnmatch
 import re
@@ -24,6 +26,34 @@ GUARDED = {
     "xcode27-compile": "swiftMac",
     "ios-build": "swiftMac",
 }
+
+# What any Swift build or test reads, so what every macOS group must keep listing. The
+# per-job check below cannot catch one of these being dropped: no step names them.
+COMPILE_INPUTS = [
+    "Package.swift",
+    "Package.resolved",
+    "project.yml",
+    "Sources/**",
+    "Tests/**",
+    ".github/workflows/ci.yml",
+]
+
+# A repo path as a step would write it: optionally behind `./` or a `$VAR/` / `${VAR}/`
+# prefix, but not in the middle of some longer path (`…/Template/scripts/x` is one token
+# starting at `Resources/`, not a second one starting at `scripts/`).
+TOKEN = re.compile(
+    r"(?<![\w./$}-])(?:\./|\$\{?\w+\}?/)?"
+    r"((?:scripts|container|Resources|\.github/actions)/[A-Za-z0-9_./-]+)"
+)
+
+
+def listed(token, patterns):
+    # `token + "/"` lets a directory (`working-directory: Resources/Template`) match `dir/**`.
+    return any(
+        fnmatch.fnmatchcase(token, pat) or fnmatch.fnmatchcase(token + "/", pat)
+        for pat in patterns
+    )
+
 
 path = sys.argv[1] if len(sys.argv) > 1 else ".github/workflows/ci.yml"
 lines = open(path, encoding="utf-8").read().split("\n")
@@ -54,18 +84,21 @@ for job, group in GUARDED.items():
     body = jobs[job]
     if not any(re.match(rf"    if: needs\.changes\.outputs\.{group} == 'true'\s*$", l) for l in body):
         errors.append(f"job '{job}' is not gated on needs.changes.outputs.{group}")
+    for needed in COMPILE_INPUTS:
+        if needed not in groups[group]:
+            errors.append(f"the {group} path group (job '{job}') no longer lists {needed}")
     used = set()
     for l in body:
         if l.lstrip().startswith("#"):
             continue
-        for token in re.findall(r"(?<![\w./-])(?:scripts|container)/[A-Za-z0-9_./-]+", l):
+        for token in TOKEN.findall(l):
             used.add(token.rstrip("./"))
     for token in sorted(used):
-        if not any(fnmatch.fnmatchcase(token, pat) for pat in groups[group]):
+        if not listed(token, groups[group]):
             errors.append(f"job '{job}' uses {token}, which the {group} path group does not list")
 
 if errors:
-    for e in errors:
+    for e in dict.fromkeys(errors):
         print(f"::error file={path}::{e}")
     print(f"\n{len(errors)} problem(s). Add the path to the group's `matches` line in the "
           "`changes` job, or the job will be skipped by a PR that changes only that file.")

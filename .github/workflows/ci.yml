@@ -1395,6 +1395,8 @@ jobs:
       # to that script silently skips the only job that exercises it.
       - name: Check macOS path filters cover the scripts those jobs run
         run: python3 scripts/check-ci-path-filters.py
+      - name: Test check-ci-path-filters.py
+        run: scripts/check-ci-path-filters.test.sh
 
   ci:
     name: CI required checks

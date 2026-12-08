@@ -34,7 +34,9 @@ skips all four; a template-only PR runs `build-test` alone. If you add a
 step to a macOS job that runs a script, add that script (and anything it
 sources) to the job's group: the `workflow-lint` lane runs
 `scripts/check-ci-path-filters.py`, which fails when a macOS job uses a
-`scripts/…` or `container/…` path its group does not list.
+path under `scripts/`, `container/`, `Resources/` or `.github/actions/`
+that its group does not list, or when a group drops one of the inputs every
+Swift build reads.
 
 **`build-test` and `concurrency-tsan` skip app-only PRs.** A PR whose only
 Swift-relevant changes are under `Sources/AnglesiteApp`,
