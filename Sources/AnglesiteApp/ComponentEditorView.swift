@@ -199,7 +199,17 @@ struct ComponentEditorView: View {
                 // "Preview Starting…" placeholder rather than an error page.
                 ContentUnavailableView("Preview Starting…", systemImage: "hourglass")
             } else {
-                ContentUnavailableView("Can't Open Component", systemImage: "exclamationmark.triangle", description: Text(error))
+                ContentUnavailableView {
+                    Label("Can't Open Component", systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text(error)
+                } actions: {
+                    Button("Try Again") { Task { await model.load() } }
+                        .disabled(model.isLoading)
+                    if let detail = model.loadErrorDetail {
+                        FailureDetailsView(detail: detail).frame(maxWidth: 420)
+                    }
+                }
             }
         } else if model.isLoading || model.model == nil {
             ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)

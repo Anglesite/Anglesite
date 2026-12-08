@@ -61,6 +61,10 @@ final class ComponentEditorModel {
     private(set) var model: ComponentModel?
     private(set) var loadError: String?
     private(set) var loadErrorReason: LoadErrorReason?
+    /// The technical text behind an `.other` `loadError`, for Show Details (#2292). `nil` for
+    /// `.notConnected` and `.unparseable`, whose `loadError` is shown differently (a placeholder,
+    /// and the compiler diagnostic under the parse-failure view's own Details).
+    private(set) var loadErrorDetail: String?
     private(set) var isLoading = false
     var selectedNodeID: String?
     var computedStyles: [String: String] = [:]
@@ -205,6 +209,7 @@ final class ComponentEditorModel {
         guard let client = context.modelClient else {
             loadError = String(localized: "Site is not running yet.")
             loadErrorReason = .notConnected
+            loadErrorDetail = nil
             return
         }
         isLoading = true
@@ -214,6 +219,7 @@ final class ComponentEditorModel {
             setModel(fetched)
             loadError = nil
             loadErrorReason = nil
+            loadErrorDetail = nil
             knobValues = Dictionary(
                 uniqueKeysWithValues: (fetched.frontmatter?.props ?? []).map {
                     ($0.name, KnobDefaults.value(for: $0))
@@ -221,16 +227,28 @@ final class ComponentEditorModel {
             )
             projectComponents = SiteFileTree.scan(siteRoot: context.sourceRoot)[.components] ?? []
         } catch let error as ComponentModelClient.ModelError {
-            loadError = error.friendlyMessage
             switch error {
-            case .notConnected: loadErrorReason = .notConnected
-            case .toolFailed(let reason, _): loadErrorReason = reason == "parse-failed" ? .unparseable : .other
-            case .decodeFailed: loadErrorReason = .other
+            case .notConnected:
+                loadError = error.friendlyMessage
+                loadErrorReason = .notConnected
+                loadErrorDetail = nil
+            case .toolFailed(let reason, _) where reason == "parse-failed":
+                // The compiler diagnostic, shown under the parse-failure view's Details.
+                loadError = error.friendlyMessage
+                loadErrorReason = .unparseable
+                loadErrorDetail = nil
+            case .toolFailed, .decodeFailed:
+                setOtherLoadFailure(ComponentEditorFailure.load(error))
             }
         } catch {
-            loadError = String(localized: "Couldn't load this component: \(error.localizedDescription)")
-            loadErrorReason = .other
+            setOtherLoadFailure(ComponentEditorFailure.load(error))
         }
+    }
+
+    private func setOtherLoadFailure(_ failure: OwnerFacingCopy.Failure) {
+        loadError = failure.summary
+        loadErrorDetail = failure.detail
+        loadErrorReason = .other
     }
 
     /// Every successful write/fetch replaces `model` through this single choke point instead of
@@ -863,5 +881,34 @@ final class ComponentEditorModel {
     /// unit-testable on CI (app-target Swift tests don't run there).
     func canExtractComponent(_ row: ComponentOutline.Row) -> Bool {
         ComponentOutline.isExtractable(row.node)
+    }
+}
+
+/// Owner-facing copy for a component that couldn't be opened for some reason other than a parse
+/// failure or a preview that isn't running yet (#2292). Loading only reads the file, so the site
+/// is unchanged. The raw reason goes only in `detail` (Show Details).
+enum ComponentEditorFailure {
+    static func load(_ error: any Error) -> OwnerFacingCopy.Failure {
+        let next: String
+        let detail: String
+        switch error as? ComponentModelClient.ModelError {
+        case .decodeFailed(let reason):
+            // The app and its bundled editing service disagree on the model's shape: a retry
+            // fails the same way.
+            next = String(localized: "Update Anglesite, then try again.")
+            detail = "decode-failed: \(reason)"
+        case .toolFailed(let reason, let toolDetail):
+            next = String(localized: "Click Try Again.")
+            detail = "\(reason): \(toolDetail)"
+        case .notConnected, nil:
+            next = String(localized: "Click Try Again.")
+            detail = OwnerPhrasing.technicalDetail(for: error)
+        }
+        return OwnerFacingCopy.Failure(
+            summary: OwnerPhrasing.compose(
+                happened: String(localized: "Anglesite couldn't open this component."),
+                safe: String(localized: "Your site is unchanged."),
+                next: next),
+            detail: detail)
     }
 }
