@@ -687,6 +687,9 @@
     "Anglesite couldn't change the Worker name." : {
 
     },
+    "Anglesite couldn't check this site's security contact setup on GitHub. Try again." : {
+
+    },
     "Anglesite couldn't clear this site's chat history." : {
 
     },
@@ -711,7 +714,13 @@
     "Anglesite couldn't load your list of sites." : {
 
     },
+    "Anglesite couldn't load your visitor numbers from Cloudflare." : {
+
+    },
     "Anglesite couldn't look up %@ on Cloudflare." : {
+
+    },
+    "Anglesite couldn't make website icons from that image." : {
 
     },
     "Anglesite couldn't mark that annotation as resolved." : {
@@ -738,16 +747,40 @@
     "Anglesite couldn't read this site's history. Your site on this Mac is unchanged." : {
 
     },
+    "Anglesite couldn't read this site's settings." : {
+
+    },
+    "Anglesite couldn't read your Cloudflare sign-in." : {
+
+    },
     "Anglesite couldn't read your Cloudflare sign-in. Sign in again in Settings." : {
 
     },
     "Anglesite couldn't read your Cloudflare sign-in. Your edits are saved. Sign in again in Settings." : {
 
     },
+    "Anglesite couldn't read your GitHub sign-in." : {
+
+    },
     "Anglesite couldn't remove “%@” from its list." : {
 
     },
     "Anglesite couldn't rename “%@”." : {
+
+    },
+    "Anglesite couldn't save the Atmosphere setting." : {
+
+    },
+    "Anglesite couldn't save the Worker change." : {
+
+    },
+    "Anglesite couldn't save the inbox capture setting." : {
+
+    },
+    "Anglesite couldn't save these settings." : {
+
+    },
+    "Anglesite couldn't save this change." : {
 
     },
     "Anglesite couldn't save this site's changes into its history." : {
@@ -762,6 +795,12 @@
     "Anglesite couldn't save this site's history to iCloud Drive. Your site on this Mac is unchanged, and sync tries again on its own." : {
 
     },
+    "Anglesite couldn't save your UTM campaigns." : {
+
+    },
+    "Anglesite couldn't save your analytics settings." : {
+
+    },
     "Anglesite couldn't save your answer." : {
 
     },
@@ -771,7 +810,22 @@
     "Anglesite couldn't save your changes to this site's CMS." : {
 
     },
+    "Anglesite couldn't save your content licensing." : {
+
+    },
+    "Anglesite couldn't save your email protection settings." : {
+
+    },
     "Anglesite couldn't save your license choice." : {
+
+    },
+    "Anglesite couldn't save your redirects." : {
+
+    },
+    "Anglesite couldn't save your security contact settings." : {
+
+    },
+    "Anglesite couldn't save your website's language." : {
 
     },
     "Anglesite couldn't send this site's changes to its online backup. Check your connection and GitHub sign-in, then try again." : {
@@ -781,6 +835,9 @@
 
     },
     "Anglesite couldn't set up AI Search." : {
+
+    },
+    "Anglesite couldn't update your email protection records on Cloudflare. Try again." : {
 
     },
     "Anglesite is open source. The complete source code for this version, including the libgit2 and LibXDiff code built into it, is published on GitHub with instructions for rebuilding it." : {
@@ -1597,6 +1654,9 @@
 
     },
     "Connect to GitHub" : {
+
+    },
+    "Connect your GitHub account again in Settings." : {
 
     },
     "Connect “%@”?" : {
@@ -4774,6 +4834,9 @@
     "Sign in again to save changes to this site's CMS." : {
 
     },
+    "Sign in to Cloudflare again in Settings." : {
+
+    },
     "Sign in to Cloudflare so Anglesite can find your EmDash sites." : {
 
     },
@@ -5363,7 +5426,13 @@
     "Try Again" : {
 
     },
+    "Try a different image." : {
+
+    },
     "Try again in a few minutes." : {
+
+    },
+    "Try again later." : {
 
     },
     "Try again, or choose a different folder." : {
@@ -5788,6 +5857,9 @@
 
     },
     "Your community was created, but something above needs attention before it can preview. You can open it anyway and fix it from the community window." : {
+
+    },
+    "Your current icons are unchanged." : {
 
     },
     "Your editing pages" : {
