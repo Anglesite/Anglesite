@@ -102,14 +102,20 @@ going back (§3) depends on the app's own copy.
   hex characters of BLAKE3 over the file's base64 content plus its extension: wrangler's
   `createFileHasher`, an internal detail rather than a documented contract. Apple's frameworks
   have no BLAKE3, and computing it in `AnglesiteCore` would mean a new Swift dependency or a
-  hand-written hash. The container already runs Node. The script would use `hash-wasm`, the
+  hand-written hash. The container already runs Node. The script uses `hash-wasm`, the
   library wrangler bundles (wrangler doesn't export it, and the `blake3-wasm` in today's tree
-  arrives only through a nested older wrangler). **That is a new template dependency and needs
-  the owner's approval (CONTRIBUTING) before slice 1.**
-- **Drift from what wrangler sent.** The script applies wrangler's own exclusions
-  (`.assetsignore`, `_headers`, `_redirects`, `_worker.js`, the size limit). Two checks keep a
-  mismatch from turning into the wrong owner message. First, CI runs a fixture test of the script
-  against the pinned wrangler (the template pins it exactly) on a sample `dist/`. Second, right
+  arrives only through a nested older wrangler), pinned exactly to wrangler's copy. The owner
+  approved it as a template dependency on 2026-12-08 (#2213).
+- **Drift from what wrangler sent.** The script leaves out what wrangler leaves out
+  (`.assetsignore`, `_headers`, `_redirects` and whatever `.assetsignore` lists) and fails where
+  wrangler would refuse the deploy (a Pages `_worker.js`, a file over the size limit).
+  `.assetsignore` takes gitignore patterns; the script reproduces only those that name paths
+  outright (plain names, a leading or trailing `/`), which is what the EmDash build writes. For
+  any other pattern it records no manifest rather than guess, and that publish gets
+  `assetManifest: none`. Two checks keep a mismatch from turning into the wrong owner message.
+  First, CI runs the script's test, which runs the pinned wrangler (the template pins it exactly)
+  against a fake Cloudflare API on sample files and compares the manifest wrangler sends with
+  the script's. Second, right
   after each publish, the app opens an assets upload session for the manifest it recorded and
   abandons it: `buckets` must be empty, since wrangler has just uploaded every file. If they
   aren't, the app logs an internal "manifest drift" error to the Debug pane and stores
@@ -256,9 +262,9 @@ relatively and spoken absolutely ("Tuesday, December 1 at 3:12 PM").
 
 1. **History.** Add `--tag`/`--message` to the deploy, read the version and deployment after
    each publish, and write `Config/publish-history.json` with each publish's verified asset
-   manifest (§1). It needs the owner's approval of `hash-wasm` first. It is `AnglesiteCore` plus
-   one template script, tested against recorded API responses and a wrangler fixture. It is
-   useful on its own: Cloudflare's dashboard becomes readable.
+   manifest (§1). It is `AnglesiteCore` plus one template script (`scripts/asset-manifest.ts`),
+   tested against recorded API responses and a wrangler fixture. It is useful on its own:
+   Cloudflare's dashboard becomes readable. The script lands first, on its own.
 2. **Pause.** Add the queue `paused` state, `PublishStatus.paused`, the menu items and the
    popover actions. This also needs no Cloudflare work.
 3. **Go back.** Add the new-version upload and the deployments `POST` (§3), the Earlier Versions
