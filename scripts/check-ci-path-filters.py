@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check that ci.yml's narrow macOS path groups list every script their jobs run.
 
-The four macOS jobs are gated on the `swiftMac` / `swiftMacTest` outputs of the `changes`
+The four macOS jobs are gated on the `swiftMac` / `swiftMacTsan` / `swiftMacTest` outputs of the `changes`
 job, which list individual scripts instead of `scripts/**`. If a job gains a step that runs
 a script its group does not list, a PR changing only that script would skip the job that
 exercises it. This reads ci.yml as text (stdlib only, no YAML parser) and fails when:
@@ -10,8 +10,8 @@ exercises it. This reads ci.yml as text (stdlib only, no YAML parser) and fails 
   * a `scripts/…` or `container/…` path on a non-comment line of a guarded job matches no
     pattern in that group's `matches … && <group>=true` line.
 
-It cannot see what a listed script sources in turn; `scripts/lib/**` is in both groups whole
-for that reason. Usage: check-ci-path-filters.py [path/to/ci.yml]
+It cannot see what a listed script sources in turn, so when you list a script, list what it
+sources too. Usage: check-ci-path-filters.py [path/to/ci.yml]
 """
 import fnmatch
 import re
@@ -20,7 +20,7 @@ import sys
 
 GUARDED = {
     "build-test": "swiftMacTest",
-    "concurrency-tsan": "swiftMac",
+    "concurrency-tsan": "swiftMacTsan",
     "xcode27-compile": "swiftMac",
     "ios-build": "swiftMac",
 }
@@ -30,7 +30,7 @@ lines = open(path, encoding="utf-8").read().split("\n")
 
 groups = {}
 for line in lines:
-    m = re.match(r"\s*matches (.+) && (\w+)=true\s*$", line)
+    m = re.match(r"\s*matches(?:_outside_app)? (.+) && (\w+)=true\s*$", line)
     if m:
         groups[m.group(2)] = shlex.split(m.group(1))
 
