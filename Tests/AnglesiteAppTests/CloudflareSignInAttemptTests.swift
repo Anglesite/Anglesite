@@ -44,7 +44,7 @@ func discoveryOnlyOAuthClient() -> CloudflareOAuthClient {
         guard case .failed(let message) = await signIn.run(context: "New Site") else {
             Issue.record("expected .failed"); return
         }
-        #expect(message.contains("Associated Domains"))
+        #expect(message == CloudflareSignInAttempt.signInDidNotOpenMessage)
         #expect(signIn.hint == nil)
         let lines = await logCenter.snapshot()
         #expect(lines.contains {
@@ -105,22 +105,22 @@ func discoveryOnlyOAuthClient() -> CloudflareOAuthClient {
         #expect(signIn.hint == nil)
     }
 
-    @Test func sessionThatFailedToStartGetsItsOwnMessage() async {
+    @Test func sessionThatFailedToStartGetsTheDidNotOpenMessage() async {
         let signIn = attempt(present: { _ in throw CloudflareOAuthPresentationError.sessionFailedToStart })
         guard case .failed(let message) = await signIn.run(context: "New Site") else {
             Issue.record("expected .failed"); return
         }
-        #expect(message.contains("isn't signed for Associated Domains"))
+        #expect(message == CloudflareSignInAttempt.signInDidNotOpenMessage)
     }
 
-    @Test func rejectedSessionGetsItsOwnMessage() async {
+    @Test func rejectedSessionGetsTheDidNotOpenMessage() async {
         let signIn = attempt(present: { _ in
             throw CloudflareOAuthPresentationError.sessionRejectedBeforePresenting(reason: "not associated with domain")
         })
         guard case .failed(let message) = await signIn.run(context: "New Site") else {
             Issue.record("expected .failed"); return
         }
-        #expect(message.contains("wouldn't open the Cloudflare sign-in window"))
+        #expect(message == CloudflareSignInAttempt.signInDidNotOpenMessage)
     }
 
     @Test func otherErrorsGetThePlainMessage() async {

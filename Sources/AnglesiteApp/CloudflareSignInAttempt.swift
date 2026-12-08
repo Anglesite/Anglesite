@@ -104,11 +104,9 @@ final class CloudflareSignInAttempt {
                 source: source, stream: .stderr,
                 text: "Cloudflare sign-in from \(context) never reported back within \(Self.seconds(timeout))s; giving up. "
                     + Self.unverifiedAssociationDiagnostic(context: context, silentFor: timeout))
-            return .failed(message: String(localized: """
-                Cloudflare's sign-in never finished. If no sign-in window appeared, macOS hasn't \
-                verified this build's Associated Domains — the Debug pane has the fix — or paste a \
-                legacy Cloudflare API token in Settings ▸ Advanced ▸ Credentials.
-                """))
+            // Owner copy says what happened, what is safe, and one next step (#2292); the
+            // Associated Domains diagnosis is in the Debug-pane line above.
+            return .failed(message: Self.signInDidNotOpenMessage)
         } catch CloudflareOAuthPresentationError.sessionRejectedBeforePresenting(let reason) {
             // `start()` succeeded but macOS refused to present — reported as `canceledLogin`, which
             // the presenter has already told apart from a real cancel (#1951).
@@ -116,11 +114,7 @@ final class CloudflareSignInAttempt {
                 source: source, stream: .stderr,
                 text: "macOS rejected the Cloudflare sign-in session from \(context) before it could present ("
                     + (reason ?? "no reason reported") + "). Most likely " + Self.unverifiedAssociationRemedy)
-            return .failed(message: String(localized: """
-                macOS wouldn't open the Cloudflare sign-in window: this build's Associated Domains \
-                aren't verified on this Mac. The Debug pane has the fix, or paste a legacy \
-                Cloudflare API token in Settings ▸ Advanced ▸ Credentials.
-                """))
+            return .failed(message: Self.signInDidNotOpenMessage)
         } catch CloudflareOAuthPresentationError.sessionFailedToStart {
             // The browser sheet never presented — not a user cancel. Most commonly a Debug build
             // signed without the Associated Domains entitlement that `.https(host:path:)` callback
@@ -130,13 +124,10 @@ final class CloudflareSignInAttempt {
                 text: "Cloudflare sign-in session from \(context) failed to start — this build likely lacks the "
                     + "Associated Domains entitlement (com.apple.developer.associated-domains) "
                     + "that OAuth callback matching needs (common on an ad-hoc Debug build). Fix: sign the "
-                    + "build with a real Team (see xcconfig/Signing-Debug.local.xcconfig.example).")
+                    + "build with a real Team (see xcconfig/Signing-Debug.local.xcconfig.example) or paste a "
+                    + "legacy Cloudflare API token in Settings ▸ Advanced ▸ Credentials.")
             // The developer detail is in the Debug-pane line; the owner gets the consequence.
-            return .failed(message: String(localized: """
-                macOS wouldn't open the Cloudflare sign-in window: this copy of Anglesite isn't \
-                signed for Associated Domains. The Debug pane has the details, or paste a legacy \
-                Cloudflare API token in Settings ▸ Advanced ▸ Credentials.
-                """))
+            return .failed(message: Self.signInDidNotOpenMessage)
         } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
             return .cancelled
         } catch CloudflareOAuthError.callbackDenied {
@@ -171,7 +162,18 @@ final class CloudflareSignInAttempt {
         guard pendingGeneration == run, generation == run else { return }
         hint = String(localized: """
             Still waiting for Cloudflare. If no sign-in window appeared, click Cancel and try \
-            again — the Debug pane has details.
+            again.
+            """)
+    }
+
+    /// The owner-facing line for the three ways Cloudflare sign-in can fail to open on this Mac
+    /// (#1766, #1951). The cause is how this copy of the app was signed, which the owner can't
+    /// fix, so the message says what happened, what is safe, and the workaround that does work:
+    /// a pasted API token (#2292). The signing diagnosis goes only to the Debug pane.
+    nonisolated static var signInDidNotOpenMessage: String {
+        String(localized: """
+            Cloudflare sign-in didn't open. Nothing was published, and your edits are saved. Try \
+            again, or paste a Cloudflare API token in Settings ▸ Advanced ▸ Credentials.
             """)
     }
 

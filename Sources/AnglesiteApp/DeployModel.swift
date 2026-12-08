@@ -102,7 +102,7 @@ final class DeployModel {
     var licenseGatePresented: Bool = false
     /// Set when saving the chosen policy fails (e.g. an unsafe custom license URL). Cleared on
     /// every fresh presentation and on a successful `confirmLicenseChoice(_:)`.
-    private(set) var licenseGateError: String?
+    private(set) var licenseGateError: OwnerFacingCopy.Failure?
     /// Bound to a `.sheet` in `SiteWindow`: the one-time question, the first time an EmDash site
     /// publishes, of whether the owner's Cloudflare account is on the Workers Paid plan (#2116),
     /// which decides whether the site's Worker caches its articles. Raised before the deploy
@@ -111,14 +111,14 @@ final class DeployModel {
     /// publish never asks: the cache stays off until the owner answers here.
     var workersPlanQuestionPresented: Bool = false
     /// Set when saving the answer fails. Cleared on every fresh presentation and on a saved answer.
-    private(set) var workersPlanQuestionError: String?
+    private(set) var workersPlanQuestionError: OwnerFacingCopy.Failure?
     /// Bound to a `.sheet` in `SiteWindow` for the `.workerNameConflict` outcome — the Worker
     /// name is already taken on the connected Cloudflare account and this is the site's first
     /// deploy. Reuses `pendingDeploy` (below) to park and retry, same as the token-prompt flow.
     var workerNameConflictPresented: Bool = false
     /// Set when a rename attempt itself fails (invalid name, or no parked deploy). Cleared on
     /// every fresh presentation and on a successful rename-and-retry.
-    private(set) var workerNameConflictError: String?
+    private(set) var workerNameConflictError: OwnerFacingCopy.Failure?
     /// Bound to a `.sheet` in `SiteWindow` for the `.webmentionPaidPlanConfirmationNeeded`
     /// outcome — inbound Webmention needs a Cloudflare Queue, which requires the Workers Paid
     /// plan. Reuses `pendingDeploy` to park and retry, same as the token-prompt and
@@ -152,6 +152,8 @@ final class DeployModel {
     /// too long (#1951). `nil` whenever no sign-in is pending or it reported back in time.
     /// Consumed by `CloudflareOAuthSignInView`; owned by the shared `CloudflareSignInAttempt` (#2308).
     var signInHint: String? { signInAttempt.hint }
+    /// The owner line when Cloudflare sign-in can't open (#2292); shared with every sign-in flow.
+    nonisolated static var signInDidNotOpenMessage: String { CloudflareSignInAttempt.signInDidNotOpenMessage }
     /// The in-flight `signInWithCloudflare()` started by `beginSignInWithCloudflare()`, so
     /// `cancelTokenPrompt()` can cancel it — which cancels the presenter and, through it, the
     /// `ASWebAuthenticationSession` (#1951). Exposed read-only so tests can await its completion.
@@ -310,7 +312,7 @@ final class DeployModel {
         return nil
     }
 
-    /// Renders the captured log lines as plain text for the "Copy log" affordance on failure.
+    /// Renders the captured log lines as plain text for the "Copy Log" affordance on failure.
     var logText: String {
         logLines.map(\.text).joined(separator: "\n")
     }
@@ -542,7 +544,7 @@ final class DeployModel {
     /// failure path does, so it can't be dropped by app termination.
     func confirmLicenseChoice(_ license: LicenseRef?) async {
         guard let pending = pendingDeploy else {
-            licenseGateError = String(localized: "Nothing is waiting to publish — close this and click Publish Site again.")
+            licenseGateError = OwnerFacingCopy.failure(String(localized: "Nothing is waiting to publish — close this and click Publish Site again."))
             return
         }
         let store = LicensingStore(sourceDirectory: pending.siteDirectory)
@@ -560,14 +562,18 @@ final class DeployModel {
                 await logCenter.append(
                     source: "license-gate:\(pending.siteID)", stream: .stderr,
                     text: "Refused to save an unsafe license URL: \(error)")
-                licenseGateError = String(localized: "\"\(url)\" isn't a usable license address. Use an https:// URL or a path on this site starting with /.")
+                licenseGateError = OwnerFacingCopy.failure(String(localized: "\"\(url)\" isn't a usable license address. Use an https:// URL or a path on this site starting with /."))
             }
             return
         } catch {
             await logCenter.append(
                 source: "license-gate:\(pending.siteID)", stream: .stderr,
                 text: "Saving the content license failed: \(error)")
-            licenseGateError = String(localized: "Couldn't save your license choice: \(error.localizedDescription)")
+            licenseGateError = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save your license choice."),
+                safe: String(localized: "Nothing was published."),
+                next: String(localized: "Try again."),
+                error: error)
             return
         }
         pendingDeploy = nil
@@ -585,7 +591,7 @@ final class DeployModel {
     /// does.
     func answerWorkersPlan(paid: Bool) async {
         guard let pending = pendingDeploy else {
-            workersPlanQuestionError = String(localized: "Nothing is waiting to publish — close this and click Publish Site again.")
+            workersPlanQuestionError = OwnerFacingCopy.failure(String(localized: "Nothing is waiting to publish — close this and click Publish Site again."))
             return
         }
         do {
@@ -594,7 +600,11 @@ final class DeployModel {
             await logCenter.append(
                 source: "deploy:\(pending.siteID)", stream: .stderr,
                 text: "Saving the Cloudflare plan answer failed: \(error)")
-            workersPlanQuestionError = String(localized: "Couldn't save your answer: \(error.localizedDescription)")
+            workersPlanQuestionError = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save your answer."),
+                safe: String(localized: "Nothing was published."),
+                next: String(localized: "Try again."),
+                error: error)
             return
         }
         pendingDeploy = nil
@@ -614,13 +624,13 @@ final class DeployModel {
         workersPlanQuestionError = nil
     }
 
-    /// Called by the worker-name-conflict sheet's "Rename & retry" button. Applies the rename to
+    /// Called by the worker-name-conflict sheet's "Rename & Retry" button. Applies the rename to
     /// `wrangler.toml`/`.site-config` via `WorkerNameRename.apply`, then retries the parked
     /// deploy — which re-runs the collision check against the new name and loops back to this
     /// same sheet if it's also taken.
     func renameWorkerAndRetry(_ newName: String) async {
         guard let pending = pendingDeploy else {
-            workerNameConflictError = String(localized: "Nothing is waiting to publish — close this and click Publish Site again.")
+            workerNameConflictError = OwnerFacingCopy.failure(String(localized: "Nothing is waiting to publish — close this and click Publish Site again."))
             return
         }
         do {
@@ -629,15 +639,19 @@ final class DeployModel {
         } catch let error as WorkerNameRename.RenameError {
             switch error {
             case .invalidName:
-                workerNameConflictError = String(localized: "Worker names can only contain lowercase letters, numbers, hyphens, and underscores.")
+                workerNameConflictError = OwnerFacingCopy.failure(String(localized: "Worker names can only contain lowercase letters, numbers, hyphens, and underscores."))
             case .wranglerConfigMissing:
-                workerNameConflictError = String(localized: "Couldn't find this site's publishing settings — try publishing again.")
+                workerNameConflictError = OwnerFacingCopy.failure(String(localized: "Couldn't find this site's publishing settings — try publishing again."))
             case .nameLineNotFound:
-                workerNameConflictError = String(localized: "This site's publishing settings are missing its Worker name — try publishing again.")
+                workerNameConflictError = OwnerFacingCopy.failure(String(localized: "This site's publishing settings are missing its Worker name — try publishing again."))
             }
             return
         } catch {
-            workerNameConflictError = String(localized: "Couldn't rename the Worker: \(error.localizedDescription)")
+            workerNameConflictError = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't change the Worker name."),
+                safe: String(localized: "Nothing was published."),
+                next: String(localized: "Try again."),
+                error: error)
             return
         }
         pendingDeploy = nil
@@ -683,7 +697,7 @@ final class DeployModel {
         domainConfigDriftPresented = false
     }
 
-    /// Called by the paid-plan confirmation sheet's "Enable & retry" button. Persists the
+    /// Called by the paid-plan confirmation sheet's "Enable & Retry" button. Persists the
     /// acknowledgment into `SiteSettings` (so future deploys never re-prompt) and retries the
     /// parked deploy — `runDeploy` re-reads settings and passes `acknowledgesPaidPlan: true`
     /// into `SocialWorkerProvisionCommand.provision`, which then creates the Queue.
