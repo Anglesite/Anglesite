@@ -354,6 +354,178 @@
       "placement": {
         "allowedParents": null
       }
+    },
+    {
+      "path": "src/components/AudioPlayer.astro",
+      "export": "AudioPlayer",
+      "kind": "astro",
+      "name": "Audio Player",
+      "description": "A sound file you have added to this site, such as /audio/episode-1.mp3, that visitors can play. Write a transcript inside it.",
+      "icon": null,
+      "propEditors": [
+        {
+          "prop": "src",
+          "editor": "text"
+        },
+        {
+          "prop": "title",
+          "editor": "text"
+        },
+        {
+          "prop": "download",
+          "editor": "boolean"
+        }
+      ],
+      "slots": [
+        "default"
+      ],
+      "placement": {
+        "allowedParents": null
+      }
+    },
+    {
+      "path": "src/components/VideoPlayer.astro",
+      "export": "VideoPlayer",
+      "kind": "astro",
+      "name": "Video Player",
+      "description": "A video you have added to this site, such as /video/tour.mp4, that visitors can play. It never plays by itself. Add captions, and write a transcript inside it.",
+      "icon": null,
+      "propEditors": [
+        {
+          "prop": "src",
+          "editor": "text"
+        },
+        {
+          "prop": "title",
+          "editor": "text"
+        },
+        {
+          "prop": "poster",
+          "editor": "image"
+        },
+        {
+          "prop": "captions",
+          "editor": "text"
+        },
+        {
+          "prop": "captionsLanguage",
+          "editor": "text"
+        },
+        {
+          "prop": "width",
+          "editor": "number"
+        },
+        {
+          "prop": "height",
+          "editor": "number"
+        }
+      ],
+      "slots": [
+        "default"
+      ],
+      "placement": {
+        "allowedParents": null
+      }
+    },
+    {
+      "path": "src/components/CardGrid.astro",
+      "export": "CardGrid",
+      "kind": "astro",
+      "name": "Card Grid",
+      "description": "Cards side by side, as many to a row as fit. Put Card blocks inside.",
+      "icon": null,
+      "propEditors": [
+        {
+          "prop": "label",
+          "editor": "text"
+        }
+      ],
+      "slots": [
+        "default"
+      ],
+      "placement": {
+        "allowedParents": null
+      }
+    },
+    {
+      "path": "src/components/Card.astro",
+      "export": "Card",
+      "kind": "astro",
+      "name": "Card",
+      "description": "A short item in a box, such as a service or a product, with an optional picture and link. Put several in a Card Grid.",
+      "icon": null,
+      "propEditors": [
+        {
+          "prop": "title",
+          "editor": "text"
+        },
+        {
+          "prop": "href",
+          "editor": "text"
+        },
+        {
+          "prop": "image",
+          "editor": "image"
+        },
+        {
+          "prop": "imageAlt",
+          "editor": "text"
+        }
+      ],
+      "slots": [
+        "default"
+      ],
+      "placement": {
+        "allowedParents": null
+      }
+    },
+    {
+      "path": "src/components/Badge.astro",
+      "export": "Badge",
+      "kind": "astro",
+      "name": "Badge",
+      "description": "A small label in a line of text, such as New or Sold out. Write the label inside it; the colour only marks it.",
+      "icon": null,
+      "propEditors": [
+        {
+          "prop": "variant",
+          "editor": "select",
+          "options": [
+            "neutral",
+            "success",
+            "warning",
+            "danger"
+          ]
+        }
+      ],
+      "slots": [
+        "default"
+      ],
+      "placement": {
+        "allowedParents": null
+      }
+    },
+    {
+      "path": "src/components/FileTree.astro",
+      "export": "FileTree",
+      "kind": "astro",
+      "name": "File Tree",
+      "description": "Files and folders drawn as a tree. Write one per line, indent to put it inside the folder above, end a folder with /, and add a note after #.",
+      "icon": null,
+      "propEditors": [
+        {
+          "prop": "tree",
+          "editor": "text"
+        },
+        {
+          "prop": "caption",
+          "editor": "text"
+        }
+      ],
+      "slots": [],
+      "placement": {
+        "allowedParents": null
+      }
     }
   ]
 }
