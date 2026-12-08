@@ -31,7 +31,9 @@ enum DesignApplyFailure {
                         ? String(localized: "Anglesite couldn't find where your site keeps its colors and fonts, so it didn't apply the theme.")
                         : String(localized: "Anglesite couldn't find where your site keeps its colors and fonts, so it didn't apply the design."),
                     safe: String(localized: "Your site is unchanged."),
-                    next: String(localized: "If your site was edited outside Anglesite, undo that change, then try again.")),
+                    next: surface == .themeWizard
+                        ? String(localized: "If your site was edited outside Anglesite, undo that change. Then click Cancel and choose Website ▸ Apply a Theme… to try again.")
+                        : String(localized: "If your site was edited outside Anglesite, undo that change. Then click Apply This Design to try again.")),
                 detail: detail)
 
         case .writeFailed(let message, let partiallyWritten) where partiallyWritten.isEmpty:

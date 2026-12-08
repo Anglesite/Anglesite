@@ -1,32 +1,73 @@
 import Foundation
 import AnglesiteCore
 
-/// Owner copy for a click-to-place effect that failed before any edit was made (#2292). The
-/// placement HUD shows it as a short banner with no Show Details, so the controller sends the
-/// raw reason to the Debug pane instead. Only `PageModelClient.fetch` throws in that path, so
-/// the page is always unchanged. Replaces `ModelError.friendlyMessage` (which quotes the
-/// sidecar's raw detail) and `String(describing: error)` on this surface.
+/// Owner copy for a click-to-place effect that failed (#2292). It replaces
+/// `ModelError.friendlyMessage` (which quotes the sidecar's raw detail), `String(describing:)`,
+/// and the edit router's raw `reply.message` on the placement HUD. The HUD keeps a failure on
+/// screen until the owner dismisses it and has no Show Details, so the controller sends `detail`
+/// to the Debug pane.
 enum EffectPlacementFailure {
+    /// The page model couldn't be fetched. Only `PageModelClient.fetch` throws in the placement
+    /// path, before any edit, so the page is unchanged.
     static func failure(_ error: any Error) -> OwnerFacingCopy.Failure {
         let unchanged = String(localized: "Your page is unchanged.")
         let couldNotRead = String(localized: "Anglesite couldn't read this page, so it didn't place the effect.")
-        let tryAgain = String(localized: "Try again.")
         let happened: String
-        let next: String
+        var next: String?
         switch error as? PageModelClient.ModelError {
         case .notConnected:
-            happened = String(localized: "Anglesite couldn't place the effect because the preview isn't running yet.")
-            next = String(localized: "Wait for the preview to load, then try again.")
+            // The owner has just clicked in the preview, so "not running" would read as false;
+            // the app has lost its connection to the site's preview.
+            happened = String(localized: "Anglesite couldn't reach your site's preview, so it didn't place the effect.")
+            next = String(localized: "Wait until the preview shows your site. If the preview stopped, choose Website ▸ Live Preview ▸ Start. Then try again.")
         case .toolFailed(let reason, _) where reason == "invalid-input":
-            happened = String(localized: "Anglesite couldn't place the effect on this page.")
-            next = String(localized: "Try a different spot.")
+            // The sidecar refused the page *path*, which is fixed for this placement: another
+            // spot or a retry fails the same way, so no next step is offered.
+            happened = String(localized: "Anglesite can't place effects on this page.")
+        case .toolFailed(let reason, _) where reason == "parse-failed":
+            // A page that doesn't parse fails every retry until the page itself is fixed.
+            happened = String(localized: "Anglesite couldn't read this page because part of it isn't written in a way Anglesite understands, so it didn't place the effect.")
         case .decodeFailed:
             happened = couldNotRead
             next = String(localized: "Update Anglesite, then try again.")
         case .toolFailed, nil:
             happened = couldNotRead
-            next = tryAgain
+            next = String(localized: "Try again.")
         }
         return OwnerFacingCopy.failure(happened, safe: unchanged, next: next, error: error)
+    }
+
+    /// The edit router didn't apply the `insertBlock` edit. The router can change the preview and
+    /// then fail to save, so this makes no "unchanged" claim. `reply.message` can be a raw error
+    /// (`"\(error)"` in the router's generic catch) and goes only in `detail`.
+    static func refused(_ reply: EditReply) -> OwnerFacingCopy.Failure {
+        let detail = [reply.reason.map { "reason: \($0)" }, reply.message]
+            .compactMap { $0 }.joined(separator: "\n")
+        let summary: String
+        switch (reply.status, reply.reason) {
+        case (_, "set-aside"):
+            // Already written for the owner by the router (#2251): not saved, a copy kept, the
+            // preview put back.
+            summary = reply.message ?? String(localized: "Anglesite couldn't place the effect. Try again.")
+        case (_, "unsupported-op"):
+            summary = OwnerPhrasing.compose(
+                happened: String(localized: "Anglesite couldn't place the effect because this site's preview needs an update."),
+                next: String(localized: "Update Anglesite, then try again."))
+        case (.ambiguous, _):
+            summary = ambiguousMatch
+        default:
+            summary = String(localized: "Anglesite couldn't place the effect. Try again.")
+        }
+        return OwnerFacingCopy.Failure(summary: summary, detail: detail.isEmpty ? nil : detail)
+    }
+
+    /// `PlacementMatcher` found no element for the click. Nothing was edited.
+    static var noMatch: String {
+        String(localized: "Couldn't find that spot on the page — try clicking a different element.")
+    }
+
+    /// `PlacementMatcher` (or the router) matched more than one place. Nothing was edited.
+    static var ambiguousMatch: String {
+        String(localized: "That spot matched more than one place on the page — try a more specific element.")
     }
 }

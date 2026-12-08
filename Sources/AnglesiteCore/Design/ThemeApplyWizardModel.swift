@@ -167,13 +167,23 @@ public final class ThemeApplyWizardModel: Identifiable {
     private func loadFreedesignmdCandidates() async {
         // Clear a failure from an earlier try, so Back then Continue really tries again (#2292).
         fetchError = nil
+        // Back stays enabled while a load runs, so Back then Continue can start a second load
+        // before the first one ends. Only the newest load may write its outcome: an older one that
+        // fails late must not show its error over a list that loaded.
+        fetchGeneration += 1
+        let generation = fetchGeneration
         do {
             let all = try await FreedesignmdCatalog.fetchSystemList(session: session)
+            guard generation == fetchGeneration else { return }
             freedesignmdCandidates = Array(FreedesignmdCatalog.rank(all, byKeywordsIn: businessType).prefix(10))
         } catch {
+            guard generation == fetchGeneration else { return }
             fetchError = error
         }
     }
+
+    /// Bumped by each ``loadFreedesignmdCandidates()``; see there.
+    @ObservationIgnored private var fetchGeneration = 0
 
     /// Runs the terminal apply for whichever source/selection the wizard holds, landing the
     /// outcome in ``applyResult``. A built-in theme writes its CSS vars via `DesignApplyService`;

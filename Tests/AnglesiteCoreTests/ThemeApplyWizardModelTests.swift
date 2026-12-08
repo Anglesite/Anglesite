@@ -10,20 +10,39 @@ import Foundation
 private final class WizardFreedesignmdStubURLProtocol: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var statusCode = 200
     nonisolated(unsafe) static var body = ""
+    /// When set, a request started now holds its response until the gate is signalled. Status and
+    /// body are read when the request starts, so a test can change them for the next request.
+    nonisolated(unsafe) static var gate: DispatchSemaphore?
+    /// Requests started so far, so a test can wait until a held request has begun.
+    nonisolated(unsafe) static var startedCount = 0
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
-        let response = HTTPURLResponse(
-            url: request.url!,
-            statusCode: Self.statusCode,
-            httpVersion: "HTTP/1.1",
-            headerFields: nil
-        )!
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data(Self.body.utf8))
-        client?.urlProtocolDidFinishLoading(self)
+        let statusCode = Self.statusCode
+        let body = Self.body
+        let gate = Self.gate
+        Self.startedCount += 1
+        let respond: @Sendable () -> Void = { [self] in
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: statusCode,
+                httpVersion: "HTTP/1.1",
+                headerFields: nil
+            )!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data(body.utf8))
+            client?.urlProtocolDidFinishLoading(self)
+        }
+        if let gate {
+            DispatchQueue.global().async {
+                gate.wait()
+                respond()
+            }
+        } else {
+            respond()
+        }
     }
 
     override func stopLoading() {}
@@ -198,6 +217,36 @@ private final class WizardFreedesignmdStubURLProtocol: URLProtocol, @unchecked S
         WizardFreedesignmdStubURLProtocol.body = sampleListHTML
         model.back()
         await model.advance()
+        #expect(model.fetchError == nil)
+        #expect(!model.freedesignmdCandidates.isEmpty)
+    }
+
+    @Test @MainActor func aLateFailureFromAnOlderLoadDoesNotOverwriteANewerList() async {
+        // #2292 review: Back stays enabled while a load runs. Continue (load A, slow, fails) →
+        // Back → Continue (load B, succeeds) → A fails late. A must not show its error.
+        let gate = DispatchSemaphore(value: 0)
+        WizardFreedesignmdStubURLProtocol.statusCode = 500
+        WizardFreedesignmdStubURLProtocol.body = "server error"
+        WizardFreedesignmdStubURLProtocol.gate = gate
+        WizardFreedesignmdStubURLProtocol.startedCount = 0
+        defer { WizardFreedesignmdStubURLProtocol.gate = nil }
+        let session = WizardFreedesignmdStubURLProtocol.makeSession()
+        let model = ThemeApplyWizardModel(catalog: testCatalog, businessType: "bakery",
+                                          package: AnglesitePackage(url: FileManager.default.temporaryDirectory),
+                                          session: session)
+        model.source = .freedesignmd
+        let loadA = Task { await model.advance() }
+        while WizardFreedesignmdStubURLProtocol.startedCount < 1 { await Task.yield() }
+
+        WizardFreedesignmdStubURLProtocol.gate = nil
+        WizardFreedesignmdStubURLProtocol.statusCode = 200
+        WizardFreedesignmdStubURLProtocol.body = sampleListHTML
+        model.back()
+        await model.advance() // load B
+        #expect(!model.freedesignmdCandidates.isEmpty)
+
+        gate.signal()
+        await loadA.value
         #expect(model.fetchError == nil)
         #expect(!model.freedesignmdCandidates.isEmpty)
     }

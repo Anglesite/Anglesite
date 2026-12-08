@@ -13,12 +13,12 @@ struct DesignApplyFailureCopyTests {
     func missingStyleSheet() {
         for error in [DesignApplyError.missingGlobalCSS, .missingRootBlock] {
             let theme = DesignApplyFailure.failure(error, surface: .themeWizard)
-            #expect(theme.summary == "Anglesite couldn't find where your site keeps its colors and fonts, so it didn't apply the theme. Your site is unchanged. If your site was edited outside Anglesite, undo that change, then try again.")
+            #expect(theme.summary == "Anglesite couldn't find where your site keeps its colors and fonts, so it didn't apply the theme. Your site is unchanged. If your site was edited outside Anglesite, undo that change. Then click Cancel and choose Website ▸ Apply a Theme… to try again.")
             #expect(!theme.summary.contains("global.css"))
             #expect(theme.detail?.contains("src/styles/global.css") == true)
 
             let design = DesignApplyFailure.failure(error, surface: .designInterview)
-            #expect(design.summary.hasPrefix("Anglesite couldn't find where your site keeps its colors and fonts, so it didn't apply the design."))
+            #expect(design.summary == "Anglesite couldn't find where your site keeps its colors and fonts, so it didn't apply the design. Your site is unchanged. If your site was edited outside Anglesite, undo that change. Then click Apply This Design to try again.")
         }
     }
 
@@ -57,12 +57,18 @@ struct DesignApplyFailureCopyTests {
     func effectPlacement() {
         typealias ModelError = PageModelClient.ModelError
         #expect(EffectPlacementFailure.failure(ModelError.notConnected).summary
-            == "Anglesite couldn't place the effect because the preview isn't running yet. Your page is unchanged. Wait for the preview to load, then try again.")
+            == "Anglesite couldn't reach your site's preview, so it didn't place the effect. Your page is unchanged. Wait until the preview shows your site. If the preview stopped, choose Website ▸ Live Preview ▸ Start. Then try again.")
 
+        // The sidecar refused the page path, which another spot can't fix: no next step.
         let invalid = EffectPlacementFailure.failure(ModelError.toolFailed(reason: "invalid-input", detail: "not a project-relative .astro path: /"))
-        #expect(invalid.summary == "Anglesite couldn't place the effect on this page. Your page is unchanged. Try a different spot.")
+        #expect(invalid.summary == "Anglesite can't place effects on this page. Your page is unchanged.")
         #expect(!invalid.summary.contains(".astro"))
         #expect(invalid.detail?.contains("not a project-relative .astro path") == true)
+
+        // A page that doesn't parse fails every retry: no "Try again."
+        let parse = EffectPlacementFailure.failure(ModelError.toolFailed(reason: "parse-failed", detail: "Unexpected token at 12:4"))
+        #expect(parse.summary == "Anglesite couldn't read this page because part of it isn't written in a way Anglesite understands, so it didn't place the effect. Your page is unchanged.")
+        #expect(!parse.summary.contains("Unexpected token"))
 
         let readFailed = EffectPlacementFailure.failure(ModelError.toolFailed(reason: "read-failed", detail: "ENOENT: /work/src/pages/index.astro"))
         #expect(readFailed.summary == "Anglesite couldn't read this page, so it didn't place the effect. Your page is unchanged. Try again.")
@@ -74,5 +80,32 @@ struct DesignApplyFailureCopyTests {
         let other = EffectPlacementFailure.failure(URLError(.timedOut))
         #expect(other.summary == "Anglesite couldn't read this page, so it didn't place the effect. Your page is unchanged. Try again.")
         #expect(other.detail != nil)
+    }
+
+    @Test("a refused edit keeps the router's raw message out of the banner and makes no unchanged claim")
+    func effectRefused() {
+        let raw = EditReply(id: "x", status: .failed, message: "MCPError.transport(\"connection reset\")")
+        let generic = EffectPlacementFailure.refused(raw)
+        #expect(generic.summary == "Anglesite couldn't place the effect. Try again.")
+        #expect(generic.detail == "MCPError.transport(\"connection reset\")")
+
+        let unsupported = EffectPlacementFailure.refused(EditReply(
+            id: "x", status: .failed,
+            message: "This site's preview server doesn't support the \"insertBlock\" edit yet. If you're developing Anglesite, … re-run scripts/vendor-container-image.sh.",
+            reason: "unsupported-op"))
+        #expect(unsupported.summary == "Anglesite couldn't place the effect because this site's preview needs an update. Update Anglesite, then try again.")
+        #expect(!unsupported.summary.contains("scripts/"))
+        #expect(unsupported.detail?.hasPrefix("reason: unsupported-op") == true)
+
+        let setAside = EffectPlacementFailure.refused(EditReply(
+            id: "x", status: .failed, message: "Anglesite couldn't save this change, so it kept a copy and put the preview back.", reason: "set-aside"))
+        #expect(setAside.summary == "Anglesite couldn't save this change, so it kept a copy and put the preview back.")
+
+        #expect(EffectPlacementFailure.refused(EditReply(id: "x", status: .ambiguous, message: "2 matches")).summary
+            == EffectPlacementFailure.ambiguousMatch)
+
+        for summary in [generic.summary, unsupported.summary] {
+            #expect(!summary.contains("unchanged"))
+        }
     }
 }
