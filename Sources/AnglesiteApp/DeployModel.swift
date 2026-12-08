@@ -28,9 +28,21 @@ final class DeployModel {
         case workerNameConflict(name: String)
         case webmentionPaidPlanConfirmationNeeded
         case domainConfigDrift(findings: [DomainConfigAudit.Finding])
+        /// The owner stopped the publish while the site was being built or checked (#2315).
+        /// Nothing went public; the drawer says so, and no completion notice is posted.
+        case canceled
     }
 
     private(set) var phase: Phase = .idle
+    /// True while the running publish is one the owner started and can stop (#2315): bound to a
+    /// `PublishCancellation` gate. Background (invisible-queue) publishes are never cancellable.
+    private(set) var runIsCancellable = false
+    /// True once the owner has pressed Cancel and it took effect, until the run ends — drives the
+    /// drawer's "Stopping…" state.
+    private(set) var cancelRequested = false
+    /// The running foreground publish's gate. `DeployCommand` opens it when the build starts and
+    /// commits it just before the upload; `cancelPublish()` succeeds only in between.
+    @ObservationIgnored private var publishGate: PublishCancellation?
     /// Captured deploy + build log lines for the current/most-recent run.
     private(set) var logLines: [LogCenter.LogLine] = []
     /// The latest milestone label from the running deploy (drives `DeployDrawerView`'s header
@@ -369,14 +381,20 @@ final class DeployModel {
         // sees `isRunning == true` and bails via the guard above instead of racing runDeploy.
         phase = .running(siteID: siteID, since: Date())
         let suddenTerminationLease = suddenTerminationController.acquire()
+        // #2315: the owner can stop a publish they started, between the build starting and the
+        // upload starting. The gate travels to `DeployCommand` as a task-local.
+        let gate = PublishCancellation()
+        publishGate = gate
         inFlight = Task { @MainActor [weak self, suddenTerminationLease] in
-            _ = await self?.runDeploy(
-                siteID: siteID, siteDirectory: siteDirectory,
-                configDirectory: configDirectory, currentRoutes: currentRoutes,
-                containerControlProvider: containerControlProvider,
-                suddenTerminationLease: suddenTerminationLease,
-                presentation: .foreground,
-                siteName: siteName)
+            await PublishCancellation.$current.withValue(gate) {
+                _ = await self?.runDeploy(
+                    siteID: siteID, siteDirectory: siteDirectory,
+                    configDirectory: configDirectory, currentRoutes: currentRoutes,
+                    containerControlProvider: containerControlProvider,
+                    suddenTerminationLease: suddenTerminationLease,
+                    presentation: .foreground,
+                    siteName: siteName)
+            }
         }
     }
 
@@ -449,6 +467,15 @@ final class DeployModel {
         case .failed(let reason, _):
             return .failed(reason: reason)
         }
+    }
+
+    /// The drawer's Cancel (#2315). Takes effect only while the site is being built or checked:
+    /// the gate refuses it before the build and once the upload has started, and then this is a
+    /// no-op. On success the build or check process is stopped, and the run ends as `.canceled`.
+    func cancelPublish() {
+        guard isRunning, let gate = publishGate, gate.requestCancel() else { return }
+        cancelRequested = true
+        inFlight?.cancel()
     }
 
     /// Called by the sign-in sheet's "Sign in with Cloudflare" button: runs
@@ -1043,6 +1070,15 @@ final class DeployModel {
         siteName: String? = nil
     ) async -> DeployCommand.Result {
         defer { suddenTerminationLease.release() }
+        // #2315: only a run bound to a gate (a foreground publish) offers Cancel.
+        let gate = PublishCancellation.current
+        runIsCancellable = gate != nil
+        cancelRequested = false
+        defer {
+            if publishGate === gate { publishGate = nil }
+            runIsCancellable = false
+            cancelRequested = false
+        }
         transition(siteID: siteID, to: .running(siteID: siteID, since: Date()))
         wasFirstDeploy = await !CloudflareDeployTarget.hasDeployedBefore(configDirectory: configDirectory)
         logLines = []
@@ -1462,6 +1498,16 @@ final class DeployModel {
         _ = await logTask.value
 
         currentMilestone = nil
+        // #2315: the owner stopped this publish before the upload. Whatever the stopped build or
+        // check reported is not an outcome: no failure summary, no blocked sheet, no notice.
+        if gate?.isCanceled == true {
+            currentMilestonePhase = nil
+            workerNameConflictPresented = false
+            webmentionPaidPlanConfirmationPresented = false
+            activityPubHandleRenameConfirmationPresented = false
+            transition(siteID: siteID, to: .canceled)
+            return result
+        }
         switch result {
         case .succeeded(let url, let duration):
             // Astro's build above regenerates RSS/Atom/JSON feeds. Social delivery is ordered

@@ -3422,6 +3422,9 @@
     "Nothing is waiting to publish — close this and click Publish Site again." : {
 
     },
+    "Nothing on your site changed." : {
+
+    },
     "Nothing to sync yet — this site has no saved changes." : {
 
     },
@@ -3921,6 +3924,9 @@
 
     },
     "Publishing needs a one-time sign-in to your Cloudflare account." : {
+
+    },
+    "Publishing stopped" : {
 
     },
     "Publishing was interrupted." : {
@@ -4885,6 +4891,15 @@
 
     },
     "Stop" : {
+
+    },
+    "Stop Publishing" : {
+
+    },
+    "Stop before anything goes public. Your edits stay saved." : {
+
+    },
+    "Stopping…" : {
 
     },
     "Stream" : {

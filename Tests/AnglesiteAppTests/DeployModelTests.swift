@@ -9,6 +9,8 @@ private actor GatedDeployExecutor: DeployExecutor {
     /// Every `wrangler` subcommand the deploy ran, in order, so a test can see which target's
     /// steps actually executed.
     private(set) var wranglerSubcommands: [[String]] = []
+    /// Whether the upload step (`wrangler deploy`) ran — #2315's Cancel must prevent it.
+    private(set) var uploadRan = false
 
     func run(
         step: DeployStep,
@@ -26,6 +28,7 @@ private actor GatedDeployExecutor: DeployExecutor {
                 output: #"{"version":1,"ok":true,"failures":[],"warnings":[]}"#
             )
         case .wrangler:
+            uploadRan = true
             return DeployStepResult(
                 exitCode: 0,
                 output: "Published test (0.1 sec)\n  https://test.example.workers.dev"
@@ -143,6 +146,43 @@ struct DeployModelTests {
             Issue.record("Expected deploy to succeed, got \(model.phase)")
             return
         }
+    }
+
+    @Test("Stop Publishing during the build ends as .canceled, and nothing is uploaded (#2315)")
+    func cancelDuringBuildEndsCanceled() async throws {
+        let executor = GatedDeployExecutor()
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: executor)
+        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let directory = try! makeLicenseGateSiteDirectory()
+        try! LicensingStore(sourceDirectory: directory).save(LicensingPolicy(licenseChosen: true))
+
+        model.deploy(siteID: "test-site", siteDirectory: directory, configDirectory: directory, currentRoutes: [])
+        try await executor.waitUntilBuildIsParked()
+        #expect(model.runIsCancellable)
+
+        model.cancelPublish()
+        #expect(model.cancelRequested)
+        // The fake build ignores cancellation, so let it return; the gate still stops the run.
+        await executor.resumeBuild()
+        try await waitUntil("the canceled deploy to finish") { !model.isRunning }
+
+        guard case .canceled = model.phase else {
+            Issue.record("Expected .canceled, got \(model.phase)"); return
+        }
+        #expect(await executor.uploadRan == false)
+        #expect(model.failureSummary == nil)
+        #expect(!model.cancelRequested)
+        #expect(!model.runIsCancellable)
+    }
+
+    @Test("Stop Publishing with no publish running does nothing (#2315)")
+    func cancelWhenIdleIsNoOp() {
+        let model = DeployModel()
+        model.cancelPublish()
+        guard case .idle = model.phase else {
+            Issue.record("Expected .idle, got \(model.phase)"); return
+        }
+        #expect(!model.cancelRequested)
     }
 
     @Test("A worker-name conflict parks the deploy and presents the conflict sheet")

@@ -86,6 +86,12 @@ struct LiveRegionAnnouncerTests {
                 == "Couldn't publish. wrangler exited 1")
     }
 
+    @Test("Running → canceled says the publish stopped and nothing changed (#2315)")
+    func deployCancelAnnouncesNothingChanged() {
+        #expect(LiveRegionAnnouncer.deployAnnouncement(from: .running(site: "acme"), to: .canceled)
+                == "Publishing stopped. Nothing on your site changed.")
+    }
+
     @Test("A no-op transition (same state re-emitted) announces nothing")
     func deployUnchangedIsSilent() {
         #expect(LiveRegionAnnouncer.deployAnnouncement(from: .succeeded(url: "https://a.dev"),

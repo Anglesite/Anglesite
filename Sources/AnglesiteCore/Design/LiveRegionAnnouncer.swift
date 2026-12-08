@@ -64,6 +64,8 @@ public enum LiveRegionAnnouncer {
         case running(site: String)
         case succeeded(url: String)
         case failed(reason: String)
+        /// The owner stopped the publish before anything went public (#2315).
+        case canceled
     }
 
     /// The announcement for a deploy phase transition, or `nil`.
@@ -78,6 +80,7 @@ public enum LiveRegionAnnouncer {
         case .running(let site): return "Publishing \(site)"
         case .succeeded(let url): return "Published. \(url)"
         case .failed(let reason): return "Couldn't publish. \(reason)"
+        case .canceled: return "Publishing stopped. Nothing on your site changed."
         case .inactive: return nil
         }
     }
