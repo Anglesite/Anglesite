@@ -27,8 +27,8 @@ public enum PublishStatus: Equatable, Sendable {
     case blocked(failureCount: Int)
     /// The latest publish failed. `reason` is the raw reason, for owner phrasing and Details.
     case failed(reason: String)
-    /// The owner paused automatic publishing (#2213): visitors see the last published version,
-    /// and new changes wait until the owner resumes.
+    /// Automatic publishing is paused (#2213, #2315): visitors see the last published version,
+    /// and new changes wait until the owner resumes or chooses Publish Site.
     case paused
 
     /// - Parameters:
@@ -110,8 +110,8 @@ public enum PublishStatus: Equatable, Sendable {
     public var tone: Tone {
         switch self {
         case .live: .good
-        case .notPublishedYet, .changesWaiting, .publishing, .paused: .neutral
-        case .waitingToPublish, .waitingForConnection: .waiting
+        case .notPublishedYet, .changesWaiting, .publishing: .neutral
+        case .waitingToPublish, .waitingForConnection, .paused: .waiting
         case .blocked: .attention
         case .failed: .problem
         }
@@ -146,7 +146,7 @@ public enum PublishStatus: Equatable, Sendable {
     public static func shouldAnnounce(from old: PublishStatus, to new: PublishStatus) -> Bool {
         guard old.outcome != new.outcome else { return false }
         switch new {
-        case .blocked, .failed, .waitingForConnection, .paused:
+        case .blocked, .failed, .waitingForConnection:
             return true
         case .live:
             switch old {
@@ -154,6 +154,10 @@ public enum PublishStatus: Equatable, Sendable {
             default: return false
             }
         case .notPublishedYet, .changesWaiting, .waitingToPublish, .publishing:
+            return false
+        case .paused:
+            // Announced by the action that paused it: the drawer's "Publishing stopped" (#2315),
+            // or Pause Automatic Publishing and going back (#2213).
             return false
         }
     }

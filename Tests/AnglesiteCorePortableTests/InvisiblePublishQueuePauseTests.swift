@@ -77,6 +77,22 @@ struct InvisiblePublishQueuePauseTests {
         #expect(await probe.calls == 0)
     }
 
+    @Test("resuming after Publish Site puts waiting changes back on the normal schedule")
+    func resumeOnSchedule() async throws {
+        let dir = try directory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let probe = Probe()
+        let q = queue(dir, probe)
+        await q.start(isOnline: true)
+        await q.pause()
+        await q.recordEdit()
+        // Publish Site publishes itself (#2315), so the queue debounces rather than publishing too.
+        await q.resume()
+        #expect(await q.currentState() == .debouncing)
+        #expect(await probe.calls == 0)
+        #expect(await !q.isPublishingPaused())
+    }
+
     @Test("resuming publishes waiting changes at once, or settles idle when nothing waits")
     func resume() async throws {
         let dir = try directory()
@@ -85,13 +101,13 @@ struct InvisiblePublishQueuePauseTests {
         let q = queue(dir, probe)
         await q.start(isOnline: true)
         await q.pause()
-        await q.resume()
+        await q.resume(publishingNow: true)
         #expect(await q.currentState() == .idle)
         #expect(!FileManager.default.fileExists(atPath: recordFile(dir).path), "nothing to remember")
 
         await q.pause()
         await q.recordEdit()
-        await q.resume()
+        await q.resume(publishingNow: true)
         try await settle(q) { await q.currentState() == .idle }
         #expect(await probe.calls == 1)
         #expect(await !q.hasPendingPublish())
@@ -107,7 +123,7 @@ struct InvisiblePublishQueuePauseTests {
         await q.start(isOnline: false)
         await q.pause()
         await q.recordEdit()
-        await q.resume()
+        await q.resume(publishingNow: true)
         #expect(await q.currentState() == .queuedOffline)
         await q.setOnline(true)
         try await settle(q) { await probe.calls == 1 }
