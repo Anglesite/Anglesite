@@ -260,13 +260,34 @@ struct AssistantProposalInboxTests {
         let repeatTask = Task { @MainActor in
             await inbox.review(proposal("Hello").tagged(chatTurn: turn)) { _ in true }
         }
-        for _ in 0..<20 { await Task.yield() }
+        // Cancel only once the repeat has joined, so this tests `leave`, not the early return.
+        while inbox.waiterCount(first.id) < 2 { await Task.yield() }
 
         repeatTask.cancel()
         #expect(await repeatTask.value == .dismissed)
+        #expect(inbox.waiterCount(first.id) == 1)
         #expect(inbox.pending.map(\.id) == [first.id])
 
         await inbox.accept(first.id, text: "Hello")
+        #expect(await firstTask.value == .applied("Hello"))
+        #expect(await recorder.applied == ["Hello"])
+    }
+
+    @Test("a repeat cancelled after the owner accepts keeps the result (#2403 review)")
+    func repeatCancelledAfterAccept() async {
+        let inbox = AssistantProposalInbox()
+        let recorder = Recorder()
+        let turn = inbox.beginChatTurn()
+        let first = proposal("Hello").tagged(chatTurn: turn)
+        let firstTask = await startReview(inbox, first, recorder: recorder)
+        let repeatTask = Task { @MainActor in
+            await inbox.review(proposal("Hello").tagged(chatTurn: turn)) { _ in true }
+        }
+        while inbox.waiterCount(first.id) < 2 { await Task.yield() }
+
+        await inbox.accept(first.id, text: "Hello")
+        repeatTask.cancel()
+        #expect(await repeatTask.value == .applied("Hello"))
         #expect(await firstTask.value == .applied("Hello"))
         #expect(await recorder.applied == ["Hello"])
     }

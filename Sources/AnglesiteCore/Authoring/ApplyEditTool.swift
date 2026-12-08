@@ -7,9 +7,11 @@ enum ApplyEditSnapshot {
     /// #2398). It refuses a dry run of an image edit (`not-implemented`: the preview would have
     /// to write optimized images), and it refuses `apply-instruction` at all (`needs-agent`).
     /// For those the tool skips the dry run: it could only fail, and costs a round trip.
-    static func canDryRun(op: String) -> Bool {
-        op != EditMessage.Op.applyInstruction && op != EditMessage.Op.replaceImageSrc
-    }
+    /// An allow-list (#2403 review): a new op gets no dry run, and its card shows, until the
+    /// sidecar is checked to preview it.
+    static let dryRunOps: Set<String> = [EditMessage.Op.replaceText, EditMessage.Op.replaceAttr]
+
+    static func canDryRun(op: String) -> Bool { dryRunOps.contains(op) }
 
     /// The sidecar's refusal reasons that the real edit would also give, for the same page and
     /// element (#2398, checked against anglesite-skills `server/`): no element matches, several

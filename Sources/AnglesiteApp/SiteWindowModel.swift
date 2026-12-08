@@ -264,23 +264,25 @@ final class SiteWindowModel {
         let conventionsStore = ProjectConventionsStore(configDirectory: configDirectory)
         return { [weak self] proposal, apply in
             var apply = apply
-            if case .brandVoice = proposal.kind {
+            if case .brandVoice(let answers) = proposal.kind {
                 apply = BrandVoiceUndo.wrap(
                     apply, engine: engine, store: conventionsStore, siteID: siteID,
+                    limitTo: BrandVoiceUndo.savedFields(answers),
                     register: { change in
                         // Puts the changed brand-voice fields back to one side (#2398), then
                         // shows the result in an open Style Guide. A failed write re-arms ⌘Z.
-                        let restore: @Sendable (BrandVoiceUndo.Fields) async -> Bool = { [weak self] side in
+                        let restore: @Sendable (BrandVoiceUndo.Fields, BrandVoiceUndo.Fields) async -> Bool = {
+                            [weak self] side, expected in
                             let landed = await BrandVoiceUndo.restore(
-                                side, fields: change.fields, engine: engine, store: conventionsStore, siteID: siteID)
+                                side, expecting: expected, fields: change.fields, engine: engine, store: conventionsStore, siteID: siteID)
                             await self?.styleGuide?.refresh()
                             return landed
                         }
                         await MainActor.run {
                             self?.stateUndoCoordinator.register(StateUndoCoordinator.Step(
                                 actionName: String(localized: "Assistant Suggestion"),
-                                undo: { await restore(change.before) },
-                                redo: { await restore(change.after) }))
+                                undo: { await restore(change.before, change.after) },
+                                redo: { await restore(change.after, change.before) }))
                         }
                     })
             }

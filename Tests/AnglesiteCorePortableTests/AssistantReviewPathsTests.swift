@@ -70,6 +70,9 @@ struct AssistantReviewPathsTests {
         #expect(ApplyEditSnapshot.canDryRun(op: EditMessage.Op.replaceAttr))
         #expect(!ApplyEditSnapshot.canDryRun(op: EditMessage.Op.replaceImageSrc))
         #expect(!ApplyEditSnapshot.canDryRun(op: EditMessage.Op.applyInstruction))
+        // Allow-list: an op the sidecar isn't checked for gets no dry run (#2403 review).
+        #expect(!ApplyEditSnapshot.canDryRun(op: "insert-image"))
+        #expect(!ApplyEditSnapshot.canDryRun(op: "extract-component"))
         // Even an image edit's "no match" (it can't come from a dry run) never hides a card.
         #expect(!ApplyEditSnapshot.refuses(
             EditReply(id: "1", status: .failed, message: "x", reason: "no-match"), op: EditMessage.Op.replaceImageSrc))

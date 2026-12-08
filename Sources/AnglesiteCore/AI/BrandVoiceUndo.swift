@@ -6,7 +6,13 @@ import Foundation
 ///
 /// Field by field (#2398): the save changes at most four fields (audience, tone words, brand
 /// terms, phrases to avoid). The undo records only those fields and puts back only the ones the
-/// save changed, so a rebuild or a Style Guide change made after the save is kept.
+/// save changed, so a rebuild or a Style Guide change to another field is kept. A field changed
+/// again since the save keeps that newer value too: Undo and Redo set a field only while it still
+/// holds the value they expect (#2403 review).
+///
+/// When the site had no stored conventions, Undo writes a `conventions.json` whose brand-voice
+/// fields are unset (it does not delete the file). That is intended: the engine seeds from it
+/// and a rebuild merges it exactly as it would treat an absent file.
 public enum BrandVoiceUndo {
     /// The four brand-voice fields, each with its value and where it came from.
     public struct Fields: Sendable, Equatable {
@@ -32,12 +38,22 @@ public enum BrandVoiceUndo {
             return fields
         }
 
-        /// Writes `fields` of this value into `conventions`; other fields stay as they are.
-        func write(_ fields: Set<OverridableField>, into conventions: inout ProjectConventions) {
-            if fields.contains(.audience) { conventions.writing.audience = audience }
-            if fields.contains(.toneDescriptors) { conventions.writing.toneDescriptors = toneDescriptors }
-            if fields.contains(.brandTerms) { conventions.writing.brandTerms = brandTerms }
-            if fields.contains(.avoidPhrases) { conventions.writing.avoidPhrases = avoidPhrases }
+        /// Writes `fields` of this value into `conventions`, but only a field that still holds
+        /// `expected`'s value. A field the owner (or a rebuild) changed since then keeps the newer
+        /// value (#2403 review). Other fields stay as they are.
+        func write(
+            _ fields: Set<OverridableField>, into conventions: inout ProjectConventions, expecting expected: Fields
+        ) {
+            var writing = conventions.writing
+            if fields.contains(.audience), writing.audience == expected.audience { writing.audience = audience }
+            if fields.contains(.toneDescriptors), writing.toneDescriptors == expected.toneDescriptors {
+                writing.toneDescriptors = toneDescriptors
+            }
+            if fields.contains(.brandTerms), writing.brandTerms == expected.brandTerms { writing.brandTerms = brandTerms }
+            if fields.contains(.avoidPhrases), writing.avoidPhrases == expected.avoidPhrases {
+                writing.avoidPhrases = avoidPhrases
+            }
+            conventions.writing = writing
         }
     }
 
@@ -58,32 +74,47 @@ public enum BrandVoiceUndo {
     }
 
     /// Puts `change.fields` back to `side` (`change.before` for Undo, `change.after` for Redo)
-    /// in the engine, then writes the result to the store. Returns `false` when the write did
-    /// not land, so the Undo step re-arms instead of reporting success.
+    /// in the engine, then writes the result to the store. A field is set only while it still
+    /// holds `expected` (the other side); one changed since then is left alone. Returns `false`
+    /// when the write did not land, so the Undo step re-arms instead of reporting success.
     public static func restore(
-        _ side: Fields, fields: Set<OverridableField>,
+        _ side: Fields, expecting expected: Fields, fields: Set<OverridableField>,
         engine: ProjectConventionsEngine, store: ProjectConventionsStore, siteID: String
     ) async -> Bool {
         let stored = await store.load()
         let updated = await engine.update(siteID: siteID, fallback: stored) { conventions in
-            side.write(fields, into: &conventions)
+            side.write(fields, into: &conventions, expecting: expected)
         }
         return await store.write(updated)
     }
 
+    /// The fields `BrandVoiceWriter.save` sets for `answers`: the non-empty ones. A change can
+    /// only be in these, so a rebuild during the save can't widen the Undo step (#2403 review).
+    public static func savedFields(_ answers: BrandVoiceAnswers) -> Set<OverridableField> {
+        var fields: Set<OverridableField> = []
+        if !answers.audience.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { fields.insert(.audience) }
+        if !answers.toneWords.isEmpty { fields.insert(.toneDescriptors) }
+        if !answers.brandTerms.isEmpty { fields.insert(.brandTerms) }
+        if !answers.avoidPhrases.isEmpty { fields.insert(.avoidPhrases) }
+        return fields
+    }
+
     /// Wraps a brand-voice `apply` so that, when it changes any brand-voice field, `register`
     /// gets the ``Change`` (for one Undo step). Like `AssistantEditSnapshot.wrap`, it records a
-    /// change even when `apply` reports failure, and nothing when no field changed.
+    /// change even when `apply` reports failure, and nothing when no field changed. `limitTo`
+    /// (``savedFields(_:)`` of the answers) keeps a concurrent rebuild's changes out of the step.
     public static func wrap(
         _ apply: @escaping @Sendable (String) async -> Bool,
         engine: ProjectConventionsEngine, store: ProjectConventionsStore, siteID: String,
+        limitTo: Set<OverridableField>? = nil,
         register: @escaping @Sendable (_ change: Change) async -> Void
     ) -> @Sendable (String) async -> Bool {
         { text in
             let before = await capture(engine: engine, store: store, siteID: siteID)
             let landed = await apply(text)
             let after = await capture(engine: engine, store: store, siteID: siteID)
-            let fields = after.changed(from: before)
+            var fields = after.changed(from: before)
+            if let limitTo { fields.formIntersection(limitTo) }
             if !fields.isEmpty { await register(Change(before: before, after: after, fields: fields)) }
             return landed
         }

@@ -215,11 +215,13 @@ public final class AssistantProposalInbox {
                 let joinID = UUID()
                 return await withTaskCancellationHandler {
                     await withCheckedContinuation { continuation in
-                        guard !Task.isCancelled else {
+                        // The card can't be gone here (no suspension since the lookup), but a
+                        // dropped continuation would hang the caller, so don't rely on it.
+                        guard !Task.isCancelled, entries[waitingID] != nil else {
                             continuation.resume(returning: .dismissed)
                             return
                         }
-                        entries[waitingID]?.waiters.append((joinID, { continuation.resume(returning: $0) }))
+                        entries[waitingID]!.waiters.append((joinID, { continuation.resume(returning: $0) }))
                     }
                 } onCancel: {
                     Task { @MainActor [weak self] in self?.leave(waitingID, waiter: joinID) }
@@ -271,8 +273,12 @@ public final class AssistantProposalInbox {
         }
     }
 
+    /// How many callers wait on the card `id` (the first caller and any repeat). For tests.
+    func waiterCount(_ id: UUID) -> Int { entries[id]?.waiters.count ?? 0 }
+
     /// Removes a repeat caller that joined card `id` and resumes it with `.dismissed`; the card
     /// and its other callers stay. Ignored for the card's own (first) caller.
+
     private func leave(_ id: UUID, waiter: UUID) {
         guard waiter != id, let index = entries[id]?.waiters.firstIndex(where: { $0.id == waiter }) else { return }
         let left = entries[id]?.waiters.remove(at: index)
