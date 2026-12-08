@@ -35,6 +35,20 @@ enum WYSIWYGBlockContextMenu {
         delete.representedObject = context
         menu.addItem(delete)
 
+        // Move Up / Move Down (#2293): the non-drag alternative to reordering by drag. Disabled,
+        // not hidden, at the first/last place, so the menu keeps its shape (Mac convention).
+        menu.addItem(.separator())
+        for (title, action, direction) in [
+            (String(localized: "Move Up"), #selector(Target.moveUp(_:)), SiblingMove.Direction.up),
+            (String(localized: "Move Down"), #selector(Target.moveDown(_:)), SiblingMove.Direction.down),
+        ] {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.target = target
+            item.representedObject = context
+            item.isEnabled = !controller.isMovingBlock && controller.moveTarget(for: blockId, direction: direction) != nil
+            menu.addItem(item)
+        }
+
         // `target` (an NSObject, needed for #selector/Objective-C dispatch) must outlive the
         // menu's lifetime on screen — stash it as an associated object on the menu itself so it
         // isn't deallocated the instant `build` returns.
@@ -54,6 +68,18 @@ enum WYSIWYGBlockContextMenu {
             guard let context = sender.representedObject as? Context else { return }
             context.controller.selectedBlockId = context.blockId
             Task { await context.controller.deleteSelectedBlock() }
+        }
+
+        @objc func moveUp(_ sender: NSMenuItem) {
+            guard let context = sender.representedObject as? Context else { return }
+            context.controller.selectedBlockId = context.blockId
+            Task { await context.controller.moveSelectedBlock(.up) }
+        }
+
+        @objc func moveDown(_ sender: NSMenuItem) {
+            guard let context = sender.representedObject as? Context else { return }
+            context.controller.selectedBlockId = context.blockId
+            Task { await context.controller.moveSelectedBlock(.down) }
         }
     }
 }

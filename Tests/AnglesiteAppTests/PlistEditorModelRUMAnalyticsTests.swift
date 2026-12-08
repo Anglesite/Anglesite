@@ -89,7 +89,9 @@ struct PlistEditorModelRUMAnalyticsTests {
         await fixture.model.loadRUMSummary()
 
         #expect(fixture.model.rumSummary == nil)
-        #expect(fixture.model.rumSummaryError == "boom")
+        // #2292: the owner sentence leads; Cloudflare's own text is under Show Details.
+        #expect(fixture.model.rumSummaryError == "Anglesite couldn't load your visitor numbers from Cloudflare. Try again later.")
+        #expect(fixture.model.rumSummaryErrorDetail?.contains("boom") == true)
     }
 
     @Test("loadRUMSummary surfaces missingToken when no Cloudflare token is configured")
@@ -110,6 +112,6 @@ struct PlistEditorModelRUMAnalyticsTests {
         await fixture.model.loadRUMSummary()
 
         #expect(fixture.model.rumSummary == nil)
-        #expect(fixture.model.rumSummaryError == CloudflareWebAnalyticsError.missingToken.localizedDescription)
+        #expect(fixture.model.rumSummaryError == CloudflareTokenMessage.notFoundWithHint)
     }
 }

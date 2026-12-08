@@ -11,8 +11,15 @@ updates:
         patterns:
           - "github/codeql-action/*"
 
+  # The EmDash overlay keeps its own lockfile but must hold every template dependency at
+  # the template's version (EmDashOverlayTemplateTests). One entry with both directories
+  # makes the group bump them in one PR; the overlay alone was never bumped, so its
+  # transitive packages fell behind (minimatch, #2337). The attribution manifests these PRs
+  # change are regenerated on the PR by .github/workflows/dependabot-attributions.yml.
   - package-ecosystem: "npm"
-    directory: "/Resources/Template"
+    directories:
+      - "/Resources/Template"
+      - "/Resources/Template/emdash"
     schedule:
       interval: "weekly"
     groups:
@@ -48,6 +55,15 @@ updates:
         update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "npm"
+    directory: "/Workers/issues-relay"
+    schedule:
+      interval: "weekly"
+    groups:
+      issues-relay-dependencies:
+        patterns:
+          - "*"
+
+  - package-ecosystem: "npm"
     directory: "/Workers/anglesite-oauth-callback"
     schedule:
       interval: "weekly"
@@ -64,6 +80,22 @@ updates:
       wysiwyg-engine-dependencies:
         patterns:
           - "*"
+
+  # The EmDash gate plugin builds against the same astro/emdash the overlay ships, so it holds
+  # back the same majors the template does (typescript, vitest; see the template entry).
+  - package-ecosystem: "npm"
+    directory: "/JS/anglesite-gate"
+    schedule:
+      interval: "weekly"
+    groups:
+      anglesite-gate-dependencies:
+        patterns:
+          - "*"
+    ignore:
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "vitest"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "npm"
     directory: "/JS/import-engine"
@@ -83,6 +115,8 @@ updates:
         patterns:
           - "*"
 
+  # app-binary.json, which these PRs change, is regenerated on the PR by
+  # .github/workflows/dependabot-attributions.yml.
   - package-ecosystem: "swift"
     directory: "/"
     schedule:

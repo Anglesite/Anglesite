@@ -199,6 +199,10 @@ struct SiteWindow: View {
         .onChange(of: model.router.pendingDesignInterview) { _, _ in
             if let id = model.site?.id { model.applyPendingDesignInterviewRequest(for: id) }
         }
+        // Same warm/cold split, for a click on a blocked-publish notification (#2288).
+        .onChange(of: model.router.pendingBlockedPublishDetails) { _, _ in
+            if let id = model.site?.id { model.applyPendingBlockedPublishRequest(for: id) }
+        }
         .onChange(of: model.site?.id) { _, _ in model.handleSiteChanged() }
         // `initial: true` covers the common case where the environment value is already set on
         // first render; the change handler covers SwiftUI delivering/replacing it later.
@@ -297,6 +301,7 @@ struct SiteWindow: View {
             .focusedSceneValue(\.siteID, model.site?.id ?? siteID)
             .focusedSceneValue(\.newContentActions, newContentActions)
             .focusedSceneValue(\.navigatorSelectionActions, navigatorSelectionActions(for: model))
+            .focusedSceneValue(\.canvasBlockMoveActions, canvasBlockMoveActions(for: model))
             // `focusedSceneValue` (not `focusedValue`): publishes while this site window is the
             // active scene, regardless of where keyboard focus sits. The preview pane is a
             // WKWebView (an AppKit responder), so nothing in SwiftUI's focus system is focused and
@@ -1314,17 +1319,27 @@ struct SiteWindow: View {
                 ))
             }
         }
-        .sheet(isPresented: $bindableModel.deploy.blockedPresented) {
+        .sheet(isPresented: $bindableModel.deploy.blockedPresented,
+               onDismiss: { model.showPendingBlockedFindingPage() }) {
             if case .blocked(let failures, let warnings) = model.deploy.phase {
-                BlockedDeploySheetView(failures: failures, warnings: warnings) {
+                BlockedDeploySheetView(
+                    failures: failures, warnings: warnings,
+                    onShowPage: { page in
+                        model.pendingBlockedFindingPage = page
+                        model.deploy.dismissBlocked()
+                    }
+                ) {
                     model.deploy.dismissBlocked()
                 }
             }
         }
         .sheet(isPresented: $bindableModel.deploy.tokenPromptPresented) {
-            CloudflareOAuthSignInView(model: model.deploy) {
-                model.deploy.cancelTokenPrompt()
-            }
+            CloudflareOAuthSignInView(
+                reason: String(localized: "Publishing needs a one-time sign-in to your Cloudflare account."),
+                tokenVerification: model.deploy.tokenVerification,
+                signInHint: model.deploy.signInHint,
+                onSignIn: { model.deploy.beginSignInWithCloudflare() },
+                onCancel: { model.deploy.cancelTokenPrompt() })
         }
         .sheet(isPresented: $bindableModel.deploy.workerNameConflictPresented) {
             if case .workerNameConflict(let name) = model.deploy.phase {
@@ -1443,16 +1458,30 @@ struct SiteWindow: View {
         // #1959: a publish or backup the source push gate refused shows the same no-override
         // sheet a blocked deploy does — one presentation for every "this can't leave your Mac
         // yet" outcome.
-        .sheet(isPresented: $bindableModel.publish.blockedPresented) {
+        .sheet(isPresented: $bindableModel.publish.blockedPresented,
+               onDismiss: { model.showPendingBlockedFindingPage() }) {
             if case .blocked(let failures, let warnings) = model.publish.phase {
-                BlockedDeploySheetView(failures: failures, warnings: warnings) {
+                BlockedDeploySheetView(
+                    failures: failures, warnings: warnings,
+                    onShowPage: { page in
+                        model.pendingBlockedFindingPage = page
+                        model.publish.dismissBlocked()
+                    }
+                ) {
                     model.publish.dismissBlocked()
                 }
             }
         }
-        .sheet(isPresented: $bindableModel.backup.blockedPresented) {
+        .sheet(isPresented: $bindableModel.backup.blockedPresented,
+               onDismiss: { model.showPendingBlockedFindingPage() }) {
             if case .blocked(let failures, let warnings) = model.backup.phase {
-                BlockedDeploySheetView(context: .backup, failures: failures, warnings: warnings) {
+                BlockedDeploySheetView(
+                    context: .backup, failures: failures, warnings: warnings,
+                    onShowPage: { page in
+                        model.pendingBlockedFindingPage = page
+                        model.backup.dismissBlocked()
+                    }
+                ) {
                     model.backup.dismissBlocked()
                 }
             }
@@ -1689,7 +1718,7 @@ struct SiteWindow: View {
             Text("This will remove the file from your site. You can bring it back with Edit ▸ Undo.")
         }
         .alert(
-            "Couldn't complete that action",
+            model.contentActionKind.failureTitle,
             isPresented: Binding(
                 get: { model.contentActionError != nil },
                 set: { if !$0 { model.contentActionError = nil } }),
@@ -2110,7 +2139,7 @@ struct SiteWindow: View {
                         } catch {
                             await logCenter.append(
                                 source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
-                                text: "failed to embed license metadata into dropped image: \(error.localizedDescription)")
+                                text: "failed to embed license metadata into dropped image: \(error.localizedDescription)") // owner-error-text: not shown (Debug pane)
                         }
                     }
 
@@ -2125,7 +2154,7 @@ struct SiteWindow: View {
                     } catch {
                         await logCenter.append(
                             source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
-                            text: "failed to write dropped image into public/images: \(error.localizedDescription)")
+                            text: "failed to write dropped image into public/images: \(error.localizedDescription)") // owner-error-text: not shown (Debug pane)
                         return
                     }
                     guard let assetPath else { return }
@@ -2301,6 +2330,21 @@ struct SiteWindow: View {
         content()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(NSColor.windowBackgroundColor))
+    }
+
+    /// Edit ▸ Move Up / Move Down for the canvas's selected block (#2293), published only while
+    /// the canvas holds real keyboard focus — the same gate `navigatorSelectionActions(for:)`
+    /// uses for ⌘D, so ⌥⌘↑/↓ never act on a block the owner isn't working in. Each action is
+    /// `nil` at the first/last place, which disables its menu item.
+    private func canvasBlockMoveActions(for model: SiteWindowModel) -> BlockMoveActions? {
+        guard let canvas = model.preview.wysiwygCanvas, canvas.hasKeyboardFocus, canvas.selectedBlockId != nil else {
+            return nil
+        }
+        func action(_ direction: SiblingMove.Direction) -> (@MainActor () -> Void)? {
+            guard canvas.canMoveSelectedBlock(direction) else { return nil }
+            return { Task { await canvas.moveSelectedBlock(direction) } }
+        }
+        return BlockMoveActions(moveUp: action(.up), moveDown: action(.down))
     }
 
     /// Builds the Edit-menu Duplicate/Publish/Unpublish actions for whichever selection currently

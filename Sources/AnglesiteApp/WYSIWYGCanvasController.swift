@@ -328,6 +328,58 @@ final class WYSIWYGCanvasController {
         selectedBlockId = nil
     }
 
+    /// Where Move Up / Move Down (#2293) would put the selected block among its siblings in the
+    /// same parent slot, or `nil` when there's no selection or the block is already first/last.
+    /// Drives the Edit-menu and context-menu items' enablement as well as the move itself.
+    func moveTarget(for blockId: BlockId?, direction: SiblingMove.Direction)
+        -> (parentId: ParentRef, slot: String, fromIndex: Int, toIndex: Int, siblingCount: Int)? {
+        guard let blockId, let location = locate(blockId) else { return nil }
+        let siblings = location.parentId == rootParentID
+            ? model.rootIds
+            : model.blocks[location.parentId]?.slots[location.slot] ?? []
+        guard let toIndex = SiblingMove.destinationIndex(
+            from: location.index, siblingCount: siblings.count, direction: direction) else { return nil }
+        return (location.parentId, location.slot, location.index, toIndex, siblings.count)
+    }
+
+    /// True while a Move Up / Move Down op is in flight — see `moveSelectedBlock(_:)`.
+    private(set) var isMovingBlock = false
+
+    func canMoveSelectedBlock(_ direction: SiblingMove.Direction) -> Bool {
+        !isMovingBlock && moveTarget(for: selectedBlockId, direction: direction) != nil
+    }
+
+    /// Edit ▸ Move Up / Move Down (⌥⌘↑/↓) and the block context menu's items (#2293) — the
+    /// non-drag alternative to `drag-drop.ts`'s reorder (WCAG 2.2 SC 2.5.7). Moves the selected
+    /// block one place within its own parent slot, keeps it selected, and tells VoiceOver where
+    /// it went. `moveBlock` is invertible, so Edit ▸ Undo reverses it like a drag.
+    ///
+    /// One move at a time: a press that arrives while a move is in flight (key repeat, a quick
+    /// double press) is dropped. Its op would be computed from the pre-move model, so it would be
+    /// rejected as a version mismatch, and the reselect-by-position below assumes no overlap.
+    func moveSelectedBlock(_ direction: SiblingMove.Direction) async {
+        guard !isMovingBlock, let id = selectedBlockId, let target = moveTarget(for: id, direction: direction) else { return }
+        isMovingBlock = true
+        defer { isMovingBlock = false }
+        let result = await submit(.moveBlock(
+            blockId: id,
+            fromParentId: target.parentId, fromSlot: target.slot, fromIndex: target.fromIndex,
+            toParentId: target.parentId, toSlot: target.slot, toIndex: target.toIndex))
+        if case .applied(let newModel) = result {
+            // A sidecar reparse may give the moved block a new id (its inverse names a
+            // `newNodeId`); its parent keeps its id, so reselect by new position.
+            let siblings = target.parentId == rootParentID
+                ? newModel.rootIds
+                : newModel.blocks[target.parentId]?.slots[target.slot] ?? []
+            if siblings.indices.contains(target.toIndex) {
+                let movedId = siblings[target.toIndex]
+                selectedBlockId = movedId
+                pushSelectionToEngine(movedId)
+            }
+            BlockMoveAnnouncement.post(direction: direction, newIndex: target.toIndex, siblingCount: target.siblingCount)
+        }
+    }
+
     /// The Edit ▸ Copy target for the canvas's block selection (#1588 Task 16) — writes real HTML
     /// + plain text via `WYSIWYGBlockClipboardWriter`, not just a debug string. Wired via
     /// `.onCopyCommand(active:perform:)` on `previewPane(for:)` (`SiteWindow.swift`), gated on
@@ -451,7 +503,7 @@ final class WYSIWYGCanvasController {
     /// Edit Page menu item against an already-`.ready` preview) always has a loaded page.
     func mountEngine() {
         guard let webView else { return }
-        webView.evaluateJavaScript(Self.mountScript(for: model, displayNames: blockDisplayNames, selectedBlockId: selectedBlockId))
+        webView.evaluateJavaScript(Self.mountScript(for: model, displayNames: blockDisplayNames, selectedBlockId: selectedBlockId, strings: WYSIWYGEngineStrings.table))
     }
 
     /// The `unmount()` counterpart — disposes the mounted engine/rich-text-editor and clears their
@@ -491,14 +543,18 @@ final class WYSIWYGCanvasController {
     /// Returns a no-op script if any part fails to encode (unreachable in practice — `model` and
     /// `displayNames` are plain `Codable`/`Encodable` values, and `selectedBlockId` is a plain
     /// `String?`).
-    static func mountScript(for model: BlockModel, displayNames: [String: String], selectedBlockId: BlockId? = nil) -> String {
+    /// `strings` is the engine's translated text (`WYSIWYGEngineStrings.table`, #2408). Empty, it
+    /// is left out of the call, and the engine shows its English defaults.
+    static func mountScript(for model: BlockModel, displayNames: [String: String], selectedBlockId: BlockId? = nil, strings: [String: String] = [:]) -> String {
         guard let modelData = try? JSONEncoder().encode(model), let modelJSON = String(data: modelData, encoding: .utf8),
-              let namesData = try? JSONEncoder().encode(displayNames), let namesJSON = String(data: namesData, encoding: .utf8)
+              let namesData = try? JSONEncoder().encode(displayNames), let namesJSON = String(data: namesData, encoding: .utf8),
+              let stringsData = try? JSONEncoder().encode(strings), let stringsJSON = String(data: stringsData, encoding: .utf8)
         else {
             return ""
         }
         let selectedJSON = selectedBlockId.map(jsStringLiteral) ?? "null"
-        return "window.__anglesiteWysiwygMount?.mount(\(modelJSON), \(namesJSON), \(selectedJSON))"
+        let stringsArgument = strings.isEmpty ? "" : ", \(stringsJSON)"
+        return "window.__anglesiteWysiwygMount?.mount(\(modelJSON), \(namesJSON), \(selectedJSON)\(stringsArgument))"
     }
 
     /// `componentName -> displayName` built from `blockPalette` — the interim manifest stand-in
