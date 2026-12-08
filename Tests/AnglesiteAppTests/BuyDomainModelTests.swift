@@ -2,6 +2,7 @@ import Testing
 import Foundation
 @testable import AnglesiteAppCore
 @testable import AnglesiteCore
+import AnglesiteTestSupport
 
 /// `.timeLimit`: see #1349 — the full `AnglesiteAppTests` target has hung indefinitely under
 /// local machine contention (many concurrent `swift test` runs oversubscribing the cooperative
