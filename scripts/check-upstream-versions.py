@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""Reports whether the native components Dependabot can't see are behind their upstream (#2383).
+
+Usage: check-upstream-versions.py <repo-root> [--json <out.json>]
+
+Two components in the app binary are pinned by git revision in Package.resolved, so Dependabot
+and the advisory databases never match them to their real upstream:
+
+  - libgit2, a git submodule of our fork Anglesite/SwiftGit2. Pinned version = the libgit2 tag
+    that points at the submodule commit at SwiftGit2's pinned revision.
+  - libwebrtc, the prebuilt xcframework from stasel/WebRTC. Pinned version = the stasel/WebRTC
+    tag that points at the pinned revision (tags follow Chromium milestones, e.g. 158.0.0 = M158).
+
+Latest = the highest stable (X.Y.Z) tag upstream. Only plain git over HTTPS is used (ls-remote and
+one shallow, blob-less fetch), so no token or API access is needed. Chrome's current stable
+milestone (chromiumdash) is reported for WebRTC as information only; how far behind is acceptable
+is an owner decision recorded in #2383.
+
+Prints a Markdown report. Exits 0 when every lookup worked (behind or not), 1 when a lookup failed,
+so a broken check shows as a red scheduled run rather than as silence.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import urllib.request
+
+COMPONENTS = {
+    "libgit2": {
+        "pin_location": "github.com/Anglesite/SwiftGit2",
+        "submodule": "libgit2",
+        "upstream": "https://github.com/libgit2/libgit2.git",
+        "releases": "https://github.com/libgit2/libgit2/releases",
+    },
+    "libwebrtc": {
+        "pin_location": "github.com/stasel/WebRTC",
+        "upstream": "https://github.com/stasel/WebRTC.git",
+        "releases": "https://github.com/stasel/WebRTC/releases",
+    },
+}
+
+STABLE_TAG_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
+CHROME_STABLE_URL = "https://chromiumdash.appspot.com/fetch_releases?channel=Stable&platform=Mac&num=1"
+
+
+def normalize_location(location):
+    loc = location.strip().removeprefix("https://").removeprefix("http://").removesuffix("/").removesuffix(".git")
+    return loc.lower()
+
+
+def pinned_revision(resolved, pin_location):
+    for pin in resolved["pins"]:
+        if normalize_location(pin["location"]) == pin_location.lower():
+            return pin["state"]["revision"]
+    return None
+
+
+def parse_ls_remote_tags(text):
+    """Maps tag name -> commit sha, using the peeled (^{}) sha for annotated tags."""
+    tags = {}
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        sha, ref = line.split("\t", 1)
+        if not ref.startswith("refs/tags/"):
+            continue
+        name = ref[len("refs/tags/"):]
+        if name.endswith("^{}"):
+            tags[name[:-3]] = sha  # peeled commit wins over the tag object
+        else:
+            tags.setdefault(name, sha)
+    return tags
+
+
+def stable_version(tag):
+    m = STABLE_TAG_RE.match(tag)
+    return tuple(int(x) for x in m.groups()) if m else None
+
+
+def latest_stable_tag(tags):
+    stable = [(stable_version(t), t) for t in tags if stable_version(t)]
+    return max(stable)[1] if stable else None
+
+
+def tag_for_commit(tags, sha):
+    matches = sorted((t for t, s in tags.items() if s == sha), key=lambda t: stable_version(t) or (-1,))
+    return matches[-1] if matches else None
+
+
+def chrome_milestone_from_dash(payload):
+    releases = json.loads(payload)
+    return int(releases[0]["milestone"]) if releases else None
+
+
+def compare(name, pinned_tag, latest_tag):
+    pinned, latest = stable_version(pinned_tag or ""), stable_version(latest_tag or "")
+    return {
+        "component": name,
+        "pinned": pinned_tag,
+        "latest": latest_tag,
+        "behind": bool(pinned and latest and latest > pinned),
+    }
+
+
+# --- I/O -----------------------------------------------------------------------------------------
+
+def git(*args, cwd=None):
+    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout
+
+
+def remote_tags(url):
+    return parse_ls_remote_tags(git("ls-remote", "--tags", url))
+
+
+def submodule_commit(repo_url, revision, path):
+    with tempfile.TemporaryDirectory() as d:
+        git("init", "-q", d)
+        git("fetch", "-q", "--depth", "1", "--filter=blob:none", repo_url, revision, cwd=d)
+        line = git("ls-tree", revision, path, cwd=d).strip()
+        if not line:
+            raise RuntimeError(f"{path} not found in {repo_url} at {revision}")
+        mode, kind, sha = line.split("\t", 1)[0].split()
+        if kind != "commit":
+            raise RuntimeError(f"{path} in {repo_url} is a {kind}, not a submodule")
+        return sha
+
+
+def check(repo_root):
+    with open(os.path.join(repo_root, "Package.resolved"), encoding="utf-8") as f:
+        resolved = json.load(f)
+    results, errors = [], []
+    for name, c in COMPONENTS.items():
+        try:
+            rev = pinned_revision(resolved, c["pin_location"])
+            if not rev:
+                raise RuntimeError(f"no pin for {c['pin_location']} in Package.resolved")
+            tags = remote_tags(c["upstream"])
+            commit = submodule_commit(f"https://{c['pin_location']}.git", rev, c["submodule"]) if "submodule" in c else rev
+            pinned_tag = tag_for_commit(tags, commit)
+            if not pinned_tag:
+                raise RuntimeError(f"pinned commit {commit[:12]} matches no {c['upstream']} tag")
+            result = compare(name, pinned_tag, latest_stable_tag(tags))
+            result["releases"] = c["releases"]
+            results.append(result)
+        except (subprocess.CalledProcessError, RuntimeError, KeyError, ValueError) as e:
+            detail = e.stderr.strip() if isinstance(e, subprocess.CalledProcessError) else str(e)
+            errors.append(f"{name}: {detail}")
+    try:
+        with urllib.request.urlopen(CHROME_STABLE_URL, timeout=30) as r:
+            milestone = chrome_milestone_from_dash(r.read())
+        for res in results:
+            if res["component"] == "libwebrtc":
+                res["chrome_stable_milestone"] = milestone
+    except Exception as e:  # informational only; never fails the check
+        for res in results:
+            if res["component"] == "libwebrtc":
+                res["chrome_stable_milestone_error"] = str(e)
+    return results, errors
+
+
+def report(results, errors):
+    lines = ["| Component | Pinned | Latest upstream | Status |", "|---|---|---|---|"]
+    for r in results:
+        status = "**behind**" if r["behind"] else "current"
+        lines.append(f"| {r['component']} | {r['pinned']} | [{r['latest']}]({r['releases']}) | {status} |")
+    for r in results:
+        if "chrome_stable_milestone" in r:
+            lines.append(f"\nChrome stable is M{r['chrome_stable_milestone']}; libwebrtc is pinned to {r['pinned']} "
+                         f"(M{(stable_version(r['pinned']) or ('?',))[0]}).")
+    for e in errors:
+        lines.append(f"\nLookup failed: {e}")
+    return "\n".join(lines) + "\n"
+
+
+def main(argv):
+    if len(argv) not in (2, 4) or (len(argv) == 4 and argv[2] != "--json"):
+        sys.stderr.write("usage: check-upstream-versions.py <repo-root> [--json <out.json>]\n")
+        return 2
+    results, errors = check(argv[1])
+    sys.stdout.write(report(results, errors))
+    if len(argv) == 4:
+        with open(argv[3], "w", encoding="utf-8") as f:
+            json.dump({"results": results, "errors": errors}, f, indent=2)
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

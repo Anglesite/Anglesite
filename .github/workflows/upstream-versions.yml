@@ -1,0 +1,89 @@
+name: Upstream versions
+
+# libgit2 (vendored in Anglesite/SwiftGit2) and libwebrtc (stasel/WebRTC's prebuilt xcframework)
+# are pinned by git revision in Package.resolved, so neither Dependabot nor the advisory databases
+# match them to their real upstream (#2383). This checks weekly whether a newer upstream release
+# exists and keeps one open issue per component that is behind.
+#
+# scripts/check-upstream-versions.py does the lookups with plain git (no token needed) and exits 1
+# when a lookup fails, so a broken check shows as a red run instead of silence. Chrome's stable
+# milestone is reported for libwebrtc as information only: the acceptable lag is an owner decision
+# recorded in #2383.
+
+on:
+  schedule:
+    - cron: '23 15 * * 2' # weekly, Tuesday 15:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check libgit2 and libwebrtc against upstream
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write # open or update one issue per component that is behind
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test the check script
+        run: python3 scripts/test-check-upstream-versions.py
+
+      - name: Compare pinned versions with upstream
+        id: check
+        run: |
+          set -euo pipefail
+          status=0
+          python3 scripts/check-upstream-versions.py . --json "$RUNNER_TEMP/upstream.json" \
+            | tee "$RUNNER_TEMP/report.md" || status=$?
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+
+      - name: Open or update an issue per component that is behind
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          jq -c '.results[] | select(.behind)' "$RUNNER_TEMP/upstream.json" | while read -r row; do
+            component=$(jq -r .component <<<"$row")
+            pinned=$(jq -r .pinned <<<"$row")
+            latest=$(jq -r .latest <<<"$row")
+            releases=$(jq -r .releases <<<"$row")
+            title="Upstream: $component $latest is available (pinned $pinned)"
+            {
+              echo "The weekly [upstream version check]($RUN_URL) found a newer **$component** release than the one in the app binary."
+              echo
+              cat "$RUNNER_TEMP/report.md"
+              echo
+              echo "Release notes: $releases. Dependabot cannot raise this pin (see #2383)."
+              case "$component" in
+                libgit2) echo "To update: move the \`libgit2\` submodule in [Anglesite/SwiftGit2](https://github.com/Anglesite/SwiftGit2) to $latest, then bump the SwiftGit2 pin here and regenerate \`Resources/Attributions/app-binary.json\`." ;;
+                libwebrtc) echo "To update: bump the \`stasel/WebRTC\` pin to $latest and regenerate \`Resources/Attributions/app-binary.json\`; check the P2P runtime (#1208)." ;;
+              esac
+            } > "$RUNNER_TEMP/body.md"
+            existing=$(gh api "repos/$REPO/issues?state=open&labels=dependencies&per_page=100" \
+              --jq ".[] | select(.pull_request == null) | select(.title | startswith(\"Upstream: $component \")) | .number" | head -1)
+            if [ -n "$existing" ]; then
+              gh api -X PATCH "repos/$REPO/issues/$existing" -f title="$title" -F body=@"$RUNNER_TEMP/body.md" --jq .html_url
+            else
+              gh api "repos/$REPO/issues" -f title="$title" -F body=@"$RUNNER_TEMP/body.md" \
+                -f "labels[]=dependencies" -f "labels[]=🎯 Security" --jq .html_url
+            fi
+          done
+
+      - name: Fail if a lookup failed
+        if: steps.check.outputs.status != '0'
+        run: |
+          echo "::error::An upstream lookup failed; see the report in this run's summary."
+          exit 1
