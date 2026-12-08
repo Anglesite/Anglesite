@@ -2,7 +2,8 @@
 #
 # Run the timing-sensitive suites (real sockets, real subprocess spawns, wall-clock
 # budget assertions) in their own low-concurrency swift test invocation, isolated from
-# build-test's ~3,500-test `swift test --parallel` run.
+# the main `swift test --parallel` run of build-test (macOS) and linux-build-test
+# (swift:6.3.3-noble).
 #
 # Why: build-test's shared GCD/dispatch thread pool gets oversubscribed under full
 # parallel load badly enough that these suites miss their own real-I/O deadlines — not a
@@ -17,7 +18,9 @@
 # concurrent load" the suites below need — no extra flag required.
 #
 # Prerequisites:
-#   - Xcode 27+ toolchain selected (CI selects the newest installed Xcode before
+#   - A Swift 6.3+ toolchain and bash. Needs no python3 or BSD-only tools, so it runs
+#     as-is in the swift:6.3.3-noble image.
+#   - On macOS, Xcode 27+ selected (CI selects the newest installed Xcode before
 #     invoking this script; locally, point DEVELOPER_DIR at one).
 #
 # Usage:

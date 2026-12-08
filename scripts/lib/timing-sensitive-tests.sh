@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Single source of truth for the suite names moved into CI's isolated, low-concurrency
-# test lane (#1344). `build-test`'s full `swift test --parallel` run --skips this same
-# regex so these suites run exactly once, in scripts/test-timing-sensitive.sh's job
-# instead. Keep this list to suites with direct #1344 evidence or an equivalent
+# test lane (#1344). The full `swift test --parallel` runs of both `build-test` (macOS)
+# and `linux-build-test` (swift:6.3.3-noble) --skip this same regex, so these suites run
+# exactly once per lane, in that lane's scripts/test-timing-sensitive.sh step instead.
+# The list is shared by both lanes: Darwin-only suites in it match nothing on Linux,
+# which is expected and not an error. Keep this list to suites with direct #1344 evidence or an equivalent
 # self-diagnosed cross-suite-contention doc comment — see the plan at
 # docs/superpowers/plans/2026-08-07-ci-isolate-timing-sensitive-tests.md for the
 # inclusion criteria and the suites considered and left out.
