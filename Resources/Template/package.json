@@ -51,6 +51,7 @@
     "@keystatic/core": "^0.6.9",
     "@types/node": "^26.6.11",
     "happy-dom": "21.0.4",
+    "hash-wasm": "4.13.0",
     "html-validate": "^11.23.0",
     "impeccable": "4.11.1",
     "microformats-parser": "^2.0.4",
