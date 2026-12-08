@@ -23,10 +23,16 @@ public struct DomainConfigReconciler: Sendable {
         /// The underlying error when it is a ``CloudflareError``, so the app can pick the owner's
         /// next step (see ``HardenExecutor/ItemFailure/cloudflareError``).
         public let cloudflareError: CloudflareError?
-        public init(item: DomainConfigReconcileItem, error: String, cloudflareError: CloudflareError? = nil) {
+        /// A `.replaceManagedRecord` whose delete went through and whose add failed: the stale
+        /// record is gone and the declared one isn't there yet (#2447 review). `false` for every
+        /// other failure, where nothing changed on Cloudflare.
+        public let oldRecordRemoved: Bool
+        public init(item: DomainConfigReconcileItem, error: String, cloudflareError: CloudflareError? = nil,
+                    oldRecordRemoved: Bool = false) {
             self.item = item
             self.error = error
             self.cloudflareError = cloudflareError
+            self.oldRecordRemoved = oldRecordRemoved
         }
     }
 
@@ -78,12 +84,20 @@ public struct DomainConfigReconciler: Sendable {
                     failures.append(.init(item: item, error: "\(error)", cloudflareError: error as? CloudflareError))
                 }
             case .replaceManagedRecord(let staleRecordID, let record):
+                // Two calls, two failure records: a failed add after a good delete leaves the
+                // domain without the record, which the owner copy must say (#2447 review).
                 do {
                     try await writer.deleteDNSRecord(zoneID: zoneID, recordID: staleRecordID, apiToken: apiToken)
+                } catch {
+                    failures.append(.init(item: item, error: "\(error)", cloudflareError: error as? CloudflareError))
+                    continue
+                }
+                do {
                     try await writer.addDNSRecord(zoneID: zoneID, record: payload(for: record), apiToken: apiToken)
                     applied += 1
                 } catch {
-                    failures.append(.init(item: item, error: "\(error)", cloudflareError: error as? CloudflareError))
+                    failures.append(.init(item: item, error: "\(error)", cloudflareError: error as? CloudflareError,
+                                          oldRecordRemoved: true))
                 }
             case .hardenEdge(let hardenItem):
                 edgeItems.append(hardenItem)

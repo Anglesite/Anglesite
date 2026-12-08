@@ -236,7 +236,8 @@ final class DomainConfigAuditModel {
             appliedCount: result.appliedCount,
             failedItems: result.failedItems.map {
                 .init(description: $0.item.description,
-                      failure: CloudflareApplyFailure.item(error: $0.error, cause: $0.cloudflareError))
+                      failure: CloudflareApplyFailure.item(
+                          error: $0.error, cause: $0.cloudflareError, oldRecordRemoved: $0.oldRecordRemoved))
             },
             postAuditFindings: result.postAuditFindings,
             auditFailure: result.auditError.map {
@@ -320,7 +321,7 @@ final class DomainConfigAuditModel {
     private static func checkFailure(domain: String, error: any Error) -> Phase {
         let next = CloudflareFailureCopy.nextStep(
             for: error,
-            tokenStep: String(localized: "Check your Cloudflare API token in Settings → Credentials. It needs permission to read zone settings and DNS. Then try again."))
+            tokenStep: CloudflareApplyFailure.readTokenStep)
         return failed(.check, OwnerFacingCopy.failure(
             String(localized: "Anglesite couldn't read the settings for \(domain) from Cloudflare."),
             safe: Step.check.safe, next: next, error: error))

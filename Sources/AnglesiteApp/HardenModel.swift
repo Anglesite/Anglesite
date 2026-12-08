@@ -225,7 +225,7 @@ final class HardenModel {
     private static func checkFailure(domain: String, error: any Error) -> Phase {
         let next = CloudflareFailureCopy.nextStep(
             for: error,
-            tokenStep: String(localized: "Check your Cloudflare API token in Settings → Credentials. It needs permission to read zone settings and DNS. Then try again."))
+            tokenStep: CloudflareApplyFailure.readTokenStep)
         let failure = OwnerFacingCopy.failure(
             String(localized: "Anglesite couldn't read the settings for \(domain) from Cloudflare."),
             safe: Step.check.safe, next: next, error: error)

@@ -39,6 +39,9 @@ struct SyncAndApplyFailureTests {
             == "Cloudflare didn't make this change. Check your Cloudflare API token in Settings → Credentials. It needs permission to edit zone settings and DNS. Then try again.")
         #expect(CloudflareApplyFailure.item(error: "offline", cause: nil).summary
             == "Cloudflare didn't make this change. Check your internet connection, then try again.")
+        // A replacement that removed the old record and then failed to add (#2447 review).
+        #expect(CloudflareApplyFailure.item(error: "x", cause: .malformedResponse, oldRecordRemoved: true).summary
+            == "Cloudflare removed the old record but didn't add the new one. Try again in a few minutes.")
     }
 
     @Test("a failed re-check claims applied changes only when there are some")

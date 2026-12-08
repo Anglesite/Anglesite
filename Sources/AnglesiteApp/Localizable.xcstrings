@@ -2007,6 +2007,9 @@
     "Cloudflare refused the request. Show Details has Cloudflare's reason." : {
 
     },
+    "Cloudflare removed the old record but didn't add the new one." : {
+
+    },
     "Cloudflare sign-in didn't open. Nothing was published, and your edits are saved. Try again, or paste a Cloudflare API token in Settings ▸ Advanced ▸ Credentials." : {
 
     },

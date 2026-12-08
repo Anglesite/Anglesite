@@ -18,7 +18,8 @@ enum SyncConflictFailure {
                 detail: detail)
         case .checkoutFailed:
             // The choices are saved in the site's history, so "unchanged" would be wrong. Apply
-            // again makes the same result and checks the files out again.
+            // again with the same choices finds that commit and only checks the files out again
+            // (`SyncConflictResolver.resolve` is idempotent there, #2447 review).
             return OwnerFacingCopy.Failure(
                 summary: OwnerPhrasing.compose(
                     happened: String(localized: "Anglesite saved your choices but couldn't update this site's files to match."),
