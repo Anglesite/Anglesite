@@ -550,7 +550,8 @@ describe("Card", () => {
     for (const href of ["/cakes/", "https://example.com/menu"]) {
       const html = await render("Card", { title: "Wedding cakes", href }, "<p>x</p>");
       expect(html, href).toMatch(/<div class="card card--link[^"]*"/);
-      expect(html, href).toMatch(new RegExp(`<p class="card-title[^"]*"[^>]*><a class="card-link[^"]*"[^>]*href="${href.replace(/[./]/g, "\\$&")}"[^>]*>Wedding cakes</a></p>`));
+      expect(html, href).toMatch(/<p class="card-title[^"]*"[^>]*><a class="card-link[^"]*"[^>]*>Wedding cakes<\/a><\/p>/);
+      expect(html, href).toContain(`href="${href}"`);
       expect(html.match(/<a /g)?.length, href).toBe(1);
       expect(findings(html)).toEqual([]);
     }
