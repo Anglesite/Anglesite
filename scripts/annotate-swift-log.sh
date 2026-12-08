@@ -28,7 +28,11 @@
 #   ✘ Test "name" recorded an issue at File.swift:16:9: Expectation failed: …
 #   ✘ Test "name" recorded an issue with 1 argument n → 2 at File.swift:6:31: …
 #   ✘ Test "name" recorded an issue: <message>            (no source location)
+#   ✘ Test plainName() recorded an issue at File.swift:2:27: …    (no display name)
+#   ✘ Test probe(n:) recorded an issue with 1 argument n → 2 at File.swift:5:56: …
 #
+# A test name is quoted only when the test has a display name (`@Test("…")`);
+# a plain `@Test func` prints its bare function name, which has no spaces.
 # The file name is resolved to a repo-relative path when exactly one file under
 # the workspace has that name; otherwise the annotation has no file location.
 # Compiler errors take the annotation slots first, because a compile error
@@ -202,8 +206,8 @@ resolve_swift_file() {
 }
 
 test_candidates="$(grep -nE ' recorded an issue( with .+)?(: | at )' "$LOG" | head -200 || true)"
-test_loc_re='Test (".*") recorded an issue( with .+)? at ([^ /:]+\.swift):([0-9]+):([0-9]+): (.*)$'
-test_noloc_re='Test (".*") recorded an issue( with .+)?: (.*)$'
+test_loc_re='Test ("[^"]*"|[^ "]+) recorded an issue( with .+)? at ([^ /:]+\.swift):([0-9]+):([0-9]+): (.*)$'
+test_noloc_re='Test ("[^"]*"|[^ "]+) recorded an issue( with .+)?: (.*)$'
 
 tests=0
 test_list=""

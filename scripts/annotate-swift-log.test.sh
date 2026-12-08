@@ -6,7 +6,8 @@
 #
 #   * compiler error with an absolute path -> repo-relative file= annotation
 #   * failing Swift Testing tests          -> one annotation per issue, file
-#     name resolved to its repo-relative path (plain, parameterized, thrown)
+#     name resolved to its repo-relative path (plain, parameterized, thrown),
+#     with a display name ("…") or without one (bare function name)
 #   * file name that two files share       -> annotation with no file=
 #   * issue with no source location        -> annotation with no file=
 #   * compile errors and test failures     -> compile errors annotated first
@@ -91,6 +92,24 @@ if [ "$n" = 3 ]; then pass "duplicate issue line annotated once (3 annotations)"
 expect_sum "summary lists failing tests" '**3 failing test issue(s)**'
 expect_sum "summary keeps the log tail" "Last 40 log lines:"
 expect_out "final count line" "Annotated 3 of 0 distinct error(s) and 3 failing test issue(s)"
+
+# --- tests with no display name (bare function name, no quotes) ----------------
+# Real swift:6.3.3-noble output for `@Test func plainProbe()` and a parameterized
+# `@Test(arguments:) func paramProbe(n:)`.
+run_case unnamed '✘ Test plainProbe() recorded an issue at RunLoggingTests.swift:2:27: Expectation failed: 1 == 2
+✘ Test paramProbe(n:) recorded an issue with 1 argument n → 2 at RunLoggingTests.swift:5:56: Expectation failed: (n → 2) == 3
+✘ Test bareNoLocation() recorded an issue: Issue recorded'
+expect_out "unnamed test: annotated" \
+  '::error file=Tests/CoreTests/RunLoggingTests.swift,line=2,col=27,title=Test failed::Test plainProbe(): Expectation failed: 1 == 2'
+expect_out "unnamed parameterized test: annotated with arguments" \
+  '::error file=Tests/CoreTests/RunLoggingTests.swift,line=5,col=56,title=Test failed::Test paramProbe(n:) with 1 argument n → 2: Expectation failed: (n → 2) == 3'
+expect_out "unnamed test with no location: annotated" \
+  '::error title=Test failed (log line 3)::Test bareNoLocation(): Issue recorded'
+
+# --- a quote in the message must not stretch the name -------------------------
+run_case quote '✘ Test "named" recorded an issue at RunLoggingTests.swift:8:3: Expectation failed: (s → "a") == "b"'
+expect_out "quote in message: name stops at its closing quote" \
+  'line=8,col=3,title=Test failed::Test "named": Expectation failed: (s → "a") == "b"'
 
 # --- ambiguous file name / no location ---------------------------------------
 run_case ambiguous '✘ Test "shared" recorded an issue at SharedName.swift:3:5: Expectation failed: false
