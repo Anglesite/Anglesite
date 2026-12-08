@@ -127,17 +127,20 @@ if [[ -n "$SOURCE_REVISION" ]]; then
     fi
 fi
 
+# These keychain checks pipe into `grep … >/dev/null`, not `grep -q`: `grep -q` exits at the first
+# match, `security` then dies of SIGPIPE if it is still writing, and `pipefail` turns that into a
+# false "missing identity" (#2418).
 # Apple Distribution signing identity (signs the .app).
-security find-identity -v -p codesigning 2>/dev/null | grep -q "Apple Distribution" \
+security find-identity -v -p codesigning 2>/dev/null | grep "Apple Distribution" >/dev/null \
     || bail "no 'Apple Distribution' codesigning identity in the keychain. Create one in the Apple Developer portal and install it."
 
 # Mac Installer Distribution identity (signs the .pkg). Installer certs are not codesigning
 # certs, so they don't appear under -p codesigning; scan the full identity list.
-security find-identity -v 2>/dev/null | grep -Eq "Mac Installer Distribution|3rd Party Mac Developer Installer" \
+security find-identity -v 2>/dev/null | grep -E "Mac Installer Distribution|3rd Party Mac Developer Installer" >/dev/null \
     || bail "no 'Mac Installer Distribution' (installer) identity in the keychain. App Store .pkg signing needs it."
 
 # WWDR-G3 intermediate cert — without it the distribution chain won't validate at upload.
-security find-certificate -a 2>/dev/null | grep -q "Apple Worldwide Developer Relations" \
+security find-certificate -a 2>/dev/null | grep "Apple Worldwide Developer Relations" >/dev/null \
     || bail "Apple WWDR intermediate cert missing. Download G3 from https://www.apple.com/certificateauthority/ and add it to the keychain."
 
 ASC_KEY_PATH=""

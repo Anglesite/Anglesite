@@ -97,6 +97,9 @@ cat > "$stubs/security" <<'STUB'
 echo "1) ABC \"Apple Distribution: Test (TEAM123456)\""
 echo "2) DEF \"3rd Party Mac Developer Installer: Test (TEAM123456)\""
 echo "\"Apple Worldwide Developer Relations Certification Authority\""
+# A long tail after the matches (well past a 64 KiB pipe buffer), as a full keychain can print:
+# a reader that stops at the first match makes this stub die of SIGPIPE every time (#2418).
+yes '   0) 0000000000000000000000000000000000000000 "Other identity"' | head -n 5000
 STUB
 cat > "$stubs/codesign" <<'STUB'
 #!/usr/bin/env bash
