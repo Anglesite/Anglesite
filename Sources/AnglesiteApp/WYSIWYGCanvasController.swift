@@ -451,7 +451,7 @@ final class WYSIWYGCanvasController {
     /// Edit Page menu item against an already-`.ready` preview) always has a loaded page.
     func mountEngine() {
         guard let webView else { return }
-        webView.evaluateJavaScript(Self.mountScript(for: model, displayNames: blockDisplayNames, selectedBlockId: selectedBlockId))
+        webView.evaluateJavaScript(Self.mountScript(for: model, displayNames: blockDisplayNames, selectedBlockId: selectedBlockId, strings: WYSIWYGEngineStrings.table))
     }
 
     /// The `unmount()` counterpart — disposes the mounted engine/rich-text-editor and clears their
@@ -491,14 +491,18 @@ final class WYSIWYGCanvasController {
     /// Returns a no-op script if any part fails to encode (unreachable in practice — `model` and
     /// `displayNames` are plain `Codable`/`Encodable` values, and `selectedBlockId` is a plain
     /// `String?`).
-    static func mountScript(for model: BlockModel, displayNames: [String: String], selectedBlockId: BlockId? = nil) -> String {
+    /// `strings` is the engine's translated text (`WYSIWYGEngineStrings.table`, #2408). Empty, it
+    /// is left out of the call, and the engine shows its English defaults.
+    static func mountScript(for model: BlockModel, displayNames: [String: String], selectedBlockId: BlockId? = nil, strings: [String: String] = [:]) -> String {
         guard let modelData = try? JSONEncoder().encode(model), let modelJSON = String(data: modelData, encoding: .utf8),
-              let namesData = try? JSONEncoder().encode(displayNames), let namesJSON = String(data: namesData, encoding: .utf8)
+              let namesData = try? JSONEncoder().encode(displayNames), let namesJSON = String(data: namesData, encoding: .utf8),
+              let stringsData = try? JSONEncoder().encode(strings), let stringsJSON = String(data: stringsData, encoding: .utf8)
         else {
             return ""
         }
         let selectedJSON = selectedBlockId.map(jsStringLiteral) ?? "null"
-        return "window.__anglesiteWysiwygMount?.mount(\(modelJSON), \(namesJSON), \(selectedJSON))"
+        let stringsArgument = strings.isEmpty ? "" : ", \(stringsJSON)"
+        return "window.__anglesiteWysiwygMount?.mount(\(modelJSON), \(namesJSON), \(selectedJSON)\(stringsArgument))"
     }
 
     /// `componentName -> displayName` built from `blockPalette` — the interim manifest stand-in

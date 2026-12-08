@@ -9,6 +9,10 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Dispatched by dependabot-attributions.yml after it pushes regenerated manifests to a
+  # Dependabot branch: a GITHUB_TOKEN push starts no `pull_request` run, so without this the
+  # required checks would never report on the new head.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -79,6 +83,9 @@ jobs:
 
           if [ "$EVENT_NAME" = "pull_request" ]; then
             base="$BASE_SHA"
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            # A dispatched branch is checked as its PR would be: everything since it left main.
+            base=$(git merge-base origin/main HEAD)
           else
             base="$BEFORE_SHA"
             # First push of a new branch (or a force-push) reports an all-zero `before` — fall
@@ -113,7 +120,7 @@ jobs:
           matches 'JS/anglesite-gate/**' 'Resources/Template/scripts/gate-checks.ts' 'Resources/Template/scripts/emdash-gate/**' 'scripts/node-version.txt' '.github/workflows/ci.yml' && emdashGate=true
           # Resources/Template/** covers the EmDash overlay's own package.json/package-lock.json
           # (Resources/Template/emdash/), the input to the emdash-site attributions manifest.
-          matches 'Resources/Template/**' 'scripts/node-version.txt' 'scripts/check-emdash-overlay.sh' 'scripts/check-emdash-gate-runtime.mjs' 'scripts/generate-npm-attributions.mjs' 'scripts/attributions-overrides.json' '.github/workflows/ci.yml' && template=true
+          matches 'Resources/Template/**' 'scripts/node-version.txt' 'scripts/check-emdash-overlay.sh' 'scripts/check-emdash-gate-runtime.mjs' 'scripts/generate-npm-attributions.mjs' 'scripts/carry-forward-attribution-overrides.mjs' 'scripts/carry-forward-attribution-overrides.test.mjs' 'scripts/carry-forward-swift-attribution-overrides.py' 'scripts/test-carry-forward-swift-attribution-overrides.py' 'scripts/check-upstream-versions.py' 'scripts/test-check-upstream-versions.py' 'scripts/attributions-overrides.json' '.github/workflows/ci.yml' && template=true
           matches 'Resources/Anglesite.help/**' 'scripts/check-help-links.sh' '.github/workflows/ci.yml' && helpBook=true
           matches 'Workers/**' 'scripts/node-version.txt' '.github/workflows/ci.yml' && workers=true
           matches 'docs/specs/**' 'docs/superpowers/**' 'scripts/generate-docs-index.py' 'scripts/test-generate-docs-index.py' '.github/workflows/ci.yml' && docsIndex=true
@@ -222,9 +229,12 @@ jobs:
       # working-directory default — this `template` filter already triggers on changes to
       # that file (see the `changes` job), and setup-node above already put the right Node
       # on PATH, so this is the natural lane for it (#1797).
-      - name: Test generate-npm-attributions.mjs
+      - name: Test the attribution and upstream-version scripts
         working-directory: ${{ github.workspace }}
-        run: node --test scripts/generate-npm-attributions.test.mjs
+        run: |
+          node --test scripts/generate-npm-attributions.test.mjs scripts/carry-forward-attribution-overrides.test.mjs
+          python3 scripts/test-carry-forward-swift-attribution-overrides.py
+          python3 scripts/test-check-upstream-versions.py
 
       # The website-template and emdash-site attributions manifest checks live in build-test
       # (macos-26), not here (ubuntu-latest) — see that job's "Check website-template
@@ -382,12 +392,11 @@ jobs:
       - name: Build (debug)
         run: swift build -c debug
 
-      # Same split as build-test: the main parallel run --skips the timing-sensitive suites
-      # (scripts/lib/timing-sensitive-tests.sh is the single list), and the next step runs them
-      # in their own process. Before this, the portable ones (e.g.
-      # ProcessSupervisorRunLoggingPortableTests, whose `runDetaching` case asserts a 2.5s
-      # wall-clock bound) ran here under full --parallel load and missed their bounds on PRs
-      # that changed no Swift (PR #2353: 2.61s, with unrelated suites also at ~2.6s).
+      # Same split as build-test (#1344): the timing-sensitive suites assert wall-clock
+      # budgets and miss them under the full `--parallel` run's thread-pool contention —
+      # ProcessSupervisorRunLoggingPortableTests' `runDetaching` case took 4.7s against its
+      # 2.5s bound here (run 47933693693) on a PR that changed no Swift. Skip them in the
+      # parallel run and run them on their own, not in parallel.
       #
       # Both test steps tee into a log and, on failure, run scripts/annotate-swift-log.sh on it,
       # the same as build-test (#2394), so a test-target compile error shows as a PR annotation
@@ -399,6 +408,8 @@ jobs:
       # script's workspace-prefix strip gives repo-relative annotation paths.
       - name: Test
         id: swift-test
+        # The swift image's default `run` shell is sh, which has no `source`.
+        shell: bash
         run: |
           set -o pipefail
           source scripts/lib/timing-sensitive-tests.sh
@@ -408,8 +419,6 @@ jobs:
         if: failure() && steps.swift-test.outcome == 'failure'
         run: scripts/annotate-swift-log.sh "$RUNNER_TEMP/swift-test.log" "linux-build-test ▸ Test"
 
-      # Plain bash + `swift test --filter`, no python3 — works as-is in the swift:6.3.3-noble
-      # image. Suites in the filter that are Darwin-only simply match nothing here.
       - name: Test (timing-sensitive suites, isolated process)
         id: swift-test-timing-sensitive
         run: |
@@ -1233,6 +1242,11 @@ jobs:
       # #1990: no async closure parameter may default to a function/value reference (Swift 6.3.3
       # re-emits the synthesized thunk per client module with a different context size).
       - run: scripts/check-async-closure-default-args.sh
+      # #2292: no new `localizedDescription` in owner-facing app text — a per-file ratchet against
+      # scripts/lib/owner-error-text-baseline.txt. Its fixture tests need only bash and git.
+      - run: scripts/check-owner-error-text.sh
+      - name: Test check-owner-error-text.sh
+        run: scripts/check-owner-error-text.test.sh
 
   reuse-lint:
     name: REUSE licensing lint

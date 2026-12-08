@@ -13,5 +13,8 @@
     "typescript": "^7.0.2",
     "vitest": "^5",
     "wrangler": "^4.134.0"
+  },
+  "overrides": {
+    "ws@8": "^8.23.1"
   }
 }

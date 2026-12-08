@@ -1,5 +1,6 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
+import { posix } from "node:path";
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { validateMarkupHtml } from "../../scripts/markup-validate";
 import { validateHtml } from "../../scripts/a11y-validate";
@@ -19,7 +20,7 @@ interface ManifestModule {
 
 const manifest = JSON.parse(readFileSync("blocks.manifest.json", "utf8")) as { modules: ManifestModule[] };
 
-const BLOCKS = ["Callout", "Accordion", "Steps", "Tabs", "Tab", "Gallery", "GalleryImage", "MermaidDiagram"] as const;
+const BLOCKS = ["Callout", "Accordion", "Steps", "Tabs", "Tab", "Gallery", "GalleryImage", "MermaidDiagram", "AudioPlayer", "VideoPlayer", "Card", "CardGrid", "Badge", "FileTree"] as const;
 /** Blocks that enhance themselves with a script; every other block ships no JavaScript. */
 const SCRIPTED: ReadonlySet<Block> = new Set(["Tabs", "Gallery"]);
 /** The module each scripted block's `<script>` runs (tested in content-blocks.dom.spec.ts). */
@@ -28,9 +29,9 @@ const ENHANCERS = {
   Gallery: { fn: "enhanceGalleries", file: "gallery-enhance" },
 } as const;
 /** The owner-facing manifest name, where it isn't the component name. */
-const DISPLAY_NAMES: Partial<Record<Block, string>> = { GalleryImage: "Gallery Image", MermaidDiagram: "Diagram" };
+const DISPLAY_NAMES: Partial<Record<Block, string>> = { GalleryImage: "Gallery Image", MermaidDiagram: "Diagram", AudioPlayer: "Audio Player", VideoPlayer: "Video Player", CardGrid: "Card Grid", FileTree: "File Tree" };
 /** Blocks that take no child content. */
-const SLOTLESS: ReadonlySet<Block> = new Set(["GalleryImage", "MermaidDiagram"]);
+const SLOTLESS: ReadonlySet<Block> = new Set(["GalleryImage", "MermaidDiagram", "FileTree"]);
 type Block = (typeof BLOCKS)[number];
 
 const source = (block: Block) => readFileSync(`src/components/${block}.astro`, "utf8");
@@ -82,7 +83,11 @@ describe("content blocks: manifest registration", () => {
           expect(source(block)).not.toContain("<slot");
         } else {
           expect(module?.slots).toEqual(["default"]);
-          expect(source(block)).toContain("<slot />");
+          // Either a plain <slot />, or the slot rendered once to a string and reused (the media
+          // blocks test it for emptiness first). Never both: that would run its children twice.
+          const plain = source(block).includes("<slot />");
+          const rendered = source(block).includes('Astro.slots.render("default")');
+          expect(plain !== rendered, `${block} renders its slot exactly one way`).toBe(true);
         }
       });
 
@@ -123,6 +128,57 @@ describe("content blocks: manifest registration", () => {
     const options = manifest.modules.find((m) => m.name === "Callout")?.propEditors.find((e) => e.prop === "variant")?.options;
     const union = source("Callout").match(/type CalloutVariant = ([^;]+);/)?.[1].match(/"([a-z]+)"/g)?.map((v) => v.slice(1, -1));
     expect(options).toEqual(union);
+  });
+
+  it("Badge's variant editor offers exactly the variants the component knows", () => {
+    const options = manifest.modules.find((m) => m.name === "Badge")?.propEditors.find((e) => e.prop === "variant")?.options;
+    const union = source("Badge").match(/type BadgeVariant = ([^;]+);/)?.[1].match(/"([a-z]+)"/g)?.map((v) => v.slice(1, -1));
+    expect(options).toEqual(union);
+  });
+});
+
+describe("every block can be added to a site made before it", () => {
+  // When a site opens, the app adds each template block its manifest lacks by copying only the
+  // block's own file (BlockManifestSync). Everything else a block needs must reach the site some
+  // other way: `src/lib/` and `scripts/` are app-owned and kept current on every open
+  // (TemplateScriptsManifest), and the template's packages are added to the site's package.json
+  // (DependencySyncChecker). A block that imports anything else — another component, say — would
+  // arrive without it, and the site's `astro check` would fail even with no page using the block.
+  const pkg = JSON.parse(readFileSync("package.json", "utf8")) as { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
+  const packages = new Set([...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})]);
+  const APP_OWNED = ["src/lib/", "scripts/"];
+
+  /** Every module specifier a file imports, statically or for side effects. */
+  function specifiers(text: string): string[] {
+    return [...text.matchAll(/\bimport\s+(?:[^"'`;]*?\sfrom\s+)?["']([^"']+)["']/g)].map((m) => m[1]);
+  }
+
+  /** The package a bare specifier names: "@scope/name" or "name", without a subpath. */
+  function packageName(specifier: string): string {
+    const parts = specifier.split("/");
+    return specifier.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0];
+  }
+
+  for (const module of manifest.modules) {
+    it(`${module.export} imports only app-owned files and template packages`, () => {
+      const text = readFileSync(module.path, "utf8");
+      const imports = specifiers(text);
+      for (const specifier of imports) {
+        if (specifier.startsWith(".")) {
+          const target = posix.normalize(posix.join(posix.dirname(module.path), specifier));
+          expect(APP_OWNED.some((dir) => target.startsWith(dir)), `${module.path} imports ${target}`).toBe(true);
+        } else if (!specifier.startsWith("astro:") && !specifier.startsWith("node:")) {
+          expect(packages.has(packageName(specifier)), `${module.path} imports the package ${specifier}`).toBe(true);
+        }
+      }
+    });
+  }
+
+  it("finds the imports it checks", () => {
+    // Guards the parser above: these blocks are known to import app-owned helpers.
+    expect(specifiers(readFileSync("src/components/Tabs.astro", "utf8"))).toContain("../lib/tabs-enhance");
+    expect(specifiers(readFileSync("src/components/AudioPlayer.astro", "utf8"))).toContain("../lib/site-path");
+    expect(specifiers('import X from "./X.astro";\nimport "./side.css";\nimport { a, b } from "pkg/sub";')).toEqual(["./X.astro", "./side.css", "pkg/sub"]);
   });
 });
 
@@ -357,5 +413,314 @@ describe("MermaidDiagram", () => {
       expect(html, JSON.stringify(code)).not.toContain("<svg");
       expect(findings(html)).toEqual([]);
     }
+  });
+});
+
+/** Renders with `import.meta.env.DEV` set as on the published site (false) or in the edit preview
+ *  (true, which is also vitest's default). */
+function publishedSite(): void {
+  vi.stubEnv("DEV", false);
+}
+
+describe("AudioPlayer", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("is a figure holding the browser's own player, named by its title", async () => {
+    const html = await render("AudioPlayer", { src: "/audio/episode-1.mp3", title: "Episode 1: Opening day" }, "");
+    expect(html).toMatch(/<figure class="audio-player[^"]*"/);
+    expect(html).toMatch(/<figcaption class="audio-player-title[^"]*"[^>]*>Episode 1: Opening day<\/figcaption>/);
+    expect(html).toMatch(/<audio class="audio-player-audio u-audio[^"]*"[^>]*src="\/audio\/episode-1\.mp3"[^>]*controls[^>]*preload="metadata"/);
+    // No autoplay: a page never starts making sound by itself.
+    expect(html).not.toMatch(/autoplay/i);
+    expect(html).not.toContain("<details");
+    expect(html).not.toMatch(/\sdownload[\s>=]/);
+    expect(findings(html)).toEqual([]);
+  });
+
+  it("shows the transcript in a closed disclosure", async () => {
+    const html = await render("AudioPlayer", { src: "/audio/a.mp3", title: "Interview" }, "<p>Welcome to the show.</p>");
+    expect(html).toMatch(/<details class="audio-player-transcript[^"]*"[^>]*>\s*<summary[^>]*>Transcript<\/summary>/);
+    expect(html).not.toMatch(/<details[^>]*\sopen/);
+    expect(html).toContain("<p>Welcome to the show.</p>");
+    expect(findings(html)).toEqual([]);
+  });
+
+  it("leaves out the title and transcript when they aren't written", async () => {
+    for (const title of [undefined, "", "  "]) {
+      const html = await render("AudioPlayer", { src: "/audio/a.mp3", title }, "  ");
+      expect(html, JSON.stringify(title)).not.toContain("<figcaption");
+      expect(html, JSON.stringify(title)).not.toContain("<details");
+      expect(findings(html)).toEqual([]);
+    }
+  });
+
+  it("adds a download link only when asked, named by the title", async () => {
+    const html = await render("AudioPlayer", { src: "/audio/a.mp3", title: "Interview", download: true }, "");
+    expect(html).toMatch(/<a href="\/audio\/a\.mp3" download[^>]*>Download<span class="visually-hidden[^"]*"[^>]*> Interview<\/span><\/a>/);
+    expect(findings(html)).toEqual([]);
+    const untitled = await render("AudioPlayer", { src: "/audio/a.mp3", download: true }, "");
+    expect(untitled).toMatch(/download[^>]*>Download<\/a>/);
+  });
+
+  it("renders the transcript once", async () => {
+    const html = await render("AudioPlayer", { src: "/audio/a.mp3" }, "<p>Only once.</p>");
+    expect(html.split("Only once.").length - 1).toBe(1);
+  });
+
+  it("on the published site, renders nothing for a file that isn't on this site", async () => {
+    publishedSite();
+    for (const src of [
+      // Another site: the CSP (default-src 'self') would block it with no visible error.
+      "https://cdn.example/a.mp3", "http://cdn.example/a.mp3", "//evil.example/a.mp3",
+      "javascript:alert(1)", "data:audio/mpeg;base64,AAAA", "audio/a.mp3", "", undefined,
+      // The URL parser reads "\\" as "/" and drops tabs and newlines: each of these is another site.
+      "/\\evil.example/a.mp3", "/\t/evil.example/a.mp3", "/\n/evil.example/a.mp3",
+    ]) {
+      expect((await render("AudioPlayer", { src, title: "x" }, "")).trim(), String(src)).toBe("");
+    }
+  });
+
+  it("in the edit preview, says what to change in place of the player", async () => {
+    for (const src of ["https://cdn.example/a.mp3", "", undefined]) {
+      const html = await render("AudioPlayer", { src, title: "x" }, "<p>Transcript</p>");
+      expect(html, String(src)).toMatch(/<p class="media-notice[^"]*"[^>]*>This audio player shows once its file is a sound file on this site, such as \/audio\/episode-1\.mp3\.<\/p>/);
+      // Still no player, link or transcript pointing at the refused address.
+      expect(html, String(src)).not.toMatch(/<audio|<a |<details|cdn\.example/);
+      expect(findings(html)).toEqual([]);
+    }
+    expect(await render("AudioPlayer", { src: "/audio/a.mp3" }, "")).not.toContain("media-notice");
+  });
+});
+
+describe("VideoPlayer", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("is a figure holding the browser's own player, which never plays by itself", async () => {
+    const html = await render("VideoPlayer", { src: "/video/tour.mp4", title: "A tour of the shop", poster: "/images/tour.jpg", width: 1280, height: 720 }, "");
+    expect(html).toMatch(/<figure class="video-player[^"]*"/);
+    expect(html).toMatch(/<figcaption class="video-player-title[^"]*"[^>]*>A tour of the shop<\/figcaption>/);
+    expect(html).toMatch(/<video class="video-player-video u-video[^"]*"/);
+    for (const attr of ['src="/video/tour.mp4"', 'poster="/images/tour.jpg"', 'width="1280"', 'height="720"', "controls", "playsinline", 'preload="metadata"']) {
+      expect(html, attr).toContain(attr);
+    }
+    // Nothing moves or makes sound until the visitor presses play.
+    expect(html).not.toMatch(/autoplay|\sloop|\smuted/i);
+    expect(html).not.toContain("<track");
+    expect(html).not.toContain("<details");
+    expect(findings(html)).toEqual([]);
+  });
+
+  it("adds captions in the site's language, or the one given", async () => {
+    const site = await render("VideoPlayer", { src: "/video/tour.mp4", captions: "/video/tour.vtt" }, "");
+    expect(site).toMatch(/<track kind="captions" src="\/video\/tour\.vtt" srclang="en" label="Captions" default/);
+    expect(findings(site)).toEqual([]);
+    const spanish = await render("VideoPlayer", { src: "/video/tour.mp4", captions: "/video/tour.es.vtt", captionsLanguage: " es-MX " }, "");
+    expect(spanish).toMatch(/<track[^>]*srclang="es-MX"/);
+    const blank = await render("VideoPlayer", { src: "/video/tour.mp4", captions: "/video/tour.vtt", captionsLanguage: "  " }, "");
+    expect(blank).toMatch(/<track[^>]*srclang="en"/);
+  });
+
+  it("shows the transcript in a closed disclosure, and leaves out what isn't written", async () => {
+    const html = await render("VideoPlayer", { src: "/video/tour.mp4", title: "Tour" }, "<p>We open at nine.</p>");
+    expect(html).toMatch(/<details class="video-player-transcript[^"]*"[^>]*>\s*<summary[^>]*>Transcript<\/summary>/);
+    expect(html).not.toMatch(/<details[^>]*\sopen/);
+    expect(html).toContain("<p>We open at nine.</p>");
+    expect(findings(html)).toEqual([]);
+    for (const title of [undefined, "", "  "]) {
+      const bare = await render("VideoPlayer", { src: "/video/tour.mp4", title }, "  ");
+      expect(bare, JSON.stringify(title)).not.toContain("<figcaption");
+      expect(bare, JSON.stringify(title)).not.toContain("<details");
+    }
+  });
+
+  it("drops sizes that aren't whole positive numbers", async () => {
+    const html = await render("VideoPlayer", { src: "/video/tour.mp4", width: 0, height: 2.5 }, "");
+    expect(html).not.toMatch(/\s(width|height)=/);
+  });
+
+  it("renders the transcript once", async () => {
+    const html = await render("VideoPlayer", { src: "/video/a.mp4" }, "<p>Only once.</p>");
+    expect(html.split("Only once.").length - 1).toBe(1);
+  });
+
+  it("on the published site, renders nothing for a video that isn't on this site, and drops a poster or captions that aren't", async () => {
+    publishedSite();
+    for (const src of [
+      // Another site: the CSP (default-src 'self') would block it with no visible error.
+      "https://cdn.example/a.mp4", "//evil.example/a.mp4", "javascript:alert(1)", "data:video/mp4;base64,AAAA",
+      "video/a.mp4", "", undefined, "/\\evil.example/a.mp4", "/\t/evil.example/a.mp4",
+    ]) {
+      expect((await render("VideoPlayer", { src, title: "x" }, "")).trim(), String(src)).toBe("");
+    }
+    const html = await render("VideoPlayer", { src: "/video/a.mp4", poster: "https://cdn.example/a.jpg", captions: "//evil.example/a.vtt" }, "");
+    expect(html).toContain('src="/video/a.mp4"');
+    expect(html).not.toMatch(/poster=|<track|media-notice/);
+  });
+
+  it("in the edit preview, says what it left out and why", async () => {
+    const missing = await render("VideoPlayer", { src: "https://cdn.example/a.mp4" }, "");
+    expect(missing).toMatch(/<p class="media-notice[^"]*"[^>]*>This video player shows once its file is a video on this site, such as \/video\/tour\.mp4\.<\/p>/);
+    expect(missing).not.toMatch(/<video|cdn\.example/);
+    expect(findings(missing)).toEqual([]);
+
+    const dropped = await render("VideoPlayer", { src: "/video/a.mp4", poster: "https://cdn.example/a.jpg", captions: "//evil.example/a.vtt" }, "");
+    expect(dropped).toContain("The poster picture is left out");
+    expect(dropped).toContain("The captions are left out");
+    expect(dropped).toMatch(/<video/);
+    expect(dropped).not.toMatch(/cdn\.example|evil\.example/);
+    expect(findings(dropped)).toEqual([]);
+
+    // Nothing to say when every file is on the site, or a poster or captions aren't given.
+    for (const extra of [{}, { poster: "", captions: "  " }, { poster: "/images/a.jpg", captions: "/video/a.vtt" }]) {
+      expect(await render("VideoPlayer", { src: "/video/a.mp4", ...extra }, ""), JSON.stringify(extra)).not.toContain("media-notice");
+    }
+  });
+});
+
+describe("Card", () => {
+  it("is a box with a plain-text title (not a heading) and the slotted text", async () => {
+    const html = await render("Card", { title: "Wedding cakes" }, "<p>Three tiers, any flavour.</p>");
+    expect(html).toMatch(/<div class="card[^"]*"/);
+    expect(html).toMatch(/<p class="card-title[^"]*"[^>]*>Wedding cakes<\/p>/);
+    expect(html).not.toMatch(/<h[1-6]/);
+    expect(html).not.toContain("<a ");
+    expect(html).toContain("<p>Three tiers, any flavour.</p>");
+    expect(findings(html)).toEqual([]);
+  });
+
+  it("with href, makes the title one link named by the title", async () => {
+    for (const href of ["/cakes/", "https://example.com/menu"]) {
+      const html = await render("Card", { title: "Wedding cakes", href }, "<p>x</p>");
+      expect(html, href).toMatch(/<div class="card card--link[^"]*"/);
+      expect(html, href).toMatch(/<p class="card-title[^"]*"[^>]*><a class="card-link[^"]*"[^>]*>Wedding cakes<\/a><\/p>/);
+      expect(html, href).toContain(`href="${href}"`);
+      expect(html.match(/<a /g)?.length, href).toBe(1);
+      expect(findings(html)).toEqual([]);
+    }
+  });
+
+  it("gives a link a name before the title is written, and leaves the title out otherwise", async () => {
+    for (const title of [undefined, "", "  "]) {
+      expect(await render("Card", { title, href: "/cakes/" }, "x"), JSON.stringify(title)).toMatch(/<a class="card-link[^"]*"[^>]*>Learn more<\/a>/);
+      expect(await render("Card", { title }, "x"), JSON.stringify(title)).not.toContain("card-title");
+    }
+  });
+
+  it("drops a link that isn't this site or http(s)", async () => {
+    for (const href of [
+      "javascript:alert(1)", "JavaScript:alert(1)", "data:text/html,x", "//evil.example/", "/\\evil.example/", "/\t/evil.example/",
+      "https:///x", "ftp://example.com/", "cakes/", "", "  ", undefined,
+    ]) {
+      const html = await render("Card", { title: "x", href }, "y");
+      expect(html, String(href)).not.toContain("<a ");
+      expect(html, String(href)).not.toContain("card--link");
+    }
+  });
+
+  it("shows a picture from this site, lazy-loaded, and leaves alt off when it isn't written", async () => {
+    const html = await render("Card", { title: "Cakes", image: "/images/cake.jpg", imageAlt: "A three-tier cake" }, "x");
+    for (const attr of ['class="card-image', 'src="/images/cake.jpg"', 'alt="A three-tier cake"', 'loading="lazy"', 'decoding="async"']) {
+      expect(html, attr).toContain(attr);
+    }
+    expect(findings(html)).toEqual([]);
+    for (const imageAlt of [undefined, "", "  "]) {
+      const bare = await render("Card", { title: "Cakes", image: "/images/cake.jpg", imageAlt }, "x");
+      expect(bare, JSON.stringify(imageAlt)).not.toMatch(/\salt=/);
+      expect(findings(bare).join(" "), JSON.stringify(imageAlt)).toMatch(/alt/i);
+    }
+    // Another site's picture would be blocked by the CSP (img-src 'self'), so it is left out.
+    for (const image of ["https://cdn.example/a.jpg", "javascript:alert(1)", "//evil.example/a.jpg"]) {
+      expect(await render("Card", { title: "x", image, imageAlt: "x" }, "y"), image).not.toContain("<img");
+    }
+  });
+});
+
+describe("CardGrid", () => {
+  it("is a grid holding its cards, named only when given a label", async () => {
+    const container = await AstroContainer.create();
+    const card = (await import("../components/Card.astro")).default;
+    const grid = (await import("../components/CardGrid.astro")).default;
+    const cards = await Promise.all(
+      ["Cakes", "Bread"].map((title) => container.renderToString(card, { props: { title, href: `/${title.toLowerCase()}/` }, slots: { default: `<p>${title} body</p>` } })),
+    );
+    const named = await container.renderToString(grid, { props: { label: "Our baking" }, slots: { default: cards.join("") } });
+    expect(named).toMatch(/<div class="card-grid[^"]*"[^>]*role="group"[^>]*aria-label="Our baking"/);
+    expect(named.match(/class="card card--link/g)?.length).toBe(2);
+    expect(findings(named)).toEqual([]);
+    for (const label of [undefined, "", "  "]) {
+      const unnamed = await container.renderToString(grid, { props: { label }, slots: { default: cards.join("") } });
+      expect(unnamed, JSON.stringify(label)).not.toMatch(/role="group"|aria-label=/);
+    }
+  });
+});
+
+describe("Badge", () => {
+  it("is an inline label holding the slotted text, marked with its variant", async () => {
+    for (const variant of ["neutral", "success", "warning", "danger"]) {
+      const html = await render("Badge", { variant }, "Sold out");
+      expect(html, variant).toMatch(new RegExp(`<span class="badge badge--${variant}[^"]*"[^>]*>Sold out</span>`));
+      expect(findings(`<p>Lemon cake ${html}</p>`), variant).toEqual([]);
+    }
+    expect(await render("Badge", {}, "New")).toContain("badge--neutral");
+  });
+
+  it("treats an unknown variant as neutral", async () => {
+    for (const variant of ["red", "constructor", "toString", "__proto__"]) {
+      expect(await render("Badge", { variant }, "x"), variant).toContain("badge--neutral");
+    }
+  });
+
+  it("renders nothing when it has no text, and its text once", async () => {
+    for (const body of ["", "   "]) {
+      expect((await render("Badge", {}, body)).trim(), JSON.stringify(body)).toBe("");
+    }
+    const html = await render("Badge", {}, "<em>Only once</em>");
+    expect(html.split("Only once").length - 1).toBe(1);
+  });
+});
+
+describe("FileTree", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  const TREE = "public/\n  audio/\n    episode-1.mp3  # the first show\n  favicon.ico\nREADME.md";
+
+  it("draws nested lists, with folders that fold away natively", async () => {
+    const html = await render("FileTree", { tree: TREE, caption: "What the site holds" }, "");
+    expect(html).toMatch(/<figure class="file-tree[^"]*"/);
+    expect(html.match(/<ul class="file-tree-list[^"]*"[^>]*role="list"/g)?.length).toBe(3);
+    expect(html.match(/<details open/g)?.length).toBe(2);
+    expect(html).toMatch(/<summary[^>]*>\s*<span class="file-tree-name[^"]*"[^>]*>public\/<\/span>/);
+    expect(html).toMatch(/<li class="file-tree-item file-tree-file[^"]*"[^>]*>\s*<span class="file-tree-name[^"]*"[^>]*>episode-1\.mp3<\/span>\s*<span class="file-tree-note[^"]*"[^>]*>the first show<\/span>/);
+    expect(html).toMatch(/<figcaption class="file-tree-caption[^"]*"[^>]*>What the site holds<\/figcaption>/);
+    expect(html).not.toMatch(/<script/);
+    expect(findings(html)).toEqual([]);
+  });
+
+  it("escapes names and notes as text", async () => {
+    const html = await render("FileTree", { tree: "<img src=x onerror=alert(1)>  # <b>bold</b>" }, "");
+    expect(html).not.toMatch(/<img|<b>/);
+    expect(html).toContain("&lt;img");
+    expect(findings(html)).toEqual([]);
+  });
+
+  it("on the published site, renders nothing for an empty tree", async () => {
+    vi.stubEnv("DEV", false);
+    for (const tree of ["", "   \n", " # only a note", undefined, 42]) {
+      expect((await render("FileTree", { tree }, "")).trim(), String(tree)).toBe("");
+    }
+  });
+
+  it("in the edit preview, says what to write in place of an empty tree", async () => {
+    const html = await render("FileTree", { tree: "" }, "");
+    expect(html).toMatch(/<p class="file-tree-notice[^"]*"[^>]*>This file tree shows once it has one file or folder per line/);
+    expect(html).not.toContain("<figure");
+    expect(findings(html)).toEqual([]);
+    expect(await render("FileTree", { tree: TREE }, "")).not.toContain("file-tree-notice");
   });
 });
