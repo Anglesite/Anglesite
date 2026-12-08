@@ -74,6 +74,13 @@ public struct ApplyEditTool: Tool, Sendable {
             let outcome = await reviewer(proposal) { [bridge, siteID] chosen in
                 let reply = await bridge.applyEdit(
                     siteID: siteID, filePath: filePath, selector: selector, op: op, value: .string(chosen))
+                if reply.status == .applied, let landedIn = reply.file, landedIn != filePath {
+                    // The snapshot covers the file the model named, so an edit that lands in
+                    // another file (e.g. a component) gets no ⌘Z step. Say so in the Debug pane.
+                    await LogCenter.shared.append(
+                        source: "assistant:\(siteID)", stream: .stderr,
+                        text: "Assistant edit landed in \(landedIn), not \(filePath); it has no Undo step.")
+                }
                 await holder.set(reply)
                 return reply.status == .applied
             }

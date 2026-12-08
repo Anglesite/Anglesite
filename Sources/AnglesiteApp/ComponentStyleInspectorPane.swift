@@ -65,7 +65,7 @@ struct ComponentStyleInspectorPane: View {
                     TextField("Condition, e.g. (min-width: 768px)", text: $newRuleMedia)
                         .font(.system(.caption, design: .monospaced))
                 }
-                Button("Add rule") {
+                Button("Add Rule") {
                     let selector = newRuleSelector.trimmingCharacters(in: .whitespaces)
                     guard !selector.isEmpty else { return }
                     let media = ComponentStyleGrouping.normalizeMediaCondition(newRuleMedia)
@@ -128,7 +128,7 @@ struct ComponentStyleInspectorPane: View {
                     .buttonStyle(.plain)
                 }
             }
-            Button("Add declaration") {
+            Button("Add Declaration") {
                 let newProperty = "new-property-\(UUID().uuidString.prefix(8))"
                 Task { await model.setStyleProperty(ruleSpan: [rule.span.start, rule.span.end], property: newProperty, value: "") }
             }

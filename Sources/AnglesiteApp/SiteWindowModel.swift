@@ -235,6 +235,12 @@ final class SiteWindowModel {
     /// interleave LIFO. `lazy` only because the applier captures `self`; it has no per-site
     /// construction to wait for, so the `didSet` above can attach the manager to it on a cold
     /// open, before `loadAndStart()` has resolved a site.
+    @ObservationIgnored
+    private(set) lazy var contentUndoCoordinator = ContentUndoCoordinator { [weak self] mutation in
+        guard let self else { return .failed }
+        return await self.applyContentUndo(mutation)
+    }
+
     /// Assistant proposals waiting for the owner (#2318): page edits the chat wants to make and
     /// descriptions for images dropped on the live page. Shown in the chat panel as
     /// `SuggestionCard`s; nothing runs until the owner accepts.
@@ -263,11 +269,6 @@ final class SiteWindowModel {
         }
     }
 
-    @ObservationIgnored
-    private(set) lazy var contentUndoCoordinator = ContentUndoCoordinator { [weak self] mutation in
-        guard let self else { return .failed }
-        return await self.applyContentUndo(mutation)
-    }
     var relatedPages: RelatedPagesModel
     var relatedPagesPresented = false
     /// Drives the toolbar search field and its suggestions (#520).
