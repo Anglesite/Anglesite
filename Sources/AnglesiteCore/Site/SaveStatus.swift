@@ -16,9 +16,6 @@ public enum SaveStatus: Equatable, Sendable {
     case edited
     /// A save is running.
     case saving
-    /// Every edit is saved on this Mac, and iCloud gets them when it's available. Reassures, never
-    /// warns: nothing is at risk.
-    case savedOffline
     /// The latest save failed. `reason` is the raw message, for a Details disclosure.
     case failed(reason: String)
 
@@ -27,23 +24,24 @@ public enum SaveStatus: Equatable, Sendable {
     ///   - isSaving: Whether any save is running.
     ///   - failure: The message from the latest save that failed, while its edits are still
     ///     unsaved; `nil` when no save failed.
-    ///   - isWaitingForICloud: Whether the site's iCloud sync waits for iCloud to be available.
-    public init(hasUnsavedEdits: Bool, isSaving: Bool, failure: String?, isWaitingForICloud: Bool) {
+    ///
+    /// There is no "offline" state yet: nothing in the app says that saved edits are waiting to go
+    /// up to iCloud. (`SyncScheduler.Status.waitingForICloud` is a *download* wait, which
+    /// `SyncStatusView` already shows.) Add one here when a push-side signal exists.
+    public init(hasUnsavedEdits: Bool, isSaving: Bool, failure: String?) {
         if isSaving {
             self = .saving
         } else if let failure {
             self = .failed(reason: failure)
         } else if hasUnsavedEdits {
             self = .edited
-        } else if isWaitingForICloud {
-            self = .savedOffline
         } else {
             self = .saved
         }
     }
 
-    /// Whether the status uses the danger color. Only a failed save does: every other state,
-    /// offline included, is calm.
+    /// Whether the status uses the danger color. Only a failed save does: every other state is
+    /// calm.
     public var isProblem: Bool {
         if case .failed = self { return true }
         return false
@@ -58,7 +56,6 @@ public enum SaveStatus: Equatable, Sendable {
         case .saved: "checkmark.circle"
         case .edited: "pencil.circle"
         case .saving: "arrow.triangle.2.circlepath"
-        case .savedOffline: "icloud.slash"
         case .failed: "exclamationmark.triangle.fill"
         }
     }
@@ -66,8 +63,8 @@ public enum SaveStatus: Equatable, Sendable {
     /// Whether VoiceOver should announce `new`, without moving focus. `old` is the status shown
     /// before it.
     ///
-    /// A failed save is announced when it begins, and so is "saved on this Mac", because the owner
-    /// can't see either from the editor. "Saved" is announced when it ends an edit, a save or a
+    /// A failed save is announced when it begins, because the owner can't see it from the editor.
+    /// "Saved" is announced when it ends an edit, a save or a
     /// failure, so ⌘S and Try Again get an answer. "Edited" and "Saving…" are never announced:
     /// they pass by on every edit and would talk over the owner's typing.
     public static func shouldAnnounce(from old: SaveStatus, to new: SaveStatus) -> Bool {
@@ -75,12 +72,10 @@ public enum SaveStatus: Equatable, Sendable {
         case .failed:
             if case .failed = old { return false }
             return true
-        case .savedOffline:
-            return old != .savedOffline
         case .saved:
             switch old {
             case .edited, .saving, .failed: return true
-            case .saved, .savedOffline: return false
+            case .saved: return false
             }
         case .edited, .saving:
             return false

@@ -1889,7 +1889,13 @@
     "Couldn't save your change" : {
 
     },
+    "Couldn't save your changes" : {
+
+    },
     "Couldn't save your license choice: %@" : {
+
+    },
+    "Couldn't save. Your changes are still here." : {
 
     },
     "Couldn't scan Contacts" : {
@@ -2082,6 +2088,9 @@
 
     },
     "Discard %@" : {
+
+    },
+    "Discard Changes" : {
 
     },
     "Dismiss" : {
@@ -2627,6 +2636,9 @@
     "Icons" : {
 
     },
+    "If you leave, the changes that couldn't be saved are lost. %@" : {
+
+    },
     "Ignore" : {
 
     },
@@ -2776,6 +2788,9 @@
 
     },
     "Keep @%@" : {
+
+    },
+    "Keep Editing" : {
 
     },
     "Keep My Changes" : {
@@ -4330,9 +4345,6 @@
     "Saved in %@" : {
 
     },
-    "Saved on this Mac" : {
-
-    },
     "Save…" : {
 
     },
@@ -5614,9 +5626,6 @@
 
     },
     "Your changes are being saved." : {
-
-    },
-    "Your changes are safe on this Mac. They go to iCloud when it's available." : {
 
     },
     "Your changes save when you leave this page, choose Save, or close the window." : {

@@ -1183,8 +1183,8 @@ struct SiteWindow: View {
                         toolbarItemContent(.sync, site: site)
                     }
 
-                    // Whether the owner's work is saved (#2289): Saved / Edited / Saving… / Saved on
-                    // this Mac / Couldn't save. Kept beside, and separate from, the publish status.
+                    // Whether the owner's work is saved (#2289): Saved / Edited / Saving… /
+                    // Couldn't save. Kept beside, and separate from, the publish status.
                     ToolbarItem(id: SiteToolbarItemID.saveStatus.rawValue, placement: .primaryAction) {
                         toolbarItemContent(.saveStatus, site: site)
                     }
@@ -1658,6 +1658,23 @@ struct SiteWindow: View {
                     }
             }
         }
+        // Leaving an editor whose save failed (#2289). Unlike Revert below, Keep Editing is the
+        // Return-key default: the owner didn't ask to discard anything, and the lost edits have no
+        // in-app recovery — the Ban dialog's exception, with the dead Esc that comes with it. The
+        // setter has no side effect; each button answers the prompt itself, the same rule as the
+        // delete confirmation below.
+        .alert(
+            "Couldn't save your changes",
+            isPresented: Binding(get: { model.failedSaveLeavePrompt != nil }, set: { _ in })
+        ) {
+            Button("Keep Editing", role: .cancel) { model.resolveFailedSaveLeave(discard: false) }
+                .keyboardShortcut(.defaultAction)
+            Button("Discard Changes", role: .destructive) { model.resolveFailedSaveLeave(discard: true) }
+        } message: {
+            if let prompt = model.failedSaveLeavePrompt {
+                Text("If you leave, the changes that couldn't be saved are lost. \(prompt.message)")
+            }
+        }
         // Revert is the Return-key default (#1736), the same shape as the delete sheet below (#1733):
         // SwiftUI gives a `.destructive` button no key equivalent, so without it the alert had no
         // default button at all — Return did nothing and only Esc worked. An NSAlert button holds a
@@ -1840,6 +1857,7 @@ struct SiteWindow: View {
                     selection: selection,
                     canvasWebView: componentCanvasWebView,
                     previewBaseURL: model.preview.readyURL,
+                    onRetrySave: { Task { await model.saveAllEdits() } },
                     tab: $siteInspectorTab
                 )
             }

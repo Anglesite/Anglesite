@@ -24,10 +24,11 @@ final class GenericPageInspectorModel: InspectorEditorModel {
     private var savedDisallowCrawlEnabled = false
 
     private(set) var isSaving = false
-    /// Nothing here can fail to *load* (this model reads no page file of its own), but a failed
-    /// robots-config write has to reach `InspectorChrome` somehow — same `"Save failed: …"` channel
-    /// `PageMetadataModel`/`TypedEntryEditorModel` use.
+    /// Nothing here can fail to *load* (this model reads no page file of its own).
     private(set) var loadError: String?
+    /// The message from the latest failed robots-config write, or `nil` — the same `saveError`
+    /// channel `PageMetadataModel`/`TypedEntryEditorModel` use (#2289).
+    private(set) var saveError: String?
     private(set) var isLoading = false
     var conflictDiskContents: String? {
         get { nil }
@@ -52,6 +53,7 @@ final class GenericPageInspectorModel: InspectorEditorModel {
         isLoading = true
         defer { isLoading = false }
         loadError = nil
+        saveError = nil
         let flags = RobotsConfigFile.flags(for: robotsSource, under: sourceDirectory)
         noindexEnabled = flags.noindex
         savedNoindexEnabled = flags.noindex
@@ -76,7 +78,7 @@ final class GenericPageInspectorModel: InspectorEditorModel {
             }
             return true
         } catch {
-            loadError = String(localized: "Save failed: \(error.localizedDescription)")
+            saveError = String(localized: "Save failed: \(error.localizedDescription)")
             return false
         }
     }

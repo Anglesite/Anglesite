@@ -6,7 +6,6 @@ import AnglesiteCore
 ///
 /// A word plus a status dot, never color alone; with Differentiate Without Color on, the dot
 /// becomes a symbol. Only "Couldn't save" uses the danger color, and its popover offers Try Again.
-/// "Saved on this Mac" (iCloud waits) reassures in the calm secondary color.
 ///
 /// `SaveStatusPresenter` keeps it quiet: a save under about a second never shows "Saving…", and
 /// once "Saving…" shows it holds long enough to read. VoiceOver hears changes by
@@ -117,7 +116,6 @@ extension SaveStatus {
         case .saved: String(localized: "Saved")
         case .edited: String(localized: "Edited")
         case .saving: String(localized: "Saving…")
-        case .savedOffline: String(localized: "Saved on this Mac")
         case .failed: String(localized: "Couldn't save")
         }
     }
@@ -131,8 +129,6 @@ extension SaveStatus {
             String(localized: "Your changes save when you leave this page, choose Save, or close the window.")
         case .saving:
             String(localized: "Your changes are being saved.")
-        case .savedOffline:
-            String(localized: "Your changes are safe on this Mac. They go to iCloud when it's available.")
         case .failed:
             String(localized: "Your latest changes aren't saved yet. They stay here while you try again.")
         }

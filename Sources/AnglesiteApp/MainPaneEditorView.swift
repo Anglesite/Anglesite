@@ -35,6 +35,10 @@ struct MainPaneEditorView: View {
         VStack(spacing: 0) {
             header
             Divider()
+            if model.isDirty, let saveError = model.saveError {
+                SaveFailureBanner(message: saveError) { Task { await model.save() } }
+                Divider()
+            }
             Group {
                 if let loadError = model.loadError {
                     ContentUnavailableView {

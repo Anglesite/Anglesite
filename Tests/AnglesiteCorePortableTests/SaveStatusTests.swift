@@ -8,10 +8,8 @@ import Foundation
 struct SaveStatusTests {
     private static let t0 = Date(timeIntervalSince1970: 1_000_000)
 
-    private func status(
-        edited: Bool = false, saving: Bool = false, failure: String? = nil, offline: Bool = false
-    ) -> SaveStatus {
-        SaveStatus(hasUnsavedEdits: edited, isSaving: saving, failure: failure, isWaitingForICloud: offline)
+    private func status(edited: Bool = false, saving: Bool = false, failure: String? = nil) -> SaveStatus {
+        SaveStatus(hasUnsavedEdits: edited, isSaving: saving, failure: failure)
     }
 
     @Test("each input maps to one status, with saving first and failure before edits")
@@ -21,32 +19,27 @@ struct SaveStatusTests {
         #expect(status(edited: true, saving: true) == .saving)
         #expect(status(edited: true, failure: "disk full") == .failed(reason: "disk full"))
         #expect(status(edited: true, saving: true, failure: "disk full") == .saving)
-        #expect(status(offline: true) == .savedOffline)
-        #expect(status(edited: true, offline: true) == .edited)
-        #expect(status(failure: "disk full", offline: true) == .failed(reason: "disk full"))
     }
 
-    @Test("only a failed save is a problem and offers Try Again; offline is calm")
+    @Test("only a failed save is a problem and offers Try Again")
     func onlyFailureIsAProblem() {
         #expect(SaveStatus.failed(reason: "x").isProblem)
         #expect(SaveStatus.failed(reason: "x").offersRetry)
-        for calm in [SaveStatus.saved, .edited, .saving, .savedOffline] {
+        for calm in [SaveStatus.saved, .edited, .saving] {
             #expect(!calm.isProblem)
             #expect(!calm.offersRetry)
         }
     }
 
-    @Test("VoiceOver hears failures and offline when they begin, and Saved when it ends work, never typing")
+    @Test("VoiceOver hears failures when they begin, and Saved when it ends work, never typing")
     func announcements() {
         let announce = SaveStatus.shouldAnnounce
         #expect(announce(.edited, .failed(reason: "x")))
         #expect(!announce(.failed(reason: "x"), .failed(reason: "y")))
-        #expect(announce(.saved, .savedOffline))
-        #expect(!announce(.savedOffline, .savedOffline))
         #expect(announce(.edited, .saved))
         #expect(announce(.saving, .saved))
         #expect(announce(.failed(reason: "x"), .saved))
-        #expect(!announce(.savedOffline, .saved))
+        #expect(!announce(.saved, .saved))
         #expect(!announce(.saved, .edited))
         #expect(!announce(.edited, .saving))
     }
@@ -98,8 +91,8 @@ struct SaveStatusTests {
         #expect(presenter.displayed == .edited)
         presenter.receive(.failed(reason: "x"), at: Self.t0)
         #expect(presenter.displayed == .failed(reason: "x"))
-        presenter.receive(.savedOffline, at: Self.t0)
-        #expect(presenter.displayed == .savedOffline)
+        presenter.receive(.saved, at: Self.t0)
+        #expect(presenter.displayed == .saved)
     }
 
     @Test("a second save that starts while Saving… shows keeps showing it")

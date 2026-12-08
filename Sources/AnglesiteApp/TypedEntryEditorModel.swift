@@ -59,6 +59,10 @@ final class TypedEntryEditorModel: InspectorEditorModel {
     /// so `SiteWindowModel.editCommandInFlight` can read it (PR #532 review).
     private(set) var isSaving = false
     private(set) var loadError: String?
+    /// The message from the latest failed `save()`, or `nil`. Kept apart from `loadError` so a
+    /// failed save keeps the form open and the edits dirty: the inspector shows it beside Try
+    /// Again, and the toolbar's save status reads "Couldn't save" (#2289).
+    private(set) var saveError: String?
     private(set) var isLoading = false
     /// The site's default language tag (from `.site-config`'s `LANG` key), shown as the "Use site
     /// default" label in `LanguagePicker` for `.language` fields. Defaults to `"en"` when the file
@@ -110,6 +114,7 @@ final class TypedEntryEditorModel: InspectorEditorModel {
             fileSession = session
             adopt(loaded)
             loadError = nil
+            saveError = nil
             warnIfNoModificationDate(after: "load")
         } catch {
             loadError = error.localizedDescription
@@ -175,7 +180,7 @@ final class TypedEntryEditorModel: InspectorEditorModel {
             if robotsChanged { await commitRobotsConfig() }
             return true
         } catch {
-            loadError = String(localized: "Save failed: \(error.localizedDescription)")
+            saveError = String(localized: "Save failed: \(error.localizedDescription)")
             return false
         }
     }
@@ -225,10 +230,10 @@ final class TypedEntryEditorModel: InspectorEditorModel {
             if robotsChanged { await commitRobotsConfig() }
             return true
         } catch let error as MicropubError where error.requiresReauthorization {
-            loadError = String(localized: "Sign in again to save changes to this site's CMS.")
+            saveError = String(localized: "Sign in again to save changes to this site's CMS.")
             return false
         } catch {
-            loadError = String(localized: "CMS save failed: \(error.localizedDescription)")
+            saveError = String(localized: "CMS save failed: \(error.localizedDescription)")
             return false
         }
     }

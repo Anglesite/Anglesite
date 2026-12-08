@@ -13,6 +13,10 @@ struct PageInspectorView: View {
     /// server is up. Combined with `context.route` (via `PreviewNavigation.targetURL`) to give
     /// the "Shared as" section this page's live-preview URL to fetch a share card for (#2005).
     var previewBaseURL: URL?
+    /// The "Couldn't save" banner's Try Again (#2289). `SiteWindow` passes File ▸ Save
+    /// (`SiteWindowModel.saveAllEdits()`), which also catches the running site up after an
+    /// inspector save (#1851); a direct `model.save()` would skip that.
+    var onRetrySave: () -> Void = {}
 
     private var pageURL: URL? {
         previewBaseURL.map { PreviewNavigation.targetURL(base: $0, route: context.route) }
@@ -29,11 +33,11 @@ struct PageInspectorView: View {
         Group {
             switch context {
             case .typed(let model):
-                InspectorChrome(model: model) { TypedEntryForm(model: model, pageURL: pageURL) }
+                InspectorChrome(model: model, onRetrySave: onRetrySave) { TypedEntryForm(model: model, pageURL: pageURL) }
             case .page(let model):
-                InspectorChrome(model: model) { PageMetadataForm(model: model, pageURL: pageURL) }
+                InspectorChrome(model: model, onRetrySave: onRetrySave) { PageMetadataForm(model: model, pageURL: pageURL) }
             case .generic(let model):
-                InspectorChrome(model: model) { GenericPageInfoForm(model: model, pageURL: pageURL) }
+                InspectorChrome(model: model, onRetrySave: onRetrySave) { GenericPageInfoForm(model: model, pageURL: pageURL) }
             }
         }
         .id(context.id)
@@ -245,6 +249,7 @@ private struct SharePreviewCardBody: View {
 /// form bodies keep their `@Bindable` two-way bindings.
 private struct InspectorChrome<M: InspectorEditorModel & Observable, Form: View>: View {
     @Bindable var model: M
+    let onRetrySave: () -> Void
     @ViewBuilder var form: () -> Form
     @Environment(\.controlActiveState) private var controlActiveState
 
@@ -252,6 +257,10 @@ private struct InspectorChrome<M: InspectorEditorModel & Observable, Form: View>
         VStack(spacing: 0) {
             header
             Divider()
+            if model.isDirty, let saveError = model.saveError {
+                SaveFailureBanner(message: saveError, onTryAgain: onRetrySave)
+                Divider()
+            }
             Group {
                 if let loadError = model.loadError {
                     ContentUnavailableView {
