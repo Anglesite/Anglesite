@@ -531,6 +531,17 @@ only built by the non-required Flatpak lane. A red here is either a
 genuine cross-platform-purity regression, or a change that needs the
 target's Linux compatibility explicitly extended in `Package.swift`.
 
+Like `build-test`, this lane runs its tests in two `swift test` processes:
+the main `Test` step skips `TIMING_SENSITIVE_TEST_FILTER`
+(`scripts/lib/timing-sensitive-tests.sh`), and
+`Test (timing-sensitive suites, isolated process)` runs
+`scripts/test-timing-sensitive.sh` with only those suites, away from the
+parallel load. On Linux only the portable suites in that list exist (for
+example `ProcessSupervisorRunLoggingPortableTests`); the Darwin-only names
+match nothing. A red in the isolated step is a real failure of a suite with
+a wall-clock bound, not cross-suite contention: reproduce it with
+`scripts/test-timing-sensitive.sh` in the `swift:6.3.3-noble` container.
+
 ## Cache-key troubleshooting (all lanes)
 
 Every SwiftPM-caching lane (`linux-build-test`, `build-test`,

@@ -341,6 +341,12 @@ jobs:
     # target in the off-Darwin manifest.
     container:
       image: swift:6.3.3-noble
+    # In a container job, `run:` steps default to `sh -e {0}` (dash), not bash, so `source`
+    # fails with "source: not found" (exit 127, seen on PR #2390). Pin bash for the whole job:
+    # GitHub then runs each step as `bash --noprofile --norc -eo pipefail {0}`.
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
