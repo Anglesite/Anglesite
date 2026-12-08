@@ -113,6 +113,7 @@ struct WYSIWYGInspectorView: View {
             Section {
                 SuggestionCard(
                     imageDescription: suggestion,
+                    isBusy: model.controller.acceptingSuggestionIds.contains(suggestion.id),
                     onUse: { text in
                         Task { await model.controller.acceptSuggestion(suggestion, text: text) }
                     },

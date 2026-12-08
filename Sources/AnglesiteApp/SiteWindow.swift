@@ -2143,11 +2143,6 @@ struct SiteWindow: View {
                         slots: [:], sourceSpan: [0, 0])
                     let inserted = await canvas.insertBlockAndSelect(
                         parentId: target.parentId, slot: target.slot, index: target.index, newId: newId, block: content)
-                    // The model right after the insert is the suggestion's baseline: if the owner
-                    // writes their own description while the model works, `offerSuggestion` sees
-                    // the change and drops the suggestion instead of offering to overwrite it.
-                    guard case .applied(let insertedModel) = inserted, AppSettings.shared.autoGenerateAltText else { return }
-
                     // Gated on `#if compiler(>=6.4) && canImport(FoundationModels)`, matching
                     // `WYSIWYGAltTextProposer`'s own gate in AnglesiteCore: that type,
                     // `FoundationModelAssistant`, and `GeneratedAltText` only exist under it.
@@ -2155,6 +2150,10 @@ struct SiteWindow: View {
                     // the gate a local build on an older Xcode would fail here instead of simply
                     // offering no suggestion.
                     #if compiler(>=6.4) && canImport(FoundationModels)
+                    // The model right after the insert is the suggestion's baseline: if the owner
+                    // writes their own description while the model works, `offerSuggestion` sees
+                    // the change and drops the suggestion instead of offering to overwrite it.
+                    guard case .applied(let insertedModel) = inserted, AppSettings.shared.autoGenerateAltText else { return }
                     let proposer = WYSIWYGAltTextProposer(
                         produce: { imageURL, context in
                             let conventions = await model.currentProjectConventions()
@@ -2185,6 +2184,8 @@ struct SiteWindow: View {
                         AccessibilityNotification.Announcement(
                             String(localized: "Suggested image description ready in the inspector.")).post()
                     }
+                    #else
+                    _ = inserted
                     #endif
                 }
                 return true

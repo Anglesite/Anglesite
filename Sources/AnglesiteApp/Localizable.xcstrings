@@ -2021,6 +2021,9 @@
     "Describe what you're going for…" : {
 
     },
+    "Describe…" : {
+
+    },
     "Description" : {
 
     },
@@ -2773,6 +2776,9 @@
 
     },
     "Keep @%@" : {
+
+    },
+    "Keep Empty" : {
 
     },
     "Keep My Changes" : {
@@ -5320,6 +5326,9 @@
 
     },
     "Use %lld%% scrolled" : {
+
+    },
+    "Use Description" : {
 
     },
     "Use MX Records from DNS" : {

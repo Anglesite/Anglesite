@@ -26,14 +26,28 @@ public struct AssistantSuggestion: Identifiable, Equatable, Sendable {
     /// The prop's value when the suggestion was made. If the owner changes the prop before they
     /// decide, the suggestion is out of date and stops showing (see ``isCurrent(in:)``).
     public let baseline: PropValue?
+    /// The block's `componentName` when the suggestion was made.
+    public let componentName: String
+    /// The prop that says what the suggestion is *about* (for an image, its `src`), with its value
+    /// when the suggestion was made. Block ids can be renumbered by structural ops (#1602), and a
+    /// fresh image's `alt` is almost always `""`, so `blockId` + `baseline` alone could match a
+    /// different image. Checking the subject too keeps the suggestion on the image it describes.
+    public let subjectPropName: String
+    public let subject: PropValue?
 
-    public init(id: UUID = UUID(), kind: Kind, blockId: BlockId, propName: String, text: String, baseline: PropValue?) {
+    public init(
+        id: UUID = UUID(), kind: Kind, blockId: BlockId, propName: String, text: String, baseline: PropValue?,
+        componentName: String, subjectPropName: String, subject: PropValue?
+    ) {
         self.id = id
         self.kind = kind
         self.blockId = blockId
         self.propName = propName
         self.text = text
         self.baseline = baseline
+        self.componentName = componentName
+        self.subjectPropName = subjectPropName
+        self.subject = subject
     }
 
     /// An image-description suggestion for `blockId`, made against the block as it is in `model`.
@@ -42,12 +56,16 @@ public struct AssistantSuggestion: Identifiable, Equatable, Sendable {
     public static func imageDescription(
         blockId: BlockId, altText: String, isDecorative: Bool, in model: BlockModel
     ) -> AssistantSuggestion {
-        AssistantSuggestion(
+        let node = model.blocks[blockId]
+        return AssistantSuggestion(
             kind: .imageDescription(isDecorative: isDecorative),
             blockId: blockId,
             propName: "alt",
             text: isDecorative ? "" : altText.trimmingCharacters(in: .whitespacesAndNewlines),
-            baseline: model.blocks[blockId]?.props["alt"])
+            baseline: node?.props["alt"],
+            componentName: node?.componentName ?? "",
+            subjectPropName: "src",
+            subject: node?.props["src"])
     }
 
     public var isDecorative: Bool {
@@ -55,11 +73,15 @@ public struct AssistantSuggestion: Identifiable, Equatable, Sendable {
         return false
     }
 
-    /// Whether the suggestion still applies to `model`: its block exists and the owner has not
-    /// changed the prop since the suggestion was made.
+    /// Whether the suggestion still applies to `model`: a block with its id still exists, it is
+    /// still the same kind of block about the same subject (for an image, the same `src`), and the
+    /// owner has not changed the prop since the suggestion was made. A suggestion made against a
+    /// block that did not exist, or had no subject, never applies.
     public func isCurrent(in model: BlockModel) -> Bool {
-        guard let node = model.blocks[blockId] else { return false }
-        return node.props[propName] == baseline
+        guard let subject, let node = model.blocks[blockId] else { return false }
+        return node.componentName == componentName
+            && node.props[subjectPropName] == subject
+            && node.props[propName] == baseline
     }
 
     /// The single op that accepting `text` writes — the suggestion's own text, or the owner's

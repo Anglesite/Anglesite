@@ -61,11 +61,19 @@ final class WYSIWYGCanvasController {
         suggestions.offer(suggestion)
     }
 
+    /// Suggestions whose accept is in flight. A second click (or Return then a click) while the
+    /// first `submit` is out must not build a second op against the same version.
+    private(set) var acceptingSuggestionIds: Set<UUID> = []
+
     /// Writes `text` (the suggestion, or the owner's edit of it) as one op, so the accept is one
     /// ⌘Z step in the window's undo history (registered through `submit(_:)` like any other op).
-    /// Returns `false` if the page refused the change; the suggestion then stays for another try.
+    /// Returns `false` if the page refused the change (the suggestion then stays for another try),
+    /// or if an accept for this suggestion is already in flight.
     @discardableResult
     func acceptSuggestion(_ suggestion: AssistantSuggestion, text: String) async -> Bool {
+        guard !acceptingSuggestionIds.contains(suggestion.id) else { return false }
+        acceptingSuggestionIds.insert(suggestion.id)
+        defer { acceptingSuggestionIds.remove(suggestion.id) }
         guard let op = suggestion.acceptOp(text: text, in: model) else {
             // Out of date, or nothing to change (a decorative image that is already empty).
             suggestions.remove(id: suggestion.id)

@@ -72,6 +72,43 @@ struct WYSIWYGCanvasControllerSuggestionTests {
         #expect(controller.model.blocks["img1"]?.props["alt"] == .string("Our front door, painted red"))
     }
 
+    @Test("accepting a decorative suggestion over an empty description adds no undo step")
+    func decorativeAcceptAddsNoUndoStep() async {
+        let (controller, undoManager) = Self.makeController()
+        let suggestion = AssistantSuggestion.imageDescription(
+            blockId: "img1", altText: "", isDecorative: true, in: controller.model)
+        controller.offerSuggestion(suggestion)
+
+        let accepted = await controller.acceptSuggestion(suggestion, text: suggestion.text)
+
+        #expect(accepted)
+        #expect(controller.pendingSuggestion(for: "img1") == nil)
+        #expect(controller.model.blocks["img1"]?.props["alt"] == .string(""))
+        #expect(!undoManager.canUndo)
+        #expect(!controller.hasUncommittedOps)
+    }
+
+    @Test("two accepts of the same suggestion at once send only one op")
+    func doubleAcceptSendsOneOp() async {
+        let (controller, undoManager) = Self.makeController()
+        var appliedOps: [Op] = []
+        controller.addOpAppliedListener { op, _, _ in appliedOps.append(op) }
+        let suggestion = AssistantSuggestion.imageDescription(
+            blockId: "img1", altText: "A red front door", isDecorative: false, in: controller.model)
+        controller.offerSuggestion(suggestion)
+
+        async let first = controller.acceptSuggestion(suggestion, text: suggestion.text)
+        async let second = controller.acceptSuggestion(suggestion, text: suggestion.text)
+        let results = await [first, second]
+
+        #expect(results.filter { $0 }.count == 1)
+        #expect(appliedOps.count == 1)
+        #expect(controller.acceptingSuggestionIds.isEmpty)
+        undoManager.undo()
+        await controller.undoCoordinator.pendingPerform?.value
+        #expect(!undoManager.canUndo)
+    }
+
     @Test("Dismiss removes the suggestion without changing the page")
     func dismiss() {
         let (controller, undoManager) = Self.makeController()

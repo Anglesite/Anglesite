@@ -67,6 +67,38 @@ struct AssistantSuggestionTests {
         #expect(!suggestion.isCurrent(in: empty))
     }
 
+    @Test("the suggestion goes out of date when its block id now holds a different image")
+    func staleWhenIdHoldsDifferentImage() {
+        let suggestion = AssistantSuggestion.imageDescription(blockId: "img1", altText: "A cat", isDecorative: false, in: model())
+        let other = BlockNode(
+            id: "img1", kind: .astro, componentName: "img",
+            props: ["src": .string("/images/other.webp"), "alt": .string("")], slots: [:], sourceSpan: [0, 0])
+        let renumbered = BlockModel(path: "src/pages/index.astro", version: "v2", rootIds: ["img1"], blocks: ["img1": other])
+
+        #expect(!suggestion.isCurrent(in: renumbered))
+        #expect(suggestion.acceptOp(text: "A cat", in: renumbered) == nil)
+    }
+
+    @Test("the suggestion goes out of date when its block id now holds a different kind of block")
+    func staleWhenIdHoldsDifferentKind() {
+        let suggestion = AssistantSuggestion.imageDescription(blockId: "img1", altText: "A cat", isDecorative: false, in: model())
+        let paragraph = BlockNode(
+            id: "img1", kind: .text, componentName: "p",
+            props: ["src": .string("/images/hero.webp"), "alt": .string("")], slots: [:], sourceSpan: [0, 0])
+        let renumbered = BlockModel(path: "src/pages/index.astro", version: "v2", rootIds: ["img1"], blocks: ["img1": paragraph])
+
+        #expect(!suggestion.isCurrent(in: renumbered))
+    }
+
+    @Test("a suggestion made for a block that does not exist never applies")
+    func missingBlockNeverApplies() {
+        let empty = BlockModel(path: "src/pages/index.astro", version: "v1", rootIds: [], blocks: [:])
+        let suggestion = AssistantSuggestion.imageDescription(blockId: "img1", altText: "A cat", isDecorative: false, in: empty)
+
+        // Even when a block with that id and no alt prop shows up later.
+        #expect(!suggestion.isCurrent(in: model(alt: nil)))
+    }
+
     @Test("the queue keeps one suggestion per block and hides out-of-date ones")
     func queue() {
         let current = model()

@@ -17,6 +17,8 @@ struct SuggestionCard: View {
     let emptyExplanation: String
     /// The editor's placeholder and accessibility label while editing.
     let fieldLabel: String
+    /// True while an accept is in flight; the buttons are disabled so it can't be sent twice.
+    var isBusy = false
     let onUse: (String) -> Void
     let onDismiss: () -> Void
 
@@ -39,7 +41,7 @@ struct SuggestionCard: View {
                 TextField(fieldLabel, text: $draft, axis: .vertical)
                     .lineLimit(2...5)
                     .focused($fieldFocused)
-                    .onSubmit { onUse(draft) }
+                    .onSubmit { if !isBusy { onUse(draft) } }
             } else if suggestion.isEmpty {
                 Text(emptyExplanation)
                     .foregroundStyle(.secondary)
@@ -51,35 +53,52 @@ struct SuggestionCard: View {
             }
 
             HStack {
-                Button("Use Suggestion") { onUse(isEditing ? draft : suggestion) }
-                    .buttonStyle(.borderedProminent)
-                if !isEditing {
-                    Button("Edit") {
-                        draft = suggestion
-                        isEditing = true
-                        fieldFocused = true
+                if suggestion.isEmpty && !isEditing {
+                    // Decorative: the description is already empty, so "using" the suggestion
+                    // would change nothing. Offer what the owner can actually decide instead.
+                    Button("Keep Empty") { onDismiss() }
+                        .buttonStyle(.borderedProminent)
+                    Button("Describe…") { startEditing() }
+                } else {
+                    Button(suggestion.isEmpty ? "Use Description" : "Use Suggestion") {
+                        onUse(isEditing ? draft : suggestion)
                     }
+                    .buttonStyle(.borderedProminent)
+                    if !isEditing {
+                        Button("Edit") { startEditing() }
+                    }
+                    Button("Dismiss", role: .cancel) { onDismiss() }
                 }
-                Button("Dismiss", role: .cancel) { onDismiss() }
             }
             .controlSize(.small)
+            .disabled(isBusy)
         }
         .padding(10)
         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(label))
     }
+
+    private func startEditing() {
+        draft = suggestion
+        isEditing = true
+        fieldFocused = true
+    }
 }
 
 extension SuggestionCard {
     /// The card for an image-description suggestion on a WYSIWYG image block.
-    init(imageDescription suggestion: AssistantSuggestion, onUse: @escaping (String) -> Void, onDismiss: @escaping () -> Void) {
+    init(
+        imageDescription suggestion: AssistantSuggestion, isBusy: Bool = false,
+        onUse: @escaping (String) -> Void, onDismiss: @escaping () -> Void
+    ) {
         self.init(
             label: String(localized: "Suggested image description"),
             source: String(localized: "Apple Intelligence · on this Mac"),
             suggestion: suggestion.text,
             emptyExplanation: String(localized: "This image looks decorative. Leave its description empty so screen readers skip it."),
             fieldLabel: String(localized: "Image description"),
+            isBusy: isBusy,
             onUse: onUse,
             onDismiss: onDismiss)
     }
