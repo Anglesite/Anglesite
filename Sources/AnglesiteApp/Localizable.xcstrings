@@ -7,6 +7,9 @@
     "!community@instance or URL" : {
 
     },
+    "Your site is showing the version from %@. You may have newer changes that aren't on it." : {
+
+    },
     "\"%@\" isn't a usable license address. Use an https:// URL or a path on this site starting with /." : {
 
     },

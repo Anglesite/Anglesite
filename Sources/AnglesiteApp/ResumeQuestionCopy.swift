@@ -15,7 +15,9 @@ enum ResumeQuestionCopy {
     static func message(_ question: SiteWindowModel.ResumeQuestion, now: Date = .now) -> String {
         let when = recentWeekday(question.liveVersionDate, now: now)
             ?? question.liveVersionDate.formatted(.dateTime.month(.wide).day())
-        let showing = String(localized: "Your site is showing the version from \(when). You have newer changes that aren't on it.")
+        let showing = question.newerWorkConfirmed
+            ? String(localized: "Your site is showing the version from \(when). You have newer changes that aren't on it.")
+            : String(localized: "Your site is showing the version from \(when). You may have newer changes that aren't on it.")
         guard question.restoring != nil else { return showing }
         let keep = String(localized: "Publishing your newer changes replaces that version. Keeping it puts your pages back to how they were then; your newer changes stay in your site's history.")
         return showing + "\n\n" + keep

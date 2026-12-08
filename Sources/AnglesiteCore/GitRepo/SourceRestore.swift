@@ -117,20 +117,37 @@ extension SourceRestore {
         case (.failure(let error), _), (_, .failure(let error)): return fail("couldn't read the site's files", error)
         }
         let plan = plan(from: current, to: wanted)
+        // Read every file first, so a missing blob fails before anything on disk changes.
+        var contents: [String: Data] = [:]
+        for path in plan.write {
+            guard let file = wanted[path], let blobID = OID(string: file.blob) else { return fail("couldn't read \(path)") }
+            switch repo.blob(blobID) {
+            case .success(let blob): contents[path] = blob.data
+            case .failure(let error): return fail("couldn't read \(path)", error)
+            }
+        }
+        // A failure part-way puts every file back as the current commit has it, so the site's
+        // files are never left a mix of the two versions.
+        func rollBack(_ what: String, _ error: NSError? = nil) -> Result<String?, Failure> {
+            let forced = repo.checkout(strategy: .force)
+            for path in plan.write where current[path] == nil {
+                try? FileManager.default.removeItem(at: siteDirectory.appendingPathComponent(path))
+            }
+            if case .failure(let checkoutError) = forced {
+                return fail(what + (error.map { ": \($0.localizedDescription)" } ?? "")
+                            + "; and putting the files back failed", checkoutError)
+            }
+            return fail(what, error)
+        }
         let fileManager = FileManager.default
         for path in plan.delete {
             // `remove(path:)` takes a literal path (`git_index_remove_bypath`) and deletes the file.
             if case .failure(let error) = repo.remove(path: path) {
-                return fail("couldn't remove \(path)", error)
+                return rollBack("couldn't remove \(path)", error)
             }
         }
         for path in plan.write {
-            guard let file = wanted[path], let blobID = OID(string: file.blob) else { return fail("couldn't read \(path)") }
-            let data: Data
-            switch repo.blob(blobID) {
-            case .success(let blob): data = blob.data
-            case .failure(let error): return fail("couldn't read \(path)", error)
-            }
+            guard let file = wanted[path], let data = contents[path] else { return rollBack("couldn't read \(path)") }
             let url = siteDirectory.appendingPathComponent(path)
             do {
                 try fileManager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -145,18 +162,18 @@ extension SourceRestore {
                         [.posixPermissions: file.mode == executableMode ? 0o755 : 0o644], ofItemAtPath: url.path)
                 }
             } catch {
-                return fail("couldn't write \(path): \(error.localizedDescription)")
+                return rollBack("couldn't write \(path): \(error.localizedDescription)")
             }
             // `add(path:)` takes a pathspec, so `[slug].astro` is escaped to match only itself.
             if case .failure(let error) = repo.add(path: EditImportPlan.literalPathspec(path)) {
-                return fail("couldn't stage \(path)", error)
+                return rollBack("couldn't stage \(path)", error)
             }
         }
 
         // 3. Commit.
         switch repo.commit(message: message, signature: signature) {
         case .success(let created): return .success(created.oid.description)
-        case .failure(let error): return fail("couldn't commit the restored files", error)
+        case .failure(let error): return rollBack("couldn't commit the restored files", error)
         }
     }
 

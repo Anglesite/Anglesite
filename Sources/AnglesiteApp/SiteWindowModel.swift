@@ -3074,8 +3074,15 @@ final class SiteWindowModel {
     /// After going back, when the site's files hold newer work than the live version, it asks
     /// one question first (design doc §4): ``resumeQuestion``.
     func resumePublishing() {
+        guard !resumeInFlight, resumeQuestion == nil else { return }
+        resumeInFlight = true
         Task {
+            defer { resumeInFlight = false }
             guard let site else { return }
+            // An unsaved edit has to be on disk before deciding: otherwise it isn't counted as
+            // newer work, and would land on top of the earlier version once publishing resumes.
+            await saveAllEdits()
+            await preview.syncContentFromHost()
             let entries = await PublishHistoryStore(configDirectory: site.configDirectory).entries()
             // Only a go-back leaves the site behind its files; skip reading the repository otherwise.
             var hasNewerWork: Bool?
@@ -3086,7 +3093,8 @@ final class SiteWindowModel {
             case .resume:
                 await resumeNow(publishingSiteFiles: false)
             case .ask(let date, let restoring):
-                resumeQuestion = ResumeQuestion(liveVersionDate: date, restoring: restoring)
+                resumeQuestion = ResumeQuestion(
+                    liveVersionDate: date, restoring: restoring, newerWorkConfirmed: hasNewerWork == true)
             }
         }
     }
@@ -3096,9 +3104,14 @@ final class SiteWindowModel {
         let liveVersionDate: Date
         /// The commit "Keep … and Edit From There" restores; `nil` hides that choice.
         let restoring: String?
+        /// Whether the site's files were checked and do hold newer work; `false` when they
+        /// couldn't be read, so the question doesn't claim more than the app knows.
+        var newerWorkConfirmed = true
     }
 
     var resumeQuestion: ResumeQuestion?
+    /// Set while ``resumePublishing()`` decides, so a repeated command doesn't run it twice.
+    private var resumeInFlight = false
     /// Shown when "Keep … and Edit From There" couldn't put the site's pages back.
     var resumeFailureMessage: String?
 
@@ -3115,6 +3128,10 @@ final class SiteWindowModel {
         guard let question = resumeQuestion, let commit = question.restoring, let site else { return }
         resumeQuestion = nil
         Task {
+            // Write any unsaved edit first, so it's kept in the history rather than saved over
+            // the restored files afterwards. (A block-canvas edit landing mid-restore is refused
+            // by its fast-forward-only import, #1851, rather than mixed in.)
+            await saveAllEdits()
             let date = question.liveVersionDate.formatted(.iso8601)
             let result = await SourceRestore.restore(
                 siteDirectory: site.sourceDirectory, toCommit: commit,
@@ -3122,7 +3139,19 @@ final class SiteWindowModel {
                 savingMessage: "Save changes before going back to the version published \(date)")
             switch result {
             case .success(let created):
-                await preview.syncContentFromHost()
+                // The Navigator, the container's copy and the page on screen all catch up, as
+                // after any other change to the site's files (#586, #1420).
+                await navigator?.refreshNow()
+                do {
+                    try await preview.syncContentFromHostOrThrow()
+                } catch SiteRuntimePersistenceError.runtimeNotRunning {
+                    // No preview running; it starts from the restored files.
+                } catch {
+                    await LogCenter.shared.append(
+                        source: "publish:\(site.id)", stream: .stderr,
+                        text: "the preview couldn't catch up with the restored files: \(error.localizedDescription)")
+                }
+                preview.reloadPreview()
                 await resumeNow(publishingSiteFiles: created != nil)
             case .failure(.failed(let reason)):
                 await LogCenter.shared.append(

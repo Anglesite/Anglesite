@@ -96,4 +96,38 @@ struct SourceRestoreTests {
         #expect(await SourceRestore.restore(siteDirectory: dir, toCommit: "0000000000000000000000000000000000000000", message: "r", savingMessage: "s")
                 .map { _ in true } != .success(true))
     }
+
+    @Test("a failure part-way puts every file back as it was")
+    func rollsBackOnFailure() async throws {
+        let (dir, earlier) = try makeRepo()
+        let locked = dir.appendingPathComponent("zz")
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path)
+            try? FileManager.default.removeItem(at: dir)
+        }
+        // A file written last (sorted after `src/`), in a folder that can't be changed.
+        try git(["checkout", "-q", earlier], in: dir)
+        try write("locked v1", "zz/locked.txt", in: dir)
+        try git(["add", "-A"], in: dir)
+        try git(["commit", "-q", "-m", "v1 locked"], in: dir)
+        let target = try git(["rev-parse", "HEAD"], in: dir)
+        try git(["checkout", "-q", "main"], in: dir)
+        try write("locked v2", "zz/locked.txt", in: dir)
+        try git(["add", "-A"], in: dir)
+        try git(["commit", "-q", "-m", "v2 locked"], in: dir)
+        let head = try git(["rev-parse", "HEAD"], in: dir)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked.path)
+
+        let result = await SourceRestore.restore(siteDirectory: dir, toCommit: target, message: "restore", savingMessage: "save")
+
+        guard case .failure = result else {
+            Issue.record("expected the restore to fail on the locked folder")
+            return
+        }
+        #expect(try git(["rev-parse", "HEAD"], in: dir) == head)
+        #expect(read("src/pages/index.astro", in: dir) == "home v2")
+        #expect(read("src/pages/new.astro", in: dir) == "new page")
+        #expect(read("src/pages/[slug].astro", in: dir) == nil)
+        #expect(try git(["status", "--porcelain"], in: dir).isEmpty)
+    }
 }
