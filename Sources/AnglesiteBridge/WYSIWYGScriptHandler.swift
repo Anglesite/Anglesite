@@ -18,6 +18,7 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
     private let logCenter: LogCenter
     private let onContextMenu: (@Sendable (BlockId, CGPoint) -> Void)?
     private let onSelectionChanged: (@Sendable (BlockId?) -> Void)?
+    private let onTextEditingChanged: (@Sendable (Bool) -> Void)?
     private let onFocusInspectorRequested: (@Sendable (WYSIWYGOpsDispatcher.FocusDirection, BlockId) -> Void)?
 
     /// - Parameters:
@@ -30,6 +31,8 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
     ///   - logCenter: Destination for rejection/drop diagnostics — injectable for tests.
     ///   - onContextMenu: Presents the host-native block context menu (spec §8.1).
     ///   - onSelectionChanged: Mirrors the engine's selection into the native controller.
+    ///   - onTextEditingChanged: Mirrors whether a text session is open (#2316), which gates the
+    ///     canvas's block Cut/Paste.
     ///   - onFocusInspectorRequested: Moves AppKit focus into the native inspector (#1616).
     public init(
         transport: (any WYSIWYGHostTransport)?,
@@ -37,6 +40,7 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
         logCenter: LogCenter = .shared,
         onContextMenu: (@Sendable (BlockId, CGPoint) -> Void)? = nil,
         onSelectionChanged: (@Sendable (BlockId?) -> Void)? = nil,
+        onTextEditingChanged: (@Sendable (Bool) -> Void)? = nil,
         onFocusInspectorRequested: (@Sendable (WYSIWYGOpsDispatcher.FocusDirection, BlockId) -> Void)? = nil
     ) {
         self.transport = transport
@@ -44,6 +48,7 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
         self.logCenter = logCenter
         self.onContextMenu = onContextMenu
         self.onSelectionChanged = onSelectionChanged
+        self.onTextEditingChanged = onTextEditingChanged
         self.onFocusInspectorRequested = onFocusInspectorRequested
         super.init()
     }
@@ -57,6 +62,7 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
         let logCenter = self.logCenter
         let onContextMenu = self.onContextMenu
         let onSelectionChanged = self.onSelectionChanged
+        let onTextEditingChanged = self.onTextEditingChanged
         let onFocusInspectorRequested = self.onFocusInspectorRequested
         Task {
             switch await WYSIWYGOpsDispatcher.dispatch(body: body, via: transport, handlers: handlers) {
@@ -64,6 +70,8 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
                 onContextMenu?(blockId, CGPoint(x: point.x, y: point.y))
             case .selectionChanged(let blockId):
                 onSelectionChanged?(blockId)
+            case .textEditingChanged(let editing):
+                onTextEditingChanged?(editing)
             case .focusInspector(let direction, let blockId):
                 onFocusInspectorRequested?(direction, blockId)
             case .log(let message, let isWarning):

@@ -38,9 +38,8 @@ struct WorkerNameConflictSheetView: View {
                 .onSubmit { submit() }
 
             if let error = model.workerNameConflictError {
-                Text(error.summary)
+                StatusLabel(error.summary, tone: .danger)
                     .font(.footnote)
-                    .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
                 if let detail = error.detail { FailureDetailsView(detail: detail) }
             }
