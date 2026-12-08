@@ -279,9 +279,10 @@ private struct AgentsSettingsView: View {
     private static func verifyExternalLLMEndpoint(baseURLText: String, apiKey: String) async -> KeychainTokenRow.VerifyOutcome {
         switch await ExternalLLMVerifier().verify(baseURLText: baseURLText, apiKey: apiKey) {
         case .success(let detail):
-            AppSettings.shared.externalLLMVerifiedBaseURL = baseURLText.trimmingCharacters(in: .whitespaces)
-            AppSettings.shared.externalLLMVerifiedDetail = detail
-            return .success(.init(label: "Connected", detail: detail, avatarURL: nil))
+            return .success(.init(label: "Connected", detail: detail, avatarURL: nil), onSaved: {
+                AppSettings.shared.externalLLMVerifiedBaseURL = baseURLText.trimmingCharacters(in: .whitespaces)
+                AppSettings.shared.externalLLMVerifiedDetail = detail
+            })
         case .failure(let message):
             return .failure(message)
         }
@@ -513,8 +514,8 @@ private struct AdvancedSettingsView: View {
                     verify: { token in
                         switch await GitHubAPITokenVerifier().verify(token: token) {
                         case .success(let account):
-                            AppSettings.shared.gitHubAccount = account
-                            return .success(.init(label: account.login, detail: account.name, avatarURL: account.avatarURL))
+                            return .success(.init(label: account.login, detail: account.name, avatarURL: account.avatarURL),
+                                            onSaved: { AppSettings.shared.gitHubAccount = account })
                         case .failure(let error):
                             return .failure(error.userMessage)
                         }
@@ -755,8 +756,8 @@ private struct CloudflareTokenRow: View {
                 // siteDirectory is vestigial on this protocol — verification is a pure API call.
                 switch await CloudflareAPITokenVerifier().verify(token: token, siteDirectory: FileManager.default.homeDirectoryForCurrentUser) {
                 case .success(let account):
-                    AppSettings.shared.cloudflareAccount = account
-                    return .success(.init(label: account.name ?? "Verified", detail: account.email, avatarURL: nil))
+                    return .success(.init(label: account.name ?? "Verified", detail: account.email, avatarURL: nil),
+                                    onSaved: { AppSettings.shared.cloudflareAccount = account })
                 case .failure(let error):
                     return .failure(error.userMessage)
                 }
@@ -789,7 +790,9 @@ private struct KeychainTokenRow: View {
     }
 
     enum VerifyOutcome {
-        case success(Identity)
+        /// `onSaved` runs only once the token is in the keychain, so a cached account (e.g.
+        /// `AppSettings.gitHubAccount`) never describes a token that failed to save (#2439 review).
+        case success(Identity, onSaved: () -> Void = {})
         case failure(String)
     }
 
@@ -815,11 +818,14 @@ private struct KeychainTokenRow: View {
         case present
         case connected(Identity)
         case absent
-        /// A failed read, save, clear or verify (#2292): owner copy, with the keychain's raw
-        /// status under Show Details. A verify failure is the provider's already-classified
-        /// message and has no detail.
-        case error(OwnerFacingCopy.Failure)
     }
+
+    /// The last failed read, save, clear or verify (#2292): owner copy, with the keychain's raw
+    /// status under Show Details. A verify failure is the provider's already-classified message
+    /// and has no detail. Kept apart from `status` (#2439 review): a failed save or clear leaves
+    /// the stored token where it was, so the row stays in its stored state — Clear stays enabled
+    /// and the prompt still says "(stored)" — while the note says what failed.
+    @State private var failure: OwnerFacingCopy.Failure?
 
     var body: some View {
         LabeledContent(title) {
@@ -833,7 +839,7 @@ private struct KeychainTokenRow: View {
                         .frame(minWidth: 240)
                         .disabled(isBusy)
                         .accessibilityLabel(title)
-                        .accessibilityValue(statusDescription)
+                        .accessibilityValue(failure?.summary ?? statusDescription)
                     Button("Save") { Task { await save() } }
                         .disabled(token.isEmpty || isBusy)
                     Button("Clear") { doClear() }
@@ -842,12 +848,12 @@ private struct KeychainTokenRow: View {
                 if isBusy {
                     ProgressView().controlSize(.small)
                         .frame(maxWidth: .infinity, alignment: .trailing)
+                } else if let failure {
+                    FailureNote(failure: failure)
                 } else if let savedMessage {
                     Text(savedMessage)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                } else if case .error(let failure) = status {
-                    FailureNote(failure: failure)
                 }
             }
         }
@@ -857,7 +863,7 @@ private struct KeychainTokenRow: View {
     private var isStored: Bool {
         switch status {
         case .present, .connected: return true
-        case .unknown, .absent, .error: return false
+        case .unknown, .absent: return false
         }
     }
 
@@ -895,7 +901,6 @@ private struct KeychainTokenRow: View {
         case .present, .connected: return "•••••••• (stored)"
         case .absent:  return "Required"
         case .unknown: return ""
-        case .error:   return "Required"
         }
     }
 
@@ -906,7 +911,6 @@ private struct KeychainTokenRow: View {
         case .connected(let identity):  return "Signed in as \(identity.label)"
         case .absent:                   return "No token stored"
         case .unknown:                  return "Checking…"
-        case .error(let failure):       return failure.summary
         }
     }
 
@@ -915,7 +919,8 @@ private struct KeychainTokenRow: View {
         do {
             stored = try read()
         } catch {
-            status = .error(SettingsFailure.readToken(error))
+            // Whether a token is stored is unknown, so the row stays `.unknown`.
+            failure = SettingsFailure.readToken(error)
             return
         }
         guard let stored else {
@@ -933,14 +938,20 @@ private struct KeychainTokenRow: View {
         // leaves the generic "stored" wording rather than surfacing a scary error for an ambient
         // background check the user didn't ask for.
         isBusy = true
-        if case .success(let identity) = await verify(stored) {
+        if case .success(let identity, let onSaved) = await verify(stored) {
             status = .connected(identity)
+            onSaved() // the token is already in the keychain
         }
         isBusy = false
     }
 
     private func save() async {
         let candidate = token
+        // Clear the last outcome first, so a stale "Saved." / "Cleared." can't hide a new failure
+        // (#2439 review). A failed save leaves `status` as it was: the token saved before is
+        // still in the keychain.
+        savedMessage = nil
+        failure = nil
         guard let verify else {
             do {
                 try write(candidate)
@@ -948,8 +959,7 @@ private struct KeychainTokenRow: View {
                 status = .present
                 savedMessage = "Saved."
             } catch {
-                status = .error(SettingsFailure.saveToken(error))
-                savedMessage = nil
+                failure = SettingsFailure.saveToken(error)
             }
             return
         }
@@ -957,30 +967,32 @@ private struct KeychainTokenRow: View {
         let outcome = await verify(candidate)
         isBusy = false
         switch outcome {
-        case .success(let identity):
+        case .success(let identity, let onSaved):
             do {
                 try write(candidate)
                 token = ""
                 status = .connected(identity)
-                savedMessage = nil
+                onSaved()
             } catch {
-                status = .error(SettingsFailure.saveToken(error))
+                failure = SettingsFailure.saveToken(error)
             }
         case .failure(let message):
-            status = .error(OwnerFacingCopy.Failure(summary: message, detail: nil))
-            savedMessage = nil
+            failure = OwnerFacingCopy.Failure(summary: message, detail: nil)
         }
     }
 
     private func doClear() {
+        savedMessage = nil
+        failure = nil
         do {
             try clear()
             token = ""
             status = .absent
             savedMessage = "Cleared."
         } catch {
-            status = .error(SettingsFailure.clearToken(error))
-            savedMessage = nil
+            // The token is still stored, so `status` stays as it was and Clear stays enabled —
+            // the copy's "Click Clear to try again." names a button the owner can click.
+            failure = SettingsFailure.clearToken(error)
         }
     }
 }

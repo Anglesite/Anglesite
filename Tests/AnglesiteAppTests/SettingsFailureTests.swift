@@ -75,7 +75,6 @@ struct SettingsFailureTests {
         let read = SettingsFailure.readToken(raw)
         #expect(read.summary
             == "Anglesite couldn't check for a saved token. Any token you saved is still in your keychain. Close Settings and open it again.")
-        #expect(read.detail != nil)
 
         let save = SettingsFailure.saveToken(raw)
         #expect(save.summary
@@ -88,7 +87,18 @@ struct SettingsFailureTests {
         for failure in [read, save, clear] {
             #expect(!failure.summary.contains("unhandled"))
             #expect(!failure.summary.contains("-25299"))
+            // The raw status (errSecDuplicateItem) is kept for Show Details.
+            #expect(failure.detail?.contains("-25299") == true)
         }
+    }
+
+    @Test("a keychain error that doesn't need the owner gets the plain retry")
+    func tokenCopyInvalidUTF8() {
+        let error = KeychainStore.Error.invalidUTF8
+        #expect(SettingsFailure.readToken(error).summary.hasSuffix("Close Settings and open it again."))
+        #expect(SettingsFailure.saveToken(error).summary.hasSuffix("Click Save to try again."))
+        #expect(SettingsFailure.clearToken(error).summary.hasSuffix("Click Clear to try again."))
+        #expect(SettingsFailure.readToken(error).detail?.contains("invalidUTF8") == true)
     }
 
     @Test("keychain token rows ask the owner to allow access when macOS needs them")
