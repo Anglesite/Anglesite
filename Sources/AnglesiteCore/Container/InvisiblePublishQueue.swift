@@ -26,8 +26,8 @@ public actor InvisiblePublishQueue {
         case failed(reason: String)
         /// A local prerequisite isn't ready; mirrors ``Result/deferred(reason:)``.
         case deferred(reason: String)
-        /// The owner paused automatic publishing (#2213). Edits still mark the working tree as
-        /// waiting, but nothing publishes until ``InvisiblePublishQueue/resume()``.
+        /// Automatic publishing is paused: the owner paused it (#2213) or stopped a publish
+        /// (#2315). Edits still mark the queue pending, and the pause survives an app restart.
         case paused
     }
 
@@ -67,8 +67,7 @@ public actor InvisiblePublishQueue {
         let version: Int
         let pending: Bool
         let lastEditedAt: Date
-        /// Whether automatic publishing is paused (#2213). Optional so a record written before
-        /// pausing existed still reads, as not paused.
+        /// Optional so a record written before pausing existed still decodes (as not paused).
         let paused: Bool?
     }
 
@@ -170,8 +169,8 @@ public actor InvisiblePublishQueue {
         if !online {
             debounceTask?.cancel()
             debounceTask = nil
-            if isPending, publishTask == nil { transition(to: .queuedOffline) }
-        } else if isPending, publishTask == nil {
+            if isPending, publishTask == nil, !isPaused { transition(to: .queuedOffline) }
+        } else if isPending, publishTask == nil, !isPaused {
             beginPublish()
         }
     }
@@ -179,13 +178,14 @@ public actor InvisiblePublishQueue {
     /// Retries a durable item when a non-network prerequisite becomes available (for example,
     /// after the site's container reaches its ready state).
     public func retryPending() {
-        guard isPending, isOnline, !isPaused, publishTask == nil else { return }
+        guard isPending, isOnline, publishTask == nil, !isPaused else { return }
         beginPublish()
     }
 
-    /// Pauses automatic publishing (#2213, design doc §4) until ``resume()``, across relaunches.
-    /// A publish already running is allowed to finish (see ``stop()`` for why); its result is
-    /// reported as usual, except that a success settles on ``State/paused``.
+    /// Pauses background publishing until ``resume(publishingNow:)``: the owner chose Pause
+    /// Automatic Publishing (#2213) or Stop Publishing (#2315). Cancels a pending debounce and
+    /// persists the pause. Doesn't cancel a publish that is already running (see ``stop()`` for
+    /// why); its result is recorded and the queue then stays paused.
     public func pause() {
         guard !isPaused else { return }
         isPaused = true
@@ -195,9 +195,11 @@ public actor InvisiblePublishQueue {
         if publishTask == nil { transition(to: .paused) }
     }
 
-    /// Resumes automatic publishing. Changes that waited while paused publish at once when
-    /// online, like reconnecting: the pause already served as the debounce.
-    public func resume() {
+    /// Ends a ``pause()``. With `publishingNow`, pending work publishes at once when online
+    /// (Resume Publishing, #2213: the pause already served as the debounce). Without it, pending
+    /// work goes back on the normal schedule (the owner chose Publish Site, #2315, which publishes
+    /// itself): debounced when online, parked when offline.
+    public func resume(publishingNow: Bool = false) {
         guard isPaused else { return }
         isPaused = false
         persistRecord()
@@ -205,13 +207,13 @@ public actor InvisiblePublishQueue {
         if !isPending {
             transition(to: .idle)
         } else if isOnline {
-            beginPublish()
+            if publishingNow { beginPublish() } else { scheduleDebounce() }
         } else {
             transition(to: .queuedOffline)
         }
     }
 
-    /// Whether automatic publishing is paused.
+    /// Whether background publishing is paused — see ``pause()``.
     public func isPublishingPaused() -> Bool { isPaused }
 
     /// The queue's current lifecycle state.
@@ -246,7 +248,7 @@ public actor InvisiblePublishQueue {
     }
 
     private func beginPublish() {
-        guard isPending, isOnline, !isPaused, publishTask == nil else { return }
+        guard isPending, isOnline, publishTask == nil, !isPaused else { return }
         debounceTask?.cancel()
         debounceTask = nil
         let publishingGeneration = generation
@@ -267,6 +269,9 @@ public actor InvisiblePublishQueue {
                 isPending = false
                 persistRecord()
                 transition(to: isPaused ? .paused : .idle)
+            } else if isPaused {
+                persistRecord()
+                transition(to: .paused)
             } else {
                 // An edit landed while the publish was running. The completed deploy covers the
                 // old generation only, so debounce and publish the newer working tree.
@@ -281,10 +286,10 @@ public actor InvisiblePublishQueue {
             }
         case .blocked(let failureCount):
             persistRecord()
-            transition(to: .blocked(failureCount: failureCount))
+            transition(to: isPaused ? .paused : .blocked(failureCount: failureCount))
         case .failed(let reason):
             persistRecord()
-            transition(to: .failed(reason: reason))
+            transition(to: isPaused ? .paused : .failed(reason: reason))
         case .deferred(let reason):
             persistRecord()
             // Waiting on a prerequisite isn't news while paused: nothing would publish anyway.

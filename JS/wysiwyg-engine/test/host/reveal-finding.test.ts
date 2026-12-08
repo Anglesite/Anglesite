@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach } from "vitest";
-import { installRevealFinding, maskDigits, maskExcerpt, revealFinding } from "../../src/host/reveal-finding.js";
+import { installRevealFinding, linkFinding, maskDigits, maskExcerpt, revealFinding } from "../../src/host/reveal-finding.js";
+import { RichTextEditor } from "../../src/rich-text.js";
+import { WysiwygEngine } from "../../src/engine.js";
+import { FixtureHost } from "../../src/testing/fixture-host.js";
+import type { BlockModel } from "../../src/types.js";
 
 /**
  * #2306: "Show the Page" asks the page to find a blocked finding's value from its masked excerpt.
@@ -99,5 +103,126 @@ describe("revealFinding", () => {
     installRevealFinding(window);
     document.body.innerHTML = `<p>123-45-6789</p>`;
     expect((window as any).anglesite._revealFinding("ssn", "•••-••-••89").found).toBe(true);
+  });
+});
+
+/** A stand-in for the mounted rich-text editor that records what `linkFinding` asks of it. */
+function fakeEditor(editableIds: string[], { applies = true, rerender = false } = {}) {
+  const calls: string[] = [];
+  const editor = {
+    activeBlockId: null as string | null,
+    enter(blockId: string) {
+      calls.push(`enter ${blockId}`);
+      if (editableIds.includes(blockId)) editor.activeBlockId = blockId;
+      // Like a re-render on enter: the block's text nodes are replaced.
+      if (rerender) {
+        const el = document.querySelector(`[data-anglesite-block-id="${blockId}"]`);
+        if (el) el.replaceChildren(...Array.from(el.childNodes, (node) => node.cloneNode(true)));
+      }
+    },
+    setLink(href: string) {
+      calls.push(`setLink ${href} on "${window.getSelection()?.toString()}"`);
+      if (!applies) return;
+      const range = window.getSelection()?.getRangeAt(0);
+      const anchor = document.createElement("a");
+      anchor.setAttribute("href", href);
+      range?.surroundContents(anchor);
+    },
+    exit() {
+      calls.push("exit");
+      editor.activeBlockId = null;
+    },
+  };
+  (window as any).__anglesiteWysiwygRichTextEditor = editor;
+  return calls;
+}
+
+describe("linkFinding", () => {
+  beforeEach(() => {
+    document.body.innerHTML = "";
+    window.getSelection()?.removeAllRanges();
+    delete (window as any).__anglesiteWysiwygRichTextEditor;
+  });
+
+  it("links the exact address through the editor, and never returns it", () => {
+    const calls = fakeEditor(["b2"]);
+    document.body.innerHTML = `
+      <p data-anglesite-block-id="b1">Sales: al.ex@example.com</p>
+      <p data-anglesite-block-id="b2">Write to jo.smith@example.com today.</p>`;
+    const result = linkFinding("jo…om");
+    expect(result).toEqual({ linked: true, blockId: "b2" });
+    expect(calls).toEqual(["enter b2", 'setLink mailto:jo.smith@example.com on "jo.smith@example.com"', "exit"]);
+    expect(JSON.stringify(result)).not.toContain("example");
+  });
+
+  it("links nothing when no address has the excerpt's mask", () => {
+    const calls = fakeEditor(["b1"]);
+    document.body.innerHTML = `<p data-anglesite-block-id="b1">Write to jo.smith@example.com</p>`;
+    expect(linkFinding("zz…zz")).toEqual({ linked: false, reason: "not-found", blockId: null });
+    expect(calls).toEqual([]);
+  });
+
+  it("leaves an address that is already in a link", () => {
+    const calls = fakeEditor(["b1"]);
+    document.body.innerHTML = `<p data-anglesite-block-id="b1"><a href="/contact">jo.smith@example.com</a></p>`;
+    expect(linkFinding("jo…om")).toEqual({ linked: false, reason: "already-linked", blockId: "b1" });
+    expect(calls).toEqual([]);
+  });
+
+  it("reports not editable without a block, without the editor, or when the editor won't enter", () => {
+    fakeEditor([]);
+    document.body.innerHTML = `<footer>jo.smith@example.com</footer>`;
+    expect(linkFinding("jo…om")).toEqual({ linked: false, reason: "not-editable", blockId: null });
+    document.body.innerHTML = `<p data-anglesite-block-id="b1">jo.smith@example.com</p>`;
+    expect(linkFinding("jo…om")).toEqual({ linked: false, reason: "not-editable", blockId: "b1" });
+    delete (window as any).__anglesiteWysiwygRichTextEditor;
+    expect(linkFinding("jo…om")).toEqual({ linked: false, reason: "not-editable", blockId: "b1" });
+  });
+
+  it("commits a link run through the real editor", async () => {
+    document.body.innerHTML = `<p data-anglesite-block-id="t1">Write jo.smith@example.com</p>`;
+    const model: BlockModel = {
+      path: "src/pages/index.md",
+      version: "v1",
+      rootIds: ["t1"],
+      blocks: {
+        t1: {
+          id: "t1", kind: "text", componentName: "paragraph", props: {}, slots: {}, sourceSpan: [0, 26],
+          richText: [{ kind: "text", text: "Write jo.smith@example.com" }],
+        },
+      },
+    };
+    const engine = new WysiwygEngine(model, new FixtureHost(model));
+    (window as any).__anglesiteWysiwygRichTextEditor = new RichTextEditor(engine);
+    const applied = new Promise<void>((resolve) => {
+      const off = engine.onEvent((event) => {
+        if (event.type === "applied") { off(); resolve(); }
+      });
+    });
+    expect(linkFinding("jo…om")).toEqual({ linked: true, blockId: "t1" });
+    await applied;
+    expect(JSON.stringify(engine.modelSync.getBlock("t1")?.richText)).toContain("mailto:jo.smith@example.com");
+  });
+
+  it("finds the address again when entering the block re-renders it", () => {
+    const calls = fakeEditor(["b1"], { rerender: true });
+    document.body.innerHTML = `<p data-anglesite-block-id="b1">Write <em>to</em> jo.smith@example.com</p>`;
+    expect(linkFinding("jo…om")).toEqual({ linked: true, blockId: "b1" });
+    expect(calls[1]).toBe('setLink mailto:jo.smith@example.com on "jo.smith@example.com"');
+    expect(document.querySelector("a")?.textContent).toBe("jo.smith@example.com");
+  });
+
+  it("reports not applied when no mailto link holds the address afterwards", () => {
+    fakeEditor(["b1"], { applies: false });
+    document.body.innerHTML = `<p data-anglesite-block-id="b1">jo.smith@example.com</p>`;
+    expect(linkFinding("jo…om")).toEqual({ linked: false, reason: "not-applied", blockId: "b1" });
+  });
+
+  it("is installed as window.anglesite._linkFinding", () => {
+    fakeEditor(["b1"]);
+    delete (window as any).anglesite;
+    installRevealFinding(window);
+    document.body.innerHTML = `<p data-anglesite-block-id="b1">jo.smith@example.com</p>`;
+    expect((window as any).anglesite._linkFinding("jo…om").linked).toBe(true);
   });
 });

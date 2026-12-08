@@ -783,6 +783,9 @@
     "Anglesite couldn't look up %@ on Cloudflare." : {
 
     },
+    "Anglesite couldn't make this email address a link. It's marked on the page: select it, then choose Format ▸ Add Link, or delete it." : {
+
+    },
     "Anglesite couldn't make website icons from that image." : {
 
     },
@@ -823,6 +826,9 @@
 
     },
     "Anglesite couldn't read your GitHub sign-in." : {
+
+    },
+    "Anglesite couldn't remove it. Show Details says how to fix it by hand." : {
 
     },
     "Anglesite couldn't remove the moderator." : {
@@ -1166,6 +1172,9 @@
 
     },
     "Auto-suggest descriptions for new pages and posts" : {
+
+    },
+    "Automatic publishing paused" : {
 
     },
     "Automatic publishing pauses afterwards, so your newer changes don't replace it." : {
@@ -1648,6 +1657,9 @@
 
     },
     "Closes this message and opens %@." : {
+
+    },
+    "Closes this message, opens %@, and makes the email address a link visitors can use." : {
 
     },
     "Cloudflare" : {
@@ -2900,6 +2912,9 @@
     "Fix each item below, then publish again." : {
 
     },
+    "Fixed. The file stays on this Mac, and Anglesite won't send it." : {
+
+    },
     "Flip Horizontally" : {
 
     },
@@ -3363,6 +3378,9 @@
     "Keep which version of %@" : {
 
     },
+    "Keeps this file on this Mac, and stops Anglesite from sending it anywhere." : {
+
+    },
     "Key Props" : {
 
     },
@@ -3576,6 +3594,9 @@
 
     },
     "Mail domain" : {
+
+    },
+    "Make It a Link" : {
 
     },
     "Manage UTM Codes…" : {
@@ -4010,6 +4031,9 @@
 
     },
     "Nothing is waiting to publish — close this and click Publish Site again." : {
+
+    },
+    "Nothing on your site changed. New changes wait until you choose Publish Site." : {
 
     },
     "Nothing to sync yet — this site has no saved changes." : {
@@ -4565,6 +4589,9 @@
     "Publishing resumed" : {
 
     },
+    "Publishing stopped" : {
+
+    },
     "Publishing was interrupted." : {
 
     },
@@ -4719,6 +4746,9 @@
 
     },
     "Remove Highlights and Comments" : {
+
+    },
+    "Remove It" : {
 
     },
     "Remove Link" : {
@@ -5583,6 +5613,15 @@
     "Stop" : {
 
     },
+    "Stop Publishing" : {
+
+    },
+    "Stop before anything goes public. Your edits stay saved." : {
+
+    },
+    "Stopping…" : {
+
+    },
     "Stream" : {
 
     },
@@ -5728,6 +5767,9 @@
 
     },
     "The domain must be managed in Cloudflare. Your API token needs Zone DNS Read and Edit permissions." : {
+
+    },
+    "The email address is now a link." : {
 
     },
     "The feeds you already follow are unchanged." : {
@@ -6031,6 +6073,9 @@
 
     },
     "Token verified" : {
+
+    },
+    "Too late to stop: your changes are already going online." : {
 
     },
     "Top" : {
