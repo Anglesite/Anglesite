@@ -140,7 +140,11 @@ struct ModerationModelTests {
 
         await model.unban(member)
 
-        #expect(model.errorMessage != nil)
+        // Three-part owner copy (#2292): the Worker's reply stays under Show Details.
+        #expect(model.errorTitle == "Couldn't Unban the Member")
+        #expect(model.errorMessage == "Anglesite couldn't unban Spammer. They are still banned. Try again.")
+        #expect(model.errorMessageDetail?.contains("server error") == true)
+        #expect(model.errorMessage?.contains("server error") == false)
         #expect(model.bannedMembers.count == 1)
         #expect(model.members.isEmpty)
     }
@@ -224,7 +228,13 @@ struct ModerationModelTests {
         let added = await model.addModerator("not a url")
         #expect(!added)
         #expect(model.moderators.isEmpty)
+        #expect(model.errorTitle == "Couldn't Add the Moderator")
         #expect(model.errorMessage != nil)
+        // No thrown error, so the alert offers no Show Details.
+        #expect(model.errorMessageDetail == nil)
+
+        model.dismissError()
+        #expect(model.errorMessage == nil)
     }
 
     @Test("reload fetches pending follow requests from this site's own actor")
@@ -285,14 +295,19 @@ struct ModerationModelTests {
         let secretStore = InMemorySecretStore()
         secretStore.values[SecretAccounts.activityPubPublishToken(siteID: "site-1")] = "token"
 
+        // Only follow_requests fails; reports 404s (the "route not on this Worker yet" no-op), so
+        // the alert can't come from the concurrent reports load instead.
         let model = ModerationModel(secretStore: secretStore, membershipTransport: { request in
-            let http = HTTPURLResponse(url: request.url!, statusCode: 500, httpVersion: nil, headerFields: nil)!
+            let failing = request.url?.lastPathComponent == "follow_requests"
+            let http = HTTPURLResponse(url: request.url!, statusCode: failing ? 500 : 404, httpVersion: nil, headerFields: nil)!
             return (Data("server error".utf8), http)
         })
         await model.configure(site: Self.site(configDirectory: config, sourceDirectory: source))
 
         #expect(model.pendingFollowers.isEmpty)
-        #expect(model.errorMessage != nil)
+        #expect(model.errorTitle == "Couldn't Load Join Requests")
+        #expect(model.errorMessage == "Anglesite couldn't load your pending join requests. No request was approved or turned away. Choose Website ▸ Moderation… again to retry.")
+        #expect(model.errorMessageDetail?.contains("500") == true)
     }
 
     @Test("approving a follower POSTs Accept and drops them from the pending list")
@@ -353,7 +368,9 @@ struct ModerationModelTests {
 
         await model.approve(model.pendingFollowers[0])
 
-        #expect(model.errorMessage != nil)
+        #expect(model.errorTitle == "Couldn't Approve the Request")
+        #expect(model.errorMessage == "Anglesite couldn't approve the join request from https://lemmy.ml/u/newmember. The request is still waiting for you. Try again.")
+        #expect(model.errorMessageDetail?.contains("forbidden") == true)
         #expect(model.pendingFollowers.count == 1)
     }
 
@@ -413,14 +430,43 @@ struct ModerationModelTests {
         let secretStore = InMemorySecretStore()
         secretStore.values[SecretAccounts.activityPubPublishToken(siteID: "site-1")] = "token"
 
+        // Only reports fails; follow_requests 404s, as in the test above.
         let model = ModerationModel(secretStore: secretStore, membershipTransport: { request in
-            let http = HTTPURLResponse(url: request.url!, statusCode: 500, httpVersion: nil, headerFields: nil)!
+            let failing = request.url?.lastPathComponent == "reports"
+            let http = HTTPURLResponse(url: request.url!, statusCode: failing ? 500 : 404, httpVersion: nil, headerFields: nil)!
             return (Data("server error".utf8), http)
         })
         await model.configure(site: Self.site(configDirectory: config, sourceDirectory: source))
 
         #expect(model.reports.isEmpty)
-        #expect(model.errorMessage != nil)
+        #expect(model.errorTitle == "Couldn't Load Reports")
+        #expect(model.errorMessage == "Anglesite couldn't load your community's reports. No report was changed. Choose Website ▸ Moderation… again to retry.")
+        #expect(model.errorMessage?.contains("server error") == false)
+        #expect(model.errorMessageDetail?.contains("server error") == true)
+    }
+
+    /// A revoked publish token fails both concurrent Worker loads. They must report as one
+    /// alert that names both, not two alerts where the later one replaces the earlier at random
+    /// (#2324 review).
+    @Test("when follow_requests and reports both fail, one alert names both")
+    func reloadReportsBothLoadFailuresTogether() async throws {
+        let (config, source) = try Self.makeSiteDirectories()
+        defer { try? FileManager.default.removeItem(at: config.deletingLastPathComponent()) }
+        let secretStore = InMemorySecretStore()
+        secretStore.values[SecretAccounts.activityPubPublishToken(siteID: "site-1")] = "token"
+
+        let model = ModerationModel(secretStore: secretStore, membershipTransport: { request in
+            let http = HTTPURLResponse(url: request.url!, statusCode: 401, httpVersion: nil, headerFields: nil)!
+            return (Data("unauthorized \(request.url!.lastPathComponent)".utf8), http)
+        })
+        await model.configure(site: Self.site(configDirectory: config, sourceDirectory: source))
+
+        #expect(model.pendingFollowers.isEmpty)
+        #expect(model.reports.isEmpty)
+        #expect(model.errorTitle == "Couldn't Load Moderation")
+        #expect(model.errorMessage == "Anglesite couldn't load your join requests or reports. No request or report was changed. Choose Website ▸ Moderation… again to retry.")
+        #expect(model.errorMessageDetail?.contains("unauthorized follow_requests") == true)
+        #expect(model.errorMessageDetail?.contains("unauthorized reports") == true)
     }
 
     @Test("dismissing a report POSTs Ignore and drops it from the visible list")
@@ -473,7 +519,8 @@ struct ModerationModelTests {
 
         await model.dismissReport(model.reports[0])
 
-        #expect(model.errorMessage != nil)
+        #expect(model.errorMessage == "Anglesite couldn't dismiss this report. The report is still open. Try again.")
+        #expect(model.errorMessageDetail?.contains("forbidden") == true)
         #expect(model.reports.count == 1)
     }
 

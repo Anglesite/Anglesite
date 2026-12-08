@@ -38,17 +38,18 @@ struct WorkerNameConflictSheetView: View {
                 .onSubmit { submit() }
 
             if let error = model.workerNameConflictError {
-                Text(error)
+                Text(error.summary)
                     .font(.footnote)
                     .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
+                if let detail = error.detail { FailureDetailsView(detail: detail) }
             }
 
             HStack {
                 Spacer()
                 Button("Cancel") { onCancel() }
                     .keyboardShortcut(.cancelAction)
-                Button("Rename & retry") { submit() }
+                Button("Rename & Retry") { submit() }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
                     .disabled(!canSubmit)
