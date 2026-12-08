@@ -30,11 +30,11 @@ struct FollowersView: View {
                     message(
                         "The Fediverse isn't turned on for this site",
                         detail: Text("Turn on the Fediverse in Settings ▸ Workers, then publish again."))
-                case .unreachable(let reason):
-                    // `reason` is server-supplied (HTTP body / error description) — untrusted remote
-                    // content, never a localization key or format string. `Text(reason)` binds to the
-                    // `StringProtocol` overload and renders it verbatim.
-                    message("Couldn't reach this site", detail: Text(reason))
+                case .unreachable(let failure):
+                    // Owner copy from `FollowersFailure`; the server-supplied reason (untrusted
+                    // remote text) is only under Show Details (#2292). `Text(_:)` on a `String`
+                    // variable binds the `StringProtocol` overload and renders it verbatim.
+                    message("Couldn't reach this site", detail: Text(failure.summary), technical: failure.detail)
                 }
             }
         }
@@ -60,8 +60,8 @@ struct FollowersView: View {
     /// surfacing. `.unknown`/`.loading`/`.unavailable`/`.loaded` are all silent — `.unavailable`
     /// in particular is the upstream route not shipping yet, never a user-facing error (see
     /// `PendingState.unavailable`'s doc comment).
-    private var pendingUnreachableReason: String? {
-        if case .unreachable(let reason) = followers.pendingState { return reason }
+    private var pendingUnreachableFailure: OwnerFacingCopy.Failure? {
+        if case .unreachable(let failure) = followers.pendingState { return failure }
         return nil
     }
 
@@ -74,7 +74,7 @@ struct FollowersView: View {
         // `.unreachable` failure even with zero rows, so a revoked token or a real 500 doesn't
         // silently vanish for good on the 5-minute poll loop (whole-branch review finding #4) —
         // matches `ModerationModel.loadPendingFollowers()`'s same rule against the same endpoint.
-        if !followers.pendingRows.isEmpty || pendingUnreachableReason != nil {
+        if !followers.pendingRows.isEmpty || pendingUnreachableFailure != nil {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Pending Requests (\(followers.pendingRows.count))")
                     .font(.headline)
@@ -84,16 +84,14 @@ struct FollowersView: View {
                         pendingRow(row)
                     }
                     if let failure = followers.pendingActionFailure {
-                        Text(failure).font(.caption).foregroundStyle(.secondary)
+                        failureNote(failure)
                     }
-                    if let reason = pendingUnreachableReason {
-                        // Server-supplied/`localizedDescription` text, like `.unreachable`'s main-list
-                        // counterpart: rendered verbatim, never as a localization key.
-                        Text(reason).font(.caption).foregroundStyle(.secondary)
+                    if let failure = pendingUnreachableFailure {
+                        failureNote(failure)
                     }
                 }
                 .frame(height: min(
-                    CGFloat(max(followers.pendingRows.count, pendingUnreachableReason == nil ? 0 : 1)) * 44 + 16,
+                    CGFloat(max(followers.pendingRows.count, pendingUnreachableFailure == nil ? 0 : 1)) * 44 + 16,
                     220))
                 Divider()
             }
@@ -155,12 +153,7 @@ struct FollowersView: View {
                     // A paging failure is additive, not fatal — it annotates the list instead of
                     // replacing it, so the rows already loaded stay reachable.
                     if let failure = followers.loadMoreFailure {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Couldn't load more followers")
-                            // Server-supplied, like `.unreachable`'s reason: rendered verbatim
-                            // via the `StringProtocol` overload, never as a localization key.
-                            Text(failure).font(.caption).foregroundStyle(.secondary)
-                        }
+                        failureNote(failure)
                     }
                 }
             }
@@ -229,6 +222,23 @@ struct FollowersView: View {
         FollowerAvatar(url: iconURL, loader: followers.avatarLoader)
     }
 
+    /// An additive failure under a list (Load More, a pending load, or an Accept/Reject): the
+    /// owner sentence, then the raw reason under Show Details (#2292). The rows stay on screen.
+    @ViewBuilder
+    private func failureNote(_ failure: OwnerFacingCopy.Failure) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Label {
+                Text(failure.summary)
+            } icon: {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
+            }
+            .font(.caption)
+            if let detail = failure.detail {
+                FailureDetailsView(detail: detail)
+            }
+        }
+    }
+
     /// `title` is static UI copy and localizes via the `LocalizedStringKey` overload. `detail` is
     /// pre-built `Text` rather than `String` so each call site controls whether its content
     /// localizes (static copy: a `Text` built from a literal) or renders verbatim (the
@@ -242,11 +252,16 @@ struct FollowersView: View {
     /// Every error state gets a Try Again button: `.noSiteURL` and `.notActivated` both tell the
     /// owner to go do something, so the pane has to be able to notice they did it. `retry()`
     /// re-resolves the site URL, which is what makes `.noSiteURL` genuinely recoverable.
+    ///
+    /// `technical` is the raw reason for Show Details (#2292), when the state has one.
     @ViewBuilder
-    private func message(_ title: LocalizedStringKey, detail: Text) -> some View {
+    private func message(_ title: LocalizedStringKey, detail: Text, technical: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(.title2)
             detail.foregroundStyle(.secondary)
+            if let technical {
+                FailureDetailsView(detail: technical)
+            }
             Button("Try Again") { Task { await followers.retry() } }
                 .padding(.top, 4)
         }

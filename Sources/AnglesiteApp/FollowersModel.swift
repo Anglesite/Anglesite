@@ -53,8 +53,9 @@ final class FollowersModel {
         case noSiteURL
         /// The Worker answered 503: ActivityPub isn't activated for this site.
         case notActivated
-        /// 404 or a transport failure: unreachable, or the Worker isn't deployed.
-        case unreachable(String)
+        /// 404 or a transport failure: unreachable, or the Worker isn't deployed. Owner copy
+        /// plus the raw reason for Show Details (#2292).
+        case unreachable(OwnerFacingCopy.Failure)
     }
 
     /// Loading lifecycle for the pending-request list — deliberately separate from `State`
@@ -67,7 +68,7 @@ final class FollowersModel {
         /// The upstream `GET <actor>/follow_requests` route 404s — not shipped yet. Never
         /// shown as an error; the pending section simply stays hidden.
         case unavailable
-        case unreachable(String)
+        case unreachable(OwnerFacingCopy.Failure)
     }
 
     /// Bounded so a site with thousands of followers doesn't fan out thousands of sockets.
@@ -82,7 +83,7 @@ final class FollowersModel {
     /// A "Load More" failure, surfaced *beside* the list rather than replacing it. Paging is an
     /// additive operation: flipping `state` to an error the way `load()` does would hide every
     /// row already fetched, with nothing left on screen to get them back.
-    private(set) var loadMoreFailure: String?
+    private(set) var loadMoreFailure: OwnerFacingCopy.Failure?
     /// Disables "Load More" while a page is in flight. Two rapid clicks would otherwise both pass
     /// the guard (`state` doesn't change during paging), fetch the same `nextPage`, and append the
     /// same items — and `FollowerRow.id` is the actor IRI, so `ForEach` would see duplicate IDs,
@@ -271,7 +272,7 @@ final class FollowersModel {
             nextPage = next.next
         } catch {
             guard token == generation else { return }
-            loadMoreFailure = Self.failureMessage(for: error)
+            loadMoreFailure = FollowersFailure.loadMore(error)
         }
     }
 
@@ -288,23 +289,8 @@ final class FollowersModel {
     }
 
     private static func failureState(for error: Error) -> State {
-        guard case let ActivityPubFollowersError.requestFailed(status, body) = error else {
-            return .unreachable("\(error)")
-        }
-        switch status {
-        case 503: return .notActivated
-        default: return .unreachable(body.isEmpty ? "HTTP \(status)" : body)
-        }
-    }
-
-    /// The paging equivalent of ``failureState(for:)``: paging can't meaningfully re-diagnose the
-    /// site (the collection head already loaded), so every failure is one line of detail.
-    /// `ActivityPubFollowersClient` bounds `body` before it gets here.
-    private static func failureMessage(for error: Error) -> String {
-        guard case let ActivityPubFollowersError.requestFailed(status, body) = error else {
-            return "\(error)"
-        }
-        return body.isEmpty ? "HTTP \(status)" : body
+        if case ActivityPubFollowersError.requestFailed(status: 503, body: _) = error { return .notActivated }
+        return .unreachable(FollowersFailure.load(error))
     }
 
     // MARK: - Enrichment
@@ -378,9 +364,8 @@ final class FollowersModel {
         } catch {
             // Additive, not destructive: a transient failure keeps whatever rows are already
             // on screen rather than blanking the section, matching `loadMoreFailure`'s rule
-            // for the main list. `localizedDescription`, not a raw `"\(error)"` dump, since this
-            // is owner-facing copy the view surfaces — mirrors `ModerationModel.loadPendingFollowers()`.
-            pendingState = .unreachable(error.localizedDescription)
+            // for the main list. Owner copy, with the raw reason only under Show Details (#2292).
+            pendingState = .unreachable(FollowersFailure.loadPending(error))
         }
     }
 
@@ -429,7 +414,7 @@ final class FollowersModel {
         pollTask = nil
     }
 
-    var pendingActionFailure: String?
+    var pendingActionFailure: OwnerFacingCopy.Failure?
     /// Set by the view to arm the Reject confirmation dialog; cleared by whichever button runs
     /// (Reject or Cancel) — same no-op-setter/clear-in-button-action contract
     /// `ModerationModel.banConfirmation` already establishes.
@@ -450,7 +435,7 @@ final class FollowersModel {
             try await membershipClient.acceptFollow(target: row.request.actor)
         } catch {
             pendingRows.append(row)
-            pendingActionFailure = "Couldn't accept \(row.displayName): \(error.localizedDescription)"
+            pendingActionFailure = FollowersFailure.accept(row.displayName, error)
         }
     }
 
@@ -466,7 +451,7 @@ final class FollowersModel {
             try await membershipClient.rejectFollow(target: row.request.actor)
         } catch {
             pendingRows.append(row)
-            pendingActionFailure = "Couldn't reject \(row.displayName): \(error.localizedDescription)"
+            pendingActionFailure = FollowersFailure.reject(row.displayName, error)
         }
     }
 
@@ -500,5 +485,74 @@ final class FollowersModel {
         saveTask?.cancel()
         guard let configDirectory else { return }
         try? cache.save(to: configDirectory)
+    }
+}
+
+/// The Followers pane's owner-facing failure copy (#2292): what happened, what is safe, and the
+/// next step, with the thrown error only in `detail` (Show Details). Each next step names a
+/// control the pane shows at that moment.
+enum FollowersFailure {
+    /// The main list didn't load (`State.unreachable`). The view shows it under a "Couldn't reach
+    /// this site" title, next to a Try Again button.
+    static func load(_ error: any Error) -> OwnerFacingCopy.Failure {
+        let safe = String(localized: "Your followers are unchanged.")
+        switch error {
+        case ActivityPubFollowersError.requestFailed(status: 0, body: _):
+            return OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't reach your site to load your followers."),
+                safe: safe,
+                next: String(localized: "Check your internet connection, then click Try Again."),
+                error: error)
+        case ActivityPubFollowersError.requestFailed(status: 404, body: _):
+            // 404: the site's Worker isn't deployed (`ActivityPubFollowersError` doc).
+            return OwnerFacingCopy.failure(
+                String(localized: "Your site doesn't have a followers list online yet."),
+                safe: safe,
+                next: String(localized: "Publish your site again, then click Try Again."),
+                error: error)
+        default:
+            return OwnerFacingCopy.failure(
+                String(localized: "Your site couldn't send your followers list."),
+                safe: safe,
+                next: String(localized: "Wait a few minutes, then click Try Again."),
+                error: error)
+        }
+    }
+
+    /// A "Load More" page failed. The rows already loaded stay on screen.
+    static func loadMore(_ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't load more followers."),
+            safe: String(localized: "The followers shown here are unchanged."),
+            next: String(localized: "Click Load More to try again."),
+            error: error)
+    }
+
+    /// The pending-request list didn't load. The poll loop is running whenever this state is
+    /// set (`startPendingPollingIfNeeded` only skips `.unavailable`), so it checks again on its own.
+    static func loadPending(_ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't check for new follow requests."),
+            safe: String(localized: "No request was accepted or rejected."),
+            next: String(localized: "Anglesite checks again in a few minutes."),
+            error: error)
+    }
+
+    /// Accepting a pending request failed; the row is back in the list.
+    static func accept(_ name: String, _ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't accept the follow request from \(name)."),
+            safe: String(localized: "The request is still waiting for you."),
+            next: String(localized: "Click Accept to try again."),
+            error: error)
+    }
+
+    /// Rejecting a pending request failed; the row is back in the list.
+    static func reject(_ name: String, _ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't reject the follow request from \(name)."),
+            safe: String(localized: "The request is still waiting for you."),
+            next: String(localized: "Click Reject to try again."),
+            error: error)
     }
 }
