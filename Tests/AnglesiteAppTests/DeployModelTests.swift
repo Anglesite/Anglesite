@@ -212,7 +212,6 @@ struct DeployModelTests {
     @Test("Stop is withdrawn as soon as the upload commits, before its milestone arrives (#2322)")
     func stopWithdrawnWhenGateCommits() async throws {
         let executor = GatedDeployExecutor()
-        await executor.resumeBuild()  // never parks the build in this test
         let accountLookup = AccountLookupLatch()
         // `CloudflareDeployTarget.publish` awaits the account lookup after the gate commits and
         // before it emits "deploying" — hold it open to stand in for that network round trip.
@@ -226,6 +225,10 @@ struct DeployModelTests {
         try! LicensingStore(sourceDirectory: directory).save(LicensingPolicy(licenseChosen: true))
 
         model.deploy(siteID: "test-site", siteDirectory: directory, configDirectory: directory, currentRoutes: [])
+        // Release the build only once it is parked: the fake keeps no "already released" flag,
+        // so an earlier `resumeBuild()` would be lost and the build would park forever.
+        try await executor.waitUntilBuildIsParked()
+        await executor.resumeBuild()
         try await waitUntil("the publish to reach the account lookup") { await accountLookup.isWaiting }
         try await waitUntil("the committed gate to withdraw Stop") { !model.runIsCancellable }
 
