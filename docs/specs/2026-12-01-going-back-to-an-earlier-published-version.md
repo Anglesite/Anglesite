@@ -249,8 +249,9 @@ owner decides what happens to that newer work.
 
 Going back is reversible from the same place it started, so SC 3.3.4 is met without a
 confirmation step. The sheet is fully keyboard-operable: a list with arrow keys, then Return on
-the action. Every state change ("Went back to Tuesday's version", "Publishing paused",
-"Publishing resumed") is announced through `PublishStatus`'s VoiceOver rules. Times are shown
+the action. Every state change ("Went back to Tuesday's version", "Publishing paused") is
+announced through `PublishStatus`'s VoiceOver rules, except "Publishing resumed", which is
+announced the moment the owner resumes rather than after the next publish. Times are shown
 relatively and spoken absolutely ("Tuesday, December 1 at 3:12 PM").
 
 ## Implementation slices

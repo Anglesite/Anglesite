@@ -61,9 +61,7 @@ struct PublishStatusView: View {
             let previous = lastSettled ?? oldStatus
             lastSettled = newStatus
             guard PublishStatus.shouldAnnounce(from: previous, to: newStatus) else { return }
-            let announcement = previous == .paused && newStatus == .live
-                ? String(localized: "Publishing resumed") : newStatus.title
-            AccessibilityNotification.Announcement(announcement).post()
+            AccessibilityNotification.Announcement(newStatus.title).post()
         }
     }
 
@@ -99,7 +97,7 @@ struct PublishStatusView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(status.title).font(.headline)
             if status == .paused, let lastPublished {
-                Text("Your site is showing the version from \(lastPublished.date, format: .dateTime.weekday(.wide).hour().minute()). New changes won't be published until you resume.")
+                Text("Your site is showing the version from \(lastPublished.date, format: .dateTime.weekday(.wide).month(.wide).day().hour().minute()). New changes won't be published until you resume.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

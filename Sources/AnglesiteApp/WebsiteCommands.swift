@@ -56,6 +56,7 @@ struct WebsiteCommands: Commands {
             // names what it will do, the way Mac menus toggle a state.
             if model?.isPublishingPaused == true {
                 Button("Resume Publishing") { model?.resumePublishing() }
+                    .disabled(model?.canResumePublishing != true)
             } else {
                 Button("Pause Automatic Publishing") { model?.pauseAutomaticPublishing() }
                     .disabled(model?.canPauseAutomaticPublishing != true)

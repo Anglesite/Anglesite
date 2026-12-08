@@ -135,7 +135,8 @@ final class SiteWindowModel {
             isPublishing: deploy.isRunning,
             lastPublished: deploy.lastPublished,
             hasPublishedBefore: deploy.hasPublishedBefore,
-            queueStateChangedAt: invisiblePublishStateChangedAt)
+            queueStateChangedAt: invisiblePublishStateChangedAt,
+            isPaused: isPublishingPaused)
     }
     var publish = PublishModel()
     var backup = BackupModel()
@@ -3042,9 +3043,16 @@ final class SiteWindowModel {
         isPublishingPaused = false
     }
 
-    /// Whether Website ▸ Pause Automatic Publishing applies: a site is open and publishing
-    /// isn't already paused.
-    var canPauseAutomaticPublishing: Bool { site?.isValid == true && !isPublishingPaused }
+    /// Whether Website ▸ Pause Automatic Publishing applies: a site is open, it has been
+    /// published (pausing holds visitors on the last published version, so there must be one),
+    /// and publishing isn't already paused.
+    var canPauseAutomaticPublishing: Bool {
+        site?.isValid == true && !isPublishingPaused
+            && (deploy.lastPublished != nil || deploy.hasPublishedBefore)
+    }
+
+    /// Whether Website ▸ Resume Publishing applies.
+    var canResumePublishing: Bool { site?.isValid == true && isPublishingPaused }
 
     /// Holds automatic publishing until the owner resumes (#2213, design doc §4). Edits keep
     /// being saved; they publish on resume.
@@ -3054,7 +3062,18 @@ final class SiteWindowModel {
 
     /// Resumes automatic publishing; changes made while paused publish at once.
     func resumePublishing() {
-        Task { await setPublishingPaused(false) }
+        Task {
+            await setPublishingPaused(false)
+            // Announced here, when it happens, rather than when the next publish finishes (which
+            // can take a while, or fail).
+            guard !isPublishingPaused else { return }
+            NSAccessibility.post(
+                element: NSApp as Any, notification: .announcementRequested,
+                userInfo: [
+                    .announcement: String(localized: "Publishing resumed"),
+                    .priority: NSAccessibilityPriorityLevel.high.rawValue,
+                ])
+        }
     }
 
     private func setPublishingPaused(_ paused: Bool) async {

@@ -42,18 +42,35 @@ public enum PublishStatus: Equatable, Sendable {
     ///   - queueStateChangedAt: When `queueState` was entered. A publish that finished after that
     ///     (an owner's Publish Site after a background failure) supersedes a stale failure, block
     ///     or wait, since the live site now has the latest work.
+    ///   - isPaused: Whether the owner paused automatic publishing (#2213). The queue can still
+    ///     be in a failure entered while paused (a publish that was already running when the owner
+    ///     paused); that failure shows while it's current, and paused shows otherwise.
     public init(
         queueState: InvisiblePublishQueue.State,
         isPublishing: Bool,
         lastPublished: SiteSettings.LastPublished?,
         hasPublishedBefore: Bool,
-        queueStateChangedAt: Date
+        queueStateChangedAt: Date,
+        isPaused: Bool = false
     ) {
         if isPublishing {
             self = .publishing
             return
         }
         let publishedSince = lastPublished.map { $0.date >= queueStateChangedAt } ?? false
+        if isPaused {
+            switch queueState {
+            case .publishing:
+                self = .publishing
+            case .blocked(let failureCount) where !publishedSince:
+                self = .blocked(failureCount: failureCount)
+            case .failed(let reason) where !publishedSince:
+                self = .failed(reason: reason)
+            default:
+                self = .paused
+            }
+            return
+        }
         switch queueState {
         case .publishing:
             self = .publishing
@@ -121,8 +138,9 @@ public enum PublishStatus: Equatable, Sendable {
     ///
     /// Only settled outcomes are announced, and only when the outcome itself changes: Not
     /// published, Couldn't publish, Waiting for connection and Publishing paused when they begin,
-    /// and Live only when it ends one of those or a wait. (The app words Live after a pause as
-    /// "Publishing resumed".) A routine edit goes Changes waiting → Publishing… → Live a
+    /// and Live only when it ends one of those (not a pause) or a wait. Resuming is announced by
+    /// the app as "Publishing resumed" when the owner resumes, not when the next publish
+    /// finishes, so it isn't repeated here. A routine edit goes Changes waiting → Publishing… → Live a
     /// few seconds after every pause in typing, and announcing any of that would talk over the
     /// owner. A new reason or failure count for the same outcome isn't news either.
     public static func shouldAnnounce(from old: PublishStatus, to new: PublishStatus) -> Bool {
@@ -132,7 +150,7 @@ public enum PublishStatus: Equatable, Sendable {
             return true
         case .live:
             switch old {
-            case .blocked, .failed, .waitingForConnection, .waitingToPublish, .paused: return true
+            case .blocked, .failed, .waitingForConnection, .waitingToPublish: return true
             default: return false
             }
         case .notPublishedYet, .changesWaiting, .waitingToPublish, .publishing:
