@@ -5,6 +5,7 @@ Run directly (`python3 scripts/test-check-upstream-versions.py`); CI runs it bes
 script tests. Stdlib only, no network. The script's filename has hyphens, so it is loaded by path.
 """
 import importlib.util
+import subprocess
 import sys
 
 sys.dont_write_bytecode = True  # keep scripts/__pycache__ out of the worktree
@@ -162,6 +163,13 @@ class WebRTCAdvisoryTests(unittest.TestCase):
 
 
 class BranchCoverageTests(unittest.TestCase):
+    BUILT = "fb1c41a93d92d4188f068f437d80ef2c4b50c3a9"
+    LATER = "0123456789abcdef0123456789abcdef01234567"
+    NOTES = ("Release notes: https://webrtc.googlesource.com/src.git/+log/refs/branch-heads/8127/\n"
+             "WebRTC Branch: [branch-heads/8127](https://chromium.googlesource.com/external/webrtc/+log/branch-heads/8127)\n"
+             f"WebRTC Commit: `{BUILT}`\n"
+             "SHA 256 checksum: `abc`")
+
     def same_milestone(self):
         r = cuv.compare("libwebrtc", "158.0.0", "158.0.0")
         r["advisories_fixed"], r["advisories_unfixed"] = [], []
@@ -169,40 +177,69 @@ class BranchCoverageTests(unittest.TestCase):
         r["releases"] = "u"
         return r
 
-    def test_build_after_the_last_branch_commit_covers_the_fixes(self):
-        r = cuv.apply_branch_coverage(self.same_milestone(), "branch-heads/8127",
-                                      "2026-11-04T10:00:00+00:00", "2026-11-19T00:40:27+01:00")
+    def test_release_notes_give_branch_and_commit(self):
+        self.assertEqual(cuv.parse_release_notes(self.NOTES), ("branch-heads/8127", self.BUILT))
+        with self.assertRaises(RuntimeError):
+            cuv.parse_release_notes("Release notes only")
+
+    def test_build_at_the_branch_head_covers_the_fixes(self):
+        r = cuv.apply_branch_coverage(self.same_milestone(), "branch-heads/8127", self.BUILT, self.BUILT)
         self.assertEqual(r["advisories_same_milestone"], [])
         self.assertEqual(r["advisories_same_milestone_covered"], ["CVE-4"])
         out = cuv.report([r], [])
-        self.assertIn("has every WebRTC fix of that milestone", out)
+        self.assertIn("the current head of that branch, so it has every WebRTC fix of that milestone", out)
         self.assertNotIn("may lack them", out)
         self.assertNotIn("OSV lists no advisory", out)
 
-    def test_build_before_the_last_branch_commit_may_lack_them(self):
-        r = cuv.apply_branch_coverage(self.same_milestone(), "branch-heads/8127",
-                                      "2026-11-20T10:00:00+00:00", "2026-11-19T00:40:27+01:00")
+    def test_build_behind_the_branch_head_may_lack_them(self):
+        r = cuv.apply_branch_coverage(self.same_milestone(), "branch-heads/8127", self.BUILT, self.LATER)
         self.assertEqual(r["advisories_same_milestone"], ["CVE-4"])
         out = cuv.report([r], [])
         self.assertIn("may lack them", out)
-        self.assertIn("is not newer than the last commit on WebRTC branch-heads/8127 (2026-11-20)", out)
+        self.assertIn("the branch head is now 0123456789ab", out)
 
-    def test_dates_compare_across_time_zones(self):
-        r = cuv.apply_branch_coverage(self.same_milestone(), "b",
-                                      "2026-11-19T00:00:00+00:00", "2026-11-19T00:40:27+01:00")
-        self.assertEqual(r["advisories_same_milestone"], ["CVE-4"])  # 23:40 UTC the day before
+    def run_check_with(self, notes=None, notes_error=None, ls_remote=None, git_error=None):
+        """check_branch_coverage with its network calls stubbed."""
+        def fake_notes(tag):
+            if notes_error:
+                raise notes_error
+            return notes
+        def fake_git(*args, cwd=None):
+            if git_error:
+                raise git_error
+            return ls_remote
+        saved = cuv.release_notes, cuv.git
+        cuv.release_notes, cuv.git = fake_notes, fake_git
+        try:
+            return cuv.check_branch_coverage(self.same_milestone())
+        finally:
+            cuv.release_notes, cuv.git = saved
 
-    def test_failed_lookup_keeps_the_warning(self):
-        r = self.same_milestone()
-        r["branch_coverage_error"] = "boom"
+    def test_check_covers_when_the_branch_head_is_the_built_commit(self):
+        r = self.run_check_with(notes=self.NOTES, ls_remote=f"{self.BUILT}\trefs/branch-heads/8127\n")
+        self.assertEqual(r["advisories_same_milestone_covered"], ["CVE-4"])
+        self.assertNotIn("branch_coverage_error", r)
+
+    def test_failed_release_lookup_keeps_the_warning(self):
+        r = self.run_check_with(notes_error=OSError("HTTP Error 403: rate limit exceeded"))
+        self.assertEqual(r["advisories_same_milestone"], ["CVE-4"])
+        self.assertNotIn("advisories_same_milestone_covered", r)
+        self.assertEqual(r["branch_coverage_error"], "HTTP Error 403: rate limit exceeded")
         out = cuv.report([r], [])
         self.assertIn("may lack them", out)
-        self.assertIn("Could not compare the build with its WebRTC branch: boom", out)
+        self.assertIn("Could not compare the build with its WebRTC branch: HTTP Error 403", out)
 
-    def test_webrtc_branch_for_milestone(self):
-        self.assertEqual(cuv.webrtc_branch_for_milestone(b'[{"mstone": 158, "webrtc_branch": "8127"}]'), "8127")
-        self.assertIsNone(cuv.webrtc_branch_for_milestone(b"[]"))
+    def test_failed_git_lookup_reports_its_stderr(self):
+        err = subprocess.CalledProcessError(128, ["git", "ls-remote"], stderr="fatal: unable to access\n")
+        r = self.run_check_with(notes=self.NOTES, git_error=err)
+        self.assertEqual(r["advisories_same_milestone"], ["CVE-4"])
+        self.assertEqual(r["branch_coverage_error"], "fatal: unable to access")
+        self.assertNotIn("webrtc_branch_head", r)
 
+    def test_missing_branch_keeps_the_warning(self):
+        r = self.run_check_with(notes=self.NOTES, ls_remote="")
+        self.assertEqual(r["advisories_same_milestone"], ["CVE-4"])
+        self.assertIn("has no refs/branch-heads/8127", r["branch_coverage_error"])
 
 if __name__ == "__main__":
     unittest.main()
