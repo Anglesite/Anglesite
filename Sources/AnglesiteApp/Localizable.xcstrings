@@ -720,6 +720,9 @@
     "Anglesite manages named-bot blocking below. This site is also on Cloudflare — switch to Cloudflare if you'd rather its dashboard-managed Bot Preference Sync keep the blocklist current for you." : {
 
     },
+    "Anglesite opened the page, but couldn't find the exact place on it. The item may be in a link or in hidden page data." : {
+
+    },
     "Anglesite plugin" : {
 
     },

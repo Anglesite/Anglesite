@@ -17,11 +17,12 @@ export type FindingKind = "email" | "phone" | "ssn";
 export interface RevealResult {
   /** Whether a match is on the page (a value in an attribute or a script is not page text). */
   found: boolean;
-  /** Whether that match's mask equals the excerpt, not only the first match of its kind. */
+  /** Whether a match's mask equals the excerpt. Only that match is marked: another value of the
+   *  same kind may be a different number or address, so `found && !exact` marks nothing. */
   exact: boolean;
-  /** The block that holds the match, when the block editor has stamped one. When the editor is
-   *  mounted, that block is also selected, and the editor reports the selection to native by its
-   *  normal path. */
+  /** The block that holds the exact match, when the block editor has stamped one. When the editor
+   *  is mounted, that block is also selected, and the editor reports the selection to native by
+   *  its normal path. */
   blockId: string | null;
 }
 
@@ -81,12 +82,14 @@ function mask(kind: FindingKind, value: string): string {
 
 const SKIPPED_PARENTS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE"]);
 
-/** Finds the first match of `kind` whose mask equals `excerpt` (else the first match of `kind`),
- *  scrolls it into view, marks it, and reports its block. Never returns the value. */
+/** Finds the first match of `kind` whose mask equals `excerpt`, scrolls it into view, marks it,
+ *  and reports its block. With no exact match it marks nothing: the scan reads the built HTML, so
+ *  its value can be in an attribute, JSON-LD or split across elements, and the first other match
+ *  of the kind may be a different value the owner shouldn't be pointed at (#2328 review). Never
+ *  returns the value. */
 export function revealFinding(kind: FindingKind, excerpt: string, doc: Document = document): RevealResult {
-  const match = findMatch(kind, excerpt, doc);
-  if (!match) return { found: false, exact: false, blockId: null };
-  const { range, exact } = match;
+  const { found, exact: range } = findMatch(kind, excerpt, doc);
+  if (!range) return { found, exact: false, blockId: null };
   const element = range.startContainer.parentElement;
   element?.scrollIntoView?.({ block: "center", behavior: "smooth" });
   mark(range, doc);
@@ -95,35 +98,32 @@ export function revealFinding(kind: FindingKind, excerpt: string, doc: Document 
     const engineWin = doc.defaultView as unknown as EngineWindow | null;
     engineWin?.__anglesiteWysiwygEngine?.selection?.select?.(blockId);
   }
-  return { found: true, exact, blockId };
+  return { found: true, exact: true, blockId };
 }
 
-/** The first page-text match of `kind` whose mask equals `excerpt`, else the first match of
- *  `kind`; `null` when there is none. */
-function findMatch(kind: FindingKind, excerpt: string, doc: Document): { range: Range; exact: boolean } | null {
+/** Whether page text holds any match of `kind`, and the first one whose mask equals `excerpt`. */
+function findMatch(kind: FindingKind, excerpt: string, doc: Document): { found: boolean; exact: Range | null } {
   const find = FINDERS[kind];
-  if (!find || !doc.body) return null;
+  if (!find || !doc.body) return { found: false, exact: null };
 
-  let first: Range | null = null;
+  let found = false;
   let exact: Range | null = null;
   const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node && !exact; node = walker.nextNode()) {
     const parent = node.parentElement;
     if (!parent || SKIPPED_PARENTS.has(parent.tagName)) continue;
     for (const m of find(node.nodeValue ?? "")) {
-      const range = doc.createRange();
-      range.setStart(node, m.index);
-      range.setEnd(node, m.index + m.value.length);
-      first ??= range;
+      found = true;
       if (mask(kind, m.value) === excerpt) {
-        exact = range;
+        exact = doc.createRange();
+        exact.setStart(node, m.index);
+        exact.setEnd(node, m.index + m.value.length);
         break;
       }
     }
   }
 
-  const range = exact ?? first;
-  return range ? { range, exact: exact !== null } : null;
+  return { found, exact };
 }
 
 export type LinkFindingResult =
@@ -136,9 +136,8 @@ export type LinkFindingResult =
  *  a guess. The safety check accepts a link whose text is its own address. Never returns the
  *  address. */
 export function linkFinding(excerpt: string, doc: Document = document): LinkFindingResult {
-  const match = findMatch("email", excerpt, doc);
-  if (!match?.exact) return { linked: false, reason: "not-found", blockId: null };
-  const { range } = match;
+  const range = findMatch("email", excerpt, doc).exact;
+  if (!range) return { linked: false, reason: "not-found", blockId: null };
   const element = range.startContainer.parentElement;
   const blockId = blockIdForElement(element);
   if (element?.closest("a")) return { linked: false, reason: "already-linked", blockId };
@@ -167,11 +166,24 @@ function mark(range: Range, doc: Document): void {
   if (win?.Highlight && highlights) {
     installStyles(doc);
     highlights.set(FINDING_HIGHLIGHT_NAME, new win.Highlight(range));
+    clearOnInteraction(doc, () => highlights.delete(FINDING_HIGHLIGHT_NAME));
     return;
   }
   const selection = win?.getSelection();
   selection?.removeAllRanges();
   selection?.addRange(range);
+}
+
+/** Removes the mark the first time the owner clicks, types or edits, so it never stays next to
+ *  text they have already changed (#2328 review). A selection mark (no Highlight API) goes away by
+ *  itself on the same actions. */
+function clearOnInteraction(doc: Document, clear: () => void): void {
+  const events = ["pointerdown", "keydown", "input"] as const;
+  const handler = () => {
+    clear();
+    for (const type of events) doc.removeEventListener(type, handler, true);
+  };
+  for (const type of events) doc.addEventListener(type, handler, true);
 }
 
 function installStyles(doc: Document): void {
