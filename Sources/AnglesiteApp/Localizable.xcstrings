@@ -729,7 +729,7 @@
     "Anglesite plugin" : {
 
     },
-    "Anglesite uses this access to keep your website's files on GitHub: it creates a private repository for the site, saves each change there, publishes it with GitHub Pages when you choose that, and shows GitHub's security reports for it. Anglesite doesn't touch your other repositories. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ Advanced ▸ Credentials." : {
+    "Anglesite uses this access to keep your website's files on GitHub: it creates a private repository for the site, saves each change there, publishes it with GitHub Pages when you choose that, and shows GitHub's security reports for it. GitHub asks for access to all your repositories so Anglesite can create new ones for your sites; Anglesite only changes the repositories it creates. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ Advanced ▸ Credentials." : {
 
     },
     "Anglesite uses this access to put your website online, connect its address and email, protect it, and show its visitor numbers. Anglesite buys nothing unless you approve the price first. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ Advanced ▸ Credentials." : {
@@ -5645,6 +5645,9 @@
 
     },
     "While Custom Endpoint is the active model, your chat messages, the recent conversation, and the text of the page you're editing are sent to this server with every request — they leave this Mac unless the server is one you run here. Choose a provider you trust with your site's content." : {
+
+    },
+    "While you're signed in, Anglesite uses the sign-in, not the personal access token below." : {
 
     },
     "Who does this site speak to?" : {

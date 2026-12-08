@@ -1,12 +1,14 @@
 import Foundation
 
-/// Refreshes a stored GitHub App sign-in before it expires (#2310).
+/// Keeps a stored GitHub App sign-in usable (#2310): refreshes it before it expires, and removes
+/// it when GitHub no longer accepts it.
 ///
 /// Every GitHub caller reads its token synchronously (``SecretStore/readGitHubToken()``), so none
-/// of them can refresh. This runs on the async paths in front of them — today, the start of a
-/// publish — and leaves a valid token in the Keychain for the synchronous readers. With the App's
-/// token expiration turned off (see ``GitHubAppRegistration``) the stored token has no expiry and
-/// this does nothing.
+/// of them can refresh or recover. This runs on the async paths in front of them — today, the
+/// start of a publish — and leaves either a valid token or no sign-in in the Keychain. No sign-in
+/// makes the publish report `.needsAuth`, so the sign-in sheet comes back. Without this, a token
+/// the owner revoked on GitHub (or an App they uninstalled) would make every publish fail with
+/// no way back except Settings ▸ Sign Out.
 ///
 /// An actor with one shared instance: GitHub retires a refresh token when it is used, so two
 /// refreshes that both read the same stored refresh token would make the second one fail. The
@@ -17,17 +19,17 @@ public actor GitHubOAuthTokenSource {
     /// One refresh round trip. Injected so tests can stub it.
     public typealias Refresh = @Sendable (_ refreshToken: String) async throws -> GitHubOAuthToken
 
-    /// What ``refreshIfNeeded(in:refresh:now:)`` did.
+    /// What ``refreshIfNeeded(in:refresh:verifier:now:)`` did.
     public enum Outcome: Equatable, Sendable {
-        /// No sign-in is stored, or it doesn't expire soon.
+        /// No sign-in is stored, or it doesn't expire soon (and, when checked, GitHub accepts it).
         case unchanged
         /// A new token was stored.
         case refreshed
-        /// GitHub refused the refresh token (expired after six months, or already used), so the
-        /// sign-in was removed. The next GitHub call finds no sign-in and asks the owner to sign in
+        /// GitHub refused the refresh token (expired after six months, or already used) or the
+        /// access token (revoked, or the App uninstalled), so the sign-in was removed. The next GitHub call finds no sign-in and asks the owner to sign in
         /// again, instead of failing with a token GitHub will never accept.
         case signedOut
-        /// The refresh didn't reach GitHub. The stored sign-in is kept for the next try.
+        /// The refresh or check didn't reach GitHub. The stored sign-in is kept for the next try.
         case failed
     }
 
@@ -39,18 +41,25 @@ public actor GitHubOAuthTokenSource {
 
     public init() {}
 
-    /// Refreshes the stored sign-in in `store` when it expires within ``refreshLeeway``. A caller
-    /// that arrives while a refresh runs waits for it and gets its outcome, instead of starting a
-    /// second refresh with the same refresh token.
+    /// Refreshes the stored sign-in in `store` when it expires within ``refreshLeeway``, then,
+    /// when `verifier` is given, asks GitHub whether it still accepts the token (`GET /user`, one
+    /// request) and removes the sign-in when GitHub answers 401. A caller that arrives while a
+    /// run is in progress waits for it and gets its outcome, instead of starting a second refresh
+    /// with the same refresh token.
     public func refreshIfNeeded(
         in store: any SecretStore,
         refresh: @escaping Refresh,
+        verifier: (any GitHubTokenVerifying)? = nil,
         now: (@Sendable () -> Date)? = nil
     ) async -> Outcome {
         // An actor is re-entrant across `await`, so the single flight needs an explicit task.
         if let inFlight { return await inFlight.value }
         let now = now ?? { Date() }
-        let task = Task { await Self.perform(store: store, refresh: refresh, now: now) }
+        let task = Task {
+            let outcome = await Self.perform(store: store, refresh: refresh, now: now)
+            guard outcome == .unchanged || outcome == .refreshed, let verifier else { return outcome }
+            return await Self.verify(store: store, verifier: verifier, after: outcome)
+        }
         inFlight = task
         defer { inFlight = nil }
         return await task.value
@@ -73,10 +82,29 @@ public actor GitHubOAuthTokenSource {
             let token = try await refresh(refreshToken)
             try store.writeGitHubOAuthCredential(token.credential(issuedAt: now()))
             return .refreshed
-        } catch GitHubDeviceFlowError.rejected {
+        } catch GitHubDeviceFlowError.rejected, GitHubDeviceFlowError.expired {
             try? store.clearGitHubOAuthCredential()
             return .signedOut
         } catch {
+            return .failed
+        }
+    }
+
+    /// Asks GitHub whether the stored sign-in still works. Only a 401 removes it: offline or a
+    /// rate limit says nothing about the token.
+    private static func verify(
+        store: any SecretStore,
+        verifier: any GitHubTokenVerifying,
+        after outcome: Outcome
+    ) async -> Outcome {
+        guard let token = try? store.readGitHubOAuthCredential()?.accessToken else { return outcome }
+        switch await verifier.verify(token: token) {
+        case .success:
+            return outcome
+        case .failure(.invalidToken):
+            try? store.clearGitHubOAuthCredential()
+            return .signedOut
+        case .failure:
             return .failed
         }
     }

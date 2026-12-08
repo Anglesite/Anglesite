@@ -287,6 +287,50 @@ import Testing
         #expect(try store.readGitHubToken() == "github_pat_old")
     }
 
+    @Test func tokenSourceSignsOutWhenTheRefreshTokenExpired() async throws {
+        let store = MemorySecretStore()
+        try store.writeGitHubOAuthCredential(GitHubOAuthCredential(
+            accessToken: "ghu_old", refreshToken: "ghr_old", expiresAt: Date(timeIntervalSince1970: 0)))
+        let outcome = await GitHubOAuthTokenSource().refreshIfNeeded(
+            in: store, refresh: { _ in throw GitHubDeviceFlowError.expired })
+        #expect(outcome == .signedOut)
+        #expect(try store.readGitHubOAuthCredential() == nil)
+    }
+
+    @Test func tokenSourceSignsOutWhenGitHubNoLongerAcceptsTheToken() async throws {
+        // Expiration off (no expiry): nothing to refresh, but the owner revoked the grant.
+        let store = MemorySecretStore()
+        try store.writeGitHubToken("github_pat_old")
+        try store.writeGitHubOAuthCredential(GitHubOAuthCredential(accessToken: "ghu_revoked", refreshToken: nil, expiresAt: nil))
+        let outcome = await GitHubOAuthTokenSource().refreshIfNeeded(
+            in: store, refresh: { _ in throw GitHubDeviceFlowError.network },
+            verifier: StubVerifier(result: .failure(.invalidToken)))
+        #expect(outcome == .signedOut)
+        #expect(try store.readGitHubOAuthCredential() == nil)
+        #expect(try store.readGitHubToken() == "github_pat_old")
+    }
+
+    @Test func tokenSourceKeepsAnAcceptedToken() async throws {
+        let store = MemorySecretStore()
+        try store.writeGitHubOAuthCredential(GitHubOAuthCredential(accessToken: "ghu_ok", refreshToken: nil, expiresAt: nil))
+        let outcome = await GitHubOAuthTokenSource().refreshIfNeeded(
+            in: store, refresh: { _ in throw GitHubDeviceFlowError.network }, verifier: StubVerifier())
+        #expect(outcome == .unchanged)
+        #expect(try store.readGitHubOAuthCredential()?.accessToken == "ghu_ok")
+    }
+
+    @Test func tokenSourceKeepsTheTokenWhenTheCheckCantReachGitHub() async throws {
+        let store = MemorySecretStore()
+        try store.writeGitHubOAuthCredential(GitHubOAuthCredential(accessToken: "ghu_ok", refreshToken: nil, expiresAt: nil))
+        for failure in [GitHubTokenVerifyError.network, .unavailable("rate limited")] {
+            let outcome = await GitHubOAuthTokenSource().refreshIfNeeded(
+                in: store, refresh: { _ in throw GitHubDeviceFlowError.network },
+                verifier: StubVerifier(result: .failure(failure)))
+            #expect(outcome == .failed)
+        }
+        #expect(try store.readGitHubOAuthCredential()?.accessToken == "ghu_ok")
+    }
+
     @Test func tokenSourceKeepsTheSignInWhenOffline() async throws {
         let store = MemorySecretStore()
         try store.writeGitHubOAuthCredential(GitHubOAuthCredential(

@@ -1124,6 +1124,19 @@ private struct GitHubSignInStatusRow: View {
     }
 
     var body: some View {
+        content
+            // Settings can be open while the owner signs in from a Publish sheet.
+            .onAppear { signedIn = Self.hasSignIn() }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                signedIn = Self.hasSignIn()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+                signedIn = Self.hasSignIn()
+            }
+    }
+
+    @ViewBuilder
+    private var content: some View {
         if signedIn {
             LabeledContent("GitHub") {
                 HStack {
@@ -1141,6 +1154,9 @@ private struct GitHubSignInStatusRow: View {
             } message: {
                 Text("Anglesite can't publish or back up your sites to GitHub until you sign in again. Your sites and their GitHub repositories don't change. To remove Anglesite's access on GitHub too, go to GitHub's Settings ▸ Applications.")
             }
+            Text("While you're signed in, Anglesite uses the sign-in, not the personal access token below.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
             if let signOutError {
                 Text(signOutError)
                     .font(.caption)

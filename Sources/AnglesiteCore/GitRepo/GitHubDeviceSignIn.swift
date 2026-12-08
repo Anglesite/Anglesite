@@ -71,6 +71,11 @@ public struct GitHubDeviceSignIn: Sendable {
 
     /// Checks again whether the App can reach the owner's repositories — after the owner comes
     /// back from the install page.
+    ///
+    /// Only an installation on the owner's **personal** account counts, because
+    /// `HTTPRepoProvider` always creates the site's repository with `POST /user/repos`. Publishing
+    /// into an organization would need this check to accept that organization's installation too.
+    /// One page of installations (100) is enough: these are only this App's installations.
     public func access(token: String, login: String) async throws -> Access {
         let installations = try await client.installations(token: token)
         let own = installations.first { $0.accountLogin.caseInsensitiveCompare(login) == .orderedSame }

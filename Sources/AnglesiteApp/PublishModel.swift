@@ -65,7 +65,7 @@ final class PublishModel {
 
     /// - gitHubApp: the GitHub App to sign in with; `nil` keeps the pasted-token prompt.
     /// - gitHubSignIn: tests inject a model; production builds one from `gitHubApp`.
-    /// - refreshSignIn: tests inject a stub; production refreshes through
+    /// - refreshSignIn: tests inject a stub; production refreshes and checks the sign-in through
     ///   `GitHubOAuthTokenSource.shared`.
     init(
         bootstrap: RepoBootstrap = .live(),
@@ -90,9 +90,12 @@ final class PublishModel {
         self.refreshSignIn = refreshSignIn ?? {
             guard let gitHubApp else { return }
             let client = GitHubDeviceFlowClient()
+            // Also checks that GitHub still accepts the sign-in, so a revoked one brings the
+            // sign-in sheet back instead of failing every publish.
             _ = await GitHubOAuthTokenSource.shared.refreshIfNeeded(
                 in: keychain,
-                refresh: { try await client.refresh(clientID: gitHubApp.clientID, refreshToken: $0) })
+                refresh: { try await client.refresh(clientID: gitHubApp.clientID, refreshToken: $0) },
+                verifier: verifier)
         }
         self.gitHubSignIn?.onConnected = { [weak self] account in self?.signInConnected(account) }
     }
@@ -165,7 +168,9 @@ final class PublishModel {
         start(siteID: pending.siteID, source: pending.source, repoName: pending.repoName)
     }
 
-    /// Cancel on the sign-in sheet, or the sheet closing.
+    /// Cancel on the sign-in sheet, or the sheet closing any other way (`SiteWindow`'s
+    /// `onDismiss`). After a successful sign-in the parked publish has already restarted, so this
+    /// only resets the sheet's model.
     func cancelSignIn() {
         pendingPublish = nil
         signInPresented = false

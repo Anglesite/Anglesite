@@ -18,8 +18,10 @@ struct GitHubSignInView: View {
     static let accessExplanation = String(localized: """
         Anglesite uses this access to keep your website's files on GitHub: it creates a private \
         repository for the site, saves each change there, publishes it with GitHub Pages when \
-        you choose that, and shows GitHub's security reports for it. Anglesite doesn't touch your other repositories. The sign-in stays on this Mac. \
-        To remove it, use Sign Out in Settings ▸ Advanced ▸ Credentials.
+        you choose that, and shows GitHub's security reports for it. GitHub asks for access to \
+        all your repositories so Anglesite can create new ones for your sites; Anglesite only \
+        changes the repositories it creates. The sign-in stays on this Mac. To remove it, use \
+        Sign Out in Settings ▸ Advanced ▸ Credentials.
         """)
 
     var body: some View {
@@ -45,7 +47,6 @@ struct GitHubSignInView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.checkAccessAgain()
         }
-        .onDisappear { if !isHandingOff { model.cancel() } }
     }
 
     private var isHandingOff: Bool {
