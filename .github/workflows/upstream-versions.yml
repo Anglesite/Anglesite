@@ -73,6 +73,12 @@ jobs:
                 libgit2)
                   echo "- 7 days if the release fixes a security advisory; 30 days for any other patch release; 90 days for a new minor release."
                   echo
+                  echo "**Triage:** follow the [libgit2 triage steps](https://github.com/$REPO/blob/main/docs/specs/2026-12-08-native-dependency-update-lag-decision.md#triage-of-a-libgit2-release) to find which deadline applies, then write the result in a comment here (this body is replaced each week). Advisories that OSV knows against the pinned tag:"
+                  echo
+                  echo '```bash'
+                  echo "curl -s https://api.osv.dev/v1/query -d '{\"version\":\"$pinned\",\"package\":{\"name\":\"https://github.com/libgit2/libgit2.git\",\"ecosystem\":\"GIT\"}}' | jq -r '.vulns[]?.id'"
+                  echo '```'
+                  echo
                   echo "To update: move the \`libgit2\` submodule in [Anglesite/SwiftGit2](https://github.com/Anglesite/SwiftGit2) to $latest, then bump the SwiftGit2 pin here and regenerate \`Resources/Attributions/app-binary.json\`." ;;
                 libwebrtc)
                   echo "- 14 days after a new \`stasel/WebRTC\` release, and never more than 1 milestone behind Chrome stable. If no \`stasel/WebRTC\` build exists for a milestone within the limit, that is itself a decision for the owner (see the lag decision)."

@@ -34,6 +34,34 @@ Deadlines count from the day the upstream release appeared, and end when the upd
 Any newer release opens the issue; the table sets the deadline. A security fix that needs a minor
 update still has the 7-day deadline.
 
+#### Triage of a libgit2 release
+
+The weekly check opens the issue but cannot tell which row applies. Whoever picks up the issue
+does these steps on the day they see it:
+
+1. **Find the advisories that affect the pinned version.** Query [OSV](https://osv.dev) with the
+   pinned tag from the issue (here `v1.9.7`):
+
+   ```bash
+   curl -s https://api.osv.dev/v1/query -d '{"version":"v1.9.7","package":{"name":"https://github.com/libgit2/libgit2.git","ecosystem":"GIT"}}' | jq -r '.vulns[]?.id'
+   ```
+
+   No output means OSV knows of no advisory against that tag.
+2. **Read the release notes** of every release after the pin, up to the latest
+   ([libgit2 releases](https://github.com/libgit2/libgit2/releases)). Look for "security", "CVE",
+   "GHSA" and "vulnerability".
+3. **Read the [libgit2 security advisories](https://github.com/libgit2/libgit2/security/advisories)**
+   for anything published since the pinned release. A new advisory can appear in this list before
+   OSV has it.
+4. **Pick the row.** If step 1, 2 or 3 finds a fix in a newer release, the deadline is 7 days. If
+   you cannot tell, it is 7 days. Do not extend the deadline because the app may not call the
+   affected code: that analysis takes longer than the update.
+5. **Write down the result** as a comment on the issue: the row, the advisory IDs (or "none
+   found"), the date the release appeared, and the due date. Use a comment, because the weekly
+   check replaces the issue body.
+6. **If the deadline is 7 days**, start the update the same day (see Consequences for the two
+   changes it needs). If it will miss the deadline, tell the owner in the issue before the due date.
+
 ### WebRTC
 
 - The pin may be at most **1 milestone behind Chrome stable**
