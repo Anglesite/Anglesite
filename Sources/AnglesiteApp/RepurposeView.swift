@@ -50,6 +50,7 @@ struct RepurposeView: View {
             }
             if let error = model.errorMessage {
                 Text(error).foregroundStyle(.red).font(.callout)
+                if let detail = model.errorMessageDetail { FailureDetailsView(detail: detail) }
             }
         }
         .padding(20)
