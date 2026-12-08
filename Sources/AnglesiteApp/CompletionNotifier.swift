@@ -51,7 +51,10 @@ final class CompletionNotifier: NSObject, UNUserNotificationCenterDelegate {
         content.title = notice.title
         content.subtitle = notice.subtitle
         content.body = notice.body
-        content.userInfo = [Self.siteIDKey: notice.siteID]
+        content.userInfo = [
+            Self.siteIDKey: notice.siteID,
+            Self.opensBlockedDetailsKey: notice.opensBlockedDetails,
+        ]
         // Failures warrant a sound (delivered only if the user promoted us past provisional);
         // successes stay silent — the banner is enough.
         if notice.isFailure { content.sound = .default }
@@ -83,19 +86,27 @@ final class CompletionNotifier: NSObject, UNUserNotificationCenterDelegate {
     // MARK: UNUserNotificationCenterDelegate
 
     static let siteIDKey = "anglesite.siteID"
+    static let opensBlockedDetailsKey = "anglesite.opensBlockedDetails"
 
     /// The user clicked the notification: activate the app and focus the site window it came
     /// from. Routing via `WindowRouter.requested` (not `requestOpen`) deliberately skips the
     /// pending-navigation side channel — focusing must not reset the preview's current route.
+    /// A blocked-publish notice also opens the window's blocked-publish panel (#2288).
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        let siteID = response.notification.request.content.userInfo[Self.siteIDKey] as? String
+        let userInfo = response.notification.request.content.userInfo
+        let siteID = userInfo[Self.siteIDKey] as? String
+        let opensBlockedDetails = userInfo[Self.opensBlockedDetailsKey] as? Bool ?? false
         Task { @MainActor in
             if let siteID {
-                WindowRouter.shared.requested = siteID
+                if opensBlockedDetails {
+                    WindowRouter.shared.requestBlockedPublishDetails(siteID: siteID)
+                } else {
+                    WindowRouter.shared.requested = siteID
+                }
             }
             NSApp.activate()
             completionHandler()

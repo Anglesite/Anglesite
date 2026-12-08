@@ -5,12 +5,13 @@ import AnglesiteCore
 /// backup (#1959 — the same no-override gate fronts all three off-device pushes of `Source/`).
 ///
 /// Per the CLAUDE.md durable rule "the app cannot bypass plugin security hooks", this sheet has
-/// no override button — the only action dismisses. Because the owner can't override it, the sheet
-/// has to say more than a bypassable warning would (#2211): what was found and what publishing it
-/// would do, in the owner's terms; where it is, as a page address; and — always — that nothing
-/// left the Mac. The scan's own wording and file paths are technical (`dist/`, `_headers`), so
-/// they stay under each finding's Details disclosure (decision D1). Copy lives in
-/// `OwnerFacingCopy.gate(_:)`.
+/// no override button. Its actions only dismiss it ("Later") or go to the problem: a finding on a
+/// page gets a "Show the Page" button that closes the sheet and opens that page (#2288). Because
+/// the owner can't override it, the sheet has to say more than a bypassable warning would
+/// (#2211): what was found and what publishing it would do, in the owner's terms; where it is,
+/// as a page address; and — always — that nothing left the Mac. The scan's own wording and file
+/// paths are technical (`dist/`, `_headers`), so they stay under each finding's Details
+/// disclosure (decision D1). Copy lives in `OwnerFacingCopy.gate(_:)`.
 struct BlockedDeploySheetView: View {
     /// Which action the gate refused — the findings list below reads identically for every
     /// context; only the header's consequence copy differs, so a blocked **Backup** doesn't tell
@@ -51,6 +52,9 @@ struct BlockedDeploySheetView: View {
     var context: Context = .shipping
     let failures: [PreDeployCheck.ScanFailure]
     let warnings: [PreDeployCheck.ScanWarning]
+    /// Closes the sheet and opens the finding's page (#2288), marking the problem on it when it
+    /// is page text (#2306). `nil` hides the "Show the Page" buttons.
+    var onShowPage: ((BlockedFindingTarget) -> Void)? = nil
     let onDismiss: () -> Void
 
     var body: some View {
@@ -62,7 +66,7 @@ struct BlockedDeploySheetView: View {
                     Text(context.nextStep)
                         .font(.subheadline).fontWeight(.semibold)
                     ForEach(Array(failures.enumerated()), id: \.offset) { _, failure in
-                        FindingCard(finding: OwnerFacingCopy.gate(failure), severity: .blocker)
+                        FindingCard(finding: OwnerFacingCopy.gate(failure), severity: .blocker, onShowPage: onShowPage)
                     }
                     if !warnings.isEmpty {
                         Divider().padding(.vertical, 4)
@@ -72,7 +76,7 @@ struct BlockedDeploySheetView: View {
                         Text("These don't stop publishing.")
                             .font(.caption).foregroundStyle(.secondary)
                         ForEach(Array(warnings.enumerated()), id: \.offset) { _, warning in
-                            FindingCard(finding: OwnerFacingCopy.gate(warning), severity: .advisory)
+                            FindingCard(finding: OwnerFacingCopy.gate(warning), severity: .advisory, onShowPage: onShowPage)
                         }
                     }
                 }
@@ -82,12 +86,22 @@ struct BlockedDeploySheetView: View {
             Divider()
             HStack {
                 Spacer()
-                Button("OK", action: onDismiss)
+                // "Later", not "OK" (#2288): nothing here is acknowledged as fine — the owner
+                // is choosing to fix it another time. Escape also dismisses (`onExitCommand`
+                // below), since no button carries `.cancelAction`.
+                Button("Later", action: onDismiss)
                     .keyboardShortcut(.defaultAction)
             }
             .padding(16)
         }
         .frame(width: 560, height: 480)
+        .onExitCommand(perform: onDismiss)
+        // The sheet is an alert in Meridian's terms (`role="alert"`), so VoiceOver reads the
+        // outcome as it appears instead of waiting for the owner to find it (#2288).
+        .onAppear {
+            let announcement = "\(context.title). \(context.reassurance)"
+            AccessibilityNotification.Announcement(announcement).post()
+        }
     }
 
     private var header: some View {
@@ -115,6 +129,7 @@ private struct FindingCard: View {
 
     let finding: OwnerFacingCopy.GateFinding
     let severity: Severity
+    let onShowPage: ((BlockedFindingTarget) -> Void)?
 
     private var tint: Color { severity == .blocker ? .red : .orange }
 
@@ -146,6 +161,10 @@ private struct FindingCard: View {
                 }
                 .font(.caption)
             }
+            if let page = finding.page, let onShowPage {
+                Button("Show the Page") { onShowPage(BlockedFindingTarget(page: page, reveal: finding.reveal)) }
+                    .accessibilityHint(Text("Closes this message and opens \(page)."))
+            }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -169,6 +188,7 @@ private struct FindingCard: View {
         warnings: [
             .init(category: .missingOgImage, message: "dist/blog/index.html lacks og:image", file: "dist/blog/index.html"),
         ],
+        onShowPage: { _ in },
         onDismiss: {}
     )
 }
