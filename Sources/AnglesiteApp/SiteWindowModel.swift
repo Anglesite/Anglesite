@@ -1707,6 +1707,16 @@ final class SiteWindowModel {
         presentDesignInterview()
     }
 
+    /// Apply (and clear) a pending blocked-publish request for `siteID` (#2288): the owner clicked
+    /// the notification for a publish the safety check stopped, so show the findings. Same
+    /// cold/warm calling convention as `applyPendingDesignInterviewRequest`. A window opened
+    /// fresh has no blocked outcome in memory, so there it only focuses the window.
+    @MainActor
+    func applyPendingBlockedPublishRequest(for siteID: String) {
+        guard router.consumeBlockedPublishDetailsRequest(for: siteID) else { return }
+        deploy.presentBlocked()
+    }
+
     /// Route a navigator selection: pages/posts switch to preview and navigate; files open the editor.
     /// Async — leaving the current editor flushes it to disk off the main actor first, and aborts the
     /// switch if an external conflict needs resolving.
@@ -1846,6 +1856,28 @@ final class SiteWindowModel {
             openFile(FileRef(
                 url: url, group: group,
                 name: hit.title ?? url.lastPathComponent))
+        }
+    }
+
+    /// "Show the Page" on a blocked-publish finding (#2288): the caller has already closed the
+    /// sheet. A page the navigator shows goes through the same path as a sidebar click; any other
+    /// address (a generated page, or a tree still loading) only moves the preview.
+    @MainActor
+    func showBlockedFindingPage(_ pageAddress: String) {
+        switch BlockedFindingDestination.resolve(
+            pageAddress: pageAddress, navigatorRouteIDs: navigator?.routeIDs ?? [:]) {
+        case .navigator(let id):
+            navigator?.selection = id
+            applyNavigatorSelection(id)
+        case .preview(let route):
+            Task {
+                guard await leaveCurrentEditor(), await leaveCurrentInspector() else { return }
+                activeEditor = nil
+                inspectorContext = nil
+                collectionInspection = nil
+                mainPaneMode = .preview
+                if route == "/" { preview.clearRoute() } else { preview.navigate(toRoute: route) }
+            }
         }
     }
 
@@ -3020,6 +3052,7 @@ final class SiteWindowModel {
         // is handled reactively by `.onChange(of: router.pendingNavigation)` in `body`.
         applyPendingNavigation(for: resolved.id)
         applyPendingDesignInterviewRequest(for: resolved.id)
+        applyPendingBlockedPublishRequest(for: resolved.id)
         await contentGraphRefresh.value
         let assistantSession = AssistantSessionAssembler.makeSession(
             for: currentSite,

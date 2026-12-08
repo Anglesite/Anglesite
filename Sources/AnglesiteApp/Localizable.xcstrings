@@ -1602,6 +1602,9 @@
     "Close" : {
 
     },
+    "Closes this message and opens %@." : {
+
+    },
     "Cloudflare" : {
 
     },
@@ -3260,6 +3263,9 @@
 
     },
     "Last published %@" : {
+
+    },
+    "Later" : {
 
     },
     "Learn more about Atmosphere" : {
@@ -5069,6 +5075,9 @@
 
     },
     "Show related pages" : {
+
+    },
+    "Show the Page" : {
 
     },
     "Show the comment from %@" : {
