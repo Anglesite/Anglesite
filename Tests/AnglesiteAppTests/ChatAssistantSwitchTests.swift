@@ -2,6 +2,9 @@ import Testing
 import Foundation
 import AnglesiteCore
 @testable import AnglesiteAppCore
+#if compiler(>=6.4)
+import FoundationModels
+#endif
 
 /// "Use the assistant" off (#2318) must stop chat for every backend, not only the on-device one:
 /// an external LLM endpoint or ACP agent never reaches `FoundationModelAssistant.makeSession`, so
@@ -39,4 +42,32 @@ struct ChatAssistantSwitchTests {
         #expect(chat.lastError == nil)
         chat.cancel()
     }
+}
+
+/// A backend that never answers. Each test file keeps its own private stub (as
+/// `SiteWindowModelChatFocusTests` does), so no file depends on another's.
+private actor StubConversationalAssistant: ConversationalAssistant {
+    nonisolated var capabilities: AssistantCapabilities {
+        AssistantCapabilities(
+            supportsStreaming: true, supportsStructuredOutput: false, supportsVision: false,
+            supportsTools: false, maxContextTokens: nil, providerName: "Stub"
+        )
+    }
+
+    func converse(prompt: String, context: AssistantContext) async throws -> AsyncStream<AssistantEvent> {
+        AsyncStream { $0.finish() }
+    }
+
+    func generate(prompt: String, context: AssistantContext) async throws -> AsyncThrowingStream<String, Error> {
+        AsyncThrowingStream { $0.finish() }
+    }
+
+    #if compiler(>=6.4)
+    func generateStructured<T: Generable & Sendable>(prompt: String, context: AssistantContext, resultType: T.Type) async throws -> T {
+        throw AssistantError.unsupported("stub")
+    }
+    #endif
+
+    func cancel() async {}
+    func resetSession() async {}
 }
