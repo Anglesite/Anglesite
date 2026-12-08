@@ -1,6 +1,7 @@
 import AppKit
 import AnglesiteCore
 import AnglesiteIntents
+import os
 
 actor AppleScriptCommandEnvironment {
     static let shared = AppleScriptCommandEnvironment()
@@ -15,6 +16,8 @@ actor AppleScriptCommandEnvironment {
         AppleScriptCommandService(graph: contentGraph)
     }
 }
+
+private let appleScriptLogger = Logger(subsystem: "io.dwk.anglesite", category: "AppleScript")
 
 private extension NSScriptCommand {
     var directTextParameter: String? {
@@ -41,7 +44,7 @@ private extension NSScriptCommand {
         if let value = stringArgument(named: names)?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty {
             return value
         }
-        throw AppleScriptArgumentError.missing(names[0])
+        throw AppleScriptCommandService.CommandError.missingParameter(names[0])
     }
 
     private func stringArgument(named names: [String]) -> String? {
@@ -65,6 +68,19 @@ private extension NSScriptCommand {
         return false
     }
 
+    /// it gets ``AppleScriptCommandService/scriptErrorMessage(for:)`` — never the
+    /// it gets ``AppleScriptCommandService/scriptErrorMessage(for:)`` — never the raw
+    /// raw error description (#2292). The raw detail goes to the unified log instead.
+    func failScript(with error: any Error) {
+        if !(error is AppleScriptCommandService.CommandError) {
+            appleScriptLogger.error(
+                "AppleScript command failed: \(OwnerPhrasing.technicalDetail(for: error), privacy: .private)"
+            )
+        }
+        scriptErrorNumber = -10000
+        scriptErrorString = AppleScriptCommandService.scriptErrorMessage(for: error)
+    }
+
     func runCommand(_ body: @escaping @Sendable () async throws -> String) -> Any? {
         suspendExecution()
         let command = AppleScriptCommandBox(self)
@@ -77,8 +93,7 @@ private extension NSScriptCommand {
                 }
             } catch {
                 await MainActor.run {
-                    command.value.scriptErrorNumber = -10000
-                    command.value.scriptErrorString = error.localizedDescription
+                    command.value.failScript(with: error)
                     command.value.resumeExecution(withResult: nil)
                 }
             }
@@ -96,17 +111,6 @@ private final class AppleScriptCommandBox: @unchecked Sendable {
     }
 }
 
-private enum AppleScriptArgumentError: LocalizedError {
-    case missing(String)
-
-    var errorDescription: String? {
-        switch self {
-        case .missing(let name):
-            return "Missing required AppleScript parameter: \(name)."
-        }
-    }
-}
-
 @objc(OpenSiteCommand)
 final class OpenSiteCommand: NSScriptCommand {
     override func performDefaultImplementation() -> Any? {
@@ -114,8 +118,7 @@ final class OpenSiteCommand: NSScriptCommand {
         do {
             specifier = try requiredDirectTextParameter()
         } catch {
-            scriptErrorNumber = -10000
-            scriptErrorString = error.localizedDescription
+            failScript(with: error)
             return nil
         }
         return runCommand {
@@ -136,8 +139,7 @@ final class DeploySiteCommand: NSScriptCommand {
         do {
             specifier = try requiredDirectTextParameter()
         } catch {
-            scriptErrorNumber = -10000
-            scriptErrorString = error.localizedDescription
+            failScript(with: error)
             return nil
         }
         let allowingUnattended = boolArgument(named: "allowing unattended", "allowingUnattended", "alun")
@@ -158,8 +160,7 @@ final class BackupSiteCommand: NSScriptCommand {
         do {
             specifier = try requiredDirectTextParameter()
         } catch {
-            scriptErrorNumber = -10000
-            scriptErrorString = error.localizedDescription
+            failScript(with: error)
             return nil
         }
         return runCommand {
@@ -176,8 +177,7 @@ final class AuditSiteCommand: NSScriptCommand {
         do {
             specifier = try requiredDirectTextParameter()
         } catch {
-            scriptErrorNumber = -10000
-            scriptErrorString = error.localizedDescription
+            failScript(with: error)
             return nil
         }
         return runCommand {
@@ -194,8 +194,7 @@ final class SiteStatusCommand: NSScriptCommand {
         do {
             specifier = try requiredDirectTextParameter()
         } catch {
-            scriptErrorNumber = -10000
-            scriptErrorString = error.localizedDescription
+            failScript(with: error)
             return nil
         }
         return runCommand {
@@ -216,8 +215,7 @@ final class AddPageCommand: NSScriptCommand {
             name = try requiredStringArgument(named: "name")
             route = stringArgument(named: "route", "rout")
         } catch {
-            scriptErrorNumber = -10000
-            scriptErrorString = error.localizedDescription
+            failScript(with: error)
             return nil
         }
         return runCommand {
@@ -244,8 +242,7 @@ final class AddPostCommand: NSScriptCommand {
             collection = stringArgument(named: "collection", "coll")
             slug = stringArgument(named: "slug")
         } catch {
-            scriptErrorNumber = -10000
-            scriptErrorString = error.localizedDescription
+            failScript(with: error)
             return nil
         }
         return runCommand {

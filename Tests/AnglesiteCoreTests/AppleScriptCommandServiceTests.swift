@@ -51,6 +51,28 @@ struct AppleScriptCommandServiceTests {
         #expect(dialog == "Deployed to https://example.com.")
     }
 
+    @Test("script error text keeps command errors and hides other errors' raw text (#2292)")
+    func scriptErrorMessage() {
+        typealias Service = AppleScriptCommandService
+        #expect(
+            Service.scriptErrorMessage(for: Service.CommandError.missingParameter("name"))
+                == "The command needs a name parameter. Add it, then run the script again."
+        )
+        #expect(
+            Service.scriptErrorMessage(for: Service.CommandError.siteNotFound("Alp"))
+                == "Could not find a registered Anglesite site matching Alp. Open the site in Anglesite once, then run the script again."
+        )
+        #expect(
+            Service.scriptErrorMessage(for: Service.CommandError.ambiguousSite("Alpha", matches: ["Alpha", "Alpha"]))
+                == "More than one site matches Alpha: Alpha, Alpha. Specify the site by its UUID or package path instead."
+        )
+
+        let raw = CocoaError(.fileReadNoPermission, userInfo: [NSFilePathErrorKey: "/Users/owner/Library/recents.json"])
+        let message = Service.scriptErrorMessage(for: raw)
+        #expect(message == "Anglesite could not finish the command. No site was changed. Open Anglesite, then run the script again.")
+        #expect(!message.contains("/Users/"))
+    }
+
     @Test("site status reports graph counts")
     func statusUsesContentGraph() async throws {
         let fixture = try await Fixture()
