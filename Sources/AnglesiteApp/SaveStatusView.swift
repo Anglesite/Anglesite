@@ -5,7 +5,8 @@ import AnglesiteCore
 /// my work saved?", beside `PublishStatusView`'s "what do visitors see?".
 ///
 /// A word plus a status dot, never color alone; with Differentiate Without Color on, the dot
-/// becomes a symbol. Only "Couldn't save" uses the danger color, and its popover offers Try Again.
+/// becomes a symbol. Only "Couldn't save" uses the danger color, on the dot or symbol and never on
+/// the words (#2294), and its popover offers Try Again.
 ///
 /// `SaveStatusPresenter` keeps it quiet: a save under about a second never shows "Saving…", and
 /// once "Saving…" shows it holds long enough to read. VoiceOver hears changes by
@@ -29,7 +30,8 @@ struct SaveStatusView: View {
                 indicator
                 Text(shown.title)
                     .font(.callout)
-                    .foregroundStyle(shown.isProblem ? Color.red : Color.secondary)
+                    // Only the dot (or symbol) takes the danger color, never the words (#2294).
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
             .contentShape(Rectangle())
