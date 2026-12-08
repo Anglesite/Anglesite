@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import AnglesiteCore
 
 /// Owner-facing failure copy for the Settings panes' inline notes (#2292): ACP Agents
@@ -56,11 +57,29 @@ enum SettingsFailure {
 
     /// The pairing key couldn't be read or made (`error`), or the QR image couldn't be drawn
     /// (`nil`: nothing was thrown, so there is no detail).
+    ///
+    /// The next step depends on the Keychain status, because reopening Settings is not always a
+    /// retry that can work:
+    /// - `errSecMissingEntitlement`: this build is not signed with the shared Keychain access
+    ///   group (`KeychainStore.sharedPairingAccessGroup`). Every try fails the same way, so the
+    ///   copy offers no retry.
+    /// - A status that needs the owner (`KeychainStore.Error.requiresUserInteraction`: a locked
+    ///   keychain, or a *Deny* on the macOS prompt): reopen, and allow access when macOS asks.
+    /// - Anything else: reopen.
     static func pairingCode(_ error: (any Error)?) -> OwnerFacingCopy.Failure {
-        OwnerFacingCopy.failure(
+        let keychainError = error as? KeychainStore.Error
+        let next: String
+        if keychainError == .unhandled(errSecMissingEntitlement) {
+            next = String(localized: "This copy of Anglesite can't pair devices. To pair a device, use Anglesite from the App Store.")
+        } else if keychainError?.requiresUserInteraction == true {
+            next = String(localized: "Close Settings and open it again. If macOS asks to use your keychain, click Allow.")
+        } else {
+            next = reopen
+        }
+        return OwnerFacingCopy.failure(
             String(localized: "Anglesite couldn't make a pairing code for this Mac."),
             safe: String(localized: "Devices that are already paired are unchanged."),
-            next: reopen,
+            next: next,
             error: error)
     }
 }

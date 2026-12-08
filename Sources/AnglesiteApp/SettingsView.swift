@@ -122,8 +122,12 @@ private struct AgentsSettingsView: View {
     @State private var agents: [ACPAgentConnection] = []
     @State private var editingAgent: ACPAgentConnection?
     @State private var isPresentingEditor = false
-    /// The ACP Agents section's inline failure (#2292): owner copy, raw reason under Show Details.
-    @State private var failure: OwnerFacingCopy.Failure?
+    /// The ACP Agents section's failed load (#2292): owner copy, raw reason under Show Details.
+    /// Kept apart from `actionFailure` so a save or remove can't hide it, and a reload can't hide a
+    /// failed save or remove.
+    @State private var loadFailure: OwnerFacingCopy.Failure?
+    /// The ACP Agents section's last failed save or remove (#2292).
+    @State private var actionFailure: OwnerFacingCopy.Failure?
 
     private let store = ACPAgentStore()
 
@@ -171,7 +175,9 @@ private struct AgentsSettingsView: View {
             }
 
             Section("ACP Agents") {
-                if agents.isEmpty {
+                // After a failed load the list is empty but the saved agents are unchanged, so the
+                // failure note speaks instead of the empty-state text.
+                if agents.isEmpty, loadFailure == nil {
                     Text("No agents configured.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -194,8 +200,11 @@ private struct AgentsSettingsView: View {
                     editingAgent = nil
                     isPresentingEditor = true
                 }
-                if let failure {
-                    FailureNote(failure: failure)
+                if let loadFailure {
+                    FailureNote(failure: loadFailure)
+                }
+                if let actionFailure {
+                    FailureNote(failure: actionFailure)
                 }
             }
         }
@@ -210,9 +219,10 @@ private struct AgentsSettingsView: View {
                     } else {
                         try store.add(saved)
                     }
+                    actionFailure = nil
                     reload()
                 } catch {
-                    failure = SettingsFailure.saveAgent(saved.name, error)
+                    actionFailure = SettingsFailure.saveAgent(saved.name, error)
                 }
                 isPresentingEditor = false
             } onCancel: {
@@ -224,9 +234,9 @@ private struct AgentsSettingsView: View {
     private func reload() {
         do {
             agents = try store.load()
-            failure = nil
+            loadFailure = nil
         } catch {
-            failure = SettingsFailure.loadAgents(error)
+            loadFailure = SettingsFailure.loadAgents(error)
         }
     }
 
@@ -244,9 +254,10 @@ private struct AgentsSettingsView: View {
             if activeAssistantBackend == "acp:\(agent.id.uuidString)" {
                 activeAssistantBackend = "foundationModels"
             }
+            actionFailure = nil
             reload()
         } catch {
-            failure = SettingsFailure.removeAgent(agent.name, error)
+            actionFailure = SettingsFailure.removeAgent(agent.name, error)
         }
     }
 

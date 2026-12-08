@@ -1,5 +1,7 @@
 import Testing
 import Foundation
+import Security
+import AnglesiteCore
 @testable import AnglesiteAppCore
 
 /// The Settings panes' inline failure copy (#2292): each summary names what happened, what is
@@ -39,5 +41,22 @@ struct SettingsFailureTests {
             == "Anglesite couldn't make a pairing code for this Mac. Devices that are already paired are unchanged. Close Settings and open it again.")
         #expect(thrown.detail != nil)
         #expect(SettingsFailure.pairingCode(nil).detail == nil)
+    }
+
+    @Test("a build without the shared Keychain group gets no retry it can't win")
+    func pairingCodeMissingEntitlement() {
+        let failure = SettingsFailure.pairingCode(KeychainStore.Error.unhandled(errSecMissingEntitlement))
+        #expect(failure.summary
+            == "Anglesite couldn't make a pairing code for this Mac. Devices that are already paired are unchanged. This copy of Anglesite can't pair devices. To pair a device, use Anglesite from the App Store.")
+        #expect(!failure.summary.contains("Close Settings"))
+        #expect(failure.detail != nil)
+    }
+
+    @Test("a locked or denied keychain asks the owner to allow access")
+    func pairingCodeNeedsUser() {
+        for status in [errSecInteractionNotAllowed, errSecAuthFailed, errSecUserCanceled] {
+            #expect(SettingsFailure.pairingCode(KeychainStore.Error.unhandled(status)).summary
+                == "Anglesite couldn't make a pairing code for this Mac. Devices that are already paired are unchanged. Close Settings and open it again. If macOS asks to use your keychain, click Allow.")
+        }
     }
 }

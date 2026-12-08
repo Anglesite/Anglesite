@@ -1740,6 +1740,9 @@
     "Close Settings and open it again." : {
 
     },
+    "Close Settings and open it again. If macOS asks to use your keychain, click Allow." : {
+
+    },
     "Cloudflare" : {
 
     },
@@ -5464,6 +5467,9 @@
 
     },
     "This component changed outside Anglesite — your edit wasn't applied, reloaded the latest version." : {
+
+    },
+    "This copy of Anglesite can't pair devices. To pair a device, use Anglesite from the App Store." : {
 
     },
     "This copy's content already exists in this site's git history" : {
