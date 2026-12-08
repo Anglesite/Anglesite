@@ -51,6 +51,9 @@ public struct DeployTargetContext: Sendable {
     /// Forwarded verbatim from `DeployCommand.deploy`'s `onProgress` parameter, so the target can
     /// report its own publish-phase milestones (e.g. `.deployDeploying`/`.deployFinalizing`).
     public let onProgress: ProgressHandler?
+    /// How this publish started (#2213): `.edit` for background publishing, `.manual` for Publish
+    /// Now. Recorded in the site's publish history.
+    public let publishOrigin: PublishHistoryEntry.Origin
 
     public init(
         siteID: String,
@@ -62,7 +65,8 @@ public struct DeployTargetContext: Sendable {
         executor: any DeployExecutor,
         onDomainAttach: DeployCommand.DomainAttachObserver?,
         onMarkdownForAgents: DeployCommand.MarkdownForAgentsObserver?,
-        onProgress: ProgressHandler?
+        onProgress: ProgressHandler?,
+        publishOrigin: PublishHistoryEntry.Origin = .manual
     ) {
         self.siteID = siteID
         self.siteDirectory = siteDirectory
@@ -74,6 +78,7 @@ public struct DeployTargetContext: Sendable {
         self.onDomainAttach = onDomainAttach
         self.onMarkdownForAgents = onMarkdownForAgents
         self.onProgress = onProgress
+        self.publishOrigin = publishOrigin
     }
 }
 
