@@ -148,6 +148,10 @@ struct Repo {
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = args
         process.currentDirectoryURL = dir
+        // The fixture must not depend on this machine's git setup: a global excludes file that
+        // lists `.env` (common) would make `add` skip it.
+        process.environment = ProcessInfo.processInfo.environment
+            .merging(["GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"]) { $1 }
         let out = Pipe()
         process.standardOutput = out
         try process.run()
