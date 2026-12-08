@@ -28,10 +28,11 @@ public struct WYSIWYGPoint: Sendable, Equatable {
 /// is mounted): `submit-op`, an `OpEnvelope` the engine sends when the owner performs a gesture
 /// (the reply is the resulting `OpResult`); `context-menu`, the engine's hit-test result on a
 /// native `contextmenu` DOM event (spec §8.1 — the host builds a real `NSMenu`, no reply);
-/// `selection-changed`, the engine's own selection state changing (no reply); `focus-inspector`,
-/// `KeyboardNavigation`'s Tab/Shift-Tab request to move real AppKit focus into the native
-/// inspector (#1616, no reply); `writing-help-request`, text + an instruction for the on-device
-/// rewrite assistant (#1227 PR 2 — the reply is the outcome keyed by `requestId`); and
+/// `selection-changed`, the engine's own selection state changing (no reply);
+/// `text-editing-changed`, a text session in a block starting or ending (#2316, no reply);
+/// `focus-inspector`, `KeyboardNavigation`'s Tab/Shift-Tab request to move real AppKit focus
+/// into the native inspector (#1616, no reply); `writing-help-request`, text + an instruction for
+/// the on-device rewrite assistant (#1227 PR 2 — the reply is the outcome keyed by `requestId`); and
 /// `replace-image`, a file dropped onto an existing `<img>` (#1957 — the reply is the sidecar's
 /// `EditReply` for the `replace-image-src` `apply_edit` op, keyed by `requestId`).
 ///
@@ -121,6 +122,11 @@ public enum WYSIWYGOpsDispatcher {
         /// Duplicate/Delete keep acting on the right block. No reply is sent back to the page,
         /// same as `contextMenu`.
         case selectionChanged(blockId: BlockId?)
+        /// `text-editing-changed` reported that a text session in a block started (`true`) or
+        /// ended (`false`) — `RichTextEditor`'s `onEditingChange` (#2316). While it is `true`,
+        /// Edit ▸ Cut/Paste belong to the text, so the adapter turns off its block Cut/Paste. No
+        /// reply is sent back to the page.
+        case textEditingChanged(editing: Bool)
         /// `focus-inspector` requested the native inspector take real AppKit keyboard focus
         /// (#1616) — the adapter should move focus to its first (`.forward`) or last
         /// (`.backward`) prop field. `blockId` is the block that was selected in JS at the
@@ -232,6 +238,11 @@ public enum WYSIWYGOpsDispatcher {
             // `blockId` is legitimately absent/null (selection cleared) — unlike context-menu's
             // required blockId, this isn't a decode failure.
             return .selectionChanged(blockId: dict["blockId"] as? String)
+        case "text-editing-changed":
+            guard let editing = dict["editing"] as? Bool else {
+                return .rejected(.envelopeDecode("could not decode text-editing-changed fields"))
+            }
+            return .textEditingChanged(editing: editing)
         case "focus-inspector":
             guard let rawDirection = dict["direction"] as? String, let direction = FocusDirection(rawValue: rawDirection),
                   let blockId = dict["blockId"] as? String
