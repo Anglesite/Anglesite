@@ -12,6 +12,9 @@ struct WYSIWYGInspectorView: View {
     /// stable `@FocusState` identity without a separate index.
     @FocusState private var focusedField: String?
 
+    /// The file prop whose **Choose…** panel is open (#2366); `nil` when none is.
+    @State private var choosingFileFor: WYSIWYGPropDescriptor?
+
     var body: some View {
         Form {
             if model.descriptors.isEmpty {
@@ -24,6 +27,17 @@ struct WYSIWYGInspectorView: View {
             licenseSection()
         }
         .formStyle(.grouped)
+        .fileImporter(
+            isPresented: Binding(
+                get: { choosingFileFor != nil },
+                set: { if !$0 { choosingFileFor = nil } }),
+            allowedContentTypes: choosingFileFor?.fileKind?.contentTypes ?? []
+        ) { result in
+            guard let descriptor = choosingFileFor else { return }
+            choosingFileFor = nil
+            guard case .success(let url) = result else { return }
+            Task { await model.chooseFile(at: url, for: descriptor) }
+        }
         // Tab/Shift-Tab from the canvas (#1616): `KeyboardNavigation` posts the request across
         // the bridge into `model.controller.inspectorFocusRequest`; landing on the first/last
         // descriptor and clearing the request back to `nil` happens here, the one place that
@@ -78,6 +92,57 @@ struct WYSIWYGInspectorView: View {
                 }
             }
             .focused($focusedField, equals: descriptor.name)
+        case .file:
+            fileControl(for: descriptor)
+        }
+    }
+
+    /// A file prop (#2366): the chosen file's name and a **Choose…** button. The app copies the
+    /// file into the site and sets the prop, so no path is ever shown or typed. A notice below
+    /// says, in owner terms, when the current file is missing or can't be used.
+    @ViewBuilder
+    private func fileControl(for descriptor: WYSIWYGPropDescriptor) -> some View {
+        let status = model.fileStatus(for: descriptor.name)
+        VStack(alignment: .leading, spacing: 4) {
+            LabeledContent(descriptor.label) {
+                HStack {
+                    switch status {
+                    case .onSite(let fileName), .missing(let fileName):
+                        Text(fileName)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    case .none, .notOnSite:
+                        Text("None")
+                            .foregroundStyle(.secondary)
+                    }
+                    Button("Choose…") { choosingFileFor = descriptor }
+                        .focused($focusedField, equals: descriptor.name)
+                        .accessibilityLabel(Text("Choose \(descriptor.label)"))
+                }
+            }
+            if let notice = model.fileChoiceProblems[descriptor.name] ?? Self.notice(for: status, kind: descriptor.fileKind) {
+                Text(notice)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// What to tell the owner about a file prop's current value, or `nil` when there's nothing
+    /// to say. Never mentions paths, folders or the site's security policy.
+    static func notice(for status: WYSIWYGMediaFileStatus, kind: WYSIWYGMediaFileKind?) -> String? {
+        switch status {
+        case .none, .onSite:
+            return nil
+        case .missing:
+            switch kind {
+            case .audio: return String(localized: "This sound file isn't on your site yet. Choose a file.")
+            case .video: return String(localized: "This video isn't on your site yet. Choose a file.")
+            case .captions: return String(localized: "These captions aren't on your site yet. Choose a file.")
+            case .image, nil: return String(localized: "This picture isn't on your site yet. Choose a file.")
+            }
+        case .notOnSite:
+            return String(localized: "Your page can only use files that are on your site. Choose a file to add it.")
         }
     }
 

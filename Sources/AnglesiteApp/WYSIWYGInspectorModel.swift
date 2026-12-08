@@ -83,6 +83,73 @@ final class WYSIWYGInspectorModel {
         await controller.submit(.setProp(blockId: blockId, propName: name, value: value, previousValue: previous))
     }
 
+    // MARK: - File props (#2366)
+
+    /// Why the last **Choose…** for a prop didn't take, in owner terms, keyed by prop name.
+    /// Cleared when a later choice for that prop succeeds.
+    private(set) var fileChoiceProblems: [String: String] = [:]
+
+    /// What the prop's current value is: nothing yet, a file on the site, a missing file, or one
+    /// the published page refuses.
+    func fileStatus(for name: String) -> WYSIWYGMediaFileStatus {
+        WYSIWYGMediaFileStatus.check(value: stringValue(for: name), siteDirectory: sourceDirectory)
+    }
+
+    /// Copies the file at `url` into the site and points the prop at the copy, as one undo step
+    /// ("Undo Choose File"). The copy is off the main actor: a video can be large.
+    ///
+    /// Undo puts the prop back and leaves the copied file in the site. Removing it would break
+    /// any other block that uses the same file (choosing one file twice makes one copy), and Redo
+    /// would need it back; what the owner sees, the block, is fully undone either way.
+    @discardableResult
+    func chooseFile(at url: URL, for descriptor: WYSIWYGPropDescriptor) async -> Bool {
+        guard let kind = descriptor.fileKind else { return false }
+        guard let sourceDirectory else {
+            fileChoiceProblems[descriptor.name] = String(localized: "Open a site to add files to it.")
+            return false
+        }
+        let path: String
+        do {
+            path = try await Task.detached(priority: .userInitiated) {
+                let didAccess = url.startAccessingSecurityScopedResource()
+                defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+                return try WYSIWYGMediaAssetImporter.importFile(at: url, kind: kind, siteDirectory: sourceDirectory)
+            }.value
+        } catch {
+            if !(error is WYSIWYGMediaAssetImporter.ImportError) {
+                log("couldn't add \(url.lastPathComponent) to the site: \(error.localizedDescription)") // owner-error-text: not shown (Debug pane)
+            }
+            fileChoiceProblems[descriptor.name] = Self.problemText(for: error, kind: kind)
+            return false
+        }
+        let previous = node?.props[descriptor.name] ?? .null
+        let result = await controller.submit(
+            .setProp(blockId: blockId, propName: descriptor.name, value: .string(path), previousValue: previous),
+            undoActionName: String(localized: "Choose File"))
+        guard case .applied = result else {
+            fileChoiceProblems[descriptor.name] = String(localized: "The file couldn't be added. Try again.")
+            return false
+        }
+        fileChoiceProblems[descriptor.name] = nil
+        return true
+    }
+
+    private static func problemText(for error: Error, kind: WYSIWYGMediaFileKind) -> String {
+        switch error as? WYSIWYGMediaAssetImporter.ImportError {
+        case .unsupportedFile:
+            switch kind {
+            case .audio: String(localized: "Choose a sound file, such as an MP3 or M4A file.")
+            case .video: String(localized: "Choose a video file, such as an MP4 or MOV file.")
+            case .captions: String(localized: "Choose a captions file that ends in .vtt.")
+            case .image: String(localized: "Choose a picture, such as a JPEG or PNG file.")
+            }
+        case .imageRefused:
+            String(localized: "This picture can't be used on your site. Try a different one.")
+        case nil:
+            String(localized: "The file couldn't be added. Try again.")
+        }
+    }
+
     /// Rewrites the selected block's image file in place with `license` embedded (#1672 resolved
     /// default 4) — atomically, at the resolved `public/` path. Only the file's own metadata
     /// changes; the block's `src` prop, and therefore what the page renders, is untouched, and

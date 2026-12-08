@@ -156,6 +156,13 @@ final class WYSIWYGCanvasController {
         await submitReportingReversal(op).result
     }
 
+    /// `submit(_:)` with the undo step named `undoActionName` ("Undo Choose File", #2366) rather
+    /// than the default "Edit".
+    @discardableResult
+    func submit(_ op: Op, undoActionName: String) async -> OpResult {
+        await submitReportingReversal(op, undoActionName: undoActionName).result
+    }
+
     /// `submit(_:)`, plus the transport's own reversal of the applied op, when it gave one. Cut
     /// (#2316) reads the block's source markup from the reversal of its delete. `undoActionName`
     /// names the undo step ("Undo Cut"); `nil` keeps the default "Edit".
@@ -528,11 +535,16 @@ final class WYSIWYGCanvasController {
     /// insert-from-palette surface gets the same selection feedback a drop already had. Leaves
     /// `selectedBlockId` untouched on rejection: there's no new block to select if the op never
     /// landed.
+    /// `undoActionName` names the undo step (a media drop's "Undo Add Video", #2366); `nil` keeps
+    /// the default "Edit".
     @discardableResult
     func insertBlockAndSelect(
-        parentId: ParentRef, slot: String, index: Int, newId: BlockId, block: BlockNodeContent
+        parentId: ParentRef, slot: String, index: Int, newId: BlockId, block: BlockNodeContent,
+        undoActionName: String? = nil
     ) async -> OpResult {
-        let result = await submit(.insertBlock(parentId: parentId, slot: slot, index: index, newId: newId, block: block))
+        let result = await submitReportingReversal(
+            .insertBlock(parentId: parentId, slot: slot, index: index, newId: newId, block: block),
+            undoActionName: undoActionName).result
         if case .applied = result {
             selectedBlockId = newId
             pushSelectionToEngine(newId)
@@ -796,7 +808,36 @@ extension WYSIWYGCanvasController {
                 WYSIWYGPropDescriptor(name: "src", label: "Source", kind: .text),
                 WYSIWYGPropDescriptor(name: "alt", label: "Alt Text", kind: .text),
             ]),
+        // #2366: the template's media blocks (`AudioPlayer.astro`, `VideoPlayer.astro`, #2353).
+        // Their files are chosen, not typed: the app copies each into the site and sets the prop.
+        // Prop names match the components' `Props`, and the manifest's `propEditors`.
+        WYSIWYGBlockPaletteEntry(
+            id: UUID(), displayName: "Audio Player", kind: .astro, componentName: "AudioPlayer",
+            props: [
+                .file(name: "src", label: "Sound File", fileKind: .audio),
+                WYSIWYGPropDescriptor(name: "title", label: "Title", kind: .text),
+                WYSIWYGPropDescriptor(name: "download", label: "Show Download Link", kind: .boolean),
+            ]),
+        WYSIWYGBlockPaletteEntry(
+            id: UUID(), displayName: "Video Player", kind: .astro, componentName: "VideoPlayer",
+            props: [
+                .file(name: "src", label: "Video File", fileKind: .video),
+                WYSIWYGPropDescriptor(name: "title", label: "Title", kind: .text),
+                .file(name: "poster", label: "Poster Picture", fileKind: .image),
+                .file(name: "captions", label: "Captions File", fileKind: .captions),
+            ]),
     ]
+
+    /// The palette entry whose block a dropped audio or video file starts (#2366).
+    static func mediaPlayerEntry(for kind: WYSIWYGMediaFileKind) -> WYSIWYGBlockPaletteEntry? {
+        let componentName: String
+        switch kind {
+        case .audio: componentName = "AudioPlayer"
+        case .video: componentName = "VideoPlayer"
+        case .captions, .image: return nil
+        }
+        return stubBlockPalette.first { $0.componentName == componentName }
+    }
 }
 
 /// Lets `PreviewView` register `WYSIWYGScriptHandler` directly against the controller instead of

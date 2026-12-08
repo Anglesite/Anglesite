@@ -495,7 +495,13 @@
     "Add Site" : {
 
     },
+    "Add Sound" : {
+
+    },
     "Add UTM Code" : {
+
+    },
+    "Add Video" : {
 
     },
     "Add a ${type} record to ${domain}" : {
@@ -1500,6 +1506,9 @@
     "Choose %@" : {
 
     },
+    "Choose File" : {
+
+    },
     "Choose Image" : {
 
     },
@@ -1536,7 +1545,19 @@
     "Choose a WordPress export (WXR) file to import." : {
 
     },
+    "Choose a captions file that ends in .vtt." : {
+
+    },
+    "Choose a picture, such as a JPEG or PNG file." : {
+
+    },
     "Choose a provider" : {
+
+    },
+    "Choose a sound file, such as an MP3 or M4A file." : {
+
+    },
+    "Choose a video file, such as an MP4 or MOV file." : {
 
     },
     "Choose an Anglesite site package." : {
@@ -4000,6 +4021,9 @@
     "Open Website Anyway" : {
 
     },
+    "Open a site to add files to it." : {
+
+    },
     "Open in Browser" : {
 
     },
@@ -5535,6 +5559,9 @@
     "The feeds you follow are unchanged." : {
 
     },
+    "The file couldn't be added. Try again." : {
+
+    },
     "The host your next publish goes to. Whatever you published before stays online until you publish again. GitHub Pages publishes with the GitHub token in Settings → Advanced → Credentials." : {
 
     },
@@ -5593,6 +5620,9 @@
 
     },
     "There are no editable website details." : {
+
+    },
+    "These captions aren't on your site yet. Choose a file." : {
 
     },
     "These don't stop publishing." : {
@@ -5691,6 +5721,12 @@
     "This page has no incoming links and will be permanently removed." : {
 
     },
+    "This picture can't be used on your site. Try a different one." : {
+
+    },
+    "This picture isn't on your site yet. Choose a file." : {
+
+    },
     "This plugin will stop working: %@." : {
 
     },
@@ -5767,6 +5803,12 @@
 
     },
     "This site's saved domain settings don't match what's live on Cloudflare. Review and reconcile before publishing again." : {
+
+    },
+    "This sound file isn't on your site yet. Choose a file." : {
+
+    },
+    "This video isn't on your site yet. Choose a file." : {
 
     },
     "This will remove the file from your site. You can bring it back with Edit ▸ Undo." : {
@@ -6301,6 +6343,9 @@
     "Your own terms" : {
 
     },
+    "Your page can only use files that are on your site. Choose a file to add it." : {
+
+    },
     "Your published site is unchanged." : {
 
     },
@@ -6531,6 +6576,7 @@
     },
     "wysiwyg.qualityGate.apply" : {
       "comment" : "Block editor button: apply the suggested fix for a page-quality problem.",
+      "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -6542,6 +6588,7 @@
     },
     "wysiwyg.selectionToolbar.accept" : {
       "comment" : "Block editor button: replace the selected text with the suggested rewrite.",
+      "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -6553,6 +6600,7 @@
     },
     "wysiwyg.selectionToolbar.discard" : {
       "comment" : "Block editor button: throw away the suggested rewrite and keep the text as it was.",
+      "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
           "stringUnit" : {

@@ -53,6 +53,21 @@ enum WYSIWYGImageDropHandler {
         return nil
     }
 
+    /// A dropped Finder file that starts an Audio Player or Video Player block (#2366), or `nil`
+    /// when the drop is anything else — a picture (Photos, or a Finder image file) keeps the image
+    /// path above, and any other file falls through to it to be refused and logged there.
+    /// Checked first, so a large video is never read into memory as would-be image bytes.
+    static func mediaFile(from providers: [NSItemProvider]) async -> (url: URL, kind: WYSIWYGMediaFileKind)? {
+        guard let provider = providers.first,
+              !provider.hasItemConformingToTypeIdentifier(UTType.image.identifier),
+              provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier),
+              let urlData = try? await loadDataRepresentation(provider, typeIdentifier: UTType.fileURL.identifier),
+              let url = URL(dataRepresentation: urlData, relativeTo: nil),
+              let kind = WYSIWYGMediaFileKind.player(forFileNamed: url.lastPathComponent)
+        else { return nil }
+        return (url, kind)
+    }
+
     private static func loadDataRepresentation(_ provider: NSItemProvider, typeIdentifier: String) async throws -> Data {
         try await withCheckedThrowingContinuation { continuation in
             provider.loadDataRepresentation(forTypeIdentifier: typeIdentifier) { data, error in
