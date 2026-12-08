@@ -1789,15 +1789,31 @@ final class SiteWindowModel {
         presentDesignInterview()
     }
 
+    /// Apply (and clear) a pending blocked-publish request for `siteID` (#2288): the owner clicked
+    /// the notification for a publish the safety check stopped, so show the findings. Same
+    /// cold/warm calling convention as `applyPendingDesignInterviewRequest`. A window opened
+    /// fresh has no blocked outcome in memory, so there it only focuses the window.
+    @MainActor
+    func applyPendingBlockedPublishRequest(for siteID: String) {
+        guard router.consumeBlockedPublishDetailsRequest(for: siteID) else { return }
+        // Deploy only: it is the one operation that posts a blocked notice with
+        // `opensBlockedDetails` (`CompletionNoticeBuilder.deploy`). If Publish to GitHub or Backup
+        // start to post one, route it to that model's `blockedPresented` here.
+        deploy.presentBlocked()
+    }
+
     /// Route a navigator selection: pages/posts switch to preview and navigate; files open the editor.
     /// Async — leaving the current editor flushes it to disk off the main actor first, and aborts the
     /// switch if an external conflict needs resolving.
     @MainActor
-    func applyNavigatorSelection(_ id: String?) {
-        guard let id, let target = navigator?.target(for: id) else { return }
+    @discardableResult
+    func applyNavigatorSelection(_ id: String?) -> Task<Void, Never>? {
+        guard let id, let target = navigator?.target(for: id) else { return nil }
         switch target {
         case .route(let route):
-            Task {
+            // Returned (and kept as the latest) so "Show the Page" can wait until this navigation is
+            // final (#2328 review).
+            let task = Task {
                 // Captured before any `await` below, so a faster subsequent selection changing
                 // `navigator.selection` in the meantime can't be mistaken for this task's own
                 // request — same reasoning as the `.directory` branch below (#714 final review,
@@ -1852,15 +1868,19 @@ final class SiteWindowModel {
                     }
                 }
             }
+            latestNavigatorTask = task
+            return task
         case .file(let file):
             openFile(file)
+            return nil
         case .websiteSettings:
             // Same target as Website ▸ Website Settings… (#959) — see `openWebsiteSettings`.
             openWebsiteSettings()
+            return nil
         case .directory(let collection, let route):
             // #714 slice 3 (§6): a directory shows its route in the preview and its properties
             // (type, entries, feeds, template) in the inspector's collection context.
-            Task {
+            let task = Task {
                 // Captured before any `await` below, so a faster subsequent selection changing
                 // `navigator.selection` in the meantime can't be mistaken for this task's own
                 // request (#714 final review, Important 3).
@@ -1902,6 +1922,24 @@ final class SiteWindowModel {
                 // toggle this pane switch doesn't touch (#1588 Task 8 follow-up).
                 preview.wysiwygCanvas?.selectedBlockId = nil
             }
+            latestNavigatorTask = task
+            return task
+        }
+    }
+
+    /// The most recent navigator navigation (#2328 review). Selecting a row programmatically also
+    /// fires the sidebar's `onChange(of: selection)`, which starts a second navigation for the
+    /// same row; "Show the Page" waits for that one too.
+    @ObservationIgnored private var latestNavigatorTask: Task<Void, Never>?
+
+    /// Waits for `task`, then for any navigator navigation started after it, until none is newer.
+    @MainActor
+    private func awaitNavigatorSettled(from task: Task<Void, Never>?) async {
+        var awaited = task
+        await awaited?.value
+        while let latest = latestNavigatorTask, latest != awaited {
+            awaited = latest
+            await latest.value
         }
     }
 
@@ -1928,6 +1966,84 @@ final class SiteWindowModel {
             openFile(FileRef(
                 url: url, group: group,
                 name: hit.title ?? url.lastPathComponent))
+        }
+    }
+
+    /// The page a blocked-publish finding's "Show the Page" asked for, held until the sheet has
+    /// gone (#2288). Navigating in the same tick as the dismissal can drop an alert that
+    /// `leaveCurrentEditor()` raises (an external-change conflict) while the sheet animates out,
+    /// so the sheet's `onDismiss` calls ``showPendingBlockedFindingPage()`` instead.
+    @ObservationIgnored var pendingBlockedFinding: BlockedFindingTarget?
+
+    /// What to mark once the preview shows the finding's page (#2306). Set by
+    /// ``showBlockedFindingPage(_:)``; taken when its navigation is final or by the page's load,
+    /// as ``FindingRevealTiming`` decides.
+    @ObservationIgnored private var pendingFindingReveal: BlockedFindingTarget?
+
+    /// Called from the blocked-publish sheets' `onDismiss`: shows the page "Show the Page" asked
+    /// for, if any. A plain "Later" leaves nothing pending, so this no-ops.
+    @MainActor
+    func showPendingBlockedFindingPage() {
+        guard let target = pendingBlockedFinding else { return }
+        pendingBlockedFinding = nil
+        showBlockedFindingPage(target)
+    }
+
+    /// "Show the Page" on a blocked-publish finding (#2288), after the sheet is gone. A page the
+    /// navigator shows goes through the same path as a sidebar click; any other address (a
+    /// generated page, or a tree still loading) only moves the preview. When the finding is page
+    /// text, the page then marks it and selects its block (#2306): at once if the preview already
+    /// shows that page, else after the page loads. Either way only once the navigation is final,
+    /// so its block-selection reset can't undo the mark's selection (#2328 review).
+    @MainActor
+    func showBlockedFindingPage(_ target: BlockedFindingTarget) {
+        let displayBefore = preview.displayURL
+        pendingFindingReveal = target.reveal != nil ? target : nil
+        let pageAddress = target.page
+        switch BlockedFindingDestination.resolve(
+            pageAddress: pageAddress, navigatorRouteIDs: navigator?.routeIDs ?? [:]) {
+        case .navigator(let id):
+            navigator?.selection = id
+            let navigation = applyNavigatorSelection(id)
+            Task {
+                await awaitNavigatorSettled(from: navigation)
+                await finishFindingNavigation(target, displayBefore: displayBefore)
+            }
+        case .preview(let route):
+            Task {
+                guard await leaveCurrentEditor(), await leaveCurrentInspector() else {
+                    await finishFindingNavigation(target, displayBefore: displayBefore)
+                    return
+                }
+                // No navigator row matches, so no page context replaces the current one: clear
+                // the inspector before the pane switch (the #968/#969-safe path `showGraph()`
+                // and `presentCleanup()` use), and drop the old sidebar row and block selection
+                // (#1588) so neither keeps pointing at the previous page.
+                navigator?.selection = nil
+                preview.wysiwygCanvas?.selectedBlockId = nil
+                activeEditor = nil
+                await clearInspectorThenSwitchPane(to: .preview)
+                if route == "/" { preview.clearRoute() } else { preview.navigate(toRoute: route) }
+                await finishFindingNavigation(target, displayBefore: displayBefore)
+            }
+        }
+    }
+
+    /// The navigation for "Show the Page" is final: reveal now when no load will follow and the
+    /// page is showing, leave it to the load, or drop it (#2328 review).
+    @MainActor
+    private func finishFindingNavigation(_ target: BlockedFindingTarget, displayBefore: URL?) async {
+        guard pendingFindingReveal == target else { return }
+        let shown = preview.webView?.url
+        switch FindingRevealTiming.afterNavigation(
+            displayBefore: displayBefore, displayAfter: preview.displayURL, shownPath: shown?.path, page: target.page) {
+        case .wait:
+            return
+        case .drop:
+            pendingFindingReveal = nil
+        case .reveal:
+            pendingFindingReveal = nil
+            if let reveal = target.reveal { await revealFinding(reveal) }
         }
     }
 
@@ -2253,7 +2369,60 @@ final class SiteWindowModel {
     func syncEditMode(afterNavigationTo url: URL?) {
         let route = url?.path ?? preview.activeRoute
         let path = PageSourcePath.resolve(route: route, pages: scannedPages)
-        Task { await preview.syncEditMode(toPath: path) }
+        Task {
+            await preview.syncEditMode(toPath: path)
+            // After the sync, so the block editor has stamped its block ids (#2306).
+            await revealPendingFinding(at: url)
+        }
+    }
+
+    /// Marks a blocked-publish finding on the page that just loaded, if "Show the Page" asked for
+    /// it (#2306). The first navigation after the request takes it, so a later visit to the same
+    /// page never re-marks a stale finding.
+    @MainActor
+    private func revealPendingFinding(at url: URL?) async {
+        guard let pending = pendingFindingReveal, let reveal = pending.reveal else { return }
+        switch FindingRevealTiming.onLoad(
+            loadedPath: url?.path, headingToPath: preview.displayURL?.path, page: pending.page) {
+        case .wait:
+            return
+        case .drop:
+            pendingFindingReveal = nil
+        case .reveal:
+            pendingFindingReveal = nil
+            await revealFinding(reveal)
+        }
+    }
+
+    /// Asks the preview page to find, mark and select the finding (#2306). The page never returns
+    /// the value, so the log line records only what was found.
+    @MainActor
+    private func revealFinding(_ reveal: FindingReveal) async {
+        guard let webView = preview.webView else { return }
+        let raw: String?
+        do {
+            raw = try await webView.evaluateJavaScript(reveal.script) as? String
+        } catch {
+            await LogCenter.shared.append(
+                source: "safety-check", stream: .stderr,
+                text: "Show the Page: couldn't ask the page to mark the \(reveal.kind.rawValue): \(error.localizedDescription)")  // owner-error-text: not shown (Debug pane)
+            return
+        }
+        guard let result = raw.flatMap(FindingReveal.Result.decode) else {
+            await LogCenter.shared.append(
+                source: "safety-check", stream: .stderr,
+                text: "Show the Page: the page bridge isn't loaded, so the \(reveal.kind.rawValue) wasn't marked.")
+            return
+        }
+        await LogCenter.shared.append(
+            source: "safety-check", stream: .stdout,
+            text: "Show the Page: \(reveal.kind.rawValue) found=\(result.found) exact=\(result.exact) block=\(result.blockId ?? "none")")
+        // The page marks only the exact value (#2328 review). When it isn't in the page's text
+        // (it can be in a link address or hidden data), say so rather than leave the owner
+        // looking for a mark that isn't there.
+        if !result.exact {
+            contentActionError = String(localized: "Anglesite opened the page, but couldn't find the exact place on it. The item may be in a link or in hidden page data.")
+        }
     }
 
     /// The click-to-place controller for the Effects gallery sheet (Website ▸ Effects…, #768).
@@ -3102,6 +3271,7 @@ final class SiteWindowModel {
         // is handled reactively by `.onChange(of: router.pendingNavigation)` in `body`.
         applyPendingNavigation(for: resolved.id)
         applyPendingDesignInterviewRequest(for: resolved.id)
+        applyPendingBlockedPublishRequest(for: resolved.id)
         await contentGraphRefresh.value
         let assistantSession = AssistantSessionAssembler.makeSession(
             for: currentSite,

@@ -249,7 +249,7 @@ private struct CommunityDiscoverySheet: View {
 
             if let discoveryErrorMessage = communities.discoveryErrorMessage {
                 Label(discoveryErrorMessage, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+                    .labelStyle(.status(.warning))
                     .font(.callout)
             }
 
