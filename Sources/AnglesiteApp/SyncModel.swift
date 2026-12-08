@@ -81,7 +81,7 @@ final class SyncModel {
     }
 
     /// The raw engine reason behind a `.failed` status — git/bundle vocabulary the badge never
-    /// shows (#1963, D1). `SyncStatusView` keeps it under a "Details" disclosure; `apply` also
+    /// shows (#1963, D1). `SyncStatusView` keeps it under a "Show Details" disclosure; `apply` also
     /// routes it to the Debug pane.
     var failureDetail: String? {
         guard case .failed(let reason) = status else { return nil }
