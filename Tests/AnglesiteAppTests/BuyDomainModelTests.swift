@@ -267,6 +267,54 @@ import Foundation
         #expect(candidates.map(\.name) == ["example.dev"])
     }
 
+    /// #2303 review: an old pasted token without Registrar access makes Cloudflare refuse the
+    /// search. With no OAuth sign-in stored, signing in fixes it (OAuth outranks the pasted token),
+    /// so the sheet opens instead of a dead-end message.
+    @Test func unauthorizedWithoutOAuthSignInOffersSignIn() async throws {
+        let ops = FakeRegistrarOps()
+        await ops.setSearchResult(.failure(.cloudflare(.unauthorized)))
+        let model = BuyDomainModel(ops: ops, signIn: { .cancelled }, hasOAuthCredential: { false })
+        model.openSheet()
+        model.queryInput = "example"
+        model.submitSearch()
+        repeat { await Task.yield() } while model.isRunning
+
+        #expect(model.signInPresented)
+        #expect(model.phase == .searching(query: "example"))
+    }
+
+    /// The same refusal from the availability check also offers sign-in.
+    @Test func unauthorizedCheckWithoutOAuthSignInOffersSignIn() async throws {
+        let ops = FakeRegistrarOps()
+        await ops.setSearchResult(.success(["example.dev"]))
+        await ops.setCheckResult(.failure(.cloudflare(.unauthorized)))
+        let model = BuyDomainModel(ops: ops, signIn: { .cancelled }, hasOAuthCredential: { false })
+        model.openSheet()
+        model.queryInput = "example"
+        model.submitSearch()
+        repeat { await Task.yield() } while model.isRunning
+
+        #expect(model.signInPresented)
+    }
+
+    /// With an OAuth sign-in already stored, signing in again can't help, so the owner gets the
+    /// message instead of a loop of sign-in sheets.
+    @Test func unauthorizedWithOAuthSignInShowsMessage() async throws {
+        let ops = FakeRegistrarOps()
+        await ops.setSearchResult(.failure(.cloudflare(.unauthorized)))
+        let model = BuyDomainModel(ops: ops, signIn: { .cancelled }, hasOAuthCredential: { true })
+        model.openSheet()
+        model.queryInput = "example"
+        model.submitSearch()
+        repeat { await Task.yield() } while model.isRunning
+
+        #expect(!model.signInPresented)
+        guard case .failed = model.phase else {
+            Issue.record("expected .failed, got \(model.phase)")
+            return
+        }
+    }
+
     /// Closing the browser sign-in window is not an error: the sheet stays up, ready to retry.
     @Test func signInCancelledKeepsSheetOpenWithoutError() async throws {
         let ops = FakeRegistrarOps()

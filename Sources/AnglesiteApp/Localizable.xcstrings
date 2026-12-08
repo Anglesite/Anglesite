@@ -1338,6 +1338,9 @@
     "Cloudflare didn't accept this publish." : {
 
     },
+    "Cloudflare didn't let Anglesite buy domains. Remove the Cloudflare sign-in or saved token in Settings ▸ Advanced ▸ Credentials, then search again." : {
+
+    },
     "Cloudflare periodically updates this zone's robots.txt with named-bot rules for the categories you choose there (Search, Agent, Training). Anglesite's own \"AI Answers\"/\"AI Training\" signals above still apply either way." : {
 
     },
@@ -5575,9 +5578,6 @@
 
     },
     "You'll need to add these yourself" : {
-
-    },
-    "Your Cloudflare sign-in can't buy domains. Sign out in Settings ▸ Advanced ▸ Credentials, then search again to sign in." : {
 
     },
     "Your Cloudflare sign-in can't read your EmDash sites, so they can't be found. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here." : {

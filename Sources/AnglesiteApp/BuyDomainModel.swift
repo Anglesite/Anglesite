@@ -56,18 +56,25 @@ final class BuyDomainModel {
 
     private let ops: any RegistrarOperationsService
     private let signIn: @MainActor () async -> CloudflareStandaloneSignIn.Outcome
+    private let hasOAuthCredential: @MainActor () -> Bool
     private var currentSite: CurrentSite?
     private var inFlight: Task<Void, Never>?
 
     /// - Parameter signIn: Runs the Cloudflare sign-in and stores the credential. `nil` means the
     ///   production OAuth flow (`CloudflareStandaloneSignIn`); tests inject a fake. Optional rather
     ///   than a closure default per #1990 (scripts/check-async-closure-default-args.sh).
+    /// - Parameter hasOAuthCredential: Whether a Cloudflare OAuth sign-in is stored. `nil` means
+    ///   read the Keychain. When Cloudflare refuses a search and there is no sign-in, the refused
+    ///   credential is an old pasted token (or the env var) — see `parkForSignIn(query:)`.
     init(
         ops: any RegistrarOperationsService = RegistrarOperations(),
-        signIn: (@MainActor () async -> CloudflareStandaloneSignIn.Outcome)? = nil
+        signIn: (@MainActor () async -> CloudflareStandaloneSignIn.Outcome)? = nil,
+        hasOAuthCredential: (@MainActor () -> Bool)? = nil
     ) {
         self.ops = ops
         self.signIn = signIn ?? { await CloudflareStandaloneSignIn.signIn(context: "Buy a Domain") }
+        self.hasOAuthCredential = hasOAuthCredential
+            ?? { (try? KeychainStore().readCloudflareOAuthCredential()) != nil }
     }
 
     func configure(site: CurrentSite) {
@@ -202,11 +209,8 @@ final class BuyDomainModel {
     private func runSearch(query: String) async {
         // `phase` is already `.loadingResults(query:)` — set synchronously by `submitSearch()`.
         switch await ops.searchDomains(query: query) {
-        case .failure(.noToken):
-            pendingSearchQuery = query
-            tokenVerification = .idle
-            signInPresented = true
-            phase = .searching(query: query)
+        case .failure(let error) where shouldOfferSignIn(for: error):
+            parkForSignIn(query: query)
         case .failure(let error):
             phase = .failed(reason: message(for: error))
         case .success(let names):
@@ -215,6 +219,8 @@ final class BuyDomainModel {
                 return
             }
             switch await ops.checkDomainAvailability(domains: names) {
+            case .failure(let error) where shouldOfferSignIn(for: error):
+                parkForSignIn(query: query)
             case .failure(let error):
                 phase = .failed(reason: message(for: error))
             case .success(let checks):
@@ -237,6 +243,27 @@ final class BuyDomainModel {
                 phase = .results(query: query, candidates: candidates)
             }
         }
+    }
+
+    /// Whether a search failure is one that signing in fixes: no credential at all, or Cloudflare
+    /// refused a credential that isn't an OAuth sign-in. The second case is an owner with an old
+    /// pasted token that lacks Registrar access (#2303 review). The OAuth scope includes
+    /// `registrar`, and `CloudflareAPICredentials` ranks a sign-in above the pasted token, so
+    /// signing in fixes it without asking the owner to find and clear the old token.
+    private func shouldOfferSignIn(for error: RegistrarOperationError) -> Bool {
+        switch error {
+        case .noToken: return true
+        case .cloudflare(.unauthorized): return !hasOAuthCredential()
+        case .cloudflare: return false
+        }
+    }
+
+    /// Parks `query` and opens the sign-in sheet; a successful sign-in runs it again.
+    private func parkForSignIn(query: String) {
+        pendingSearchQuery = query
+        tokenVerification = .idle
+        signInPresented = true
+        phase = .searching(query: query)
     }
 
     private func runPurchase(candidate: DomainCandidate) async {
@@ -269,7 +296,9 @@ final class BuyDomainModel {
         case .cloudflare(let cfError):
             switch cfError {
             case .unauthorized:
-                return String(localized: "Your Cloudflare sign-in can't buy domains. Sign out in Settings ▸ Advanced ▸ Credentials, then search again to sign in.")
+                // Reached with an OAuth sign-in stored (otherwise search offers sign-in instead —
+                // see `shouldOfferSignIn(for:)`), or on a purchase.
+                return String(localized: "Cloudflare didn't let Anglesite buy domains. Remove the Cloudflare sign-in or saved token in Settings ▸ Advanced ▸ Credentials, then search again.")
             case .http(let status):
                 return "Cloudflare API returned HTTP \(status)."
             case .api(let msg):
