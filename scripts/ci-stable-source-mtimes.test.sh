@@ -7,6 +7,9 @@ SOURCE_SCRIPT="$(cd "$(dirname "$0")" && pwd)/ci-stable-source-mtimes.sh"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
+# The script refuses to run outside CI; these are throwaway clones, so opt in explicitly.
+export ANGLESITE_ALLOW_SOURCE_MTIMES=1
+
 fail() { echo "FAIL: $*" >&2; exit 1; }
 same_mtime() { [ ! "$1" -nt "$2" ] && [ ! "$2" -nt "$1" ]; }
 commit() { git -C "$1" -c user.email=test@example.invalid -c user.name=test commit -q -m "$2"; }
@@ -87,5 +90,22 @@ same_mtime "$WORK/first/Sources/A/two.swift" "$WORK/third/Sources/A/two.swift" &
 touch -r "$WORK/third/Sources/A/two.swift" "$WORK/third-reference"
 "$WORK/third/scripts/ci-stable-source-mtimes.sh"
 same_mtime "$WORK/third/Sources/A/two.swift" "$WORK/third-reference" || fail "second run changed a time"
+
+# Outside CI and without the opt-in it must refuse, and change nothing.
+git clone -q "$WORK/origin" "$WORK/fourth"
+touch -r "$WORK/fourth/Sources/A/one.swift" "$WORK/fourth-reference"
+if env -u CI -u ANGLESITE_ALLOW_SOURCE_MTIMES "$WORK/fourth/scripts/ci-stable-source-mtimes.sh" 2>/dev/null; then
+  fail "ran outside CI without the opt-in"
+fi
+same_mtime "$WORK/fourth/Sources/A/one.swift" "$WORK/fourth-reference" || fail "refused run still changed a time"
+
+# A git failure must fail the script with git's own error, not a confusing one from touch.
+rm -rf "$WORK/fourth/.git"
+if output=$("$WORK/fourth/scripts/ci-stable-source-mtimes.sh" 2>&1); then
+  fail "succeeded on a directory that is not a git repository"
+fi
+case "$output" in
+  *touch:*) fail "git failure was buried under a touch error: $output" ;;
+esac
 
 echo "ci-stable-source-mtimes.test.sh: all checks passed"
