@@ -110,10 +110,16 @@ public final class EffectPlacementController {
             case .failure(.ambiguous):
                 state = .failed("That spot matched more than one place on the page — try a more specific element.")
             }
-        } catch let error as PageModelClient.ModelError {
-            state = .failed(error.friendlyMessage)
         } catch {
-            state = .failed(String(describing: error))
+            // A short HUD banner, so the raw reason goes to the Debug pane (#2292).
+            let failure = EffectPlacementFailure.failure(error)
+            state = .failed(failure.summary)
+            if let detail = failure.detail {
+                Task {
+                    await LogCenter.shared.append(
+                        source: "effects", stream: .stderr, text: "effect placement failed: \(detail)")
+                }
+            }
         }
     }
 }

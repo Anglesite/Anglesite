@@ -181,6 +181,27 @@ private final class WizardFreedesignmdStubURLProtocol: URLProtocol, @unchecked S
         #expect(model.fetchError != nil)
     }
 
+    @Test @MainActor func backThenContinueClearsAnEarlierFetchError() async {
+        WizardFreedesignmdStubURLProtocol.statusCode = 500
+        WizardFreedesignmdStubURLProtocol.body = "server error"
+        let session = WizardFreedesignmdStubURLProtocol.makeSession()
+        let model = ThemeApplyWizardModel(catalog: testCatalog, businessType: "bakery",
+                                          package: AnglesitePackage(url: FileManager.default.temporaryDirectory),
+                                          session: session)
+        model.source = .freedesignmd
+        await model.advance() // load fails
+        #expect(model.fetchError != nil)
+
+        // #2292: the owner copy says "click Back and Continue to try again", so a retry that
+        // works must not keep showing the old failure.
+        WizardFreedesignmdStubURLProtocol.statusCode = 200
+        WizardFreedesignmdStubURLProtocol.body = sampleListHTML
+        model.back()
+        await model.advance()
+        #expect(model.fetchError == nil)
+        #expect(!model.freedesignmdCandidates.isEmpty)
+    }
+
     @Test @MainActor func appliesFreedesignmdSelection() async throws {
         WizardFreedesignmdStubURLProtocol.statusCode = 200
         WizardFreedesignmdStubURLProtocol.body = sampleDetailHTML

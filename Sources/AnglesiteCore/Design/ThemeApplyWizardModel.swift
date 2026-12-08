@@ -65,10 +65,11 @@ public final class ThemeApplyWizardModel: Identifiable {
     /// Terminal outcome of ``apply()`` — `nil` while the wizard is still in progress. Setter is
     /// internal: only the wizard's own apply flow may decide the outcome.
     public internal(set) var applyResult: Result<AppliedDesign, DesignApplyError>?
-    /// Owner-readable message when fetching the freedesignmd catalog failed — kept separate from
+    /// The error from fetching the freedesignmd catalog, when that failed — kept separate from
     /// ``applyResult`` because a fetch failure is recoverable (go back, retry, or pick a
-    /// built-in theme), not a terminal outcome.
-    public internal(set) var fetchError: String?
+    /// built-in theme), not a terminal outcome. The app writes the owner sentence and shows this
+    /// error only under Show Details (#2292); AnglesiteCore isn't localized.
+    public internal(set) var fetchError: (any Error)?
 
     /// The built-in theme catalog to offer — held by the model so the gallery view and
     /// ``selectedBuiltInTheme`` resolve against the same catalog instance.
@@ -164,11 +165,13 @@ public final class ThemeApplyWizardModel: Identifiable {
     }
 
     private func loadFreedesignmdCandidates() async {
+        // Clear a failure from an earlier try, so Back then Continue really tries again (#2292).
+        fetchError = nil
         do {
             let all = try await FreedesignmdCatalog.fetchSystemList(session: session)
             freedesignmdCandidates = Array(FreedesignmdCatalog.rank(all, byKeywordsIn: businessType).prefix(10))
         } catch {
-            fetchError = "Couldn't reach freedesignmd.com — \((error as NSError).localizedDescription)"
+            fetchError = error
         }
     }
 
