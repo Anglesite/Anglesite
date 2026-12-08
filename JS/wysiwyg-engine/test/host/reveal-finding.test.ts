@@ -36,9 +36,17 @@ describe("revealFinding", () => {
     expect(window.getSelection()?.toString()).toBe("555-222-3367");
   });
 
-  it("falls back to the first match of the kind when no mask equals the excerpt", () => {
-    document.body.innerHTML = `<div data-anglesite-block-id="b1">Write to jo@example.com</div>`;
-    expect(revealFinding("email", "zz…zz")).toEqual({ found: true, exact: false, blockId: "b1" });
+  it("marks and selects nothing when no match has the excerpt's mask", () => {
+    const selected: string[] = [];
+    (window as any).__anglesiteWysiwygEngine = { selection: { select: (id: string) => selected.push(id) } };
+    // Two other phone numbers: neither is the one the scan found, so neither may be pointed at.
+    document.body.innerHTML = `
+      <p data-anglesite-block-id="b1">Sales 555-111-2201</p>
+      <p data-anglesite-block-id="b2">Order 555-222-3301</p>`;
+    expect(revealFinding("phone", "•••-•••-••67")).toEqual({ found: true, exact: false, blockId: null });
+    delete (window as any).__anglesiteWysiwygEngine;
+    expect(selected).toEqual([]);
+    expect(window.getSelection()?.toString()).toBe("");
   });
 
   it("finds an SSN and reports no block when the editor has stamped none", () => {
@@ -68,6 +76,22 @@ describe("revealFinding", () => {
     revealFinding("ssn", "•••-••-••89");
     delete (window as any).__anglesiteWysiwygEngine;
     expect(selected).toEqual(["b7"]);
+  });
+
+  it("clears the highlight the first time the owner clicks or types", () => {
+    const highlights = new Map<string, unknown>();
+    (window as any).Highlight = class { constructor(..._ranges: Range[]) {} };
+    (window as any).CSS = { highlights };
+    document.body.innerHTML = `<p>SSN 123-45-6789</p>`;
+    revealFinding("ssn", "•••-••-••89");
+    expect(highlights.has("anglesite-finding")).toBe(true);
+    document.dispatchEvent(new Event("keydown"));
+    expect(highlights.has("anglesite-finding")).toBe(false);
+    highlights.set("anglesite-finding", {});
+    document.dispatchEvent(new Event("pointerdown"));
+    expect(highlights.has("anglesite-finding")).toBe(true);
+    delete (window as any).Highlight;
+    delete (window as any).CSS;
   });
 
   it("is installed as window.anglesite._revealFinding", () => {

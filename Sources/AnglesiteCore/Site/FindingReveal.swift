@@ -93,3 +93,44 @@ extension BlockedFindingDestination {
         return normalized(path) == normalized(address)
     }
 }
+
+/// When a "Show the Page" reveal runs (#2306, #2328 review). The app records the preview's
+/// `displayURL` before it decides where to go, and holds the reveal as pending. Two moments
+/// then decide it:
+///
+/// - ``afterNavigation(displayBefore:displayAfter:shownPath:page:)``, once the decision is final
+///   (the navigator or preview task has finished, including its block-selection reset). A changed
+///   `displayURL` means the web view will load it, so the load takes the reveal. An unchanged one
+///   means no load follows: reveal now if the page is showing, else drop it (the switch was
+///   cancelled, or the owner had moved the preview elsewhere).
+/// - ``onLoad(loadedPath:headingToPath:page:)``, for each finished load while one is pending.
+///
+/// The web view's own URL can't stand in for "a load will follow": after the owner clicks a link
+/// inside the preview, it shows a page the app's route doesn't name, and the route change still
+/// reloads it, which would throw away an early mark.
+public enum FindingRevealTiming {
+    public enum Step: Equatable, Sendable {
+        /// Leave it pending: a load is coming.
+        case wait
+        /// Run it now, and clear it.
+        case reveal
+        /// Clear it without running.
+        case drop
+    }
+
+    public static func afterNavigation(displayBefore: URL?, displayAfter: URL?, shownPath: String?, page: String) -> Step {
+        guard displayBefore == displayAfter else { return .wait }
+        guard let shownPath, BlockedFindingDestination.isSamePage(path: shownPath, address: page) else { return .drop }
+        return .reveal
+    }
+
+    /// A load finished at `loadedPath` while the app is heading to `headingToPath` (the path of
+    /// `displayURL`). The finding's page reveals. Another page keeps the reveal only while the app
+    /// is still heading to the finding's page (an earlier load finishing first); otherwise the
+    /// owner went elsewhere, so a later visit never marks a stale finding.
+    public static func onLoad(loadedPath: String?, headingToPath: String?, page: String) -> Step {
+        if let loadedPath, BlockedFindingDestination.isSamePage(path: loadedPath, address: page) { return .reveal }
+        if let headingToPath, BlockedFindingDestination.isSamePage(path: headingToPath, address: page) { return .wait }
+        return .drop
+    }
+}

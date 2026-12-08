@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import AnglesiteCore
 
@@ -42,5 +43,41 @@ struct FindingRevealTests {
     ])
     func samePage(path: String, address: String, same: Bool) {
         #expect(BlockedFindingDestination.isSamePage(path: path, address: address) == same)
+    }
+}
+
+@Suite("FindingRevealTiming (#2328 review)")
+struct FindingRevealTimingTests {
+    private let home = URL(string: "http://localhost:4321/")!
+    private let contact = URL(string: "http://localhost:4321/contact/")!
+
+    @Test("a changed display URL waits for the load")
+    func changedWaits() {
+        #expect(FindingRevealTiming.afterNavigation(displayBefore: home, displayAfter: contact, shownPath: "/contact/", page: "/contact/") == .wait)
+    }
+
+    @Test("the owner clicked through to the page inside the preview: the route change reloads it, so wait")
+    func clickedThroughWaits() {
+        // activeRoute was home; the web view shows /contact; Show the Page sets the route.
+        #expect(FindingRevealTiming.afterNavigation(displayBefore: home, displayAfter: contact, shownPath: "/contact", page: "/contact/") == .wait)
+    }
+
+    @Test("no load follows and the page is showing: reveal now")
+    func sameRevealsNow() {
+        #expect(FindingRevealTiming.afterNavigation(displayBefore: contact, displayAfter: contact, shownPath: "/contact", page: "/contact/") == .reveal)
+    }
+
+    @Test("no load follows and another page is showing (cancelled, or moved away): drop")
+    func sameElsewhereDrops() {
+        #expect(FindingRevealTiming.afterNavigation(displayBefore: home, displayAfter: home, shownPath: "/", page: "/contact/") == .drop)
+        #expect(FindingRevealTiming.afterNavigation(displayBefore: nil, displayAfter: nil, shownPath: nil, page: "/contact/") == .drop)
+    }
+
+    @Test("a load of the page reveals; an earlier load keeps waiting; a load elsewhere drops")
+    func onLoad() {
+        #expect(FindingRevealTiming.onLoad(loadedPath: "/contact", headingToPath: "/contact/", page: "/contact/") == .reveal)
+        #expect(FindingRevealTiming.onLoad(loadedPath: "/", headingToPath: "/contact/", page: "/contact/") == .wait)
+        #expect(FindingRevealTiming.onLoad(loadedPath: "/about/", headingToPath: "/about/", page: "/contact/") == .drop)
+        #expect(FindingRevealTiming.onLoad(loadedPath: nil, headingToPath: nil, page: "/contact/") == .drop)
     }
 }
