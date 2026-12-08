@@ -47,8 +47,9 @@ struct EmailSetupSheetView: View {
         case .buildingPlan, .applying:
             ProgressView().controlSize(.small)
         case .result(let result):
-            Image(systemName: result.failures.isEmpty ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                .foregroundStyle(result.failures.isEmpty ? .green : .yellow)
+            let clean = result.failures.isEmpty && result.removalFailures.isEmpty
+            Image(systemName: clean ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                .foregroundStyle(clean ? .green : .yellow)
                 .font(.title3)
         default:
             Image(systemName: "envelope").font(.title3)
@@ -213,6 +214,11 @@ struct EmailSetupSheetView: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
+                }
+                if !result.removalFailures.isEmpty {
+                    // The zone holds two SPF records until the old one is gone (#2422).
+                    Text("Your old SPF record couldn't be removed, so mail from your domain may go to spam. Open Set Up Business Email again to finish.")
+                        .font(.callout)
                 }
                 if !model.unfinishedValues.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {

@@ -176,16 +176,27 @@ public enum EmailSetupPlanner {
         public let records: [RecordTemplate]
         /// Provider-issued values the owner pastes; each becomes one more record.
         public let providerValues: [EmailProviderValue]
+        /// Records the zone holds now that this plan replaces: the old SPF record, once its
+        /// mechanisms are merged into the plan's own (#2422). `EmailSetupExecutor` removes each
+        /// one after the adds, so the name keeps a single SPF record.
+        /// ``EmailSetupPlanner/removingExisting(_:from:domain:)`` fills this in.
+        public let staleRecords: [DNSRecord]
 
-        public init(provider: Provider, records: [RecordTemplate], providerValues: [EmailProviderValue]) {
+        public init(
+            provider: Provider, records: [RecordTemplate], providerValues: [EmailProviderValue],
+            staleRecords: [DNSRecord] = []
+        ) {
             self.provider = provider
             self.records = records
             self.providerValues = providerValues
+            self.staleRecords = staleRecords
         }
 
         /// This plan with `extra` records appended (the records built from pasted values).
         public func adding(_ extra: [RecordTemplate]) -> DNSPlan {
-            DNSPlan(provider: provider, records: records + extra, providerValues: providerValues)
+            DNSPlan(
+                provider: provider, records: records + extra, providerValues: providerValues,
+                staleRecords: staleRecords)
         }
     }
 
@@ -324,7 +335,54 @@ public enum EmailSetupPlanner {
         guard merged != plan.records[index].content else { return plan }
         var records = plan.records
         records[index] = RecordTemplate(type: "TXT", name: "@", content: merged)
-        return DNSPlan(provider: plan.provider, records: records, providerValues: plan.providerValues)
+        return DNSPlan(
+            provider: plan.provider, records: records, providerValues: plan.providerValues,
+            staleRecords: plan.staleRecords)
+    }
+
+    /// ``reconcilingExistingSPF(in:existingSPFRecordContent:)`` for a zone listing: finds the
+    /// apex SPF record in `existing` itself. Cloudflare can return TXT content in quotes, so
+    /// the quotes come off before the merge. `existing` names are fully qualified.
+    public static func reconcilingExistingSPF(in plan: DNSPlan, existing: [DNSRecord], domain: String) -> DNSPlan {
+        let current = apexSPFRecords(in: existing, domain: normalizedName(domain)).first
+        return reconcilingExistingSPF(in: plan, existingSPFRecordContent: current.map { unquoted($0.content) })
+    }
+
+    /// The SPF records at the zone's apex. `domain` is already normalized.
+    private static func apexSPFRecords(in existing: [DNSRecord], domain: String) -> [DNSRecord] {
+        existing.filter {
+            $0.type.uppercased() == "TXT" && normalizedName($0.name) == domain
+                && unquoted($0.content).lowercased().hasPrefix("v=spf1")
+        }
+    }
+
+    private static func isApexSPF(_ record: RecordTemplate) -> Bool {
+        record.type.uppercased() == "TXT" && record.name == "@" && record.content.lowercased().hasPrefix("v=spf1")
+    }
+
+    private static func unquoted(_ content: String) -> String {
+        content.replacingOccurrences(of: "\"", with: "").trimmingCharacters(in: .whitespaces)
+    }
+
+    /// What an SPF record lets send: its terms, without the version tag and the closing `all`.
+    private static func spfTerms(_ content: String) -> Set<String> {
+        Set(unquoted(content).lowercased().split(separator: " ").map(String.init).filter {
+            $0 != "v=spf1" && $0.trimmingCharacters(in: CharacterSet(charactersIn: "+-~?")) != "all"
+        })
+    }
+
+    /// The apex SPF records in `existing` that `plan`'s SPF record replaces (#2422). Two SPF
+    /// records at one name make SPF fail for every sender
+    /// ([RFC 7208 §4.5](https://www.rfc-editor.org/rfc/rfc7208#section-4.5)), so the old one
+    /// has to go once the merged one is in. A record counts only when the plan's SPF holds
+    /// every term it has: removing any other record would drop a sender the owner set up.
+    private static func staleSPFRecords(in existing: [DNSRecord], replacedBy plan: DNSPlan, domain: String) -> [DNSRecord] {
+        let planned = plan.records.filter(isApexSPF)
+        guard planned.count == 1, let content = planned.first?.content else { return [] }
+        let terms = spfTerms(content)
+        return apexSPFRecords(in: existing, domain: domain).filter {
+            unquoted($0.content) != unquoted(content) && spfTerms($0.content).isSubset(of: terms)
+        }
     }
 
     /// Drops what `existing` already holds, so running Email Setup again (to paste a value the
@@ -340,6 +398,10 @@ public enum EmailSetupPlanner {
     ///
     /// A provider value is dropped when ``EmailProviderValue/isSet(in:domain:purpose:)`` says the
     /// zone has it.
+    ///
+    /// The result also names, in ``DNSPlan/staleRecords``, each old apex SPF record the plan's
+    /// SPF record replaces (#2422). That holds when the plan's SPF record is already in the
+    /// zone too: an earlier run added it but could not remove the old one.
     public static func removingExisting(_ existing: [DNSRecord], from plan: DNSPlan, domain: String) -> DNSPlan {
         let domain = normalizedName(domain)
         let have = Set(existing.map { key(type: $0.type, fqdn: $0.name, content: $0.content) })
@@ -363,10 +425,12 @@ public enum EmailSetupPlanner {
             }
         }
         let purpose = DomainRecordPurpose.Email.provider(plan.provider)
+        let stale = staleSPFRecords(in: existing, replacedBy: plan, domain: domain)
         return DNSPlan(
             provider: plan.provider,
             records: plan.records.filter { !isPresent($0) },
-            providerValues: plan.providerValues.filter { !$0.isSet(in: existing, domain: domain, purpose: purpose) })
+            providerValues: plan.providerValues.filter { !$0.isSet(in: existing, domain: domain, purpose: purpose) },
+            staleRecords: plan.staleRecords + stale.filter { !plan.staleRecords.contains($0) })
     }
 
     private static func normalizedName(_ name: String) -> String {

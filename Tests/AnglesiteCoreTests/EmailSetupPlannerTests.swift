@@ -139,6 +139,78 @@ import Foundation
         #expect(reconciled == plan)
     }
 
+    // MARK: - Replacing the old SPF record (#2422)
+
+    private func spfRecord(_ id: String, _ content: String) -> DNSRecord {
+        DNSRecord(id: id, type: "TXT", name: "example.com", content: content, ttl: 1, proxied: false)
+    }
+
+    private func plan(_ provider: EmailSetupPlanner.Provider, zone: [DNSRecord]) -> EmailSetupPlanner.DNSPlan {
+        let base = EmailSetupPlanner.dnsPlan(for: provider, domain: "example.com", dmarcReportEmail: "o@example.com")
+        let reconciled = EmailSetupPlanner.reconcilingExistingSPF(in: base, existing: zone, domain: "example.com")
+        return EmailSetupPlanner.removingExisting(zone, from: reconciled, domain: "example.com")
+    }
+
+    @Test func mergedSPFMarksTheOldRecordStale() {
+        let old = spfRecord("old", "v=spf1 include:old.example ~all")
+        let plan = plan(.icloudPlus, zone: [old])
+        let spf = plan.records.filter { $0.type == "TXT" && $0.name == "@" }
+        #expect(spf.map(\.content) == ["v=spf1 include:icloud.com include:old.example ~all"])
+        #expect(plan.staleRecords == [old])
+    }
+
+    @Test func mergeReadsAQuotedSPFRecord() {
+        // Cloudflare can return TXT content in quotes.
+        let old = spfRecord("old", "\"v=spf1 include:old.example ~all\"")
+        let plan = plan(.icloudPlus, zone: [old])
+        let spf = plan.records.first { $0.type == "TXT" && $0.name == "@" }
+        #expect(spf?.content == "v=spf1 include:icloud.com include:old.example ~all")
+        #expect(plan.staleRecords == [old])
+    }
+
+    @Test func noStaleRecordWhenTheZoneHasNoSPF() {
+        #expect(plan(.icloudPlus, zone: []).staleRecords.isEmpty)
+    }
+
+    @Test func noStaleRecordWhenTheSPFAlreadyHasTheProvider() {
+        let current = spfRecord("cur", "v=spf1 include:icloud.com ~all")
+        let plan = plan(.icloudPlus, zone: [current])
+        #expect(plan.staleRecords.isEmpty)
+        #expect(!plan.records.contains { $0.type == "TXT" && $0.name == "@" })
+    }
+
+    @Test func secondRunRemovesAnOldRecordLeftBehind() {
+        // An earlier run added the merged record but could not remove the old one.
+        let old = spfRecord("old", "v=spf1 include:old.example ~all")
+        let merged = spfRecord("new", "v=spf1 include:icloud.com include:old.example ~all")
+        for zone in [[old, merged], [merged, old]] {
+            let plan = plan(.icloudPlus, zone: zone)
+            #expect(!plan.records.contains { $0.type == "TXT" && $0.name == "@" })
+            #expect(plan.staleRecords == [old])
+        }
+    }
+
+    @Test func anSPFRecordThePlanDoesNotCoverIsKept() {
+        // The plan's SPF was not merged with this record, so removing it would lose a sender.
+        let other = spfRecord("other", "v=spf1 include:other.example ~all")
+        let base = EmailSetupPlanner.dnsPlan(for: .icloudPlus, domain: "example.com", dmarcReportEmail: "o@example.com")
+        let plan = EmailSetupPlanner.removingExisting([other], from: base, domain: "example.com")
+        #expect(plan.staleRecords.isEmpty)
+    }
+
+    @Test func spfOnASubdomainIsNotStale() {
+        let sub = DNSRecord(
+            id: "sub", type: "TXT", name: "mail.example.com", content: "v=spf1 include:old.example ~all",
+            ttl: 1, proxied: false)
+        #expect(plan(.icloudPlus, zone: [sub]).staleRecords.isEmpty)
+    }
+
+    @Test func addingRecordsKeepsStaleRecords() {
+        let old = spfRecord("old", "v=spf1 include:old.example ~all")
+        let extra = EmailSetupPlanner.RecordTemplate(type: "TXT", name: "@", content: "verify=abc")
+        #expect(plan(.icloudPlus, zone: [old]).adding([extra]).staleRecords == [old])
+    }
+
     // MARK: - Owner-facing copy
 
     @Test func explanationsUseSkillLanguage() {

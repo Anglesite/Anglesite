@@ -13,6 +13,7 @@ import Foundation
         var existingRecords: [DNSRecord]
         var addedTypes: [String] = []
         var addedPurposes: [String?] = []
+        var deletedIDs: [String] = []
 
         init(existingRecords: [DNSRecord] = []) {
             self.existingRecords = existingRecords
@@ -32,7 +33,10 @@ import Foundation
         func deleteRecord(
             domain: String, recordID: String, type: String?, name: String?, content: String?,
             sourceDirectory: URL?
-        ) async -> Result<Void, DomainOperationError> { .success(()) }
+        ) async -> Result<Void, DomainOperationError> {
+            deletedIDs.append(recordID)
+            return .success(())
+        }
     }
 
     /// Answers every DKIM question with `status` and no records, so no test asks real DNS.
@@ -94,6 +98,29 @@ import Foundation
         #expect(spfWasMerged)
         let spf = plan.records.first { $0.type == "TXT" && $0.name == "@" }
         #expect(spf?.content == "v=spf1 include:icloud.com include:_spf.mx.cloudflare.net ~all")
+    }
+
+    @Test func applyRemovesTheOldSPFRecordItMergedFrom() async throws {
+        // #2422: the merged record replaces the old one. Cloudflare can return TXT content in quotes.
+        let existing = DNSRecord(
+            id: "r1", type: "TXT", name: "example.com",
+            content: "\"v=spf1 include:_spf.mx.cloudflare.net ~all\"", ttl: 1, proxied: false)
+        let ops = FakeOps(existingRecords: [existing])
+        let model = EmailSetupModel(
+            siteID: "s1", sourceDirectory: try tempDirectory(), domain: "example.com", ops: ops,
+            dkimLookup: Self.lookup())
+        model.choose(ecosystem: .apple)
+        model.choose(appleTier: .personal)
+        model.dmarcReportEmail = "owner@example.com"
+        model.buildPlan()
+        repeat { await Task.yield() } while model.isRunning
+        let plan = try #require(model.reviewPlan)
+        let spf = plan.records.first { $0.type == "TXT" && $0.name == "@" }
+        #expect(spf?.content == "v=spf1 include:icloud.com include:_spf.mx.cloudflare.net ~all")
+
+        model.apply()
+        repeat { await Task.yield() } while model.isRunning
+        #expect(await ops.deletedIDs == ["r1"])
     }
 
     @Test func buildPlanLeavesPlanAloneWhenNoExistingSPF() async throws {

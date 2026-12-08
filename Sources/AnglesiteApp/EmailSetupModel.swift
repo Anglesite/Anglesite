@@ -210,17 +210,13 @@ final class EmailSetupModel: Identifiable {
     private func runBuildPlan(provider: EmailSetupPlanner.Provider, domain: String, dmarcReportEmail: String) async {
         step = .buildingPlan
         let basePlan = EmailSetupPlanner.dnsPlan(for: provider, domain: domain, dmarcReportEmail: dmarcReportEmail)
-        var existingSPF: String?
         var existing: [DNSRecord] = []
         if case .success(let records) = await ops.listRecords(domain: domain) {
             existing = records
-            existingSPF = records.first {
-                $0.type == "TXT" && $0.name.caseInsensitiveCompare(domain) == .orderedSame
-                    && $0.content.lowercased().hasPrefix("v=spf1")
-            }?.content
         }
-        let reconciled = EmailSetupPlanner.reconcilingExistingSPF(in: basePlan, existingSPFRecordContent: existingSPF)
+        let reconciled = EmailSetupPlanner.reconcilingExistingSPF(in: basePlan, existing: existing, domain: domain)
         // A second run (to paste a value the owner didn't have the first time) adds only what's new.
+        // This also names the old SPF record the merged one replaces (#2422).
         let plan = EmailSetupPlanner.removingExisting(existing, from: reconciled, domain: domain)
         existingRecords = existing
         let present = reconciled.records.filter { !plan.records.contains($0) }

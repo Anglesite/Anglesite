@@ -6421,6 +6421,9 @@
     "Your list of moderators is unchanged." : {
 
     },
+    "Your old SPF record couldn't be removed, so mail from your domain may go to spam. Open Set Up Business Email again to finish." : {
+
+    },
     "Your own terms" : {
 
     },
