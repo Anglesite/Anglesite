@@ -5,7 +5,7 @@ import AnglesiteCore
 
 /// Insert ▸ Image… failure copy (#2292): each summary says what happened and the next step, and
 /// the raw reason — a file path, an embedder error, the edit router's message — stays in
-/// `detail`, behind the alert's Show Details… button.
+/// `detail`, behind the alert's Show Details button.
 @Suite struct InsertImageFailureTests {
     @Test("an unreadable file keeps its path under Show Details only")
     func unreadable() {
@@ -18,11 +18,11 @@ import AnglesiteCore
         #expect(failure.detail != nil)
     }
 
-    @Test("a license that can't be embedded points at turning the license option off")
+    @Test("a license that can't be embedded names the license checkbox to uncheck")
     func licenseNotEmbedded() {
         let failure = InsertImageFailure.licenseNotEmbedded(CocoaError(.fileWriteUnknown))
 
-        #expect(failure.summary == "Anglesite couldn't add the license to that image. Your page is unchanged. Turn off the license option and insert the image again, or pick a different image.")
+        #expect(failure.summary == "Anglesite couldn't add the license to that image. Your page is unchanged. Uncheck “Embed a license in this file” and insert the image again, or pick a different image.")
         #expect(failure.detail != nil)
     }
 
