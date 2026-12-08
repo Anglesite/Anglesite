@@ -4,9 +4,11 @@ import SwiftUI
 /// latest save failed (#2289). It repeats the toolbar's save status inside the editor, because
 /// the owner can remove that toolbar item or it can go to the overflow menu.
 ///
-/// Icon plus words, never color alone. The raw message stays under a Details disclosure.
+/// Icon plus words, never color alone. `summary` is the owner sentence; the technical `detail`
+/// stays under a Details disclosure (#2292).
 struct SaveFailureBanner: View {
-    let message: String
+    let summary: String
+    let detail: String?
     let onTryAgain: () -> Void
 
     var body: some View {
@@ -15,13 +17,13 @@ struct SaveFailureBanner: View {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.red)
                     .accessibilityHidden(true)
-                Text("Couldn't save. Your changes are still here.")
+                Text(summary)
                     .font(.callout)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 Button("Try Again", action: onTryAgain)
             }
-            FailureDetailsView(detail: message)
+            if let detail { FailureDetailsView(detail: detail) }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)

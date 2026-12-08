@@ -12,9 +12,13 @@ protocol InspectorEditorModel: AnyObject {
     /// rather than racing the write with a concurrent `load()` (PR #532 review).
     var isSaving: Bool { get }
     var loadError: String? { get }
-    /// The message from the latest failed `save()`, or `nil`. A failed save leaves the edits
-    /// dirty, so a retry has something to write (#2289).
+    /// The technical text behind `loadError`, for Show Details (#2292). `nil` when there is none.
+    var loadErrorDetail: String? { get }
+    /// The latest failed `save()`'s owner summary, or `nil`. A failed save leaves the edits dirty,
+    /// so a retry has something to write (#2289).
     var saveError: String? { get }
+    /// The technical text behind `saveError`, for Show Details (#2292).
+    var saveErrorDetail: String? { get }
     var isLoading: Bool { get }
     var conflictDiskContents: String? { get set }
     func load() async

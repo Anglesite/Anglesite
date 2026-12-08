@@ -373,6 +373,28 @@ final class SiteWindowModel {
     /// Surfaces a Delete/Duplicate failure — mirrors `cleanup.deleteError`, but for content
     /// (page/post) delete/duplicate rather than Cleanup's dead-asset delete.
     var contentActionError: String?
+    /// Which content action `contentActionError` is about, so the alert's title can name it
+    /// instead of a generic "Couldn't complete that action" (#2292). Set when each action starts.
+    private(set) var contentActionKind: ContentActionKind = .other
+
+    /// The content actions that report through `contentActionError`.
+    enum ContentActionKind: Equatable {
+        case delete, duplicate, publish, unpublish, other
+        /// Edit ▸ Undo or Redo of a content change: the same applier runs both directions.
+        case undo
+
+        /// The alert title: what couldn't be done, in the owner's terms.
+        var failureTitle: String {
+            switch self {
+            case .delete: String(localized: "Couldn't Delete the Item")
+            case .duplicate: String(localized: "Couldn't Duplicate the Item")
+            case .publish: String(localized: "Couldn't Publish the Post")
+            case .unpublish: String(localized: "Couldn't Unpublish the Post")
+            case .undo: String(localized: "Couldn't Undo or Redo")
+            case .other: String(localized: "Couldn't Change Your Site")
+            }
+        }
+    }
     /// Non-nil ⟺ the "Add Redirect?" prompt is showing (#530), holding the route that was just
     /// deleted (a page's `route`, or a post's `postRoute(for:)`) — set by `confirmDelete()` only
     /// when the delete actually succeeded. Never break an inbound URL a user didn't choose to
@@ -1549,16 +1571,21 @@ final class SiteWindowModel {
         return (websiteInspector?.isSavingTitle ?? false) || (websiteInspector?.isSavingLang ?? false)
     }
 
-    /// The message from a save that failed and left its edits unsaved, or `nil`. Each editing
-    /// surface keeps its own `saveError`; this reads the first one while that surface still holds
-    /// edits.
+    /// The text behind a save that failed and left its edits unsaved, or `nil`, for the save
+    /// status's Details disclosure: the technical detail (#2292) when there is one, else the owner
+    /// summary. Each editing surface keeps its own failure; this reads the first one while that
+    /// surface still holds edits.
     ///
     /// It reads only the surfaces open now. A failure on a surface that was replaced (a site
     /// replay, or a teardown that saves directly) is gone with it. The settings panes show their
     /// own save errors beside their fields and are not read here.
     private var saveFailure: String? {
-        if case .text(let model) = activeEditor, model.isDirty, let error = model.saveError { return error }
-        if let model = inspectorContext?.model, model.isDirty, let error = model.saveError { return error }
+        if case .text(let model) = activeEditor, model.isDirty, let error = model.saveError {
+            return model.saveErrorDetail ?? error
+        }
+        if let model = inspectorContext?.model, model.isDirty, let error = model.saveError {
+            return model.saveErrorDetail ?? error
+        }
         if let websiteInspector, websiteInspector.isDirty { return websiteInspector.saveError }
         return nil
     }
@@ -2625,6 +2652,7 @@ final class SiteWindowModel {
     func applyContentUndo(
         _ mutation: ContentUndoCoordinator.Mutation
     ) async -> ContentUndoCoordinator.ApplyOutcome {
+        contentActionKind = .undo
         guard let site else { return .failed }
         let url = site.sourceDirectory.appendingPathComponent(mutation.relativePath)
 
@@ -2686,6 +2714,7 @@ final class SiteWindowModel {
     /// restore reopens it (#675).
     @MainActor
     func confirmDelete() async {
+        contentActionKind = .delete
         guard let item = deleteConfirmation else { return }
         deleteConfirmation = nil
         guard let site, case .route = item.target else { return }
@@ -2749,6 +2778,7 @@ final class SiteWindowModel {
     /// route (page) or slug (post) per that type's own doc comment.
     @MainActor
     func duplicate(id: String) async {
+        contentActionKind = .duplicate
         guard let site else { return }
 
         let result: ContentCreateResult
@@ -2790,6 +2820,7 @@ final class SiteWindowModel {
     /// no-confirmation precedent as `duplicate(id:)`.
     @MainActor
     func publish(id: String) async {
+        contentActionKind = .publish
         guard let site else { return }
         guard let post = await contentGraph.post(id: id) else {
             reportUnresolvedRow(id: id)
@@ -2810,6 +2841,7 @@ final class SiteWindowModel {
     /// Unpublishes the post at `id` (#798): sets `draft: true`, leaving `publishDate` untouched.
     @MainActor
     func unpublish(id: String) async {
+        contentActionKind = .unpublish
         guard let site else { return }
         guard let post = await contentGraph.post(id: id) else {
             reportUnresolvedRow(id: id)

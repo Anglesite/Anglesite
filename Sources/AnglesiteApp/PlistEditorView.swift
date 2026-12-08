@@ -164,6 +164,7 @@ struct PlistEditorView: View {
                 Label("Can't open website details", systemImage: "exclamationmark.triangle")
             } description: {
                 Text(loadError)
+                if let detail = model.loadErrorDetail { FailureDetailsView(detail: detail) }
             }
         } else if model.isLoading {
             ProgressView().controlSize(.small)
@@ -222,14 +223,17 @@ struct PlistEditorView: View {
 
                     switch selectedTab {
                     case .website:
+                        inTabError(model.langError, detail: model.langErrorDetail)
                         websiteTab
                     case .analytics:
                         analyticsTab
                     case .redirects:
+                        inTabError(model.redirectsError, detail: model.redirectsErrorDetail)
                         redirectsTab
                     case .licensing:
                         ContentLicensingTab(model: model)
                     case .emailSecurity:
+                        inTabError(model.mtaStsError, detail: model.mtaStsErrorDetail)
                         emailSecurityTab
                     case .securityReports:
                         securityReportsTab
@@ -241,6 +245,20 @@ struct PlistEditorView: View {
                 }
                 .padding()
                 .frame(maxWidth: .infinity, alignment: .topLeading)
+            }
+        }
+    }
+
+    /// A tab's own error, for the tabs whose error otherwise shows only in the banner on the
+    /// other tabs (#2292): the owner summary, with the technical text under Show Details.
+    @ViewBuilder
+    private func inTabError(_ summary: String?, detail: String?) -> some View {
+        if let summary {
+            VStack(alignment: .leading, spacing: 4) {
+                Label(summary, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .font(.callout)
+                if let detail { FailureDetailsView(detail: detail) }
             }
         }
     }
@@ -300,6 +318,7 @@ struct PlistEditorView: View {
                 Label(iconError, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
                     .font(.callout)
+                if let detail = model.iconErrorDetail { FailureDetailsView(detail: detail) }
             }
             publishingSection
             auditsSection
@@ -326,6 +345,7 @@ struct PlistEditorView: View {
                     Text(externalLinkCheckError)
                         .font(.callout)
                         .foregroundStyle(.red)
+                    if let detail = model.externalLinkCheckErrorDetail { FailureDetailsView(detail: detail) }
                 }
             }
         }
@@ -409,7 +429,9 @@ struct PlistEditorView: View {
                             Button {
                                 showingCustomAnalyticsHelp = true
                             } label: {
-                                Image(systemName: "questionmark.circle")
+                                Label("About custom analytics", systemImage: "questionmark.circle")
+                                    .labelStyle(.iconOnly)
+                                    .minimumHitRegion()
                             }
                             .buttonStyle(.plain)
                             .help("About custom analytics")
@@ -446,6 +468,7 @@ struct PlistEditorView: View {
                     Label(customAnalyticsMessage, systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
                         .font(.callout)
+                    if let detail = model.analyticsErrorDetail { FailureDetailsView(detail: detail) }
                 }
             }
             rumSummarySection
@@ -479,6 +502,7 @@ struct PlistEditorView: View {
                         Label(rumSummaryError, systemImage: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange)
                             .font(.callout)
+                        if let detail = model.rumSummaryErrorDetail { FailureDetailsView(detail: detail) }
                     } else if let summary = model.rumSummary {
                         if summary.dailyPageviews.isEmpty {
                             Text("No traffic recorded in the last 7 days.")
@@ -734,6 +758,7 @@ struct PlistEditorView: View {
                 Label(securityReportingError, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
                     .font(.callout)
+                if let detail = model.securityReportingErrorDetail { FailureDetailsView(detail: detail) }
             }
 
             if model.isSavingSecurityReporting || model.isCheckingRepoSecurity {
@@ -1011,6 +1036,7 @@ struct PlistEditorView: View {
                         Label(socialError, systemImage: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange)
                             .font(.callout)
+                        if let detail = model.socialErrorDetail { FailureDetailsView(detail: detail) }
                     }
                     Link(destination: URL(string: "https://standard.site/")!) {
                         Label("Learn more about Atmosphere", systemImage: "arrow.up.forward.app")
@@ -1129,6 +1155,7 @@ struct PlistEditorView: View {
                 Label(workersError, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
                     .font(.callout)
+                if let detail = model.workersErrorDetail { FailureDetailsView(detail: detail) }
             }
 
             ForEach(model.workerGroups) { group in
@@ -1175,6 +1202,7 @@ struct PlistEditorView: View {
                 Label(inboxCaptureError, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
                     .font(.callout)
+                if let detail = model.inboxCaptureErrorDetail { FailureDetailsView(detail: detail) }
             }
             if model.inboxCaptureEnabled {
                 Divider()

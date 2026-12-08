@@ -34,10 +34,13 @@ final class FileEditorModel {
     var savedText: String { fileSession.savedContents }
     var lastModified: Date? { fileSession.lastModified }
     private(set) var loadError: String?
-    /// The message from the latest failed `save()`, or `nil`. Kept apart from `loadError` so a
-    /// failed save leaves the editor open and the buffer dirty: the toolbar's save status shows
-    /// "Couldn't save" with Try Again (#2289), and the retry has edits to write.
-    private(set) var saveError: String?
+    /// The latest failed `save()`, or `nil`. Kept apart from `loadError` so a failed save leaves
+    /// the editor open and the buffer dirty: the toolbar's save status shows "Couldn't save" with
+    /// Try Again (#2289), and the retry has edits to write. Owner summary as `saveError`, the
+    /// thrown error under Show Details as `saveErrorDetail` (#2292).
+    private(set) var saveFailure: OwnerFacingCopy.Failure?
+    var saveError: String? { saveFailure?.summary }
+    var saveErrorDetail: String? { saveFailure?.detail }
     private(set) var isLoading = false
     /// Non-nil ⟺ the on-disk file changed under a dirty buffer and the user must choose
     /// Keep/Reload. Drives the conflict alert in `MainPaneEditorView`.
@@ -65,7 +68,7 @@ final class FileEditorModel {
             text = try await session.load(from: url)
             fileSession = session
             loadError = nil
-            saveError = nil
+            saveFailure = nil
             warnIfNoModificationDate(after: "load")
         } catch {
             loadError = error.localizedDescription
@@ -89,11 +92,14 @@ final class FileEditorModel {
             var session = fileSession
             try await session.save(contents, to: url)
             fileSession = session
-            saveError = nil
+            saveFailure = nil
             warnIfNoModificationDate(after: "save")
             return true
         } catch {
-            saveError = String(localized: "Save failed: \(error.localizedDescription)")
+            saveFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save your changes to this file."),
+                next: String(localized: "Your changes are still here. Try again."),
+                error: error)
             return false
         }
     }

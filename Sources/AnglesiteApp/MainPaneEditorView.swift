@@ -36,7 +36,9 @@ struct MainPaneEditorView: View {
             header
             Divider()
             if model.isDirty, let saveError = model.saveError {
-                SaveFailureBanner(message: saveError) { Task { await model.save() } }
+                SaveFailureBanner(summary: saveError, detail: model.saveErrorDetail) {
+                    Task { await model.save() }
+                }
                 Divider()
             }
             Group {

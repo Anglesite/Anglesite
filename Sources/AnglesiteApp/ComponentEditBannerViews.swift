@@ -19,9 +19,12 @@ struct ComponentConflictBanner: View {
             Button {
                 model.conflict = false
             } label: {
-                Image(systemName: "xmark.circle.fill")
+                Label("Dismiss", systemImage: "xmark.circle.fill")
+                    .labelStyle(.iconOnly)
+                    .minimumHitRegion()
             }
             .buttonStyle(.plain)
+            .help("Dismiss")
             .foregroundStyle(.secondary)
         }
         .padding(8)
