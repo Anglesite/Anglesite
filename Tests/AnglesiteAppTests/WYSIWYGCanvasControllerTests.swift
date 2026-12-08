@@ -234,6 +234,26 @@ struct WYSIWYGCanvasControllerTests {
         #expect(script.hasSuffix(", \"b1\")"))
     }
 
+    @Test("mountScript passes the engine's translated text as a fourth argument (#2408)")
+    func mountScriptPassesStrings() throws {
+        let model = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: [], blocks: [:])
+        let strings = ["selectionToolbar.accept": "Accepter", "imageDrop.failed": "Échec, réessayez"]
+
+        let script = WYSIWYGCanvasController.mountScript(for: model, displayNames: [:], selectedBlockId: "b1", strings: strings)
+
+        let marker = ", \"b1\", "
+        let range = try #require(script.range(of: marker))
+        let stringsJSON = String(script[range.upperBound...].dropLast())
+        #expect(try JSONDecoder().decode([String: String].self, from: Data(stringsJSON.utf8)) == strings)
+    }
+
+    @Test("WYSIWYGEngineStrings has text for every entry (#2408)")
+    func engineStringsTableIsComplete() {
+        // The key set itself is checked against the engine by `strings.test.ts`; here, only that
+        // every entry resolves to text (a missing catalog entry still yields its default).
+        #expect(WYSIWYGEngineStrings.table.values.allSatisfy { !$0.isEmpty })
+    }
+
     @Test("unmountScript is the literal unmount() call")
     func unmountScriptLiteral() {
         #expect(WYSIWYGCanvasController.unmountScript == "window.__anglesiteWysiwygMount?.unmount?.()")
