@@ -129,10 +129,10 @@ struct ModerationView: View {
                 Text("This comment can't be shown until your inbox is reachable.").foregroundStyle(.secondary)
             }
             HStack {
-                Button("Show this comment") { Task { await moderation.showComment(item) } }
+                Button("Show This Comment") { Task { await moderation.showComment(item) } }
                     .disabled(!canRule || interaction == nil)
                     .accessibilityLabel(author.map { Text("Show the comment from \($0)") } ?? Text("Show this comment"))
-                Button("Keep it hidden") { Task { await moderation.keepHidden(item) } }
+                Button("Keep It Hidden") { Task { await moderation.keepHidden(item) } }
                     .disabled(!canRule)
                     .accessibilityLabel(author.map { Text("Hide the comment from \($0)") } ?? Text("Keep it hidden"))
                 if inFlight {
