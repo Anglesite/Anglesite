@@ -73,4 +73,14 @@ enum BlockMoveAnnouncement {
         AccessibilityNotification.Announcement(
             text(direction: direction, newIndex: newIndex, siblingCount: siblingCount)).post()
     }
+
+    /// Block Paste's announcement (#2316) — same position wording as a move.
+    static func pastedText(newIndex: Int, siblingCount: Int) -> String {
+        String(localized: "Pasted. Position \(newIndex + 1) of \(siblingCount).")
+    }
+
+    @MainActor
+    static func postPasted(newIndex: Int, siblingCount: Int) {
+        AccessibilityNotification.Announcement(pastedText(newIndex: newIndex, siblingCount: siblingCount)).post()
+    }
 }
