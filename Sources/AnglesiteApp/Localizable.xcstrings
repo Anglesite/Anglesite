@@ -396,9 +396,6 @@
     "AI explanation" : {
 
     },
-    "AI summary — verify against the log below" : {
-
-    },
     "AI systems" : {
 
     },
@@ -471,6 +468,9 @@
     "Add DNS Records" : {
 
     },
+    "Add Declaration" : {
+
+    },
     "Add Google verification" : {
 
     },
@@ -493,6 +493,9 @@
 
     },
     "Add Redirect" : {
+
+    },
+    "Add Rule" : {
 
     },
     "Add Site" : {
@@ -525,9 +528,6 @@
     "Add comments to ${site}" : {
 
     },
-    "Add declaration" : {
-
-    },
     "Add donations to ${site}" : {
 
     },
@@ -549,7 +549,16 @@
     "Add record" : {
 
     },
-    "Add rule" : {
+    "Added the community to your list" : {
+
+    },
+    "Added the website to your list" : {
+
+    },
+    "Adding the community to your list…" : {
+
+    },
+    "Adding the website to your list…" : {
 
     },
     "Address" : {
@@ -781,6 +790,12 @@
 
     },
     "Applied" : {
+
+    },
+    "Applied the community theme" : {
+
+    },
+    "Applied your theme" : {
 
     },
     "Applied." : {
@@ -1127,7 +1142,7 @@
     "Cancel" : {
 
     },
-    "Cancel response" : {
+    "Cancel Response" : {
 
     },
     "Canceled." : {
@@ -1224,6 +1239,9 @@
         }
       }
     },
+    "Checking your site for problems" : {
+
+    },
     "Checking…" : {
 
     },
@@ -1311,7 +1329,7 @@
     "Clear %@" : {
 
     },
-    "Clear filter" : {
+    "Clear Filter" : {
 
     },
     "Click **Create Token**, then copy it and paste it below." : {
@@ -1548,6 +1566,9 @@
     "Copied" : {
 
     },
+    "Copied the template" : {
+
+    },
     "Copies %@ to the clipboard" : {
 
     },
@@ -1564,6 +1585,9 @@
 
     },
     "Copy Details" : {
+
+    },
+    "Copy Log" : {
 
     },
     "Copy Review" : {
@@ -1585,9 +1609,6 @@
 
     },
     "Copy local worker URL" : {
-
-    },
-    "Copy log" : {
 
     },
     "Copy markdown link to clipboard" : {
@@ -1931,16 +1952,22 @@
     "Create" : {
 
     },
-    "Create a website" : {
+    "Create New Site…" : {
 
     },
-    "Create new site…" : {
+    "Create a website" : {
 
     },
     "Create one with **Add Site → Create new site…**, or use **Add Site → Import existing site…** to add an existing `.anglesite` package." : {
 
     },
-    "Create the variant page" : {
+    "Create the Variant Page" : {
+
+    },
+    "Created the community file" : {
+
+    },
+    "Created the website file" : {
 
     },
     "Creating…" : {
@@ -2153,7 +2180,7 @@
     "Edit Page" : {
 
     },
-    "Edit and re-analyze" : {
+    "Edit and Reanalyze" : {
 
     },
     "Edit its content from the page editor, then choose what counts as a win below." : {
@@ -2210,7 +2237,7 @@
     "Enable" : {
 
     },
-    "Enable & retry" : {
+    "Enable & Retry" : {
 
     },
     "Enable AI Search" : {
@@ -2228,7 +2255,7 @@
     "Enable Tor Browser access for this site via Cloudflare's zone-level setting" : {
 
     },
-    "End test early" : {
+    "End Test Early" : {
 
     },
     "Enforce" : {
@@ -2336,6 +2363,9 @@
     "Failed to load zone settings" : {
 
     },
+    "Failed: %@" : {
+
+    },
     "Fediverse Handle" : {
 
     },
@@ -2403,6 +2433,9 @@
 
     },
     "Finished" : {
+
+    },
+    "Finishing up" : {
 
     },
     "Firefox" : {
@@ -2573,6 +2606,9 @@
     "Hide Chat" : {
 
     },
+    "Hide Details" : {
+
+    },
     "Hide Inspector" : {
 
     },
@@ -2654,6 +2690,9 @@
     "Import Content" : {
 
     },
+    "Import Existing Site…" : {
+
+    },
     "Import Site…" : {
 
     },
@@ -2661,9 +2700,6 @@
 
     },
     "Import complete" : {
-
-    },
-    "Import existing site…" : {
 
     },
     "Import from Phone" : {
@@ -2712,6 +2748,9 @@
 
     },
     "Installed" : {
+
+    },
+    "Installing…" : {
 
     },
     "Instance \"%@\" is provisioned." : {
@@ -2766,10 +2805,10 @@
         }
       }
     },
-    "Just a few" : {
+    "Just Me" : {
 
     },
-    "Just me" : {
+    "Just a few" : {
 
     },
     "Justify" : {
@@ -2779,6 +2818,9 @@
 
     },
     "Keep Empty" : {
+
+    },
+    "Keep It Hidden" : {
 
     },
     "Keep My Changes" : {
@@ -2793,7 +2835,7 @@
     "Keep it hidden" : {
 
     },
-    "Keep the original" : {
+    "Keep the Original" : {
 
     },
     "Keep which version" : {
@@ -2957,10 +2999,10 @@
     "Load More" : {
 
     },
-    "Load Settings" : {
+    "Load Records" : {
 
     },
-    "Load records" : {
+    "Load Settings" : {
 
     },
     "Loading effects…" : {
@@ -3374,9 +3416,6 @@
     "Not enough traffic yet — the retired skill's rule of thumb is 30+ days or 500+ visitors per variant before trusting an inconclusive result." : {
 
     },
-    "Not now" : {
-
-    },
     "Not published" : {
 
     },
@@ -3596,6 +3635,9 @@
     "Page (e.g. /contact/thanks/)" : {
 
     },
+    "Page Address (Optional)" : {
+
+    },
     "Pages" : {
 
     },
@@ -3713,6 +3755,12 @@
     "Preformatted Text" : {
 
     },
+    "Prepared the starter content" : {
+
+    },
+    "Preparing your pages" : {
+
+    },
     "Preserve as Hand-Authored" : {
 
     },
@@ -3785,10 +3833,13 @@
     "Progress: %lld of 3 steps complete" : {
 
     },
+    "Prohibits" : {
+
+    },
     "Project Style Guide" : {
 
     },
-    "Promote the variant" : {
+    "Promote the Variant" : {
 
     },
     "Props" : {
@@ -3896,6 +3947,9 @@
     "Purpose" : {
 
     },
+    "Putting your site online" : {
+
+    },
     "Quarantined copies" : {
 
     },
@@ -3980,7 +4034,7 @@
     "Regenerate…" : {
 
     },
-    "Registered business" : {
+    "Registered Business" : {
 
     },
     "Registrar: %@" : {
@@ -4004,13 +4058,13 @@
     "Reload Preview" : {
 
     },
+    "Reload Sites" : {
+
+    },
     "Reload from Disk" : {
 
     },
     "Reload site list" : {
-
-    },
-    "Reload sites" : {
 
     },
     "Remaining audit findings" : {
@@ -4055,7 +4109,7 @@
     "Rename" : {
 
     },
-    "Rename & retry" : {
+    "Rename & Retry" : {
 
     },
     "Rename Site" : {
@@ -4113,6 +4167,9 @@
     "Require TLS for mail delivered to this domain. Start in testing mode and only switch to enforce after your mail provider is working cleanly." : {
 
     },
+    "Required" : {
+
+    },
     "Required DNS Records" : {
 
     },
@@ -4128,7 +4185,7 @@
     "Rescan Now" : {
 
     },
-    "Reset conversation" : {
+    "Reset Conversation" : {
 
     },
     "Resolve" : {
@@ -4241,9 +4298,6 @@
 
     },
     "Run Verification" : {
-
-    },
-    "Run again" : {
 
     },
     "Run the structured accessibility audit against this site" : {
@@ -4555,6 +4609,9 @@
     "Show Source" : {
 
     },
+    "Show This Comment" : {
+
+    },
     "Show Website Inspector" : {
 
     },
@@ -4735,9 +4792,6 @@
     "Skipped" : {
 
     },
-    "Slug" : {
-
-    },
     "Social Media Plan" : {
 
     },
@@ -4789,16 +4843,19 @@
     "Start Preview" : {
 
     },
+    "Start Your Test" : {
+
+    },
     "Start a design interview for ${site}" : {
 
     },
-    "Start with this idea" : {
-
-    },
-    "Start your test" : {
+    "Start with This Idea" : {
 
     },
     "Started" : {
+
+    },
+    "Started installing" : {
 
     },
     "Starting your test…" : {
@@ -4815,6 +4872,16 @@
     },
     "Status of ${site}" : {
 
+    },
+    "Step %lld of %lld: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Step %1$lld of %2$lld: %3$@"
+          }
+        }
+      }
     },
     "Still processing %@. Once it finishes, come back and use \"I already own a domain\" with %@ to connect it." : {
       "localizations" : {
@@ -4902,6 +4969,9 @@
 
     },
     "Tag" : {
+
+    },
+    "Telling other sites about your changes" : {
 
     },
     "Template" : {
@@ -5183,6 +5253,9 @@
     "Title, description, and body can't be edited for this page type yet." : {
 
     },
+    "Token" : {
+
+    },
     "Token usage and cost" : {
 
     },
@@ -5262,13 +5335,16 @@
     "Unchecked code from another service" : {
 
     },
+    "Unclear" : {
+
+    },
     "Underline" : {
 
     },
     "Undo" : {
 
     },
-    "Undo anyway" : {
+    "Undo Anyway" : {
 
     },
     "Undo isn't available until this site's editor finishes starting." : {
@@ -5340,7 +5416,10 @@
     "Use Suggestion" : {
 
     },
-    "Use a different domain" : {
+    "Use This Page" : {
+
+    },
+    "Use a Different Domain" : {
 
     },
     "Use a temporary Cloudflare Pages domain later, such as %@." : {
@@ -5356,9 +5435,6 @@
 
     },
     "Use this domain as your Bluesky handle" : {
-
-    },
-    "Use this page" : {
 
     },
     "Use “%@” from Contacts for %@?" : {
@@ -5451,6 +5527,9 @@
     "Waiting for sign-in…" : {
 
     },
+    "Warning: %@" : {
+
+    },
     "Warnings" : {
 
     },
@@ -5458,6 +5537,9 @@
 
     },
     "We'll connect %@ on your next Publish." : {
+
+    },
+    "Web Address" : {
 
     },
     "Web Video…" : {
@@ -5599,6 +5681,9 @@
 
     },
     "Writing" : {
+
+    },
+    "Written on this Mac by Apple Intelligence. Check it against the details." : {
 
     },
     "Yes, mostly Apple" : {
@@ -5832,13 +5917,7 @@
     "name" : {
 
     },
-    "optional" : {
-
-    },
     "owner@example.com" : {
-
-    },
-    "paste token" : {
 
     },
     "property" : {
@@ -5919,18 +5998,6 @@
           }
         }
       }
-    },
-    "✅ Permits" : {
-
-    },
-    "❔ Unclear" : {
-
-    },
-    "👥" : {
-
-    },
-    "🚫 Prohibits" : {
-
     }
   },
   "version" : "1.0"

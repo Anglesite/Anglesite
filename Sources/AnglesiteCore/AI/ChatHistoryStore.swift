@@ -137,7 +137,7 @@ public actor ChatHistoryStore {
         try handle.write(contentsOf: data)
     }
 
-    /// Truncate the history file. Used by "Reset conversation" in the UI.
+    /// Truncate the history file. Used by "Reset Conversation" in the UI.
     public func clear() throws {
         guard fileManager.fileExists(atPath: fileURL.path) else { return }
         try Data().write(to: fileURL, options: .atomic)
