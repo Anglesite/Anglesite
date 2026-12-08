@@ -777,6 +777,9 @@
     "Anglesite couldn't open that image file." : {
 
     },
+    "Anglesite couldn't open this file." : {
+
+    },
     "Anglesite couldn't read this component's layout, so it can't be edited visually. It may use code Anglesite doesn't understand yet, or an edit made outside Anglesite may have left it incomplete. Your other pages and components aren't affected." : {
 
     },
@@ -835,6 +838,9 @@
 
     },
     "Anglesite couldn't save this change." : {
+
+    },
+    "Anglesite couldn't save this file." : {
 
     },
     "Anglesite couldn't save this site's changes into its history. Your edits are still on this Mac." : {
@@ -1552,6 +1558,9 @@
 
     },
     "Click Retry." : {
+
+    },
+    "Click Save to try again." : {
 
     },
     "Click Try Again." : {
@@ -3719,6 +3728,9 @@
     "Open in Browser" : {
 
     },
+    "Open it again, or click Reveal in Finder to see it." : {
+
+    },
     "Open the Anglesite app on your iPhone or iPad and scan this code to pair it with this Mac. The code carries this Mac's device ID and public key — nothing leaves your iCloud account." : {
 
     },
@@ -4519,9 +4531,6 @@
     "Save as Annotation" : {
 
     },
-    "Save failed: %@" : {
-
-    },
     "Save the imported site package." : {
 
     },
@@ -5175,6 +5184,9 @@
 
     },
     "The feeds you follow are unchanged." : {
+
+    },
+    "The file is unchanged." : {
 
     },
     "The host your next publish goes to. Whatever you published before stays online until you publish again. GitHub Pages publishes with the GitHub token in Settings → Advanced → Credentials." : {
@@ -5881,6 +5893,9 @@
 
     },
     "Your Cloudflare token can't manage KV namespaces — recreate it from Settings → Credentials." : {
+
+    },
+    "Your changes are still here in the editor." : {
 
     },
     "Your changes weren't published" : {

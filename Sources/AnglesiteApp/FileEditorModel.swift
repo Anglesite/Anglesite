@@ -33,7 +33,17 @@ final class FileEditorModel {
     private var fileSession = EditableFileSession()
     var savedText: String { fileSession.savedContents }
     var lastModified: Date? { fileSession.lastModified }
-    private(set) var loadError: String?
+    private(set) var loadFailure: OwnerFacingCopy.Failure?
+    /// The owner summary of `loadFailure`; `loadErrorDetail` holds its Show Details text (#2292).
+    /// Only a failed *read* sets this: it replaces the editor with the "Can't open" state.
+    var loadError: String? { loadFailure?.summary }
+    var loadErrorDetail: String? { loadFailure?.detail }
+    /// A failed *write*. Kept apart from `loadFailure` so the editor and its unsaved text stay on
+    /// screen and the buffer stays dirty: leaving the editor then retries the save instead of
+    /// dropping the edits, and window teardown still persists them (#2292).
+    private(set) var saveFailure: OwnerFacingCopy.Failure?
+    var saveError: String? { saveFailure?.summary }
+    var saveErrorDetail: String? { saveFailure?.detail }
     private(set) var isLoading = false
     /// Non-nil ⟺ the on-disk file changed under a dirty buffer and the user must choose
     /// Keep/Reload. Drives the conflict alert in `MainPaneEditorView`.
@@ -60,10 +70,11 @@ final class FileEditorModel {
             var session = fileSession
             text = try await session.load(from: url)
             fileSession = session
-            loadError = nil
+            loadFailure = nil
+            saveFailure = nil
             warnIfNoModificationDate(after: "load")
         } catch {
-            loadError = error.localizedDescription
+            loadFailure = FileEditorFailure.load(error)
         }
     }
 
@@ -84,10 +95,11 @@ final class FileEditorModel {
             var session = fileSession
             try await session.save(contents, to: url)
             fileSession = session
+            saveFailure = nil
             warnIfNoModificationDate(after: "save")
             return true
         } catch {
-            loadError = String(localized: "Save failed: \(error.localizedDescription)")
+            saveFailure = FileEditorFailure.save(error)
             return false
         }
     }
@@ -148,5 +160,27 @@ final class FileEditorModel {
                 text: EditableFileSession.missingModificationDateWarning(after: op, path: path)
             )
         }
+    }
+}
+
+/// The owner copy for the file editor's failures (#2292), kept apart from the model so tests can
+/// pin it. The raw error is only in `detail`, behind Show Details.
+enum FileEditorFailure {
+    /// The file couldn't be read. Nothing was written.
+    static func load(_ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't open this file."),
+            safe: String(localized: "The file is unchanged."),
+            next: String(localized: "Open it again, or click Reveal in Finder to see it."),
+            error: error)
+    }
+
+    /// The buffer couldn't be written. The edits stay in the editor (the buffer stays dirty).
+    static func save(_ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't save this file."),
+            safe: String(localized: "Your changes are still here in the editor."),
+            next: String(localized: "Click Save to try again."),
+            error: error)
     }
 }

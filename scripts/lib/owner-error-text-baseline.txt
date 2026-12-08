@@ -10,7 +10,6 @@
 3 Sources/AnglesiteApp/DevicePairingSettingsView.swift
 2 Sources/AnglesiteApp/DomainConfigAuditModel.swift
 1 Sources/AnglesiteApp/EffectsGalleryView.swift
-2 Sources/AnglesiteApp/FileEditorModel.swift
 1 Sources/AnglesiteApp/FocusedSite.swift
 4 Sources/AnglesiteApp/FollowersModel.swift
 1 Sources/AnglesiteApp/FollowersView.swift

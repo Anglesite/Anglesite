@@ -35,12 +35,17 @@ struct MainPaneEditorView: View {
         VStack(spacing: 0) {
             header
             Divider()
+            if let saveError = model.saveError {
+                saveFailureNotice(saveError)
+                Divider()
+            }
             Group {
                 if let loadError = model.loadError {
                     ContentUnavailableView {
                         Label("Can't open \(model.file.name)", systemImage: "exclamationmark.triangle")
                     } description: {
                         Text(loadError)
+                        if let detail = model.loadErrorDetail { FailureDetailsView(detail: detail) }
                     } actions: {
                         Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([model.file.url]) }
                     }
@@ -134,6 +139,21 @@ struct MainPaneEditorView: View {
         } actions: {
             SettingsLink { Text("Open Settings…") }
         }
+    }
+
+    /// A failed save keeps the editor (and the unsaved text) on screen, so the failure shows as a
+    /// notice above it rather than replacing it (#2292). It clears on the next successful save.
+    private func saveFailureNotice(_ message: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label(message, systemImage: "exclamationmark.triangle")
+                .foregroundStyle(.red)
+                .font(.callout)
+            if let detail = model.saveErrorDetail { FailureDetailsView(detail: detail) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .accessibilityElement(children: .contain)
     }
 
     private var header: some View {
