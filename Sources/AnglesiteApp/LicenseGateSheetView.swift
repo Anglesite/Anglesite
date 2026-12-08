@@ -131,9 +131,10 @@ struct LicenseGateSheetView: View {
             }
 
             if let error = model.licenseGateError {
-                Label(error, systemImage: "exclamationmark.triangle.fill")
+                Label(error.summary, systemImage: "exclamationmark.triangle.fill")
                     .labelStyle(.status(.warning))
                     .font(.callout)
+                if let detail = error.detail { FailureDetailsView(detail: detail) }
             }
 
             HStack {

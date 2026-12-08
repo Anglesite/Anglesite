@@ -127,6 +127,7 @@ struct ChatView: View {
                         // didn't materialize a message for it (e.g. couldn't even spawn).
                         StatusLabel(error, tone: .danger)
                             .font(.callout)
+                        if let detail = model.lastErrorDetail { FailureDetailsView(detail: detail) }
                     }
                     // Sentinel for scroll-anchoring during streaming. Tracks the bottom edge
                     // even as the latest assistant message grows char-by-char.

@@ -116,6 +116,7 @@ struct ContentLicensingTab: View {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
                     .labelStyle(.status(.warning))
                     .font(.callout)
+                if let detail = model.licensingErrorDetail { FailureDetailsView(detail: detail) }
             }
         }
     }
@@ -392,6 +393,7 @@ struct ContentLicensingTab: View {
                 if let markdownForAgentsError = model.markdownForAgentsError {
                     StatusLabel(markdownForAgentsError, tone: .danger)
                         .font(.callout)
+                    if let detail = model.markdownForAgentsErrorDetail { FailureDetailsView(detail: detail) }
                 }
             }
         }
