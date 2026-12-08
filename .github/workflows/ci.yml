@@ -1230,6 +1230,22 @@ jobs:
           fi
           pipx run --spec "$REUSE_SPEC" reuse lint
 
+  workflow-lint:
+    name: Workflow trigger lint (fork-safe triggers)
+    # Not gated on the `changes` path filter, for the same reason as reuse-lint: a new file in
+    # .github/workflows/ matches no path group, so a gated lane would skip exactly the PR that
+    # adds a risky workflow. Pure bash + grep on ubuntu-latest; costs seconds (#2363).
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check workflow triggers
+        run: scripts/check-workflow-triggers.sh
+      - name: Test check-workflow-triggers.sh
+        run: scripts/check-workflow-triggers.test.sh
+
   ci:
     name: CI required checks
     # Every job above is conditionally skipped by the `changes` path filter, so no single
@@ -1253,6 +1269,7 @@ jobs:
       - localization-catalog
       - test-userdefaults-suite-lint
       - reuse-lint
+      - workflow-lint
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

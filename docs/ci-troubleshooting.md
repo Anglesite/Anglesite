@@ -16,7 +16,7 @@ diagnosing a *red CI run*, not about how to run the suites yourself.
 The `changes` job (first in the workflow) diffs the push/PR against its base
 and sets one boolean output per path group (`swift`, `js`, `wysiwyg`,
 `safariExt`, `template`, `helpBook`, `workers`). Every other job except
-`reuse-lint` and the final `ci` aggregator is conditional on one of those
+`reuse-lint`, `workflow-lint` and the final `ci` aggregator is conditional on one of those
 outputs, so most red runs are scoped to the area you actually touched. If a
 job you expected to run shows as *skipped* instead, check `changes`' own
 "Detect changed paths" step output first — a path you touched may not be in
@@ -480,6 +480,24 @@ absent entirely, this lane skips gracefully with a `::warning::` — that's
 expected only until [#1467](https://github.com/Anglesite/Anglesite/issues/1467)
 lands; if you see the skip warning after that PR merged, something removed
 `REUSE.toml`.
+
+## `workflow-lint` — no `pull_request_target` workflows (ubuntu-latest)
+
+**What it runs:** `scripts/check-workflow-triggers.sh` over
+`.github/workflows/`, then its own test, `scripts/check-workflow-triggers.test.sh`.
+Not gated on the `changes` path filter: a new workflow file matches no path
+group, so a gated lane would skip the very PR that adds one
+([#2363](https://github.com/Anglesite/Anglesite/issues/2363)).
+
+**What a red usually means:** a workflow uses the `pull_request_target`
+trigger, or reads `github.event.workflow_run.head_*` /
+`workflow_run.pull_requests`. Both run fork-controlled code with this repo's
+secrets ([GitHub Security Lab: "pwn requests"](https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/)).
+Switch to plain `pull_request`. If the workflow truly needs the trigger and
+never runs the pull request's code, add
+`# workflow-trigger-check: allow <pull_request_target|workflow_run> -- <reason>`
+to the file and get it reviewed. A red in the test step means the check
+script itself changed behaviour.
 
 ## The JS/Node lanes (`wysiwyg-engine`, `safari-extension`, `template-worker`, `workers-tests`, `help-book-links`)
 
