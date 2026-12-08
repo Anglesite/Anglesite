@@ -30,6 +30,22 @@ final class BuyDomainModel {
     }
 
     private(set) var phase: Phase = .searching(query: "")
+
+    /// The last owner-facing failure (#2291). Its `detail` shows behind the sheet's Details
+    /// disclosure only while `phase` still carries the same summary, so a later phase can never
+    /// show a stale detail.
+    private var lastFailure: OwnerFacingCopy.Failure?
+
+    /// Technical detail for the failure `phase` is showing, or `nil`.
+    var failureDetail: String? {
+        guard case .failed(let shown) = phase, let lastFailure, lastFailure.summary == shown else { return nil }
+        return lastFailure.detail
+    }
+
+    private func fail(_ failure: OwnerFacingCopy.Failure) {
+        lastFailure = failure
+        phase = .failed(reason: failure.summary)
+    }
     var sheetPresented: Bool = false
     var queryInput: String = ""
 
@@ -196,7 +212,7 @@ final class BuyDomainModel {
             tokenPromptPresented = true
             phase = .searching(query: query)
         case .failure(let error):
-            phase = .failed(reason: message(for: error))
+            fail(failure(for: error))
         case .success(let names):
             guard !names.isEmpty else {
                 phase = .results(query: query, candidates: [])
@@ -204,7 +220,7 @@ final class BuyDomainModel {
             }
             switch await ops.checkDomainAvailability(domains: names) {
             case .failure(let error):
-                phase = .failed(reason: message(for: error))
+                fail(failure(for: error))
             case .success(let checks):
                 let unsorted = checks.map {
                     DomainCandidate(
@@ -235,7 +251,7 @@ final class BuyDomainModel {
         }
         switch await ops.registerDomain(name: candidate.name) {
         case .failure(let error):
-            phase = .failed(reason: message(for: error))
+            fail(failure(for: error))
         case .success(.succeeded):
             ConnectDomainCommand.recordTransfer(hostname: candidate.name, siteDirectory: site.sourceDirectory)
             phase = .purchased(hostname: candidate.name)
@@ -248,10 +264,10 @@ final class BuyDomainModel {
         }
     }
 
-    private func message(for error: RegistrarOperationError) -> String {
+    private func failure(for error: RegistrarOperationError) -> OwnerFacingCopy.Failure {
         switch error {
         case .noToken:
-            return CloudflareTokenMessage.notFoundWithHint
+            return OwnerFacingCopy.plain(CloudflareTokenMessage.notFoundWithHint)
         case .cloudflare(let cfError):
             return OwnerFacingCopy.cloudflare(cfError)
         }

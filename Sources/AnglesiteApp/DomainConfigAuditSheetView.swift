@@ -120,6 +120,9 @@ struct DomainConfigAuditSheetView: View {
                     .font(.callout).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 440)
+                if let detail = model.failureDetail {
+                    FailureDetailsView(detail: detail).frame(maxWidth: 440)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

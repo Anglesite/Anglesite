@@ -1377,13 +1377,13 @@
     "Cloudflare didn't accept this publish." : {
 
     },
-    "Cloudflare didn't answer as expected (error %lld). Try again in a few minutes." : {
+    "Cloudflare didn't answer as expected. Try again in a few minutes." : {
 
     },
     "Cloudflare periodically updates this site's robots.txt with named-bot rules for the categories you choose there (Search, Agent, Training). Anglesite's own \"AI Answers\"/\"AI Training\" signals above still apply either way." : {
 
     },
-    "Cloudflare reported a problem: %@" : {
+    "Cloudflare refused the request. Try again in a few minutes." : {
 
     },
     "Cloudflare sent a reply Anglesite couldn't read. Try again in a few minutes." : {

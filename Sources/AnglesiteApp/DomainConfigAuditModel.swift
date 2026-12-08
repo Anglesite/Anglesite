@@ -32,6 +32,22 @@ final class DomainConfigAuditModel {
     }
 
     private(set) var phase: Phase = .idle
+
+    /// The last owner-facing failure (#2291). Its `detail` shows behind the sheet's Details
+    /// disclosure only while `phase` still carries the same summary, so a later phase can never
+    /// show a stale detail.
+    private var lastFailure: OwnerFacingCopy.Failure?
+
+    /// Technical detail for the failure `phase` is showing, or `nil`.
+    var failureDetail: String? {
+        guard case .failed(let shown) = phase, let lastFailure, lastFailure.summary == shown else { return nil }
+        return lastFailure.detail
+    }
+
+    private func fail(_ failure: OwnerFacingCopy.Failure) {
+        lastFailure = failure
+        setPhase(.failed(reason: failure.summary))
+    }
     var sheetPresented: Bool = false
 
     private let reader: any CloudflareReading
@@ -162,7 +178,7 @@ final class DomainConfigAuditModel {
         }
         do {
             guard let zoneID = try await reader.resolveZoneID(domain: domain, apiToken: token) else {
-                setPhase(.failed(reason: OwnerFacingCopy.addressNotOnAccount(domain)))
+                fail(OwnerFacingCopy.addressNotOnAccount(domain))
                 return
             }
 
@@ -183,7 +199,7 @@ final class DomainConfigAuditModel {
                 findings: findings, plan: DomainConfigReconcilePlan(items: planItems),
                 domain: domain, zoneID: zoneID))
         } catch let error as CloudflareError {
-            setPhase(.failed(reason: cloudflareErrorMessage(error, domain: domain)))
+            fail(OwnerFacingCopy.cloudflare(error))
         } catch {
             setPhase(.failed(reason: String(localized: "Anglesite couldn't read this address's current settings: \(error.localizedDescription)")))
         }
@@ -225,7 +241,4 @@ final class DomainConfigAuditModel {
         )))
     }
 
-    private func cloudflareErrorMessage(_ error: CloudflareError, domain: String) -> String {
-        OwnerFacingCopy.cloudflare(error)
-    }
 }

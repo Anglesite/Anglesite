@@ -117,6 +117,9 @@ struct HardenSheetView: View {
                     .font(.callout).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 420)
+                if let detail = model.failureDetail {
+                    FailureDetailsView(detail: detail).frame(maxWidth: 420)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

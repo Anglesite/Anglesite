@@ -1020,15 +1020,25 @@ final class PlistEditorModel {
         }
     }
 
+    /// The owner sentence for the email-security error line. That line has no Details
+    /// disclosure, so the technical detail goes to the Debug pane (D1, #1963).
     private func mtaStsDNSMessage(for error: DomainOperationError) -> String {
+        let failure: OwnerFacingCopy.Failure
         switch error {
         case .noToken:
-            return CloudflareTokenMessage.notFoundWithHint
+            failure = OwnerFacingCopy.plain(CloudflareTokenMessage.notFoundWithHint)
         case .zoneNotFound(let domain):
-            return OwnerFacingCopy.addressNotOnAccount(domain)
+            failure = OwnerFacingCopy.addressNotOnAccount(domain)
         case .cloudflare(let error):
-            return OwnerFacingCopy.cloudflare(error)
+            failure = OwnerFacingCopy.cloudflare(error)
         }
+        if let detail = failure.detail {
+            Task {
+                await LogCenter.shared.append(
+                    source: "settings", stream: .stderr, text: "email security (MTA-STS): \(detail)")
+            }
+        }
+        return failure.summary
     }
 
     func setCloudflareAnalyticsEnabled(_ enabled: Bool) async {

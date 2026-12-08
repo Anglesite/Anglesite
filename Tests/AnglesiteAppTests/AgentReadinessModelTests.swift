@@ -103,7 +103,7 @@ struct AgentReadinessModelTests {
             Issue.record("expected .failed, got \(model.phase)")
             return
         }
-        #expect(reason.contains("No Cloudflare API token"))
+        #expect(reason == CloudflareTokenMessage.notFoundWithHint)
     }
 
     @MainActor

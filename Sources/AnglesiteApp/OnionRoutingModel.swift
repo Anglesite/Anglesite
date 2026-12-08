@@ -18,6 +18,22 @@ final class OnionRoutingModel {
     }
 
     private(set) var phase: Phase = .idle
+
+    /// The last owner-facing failure (#2291). Its `detail` shows behind the sheet's Details
+    /// disclosure only while `phase` still carries the same summary, so a later phase can never
+    /// show a stale detail.
+    private var lastFailure: OwnerFacingCopy.Failure?
+
+    /// Technical detail for the failure `phase` is showing, or `nil`.
+    var failureDetail: String? {
+        guard case .error(let shown) = phase, let lastFailure, lastFailure.summary == shown else { return nil }
+        return lastFailure.detail
+    }
+
+    private func fail(_ failure: OwnerFacingCopy.Failure) {
+        lastFailure = failure
+        phase = .error(message: failure.summary)
+    }
     var sheetPresented: Bool = false
     var domainInput: String = ""
 
@@ -98,14 +114,14 @@ final class OnionRoutingModel {
 
         do {
             guard let zoneID = try await reader.resolveZoneID(domain: domain, apiToken: token) else {
-                phase = .error(message: OwnerFacingCopy.addressNotOnAccount(domain))
+                fail(OwnerFacingCopy.addressNotOnAccount(domain))
                 return
             }
 
             let zoneState = try await reader.zoneState(zoneID: zoneID, domain: domain, apiToken: token)
             phase = .configured(domain: domain, enabled: zoneState.onionRouting)
         } catch let error as CloudflareError {
-            phase = .error(message: cloudflareErrorMessage(error))
+            fail(OwnerFacingCopy.cloudflare(error))
         } catch {
             phase = .error(message: String(localized: "Anglesite couldn't read this address's settings: \(error.localizedDescription)"))
         }
@@ -119,20 +135,17 @@ final class OnionRoutingModel {
 
         do {
             guard let zoneID = try await reader.resolveZoneID(domain: domain, apiToken: token) else {
-                phase = .error(message: OwnerFacingCopy.addressNotOnAccount(domain))
+                fail(OwnerFacingCopy.addressNotOnAccount(domain))
                 return
             }
 
             try await writer.enableOnionRouting(zoneID: zoneID, enabled: enabled, apiToken: token)
             phase = .configured(domain: domain, enabled: enabled)
         } catch let error as CloudflareError {
-            phase = .error(message: cloudflareErrorMessage(error))
+            fail(OwnerFacingCopy.cloudflare(error))
         } catch {
             phase = .error(message: String(localized: "Anglesite couldn't save this address's settings: \(error.localizedDescription)"))
         }
     }
 
-    private func cloudflareErrorMessage(_ error: CloudflareError) -> String {
-        OwnerFacingCopy.cloudflare(error)
-    }
 }

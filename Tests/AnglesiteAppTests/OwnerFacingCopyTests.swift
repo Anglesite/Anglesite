@@ -176,18 +176,28 @@ struct OwnerFacingCopyTests {
 
     @Test("the address-not-on-account message names the address and no machinery (#2291)")
     func addressNotOnAccount() {
-        let line = OwnerFacingCopy.addressNotOnAccount("example.com")
-        #expect(line.contains("example.com"))
-        #expect(!Self.usesForbiddenVocabulary(line))
-        #expect(!Self.usesCloudflareJargon(line), "leaked jargon: \(line)")
+        let failure = OwnerFacingCopy.addressNotOnAccount("example.com")
+        #expect(failure.summary.contains("example.com"))
+        #expect(!Self.usesForbiddenVocabulary(failure.summary))
+        #expect(!Self.usesCloudflareJargon(failure.summary), "leaked jargon: \(failure.summary)")
+        // The technical reading survives for the Details disclosure.
+        #expect(failure.detail?.contains("zone") == true)
     }
 
-    @Test("Cloudflare errors read in owner terms (#2291)",
-          arguments: [CloudflareError.unauthorized, .http(status: 503), .malformedResponse])
+    @Test("Cloudflare errors read in owner terms, with the technical reason kept as detail (#2291)",
+          arguments: [CloudflareError.unauthorized, .http(status: 503), .api(message: "Invalid zone identifier"), .malformedResponse])
     func cloudflareErrors(_ error: CloudflareError) {
-        let line = OwnerFacingCopy.cloudflare(error)
-        #expect(!line.isEmpty)
-        #expect(!Self.usesForbiddenVocabulary(line))
-        #expect(!Self.usesCloudflareJargon(line), "leaked jargon: \(line)")
+        let failure = OwnerFacingCopy.cloudflare(error)
+        #expect(!failure.summary.isEmpty)
+        #expect(!Self.usesForbiddenVocabulary(failure.summary))
+        #expect(!Self.usesCloudflareJargon(failure.summary), "leaked jargon: \(failure.summary)")
+        #expect(!failure.summary.contains("Invalid zone identifier"), "Cloudflare's own wording belongs in detail")
+        #expect(failure.detail?.isEmpty == false)
+    }
+
+    @Test("Cloudflare's own API message and HTTP status land in detail (#2291)")
+    func cloudflareDetailKeepsTechnicalReason() {
+        #expect(OwnerFacingCopy.cloudflare(.api(message: "Invalid zone identifier")).detail?.contains("Invalid zone identifier") == true)
+        #expect(OwnerFacingCopy.cloudflare(.http(status: 503)).detail?.contains("503") == true)
     }
 }

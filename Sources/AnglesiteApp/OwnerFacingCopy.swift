@@ -254,27 +254,44 @@ enum OwnerFacingCopy {
 
     // MARK: Cloudflare account (domain tools)
 
-    /// The one sentence for "this address isn't on the owner's Cloudflare account" (#2291) —
-    /// shared by every domain tool (Domain, Harden, AI Search, Onion Routing, Domain Config
-    /// Audit) so they no longer each carry their own "Zone not found… Zone Read permission" copy.
-    static func addressNotOnAccount(_ domain: String) -> String {
-        String(localized: "Anglesite can't find \(domain) in your Cloudflare account. Check the spelling. If the address is new, add it to Cloudflare first, or sign in again in Settings.")
+    /// "This address isn't on the owner's Cloudflare account" (#2291) — shared by every domain
+    /// tool (Domain, Harden, AI Search, Onion Routing, Domain Config Audit, email security) so
+    /// they no longer each carry their own "Zone not found… Zone Read permission" copy. The
+    /// technical reading goes in `detail`, for the sheet's Details disclosure (D1, #1963).
+    static func addressNotOnAccount(_ domain: String) -> Failure {
+        Failure(
+            summary: String(localized: "Anglesite can't find \(domain) in your Cloudflare account. Check the spelling. If the address is new, add it to Cloudflare first, or sign in again in Settings."),
+            detail: "No Cloudflare zone named \"\(domain)\" is visible to the stored API token (zone lookup returned nothing). The token needs Zone:Read on that zone.")
     }
 
-    /// The owner sentence for a `CloudflareError` from a domain or account tool (#2291). The
-    /// owner can't change token permissions by name, so an unauthorized reply asks for a fresh
-    /// sign-in, which requests the permissions Anglesite needs.
-    static func cloudflare(_ error: CloudflareError) -> String {
+    /// A `CloudflareError` from a domain or account tool (#2291), as the owner should see it.
+    /// The owner can't change token permissions by name, so an unauthorized reply asks for a
+    /// fresh sign-in, which requests the permissions Anglesite needs. Cloudflare's own wording
+    /// and the HTTP status stay in `detail`.
+    static func cloudflare(_ error: CloudflareError) -> Failure {
         switch error {
         case .unauthorized:
-            return String(localized: "Your Cloudflare sign-in doesn't allow this. Sign in again in Settings, then try again.")
+            return Failure(
+                summary: String(localized: "Your Cloudflare sign-in doesn't allow this. Sign in again in Settings, then try again."),
+                detail: "Cloudflare API: 401/403 — the API token is invalid, expired, or missing a permission this action needs.")
         case .http(let status):
-            return String(localized: "Cloudflare didn't answer as expected (error \(status)). Try again in a few minutes.")
+            return Failure(
+                summary: String(localized: "Cloudflare didn't answer as expected. Try again in a few minutes."),
+                detail: "Cloudflare API: HTTP \(status).")
         case .api(let message):
-            return String(localized: "Cloudflare reported a problem: \(message)")
+            return Failure(
+                summary: String(localized: "Cloudflare refused the request. Try again in a few minutes."),
+                detail: "Cloudflare API error: \(message)")
         case .malformedResponse:
-            return String(localized: "Cloudflare sent a reply Anglesite couldn't read. Try again in a few minutes.")
+            return Failure(
+                summary: String(localized: "Cloudflare sent a reply Anglesite couldn't read. Try again in a few minutes."),
+                detail: "Cloudflare API: the response couldn't be decoded.")
         }
+    }
+
+    /// A summary with no technical detail — for a failure Anglesite already describes fully.
+    static func plain(_ summary: String) -> Failure {
+        Failure(summary: summary, detail: nil)
     }
 
     // MARK: Backup success

@@ -120,6 +120,9 @@ struct BuyDomainSheetView: View {
         case .failed(let reason):
             VStack(alignment: .leading, spacing: 8) {
                 Text(reason).foregroundStyle(.red)
+                if let detail = model.failureDetail {
+                    FailureDetailsView(detail: detail)
+                }
                 escapeHatch
             }
         }

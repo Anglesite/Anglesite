@@ -96,6 +96,9 @@ struct DomainSheetView: View {
                 Image(systemName: "xmark.circle.fill").foregroundStyle(.red).font(.largeTitle)
                 Text(reason).font(.callout).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center).frame(maxWidth: 420)
+                if let detail = model.failureDetail {
+                    FailureDetailsView(detail: detail).frame(maxWidth: 420)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

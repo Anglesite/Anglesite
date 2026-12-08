@@ -164,6 +164,9 @@ struct OnionRoutingSheetView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 400)
+            if let detail = model.failureDetail {
+                FailureDetailsView(detail: detail).frame(maxWidth: 400)
+            }
             Spacer()
         }
         .padding(16)
