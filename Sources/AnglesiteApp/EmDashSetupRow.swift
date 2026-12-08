@@ -1,6 +1,5 @@
 import SwiftUI
 import AnglesiteCore
-import AuthenticationServices
 
 /// The New Site chooser's EmDash setup choice (#2106): set up a new EmDash, or connect one the
 /// owner already has. Connecting finds the EmDash sites in the owner's Cloudflare account
@@ -84,7 +83,7 @@ struct EmDashSetupRow: View {
         signingIn = true
         Task {
             defer { signingIn = false }
-            switch await EmDashSearchSignIn.signIn() {
+            switch await CloudflareStandaloneSignIn.signIn(context: "New Site") {
             case .signedIn: await model.emdashSearch.search()
             case .cancelled: break
             case .failed: model.emdashSearch.signInFailed()
@@ -118,42 +117,5 @@ struct EmDashSetupRow: View {
             message += "\n\n" + String(localized: "These plugins will stop working: \(list).")
         }
         return message
-    }
-}
-
-/// Signs in to Cloudflare from the New Site chooser, so it can look for the owner's EmDash sites
-/// before any site exists to publish. The same OAuth flow and stored credential as Publish Site's
-/// sign-in (`DeployModel.signInWithCloudflare()`); a failure is logged in full and reported plainly.
-@MainActor
-enum EmDashSearchSignIn {
-    enum Outcome { case signedIn, cancelled, failed }
-
-    static func signIn(
-        keychain: any SecretStore = KeychainStore(),
-        logCenter: LogCenter = .shared,
-        oauthSignIn: CloudflareOAuthSignIn = CloudflareOAuthSignIn(
-            client: CloudflareOAuthClient(scope: AnglesiteTokenTemplate.oauthScope),
-            present: CloudflareOAuthSignIn.defaultPresenter)
-    ) async -> Outcome {
-        do {
-            let result = try await oauthSignIn.run()
-            try keychain.writeCloudflareOAuthCredential(CloudflareOAuthCredential(
-                accessToken: result.token.accessToken,
-                refreshToken: result.token.refreshToken,
-                expiresAt: result.token.expiresIn.map { Date().addingTimeInterval(TimeInterval($0)) },
-                tokenEndpoint: result.tokenEndpoint))
-            return .signedIn
-        } catch is CancellationError {
-            return .cancelled
-        } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
-            return .cancelled
-        } catch CloudflareOAuthError.callbackDenied {
-            return .cancelled
-        } catch {
-            await logCenter.append(
-                source: "cloudflare-oauth-sign-in", stream: .stderr,
-                text: "Cloudflare sign-in from New Site failed: \(error)")
-            return .failed
-        }
     }
 }

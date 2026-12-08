@@ -18,6 +18,7 @@ Architecture decision records (ADRs): specs named `…-decision.md` / `…-decis
 
 | Date | Title | Issue | Status |
 |---|---|---|---|
+| 2026-12-08 | [Acceptable update lag for libgit2 and WebRTC](2026-12-08-native-dependency-update-lag-decision.md) | [#2383](https://github.com/Anglesite/Anglesite/issues/2383), [#2364](https://github.com/Anglesite/Anglesite/issues/2364), [#1208](https://github.com/Anglesite/Anglesite/issues/1208) | current |
 | 2026-12-08 | [Environment files in unpushed history: block, never rewrite, back up a snapshot](2026-12-08-env-file-history-decisions.md) | [#2350](https://github.com/Anglesite/Anglesite/issues/2350), [#2306](https://github.com/Anglesite/Anglesite/issues/2306), [#1959](https://github.com/Anglesite/Anglesite/issues/1959), [#72](https://github.com/Anglesite/Anglesite/issues/72) | current |
 | 2026-09-28 | [EmDash sites: a separate, server-rendered site kind](2026-09-28-external-cms-content-source-decision.md) | [#2050](https://github.com/Anglesite/Anglesite/issues/2050), [#2051](https://github.com/Anglesite/Anglesite/issues/2051), [#2052](https://github.com/Anglesite/Anglesite/issues/2052), [#2053](https://github.com/Anglesite/Anglesite/issues/2053), [#72](https://github.com/Anglesite/Anglesite/issues/72), [#799](https://github.com/Anglesite/Anglesite/issues/799) | current |
 | 2026-09-08 | [Site file ownership: what lives in `Source/` versus `Config/`](2026-09-08-site-file-ownership-classification-decision.md) | [#1960](https://github.com/Anglesite/Anglesite/issues/1960) | current |
