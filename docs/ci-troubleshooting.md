@@ -22,6 +22,21 @@ job you expected to run shows as *skipped* instead, check `changes`' own
 "Detect changed paths" step output first — a path you touched may not be in
 any group's match list (see the `matches` patterns in that step).
 
+**The macOS lanes have their own, narrower groups.** `swift` is broad
+(`scripts/**` included) and gates the Linux and lint lanes, which start at
+once on ubuntu runners. The four macOS lanes share five runner slots with
+every other PR, so they are gated on two groups that list only what those
+lanes read: `swiftMac` (`concurrency-tsan`, `xcode27-compile`, `ios-build`)
+and `swiftMacTest` (`build-test`, which adds the template, the attribution
+manifests and its own scripts). So a PR that changes only a script no macOS
+job runs, or only the Flatpak manifest, skips all four; a template-only PR
+runs `build-test` alone. If you add a step to a macOS job that runs a
+script, add that script to the job's group: the `workflow-lint` lane runs
+`scripts/check-ci-path-filters.py`, which fails when a macOS job uses a
+`scripts/…` or `container/…` path its group does not list. The lint cannot
+see what a listed script sources in turn, which is why `scripts/lib/**` is
+in both groups whole.
+
 The `ci` job at the end is the single required-status-check: it fails loudly
 if `changes` itself errored (which would otherwise silently skip everything
 downstream) or if any of its `needs` jobs failed. If GitHub shows "CI" red
