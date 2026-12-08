@@ -133,7 +133,9 @@ struct EmailSetupSheetView: View {
             HStack(spacing: 12) {
                 Button("Just Me") { model.choose(appleTier: .personal) }
                     .buttonStyle(.borderedProminent)
-                Button("Registered Business") { model.choose(appleTier: .registeredBusiness) }
+                // Apple Business email is offered only to businesses based in the US (#2381).
+                Button("Business in the US") { model.choose(appleTier: .registeredBusiness) }
+                Button("Business Outside the US") { model.choose(appleTier: .registeredBusinessOutsideUS) }
             }
             Spacer()
         }
@@ -220,11 +222,15 @@ struct EmailSetupSheetView: View {
                         ForEach(model.unfinishedValues) { value in
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(Self.title(value)).font(.callout.weight(.medium))
-                                // Two literals, not a ternary: a ternary makes a `String`, which isn't localized.
-                                if value.isSignature {
+                                // Literals per case, not a ternary: a ternary makes a `String`, which isn't localized.
+                                switch value.kind {
+                                case .signatureKey, .signatureHost, .senderPolicy:
                                     Text("Without it, more of your mail goes to spam folders.")
                                         .font(.caption).foregroundStyle(.secondary)
-                                } else {
+                                case .mailServer:
+                                    Text("Without it, mail sent to your address doesn't arrive.")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                case .verification:
                                     Text("Your provider can't start your email until it sees this code.")
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
@@ -264,10 +270,10 @@ struct EmailSetupSheetView: View {
         return VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.callout.weight(.medium))
             Text(Self.whereToFind(value, provider: provider)).font(.caption).foregroundStyle(.secondary)
-            if case .signatureKey(selector: nil) = value.kind {
-                TextField("Selector", text: $model.selectorInput)
+            if value.needsName {
+                TextField("Name", text: $model.selectorInput)
                     .textFieldStyle(.roundedBorder)
-                    .accessibilityLabel("\(title) selector")
+                    .accessibilityLabel("\(title) name")
             }
             TextField(title, text: Binding(
                 get: { model.providerInputs[value.id] ?? "" },
@@ -293,8 +299,16 @@ struct EmailSetupSheetView: View {
         case .signatureKey:
             return String(localized: "Signature key")
         case .signatureHost:
-            let index = Int(value.id.split(separator: "-").last ?? "") ?? 1
+            // Proton has three (`signature-1`…`signature-3`); Apple Business has one.
+            guard let index = Int(value.id.split(separator: "-").last ?? "") else {
+                return String(localized: "Signature address")
+            }
             return String(localized: "Signature address \(index) of 3")
+        case .mailServer:
+            let index = Int(value.id.split(separator: "-").last ?? "") ?? 1
+            return String(localized: "Mail server \(index) of 2")
+        case .senderPolicy:
+            return String(localized: "Sender policy")
         }
     }
 
@@ -303,8 +317,15 @@ struct EmailSetupSheetView: View {
         switch (provider, value.kind) {
         case (.icloudPlus, _):
             return String(localized: "On icloud.com, open Custom Email Domain, choose your domain, then View. Copy the TXT value.")
-        case (.appleBusiness, _):
+        case (.appleBusiness, .verification):
             return String(localized: "In Apple Business, open Settings, then Domains, then Add Domain. Choose Copy next to the code.")
+        case (.appleBusiness, .mailServer):
+            let index = Int(value.id.split(separator: "-").last ?? "") ?? 1
+            return String(localized: "In Apple Business, set up email for your domain and copy mail server \(index) (an MX value). Apple asks you to add the mail servers after your people's email accounts are set up.")
+        case (.appleBusiness, .signatureHost):
+            return String(localized: "In Apple Business, set up email for your domain. Copy the CNAME record: its name goes in the Name field and its value in the field below it.")
+        case (.appleBusiness, _):
+            return String(localized: "In Apple Business, set up email for your domain. Copy the SPF value, which starts with v=spf1.")
         case (.googleWorkspace, _):
             return String(localized: "In the Google Admin console, open Apps, then Google Workspace, then Gmail, then Authenticate email. Choose Generate new record, then copy the TXT record value. A new key can take up to 72 hours to appear.")
         case (.protonMail, .verification):
@@ -333,7 +354,9 @@ struct EmailSetupSheetView: View {
         case .notAToken:
             return String(localized: "This isn't a verification code. Copy the value without spaces.")
         case .notASelector:
-            return String(localized: "Type the selector from your provider, for example zmail.")
+            return String(localized: "Type the name your provider shows for this record, for example zmail or sig1._domainkey.")
+        case .notASenderPolicy:
+            return String(localized: "This isn't a sender policy. Copy the value that starts with v=spf1.")
         }
     }
 

@@ -199,6 +199,53 @@ import Testing
         #expect(Self.protonVerify.selector == nil)
     }
 
+    // MARK: Apple Business values (#2381)
+
+    static let mx1 = EmailProviderValue(id: "mail-server-1", kind: .mailServer(priority: 10))
+    static let mx2 = EmailProviderValue(id: "mail-server-2", kind: .mailServer(priority: 20))
+    static let appleSignature = EmailProviderValue(id: "signature", kind: .signatureHost(name: nil))
+    static let spf = EmailProviderValue(id: "sender-policy", kind: .senderPolicy)
+
+    @Test func aMailServerBecomesAnMXAtTheApex() throws {
+        #expect(try Self.mx1.record(for: "10 mx01.mail.icloud.com.").get()
+            == .init(type: "MX", name: "@", content: "mx01.mail.icloud.com", priority: 10))
+        #expect(Self.mx1.record(for: "icloud") == .failure(.notAHostName))
+    }
+
+    @Test func aSignatureHostCanTakeItsNameFromTheOwner() throws {
+        #expect(Self.appleSignature.needsName && Self.zoho.needsName && !Self.google.needsName)
+        let host = "sig1.dkim.example.com.at.icloudmailadmin.com"
+        #expect(try Self.appleSignature.record(for: host, selector: "sig1._domainkey.example.com").get()
+            == .init(type: "CNAME", name: "sig1._domainkey", content: host))
+        #expect(Self.appleSignature.record(for: host, selector: "") == .failure(.notASelector))
+        #expect(Self.appleSignature.selector == nil)
+    }
+
+    @Test func aSenderPolicyMustBeSPF() throws {
+        #expect(try Self.spf.record(for: "\"v=spf1  include:icloud.com ~all\"").get()
+            == .init(type: "TXT", name: "@", content: "v=spf1 include:icloud.com ~all"))
+        #expect(Self.spf.record(for: "include:icloud.com") == .failure(.notASenderPolicy))
+        #expect(Self.spf.record(for: "v=spf1") == .failure(.notASenderPolicy))
+        #expect(!Self.spf.isSignature && !Self.mx1.isSignature && Self.appleSignature.isSignature)
+    }
+
+    @Test func appleBusinessValuesCountOnlyWhenAnglesiteAddedThem() {
+        let ours = "anglesite:email:apple-business"
+        let zone = [
+            Self.zone("MX", "example.com", "mx01.mail.icloud.com", comment: ours),
+            Self.zone("MX", "example.com", "old.mailhost.example", comment: "anglesite:email:fastmail"),
+            Self.zone("TXT", "example.com", "v=spf1 include:icloud.com ~all", comment: ours),
+            Self.zone("CNAME", "sig1._domainkey.example.com", "sig1.dkim.example.com.at.icloudmailadmin.com", comment: ours),
+        ]
+        let set = { (value: EmailProviderValue) in value.isSet(in: zone, domain: "example.com", purpose: "email:apple-business") }
+        #expect(set(Self.mx1))
+        #expect(!set(Self.mx2), "an earlier provider's MX doesn't count as the backup server")
+        #expect(set(Self.spf))
+        #expect(set(Self.appleSignature))
+        #expect(!Self.spf.isSet(in: [Self.zone("TXT", "example.com", "v=spf1 include:icloud.com ~all")],
+                                domain: "example.com", purpose: "email:apple-business"))
+    }
+
     // MARK: DKIM lookup
 
     static func lookup(_ answers: [String: (Int, String)]) -> (DKIMLookup, @Sendable () -> [String]) {

@@ -11,9 +11,17 @@ import Foundation
         #expect(rec.alternatives.isEmpty)
     }
 
-    @Test func appleBusinessRoutesToAppleBusiness() {
+    @Test func aUSBusinessRoutesToAppleBusiness() {
         let rec = EmailSetupPlanner.recommend(ecosystem: .apple, appleTier: .registeredBusiness)
         #expect(rec.provider == .appleBusiness)
+        #expect(rec.alternatives == [.icloudPlus])
+    }
+
+    @Test func aBusinessOutsideTheUSRoutesToICloudPlus() {
+        // #2381: Apple Business email is offered only to businesses based in the US.
+        let rec = EmailSetupPlanner.recommend(ecosystem: .apple, appleTier: .registeredBusinessOutsideUS)
+        #expect(rec.provider == .icloudPlus)
+        #expect(!rec.alternatives.contains(.appleBusiness))
     }
 
     @Test func mixedEcosystemRecommendsFastmailWithAlternatives() {
@@ -24,11 +32,8 @@ import Foundation
 
     // MARK: - DNS plans
 
-    @Test func appleTiersShareMXAndSPF() {
+    @Test func iCloudPlusUsesItsDocumentedMXAndSPF() {
         let personal = EmailSetupPlanner.dnsPlan(for: .icloudPlus, domain: "example.com", dmarcReportEmail: "me@example.com")
-        let business = EmailSetupPlanner.dnsPlan(for: .appleBusiness, domain: "example.com", dmarcReportEmail: "me@example.com")
-        // "These are the same for both iCloud+ and Apple Business" (retired skill).
-        #expect(personal.records == business.records)
         #expect(personal.records.filter { $0.type == "MX" }.map(\.content)
             == ["mx01.mail.icloud.com", "mx02.mail.icloud.com"])
         #expect(personal.records.contains(
@@ -41,8 +46,18 @@ import Foundation
         #expect(plan.records.contains(EmailSetupPlanner.RecordTemplate(
             type: "CNAME", name: "sig1._domainkey", content: "sig1.dkim.example.com.at.icloudmailadmin.com")))
         #expect(plan.providerValues.map(\.kind) == [.verification(prefix: nil)])
+    }
+
+    @Test func appleBusinessAsksForEveryValueBecauseAppleDoesntPublishThem() {
+        // #2381: no hard-coded iCloud values; the owner pastes Apple Business's five values.
         let business = EmailSetupPlanner.dnsPlan(for: .appleBusiness, domain: "example.com", dmarcReportEmail: "me@example.com")
-        #expect(business.providerValues.map(\.kind) == [.verification(prefix: "apple-domain-verification=")])
+        #expect(business.records.isEmpty)
+        #expect(business.providerValues.map(\.kind) == [
+            .verification(prefix: "apple-domain-verification="),
+            .mailServer(priority: 10), .mailServer(priority: 20),
+            .signatureHost(name: nil), .senderPolicy,
+        ])
+        #expect(EmailSetupPlanner.Provider.appleBusiness.displayName == "Apple Business")
     }
 
     @Test func fastmailPlanIsFullyPrefillable() {

@@ -87,7 +87,7 @@
     "%@ makes these values for your account. Paste each one here and Anglesite adds the DNS record for you. You can leave a value empty and finish it later." : {
 
     },
-    "%@ selector" : {
+    "%@ name" : {
 
     },
     "%@ tool" : {
@@ -1070,6 +1070,12 @@
 
     },
     "Bumps to %@" : {
+
+    },
+    "Business Outside the US" : {
+
+    },
+    "Business in the US" : {
 
     },
     "Button labels may be hard to read at small sizes" : {
@@ -2732,6 +2738,15 @@
     "In Apple Business, open Settings, then Domains, then Add Domain. Choose Copy next to the code." : {
 
     },
+    "In Apple Business, set up email for your domain and copy mail server %lld (an MX value). Apple asks you to add the mail servers after your people's email accounts are set up." : {
+
+    },
+    "In Apple Business, set up email for your domain. Copy the CNAME record: its name goes in the Name field and its value in the field below it." : {
+
+    },
+    "In Apple Business, set up email for your domain. Copy the SPF value, which starts with v=spf1." : {
+
+    },
     "In Cloudflare, open this site's Issues page, choose Automations ▸ Add automation, set it to run after 1 occurrence, and pick Generic Webhook as the destination. Paste the address and secret below, then turn it on." : {
 
     },
@@ -3087,6 +3102,9 @@
 
     },
     "Mail domain" : {
+
+    },
+    "Mail server %lld of 2" : {
 
     },
     "Manage UTM Codes…" : {
@@ -4085,9 +4103,6 @@
     "Regenerate…" : {
 
     },
-    "Registered Business" : {
-
-    },
     "Registrar: %@" : {
 
     },
@@ -4561,9 +4576,6 @@
     "Selection" : {
 
     },
-    "Selector" : {
-
-    },
     "Send" : {
 
     },
@@ -4577,6 +4589,9 @@
 
     },
     "Send to Back" : {
+
+    },
+    "Sender policy" : {
 
     },
     "Serve a lightweight version of your pages to AI assistants" : {
@@ -4775,6 +4790,9 @@
 
     },
     "Sign-in failed: %@" : {
+
+    },
+    "Signature address" : {
 
     },
     "Signature address %lld of 3" : {
@@ -5208,6 +5226,9 @@
     "This is your home page — search engines won't be able to crawl any page reachable only through it." : {
 
     },
+    "This isn't a sender policy. Copy the value that starts with v=spf1." : {
+
+    },
     "This isn't a signature key. Copy the whole value that starts with v=DKIM1." : {
 
     },
@@ -5389,7 +5410,7 @@
     "Type a keyword and press Return to search." : {
 
     },
-    "Type the selector from your provider, for example zmail." : {
+    "Type the name your provider shows for this record, for example zmail or sig1._domainkey." : {
 
     },
     "URL" : {
@@ -5705,6 +5726,9 @@
 
     },
     "Will activate on next publish." : {
+
+    },
+    "Without it, mail sent to your address doesn't arrive." : {
 
     },
     "Without it, more of your mail goes to spam folders." : {

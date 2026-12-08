@@ -20,11 +20,19 @@ public struct EmailProviderValue: Sendable, Equatable, Identifiable {
         /// A DKIM public key, added as TXT at `<selector>._domainkey`. `selector` is `nil` when the
         /// owner chose it at the provider (Zoho), so the owner gives it too.
         case signatureKey(selector: String?)
-        /// One DKIM record that points at the provider (CNAME `name` → the pasted host).
-        case signatureHost(name: String)
+        /// One DKIM record that points at the provider (CNAME `name` → the pasted host). `name` is
+        /// `nil` when the provider shows it but doesn't publish it (Apple Business), so the owner
+        /// gives it too.
+        case signatureHost(name: String?)
         /// The domain-verification token, added as TXT at the apex. `prefix` is the start every
         /// token has, when the provider documents one.
         case verification(prefix: String?)
+        /// A mail server the provider assigns (MX at the apex), for a provider that doesn't
+        /// publish its servers (Apple Business, #2381).
+        case mailServer(priority: Int)
+        /// The provider's sender policy (SPF TXT at the apex), for a provider that doesn't publish
+        /// it (Apple Business, #2381).
+        case senderPolicy
     }
 
     /// Stable within a plan; keys the owner's input. The app words each value from its `id`,
@@ -39,16 +47,27 @@ public struct EmailProviderValue: Sendable, Equatable, Identifiable {
 
     /// Whether the value signs mail. A missing signature sends more mail to spam folders.
     public var isSignature: Bool {
-        if case .verification = kind { return false }
-        return true
+        switch kind {
+        case .signatureKey, .signatureHost: return true
+        case .verification, .mailServer, .senderPolicy: return false
+        }
+    }
+
+    /// Whether the owner also gives the record's name (a selector or a host), because the
+    /// provider chooses it per account.
+    public var needsName: Bool {
+        switch kind {
+        case .signatureKey(nil), .signatureHost(nil): return true
+        default: return false
+        }
     }
 
     /// The DKIM selector this value signs with, when the plan fixes it.
     public var selector: String? {
         switch kind {
         case .signatureKey(let selector): return selector
-        case .signatureHost(let name): return Self.selectorLabel(name)
-        case .verification: return nil
+        case .signatureHost(let name): return name.flatMap(Self.selectorLabel)
+        case .verification, .mailServer, .senderPolicy: return nil
         }
     }
 
@@ -61,6 +80,8 @@ public struct EmailProviderValue: Sendable, Equatable, Identifiable {
     /// - A key whose selector the owner chooses: a DKIM key Anglesite added for this provider.
     /// - A verification token: an apex TXT with the provider's prefix, or, with no known prefix,
     ///   an apex TXT (not SPF) Anglesite added for this provider.
+    /// - A signature host the owner names, a mail server, or a sender policy: a record of that
+    ///   kind Anglesite added for this provider (an earlier provider's records don't count).
     public func isSet(in existing: [DNSRecord], domain: String, purpose: String) -> Bool {
         let domain = domain.lowercased()
         func fqdn(_ record: DNSRecord) -> String {
@@ -72,8 +93,22 @@ public struct EmailProviderValue: Sendable, Equatable, Identifiable {
         switch kind {
         case .signatureKey(let selector?):
             return existing.contains { fqdn($0) == "\(selector)._domainkey.\(domain)" }
-        case .signatureHost(let name):
+        case .signatureHost(let name?):
             return existing.contains { fqdn($0) == "\(name.lowercased()).\(domain)" }
+        case .signatureHost(nil):
+            return existing.contains {
+                $0.type.uppercased() == "CNAME" && fqdn($0).hasSuffix("._domainkey.\(domain)") && ours($0)
+            }
+        case .mailServer:
+            // Primary and backup are told apart by their order, not their value: count how many
+            // MX records Anglesite added for this provider.
+            let index = Int(id.split(separator: "-").last ?? "") ?? 1
+            return existing.filter { $0.type.uppercased() == "MX" && fqdn($0) == domain && ours($0) }.count >= index
+        case .senderPolicy:
+            return existing.contains {
+                $0.type.uppercased() == "TXT" && fqdn($0) == domain && ours($0)
+                    && Self.unquoted($0.content).lowercased().hasPrefix("v=spf1")
+            }
         case .signatureKey(nil):
             return existing.contains {
                 $0.type.uppercased() == "TXT" && fqdn($0).hasSuffix("._domainkey.\(domain)") && ours($0)
@@ -100,10 +135,12 @@ public struct EmailProviderValue: Sendable, Equatable, Identifiable {
         case notAToken
         /// The selector isn't a single DNS label.
         case notASelector
+        /// Not a sender policy (`v=spf1 …`).
+        case notASenderPolicy
     }
 
-    /// The DNS record for `input`, or why it can't be used. `selector` is read only for a
-    /// ``Kind/signatureKey(selector:)`` without its own selector. Quotes, spaces at the ends and a
+    /// The DNS record for `input`, or why it can't be used. `selector` is read only when
+    /// ``needsName`` is true: the selector, or the host the provider shows (`sig1._domainkey`). Quotes, spaces at the ends and a
     /// pasted record name in front are tolerated: owners paste what the dashboard shows.
     public func record(for input: String, selector: String? = nil) -> Result<EmailSetupPlanner.RecordTemplate, Problem> {
         let value = Self.unquoted(input)
@@ -112,9 +149,26 @@ public struct EmailProviderValue: Sendable, Equatable, Identifiable {
             guard let label = Self.selectorLabel(fixed ?? selector ?? "") else { return .failure(.notASelector) }
             guard let key = Self.dkimKey(value) else { return .failure(.notASignatureKey) }
             return .success(.init(type: "TXT", name: "\(label)._domainkey", content: key))
-        case .signatureHost(let name):
+        case .signatureHost(let fixed):
+            let name: String
+            if let fixed {
+                name = fixed
+            } else {
+                guard let label = Self.selectorLabel(selector ?? "") else { return .failure(.notASelector) }
+                name = "\(label)._domainkey"
+            }
             guard let host = Self.hostName(value) else { return .failure(.notAHostName) }
             return .success(.init(type: "CNAME", name: name, content: host))
+        case .mailServer(let priority):
+            guard let host = Self.hostName(value) else { return .failure(.notAHostName) }
+            return .success(.init(type: "MX", name: "@", content: host, priority: priority))
+        case .senderPolicy:
+            guard let start = value.range(of: "v=spf1", options: .caseInsensitive)?.lowerBound else {
+                return .failure(.notASenderPolicy)
+            }
+            let policy = value[start...].split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            guard policy.count > "v=spf1".count else { return .failure(.notASenderPolicy) }
+            return .success(.init(type: "TXT", name: "@", content: policy))
         case .verification(let prefix):
             guard let token = Self.token(value) else { return .failure(.notAToken) }
             if let prefix, !token.lowercased().hasPrefix(prefix.lowercased()) {
