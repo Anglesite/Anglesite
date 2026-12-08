@@ -87,7 +87,7 @@ struct AuditSheetView: View {
 
     /// The owner-facing line for a failed run. Kept as the single formatter so the header
     /// subtitle and the body render the same string; the exit code and the raw reason live in
-    /// ``OwnerFacingCopy/Failure/detail`` (rendered under "Details" in the body), never here.
+    /// ``OwnerFacingCopy/Failure/detail`` (rendered under "Show Details" in the body), never here.
     static func formatFailure(reason: String, exitCode: Int32?) -> String {
         OwnerFacingCopy.operation(reason: reason, exitCode: exitCode).summary
     }
@@ -291,7 +291,7 @@ struct AuditSheetView: View {
     private var footer: some View {
         HStack {
             if !model.isRunning, case .succeeded = model.phase {
-                Button("Run again") {
+                Button("Run Again") {
                     onRunAgain()
                 }
             } else if !model.isRunning, case .failed(_, _, let tail) = model.phase {
@@ -299,7 +299,7 @@ struct AuditSheetView: View {
                     onRunAgain()
                 }
                 if !tail.isEmpty {
-                    Button("Copy log") {
+                    Button("Copy Log") {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(model.logText, forType: .string)
                     }
