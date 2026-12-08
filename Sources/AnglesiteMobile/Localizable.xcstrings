@@ -19,6 +19,27 @@
     "Anglesite" : {
 
     },
+    "Anglesite couldn't confirm that your site saved this post. Your text is still here. Check your site's posts before you send it again." : {
+
+    },
+    "Anglesite couldn't load your posts. Try again." : {
+
+    },
+    "Anglesite couldn't reach your site. Check your connection, then try again." : {
+
+    },
+    "Anglesite couldn't reach your site. Your text is still here. Check your connection, then try again." : {
+
+    },
+    "Anglesite couldn't read your site's copy of this post. Your version is still here. Send it again to keep it." : {
+
+    },
+    "Anglesite couldn't read your site's list of posts. Update and redeploy your site from Anglesite on your Mac." : {
+
+    },
+    "Anglesite couldn't send this post. Your text is still here. Try again." : {
+
+    },
     "Body" : {
 
     },
@@ -181,6 +202,9 @@
     "Session Expired" : {
 
     },
+    "Show Details" : {
+
+    },
     "Sign In" : {
 
     },
@@ -253,6 +277,9 @@
     "The upload didn't go through — try again." : {
 
     },
+    "This device couldn't sign the request, so nothing was sent to your site. Your text is still here. Try again." : {
+
+    },
     "This post changed on your site since you started editing." : {
 
     },
@@ -286,13 +313,28 @@
     "Your Sites" : {
 
     },
+    "Your site can't take photos yet. Your text is still here. Update and redeploy your site from Anglesite on your Mac." : {
+
+    },
+    "Your site didn't accept this post. Your text is still here. Check the post, then try again. If this happens again, update and redeploy your site from Anglesite on your Mac." : {
+
+    },
     "Your site needs you to sign in again before your posts can be shown." : {
 
     },
     "Your site needs you to sign in again." : {
 
     },
+    "Your site needs you to sign in again. Your text is still here." : {
+
+    },
     "Your site signed you out. Sign in again to keep posting." : {
+
+    },
+    "Your site's server had a problem. Try again in a few minutes." : {
+
+    },
+    "Your site's server had a problem. Your text is still here. Try again in a few minutes." : {
 
     },
     "iCloud Unavailable" : {

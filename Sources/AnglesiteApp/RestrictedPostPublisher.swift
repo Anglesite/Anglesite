@@ -13,8 +13,8 @@ enum ComposerCreateOutcome: Equatable {
     case siteNotFound
     /// An owner sentence with nothing behind it (the restricted-post path's own messages).
     case failed(reason: String)
-    /// A public post's `ContentCreateResult` failure as owner copy, with the operation's reason
-    /// under Show Details (#2292).
+    /// A failure as owner copy, with the technical reason under Show Details (#2292): a public
+    /// post's `ContentCreateResult` failure, or a restricted post's Micropub failure.
     case contentFailed(OwnerFacingCopy.Failure)
 }
 
@@ -39,48 +39,66 @@ struct RestrictedPostPublisher {
     /// Creates a restricted post directly via Micropub — never touches `Source/` or git.
     func createPost(title: String, body: String, siteID: String, sourceDirectory: URL) async -> ComposerCreateOutcome {
         guard let client = await makeMicropubClient(siteID, sourceDirectory) else {
-            return .failed(reason: "This site isn't connected for restricted posts. Connect it from Website ▸ Connect Site first.")
+            return .failed(reason: String(localized: "This site isn't connected for restricted posts. Connect it from Website ▸ Connect Site first."))
         }
         let post = MicropubPost.entry(title: title, content: body, status: .published, visibility: .contacts)
         do {
             _ = try await client.create(post)
             return .success
         } catch let error as MicropubError where error.requiresReauthorization {
-            return .failed(reason: "Sign in again to publish restricted posts on this site.")
+            return .failed(reason: String(localized: "Sign in again to publish restricted posts on this site."))
         } catch let error as MicropubError {
-            return .failed(reason: "Publish failed: \(Self.describe(error))")
+            return .contentFailed(Self.failure(for: error))
         } catch {
-            return .failed(reason: "Publish failed. Please try again.")
+            return .contentFailed(OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't publish this post."),
+                safe: String(localized: "Your post is still in this window."),
+                next: String(localized: "Try again."),
+                error: error))
         }
     }
 
-    /// A site owner-facing sentence for each `MicropubError` case. `MicropubError` is a plain
-    /// `Error` with no `LocalizedError` conformance, so its error description renders the raw
-    /// Swift type dump ("The operation couldn't be completed. (AnglesiteCore.MicropubError error
-    /// 3.)") — never a string to show someone publishing a post.
-    ///
-    /// Deliberately a local mirror of `PostComposerModel`'s own private `describe(_:)` rather than
-    /// a new exported helper in `AnglesiteCore`: this feature keeps its sharing *within* a module
-    /// (that's what `MicropubSessionResolver` does for the Mac's session resolution) and accepts a
-    /// handful of duplicated lines across the Mac/iOS boundary, so each surface stays free to word
-    /// its copy for its own context.
-    private static func describe(_ error: MicropubError) -> String {
-        switch error {
-        case .requestFailed(let status, _):
-            return "The site declined the request (HTTP \(status))."
-        case .decodingFailed:
-            return "The site's response wasn't understood."
-        case .mediaEndpointNotConfigured:
-            return "This site has no media endpoint configured."
-        case .dpopUnavailable:
-            return "Secure signing is unavailable on this device."
-        case .serverError(let status, _):
-            return "The site's server had trouble (HTTP \(status)). Try again in a moment."
+    /// The owner copy for each `MicropubFailureKind` (#2292): what happened, what is safe, the
+    /// next step — with the HTTP status and the site's answer only in `detail`. The iPhone
+    /// composer words the same kinds for its own screen; the classification is shared in
+    /// `AnglesiteCore` so the two can't disagree about what an error means.
+    static func failure(for error: MicropubError) -> OwnerFacingCopy.Failure {
+        let safe = String(localized: "Your post is still in this window.")
+        let summary: String
+        switch error.failureKind {
+        case .declined:
+            summary = OwnerPhrasing.compose(
+                happened: String(localized: "Your site didn't accept this post."),
+                safe: safe,
+                next: String(localized: "Check the post, then try again."))
+        case .unconfirmed:
+            summary = OwnerPhrasing.compose(
+                happened: String(localized: "Anglesite couldn't confirm that your site published this post."),
+                safe: safe,
+                next: String(localized: "Check your site's posts before you publish it again."))
+        case .serverTrouble:
+            // A 5xx can come after the site stored the post, so don't promise it didn't.
+            summary = OwnerPhrasing.compose(
+                happened: String(localized: "Your site's server had a problem."),
+                safe: safe,
+                next: String(localized: "In a few minutes, check your site's posts before you publish it again."))
         case .unreachable:
-            return "The site couldn't be reached. Check your connection and try again."
-        case .unauthorized:
-            // Routed to the re-auth arm above before reaching here; text kept for completeness.
-            return "The request wasn't authorized."
+            summary = OwnerPhrasing.compose(
+                happened: String(localized: "Anglesite couldn't reach your site."),
+                safe: safe,
+                next: String(localized: "Check your connection, then try again."))
+        case .signingUnavailable:
+            summary = OwnerPhrasing.compose(
+                happened: String(localized: "This Mac couldn't sign the request, so nothing was sent to your site."),
+                safe: safe,
+                next: String(localized: "Try again."))
+        case .noMediaEndpoint:
+            summary = OwnerPhrasing.compose(
+                happened: String(localized: "Your site can't take photos yet."),
+                safe: safe)
+        case .signInRequired:
+            summary = String(localized: "Sign in again to publish restricted posts on this site.")
         }
+        return OwnerFacingCopy.Failure(summary: summary, detail: error.technicalDetail)
     }
 }

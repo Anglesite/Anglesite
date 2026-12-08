@@ -251,12 +251,31 @@ struct PostComposerModelTests {
 
         await model.saveDraft()
 
-        guard case .failed = model.phase else {
+        guard case .failed(let failure) = model.phase else {
             Issue.record("expected .failed, got \(model.phase)")
             return
         }
+        // The screen words the copy from the kind; the HTTP status goes only to Show Details
+        // (#2292).
+        #expect(failure.kind == .micropub(.declined))
+        #expect(failure.detail?.contains("HTTP 422") == true)
         let queued = store.loadNewDraft(forSite: siteID, typeID: "note")
         #expect(queued == nil)
+    }
+
+    @Test("a 2xx create with no Location fails as unconfirmed, since the post may exist")
+    func unreadableCreateAnswerIsUnconfirmed() async {
+        let box = TransportBox { _ in (Data(), Self.response(201)) }
+        let model = Self.model(transport: box.transport, store: Self.scratchStore(), siteID: UUID())
+        model.values["body"] = .text("hi")
+
+        await model.saveDraft()
+
+        guard case .failed(let failure) = model.phase else {
+            Issue.record("expected .failed, got \(model.phase)")
+            return
+        }
+        #expect(failure.kind == .micropub(.unconfirmed))
     }
 
     @Test("a 5xx queues the draft locally with the explicit waiting-for-network state")

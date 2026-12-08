@@ -789,6 +789,9 @@
     "Anglesite couldn't confirm that GitHub created the repository." : {
 
     },
+    "Anglesite couldn't confirm that your site published this post." : {
+
+    },
     "Anglesite couldn't confirm the purchase of %@." : {
 
     },
@@ -966,6 +969,9 @@
     "Anglesite couldn't publish the post." : {
 
     },
+    "Anglesite couldn't publish this post." : {
+
+    },
     "Anglesite couldn't publish your site to GitHub." : {
 
     },
@@ -979,6 +985,9 @@
 
     },
     "Anglesite couldn't reach your site's preview, so it didn't place the effect." : {
+
+    },
+    "Anglesite couldn't reach your site." : {
 
     },
     "Anglesite couldn't read the DNS records for %@." : {
@@ -1763,6 +1772,9 @@
     "Check the community's address, then try again." : {
 
     },
+    "Check the post, then try again." : {
+
+    },
     "Check the server name in Source, then search again." : {
 
     },
@@ -1818,6 +1830,9 @@
 
     },
     "Check your internet connection. If your GitHub account now has an empty repository with this site's name, delete it, then try again." : {
+
+    },
+    "Check your site's posts before you publish it again." : {
 
     },
     "Checking Agent Readiness…" : {
@@ -3371,6 +3386,9 @@
 
     },
     "In Cloudflare, open this site's Issues page, choose Automations ▸ Add automation, set it to run after 1 occurrence, and pick Generic Webhook as the destination. Paste the address and secret below, then turn it on." : {
+
+    },
+    "In a few minutes, check your site's posts before you publish it again." : {
 
     },
     "In the dashboard: open this instance's Settings, locate \"NLWeb Worker\", and enable it." : {
@@ -5464,6 +5482,9 @@
     "Sign Out" : {
 
     },
+    "Sign in again to publish restricted posts on this site." : {
+
+    },
     "Sign in again to save changes to this site's CMS." : {
 
     },
@@ -5955,6 +5976,9 @@
     "This Mac" : {
 
     },
+    "This Mac couldn't sign the request, so nothing was sent to your site." : {
+
+    },
     "This agent runs alongside your site and can read and change its files while it works. Only add agents you trust with your site's content." : {
 
     },
@@ -6067,6 +6091,9 @@
 
     },
     "This site is no longer available." : {
+
+    },
+    "This site isn't connected for restricted posts. Connect it from Website ▸ Connect Site first." : {
 
     },
     "This site isn't connected to an online backup yet. Use Publish to GitHub to set one up." : {
@@ -6727,13 +6754,22 @@
     "Your page is unchanged." : {
 
     },
+    "Your post is still in this window." : {
+
+    },
     "Your published site is unchanged." : {
 
     },
     "Your saved agents are unchanged." : {
 
     },
+    "Your site can't take photos yet." : {
+
+    },
     "Your site couldn't send your followers list." : {
+
+    },
+    "Your site didn't accept this post." : {
 
     },
     "Your site doesn't have a followers list online yet." : {
@@ -6761,6 +6797,9 @@
 
     },
     "Your site's existing search (Pagefind) keeps working for free either way — AI Search's conversational answers are an opt-in upgrade above it, not a replacement." : {
+
+    },
+    "Your site's server had a problem." : {
 
     },
     "Your site's settings can't be read" : {
