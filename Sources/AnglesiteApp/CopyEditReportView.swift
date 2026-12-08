@@ -71,14 +71,14 @@ struct CopyEditReportView: View {
         if model.unavailable {
             ContentUnavailableView(
                 "Apple Intelligence Required",
-                systemImage: "sparkles",
+                systemImage: "cpu",
                 description: Text(ContentHelpDialogs.assistantUnavailable(feature: "Copy review")))
         } else if let message = model.report?.unavailableMessage {
             // Runtime unavailability (Apple Intelligence toggled off, on a 6.4+ toolchain) — same
             // explanation surface as the pre-6.4 `model.unavailable` case above.
             ContentUnavailableView(
                 "Apple Intelligence Required",
-                systemImage: "sparkles",
+                systemImage: "cpu",
                 description: Text(message))
         } else if model.running && model.report == nil {
             VStack(spacing: 8) {
