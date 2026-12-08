@@ -29,6 +29,22 @@ struct WYSIWYGUndoCoordinatorTests {
         #expect(performed == [.op(inverse)])
     }
 
+    @Test("a caller can name the step, and the name holds on the redo side too (#2316)")
+    func customActionName() async {
+        let undoManager = UndoManager()
+        undoManager.groupsByEvent = false
+        let coordinator = WYSIWYGUndoCoordinator { _ in .applied(freshInverse: nil) }
+        coordinator.undoManager = undoManager
+
+        let op = Op.setDesignToken(tokenName: "t", value: "a", previousValue: "b")
+        coordinator.registerApplied(op: op, inverse: .op(WYSIWYGOpInverter.invert(op)), actionName: "Cut")
+
+        #expect(undoManager.undoMenuItemTitle == "Undo Cut")
+        undoManager.undo()
+        await coordinator.pendingPerform?.value
+        #expect(undoManager.redoMenuItemTitle == "Redo Cut")
+    }
+
     @Test("undoing then redoing performs the inverse then the original op")
     func redoPerformsOriginal() async {
         let undoManager = UndoManager()

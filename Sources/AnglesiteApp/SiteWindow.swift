@@ -199,6 +199,10 @@ struct SiteWindow: View {
         .onChange(of: model.router.pendingDesignInterview) { _, _ in
             if let id = model.site?.id { model.applyPendingDesignInterviewRequest(for: id) }
         }
+        // Same warm/cold split, for a click on a blocked-publish notification (#2288).
+        .onChange(of: model.router.pendingBlockedPublishDetails) { _, _ in
+            if let id = model.site?.id { model.applyPendingBlockedPublishRequest(for: id) }
+        }
         .onChange(of: model.site?.id) { _, _ in model.handleSiteChanged() }
         // `initial: true` covers the common case where the environment value is already set on
         // first render; the change handler covers SwiftUI delivering/replacing it later.
@@ -297,6 +301,7 @@ struct SiteWindow: View {
             .focusedSceneValue(\.siteID, model.site?.id ?? siteID)
             .focusedSceneValue(\.newContentActions, newContentActions)
             .focusedSceneValue(\.navigatorSelectionActions, navigatorSelectionActions(for: model))
+            .focusedSceneValue(\.canvasBlockMoveActions, canvasBlockMoveActions(for: model))
             // `focusedSceneValue` (not `focusedValue`): publishes while this site window is the
             // active scene, regardless of where keyboard focus sits. The preview pane is a
             // WKWebView (an AppKit responder), so nothing in SwiftUI's focus system is focused and
@@ -1318,17 +1323,27 @@ struct SiteWindow: View {
                 ))
             }
         }
-        .sheet(isPresented: $bindableModel.deploy.blockedPresented) {
+        .sheet(isPresented: $bindableModel.deploy.blockedPresented,
+               onDismiss: { model.showPendingBlockedFindingPage() }) {
             if case .blocked(let failures, let warnings) = model.deploy.phase {
-                BlockedDeploySheetView(failures: failures, warnings: warnings) {
+                BlockedDeploySheetView(
+                    failures: failures, warnings: warnings,
+                    onShowPage: { target in
+                        model.pendingBlockedFinding = target
+                        model.deploy.dismissBlocked()
+                    }
+                ) {
                     model.deploy.dismissBlocked()
                 }
             }
         }
         .sheet(isPresented: $bindableModel.deploy.tokenPromptPresented) {
-            CloudflareOAuthSignInView(model: model.deploy) {
-                model.deploy.cancelTokenPrompt()
-            }
+            CloudflareOAuthSignInView(
+                reason: String(localized: "Publishing needs a one-time sign-in to your Cloudflare account."),
+                tokenVerification: model.deploy.tokenVerification,
+                signInHint: model.deploy.signInHint,
+                onSignIn: { model.deploy.beginSignInWithCloudflare() },
+                onCancel: { model.deploy.cancelTokenPrompt() })
         }
         .sheet(isPresented: $bindableModel.deploy.workerNameConflictPresented) {
             if case .workerNameConflict(let name) = model.deploy.phase {
@@ -1447,16 +1462,30 @@ struct SiteWindow: View {
         // #1959: a publish or backup the source push gate refused shows the same no-override
         // sheet a blocked deploy does — one presentation for every "this can't leave your Mac
         // yet" outcome.
-        .sheet(isPresented: $bindableModel.publish.blockedPresented) {
+        .sheet(isPresented: $bindableModel.publish.blockedPresented,
+               onDismiss: { model.showPendingBlockedFindingPage() }) {
             if case .blocked(let failures, let warnings) = model.publish.phase {
-                BlockedDeploySheetView(failures: failures, warnings: warnings) {
+                BlockedDeploySheetView(
+                    failures: failures, warnings: warnings,
+                    onShowPage: { target in
+                        model.pendingBlockedFinding = target
+                        model.publish.dismissBlocked()
+                    }
+                ) {
                     model.publish.dismissBlocked()
                 }
             }
         }
-        .sheet(isPresented: $bindableModel.backup.blockedPresented) {
+        .sheet(isPresented: $bindableModel.backup.blockedPresented,
+               onDismiss: { model.showPendingBlockedFindingPage() }) {
             if case .blocked(let failures, let warnings) = model.backup.phase {
-                BlockedDeploySheetView(context: .backup, failures: failures, warnings: warnings) {
+                BlockedDeploySheetView(
+                    context: .backup, failures: failures, warnings: warnings,
+                    onShowPage: { target in
+                        model.pendingBlockedFinding = target
+                        model.backup.dismissBlocked()
+                    }
+                ) {
                     model.backup.dismissBlocked()
                 }
             }
@@ -2146,33 +2175,28 @@ struct SiteWindow: View {
                     guard let target = await resolveWYSIWYGDropTarget(at: location, webView: webView) else { return }
                     let newId = UUID().uuidString
 
-                    // #1227: propose alt text with the on-device vision model, seeding it straight
-                    // into the insertBlock op below rather than a follow-up edit — one op, one
-                    // undo entry, reviewable live in the inspector. Silent degrade to empty alt
-                    // text on any failure (model unavailable, vision call error).
-                    //
+                    // #2287: the image goes in first, with an empty description, exactly as it did
+                    // before #1227. The on-device model's description then arrives as a
+                    // `SuggestionCard` in the inspector; nothing is written until the owner chooses
+                    // Use Suggestion, and that accept is its own single ⌘Z step
+                    // (`WYSIWYGCanvasController.acceptSuggestion`).
+                    let content = BlockNodeContent(
+                        kind: .astro, componentName: "img",
+                        props: ["src": .string(assetPath), "alt": .string("")],
+                        slots: [:], sourceSpan: [0, 0])
+                    let inserted = await canvas.insertBlockAndSelect(
+                        parentId: target.parentId, slot: target.slot, index: target.index, newId: newId, block: content)
                     // Gated on `#if compiler(>=6.4) && canImport(FoundationModels)`, matching
-                    // `WYSIWYGAltTextProposer`'s own gate in AnglesiteCore (and the spirit of
-                    // ChatView.swift / SiteAnnotationModifier.swift — the latter's doc comment:
-                    // "gated ... because the macOS 27 APIs they call don't exist on Xcode 26.3. On
-                    // the fallback toolchain the modifier becomes a no-op"). `WYSIWYGAltTextProposer`,
-                    // `FoundationModelAssistant`, and `GeneratedAltText` only exist under that same
-                    // gate inside AnglesiteCore. Package.swift's own `#if compiler(>=6.4) &&
-                    // canImport(Darwin)` around the `AnglesiteAppCore` target keeps this file out of
-                    // the SwiftPM package graph entirely on an older compiler, but that gate is
-                    // manifest-only: `project.yml`'s `sources: - path: Sources/AnglesiteApp` for the
-                    // Xcode `Anglesite` app scheme lists this file unconditionally, and
-                    // `scripts/build-app.sh` doesn't select or verify the active toolchain before
-                    // calling `xcodebuild` — so a local build with an older Xcode selected (a missed
-                    // docs/testing-macos-app.md preflight) would otherwise hard-fail with "cannot find
-                    // 'GeneratedAltText' in scope" instead of degrading gracefully. This file's gate
-                    // is necessary but not yet sufficient for that protection on its own:
-                    // `SiteAssistantSessionFactory.swift` references the same three types completely
-                    // unguarded, so the `AnglesiteApp` target as a whole still can't compile on an
-                    // older toolchain until that file gets the equivalent gate too.
-                    let altText: String
-                    let isDecorative: Bool
+                    // `WYSIWYGAltTextProposer`'s own gate in AnglesiteCore: that type,
+                    // `FoundationModelAssistant`, and `GeneratedAltText` only exist under it.
+                    // `project.yml` lists this file for the app target unconditionally, so without
+                    // the gate a local build on an older Xcode would fail here instead of simply
+                    // offering no suggestion.
                     #if compiler(>=6.4) && canImport(FoundationModels)
+                    // The model right after the insert is the suggestion's baseline: if the owner
+                    // writes their own description while the model works, `offerSuggestion` sees
+                    // the change and drops the suggestion instead of offering to overwrite it.
+                    guard case .applied(let insertedModel) = inserted, AppSettings.shared.autoGenerateAltText else { return }
                     let proposer = WYSIWYGAltTextProposer(
                         produce: { imageURL, context in
                             let conventions = await model.currentProjectConventions()
@@ -2191,28 +2215,21 @@ struct SiteWindow: View {
                                 source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr, text: text)
                         }
                     )
-                    let proposedAlt = await proposer.propose(
+                    guard let proposed = await proposer.propose(
                         imageURL: WYSIWYGImageAssetIngestor.fileURL(forAssetPath: assetPath, siteDirectory: siteDirectory),
                         context: AssistantContext(siteID: siteID, siteDirectory: siteDirectory, currentPageRoute: route)
-                    )
-                    isDecorative = proposedAlt?.isDecorative == true
-                    altText = isDecorative ? "" : (proposedAlt?.altText ?? "")
-                    #else
-                    // Fallback (pre-Xcode-27, or FoundationModels unavailable): the exact pre-#1227
-                    // stub — empty alt, no decorative role.
-                    isDecorative = false
-                    altText = ""
-                    #endif
-                    var props: [String: PropValue] = [
-                        "src": .string(assetPath),
-                        "alt": .string(altText),
-                    ]
-                    if isDecorative {
-                        props["role"] = .string("presentation")
+                    ) else { return }
+                    let suggestion = AssistantSuggestion.imageDescription(
+                        blockId: newId, altText: proposed.altText, isDecorative: proposed.isDecorative,
+                        in: insertedModel)
+                    canvas.offerSuggestion(suggestion)
+                    if AppSettings.shared.announcesLiveUpdates {
+                        AccessibilityNotification.Announcement(
+                            String(localized: "Suggested image description ready in the inspector.")).post()
                     }
-                    let content = BlockNodeContent(
-                        kind: .astro, componentName: "img", props: props, slots: [:], sourceSpan: [0, 0])
-                    await canvas.insertBlockAndSelect(parentId: target.parentId, slot: target.slot, index: target.index, newId: newId, block: content)
+                    #else
+                    _ = inserted
+                    #endif
                 }
                 return true
             }
@@ -2237,6 +2254,26 @@ struct SiteWindow: View {
             .onCopyCommand(active: model.preview.wysiwygCanvas?.hasKeyboardFocus == true) {
                 model.preview.wysiwygCanvas?.copySelectedBlock()
                 return []
+            }
+            // #2316: block Cut and Paste, same `active:`-gated shape as Copy above. Both step
+            // aside while the owner edits text in a block (`isEditingText`), so Cut/Paste then act
+            // on the text. Paste is scoped to the block pasteboard type, so pasting anything else
+            // still reaches the window's URL paste (#531) and the web view. Both closures read
+            // and write `NSPasteboard.general` themselves, like Copy's.
+            .onCutCommand(
+                active: model.preview.wysiwygCanvas.map { $0.hasKeyboardFocus && !$0.isEditingText } == true,
+                perform: model.preview.wysiwygCanvas?.canCutSelectedBlock == true ? {
+                    guard let canvas = model.preview.wysiwygCanvas else { return [] }
+                    Task { await canvas.cutSelectedBlock() }
+                    return []
+                } : nil)
+            .onPasteCommand(
+                active: model.preview.wysiwygCanvas.map { $0.hasKeyboardFocus && !$0.isEditingText } == true,
+                of: [.anglesiteWYSIWYGBlockClipboard],
+                validator: { model.preview.wysiwygCanvas?.canPasteBlock() == true }
+            ) {
+                guard let canvas = model.preview.wysiwygCanvas else { return }
+                Task { await canvas.pasteBlock() }
             }
             // #1588 Task 19: Edit ▸ Find… over the WYSIWYG canvas. `WYSIWYGFindBar` itself checks
             // `isFindBarPresented`, so this overlay is inert (renders nothing) outside edit mode
@@ -2315,6 +2352,21 @@ struct SiteWindow: View {
         content()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(NSColor.windowBackgroundColor))
+    }
+
+    /// Edit ▸ Move Up / Move Down for the canvas's selected block (#2293), published only while
+    /// the canvas holds real keyboard focus — the same gate `navigatorSelectionActions(for:)`
+    /// uses for ⌘D, so ⌥⌘↑/↓ never act on a block the owner isn't working in. Each action is
+    /// `nil` at the first/last place, which disables its menu item.
+    private func canvasBlockMoveActions(for model: SiteWindowModel) -> BlockMoveActions? {
+        guard let canvas = model.preview.wysiwygCanvas, canvas.hasKeyboardFocus, canvas.selectedBlockId != nil else {
+            return nil
+        }
+        func action(_ direction: SiblingMove.Direction) -> (@MainActor () -> Void)? {
+            guard canvas.canMoveSelectedBlock(direction) else { return nil }
+            return { Task { await canvas.moveSelectedBlock(direction) } }
+        }
+        return BlockMoveActions(moveUp: action(.up), moveDown: action(.down))
     }
 
     /// Builds the Edit-menu Duplicate/Publish/Unpublish actions for whichever selection currently
