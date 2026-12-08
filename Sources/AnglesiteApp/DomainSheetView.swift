@@ -54,7 +54,8 @@ struct DomainSheetView: View {
         case .applying(let domain):
             return "Updating \(domain)…"
         case .failed:
-            return "Couldn't read DNS records"
+            // The body says which step failed: reading, adding or deleting (#2292).
+            return "Couldn't finish"
         }
     }
 
@@ -91,11 +92,14 @@ struct DomainSheetView: View {
             deleteConfirmation(record)
         case .applying:
             progressView("Updating DNS records…")
-        case .failed(let reason):
+        case .failed(let failure):
             VStack(spacing: 12) {
                 Image(systemName: "xmark.circle.fill").foregroundStyle(.red).font(.largeTitle)
-                Text(reason).font(.callout).foregroundStyle(.secondary)
+                Text(failure.summary).font(.callout).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center).frame(maxWidth: 420)
+                if let detail = failure.detail {
+                    FailureDetailsView(detail: detail).frame(maxWidth: 420)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

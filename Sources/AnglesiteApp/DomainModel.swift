@@ -44,7 +44,8 @@ final class DomainModel {
         case addingRecord(draft: Draft, records: [DNSRecord], domain: String)
         case confirmingDelete(record: DNSRecord, records: [DNSRecord], domain: String)
         case applying(domain: String)
-        case failed(reason: String)
+        /// Owner copy; the Cloudflare error, if any, is the Show Details text (#2292).
+        case failed(OwnerFacingCopy.Failure)
     }
 
     /// One attempt to use the loaded domain as a Bluesky handle via the atproto HTTPS method
@@ -295,7 +296,7 @@ final class DomainModel {
         case .success(let records):
             phase = .loaded(records: records, domain: domain)
         case .failure(let error):
-            phase = .failed(reason: message(for: error, domain: domain))
+            phase = .failed(DomainFailureCopy.dns(error, action: .read, domain: domain))
         }
     }
 
@@ -309,7 +310,7 @@ final class DomainModel {
         case .success:
             await runLoad(domain: domain)
         case .failure(let error):
-            phase = .failed(reason: message(for: error, domain: domain))
+            phase = .failed(DomainFailureCopy.dns(error, action: .add, domain: domain))
         }
     }
 
@@ -322,27 +323,7 @@ final class DomainModel {
         case .success:
             await runLoad(domain: domain)
         case .failure(let error):
-            phase = .failed(reason: message(for: error, domain: domain))
-        }
-    }
-
-    private func message(for error: DomainOperationError, domain: String) -> String {
-        switch error {
-        case .noToken:
-            return CloudflareTokenMessage.notFoundWithHint
-        case .zoneNotFound(let d):
-            return "Zone not found for \"\(d)\". Check the domain and ensure your API token has Zone Read permission."
-        case .cloudflare(let cfError):
-            switch cfError {
-            case .unauthorized:
-                return "API token is unauthorized. Check that it has Zone Read and DNS Edit permissions."
-            case .http(let status):
-                return "Cloudflare API returned HTTP \(status)."
-            case .api(let msg):
-                return "Cloudflare API error: \(msg)"
-            case .malformedResponse:
-                return "Unexpected response from Cloudflare API."
-            }
+            phase = .failed(DomainFailureCopy.dns(error, action: .delete, domain: domain))
         }
     }
 }

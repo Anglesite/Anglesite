@@ -117,9 +117,9 @@ struct BuyDomainSheetView: View {
                 escapeHatch
             }
 
-        case .failed(let reason):
+        case .failed(let failure):
             VStack(alignment: .leading, spacing: 8) {
-                Text(reason).foregroundStyle(.red)
+                FailureNote(failure: failure, font: .body)
                 escapeHatch
             }
         }
