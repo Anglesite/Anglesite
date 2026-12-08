@@ -74,7 +74,7 @@ d=$(fixture pnpm '{"name":"anglesite","packageManager":"pnpm@12.25.1"}' pnpm-loc
 expect_cmd "pnpm lockfile → pinned pnpm" "$d" "$PNPM_CMD"
 expect_cmd "pnpm --allow-drift → fallback printed" "$d" "$PNPM_CMD"$'\n'"fallback: $PNPM_DRIFT" --allow-drift
 
-expect_cmd "pnpm --linux-images → linux arm64+x64 targets" "$d" "$PNPM_CMD --os=linux --cpu=arm64 --cpu=x64 --ignore-scripts" --linux-images
+expect_cmd "pnpm --linux-images → linux arm64+x64 targets" "$d" "$PNPM_CMD --os=linux --cpu=arm64 --cpu=x64 --libc=glibc --ignore-scripts" --linux-images
 
 d=$(fixture both '{"name":"anglesite","packageManager":"pnpm@12.25.1"}' pnpm-lock.yaml package-lock.json)
 expect_cmd "pnpm lockfile wins over a stray package-lock.json" "$d" "$PNPM_CMD"

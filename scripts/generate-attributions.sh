@@ -58,9 +58,14 @@ fi
 node "$ROOT/scripts/generate-npm-attributions.mjs" "$ROOT/Resources/Template/emdash/node_modules" "$WORK_DIR/emdash-site.json" "$OVERRIDES"
 
 SIDECAR_SRC="${ANGLESITE_SIDECAR_SRC:-${ANGLESITE_PLUGIN_SRC:-$(cd "$ROOT/.." && pwd)/anglesite}}"
-if [[ -f "$SIDECAR_SRC/package.json" ]]; then
+if [[ -f "$SIDECAR_SRC/pnpm-lock.yaml" ]]; then
     echo "==> container-image ($SIDECAR_SRC, Linux install)"
-    "$ROOT/scripts/generate-container-attributions.sh" "$SIDECAR_SRC" "$WORK_DIR/container-image.json"
+    if ! "$ROOT/scripts/generate-container-attributions.sh" "$SIDECAR_SRC" "$WORK_DIR/container-image.json"; then
+        rm -f "$WORK_DIR/container-image.json"
+        echo "warning: Linux install of $SIDECAR_SRC failed — skipping container-image attributions." >&2
+    fi
+elif [[ -f "$SIDECAR_SRC/package.json" ]]; then
+    echo "warning: $SIDECAR_SRC has no pnpm-lock.yaml (npm-era sidecar, ≤ v1.13.0) — skipping container-image attributions." >&2
 else
     echo "warning: $SIDECAR_SRC/package.json not found — skipping container-image attributions." >&2
     echo "         Set ANGLESITE_SIDECAR_SRC to a sidecar checkout to include it." >&2

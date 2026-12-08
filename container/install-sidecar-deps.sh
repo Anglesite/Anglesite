@@ -115,9 +115,10 @@ if [[ -f "$dir/pnpm-lock.yaml" ]]; then
         pnpm_bin="$work/pnpm/bin/pnpm"
     fi
     pnpm_args=(--prod --config.node-linker=hoisted --config.store-dir="$store")
-    # No --libc: the lockfile doesn't record sharp's glibc/musl split, so pnpm installs
-    # both variants on a real Linux host too, and the manifest should list what ships.
-    [[ $linux_images -eq 0 ]] || pnpm_args+=(--os=linux --cpu=arm64 --cpu=x64 --ignore-scripts)
+    # --libc=glibc: both images are Debian (glibc). pnpm only applies it on a Linux host —
+    # elsewhere it still installs the musl builds, which generate-container-attributions.sh
+    # then prunes.
+    [[ $linux_images -eq 0 ]] || pnpm_args+=(--os=linux --cpu=arm64 --cpu=x64 --libc=glibc --ignore-scripts)
     frozen=("$pnpm_bin" install --frozen-lockfile "${pnpm_args[@]}")
     drift=("$pnpm_bin" install --no-frozen-lockfile "${pnpm_args[@]}")
 elif [[ -f "$dir/package-lock.json" ]]; then
