@@ -135,6 +135,11 @@ final class ChatModel {
 
     /// Test/injecting initializer: supply the assistant (typically a stub or fixture conforming to `ConversationalAssistant`)
     /// and an optional history-store override.
+    /// The window's assistant proposals (#2318) — page edits the chat wants to make, and image
+    /// descriptions for images dropped on the live page — shown in the chat as `SuggestionCard`s.
+    /// Owned by `SiteWindowModel` (window lifetime); `nil` in tests and previews.
+    var proposals: AssistantProposalInbox?
+
     init(siteID: String, siteDirectory: URL, configDirectory: URL, assistant: any ConversationalAssistant, history: ChatHistoryStore? = nil, annotationFeed: AnnotationFeed? = nil, annotationResolver: AnnotationResolver? = nil, undoCommand: UndoCommand? = nil) {
         self.siteID = siteID
         self.siteDirectory = siteDirectory

@@ -129,6 +129,11 @@ public actor FoundationModelAssistant: ConversationalAssistant {
     /// the same tool instance across turns, which resolving here — one level too early — could not
     /// achieve (fix round 1 tried exactly that and missed the cached-session case).
     private let wysiwygBlockAccessProvider: (@Sendable () async -> (any WYSIWYGBlockTextAccess)?)?
+    /// Shows each page edit the chat wants to make to the owner and waits for their decision
+    /// (#2318), handed to ``ApplyEditTool`` and ``RewriteBlockTool``. The chat window binds it to
+    /// its `AssistantProposalInbox`. `nil` (Siri, tests) keeps the earlier direct-apply behaviour:
+    /// there the owner asked for the specific change themselves.
+    private let editReviewer: AssistantProposalReviewer?
     /// Builds a fresh ``DesignInterviewModel`` for the chat front door (#665). Infallible —
     /// distinct from ``DesignInterviewTool/ModelProvider``, which may throw when its backing
     /// state is gone. Named so the app-side wiring and this actor spell one type.
@@ -185,6 +190,7 @@ public actor FoundationModelAssistant: ConversationalAssistant {
         socialMediaPlanner: (any SocialMediaPlanning)? = nil,
         postRepurposer: (any PostRepurposing)? = nil,
         wysiwygBlockAccessProvider: (@Sendable () async -> (any WYSIWYGBlockTextAccess)?)? = nil,
+        editReviewer: AssistantProposalReviewer? = nil,
         themeCatalog: ThemeCatalog? = nil,
         designInterviewFactory: DesignInterviewModelFactory? = nil,
         maxRetainedTurns: Int = 12
@@ -201,6 +207,7 @@ public actor FoundationModelAssistant: ConversationalAssistant {
         self.socialMediaPlanner = socialMediaPlanner
         self.postRepurposer = postRepurposer
         self.wysiwygBlockAccessProvider = wysiwygBlockAccessProvider
+        self.editReviewer = editReviewer
         self.themeCatalog = themeCatalog
         self.designInterviewFactory = designInterviewFactory
         // `trimSessionIfNeeded`'s cutoff indexing (`promptIndices.count - maxRetainedTurns`) assumes
@@ -545,6 +552,11 @@ public actor FoundationModelAssistant: ConversationalAssistant {
     /// construction time, so a cached session keeps the first turn's system prompt.
     private func makeSession(context: AssistantContext,
                              includeSpotlight: Bool = false) throws -> LanguageModelSession {
+        // The owner's global switch (#2318) comes first: with the assistant off, no request
+        // reaches the model, whatever feature asked.
+        if let reason = AssistantSwitch.unavailableReason() {
+            throw AssistantError.unavailable(reason)
+        }
         switch SystemLanguageModel.default.availability {
         case .available:
             break
@@ -594,7 +606,8 @@ public actor FoundationModelAssistant: ConversationalAssistant {
             tools.append(ApplyEditTool(
                 bridge: editBridge,
                 siteID: context.siteID,
-                contextSelector: context.selectedElementSelector
+                contextSelector: context.selectedElementSelector,
+                reviewer: editReviewer
             ))
             tools.append(SearchContentTool(contentGraph: contentGraph, siteID: context.siteID))
         }
@@ -632,7 +645,7 @@ public actor FoundationModelAssistant: ConversationalAssistant {
         if let wysiwygBlockAccessProvider {
             tools.append(RewriteBlockTool(
                 accessProvider: wysiwygBlockAccessProvider, writingHelp: WritingHelpAssistantFactory.makeDefault(),
-                siteID: context.siteID, siteDirectory: context.siteDirectory))
+                siteID: context.siteID, siteDirectory: context.siteDirectory, reviewer: editReviewer))
         }
         if let themeCatalog {
             tools.append(SetupThemeTool(catalog: themeCatalog, sourceDirectory: context.siteDirectory))

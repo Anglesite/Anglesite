@@ -27,15 +27,21 @@ public struct ApplyEditTool: Tool, Sendable {
     /// taken from `AssistantContext.selectedElementSelector`. Preferred over a model-supplied
     /// selector because it's a real, resolved selector rather than a guess.
     private let contextSelector: JSONValue?
+    /// Shows the edit to the owner before it runs (#2318). `nil` applies directly (Siri, tests).
+    private let reviewer: AssistantProposalReviewer?
 
     /// A tool instance is scoped to one site and one selection snapshot: pass the overlay's
     /// resolved `ElementInfo` as `contextSelector` (or `nil` when nothing is selected) at
     /// construction, since FoundationModels tools can't receive per-call context beyond the
     /// model-generated arguments.
-    public init(bridge: IntentEditBridge, siteID: String, contextSelector: JSONValue?) {
+    public init(
+        bridge: IntentEditBridge, siteID: String, contextSelector: JSONValue?,
+        reviewer: AssistantProposalReviewer? = nil
+    ) {
         self.bridge = bridge
         self.siteID = siteID
         self.contextSelector = contextSelector
+        self.reviewer = reviewer
     }
 
     /// `Tool` conformance. Never throws in practice: every outcome — applied, ambiguous
@@ -54,13 +60,41 @@ public struct ApplyEditTool: Tool, Sendable {
             return "I don't know this element's current text, so I can't find it in the page's source. "
                 + "Select it in the preview, or tell me its exact current text, and try again."
         }
-        let reply = await bridge.applyEdit(
-            siteID: siteID,
-            filePath: arguments.filePath,
-            selector: selector,
-            op: Self.opString(for: arguments.operation),
-            value: .string(arguments.value)
-        )
+        let reply: EditReply
+        if let reviewer {
+            // #2318: the edit waits as a suggestion; it runs only on Use Suggestion, with the
+            // owner's text if they edited it. The app snapshots `filePath` around it for ⌘Z.
+            let holder = ReplyHolder()
+            let proposal = AssistantProposal(
+                label: "Suggested edit",
+                detail: Self.proposalDetail(for: arguments.operation),
+                text: arguments.value,
+                fieldLabel: "New text",
+                filePath: arguments.filePath)
+            let filePath = arguments.filePath
+            let op = Self.opString(for: arguments.operation)
+            let outcome = await reviewer(proposal) { [bridge, siteID] chosen in
+                let reply = await bridge.applyEdit(
+                    siteID: siteID, filePath: filePath, selector: selector, op: op, value: .string(chosen))
+                await holder.set(reply)
+                return reply.status == .applied
+            }
+            switch outcome {
+            case .dismissed:
+                return "You dismissed this edit, so the page is unchanged. Don't make it again unless you're asked to."
+            case .applied, .failed:
+                guard let landed = await holder.reply else { return "Edit failed: unknown error." }
+                reply = landed
+            }
+        } else {
+            reply = await bridge.applyEdit(
+                siteID: siteID,
+                filePath: arguments.filePath,
+                selector: selector,
+                op: Self.opString(for: arguments.operation),
+                value: .string(arguments.value)
+            )
+        }
         switch reply.status {
         case .applied:
             return "Applied edit to \(arguments.filePath)." + (reply.message.map { " \($0)" } ?? "")
@@ -111,6 +145,22 @@ public struct ApplyEditTool: Tool, Sendable {
         case .replaceText, .replaceAttr, .replaceImageSrc: return true
         case .applyInstruction: return false
         }
+    }
+
+    /// What the proposal card says the change is, in owner terms (#2318).
+    private static func proposalDetail(for op: EditOperation) -> String {
+        switch op {
+        case .replaceText: return "Changes the text of an element on this page."
+        case .replaceAttr: return "Changes a setting of an element on this page."
+        case .replaceImageSrc: return "Replaces an image on this page."
+        case .applyInstruction: return "Asks Anglesite to make this change to the page."
+        }
+    }
+
+    /// Carries the edit reply out of the reviewer's apply closure.
+    private actor ReplyHolder {
+        var reply: EditReply?
+        func set(_ reply: EditReply) { self.reply = reply }
     }
 
     /// Map the #154 ``EditOperation`` onto the `EditMessage.Op` string vocabulary.

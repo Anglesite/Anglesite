@@ -55,6 +55,13 @@ final class WYSIWYGCanvasController {
         suggestions.suggestion(for: blockId, in: model)
     }
 
+    /// Whether the selected block has a suggestion waiting — drives the Inspector toolbar button's
+    /// dot (#2318), so an owner with the inspector closed still sees that a suggestion exists.
+    var selectedBlockHasPendingSuggestion: Bool {
+        guard let selectedBlockId else { return false }
+        return pendingSuggestion(for: selectedBlockId) != nil
+    }
+
     /// Queues `suggestion` for the owner to review. Does not change the page.
     func offerSuggestion(_ suggestion: AssistantSuggestion) {
         guard suggestion.isCurrent(in: model) else { return }
