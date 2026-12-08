@@ -56,11 +56,62 @@ struct OnionRoutingModelTests {
         model.load()
         try await waitUntil("the load to finish") { !model.isRunning }
 
-        guard case .error(let message) = model.phase else {
+        guard case .error(let message, let detail) = model.phase else {
             Issue.record("expected .error phase, got \(model.phase)")
             return
         }
-        #expect(message.contains("missing.com"))
+        // Three-part owner copy; the token-permission hint stays under Show Details (#2292).
+        #expect(model.errorTitle == "Couldn't Check Onion Routing")
+        #expect(message == "Anglesite couldn't find missing.com in your Cloudflare account. Nothing was changed. Check the spelling of the domain, then try again.")
+        #expect(detail?.contains("Zone Read") == true)
+    }
+
+    @MainActor
+    @Test("a rejected token on save names the setting, says it's unchanged, and points at Settings")
+    func toggleUnauthorized() async throws {
+        let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimSet()
+        defer { cfToken.release() }
+        let writer = StubCloudflareWriter()
+        writer.errorToThrow = .unauthorized
+        let model = OnionRoutingModel(reader: StubCloudflareReader(zoneID: "z1"), writer: writer)
+
+        model.domainInput = "example.com"
+        model.load()
+        try await waitUntil("the load to finish") { !model.isRunning }
+        model.toggle()
+        try await waitUntil("the toggle to finish") { !model.isRunning }
+
+        guard case .error(let message, let detail) = model.phase else {
+            Issue.record("expected .error phase, got \(model.phase)")
+            return
+        }
+        #expect(model.errorTitle == "Couldn't Turn On Onion Routing")
+        #expect(message == "Anglesite couldn't turn on Onion Routing for example.com. The setting is unchanged. Check your Cloudflare API token in Settings → Credentials. It needs permission to edit zone settings. Then try again.")
+        #expect(detail?.contains("unauthorized") == true)
+    }
+
+    @MainActor
+    @Test("a Cloudflare HTTP failure on save keeps the status code under Show Details only")
+    func toggleHTTPFailure() async throws {
+        let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimSet()
+        defer { cfToken.release() }
+        let writer = StubCloudflareWriter()
+        writer.errorToThrow = .http(status: 503)
+        let model = OnionRoutingModel(reader: StubCloudflareReader(zoneID: "z1"), writer: writer)
+
+        model.domainInput = "example.com"
+        model.load()
+        try await waitUntil("the load to finish") { !model.isRunning }
+        model.toggle()
+        try await waitUntil("the toggle to finish") { !model.isRunning }
+
+        guard case .error(let message, let detail) = model.phase else {
+            Issue.record("expected .error phase, got \(model.phase)")
+            return
+        }
+        #expect(message == "Anglesite couldn't turn on Onion Routing for example.com. The setting is unchanged. Try again in a few minutes.")
+        #expect(!message.contains("503"))
+        #expect(detail?.contains("503") == true)
     }
 
     @MainActor

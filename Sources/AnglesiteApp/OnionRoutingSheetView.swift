@@ -51,7 +51,7 @@ struct OnionRoutingSheetView: View {
         case .saving(let domain):
             return "Updating \(domain)…"
         case .error:
-            return "Error"
+            return model.errorTitle
         }
     }
 
@@ -79,8 +79,8 @@ struct OnionRoutingSheetView: View {
                 toggleView(enabled: enabled)
             case .saving(let domain):
                 savingView(domain: domain)
-            case .error(let message):
-                errorView(message: message)
+            case .error(let message, let detail):
+                errorView(message: message, detail: detail)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -153,17 +153,21 @@ struct OnionRoutingSheetView: View {
         .padding(16)
     }
 
-    private func errorView(message: String) -> some View {
+    /// The header already names what failed (`model.errorTitle`), so this shows the owner
+    /// summary, with the technical reason one click away under Show Details (#2292).
+    private func errorView(message: String, detail: String?) -> some View {
         VStack(spacing: 12) {
             Spacer()
             Image(systemName: "exclamationmark.network").font(.system(size: 40)).foregroundStyle(.red)
-            Text("Failed to load zone settings")
-                .font(.headline)
+                .accessibilityHidden(true)
             Text(message)
                 .font(.callout)
-                .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 400)
+            if let detail {
+                FailureDetailsView(detail: detail)
+                    .frame(maxWidth: 400)
+            }
             Spacer()
         }
         .padding(16)
