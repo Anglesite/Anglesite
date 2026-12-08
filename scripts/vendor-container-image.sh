@@ -24,6 +24,20 @@ stage_dev_image_context "$CTX"
 # below to stamp vendor-manifest.json once the image itself is built.
 SIDECAR_VERSION="$(grep -m1 '"version"' "$CTX/mcp-sidecar/package.json" | sed -E 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/')"
 
+# Build from a world-readable copy of the context under /tmp, not from the checkout. The
+# `container` CLI's builder reads the context from the host on its own, and it can get nothing
+# from some checkout paths: it then reports "transferring context: 2B" and every COPY fails with
+# "not found", although the files are staged. The same context copied to /tmp builds. a+rX also
+# covers staged files whose source modes keep other users out (e.g. a sidecar checkout with a
+# restrictive umask). mktemp -d makes the directory 0700, so open it up too.
+BUILD_CTX="$(mktemp -d /tmp/anglesite-dev-context.XXXXXX)"
+# stage_dev_image_context set an EXIT trap that removes the staged files; keep it and add the copy.
+eval "set -- $(trap -p EXIT)"
+STAGE_CLEANUP="${3:-}"
+trap "${STAGE_CLEANUP:+$STAGE_CLEANUP; }rm -rf '$BUILD_CTX'" EXIT
+cp -R "$CTX/." "$BUILD_CTX/"
+chmod -R a+rX "$BUILD_CTX"
+
 echo "Building anglesite-dev:latest (linux/arm64)…"
 
 echo "Exporting OCI layout → $OUT"
@@ -52,7 +66,7 @@ container build \
     --os linux --arch arm64 \
     --build-arg "BASE_IMAGE=$ARM64_BASE" \
     --tag anglesite-dev:latest \
-    "$CTX"
+    "$BUILD_CTX"
 container image save --platform linux/arm64 --output "$ARCHIVE" anglesite-dev:latest
 
 tar -xf "$ARCHIVE" -C "$OUT"
