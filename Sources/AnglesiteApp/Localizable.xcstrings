@@ -741,6 +741,9 @@
     "Anglesite couldn't change the Worker name." : {
 
     },
+    "Anglesite couldn't check for a saved token." : {
+
+    },
     "Anglesite couldn't check for new follow requests." : {
 
     },
@@ -948,6 +951,9 @@
     "Anglesite couldn't remove the reported content." : {
 
     },
+    "Anglesite couldn't remove the token." : {
+
+    },
     "Anglesite couldn't remove this post." : {
 
     },
@@ -988,6 +994,9 @@
 
     },
     "Anglesite couldn't save the title." : {
+
+    },
+    "Anglesite couldn't save the token." : {
 
     },
     "Anglesite couldn't save the website language." : {
@@ -1120,6 +1129,12 @@
 
     },
     "Answer a couple of questions and we'll pick the right commerce integration." : {
+
+    },
+    "Any token you saved before is unchanged." : {
+
+    },
+    "Any token you saved is still in your keychain." : {
 
     },
     "Any use, no credit required" : {
@@ -1806,6 +1821,12 @@
     "Click Cancel, then choose Website ▸ Apply a Theme… to try again." : {
 
     },
+    "Click Clear again. If macOS asks to use your keychain, click Allow." : {
+
+    },
+    "Click Clear to try again." : {
+
+    },
     "Click Copy Rewrite and paste it in yourself, or click Done and choose Website ▸ Assistant ▸ Review Copy… for a new review." : {
 
     },
@@ -1831,6 +1852,9 @@
 
     },
     "Click Revoke to try again." : {
+
+    },
+    "Click Save again. If macOS asks to use your keychain, click Allow." : {
 
     },
     "Click Save to try again, or click Discard Changes to go back to the last saved version." : {
@@ -3231,6 +3255,9 @@
 
     },
     "It is still in the list." : {
+
+    },
+    "It is still saved." : {
 
     },
     "It links to a page for editing the site." : {

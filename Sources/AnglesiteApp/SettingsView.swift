@@ -815,7 +815,10 @@ private struct KeychainTokenRow: View {
         case present
         case connected(Identity)
         case absent
-        case error(String)
+        /// A failed read, save, clear or verify (#2292): owner copy, with the keychain's raw
+        /// status under Show Details. A verify failure is the provider's already-classified
+        /// message and has no detail.
+        case error(OwnerFacingCopy.Failure)
     }
 
     var body: some View {
@@ -843,10 +846,8 @@ private struct KeychainTokenRow: View {
                     Text(savedMessage)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                } else if case .error(let message) = status {
-                    Text(message)
-                        .font(.caption)
-                        .foregroundStyle(.red)
+                } else if case .error(let failure) = status {
+                    FailureNote(failure: failure)
                 }
             }
         }
@@ -905,7 +906,7 @@ private struct KeychainTokenRow: View {
         case .connected(let identity):  return "Signed in as \(identity.label)"
         case .absent:                   return "No token stored"
         case .unknown:                  return "Checking…"
-        case .error(let message):       return "Error: \(message)"
+        case .error(let failure):       return failure.summary
         }
     }
 
@@ -914,7 +915,7 @@ private struct KeychainTokenRow: View {
         do {
             stored = try read()
         } catch {
-            status = .error("couldn't read keychain: \(error)")
+            status = .error(SettingsFailure.readToken(error))
             return
         }
         guard let stored else {
@@ -947,7 +948,7 @@ private struct KeychainTokenRow: View {
                 status = .present
                 savedMessage = "Saved."
             } catch {
-                status = .error("couldn't save: \(error)")
+                status = .error(SettingsFailure.saveToken(error))
                 savedMessage = nil
             }
             return
@@ -963,10 +964,10 @@ private struct KeychainTokenRow: View {
                 status = .connected(identity)
                 savedMessage = nil
             } catch {
-                status = .error("couldn't save: \(error)")
+                status = .error(SettingsFailure.saveToken(error))
             }
         case .failure(let message):
-            status = .error(message)
+            status = .error(OwnerFacingCopy.Failure(summary: message, detail: nil))
             savedMessage = nil
         }
     }
@@ -978,7 +979,7 @@ private struct KeychainTokenRow: View {
             status = .absent
             savedMessage = "Cleared."
         } catch {
-            status = .error("couldn't clear: \(error)")
+            status = .error(SettingsFailure.clearToken(error))
             savedMessage = nil
         }
     }

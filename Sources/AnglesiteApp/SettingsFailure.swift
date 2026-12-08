@@ -86,4 +86,44 @@ enum SettingsFailure {
             next: next,
             error: error)
     }
+
+    // MARK: Keychain tokens
+
+    /// A token row couldn't read its keychain slot. Reading changes nothing.
+    static func readToken(_ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't check for a saved token."),
+            safe: String(localized: "Any token you saved is still in your keychain."),
+            next: keychainNext(error, otherwise: reopen,
+                               allow: String(localized: "Close Settings and open it again. If macOS asks to use your keychain, click Allow.")),
+            error: error)
+    }
+
+    /// A token row couldn't write its keychain slot. The keychain write either lands or doesn't,
+    /// so the token saved before (if any) is still there.
+    static func saveToken(_ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't save the token."),
+            safe: String(localized: "Any token you saved before is unchanged."),
+            next: keychainNext(error, otherwise: String(localized: "Click Save to try again."),
+                               allow: String(localized: "Click Save again. If macOS asks to use your keychain, click Allow.")),
+            error: error)
+    }
+
+    /// A token row couldn't delete its keychain slot.
+    static func clearToken(_ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't remove the token."),
+            safe: String(localized: "It is still saved."),
+            next: keychainNext(error, otherwise: String(localized: "Click Clear to try again."),
+                               allow: String(localized: "Click Clear again. If macOS asks to use your keychain, click Allow.")),
+            error: error)
+    }
+
+    /// The keychain-aware next step: a locked keychain or a Deny on the macOS prompt
+    /// (`KeychainStore.Error.requiresUserInteraction`) needs the owner to allow access; anything
+    /// else gets the plain retry.
+    private static func keychainNext(_ error: any Error, otherwise: String, allow: String) -> String {
+        (error as? KeychainStore.Error)?.requiresUserInteraction == true ? allow : otherwise
+    }
 }
