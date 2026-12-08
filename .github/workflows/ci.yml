@@ -636,6 +636,20 @@ jobs:
           exit
           SHELL_EOF
 
+  # ── Self-hosted Mac routing (the four macOS jobs below) ──────────────────────────────────
+  # Each job's `runs-on` sends it to the owner's self-hosted Mac instead of a hosted runner
+  # when ALL of these hold; otherwise it runs exactly where it always did:
+  #   * the repository variable SELFHOSTED_MAC_JOBS (Settings ▸ Secrets and variables ▸
+  #     Actions ▸ Variables) lists the job's id, comma-separated, e.g. `ios-build,build-test`;
+  #   * the event is a pull request (pushes to `main` stay hosted: they save the caches PRs
+  #     restore, and must not depend on one machine being awake);
+  #   * the PR's branch is in this repository, never a fork.
+  # The variable is the off switch: a job sent to a runner that is offline waits up to 24 h,
+  # so empty it (`gh variable delete SELFHOSTED_MAC_JOBS`) before the Mac goes away. Unset, as
+  # it is by default, nothing here changes anything. The Mac runs one job at a time and has
+  # Xcode 27, so a job moved there compiles and tests the Swift 6.4-only targets too; move
+  # jobs one at a time and watch the first runs. See docs/ci-troubleshooting.md ▸
+  # "Self-hosted Mac runner".
   build-test:
     # macos-26, not macos-15: the macos-15 image's OS libswift_Concurrency (Swift 6.2.3-era,
     # no assertions) carries a task-allocator bug (swiftlang/swift#86204 class) that crashed
@@ -645,7 +659,7 @@ jobs:
     # green on macos-26 (PR #646) while it failed 5/5 on macos-15.
     needs: changes
     if: needs.changes.outputs.swiftMacTest == 'true'
-    runs-on: macos-26
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',build-test,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'macos-26' }}
     # Bumped from 15: the debug build + full test suite + release build now routinely runs
     # 13-14m on its own, leaving no margin for the post-job SwiftPM cache save — several PRs
     # (including an unrelated one on the same day as #966) hit "exceeded the maximum execution
@@ -763,7 +777,13 @@ jobs:
           # Remove the grep once the 26.3 image is repaired (or Xcode 27 is available).
           LATEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | grep -vE '/Xcode_26\.3(\.app|\.[0-9]+\.app)$' | tail -1)
           echo "Selecting: $LATEST"
-          sudo xcode-select -s "$LATEST"
+          if [ "${RUNNER_ENVIRONMENT:-}" = self-hosted ]; then
+            # The self-hosted Mac's CI account has no sudo. Use the Xcode its owner selected.
+            LATEST=$(dirname "$(dirname "$(xcode-select -p)")")
+            echo "Self-hosted runner: using the already selected $LATEST"
+          else
+            sudo xcode-select -s "$LATEST"
+          fi
           # Cache-key input: a runner-image bump that changes which Xcode is "latest" must not
           # reuse a build cache from a different toolchain.
           echo "version=$(basename "$LATEST")" >> "$GITHUB_OUTPUT"
@@ -955,7 +975,8 @@ jobs:
       # purpose, after the cache save: it reports on every run but fails only on `main`, so a
       # runner-image update is noticed without blocking open PRs.
       - name: Guard the app-only path skip (needs an edit once this image has Xcode 27)
-        if: steps.xcode.outputs.has27 == 'true'
+        # Hosted image only: the self-hosted Mac has Xcode 27 by design.
+        if: steps.xcode.outputs.has27 == 'true' && runner.environment == 'github-hosted'
         run: |
           echo "::error title=app-only path skip is now wrong::This runner has Xcode 27, so build-test and concurrency-tsan now compile AnglesiteAppCore, AnglesiteAppTests and AnglesiteIntentsTests. Empty the app_only list in the changes job of .github/workflows/ci.yml so PRs touching only those targets run these jobs again, then delete this step."
           if [ "$GITHUB_REF" = "refs/heads/main" ]; then exit 1; fi
@@ -996,7 +1017,7 @@ jobs:
     # gated targets have no plugin/Node dependency.
     needs: changes
     if: needs.changes.outputs.swiftMac == 'true'
-    runs-on: xcode-27
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',xcode27-compile,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'xcode-27' }}
     # Longer than build-test's 15: the gated targets add the whole Sources/AnglesiteApp
     # tree (AnglesiteAppCore) to the compile, and a preview image's cache starts cold.
     timeout-minutes: 30
@@ -1023,7 +1044,13 @@ jobs:
           ls -d /Applications/Xcode*.app 2>/dev/null | sort -V
           LATEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
           echo "Selecting: $LATEST"
-          sudo xcode-select -s "$LATEST"
+          if [ "${RUNNER_ENVIRONMENT:-}" = self-hosted ]; then
+            # The self-hosted Mac's CI account has no sudo. Use the Xcode its owner selected.
+            LATEST=$(dirname "$(dirname "$(xcode-select -p)")")
+            echo "Self-hosted runner: using the already selected $LATEST"
+          else
+            sudo xcode-select -s "$LATEST"
+          fi
           MAJOR=$(xcodebuild -version | sed -n 's/^Xcode \([0-9]*\).*/\1/p')
           if [ "${MAJOR:-0}" -lt 27 ]; then
             echo "::error title=xcode-27 lane has no Xcode 27::Selected Xcode is ${MAJOR:-unknown} (<27), so the compiler(>=6.4)-gated suites would silently drop out of the package graph. Check the xcode-27 runner image contents."
@@ -1123,7 +1150,7 @@ jobs:
     # nothing (it logged "Cache not found" on every run and had no cache entries to its name).
     needs: changes
     if: needs.changes.outputs.swiftMac == 'true'
-    runs-on: macos-26
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',ios-build,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'macos-26' }}
     timeout-minutes: 15
     env:
       # Pinned so a future XcodeGen release can't silently change what the sync guard accepts.
@@ -1144,7 +1171,13 @@ jobs:
           ls -d /Applications/Xcode*.app 2>/dev/null | sort -V
           LATEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | grep -vE '/Xcode_26\.3(\.app|\.[0-9]+\.app)$' | tail -1)
           echo "Selecting: $LATEST"
-          sudo xcode-select -s "$LATEST"
+          if [ "${RUNNER_ENVIRONMENT:-}" = self-hosted ]; then
+            # The self-hosted Mac's CI account has no sudo. Use the Xcode its owner selected.
+            LATEST=$(dirname "$(dirname "$(xcode-select -p)")")
+            echo "Self-hosted runner: using the already selected $LATEST"
+          else
+            sudo xcode-select -s "$LATEST"
+          fi
           echo "version=$(basename "$LATEST")" >> "$GITHUB_OUTPUT"
           # The AppIntents schema step below is ARMED but skips gracefully until the runner
           # ships Xcode 27 (see that step).
@@ -1164,12 +1197,12 @@ jobs:
       - name: Install XcodeGen (pinned)
         run: |
           set -euo pipefail
-          curl -fsSL "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip" -o /tmp/xcodegen.zip
-          echo "${XCODEGEN_SHA256}  /tmp/xcodegen.zip" | shasum -a 256 --check
-          unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen-dist
-          test -x /tmp/xcodegen-dist/xcodegen/bin/xcodegen \
+          curl -fsSL "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip" -o "$RUNNER_TEMP/xcodegen.zip"
+          echo "${XCODEGEN_SHA256}  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 --check
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen-dist"
+          test -x "$RUNNER_TEMP/xcodegen-dist/xcodegen/bin/xcodegen" \
             || { echo "error: xcodegen binary not found at expected path after unzip — check zip layout" >&2; exit 1; }
-          echo "/tmp/xcodegen-dist/xcodegen/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/xcodegen-dist/xcodegen/bin" >> "$GITHUB_PATH"
 
       # Regenerates Anglesite.xcodeproj (`xcodegen generate`) and runs the sync assertion — so
       # this step is also what produces the project the next two steps build.
@@ -1217,7 +1250,7 @@ jobs:
     # macos-15 image's Swift 6.2.x task-allocator bug.
     needs: changes
     if: needs.changes.outputs.swiftMacTsan == 'true'
-    runs-on: macos-26
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',concurrency-tsan,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'macos-26' }}
     timeout-minutes: 15
     # The relay suites (TurnRelay/TextStreamRelay) and the ProcessSupervisor/InProcessBackend
     # suites have no plugin/Node dependency, so this lane skips the sibling-plugin checkout.
@@ -1244,7 +1277,13 @@ jobs:
           # Remove the grep once the 26.3 image is repaired (or Xcode 27 is available).
           LATEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | grep -vE '/Xcode_26\.3(\.app|\.[0-9]+\.app)$' | tail -1)
           echo "Selecting: $LATEST"
-          sudo xcode-select -s "$LATEST"
+          if [ "${RUNNER_ENVIRONMENT:-}" = self-hosted ]; then
+            # The self-hosted Mac's CI account has no sudo. Use the Xcode its owner selected.
+            LATEST=$(dirname "$(dirname "$(xcode-select -p)")")
+            echo "Self-hosted runner: using the already selected $LATEST"
+          else
+            sudo xcode-select -s "$LATEST"
+          fi
           echo "version=$(basename "$LATEST")" >> "$GITHUB_OUTPUT"
 
       - name: Show toolchain versions
