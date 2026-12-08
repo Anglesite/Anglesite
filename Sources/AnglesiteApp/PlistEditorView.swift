@@ -410,7 +410,9 @@ struct PlistEditorView: View {
                             Button {
                                 showingCustomAnalyticsHelp = true
                             } label: {
-                                Image(systemName: "questionmark.circle")
+                                Label("About custom analytics", systemImage: "questionmark.circle")
+                                    .labelStyle(.iconOnly)
+                                    .minimumHitRegion()
                             }
                             .buttonStyle(.plain)
                             .help("About custom analytics")
