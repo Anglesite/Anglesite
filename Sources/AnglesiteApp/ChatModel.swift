@@ -109,7 +109,7 @@ final class ChatModel {
     /// chat has no MCP backing yet.
     private let undoCommand: UndoCommand?
     /// What ``undoEdit(messageID:force:)`` reports back. Assistant-applied edits are undone from
-    /// their chat row (or the conflict sheet's "Undo anyway") — the window's ⌘Z stack belongs to
+    /// their chat row (or the conflict sheet's "Undo Anyway") — the window's ⌘Z stack belongs to
     /// the block editor's own ops (`WYSIWYGUndoCoordinator`) and structural content operations
     /// (`ContentUndoCoordinator`) since #1957 retired the git-revert `EditUndoCoordinator` with
     /// the click-to-edit overlay it served.
@@ -208,12 +208,13 @@ final class ChatModel {
         }
     }
 
-    /// Format an annotation for inline display. Single-line so the chat doesn't grow vertically
+    /// Format an annotation for inline display. Leads with the word "Note", not a pin emoji
+    /// (#2296: no emoji in interface text). Single-line so the chat doesn't grow vertically
     /// when there are several pinned notes; the path + selector give the user enough context to
     /// jump back to the relevant element.
     static func renderAnnotation(_ a: Annotation) -> String {
         let location = a.sourceFile ?? "\(a.path) → \(a.selector)"
-        return "📌 \(a.text) — \(location)"
+        return "Note: \(a.text) — \(location)"
     }
 
     /// Resolves the annotation backing `messageID`: optimistically drops the row, then calls the
@@ -304,7 +305,7 @@ final class ChatModel {
             lastError = String(localized: "Undo isn't available until this site's editor finishes starting.")
             return .retryable
         }
-        // Double-submit guard: the row button and the conflict sheet's "Undo anyway" are
+        // Double-submit guard: the row button and the conflict sheet's "Undo Anyway" are
         // independent entry points into this function, and `metadata.undone` only flips after
         // the `await` below — so without this, two quick clicks would send two concurrent
         // reverts for the same commit. Checked and inserted synchronously (no suspension) on
@@ -333,7 +334,7 @@ final class ChatModel {
         }
     }
 
-    /// Called when the user clicks "Undo anyway" on the conflict sheet. Retries the undo
+    /// Called when the user clicks "Undo Anyway" on the conflict sheet. Retries the undo
     /// with `force: true` and dismisses the sheet.
     func confirmConflictUndo() async {
         guard let prompt = conflictPrompt else { return }

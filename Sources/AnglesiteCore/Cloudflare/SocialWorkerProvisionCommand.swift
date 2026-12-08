@@ -207,7 +207,7 @@ public actor SocialWorkerProvisionCommand {
         /// Explicit per-deploy opt-in that the user has acknowledged inbound Webmention requires
         /// the Cloudflare Workers Paid plan (#359) — `DeployModel` sets this from
         /// `SiteSettings.webmentionReceivePaidPlanAcknowledged` plus the in-flight confirmation
-        /// sheet's "Enable & retry" action. Ignored unless a `webmention` worker is active.
+        /// sheet's "Enable & Retry" action. Ignored unless a `webmention` worker is active.
         acknowledgesPaidPlan: Bool = false,
         /// Effective active dynamic `/.well-known/` route claims (#746), with owner attribution —
         /// forwarded verbatim to `DeployCommand.deploy`'s pre-build #744 collision check, the same
