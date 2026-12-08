@@ -81,7 +81,7 @@ struct ConnectDomainSheetView: View {
                 Label("We'll connect \(hostname) on your next Publish.", systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
                 registrarInfoView
-                Button("Use a different domain") { model.beginChangeDomain() }
+                Button("Use a Different Domain") { model.beginChangeDomain() }
                     .buttonStyle(.link)
                     .font(.caption)
             }
@@ -138,7 +138,7 @@ struct ConnectDomainSheetView: View {
                 Button("Done") { model.dismissSheet() }
                     .keyboardShortcut(.defaultAction)
             } else {
-                Button("Not now") { model.notNow() }
+                Button("Not Now") { model.notNow() }
                 Spacer()
             }
         }
