@@ -299,7 +299,12 @@ relatively and spoken absolutely ("Tuesday, December 1 at 3:12 PM").
    sheet, the error mapping and the Undo. On a Static Assets site, only versions published
    after slice 1 can be gone back to. The engine (`PublishGoBack`, `AnglesiteCore`) lands
    first, tested against the responses recorded in "Spike: going back on a configured site";
-   the sheet, menu item and Undo follow. Before deploying, the engine reads the new version
+   the sheet, menu item and Undo follow. In the sheet, the rows and "what going back changes"
+   come from `EarlierVersions` (`AnglesiteCore`); page names come from routes (`/our-menu/` →
+   "Our menu") until pages have titles to hand. Undo Go Back goes back to the row that was live
+   and is offered only while the sheet is open; it has no Redo, since going back again from
+   the list does the same. Offline shows the §5 message after the attempt rather than
+   disabling the button ahead of it. Before deploying, the engine reads the new version
    back and compares its code, runtime settings and bindings with the chosen one's (secrets
    and `last_deployed_from` aside). Anything the copy didn't carry stops it before it goes
    live, and the details go to the log.

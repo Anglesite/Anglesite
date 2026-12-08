@@ -223,7 +223,7 @@ Website menu. Groups top to bottom:
 |---|---|---|
 | Configure | Website Settings… · Analytics… · Logs… | shipped/app — Analytics/Logs are in-app provider-backed views |
 | Preview | Preview in ▸ Default Browser · — · Safari · Chrome · Firefox | shipped/app — generalizes Open in Browser |
-| Publish | **Publish… ⇧⌘P** · Pause Automatic Publishing / Resume Publishing · Recheck Readiness · Backup | shipped — *Publish renames Deploy (the Personal Publishing OS verb); `pre-deploy-check` still gates it, no override. Pause/Resume (#2213) is one item that names what it will do, per site* |
+| Publish | **Publish… ⇧⌘P** · Pause Automatic Publishing / Resume Publishing · Earlier Versions… · Recheck Readiness · Backup | shipped — *Publish renames Deploy (the Personal Publishing OS verb); `pre-deploy-check` still gates it, no override. Pause/Resume (#2213) is one item that names what it will do, per site. Earlier Versions… (#2213) opens the go-back sheet, enabled once the site has published* |
 | Quality | Audit · Harden… · Siri AI Readiness… | shipped |
 | Grow | Domain… · Add Integration… · Assistant ▸ Review Copy… / Social Media Plan… / Design Interview… | shipped |
 | Source | GitHub ▸ View on GitHub / Publish to GitHub… | shipped |

@@ -925,6 +925,9 @@
     "Auto-suggest descriptions for new pages and posts" : {
 
     },
+    "Automatic publishing pauses afterwards, so your newer changes don't replace it." : {
+
+    },
     "Available once both AI Answers and AI Training are set to Disallow. Refusing a crawler while still permitting what it does would contradict itself." : {
 
     },
@@ -1170,6 +1173,9 @@
 
     },
     "Change to" : {
+
+    },
+    "Changed %@" : {
 
     },
     "Changed on both Macs" : {
@@ -2174,6 +2180,15 @@
     "ESI Fragments" : {
 
     },
+    "Earlier Versions" : {
+
+    },
+    "Earlier Versions…" : {
+
+    },
+    "Earlier versions" : {
+
+    },
     "Edit Contact" : {
 
     },
@@ -2537,6 +2552,24 @@
     "GitHub" : {
 
     },
+    "Go Back" : {
+
+    },
+    "Go Back to This Version" : {
+
+    },
+    "Go back to a version you published before." : {
+
+    },
+    "Going back" : {
+
+    },
+    "Going back didn't work. Your site is unchanged." : {
+
+    },
+    "Going back needs an internet connection." : {
+
+    },
     "Got it" : {
 
     },
@@ -2649,6 +2682,9 @@
 
     },
     "Highlight" : {
+
+    },
+    "Home" : {
 
     },
     "Homepage headline" : {
@@ -2996,6 +3032,9 @@
     "Live counts from your site" : {
 
     },
+    "Live now" : {
+
+    },
     "Load" : {
 
     },
@@ -3305,6 +3344,9 @@
     "No drift found." : {
 
     },
+    "No earlier versions yet" : {
+
+    },
     "No editable properties" : {
 
     },
@@ -3342,6 +3384,9 @@
 
     },
     "No open reports." : {
+
+    },
+    "No page changes" : {
 
     },
     "No pending requests." : {
@@ -3920,6 +3965,9 @@
     "Publish “%@” to GitHub" : {
 
     },
+    "Published %@" : {
+
+    },
     "Published URL (paste after posting)" : {
 
     },
@@ -4495,6 +4543,9 @@
     "See and edit this site's learned writing, image, and naming conventions" : {
 
     },
+    "See earlier versions" : {
+
+    },
     "Select **All repositories**, then grant **Contents: Read and write** and **Administration: Read and write** (Administration is what lets a new repo be created) — then copy the token and paste it below." : {
 
     },
@@ -4715,6 +4766,9 @@
 
     },
     "Sign in again to save changes to this site's CMS." : {
+
+    },
+    "Sign in to Cloudflare again, then try going back." : {
 
     },
     "Sign in to Cloudflare so Anglesite can find your EmDash sites." : {
@@ -5022,6 +5076,12 @@
     "That doesn't look like a URL." : {
 
     },
+    "That version is no longer kept. Choose a more recent one." : {
+
+    },
+    "That version's pages are no longer kept. Choose a more recent one." : {
+
+    },
     "That's a different site — choose the original package folder instead." : {
 
     },
@@ -5094,6 +5154,9 @@
     "These don't stop publishing." : {
 
     },
+    "These pages will go back to how they were: %@" : {
+
+    },
     "These plugins will stop working: %@." : {
 
     },
@@ -5113,6 +5176,9 @@
 
     },
     "This can't be undone." : {
+
+    },
+    "This changes %@. Your site's files stay as they are." : {
 
     },
     "This changes a setting on the GitHub repository. Anglesite never turns it back off." : {
@@ -5248,6 +5314,12 @@
 
     },
     "This site's saved domain settings don't match what's live on Cloudflare. Review and reconcile before publishing again." : {
+
+    },
+    "This version can't be restored because your site's settings have changed since then." : {
+
+    },
+    "This version can't be restored." : {
 
     },
     "This will remove the file from your site. You can bring it back with Edit ▸ Undo." : {
@@ -5479,6 +5551,12 @@
     "Verify with Safari?" : {
 
     },
+    "Versions appear here each time your site is published." : {
+
+    },
+    "Versions older than 30 days aren't kept." : {
+
+    },
     "Vertically" : {
 
     },
@@ -5516,6 +5594,9 @@
 
     },
     "Visitors see the last version you published. New changes won't be published until you resume." : {
+
+    },
+    "Visitors see this version now." : {
 
     },
     "Visitors see your latest changes." : {
@@ -5585,6 +5666,9 @@
 
     },
     "Welcome to …" : {
+
+    },
+    "Went back to the version from %@" : {
 
     },
     "What are you selling?" : {
@@ -5719,6 +5803,9 @@
     "Your Cloudflare token can't manage KV namespaces — recreate it from Settings → Tokens." : {
 
     },
+    "Your articles stay as they are; this changes the design and pages only." : {
+
+    },
     "Your changes weren't published" : {
 
     },
@@ -5747,6 +5834,9 @@
 
     },
     "Your own terms" : {
+
+    },
+    "Your pages will look the same; only design or code will change." : {
 
     },
     "Your site is live. Connect a domain?" : {

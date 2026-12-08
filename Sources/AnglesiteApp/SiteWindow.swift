@@ -574,7 +574,9 @@ struct SiteWindow: View {
                 lastPublished: model.deploy.lastPublished,
                 canShowBlockedDetails: model.deploy.hasBlockedDetails,
                 onShowBlockedDetails: { model.deploy.presentBlocked() },
-                onResume: { model.resumePublishing() }
+                onResume: { model.resumePublishing() },
+                liveVersionDate: model.liveVersionDate,
+                onShowEarlierVersions: model.canShowEarlierVersions ? { model.showEarlierVersions() } : nil
             )
             .accessibilityIdentifier(AXID.toolbar(.publishStatus))
 
@@ -1391,6 +1393,13 @@ struct SiteWindow: View {
         }
         .sheet(isPresented: $bindableModel.aiSearch.sheetPresented) {
             AISearchSheetView(model: model.aiSearch, sourceDirectory: site.sourceDirectory)
+        }
+        .sheet(isPresented: $bindableModel.earlierVersions.sheetPresented, onDismiss: { model.earlierVersions.close() }) {
+            EarlierVersionsSheetView(
+                model: model.earlierVersions,
+                siteURL: model.deploy.lastPublished?.url,
+                isEmDashSite: model.showsOpenEmDash,
+                onSignIn: { model.deploy.beginSignInWithCloudflare() })
         }
         .sheet(isPresented: $bindableModel.agentReadiness.sheetPresented) {
             AgentReadinessSheetView(model: model.agentReadiness)

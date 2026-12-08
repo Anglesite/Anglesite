@@ -273,8 +273,12 @@ final class DeployModel {
 
     var isRunning: Bool {
         if case .running = phase { return true }
-        return false
+        return isGoingBack
     }
+
+    /// True while the site goes back to an earlier published version (#2213). Counts as running,
+    /// so a background or manual publish waits rather than racing it.
+    private(set) var isGoingBack = false
 
     /// True while a foreground sheet is presented and awaiting the user's response to a prior
     /// deploy's outcome — a worker-name-conflict rename, a paid-plan confirmation, or the
@@ -449,6 +453,38 @@ final class DeployModel {
         case .failed(let reason, _):
             return .failed(reason: reason)
         }
+    }
+
+    /// Puts the live site back to `entry` (#2213, design doc §3): a new version made from it,
+    /// with today's secrets. Waits for a publish that's already running, since publishes are
+    /// serialized. The live site changes; `Source/` doesn't. Pausing around it is the caller's
+    /// job (§4).
+    func goBack(
+        to entry: PublishHistoryEntry, siteID: String, siteDirectory: URL, configDirectory: URL, message: String
+    ) async -> Result<PublishHistoryEntry, PublishGoBack.Failure> {
+        guard !isGoingBack else { return .failure(.failed) }
+        isGoingBack = true
+        defer { isGoingBack = false }
+        while case .running = phase {
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        let source = "deploy:\(siteID)"
+        guard let target = command.target(for: siteDirectory) as? CloudflareDeployTarget else {
+            await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: this site doesn't publish to Cloudflare")
+            return .failure(.notRestorable)
+        }
+        let token: String?
+        do {
+            token = try await target.tokenSource()
+        } catch {
+            await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: reading the Cloudflare sign-in failed: \(error)")
+            token = nil
+        }
+        guard let token else { return .failure(.signInNeeded) }
+        let accountID = await target.accountIDSource(token)
+        return await PublishGoBack(logCenter: logCenter).goBack(.init(
+            configDirectory: configDirectory, accountID: accountID, apiToken: token, entry: entry,
+            message: message, logSource: source))
     }
 
     /// Called by the sign-in sheet's "Sign in with Cloudflare" button: runs
