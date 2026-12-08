@@ -28,7 +28,8 @@ public struct EmailProviderValue: Sendable, Equatable, Identifiable {
         /// token has, when the provider documents one.
         case verification(prefix: String?)
         /// A mail server the provider assigns (MX at the apex), for a provider that doesn't
-        /// publish its servers (Apple Business, #2381).
+        /// publish its servers (Apple Business, #2381). `priority` is used only when the paste
+        /// has no priority of its own.
         case mailServer(priority: Int)
         /// The provider's sender policy (SPF TXT at the apex), for a provider that doesn't publish
         /// it (Apple Business, #2381).
@@ -100,10 +101,11 @@ public struct EmailProviderValue: Sendable, Equatable, Identifiable {
                 $0.type.uppercased() == "CNAME" && fqdn($0).hasSuffix("._domainkey.\(domain)") && ours($0)
             }
         case .mailServer:
-            // Primary and backup are told apart by their order, not their value: count how many
-            // MX records Anglesite added for this provider.
-            let index = Int(id.split(separator: "-").last ?? "") ?? 1
-            return existing.filter { $0.type.uppercased() == "MX" && fqdn($0) == domain && ours($0) }.count >= index
+            // The mail servers are a pair: both are set once the zone has two MX records
+            // Anglesite added for this provider, and neither before. Counting toward an index
+            // would take a lone second server for the first and never ask for the first again.
+            // A server pasted twice is dropped as a duplicate by `removingExisting`.
+            return existing.filter { $0.type.uppercased() == "MX" && fqdn($0) == domain && ours($0) }.count >= 2
         case .senderPolicy:
             return existing.contains {
                 $0.type.uppercased() == "TXT" && fqdn($0) == domain && ours($0)
@@ -159,9 +161,11 @@ public struct EmailProviderValue: Sendable, Equatable, Identifiable {
             }
             guard let host = Self.hostName(value) else { return .failure(.notAHostName) }
             return .success(.init(type: "CNAME", name: name, content: host))
-        case .mailServer(let priority):
+        case .mailServer(let fallback):
             guard let host = Self.hostName(value) else { return .failure(.notAHostName) }
-            return .success(.init(type: "MX", name: "@", content: host, priority: priority))
+            // The priority the provider shows (`10 mx01.mail.icloud.com`) wins; the plan's
+            // priority is only for a paste with the host alone.
+            return .success(.init(type: "MX", name: "@", content: host, priority: Self.priority(value) ?? fallback))
         case .senderPolicy:
             guard let start = value.range(of: "v=spf1", options: .caseInsensitive)?.lowerBound else {
                 return .failure(.notASenderPolicy)
@@ -224,6 +228,13 @@ public struct EmailProviderValue: Sendable, Equatable, Identifiable {
         let labels = host.split(separator: ".", omittingEmptySubsequences: false)
         guard labels.count >= 3, labels.allSatisfy({ isLabel($0) }) else { return nil }
         return host
+    }
+
+    /// The number in front of a pasted MX host (`10 mx01.example.com`, `MX 10 mx01…`).
+    static func priority(_ value: String) -> Int? {
+        let words = value.split(whereSeparator: { $0 == " " || $0 == "\t" }).dropLast()
+        guard let number = words.last.flatMap({ Int($0) }), (0...65535).contains(number) else { return nil }
+        return number
     }
 
     /// One token with no spaces, like `protonmail-verification=abc123`.

@@ -324,8 +324,11 @@ struct EmailSetupSheetView: View {
             return String(localized: "In Apple Business, set up email for your domain and copy mail server \(index) (an MX value). Apple asks you to add the mail servers after your people's email accounts are set up.")
         case (.appleBusiness, .signatureHost):
             return String(localized: "In Apple Business, set up email for your domain. Copy the CNAME record: its name goes in the Name field and its value in the field below it.")
-        case (.appleBusiness, _):
+        case (.appleBusiness, .senderPolicy):
             return String(localized: "In Apple Business, set up email for your domain. Copy the SPF value, which starts with v=spf1.")
+        case (.appleBusiness, .signatureKey):
+            // Apple Business's plan has no signature key; kept explicit so a new kind is reviewed.
+            return String(localized: "Open your email provider's settings for your domain.")
         case (.googleWorkspace, _):
             return String(localized: "In the Google Admin console, open Apps, then Google Workspace, then Gmail, then Authenticate email. Choose Generate new record, then copy the TXT record value. A new key can take up to 72 hours to appear.")
         case (.protonMail, .verification):

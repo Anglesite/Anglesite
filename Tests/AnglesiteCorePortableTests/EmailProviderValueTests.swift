@@ -212,6 +212,14 @@ import Testing
         #expect(Self.mx1.record(for: "icloud") == .failure(.notAHostName))
     }
 
+    @Test func thePastedPriorityWinsOverThePlans() throws {
+        // #2401 review: iCloud+ uses 10 for both servers, so Apple Business may too.
+        #expect(try Self.mx2.record(for: "10 mx02.mail.icloud.com").get().priority == 10)
+        #expect(try Self.mx2.record(for: "MX\t5 mx02.mail.icloud.com.").get().priority == 5)
+        #expect(try Self.mx2.record(for: "mx02.mail.icloud.com").get().priority == 20)
+        #expect(try Self.mx2.record(for: "99999 mx02.mail.icloud.com").get().priority == 20)
+    }
+
     @Test func aSignatureHostCanTakeItsNameFromTheOwner() throws {
         #expect(Self.appleSignature.needsName && Self.zoho.needsName && !Self.google.needsName)
         let host = "sig1.dkim.example.com.at.icloudmailadmin.com"
@@ -238,12 +246,43 @@ import Testing
             Self.zone("CNAME", "sig1._domainkey.example.com", "sig1.dkim.example.com.at.icloudmailadmin.com", comment: ours),
         ]
         let set = { (value: EmailProviderValue) in value.isSet(in: zone, domain: "example.com", purpose: "email:apple-business") }
-        #expect(set(Self.mx1))
-        #expect(!set(Self.mx2), "an earlier provider's MX doesn't count as the backup server")
+        #expect(!set(Self.mx1) && !set(Self.mx2), "one server doesn't finish the pair; an earlier provider's MX doesn't count")
         #expect(set(Self.spf))
         #expect(set(Self.appleSignature))
         #expect(!Self.spf.isSet(in: [Self.zone("TXT", "example.com", "v=spf1 include:icloud.com ~all")],
                                 domain: "example.com", purpose: "email:apple-business"))
+    }
+
+    @Test func theMailServersAreSetAsAPair() {
+        // #2401 review: a first run with only server 2 must ask for both again, not for server 2.
+        let ours = "anglesite:email:apple-business"
+        let one = [Self.zone("MX", "example.com", "mx02.mail.icloud.com", comment: ours)]
+        let two = one + [Self.zone("MX", "example.com", "mx01.mail.icloud.com", comment: ours)]
+        for value in [Self.mx1, Self.mx2] {
+            #expect(!value.isSet(in: one, domain: "example.com", purpose: "email:apple-business"))
+            #expect(value.isSet(in: two, domain: "example.com", purpose: "email:apple-business"))
+        }
+    }
+
+    // MARK: Pasted SPF merge (#2401 review)
+
+    @Test func aPastedSPFJoinsTheZonesSPF() {
+        let existing = [Self.zone("TXT", "example.com", "\"v=spf1 include:_spf.example.net ~all\"")]
+        let pasted = [EmailSetupPlanner.RecordTemplate(type: "TXT", name: "@", content: "v=spf1 include:icloud.com -all")]
+        let merged = EmailSetupPlanner.reconcilingPastedSPF(pasted, existing: existing, domain: "example.com")
+        #expect(merged == [.init(type: "TXT", name: "@", content: "v=spf1 include:_spf.example.net include:icloud.com ~all")])
+    }
+
+    @Test func aPastedSPFWithNoZoneSPFIsUsedAsIs() {
+        let pasted = [EmailSetupPlanner.RecordTemplate(type: "TXT", name: "@", content: "v=spf1 include:icloud.com ~all")]
+        #expect(EmailSetupPlanner.reconcilingPastedSPF(pasted, existing: [], domain: "example.com") == pasted)
+    }
+
+    @Test func mergingSkipsWhatTheRecordHasAndKeepsOtherRecords() {
+        #expect(EmailSetupPlanner.mergedSPF(existing: "v=spf1 include:icloud.com mx ~all", policy: "v=spf1 include:icloud.com redirect=x.example")
+            == "v=spf1 include:icloud.com mx ~all")
+        let cname = EmailSetupPlanner.RecordTemplate(type: "CNAME", name: "sig1._domainkey", content: "a.b.c")
+        #expect(EmailSetupPlanner.reconcilingPastedSPF([cname], existing: [], domain: "example.com") == [cname])
     }
 
     // MARK: DKIM lookup
