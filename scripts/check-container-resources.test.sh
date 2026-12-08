@@ -52,14 +52,22 @@ overall_status=0
 # $1 case name, $2 initfs layout dir, $3 "accept" or "reject".
 run_case() {
   local name="$1" layout="$2" want="$3"
-  local out got
+  local out got status=0
   out="$(PATH="$tmp/bin:$PATH" \
     ANGLESITE_CONTAINER_IMAGE="$tmp/image" \
     ANGLESITE_CONTAINER_KERNEL="$tmp/vmlinux" \
     ANGLESITE_CONTAINER_INITFS="$layout" \
     CONFIGURATION=Debug \
-    bash "$TARGET" 2>&1)" || true
-  if grep -q "ANGLESITE_CONTAINER_INITFS layout does not reference" <<<"$out"; then got="reject"; else got="accept"; fi
+    bash "$TARGET" 2>&1)" || status=$?
+  # A Debug run always exits 0, so a non-zero status means the script died before it finished.
+  # Count that as its own failure: without this, "no vminit line" would read as an accept.
+  if [ "$status" -ne 0 ]; then
+    got="aborted (exit $status)"
+  elif grep -q "ANGLESITE_CONTAINER_INITFS layout does not reference" <<<"$out"; then
+    got="reject"
+  else
+    got="accept"
+  fi
   if [ "$got" = "$want" ]; then
     echo "PASS [$name]: $got"
   else
