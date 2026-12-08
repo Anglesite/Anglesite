@@ -7,8 +7,9 @@ import Foundation
 /// (roadmap §5); this type is that flowchart as code. Inputs: does the owner live in the
 /// Apple ecosystem, and is this a personal domain or a registered business. Output: a
 /// provider recommendation plus the exact DNS records to pre-fill (ported from the skill
-/// and its `docs/email-setup.md` reference tables), with provider-issued values (DKIM,
-/// domain verification) called out as manual steps instead of guessed.
+/// and its `docs/email-setup.md` reference tables). Provider-issued values (DKIM, domain
+/// verification) are ``EmailProviderValue``s the owner pastes once; Anglesite adds their records
+/// (#2311).
 public enum EmailSetupPlanner {
     // MARK: - Decision-tree inputs
 
@@ -149,7 +150,7 @@ public enum EmailSetupPlanner {
         /// Record name relative to the zone (`@` for the apex, `_dmarc`, `fm1._domainkey`, …).
         public let name: String
         /// The record's value, fully known ahead of time — anything per-account lands in
-        /// ``ManualStep`` instead.
+        /// ``EmailProviderValue`` instead.
         public let content: String
         /// Mail server priority — only meaningful for MX records.
         public let priority: Int?
@@ -165,26 +166,27 @@ public enum EmailSetupPlanner {
         }
     }
 
-    /// A step the owner must complete in the provider's own interface because the value is
-    /// generated per-account (DKIM keys, Apple's domain-verification token).
-    public struct ManualStep: Sendable, Equatable {
-        /// Short owner-facing label (e.g. "DKIM signature record").
-        public let title: String
-        /// Click-path instructions telling the owner exactly where in the provider's
-        /// dashboard the generated value lives and what record to add here.
-        public let instructions: String
-    }
-
     /// Everything the email-setup flow needs to execute for one provider: the records the app
-    /// can add on the owner's behalf, and the steps it must hand back to the owner because the
-    /// values are provider-issued.
+    /// can add on its own, and the provider-issued values the owner pastes so the app can add
+    /// those records too.
     public struct DNSPlan: Sendable, Equatable {
         /// The provider this plan was generated for.
         public let provider: Provider
         /// Records with fully known values, ready to pre-fill.
         public let records: [RecordTemplate]
-        /// Provider-issued values the owner has to copy out of the provider's dashboard.
-        public let manualSteps: [ManualStep]
+        /// Provider-issued values the owner pastes; each becomes one more record.
+        public let providerValues: [EmailProviderValue]
+
+        public init(provider: Provider, records: [RecordTemplate], providerValues: [EmailProviderValue]) {
+            self.provider = provider
+            self.records = records
+            self.providerValues = providerValues
+        }
+
+        /// This plan with `extra` records appended (the records built from pasted values).
+        public func adding(_ extra: [RecordTemplate]) -> DNSPlan {
+            DNSPlan(provider: provider, records: records + extra, providerValues: providerValues)
+        }
     }
 
     /// The exact records to pre-fill for a provider, from the retired skill's reference
@@ -201,16 +203,20 @@ public enum EmailSetupPlanner {
                     RecordTemplate(type: "MX", name: "@", content: "mx01.mail.icloud.com", priority: 10),
                     RecordTemplate(type: "MX", name: "@", content: "mx02.mail.icloud.com", priority: 10),
                     RecordTemplate(type: "TXT", name: "@", content: "v=spf1 include:icloud.com ~all"),
+                    // Apple's documented signature record, built from the domain:
+                    // https://support.apple.com/en-us/102374
+                    RecordTemplate(type: "CNAME", name: "sig1._domainkey", content: "sig1.dkim.\(domain).at.icloudmailadmin.com"),
                 ],
-                manualSteps: [
-                    ManualStep(
-                        title: "DKIM signature record",
-                        instructions: provider == .icloudPlus
-                            ? "In iCloud.com → Custom Email Domain → your domain, copy the DKIM CNAME hostname and target, then add them as a CNAME record here."
-                            : "In business.apple.com → Domains → your domain, copy the DKIM CNAME hostname and target, then add them as a CNAME record here."),
-                    ManualStep(
-                        title: "Domain verification record",
-                        instructions: "Copy the TXT value starting with \"apple-domain-verification=\" from the same DNS settings page and add it as a TXT record on @."),
+                providerValues: [
+                    provider == .icloudPlus
+                        ? EmailProviderValue(
+                            id: "verification", kind: .verification(prefix: nil),
+                            title: "Domain verification code",
+                            whereToFind: "On icloud.com, open Custom Email Domain, choose your domain, then View. Copy the TXT value.")
+                        : EmailProviderValue(
+                            id: "verification", kind: .verification(prefix: "apple-domain-verification="),
+                            title: "Domain verification code",
+                            whereToFind: "In Apple Business, open Settings, then Domains, then Add Domain. Choose Copy next to the code."),
                 ])
         case .fastmail:
             return DNSPlan(
@@ -224,7 +230,7 @@ public enum EmailSetupPlanner {
                     RecordTemplate(type: "CNAME", name: "fm3._domainkey", content: "fm3.\(domain).dkim.fmhosted.com"),
                     dmarcNone,
                 ],
-                manualSteps: [])
+                providerValues: [])
         case .googleWorkspace:
             return DNSPlan(
                 provider: provider,
@@ -237,10 +243,11 @@ public enum EmailSetupPlanner {
                     RecordTemplate(type: "TXT", name: "@", content: "v=spf1 include:_spf.google.com ~all"),
                     dmarcNone,
                 ],
-                manualSteps: [
-                    ManualStep(
-                        title: "DKIM signature record",
-                        instructions: "Google generates a unique TXT record in Admin Console → Apps → Google Workspace → Gmail → Authenticate email. Copy the value from there and add it as a TXT record here."),
+                providerValues: [
+                    EmailProviderValue(
+                        id: "signature", kind: .signatureKey(selector: "google"),
+                        title: "Signature key",
+                        whereToFind: "In the Google Admin console, open Apps, then Google Workspace, then Gmail, then Authenticate email. Choose Generate new record, then copy the TXT record value. A new key can take up to 72 hours to appear."),
                 ])
         case .protonMail:
             return DNSPlan(
@@ -253,11 +260,18 @@ public enum EmailSetupPlanner {
                         type: "TXT", name: "_dmarc",
                         content: "v=DMARC1; p=quarantine; rua=mailto:\(dmarcReportEmail)"),
                 ],
-                manualSteps: [
-                    ManualStep(
-                        title: "DKIM signature records",
-                        instructions: "Proton generates three CNAME records in Settings → Domain → DKIM. Copy the values from there and add them as CNAME records here."),
-                ])
+                providerValues: [
+                    EmailProviderValue(
+                        id: "verification", kind: .verification(prefix: "protonmail-verification="),
+                        title: "Domain verification code",
+                        whereToFind: "In Proton, open Settings, then All settings, then Domain names. Choose Review next to your domain, then open the Verify tab."),
+                ] + (1...3).map { index in
+                    let name = index == 1 ? "protonmail._domainkey" : "protonmail\(index)._domainkey"
+                    return EmailProviderValue(
+                        id: "signature-\(index)", kind: .signatureHost(name: name),
+                        title: "Signature address \(index) of 3",
+                        whereToFind: "In Proton, open Settings, then All settings, then Domain names. Choose Review next to your domain, then open the DKIM tab. Copy the value in row \(index).")
+                })
         case .zohoMail:
             return DNSPlan(
                 provider: provider,
@@ -268,10 +282,15 @@ public enum EmailSetupPlanner {
                     RecordTemplate(type: "TXT", name: "@", content: "v=spf1 include:zoho.com ~all"),
                     dmarcNone,
                 ],
-                manualSteps: [
-                    ManualStep(
-                        title: "DKIM signature record",
-                        instructions: "Zoho generates a TXT record in Mail Admin → Domains → DKIM. Copy the value from there and add it as a TXT record here."),
+                providerValues: [
+                    EmailProviderValue(
+                        id: "verification", kind: .verification(prefix: "zoho-verification="),
+                        title: "Domain verification code",
+                        whereToFind: "In the Zoho Mail admin console, open Domains, choose your domain, then Verify Domain Ownership. Choose TXT and copy the value."),
+                    EmailProviderValue(
+                        id: "signature", kind: .signatureKey(selector: nil),
+                        title: "Signature key",
+                        whereToFind: "In the Zoho Mail admin console, open Domains, choose your domain, then Email Configuration, then DKIM. Copy the selector and the TXT record value."),
                 ])
         }
     }
@@ -319,7 +338,33 @@ public enum EmailSetupPlanner {
         guard merged != plan.records[index].content else { return plan }
         var records = plan.records
         records[index] = RecordTemplate(type: "TXT", name: "@", content: merged)
-        return DNSPlan(provider: plan.provider, records: records, manualSteps: plan.manualSteps)
+        return DNSPlan(provider: plan.provider, records: records, providerValues: plan.providerValues)
+    }
+
+    /// Drops the records `existing` already holds, so running Email Setup again (to paste a value
+    /// the owner didn't have the first time, #2311) adds only what is new instead of failing on
+    /// duplicates. A record matches on type, name and value; the zone's names are fully qualified.
+    public static func removingExisting(_ existing: [DNSRecord], from plan: DNSPlan, domain: String) -> DNSPlan {
+        let have = Set(existing.map { key(type: $0.type, fqdn: $0.name, content: $0.content) })
+        let records = plan.records.filter { record in
+            let fqdn = record.name == "@" ? domain : "\(record.name).\(domain)"
+            return !have.contains(key(type: record.type, fqdn: fqdn, content: record.content))
+        }
+        return DNSPlan(provider: plan.provider, records: records, providerValues: plan.providerValues)
+    }
+
+    private static func key(type: String, fqdn: String, content: String) -> String {
+        func trimmed(_ text: String) -> String {
+            var text = text.trimmingCharacters(in: .whitespaces)
+            if text.hasSuffix(".") { text.removeLast() }
+            return text
+        }
+        let type = type.uppercased()
+        // TXT values are case-sensitive (keys, tokens) and may come back quoted; host names are not.
+        let value = type == "TXT"
+            ? content.replacingOccurrences(of: "\"", with: "").trimmingCharacters(in: .whitespaces)
+            : trimmed(content).lowercased()
+        return "\(type) \(trimmed(fqdn).lowercased()) \(value)"
     }
 
     // MARK: - Owner-facing education

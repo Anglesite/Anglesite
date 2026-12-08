@@ -35,6 +35,14 @@ import Foundation
         ) async -> Result<Void, DomainOperationError> { .success(()) }
     }
 
+    /// Answers every DKIM question with `status` and no records, so no test asks real DNS.
+    private static func lookup(status: Int = 3) -> DKIMLookup {
+        DKIMLookup(transport: { request in
+            (Data(#"{"Status":\#(status)}"#.utf8),
+             HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        })
+    }
+
     private func tempDirectory() throws -> URL {
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
@@ -105,7 +113,9 @@ import Foundation
 
     @Test func applyAddsEveryRecordAndReportsResult() async throws {
         let ops = FakeOps()
-        let model = EmailSetupModel(siteID: "s1", sourceDirectory: try tempDirectory(), domain: "example.com", ops: ops)
+        let model = EmailSetupModel(
+            siteID: "s1", sourceDirectory: try tempDirectory(), domain: "example.com", ops: ops,
+            dkimLookup: Self.lookup())
         model.choose(ecosystem: .mixedOrOther)
         model.dmarcReportEmail = "owner@example.com"
         model.buildPlan()
@@ -121,5 +131,80 @@ import Foundation
         #expect(result.failures.isEmpty)
         #expect(result.addedCount == (await ops.addedTypes).count)
         #expect((await ops.addedPurposes).allSatisfy { $0 == "email:fastmail" })
+    }
+
+    // MARK: - Values from the provider (#2311)
+
+    private static let key = String(repeating: "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA", count: 4)
+
+    private func googleReview(ops: FakeOps, lookup: DKIMLookup? = nil) async throws -> EmailSetupModel {
+        let model = EmailSetupModel(
+            siteID: "s1", sourceDirectory: try tempDirectory(), domain: "example.com", ops: ops,
+            dkimLookup: lookup ?? Self.lookup())
+        model.choose(ecosystem: .mixedOrOther)
+        model.selectProvider(.googleWorkspace)
+        model.dmarcReportEmail = "owner@example.com"
+        model.buildPlan()
+        repeat { await Task.yield() } while model.isRunning
+        return model
+    }
+
+    @Test func aPastedKeyIsAddedAsItsOwnRecord() async throws {
+        let ops = FakeOps()
+        let model = try await googleReview(ops: ops)
+        model.providerInputs["signature"] = "v=DKIM1; k=rsa; p=\(Self.key)"
+        #expect(model.canApply)
+        model.apply()
+        repeat { await Task.yield() } while model.isRunning
+        guard case .result(let result) = model.step else {
+            Issue.record("expected .result, got \(model.step)")
+            return
+        }
+        // 5 MX + SPF + DMARC + the pasted key.
+        #expect(result.addedCount == 8)
+        #expect(model.unfinishedValues.isEmpty)
+        #expect(model.appliedSelectors == ["google"])
+    }
+
+    @Test func aBlankValueStaysUnfinishedAndABadOneBlocksApply() async throws {
+        let model = try await googleReview(ops: FakeOps())
+        model.providerInputs["signature"] = "not a key"
+        #expect(model.problem(for: model.reviewPlan!.providerValues[0]) == .notASignatureKey)
+        #expect(!model.canApply)
+        model.apply()
+        guard case .review = model.step else {
+            Issue.record("a bad value must not apply, got \(model.step)")
+            return
+        }
+        model.providerInputs["signature"] = "  "
+        #expect(model.canApply)
+        model.apply()
+        repeat { await Task.yield() } while model.isRunning
+        #expect(model.unfinishedValues.map(\.id) == ["signature"])
+        #expect(model.appliedSelectors.isEmpty)
+    }
+
+    @Test func theSignatureIsCheckedAfterApply() async throws {
+        let found = DKIMLookup(transport: { request in
+            (Data(#"{"Status":0,"Answer":[{"name":"x","type":16,"data":"v=DKIM1; p=MIIB"}]}"#.utf8),
+             HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        })
+        let model = try await googleReview(ops: FakeOps(), lookup: found)
+        model.providerInputs["signature"] = Self.key
+        model.apply()
+        repeat { await Task.yield() } while model.isRunning || model.isCheckingSignature
+        #expect(model.signatureCheck == .found)
+    }
+
+    @Test func aSecondRunAddsOnlyWhatIsNew() async throws {
+        let existing = [
+            DNSRecord(id: "1", type: "MX", name: "example.com", content: "aspmx.l.google.com", ttl: 1, proxied: false),
+            DNSRecord(id: "2", type: "TXT", name: "example.com", content: "\"v=spf1 include:_spf.google.com ~all\"", ttl: 1, proxied: false),
+        ]
+        let model = try await googleReview(ops: FakeOps(existingRecords: existing))
+        let plan = try #require(model.reviewPlan)
+        #expect(!plan.records.contains { $0.type == "MX" && $0.content == "aspmx.l.google.com" })
+        #expect(!plan.records.contains { $0.type == "TXT" && $0.name == "@" })
+        #expect(plan.records.filter { $0.type == "MX" }.count == 4)
     }
 }

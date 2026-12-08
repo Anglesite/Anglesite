@@ -33,19 +33,35 @@ final class EmailSetupModel: Identifiable {
     private(set) var recommendation: EmailSetupPlanner.Recommendation?
     var selectedProvider: EmailSetupPlanner.Provider?
 
+    /// What the owner pasted for each of the plan's `providerValues`, keyed by value `id` (#2311).
+    /// Empty means "not yet": the owner can finish that value later.
+    var providerInputs: [String: String] = [:]
+    /// The DKIM selector, for a provider where the owner chooses it (Zoho).
+    var selectorInput: String = ""
+    /// The values left blank at apply time: the result step lists them as not finished yet.
+    private(set) var unfinishedValues: [EmailProviderValue] = []
+    /// Whether the signature records answer on the public internet, after apply.
+    private(set) var signatureCheck: DKIMLookup.Answer?
+    private(set) var isCheckingSignature = false
+    /// The selectors the applied records sign with; empty when the plan has none.
+    private(set) var appliedSelectors: [String] = []
+
     private let ops: any DomainOperationsService
+    private let dkimLookup: DKIMLookup
     private var inFlight: Task<Void, Never>?
 
     /// `domain` prefills from the site's declared `anglesite.json` hostname (empty if none yet);
     /// the owner can still edit it before building a plan.
     init(
         siteID: String, sourceDirectory: URL, domain: String,
-        ops: any DomainOperationsService = DomainOperations()
+        ops: any DomainOperationsService = DomainOperations(),
+        dkimLookup: DKIMLookup = DKIMLookup()
     ) {
         self.siteID = siteID
         self.sourceDirectory = sourceDirectory
         self.domain = domain
         self.ops = ops
+        self.dkimLookup = dkimLookup
     }
 
     var isRunning: Bool {
@@ -109,13 +125,62 @@ final class EmailSetupModel: Identifiable {
         }
     }
 
+    /// The plan under review, or `nil` outside the review step.
+    var reviewPlan: EmailSetupPlanner.DNSPlan? {
+        if case .review(let plan, _) = step { return plan }
+        return nil
+    }
+
+    /// Why the owner's paste for `value` can't be used, or `nil` when it is blank or good.
+    func problem(for value: EmailProviderValue) -> EmailProviderValue.Problem? {
+        guard let input = providerInputs[value.id], !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return nil }
+        if case .failure(let problem) = value.record(for: input, selector: selectorInput) { return problem }
+        return nil
+    }
+
+    /// Whether every pasted value can be used. Blank values don't block: they stay unfinished.
+    var canApply: Bool {
+        guard let plan = reviewPlan else { return false }
+        return plan.providerValues.allSatisfy { problem(for: $0) == nil }
+    }
+
     func apply() {
-        guard case .review(let plan, _) = step, !isRunning else { return }
+        guard case .review(let plan, _) = step, !isRunning, canApply else { return }
+        var pasted: [EmailSetupPlanner.RecordTemplate] = []
+        var unfinished: [EmailProviderValue] = []
+        for value in plan.providerValues {
+            let input = providerInputs[value.id] ?? ""
+            if case .success(let record) = value.record(for: input, selector: selectorInput) {
+                pasted.append(record)
+            } else {
+                unfinished.append(value)
+            }
+        }
+        let fullPlan = plan.adding(pasted)
+        unfinishedValues = unfinished
+        appliedSelectors = DKIMLookup.selectors(in: fullPlan.records)
+        signatureCheck = nil
         let domain = self.domain
         let dmarcReportEmail = self.dmarcReportEmail
         inFlight?.cancel()
         inFlight = Task { @MainActor [weak self] in
-            await self?.runApply(plan: plan, domain: domain, dmarcReportEmail: dmarcReportEmail)
+            await self?.runApply(plan: fullPlan, domain: domain, dmarcReportEmail: dmarcReportEmail)
+        }
+    }
+
+    /// Asks public DNS whether the signature records answer yet. New records can take a few
+    /// hours to reach every resolver, so the result step offers this again.
+    func checkSignature() {
+        guard case .result = step, !appliedSelectors.isEmpty, !isCheckingSignature else { return }
+        isCheckingSignature = true
+        let selectors = appliedSelectors
+        let domain = self.domain
+        let lookup = dkimLookup
+        Task { @MainActor [weak self] in
+            let answer = await lookup.check(selectors: selectors, domain: domain)
+            self?.signatureCheck = answer
+            self?.isCheckingSignature = false
         }
     }
 
@@ -125,14 +190,18 @@ final class EmailSetupModel: Identifiable {
         step = .buildingPlan
         let basePlan = EmailSetupPlanner.dnsPlan(for: provider, domain: domain, dmarcReportEmail: dmarcReportEmail)
         var existingSPF: String?
+        var existing: [DNSRecord] = []
         if case .success(let records) = await ops.listRecords(domain: domain) {
+            existing = records
             existingSPF = records.first {
                 $0.type == "TXT" && $0.name.caseInsensitiveCompare(domain) == .orderedSame
                     && $0.content.lowercased().hasPrefix("v=spf1")
             }?.content
         }
         let reconciled = EmailSetupPlanner.reconcilingExistingSPF(in: basePlan, existingSPFRecordContent: existingSPF)
-        step = .review(plan: reconciled, spfWasMerged: reconciled != basePlan)
+        // A second run (to paste a value the owner didn't have the first time) adds only what's new.
+        let plan = EmailSetupPlanner.removingExisting(existing, from: reconciled, domain: domain)
+        step = .review(plan: plan, spfWasMerged: reconciled != basePlan)
     }
 
     private func runApply(plan: EmailSetupPlanner.DNSPlan, domain: String, dmarcReportEmail: String) async {
@@ -141,5 +210,6 @@ final class EmailSetupModel: Identifiable {
         let result = await executor.apply(
             plan: plan, domain: domain, dmarcReportEmail: dmarcReportEmail, sourceDirectory: sourceDirectory)
         step = .result(result)
+        checkSignature()
     }
 }

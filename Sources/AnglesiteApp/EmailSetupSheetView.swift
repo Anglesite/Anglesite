@@ -177,6 +177,10 @@ struct EmailSetupSheetView: View {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("DNS records to add").font(.subheadline.weight(.semibold))
+                    if plan.records.isEmpty {
+                        Text("Your domain already has every record this provider needs.")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
                     ForEach(Array(plan.records.enumerated()), id: \.offset) { _, record in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(EmailSetupPlanner.explanation(forRecordType: record.type, name: record.name))
@@ -190,19 +194,8 @@ struct EmailSetupSheetView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
                 }
-                if !plan.manualSteps.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("You'll need to add these yourself").font(.subheadline.weight(.semibold))
-                        ForEach(Array(plan.manualSteps.enumerated()), id: \.offset) { _, step in
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(step.title).font(.callout.weight(.medium))
-                                Text(step.instructions).font(.caption).foregroundStyle(.secondary)
-                            }
-                            .padding(10)
-                            .background(Color.orange.opacity(0.08))
-                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        }
-                    }
+                if !plan.providerValues.isEmpty {
+                    providerValuesSection(plan)
                 }
             }
             .padding(16)
@@ -220,10 +213,116 @@ struct EmailSetupSheetView: View {
                         }
                     }
                 }
-                Text("Finish setup in your email provider's dashboard for any manual steps shown earlier, then your email will start working once DNS propagates (usually within a few hours).")
+                if !model.unfinishedValues.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Not finished yet").font(.subheadline.weight(.semibold))
+                        ForEach(model.unfinishedValues) { value in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(value.title).font(.callout.weight(.medium))
+                                // Two literals, not a ternary: a ternary makes a `String`, which isn't localized.
+                                if value.isSignature {
+                                    Text("Without it, more of your mail goes to spam folders.")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                } else {
+                                    Text("Your provider can't start your email until it sees this code.")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        Text("When you have these values, open Set Up Business Email again. Anglesite adds only what is new.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                if !model.appliedSelectors.isEmpty {
+                    signatureCheckRow
+                }
+                Text("Your email will start working once DNS updates reach the internet, usually within a few hours.")
                     .font(.callout).foregroundStyle(.secondary)
             }
             .padding(16)
+        }
+    }
+
+    // MARK: - Values from the provider (#2311)
+
+    private func providerValuesSection(_ plan: EmailSetupPlanner.DNSPlan) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("From your email provider").font(.subheadline.weight(.semibold))
+            Text("\(plan.provider.displayName) makes these values for your account. Paste each one here and Anglesite adds the DNS record for you. You can leave a value empty and finish it later.")
+                .font(.caption).foregroundStyle(.secondary)
+            Link("Open \(plan.provider.displayName)", destination: plan.provider.setupURL)
+                .font(.caption)
+            ForEach(plan.providerValues) { value in
+                providerValueField(value)
+            }
+        }
+    }
+
+    private func providerValueField(_ value: EmailProviderValue) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(value.title).font(.callout.weight(.medium))
+            Text(value.whereToFind).font(.caption).foregroundStyle(.secondary)
+            if case .signatureKey(selector: nil) = value.kind {
+                TextField("Selector", text: $model.selectorInput)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("\(value.title) selector")
+            }
+            TextField(value.title, text: Binding(
+                get: { model.providerInputs[value.id] ?? "" },
+                set: { model.providerInputs[value.id] = $0 }
+            ))
+            .textFieldStyle(.roundedBorder)
+            .font(.callout.monospaced())
+            if let problem = model.problem(for: value) {
+                Label(message(for: problem), systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption).foregroundStyle(.orange)
+            }
+        }
+        .padding(10)
+        .background(Color.secondary.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+
+    private func message(for problem: EmailProviderValue.Problem) -> String {
+        switch problem {
+        case .notASignatureKey:
+            return String(localized: "This isn't a signature key. Copy the whole value that starts with v=DKIM1.")
+        case .notAHostName:
+            return String(localized: "This isn't an address. Copy the value that ends with the provider's name, for example …proton.ch.")
+        case .wrongPrefix(let expected):
+            return String(localized: "This code must start with \(expected)")
+        case .notAToken:
+            return String(localized: "This isn't a verification code. Copy the value without spaces.")
+        case .notASelector:
+            return String(localized: "Type the selector from your provider, for example zmail.")
+        }
+    }
+
+    @ViewBuilder
+    private var signatureCheckRow: some View {
+        HStack(spacing: 8) {
+            if model.isCheckingSignature {
+                ProgressView().controlSize(.small)
+                Text("Checking your email signature…").font(.callout)
+            } else {
+                switch model.signatureCheck {
+                case .found:
+                    Label("Your email is signed. Receiving servers can see your signature.", systemImage: "checkmark.seal.fill")
+                        .font(.callout).foregroundStyle(.green)
+                case .notYet:
+                    Label("Your signature doesn't show yet. New records can take a few hours (Google: up to 72 hours).", systemImage: "clock")
+                        .font(.callout)
+                case .couldNotCheck:
+                    Label("Anglesite couldn't check your signature. Check your internet connection.", systemImage: "wifi.exclamationmark")
+                        .font(.callout)
+                case nil:
+                    EmptyView()
+                }
+                Spacer()
+                if model.signatureCheck != .found {
+                    Button("Check Again") { model.checkSignature() }
+                }
+            }
         }
     }
 
@@ -247,6 +346,7 @@ struct EmailSetupSheetView: View {
             case .review:
                 Button("Add DNS Records") { model.apply() }
                     .buttonStyle(.borderedProminent)
+                    .disabled(!model.canApply)
             case .result:
                 Button("Done") { onDone() }.keyboardShortcut(.defaultAction)
             case .buildingPlan, .applying:

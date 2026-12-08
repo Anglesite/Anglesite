@@ -84,6 +84,12 @@
     "%@ isn't connected yet — add it to Cloudflare and point its nameservers there, then redeploy." : {
 
     },
+    "%@ makes these values for your account. Paste each one here and Anglesite adds the DNS record for you. You can leave a value empty and finish it later." : {
+
+    },
+    "%@ selector" : {
+
+    },
     "%@ tool" : {
 
     },
@@ -681,6 +687,9 @@
     "Anglesite couldn't build this site." : {
 
     },
+    "Anglesite couldn't check your signature. Check your internet connection." : {
+
+    },
     "Anglesite couldn't confirm this publish went through — it may have already succeeded. Check again in a few minutes before trying once more." : {
 
     },
@@ -1238,6 +1247,9 @@
           }
         }
       }
+    },
+    "Checking your email signature…" : {
+
     },
     "Checking your site for problems" : {
 
@@ -2438,9 +2450,6 @@
     "Finish setting up billing for %@ in the Cloudflare dashboard, then come back and try again." : {
 
     },
-    "Finish setup in your email provider's dashboard for any manual steps shown earlier, then your email will start working once DNS propagates (usually within a few hours)." : {
-
-    },
     "Finished" : {
 
     },
@@ -2511,6 +2520,9 @@
 
     },
     "From %@" : {
+
+    },
+    "From your email provider" : {
 
     },
     "Frontmatter (read from content.config.ts)" : {
@@ -3422,6 +3434,9 @@
     "Not enough traffic yet — the retired skill's rule of thumb is 30+ days or 500+ visitors per variant before trusting an inconclusive result." : {
 
     },
+    "Not finished yet" : {
+
+    },
     "Not published" : {
 
     },
@@ -3489,6 +3504,9 @@
 
     },
     "Open ${target}" : {
+
+    },
+    "Open %@" : {
 
     },
     "Open %@ in its own window" : {
@@ -4516,6 +4534,9 @@
     "Selection" : {
 
     },
+    "Selector" : {
+
+    },
     "Send" : {
 
     },
@@ -5109,6 +5130,9 @@
     "This charges the payment method on file for your connected Cloudflare account." : {
 
     },
+    "This code must start with %@" : {
+
+    },
     "This comment can't be shown until your inbox is reachable." : {
 
     },
@@ -5149,6 +5173,15 @@
 
     },
     "This is your home page — search engines won't be able to crawl any page reachable only through it." : {
+
+    },
+    "This isn't a signature key. Copy the whole value that starts with v=DKIM1." : {
+
+    },
+    "This isn't a verification code. Copy the value without spaces." : {
+
+    },
+    "This isn't an address. Copy the value that ends with the provider's name, for example …proton.ch." : {
 
     },
     "This member's posts will stop appearing. Existing posts stay unless you also remove them." : {
@@ -5321,6 +5354,9 @@
 
     },
     "Type a keyword and press Return to search." : {
+
+    },
+    "Type the selector from your provider, for example zmail." : {
 
     },
     "URL" : {
@@ -5614,6 +5650,9 @@
     "When you drop an image onto the preview, Anglesite uses Apple's on-device vision model to write descriptive alt text and applies it automatically. Runs locally; requires Apple Intelligence to be enabled. Purely decorative images get empty alt text and role=\"presentation\"." : {
 
     },
+    "When you have these values, open Set Up Business Email again. Anglesite adds only what is new." : {
+
+    },
     "When your Bluesky account is connected, Anglesite also publishes each post as a Standard.site record in your own account. That gives your posts richer preview cards on Bluesky and makes them discoverable by independent Atmosphere search tools, without changing where your site is hosted." : {
 
     },
@@ -5633,6 +5672,9 @@
 
     },
     "Will activate on next publish." : {
+
+    },
+    "Without it, more of your mail goes to spam folders." : {
 
     },
     "Words or phrases to avoid" : {
@@ -5695,9 +5737,6 @@
     "You closed the sign-in page before finishing. Sign in when you're ready." : {
 
     },
-    "You'll need to add these yourself" : {
-
-    },
     "Your Cloudflare sign-in can't read your EmDash sites, so they can't be found. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here." : {
 
     },
@@ -5716,7 +5755,16 @@
     "Your community was created, but something above needs attention before it can preview. You can open it anyway and fix it from the community window." : {
 
     },
+    "Your domain already has every record this provider needs." : {
+
+    },
     "Your editing pages" : {
+
+    },
+    "Your email is signed. Receiving servers can see your signature." : {
+
+    },
+    "Your email will start working once DNS updates reach the internet, usually within a few hours." : {
 
     },
     "Your latest changes are going live." : {
@@ -5732,6 +5780,12 @@
 
     },
     "Your own terms" : {
+
+    },
+    "Your provider can't start your email until it sees this code." : {
+
+    },
+    "Your signature doesn't show yet. New records can take a few hours (Google: up to 72 hours)." : {
 
     },
     "Your site is live. Connect a domain?" : {
