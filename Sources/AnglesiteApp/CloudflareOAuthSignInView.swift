@@ -1,25 +1,48 @@
 import SwiftUI
 
-/// First-deploy modal: sign in to Cloudflare via OAuth, then let the parked deploy proceed.
-/// Surfaced by `DeployModel` when neither the env var, an OAuth credential, nor a legacy pasted
-/// token is usable at the moment the user clicks Deploy. Replaces `CloudflareTokenPromptView`
-/// (#1204) — no dashboard link, no paste field; one button drives the whole flow.
+/// Modal Cloudflare OAuth sign-in: say why the owner needs to sign in and what Anglesite will do
+/// with the access, then one button drives the whole flow. Shown by Publish Site's first deploy
+/// (`DeployModel`, #1204) and by Buy a Domain (`BuyDomainModel`, #2290) when no Cloudflare
+/// credential is usable. Replaces the old pasted-token prompt — no dashboard link, no paste field
+/// (W3C COGA Objective 6: never make the owner carry a code between screens).
+///
+/// The view is model-agnostic: each caller passes its own sign-in progress and actions, so the two
+/// flows show the same words about access but resume different work once signed in.
 struct CloudflareOAuthSignInView: View {
-    let model: DeployModel
+    /// One sentence on why *this* flow needs Cloudflare (e.g. "Publishing needs…").
+    let reason: String
+    let tokenVerification: CloudflareTokenVerification
+    /// Advisory shown under the spinner when a sign-in has been silent too long (#1951). `nil`
+    /// hides it.
+    var signInHint: String? = nil
+    let onSignIn: () -> Void
     let onCancel: () -> Void
+
+    /// What Anglesite does with the Cloudflare access it asks for. Meridian rule: before sending
+    /// the owner to another company's sign-in, say why *and* what the app will do with access.
+    /// Kept in step with `AnglesiteTokenTemplate.permissionGroups` — publishing (Workers, storage),
+    /// the address (DNS, Registrar), email (Email Routing), protection (zone settings, WAF,
+    /// Turnstile) and visitor numbers (Analytics). Registrar purchases only ever happen after the
+    /// owner confirms a price in Buy a Domain.
+    static let accessExplanation = String(localized: """
+        Anglesite uses this access to put your website online, connect its address and email, \
+        protect it, and show its visitor numbers. Anglesite buys nothing unless you approve the \
+        price first. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ \
+        Advanced ▸ Credentials.
+        """)
 
     /// Sign-in is waiting on Cloudflare (or the system's sign-in window). The button is disabled
     /// so a second session can't be started on top of the first; Cancel stays enabled — a sign-in
     /// that never reports back (#1951) must always be escapable from the sheet itself.
     private var isSigningIn: Bool {
-        if case .checking = model.tokenVerification { return true }
+        if case .checking = tokenVerification { return true }
         return false
     }
 
-    /// The credential is verified and the parked deploy is about to be dispatched; both buttons
+    /// The credential is verified and the parked work is about to be dispatched; both buttons
     /// are disabled for the brief hand-off since there's nothing left to cancel.
     private var isHandingOff: Bool {
-        if case .connected = model.tokenVerification { return true }
+        if case .connected = tokenVerification { return true }
         return false
     }
 
@@ -28,11 +51,15 @@ struct CloudflareOAuthSignInView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Connect to Cloudflare")
                     .font(.headline)
-                Text("Publishing needs a one-time sign-in to your Cloudflare account.")
+                Text(reason)
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+
+            Text(Self.accessExplanation)
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
 
             status
                 .frame(minHeight: 16, alignment: .leading)
@@ -45,7 +72,7 @@ struct CloudflareOAuthSignInView: View {
                 .keyboardShortcut(.cancelAction)
                 .disabled(isHandingOff)
                 Button("Sign in with Cloudflare") {
-                    model.beginSignInWithCloudflare()
+                    onSignIn()
                 }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)
@@ -58,7 +85,7 @@ struct CloudflareOAuthSignInView: View {
 
     @ViewBuilder
     private var status: some View {
-        switch model.tokenVerification {
+        switch tokenVerification {
         case .idle:
             EmptyView()
         case .checking:
@@ -67,7 +94,7 @@ struct CloudflareOAuthSignInView: View {
                     ProgressView().controlSize(.small)
                     Text("Signing in…").foregroundStyle(.secondary)
                 }
-                if let hint = model.signInHint {
+                if let hint = signInHint {
                     Text(hint)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -91,5 +118,7 @@ struct CloudflareOAuthSignInView: View {
 }
 
 #Preview {
-    CloudflareOAuthSignInView(model: DeployModel(), onCancel: {})
+    CloudflareOAuthSignInView(
+        reason: "Publishing needs a one-time sign-in to your Cloudflare account.",
+        tokenVerification: .idle, onSignIn: {}, onCancel: {})
 }
