@@ -53,7 +53,7 @@ public struct PublishGoBack: Sendable {
         public var apiToken: String
         /// The history entry to go back to.
         public var entry: PublishHistoryEntry
-        /// The `workers/message` for the new version and deployment, e.g. "Went back to the
+        /// The `workers/message` for the deployment, e.g. "Went back to the
         /// version from Tuesday, December 1 at 3:12 PM". Words are the app's (it's localized).
         public var message: String
         public var logSource: String
@@ -102,6 +102,12 @@ public struct PublishGoBack: Sendable {
                   let content = try await client.workerVersionContent(
                       accountID: accountID, scriptName: scriptName, versionID: chosen, apiToken: request.apiToken)
             else {
+                guard try await client.workerScriptExists(
+                    accountID: accountID, scriptName: scriptName, apiToken: request.apiToken)
+                else {
+                    await log(request, "couldn't go back: Cloudflare has no Worker named \(scriptName) (renamed or deleted?)")
+                    return .failure(.notRestorable)
+                }
                 await log(request, "couldn't go back: Cloudflare no longer keeps version \(chosen)")
                 return .failure(.versionNoLongerKept)
             }
@@ -114,7 +120,8 @@ public struct PublishGoBack: Sendable {
             }
 
             guard let metadata = Self.uploadMetadata(
-                version: detail, entrypoint: content.entrypoint, assetsJWT: session.jwt, message: request.message)
+                version: detail, entrypoint: content.entrypoint, assetsJWT: session.jwt,
+                message: Self.versionMessage(copying: chosen))
             else {
                 await log(request, "internal error: couldn't read version \(chosen)'s settings from Cloudflare's answer")
                 return .failure(.failed)
@@ -138,9 +145,15 @@ public struct PublishGoBack: Sendable {
             }
             let expected = Self.comparableResources(of: detail)
             let actual = Self.comparableResources(of: copy)
-            guard expected == actual else {
+            let differing = Self.differingKeys(expected, actual)
+            let missingSecrets = Self.secretNames(of: detail).subtracting(Self.secretNames(of: copy))
+            guard differing.isEmpty, missingSecrets.isEmpty else {
+                // The new version stays on Cloudflare, unused; its message says it's a copy, not
+                // that the site went back.
                 await log(request, """
-                    internal error: the new version \(created) doesn't match version \(chosen), so it wasn't put live.
+                    internal error: the new version \(created) doesn't match version \(chosen), so it wasn't put live \
+                    (it stays on Cloudflare, unused).
+                    differs in: \((differing + missingSecrets.sorted().map { "secret \($0) (no longer a secret today)" }).joined(separator: ", "))
                     expected: \(Self.describe(expected))
                     actual:   \(Self.describe(actual))
                     """)
@@ -176,6 +189,12 @@ public struct PublishGoBack: Sendable {
 
     // MARK: Building the new version
 
+    /// The new version's own `workers/message`. The owner's "Went back to…" goes on the
+    /// deployment only, so a copy that is never put live doesn't claim the site went back.
+    static func versionMessage(copying versionID: String) -> String {
+        "Copy of version \(versionID), for going back"
+    }
+
     /// The versions-upload `metadata` that reproduces `version` (a `GET …/versions/{id}` result).
     ///
     /// Each field maps one measured on 2026-12-08. Runtime assets settings come back with
@@ -194,6 +213,11 @@ public struct PublishGoBack: Sendable {
         var metadata: [String: JSONValue] = [
             "main_module": .string(entrypoint),
             "bindings": .array(bindings.filter { !isSecretBinding($0) }),
+            // Keeps the secrets of the latest *uploaded* version, not the live one. Every version
+            // since the last publish (including a copy left by a failed go-back) carries the same
+            // secrets, so that's today's. A name that was plain text then and is a secret now is
+            // sent and kept both, which Cloudflare refuses (settingsChanged); a name that was a
+            // secret then and isn't now is caught after the upload (`secretNames`).
             "keep_bindings": .array(secretBindingTypes.sorted().map(JSONValue.string)),
             "annotations": .object(["workers/message": .string(message), "workers/tag": .string("anglesite")]),
         ]
@@ -228,6 +252,30 @@ public struct PublishGoBack: Sendable {
         return .object(resources)
     }
 
+    /// The names of `version`'s secret bindings.
+    static func secretNames(of version: [String: JSONValue]) -> Set<String> {
+        guard case .object(let resources)? = version["resources"], case .array(let bindings)? = resources["bindings"]
+        else { return [] }
+        return Set(bindings.compactMap { binding in
+            guard isSecretBinding(binding), case .object(let object) = binding, case .string(let name)? = object["name"]
+            else { return nil }
+            return name
+        })
+    }
+
+    /// Dotted paths (two levels deep, e.g. `script_runtime.usage_model`) where `a` and `b` differ,
+    /// for a log line that names what the copy didn't carry.
+    static func differingKeys(_ a: JSONValue, _ b: JSONValue, prefix: String = "", depth: Int = 2) -> [String] {
+        guard a != b else { return [] }
+        guard depth > 0, case .object(let left) = a, case .object(let right) = b else {
+            return [prefix.isEmpty ? "(everything)" : prefix]
+        }
+        return Set(left.keys).union(right.keys).sorted().flatMap { key in
+            differingKeys(left[key] ?? .null, right[key] ?? .null,
+                          prefix: prefix.isEmpty ? key : "\(prefix).\(key)", depth: depth - 1)
+        }
+    }
+
     private static func isSecretBinding(_ binding: JSONValue) -> Bool {
         guard case .object(let object) = binding, case .string(let type)? = object["type"] else { return false }
         return secretBindingTypes.contains(type)
@@ -242,11 +290,12 @@ public struct PublishGoBack: Sendable {
 
     // MARK: Failures
 
-    /// A refusal of the new version for what it contains, not for who asked or how: a 4xx other
-    /// than a sign-in problem, and never the secret-changed code a rollback would get.
+    /// A refusal of the new version for what it contains: a 400 or 422 (a validation error, such
+    /// as a binding to storage that's gone), never the secret-changed code a rollback would get.
+    /// Other 4xx are about the request, not the site (429 rate limited, 409 a deployment already
+    /// running, 401/403 the sign-in), so they don't tell the owner their settings changed.
     static func isSettingsRefusal(_ failure: CloudflareCallFailure) -> Bool {
-        (400..<500).contains(failure.status) && failure.status != 401 && failure.status != 403
-            && !failure.codes.contains(secretChangedCode)
+        (failure.status == 400 || failure.status == 422) && !failure.codes.contains(secretChangedCode)
     }
 
     private func failure(for error: any Error, _ request: Request) async -> Failure {

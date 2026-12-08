@@ -174,7 +174,13 @@ and page names, and never "commit", "deployment", "rollback" or "Worker".
    (`GET …/workers/scripts/{name}/content/v2?version={id}`) and its bindings and compatibility
    settings (`GET …/versions/{id}`). Upload them with the secret bindings left out and
    `keep_bindings: ["secret_text", "secret_key"]`, so Cloudflare carries the current secrets
-   over. Runtime settings map as measured in "Spike: going back on a configured site". The app
+   over. Runtime settings map as measured in "Spike: going back on a configured site".
+   A name that was plain text then and is a secret now would be both sent and kept, which
+   Cloudflare refuses ("the site's settings have changed"). A name that was a secret then and
+   isn't one now would leave the old code without it, so the read-back check also requires every
+   secret the chosen version had, and stops going back if one is missing. The new version's own
+   message says it's a copy; "Went back to…" goes on the deployment, so a copy that is never
+   put live doesn't claim the site went back. The app
    never sends or needs secret values.
    The static files come from the chosen entry's `assetManifest`: open an assets upload session
    (`POST …/workers/scripts/{name}/assets-upload-session`) with that manifest, and put the

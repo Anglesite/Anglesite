@@ -30,7 +30,8 @@ extension HTTPCloudflareClient {
     }
 
     /// `GET …/versions/{id}`: the version's `resources` (script etag, runtime settings, bindings)
-    /// and metadata, as raw JSON, or `nil` when Cloudflare no longer has the version.
+    /// and metadata, as raw JSON, or `nil` on a 404. A 404 also comes back when the Worker itself
+    /// is gone; ``workerScriptExists(accountID:scriptName:apiToken:)`` tells the two apart.
     public func workerVersion(
         accountID: String, scriptName: String, versionID: String, apiToken: String
     ) async throws -> [String: JSONValue]? {
@@ -51,7 +52,10 @@ extension HTTPCloudflareClient {
         let path = scriptPath(accountID, scriptName) + "/content/v2?version=\(id)"
         let (data, http) = try await call("GET", path, apiToken: apiToken)
         if http.statusCode == 404 { return nil }
-        guard (200..<300).contains(http.statusCode) else { _ = try Self.envelopeResult(data, http); return nil }
+        guard (200..<300).contains(http.statusCode) else {
+            _ = try Self.envelopeResult(data, http)
+            throw CloudflareCallFailure(status: http.statusCode, codes: [], message: "the version's code couldn't be read")
+        }
         guard let contentType = http.value(forHTTPHeaderField: "Content-Type"),
               let boundary = MultipartFormData.boundary(fromContentType: contentType),
               let parts = MultipartFormData.parse(data, boundary: boundary), !parts.isEmpty,
@@ -61,6 +65,14 @@ extension HTTPCloudflareClient {
             throw CloudflareCallFailure(status: http.statusCode, codes: [], message: "the version's code wasn't multipart with a cf-entrypoint")
         }
         return WorkerVersionContent(entrypoint: entrypoint, parts: parts)
+    }
+
+    /// Whether the Worker exists: `GET …/versions?per_page=1` is a 404 only when it doesn't.
+    public func workerScriptExists(accountID: String, scriptName: String, apiToken: String) async throws -> Bool {
+        let (data, http) = try await call("GET", scriptPath(accountID, scriptName) + "/versions?per_page=1", apiToken: apiToken)
+        if http.statusCode == 404 { return false }
+        _ = try Self.envelopeResult(data, http)
+        return true
     }
 
     /// Opens an assets upload session for `manifest`: its token, and whether Cloudflare asked for

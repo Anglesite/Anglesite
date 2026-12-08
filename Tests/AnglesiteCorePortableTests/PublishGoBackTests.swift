@@ -33,8 +33,10 @@ struct PublishGoBackTests {
     final class FakeCloudflare: @unchecked Sendable {
         private let lock = NSLock()
         private(set) var requests: [URLRequest] = []
+        var chosenDetail = PublishGoBackTests.chosenDetail
         var copyDetail = PublishGoBackTests.copyDetail
         var chosenStatus = 200
+        var scriptExists = true
         var buckets = "[]"
         var uploadResponse: (Int, String) = (200, #"{"success":true,"errors":[],"result":{"id":"v3"}}"#)
         var transportError: (any Error)?
@@ -56,7 +58,7 @@ struct PublishGoBackTests {
                 func envelope(_ result: String) -> String { #"{"success":true,"errors":[],"result":\#(result)}"# }
                 switch (method, path) {
                 case ("GET", let p) where p.hasSuffix("/versions/v1"):
-                    return chosenStatus == 200 ? reply(200, envelope(PublishGoBackTests.chosenDetail))
+                    return chosenStatus == 200 ? reply(200, envelope(chosenDetail))
                         : reply(chosenStatus, #"{"success":false,"errors":[{"code":10007,"message":"not found"}],"result":null}"#)
                 case ("GET", let p) where p.hasSuffix("/versions/v3"):
                     return reply(200, envelope(copyDetail))
@@ -70,6 +72,9 @@ struct PublishGoBackTests {
                         "Content-Type": "multipart/form-data; boundary=cfboundary", "cf-entrypoint": "worker.js"])!)
                 case ("POST", let p) where p.hasSuffix("/assets-upload-session"):
                     return reply(200, envelope(#"{"jwt":"completion-token","buckets":\#(buckets)}"#))
+                case ("GET", let p) where p.hasSuffix("/versions"):
+                    return scriptExists ? reply(200, envelope("{\"items\":[]}"))
+                        : reply(404, #"{"success":false,"errors":[{"code":10007,"message":"not found"}],"result":null}"#)
                 case ("POST", let p) where p.hasSuffix("/versions"):
                     return reply(uploadResponse.0, uploadResponse.1)
                 case ("POST", let p) where p.hasSuffix("/deployments"):
@@ -149,6 +154,9 @@ struct PublishGoBackTests {
         let metadata = try json(parts[0].data)
         #expect(metadata["main_module"] == .string("worker.js"))
         #expect(metadata["keep_bindings"] == .array([.string("secret_key"), .string("secret_text")]))
+        // The version itself doesn't claim the site went back; only the deployment does.
+        #expect(metadata["annotations"] == .object([
+            "workers/message": .string("Copy of version v1, for going back"), "workers/tag": .string("anglesite")]))
 
         let deploy = try json(fake.request("POST", "/deployments")?.httpBody)
         #expect(deploy["versions"] == .array([.object(["version_id": .string("v3"), "percentage": .int(100)])]))
@@ -193,8 +201,42 @@ struct PublishGoBackTests {
         let logs = LogCenter()
         #expect(await goBack(fake, dir, chosen, logs: logs) == .failure(.failed))
         #expect(fake.request("POST", "/deployments") == nil)
-        #expect(await logs.snapshot().contains { $0.text.contains("doesn't match version v1") })
+        #expect(await logs.snapshot().contains {
+            $0.text.contains("doesn't match version v1") && $0.text.contains("differs in: script_runtime.assets\n")
+        })
         #expect(await PublishHistoryStore(configDirectory: dir).entries().count == 2)
+    }
+
+    @Test("a secret then that isn't one today stops going back: the old code would lose it")
+    func secretNoLongerASecret() async throws {
+        let (dir, chosen) = try await site()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let fake = FakeCloudflare()
+        fake.chosenDetail = Self.chosenDetail.replacingOccurrences(
+            of: #"{"name":"PLAIN","text":"v1","type":"plain_text"}"#,
+            with: #"{"name":"PLAIN","text":"v1","type":"plain_text"},{"name":"TOKEN","type":"secret_text"}"#)
+        let logs = LogCenter()
+        #expect(await goBack(fake, dir, chosen, logs: logs) == .failure(.failed))
+        #expect(fake.request("POST", "/deployments") == nil)
+        #expect(await logs.snapshot().contains { $0.text.contains("secret TOKEN") })
+    }
+
+    @Test("a Worker that's gone (renamed or deleted) isn't mistaken for a version that's gone")
+    func workerGone() async throws {
+        let (dir, chosen) = try await site()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let fake = FakeCloudflare()
+        fake.chosenStatus = 404
+        fake.scriptExists = false
+        #expect(await goBack(fake, dir, chosen) == .failure(.notRestorable))
+    }
+
+    @Test("the mismatch log names each differing key")
+    func differingKeys() {
+        let a: JSONValue = .object(["script": .object(["etag": .string("1")]), "script_runtime": .object(["usage_model": .string("standard"), "x": .int(1)])])
+        let b: JSONValue = .object(["script": .object(["etag": .string("1")]), "script_runtime": .object(["usage_model": .string("bundled"), "x": .int(1)]), "extra": .bool(true)])
+        #expect(PublishGoBack.differingKeys(a, b) == ["extra", "script_runtime.usage_model"])
+        #expect(PublishGoBack.differingKeys(a, a).isEmpty)
     }
 
     @Test("files Cloudflare no longer holds stop going back before anything is uploaded")
@@ -218,6 +260,9 @@ struct PublishGoBackTests {
 
     @Test("Cloudflare's refusals map to what the owner is told", arguments: [
         (400, 10021, PublishGoBack.Failure.settingsChanged),
+        (422, 10021, PublishGoBack.Failure.settingsChanged),
+        (429, 971, PublishGoBack.Failure.failed),
+        (409, 10000, PublishGoBack.Failure.failed),
         (400, 10220, PublishGoBack.Failure.failed),
         (403, 10000, PublishGoBack.Failure.signInNeeded),
         (500, 10013, PublishGoBack.Failure.failed),
