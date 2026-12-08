@@ -103,6 +103,8 @@ extension FindingReveal {
             case alreadyLinked = "already-linked"
             /// The address isn't in a block the editor can change (a layout or a component).
             case notEditable = "not-editable"
+            /// The editor ran, but no `mailto:` link holds the address afterwards.
+            case notApplied = "not-applied"
         }
 
         public let linked: Bool

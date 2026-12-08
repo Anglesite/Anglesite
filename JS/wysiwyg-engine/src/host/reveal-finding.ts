@@ -128,7 +128,7 @@ function findMatch(kind: FindingKind, excerpt: string, doc: Document): { found: 
 
 export type LinkFindingResult =
   | { linked: true; blockId: string }
-  | { linked: false; reason: "not-found" | "already-linked" | "not-editable"; blockId: string | null };
+  | { linked: false; reason: "not-found" | "already-linked" | "not-editable" | "not-applied"; blockId: string | null };
 
 /** "Make It a Link" on a blocked-publish email finding (#2306): turns the address whose mask
  *  equals `excerpt` into a `mailto:` link through the block editor, so the change is an ordinary
@@ -147,12 +147,25 @@ export function linkFinding(excerpt: string, doc: Document = document): LinkFind
   const address = range.toString();
   editor.enter(blockId, doc);
   if (editor.activeBlockId !== blockId) return { linked: false, reason: "not-editable", blockId };
+  // Found again after `enter`: entering may re-render or normalize the block, which would leave
+  // the first range on detached nodes (#2336 review). It must still be in the same block.
+  const current = findMatch("email", excerpt, doc).exact;
+  if (!current || blockIdForElement(current.startContainer.parentElement) !== blockId) {
+    editor.exit();
+    return { linked: false, reason: "not-found", blockId };
+  }
   const selection = doc.getSelection();
   selection?.removeAllRanges();
-  selection?.addRange(range);
+  selection?.addRange(current);
   editor.setLink(`mailto:${address}`);
   editor.exit();
-  element?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+  // Report success only when a mailto link to the address now holds it.
+  const linkedRange = findMatch("email", excerpt, doc).exact;
+  const anchor = linkedRange?.startContainer.parentElement?.closest("a");
+  if (anchor?.getAttribute("href")?.toLowerCase() !== `mailto:${address}`.toLowerCase()) {
+    return { linked: false, reason: "not-applied", blockId };
+  }
+  anchor.scrollIntoView?.({ block: "center", behavior: "smooth" });
   return { linked: true, blockId };
 }
 

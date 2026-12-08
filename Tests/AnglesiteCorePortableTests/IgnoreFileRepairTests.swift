@@ -28,8 +28,10 @@ struct IgnoreFileRepairTests {
     func refused() async throws {
         let dir = try Self.tempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let repair = IgnoreFileRepair(untrack: { _, _ in Issue.record("untrack"); return false },
-                                      commitBatch: { _, _, _ in Issue.record("commit"); return nil })
+        let repair = IgnoreFileRepair(
+            untrack: { _, _ in Issue.record("untrack"); return .notTracked },
+            readHead: { _, _ in Issue.record("readHead"); return nil },
+            commitBatch: { _, _, _ in Issue.record("commit"); return nil })
         #expect(await repair.repair(sourceDirectory: dir, relPath: "../.env") == .refused)
         #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent(".gitignore").path))
     }
@@ -40,30 +42,89 @@ struct IgnoreFileRepairTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         let committed = Recorder()
         let repair = IgnoreFileRepair(
-            untrack: { _, path in path == ".env" },
+            untrack: { _, path in path == ".env" ? .untracked : .notTracked },
+            readHead: { _, _ in await committed.calls.isEmpty
+                ? .init(hasPath: true, gitignore: nil)
+                : .init(hasPath: false, gitignore: "/.env\n") },
             commitBatch: { _, paths, message in await committed.record(paths, message); return "abc" })
         #expect(await repair.repair(sourceDirectory: dir, relPath: ".env") == .repaired)
         #expect(await committed.calls == [[".gitignore"]])
         #expect(await committed.messages.first?.hasSuffix(": .env") == true)
     }
 
-    @Test("already ignored and untracked: nothing to commit")
+    @Test("HEAD already keeps the file out: nothing to commit")
     func alreadyRepaired() async throws {
         let dir = try Self.tempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
         try "/.env\n".write(to: dir.appendingPathComponent(".gitignore"), atomically: true, encoding: .utf8)
-        let repair = IgnoreFileRepair(untrack: { _, _ in false },
-                                      commitBatch: { _, _, _ in Issue.record("commit"); return nil })
+        let repair = IgnoreFileRepair(
+            untrack: { _, _ in .notTracked },
+            readHead: { _, _ in .init(hasPath: false, gitignore: "/.env\n") },
+            commitBatch: { _, _, _ in Issue.record("commit"); return nil })
         #expect(await repair.repair(sourceDirectory: dir, relPath: ".env") == .alreadyRepaired)
     }
 
-    @Test("a failed commit is reported")
-    func commitFails() async throws {
+    @Test("a failed untrack is a failure, never Fixed (review: first run)")
+    func untrackFails() async throws {
         let dir = try Self.tempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let repair = IgnoreFileRepair(untrack: { _, _ in true }, commitBatch: { _, _, _ in nil })
+        let repair = IgnoreFileRepair(
+            untrack: { _, _ in .failed("git_index_write") },
+            readHead: { _, _ in .init(hasPath: true, gitignore: nil) },
+            commitBatch: { _, _, _ in Issue.record("commit"); return "abc" })
         guard case .failed = await repair.repair(sourceDirectory: dir, relPath: ".env") else {
             Issue.record("expected .failed")
+            return
+        }
+    }
+
+    @Test("a retry after a failed commit commits, because HEAD still has the file (review: retry)")
+    func retryAfterFailedCommit() async throws {
+        let dir = try Self.tempDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        // The first try left the ignore line on disk and the index entry gone, but committed nothing.
+        try "/.env\n".write(to: dir.appendingPathComponent(".gitignore"), atomically: true, encoding: .utf8)
+        let committed = Recorder()
+        let repair = IgnoreFileRepair(
+            untrack: { _, _ in .notTracked },
+            readHead: { _, _ in await committed.calls.isEmpty
+                ? .init(hasPath: true, gitignore: nil)
+                : .init(hasPath: false, gitignore: "/.env\n") },
+            commitBatch: { _, paths, message in await committed.record(paths, message); return "abc" })
+        #expect(await repair.repair(sourceDirectory: dir, relPath: ".env") == .repaired)
+        #expect(await committed.calls.count == 1)
+    }
+
+    @Test("a commit that leaves the file in HEAD is a failure")
+    func commitDidNotTakeEffect() async throws {
+        let dir = try Self.tempDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let repair = IgnoreFileRepair(
+            untrack: { _, _ in .untracked },
+            readHead: { _, _ in .init(hasPath: true, gitignore: nil) },
+            commitBatch: { _, _, _ in "abc" })
+        guard case .failed = await repair.repair(sourceDirectory: dir, relPath: ".env") else {
+            Issue.record("expected .failed")
+            return
+        }
+    }
+
+    @Test("a failed commit, or an unreadable HEAD, is reported")
+    func commitOrReadFails() async throws {
+        let dir = try Self.tempDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let noCommit = IgnoreFileRepair(
+            untrack: { _, _ in .untracked },
+            readHead: { _, _ in .init(hasPath: true, gitignore: nil) },
+            commitBatch: { _, _, _ in nil })
+        guard case .failed = await noCommit.repair(sourceDirectory: dir, relPath: ".env") else {
+            Issue.record("expected .failed for the commit")
+            return
+        }
+        let noHead = IgnoreFileRepair(
+            untrack: { _, _ in .untracked }, readHead: { _, _ in nil }, commitBatch: { _, _, _ in "abc" })
+        guard case .failed = await noHead.repair(sourceDirectory: dir, relPath: ".env") else {
+            Issue.record("expected .failed for HEAD")
             return
         }
     }
@@ -88,6 +149,24 @@ struct IgnoreFileRepairTests {
         #expect(try Self.git(dir, "status", "--porcelain").isEmpty)
         #expect(try Self.git(dir, "show", "--name-status", "--format=", "HEAD").contains("D\t.env"))
         #expect(await IgnoreFileRepair().repair(sourceDirectory: dir, relPath: ".env") == .alreadyRepaired)
+    }
+
+    @Test("in a real repository: the file is in no commit yet, so only .gitignore is committed",
+          .enabled(if: FileManager.default.isExecutableFile(atPath: "/usr/bin/git")))
+    func realRepositoryUntracked() async throws {
+        let dir = try Self.tempDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try Self.git(dir, "init", "--quiet")
+        try Self.git(dir, "config", "user.name", "Test")
+        try Self.git(dir, "config", "user.email", "test@example.invalid")
+        try "hello\n".write(to: dir.appendingPathComponent("index.md"), atomically: true, encoding: .utf8)
+        try Self.git(dir, "add", "-A")
+        try Self.git(dir, "commit", "--quiet", "-m", "init")
+        try "API_KEY=value\n".write(to: dir.appendingPathComponent(".env.local"), atomically: true, encoding: .utf8)
+
+        #expect(await IgnoreFileRepair().repair(sourceDirectory: dir, relPath: ".env.local") == .repaired)
+        #expect(try Self.git(dir, "show", "HEAD:.gitignore").contains("/.env.local"))
+        #expect(try Self.git(dir, "status", "--porcelain").isEmpty)
     }
 
     private actor Recorder {

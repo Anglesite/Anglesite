@@ -107,16 +107,26 @@ describe("revealFinding", () => {
 });
 
 /** A stand-in for the mounted rich-text editor that records what `linkFinding` asks of it. */
-function fakeEditor(editableIds: string[]) {
+function fakeEditor(editableIds: string[], { applies = true, rerender = false } = {}) {
   const calls: string[] = [];
   const editor = {
     activeBlockId: null as string | null,
     enter(blockId: string) {
       calls.push(`enter ${blockId}`);
       if (editableIds.includes(blockId)) editor.activeBlockId = blockId;
+      // Like a re-render on enter: the block's text nodes are replaced.
+      if (rerender) {
+        const el = document.querySelector(`[data-anglesite-block-id="${blockId}"]`);
+        if (el) el.replaceChildren(...Array.from(el.childNodes, (node) => node.cloneNode(true)));
+      }
     },
     setLink(href: string) {
       calls.push(`setLink ${href} on "${window.getSelection()?.toString()}"`);
+      if (!applies) return;
+      const range = window.getSelection()?.getRangeAt(0);
+      const anchor = document.createElement("a");
+      anchor.setAttribute("href", href);
+      range?.surroundContents(anchor);
     },
     exit() {
       calls.push("exit");
@@ -192,6 +202,20 @@ describe("linkFinding", () => {
     expect(linkFinding("jo…om")).toEqual({ linked: true, blockId: "t1" });
     await applied;
     expect(JSON.stringify(engine.modelSync.getBlock("t1")?.richText)).toContain("mailto:jo.smith@example.com");
+  });
+
+  it("finds the address again when entering the block re-renders it", () => {
+    const calls = fakeEditor(["b1"], { rerender: true });
+    document.body.innerHTML = `<p data-anglesite-block-id="b1">Write <em>to</em> jo.smith@example.com</p>`;
+    expect(linkFinding("jo…om")).toEqual({ linked: true, blockId: "b1" });
+    expect(calls[1]).toBe('setLink mailto:jo.smith@example.com on "jo.smith@example.com"');
+    expect(document.querySelector("a")?.textContent).toBe("jo.smith@example.com");
+  });
+
+  it("reports not applied when no mailto link holds the address afterwards", () => {
+    fakeEditor(["b1"], { applies: false });
+    document.body.innerHTML = `<p data-anglesite-block-id="b1">jo.smith@example.com</p>`;
+    expect(linkFinding("jo…om")).toEqual({ linked: false, reason: "not-applied", blockId: "b1" });
   });
 
   it("is installed as window.anglesite._linkFinding", () => {

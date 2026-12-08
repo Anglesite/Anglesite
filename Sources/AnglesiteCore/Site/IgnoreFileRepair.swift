@@ -10,33 +10,65 @@ import SwiftGit2
 /// tracks **without deleting it from disk** (the file holds the owner's own settings), and
 /// commits both. The values in the file are never read.
 ///
+/// Success is judged by the committed tip, because that is what the source scan reads
+/// (`SourcePublishGate` checks out the committed tip): the file must be gone from HEAD and HEAD's
+/// `.gitignore` must name it. A change only in the working tree or the index is not "fixed".
+///
+/// The commit holds whatever is staged, like every in-app commit (`processGitCommitBatch`): a
+/// change the owner staged outside the app (`git add` in Terminal) goes into it too.
+///
 /// The owner then publishes or backs up again when ready; the safety check runs then, as always.
 public struct IgnoreFileRepair: Sendable {
     public enum Outcome: Equatable, Sendable {
-        /// `.gitignore` changed and/or the file stopped being tracked, and the change is committed.
+        /// The change is committed: the file is out of HEAD, and HEAD's `.gitignore` names it.
         case repaired
-        /// The file was already ignored and untracked: nothing to change.
+        /// HEAD already had both: nothing to change.
         case alreadyRepaired
         /// The path isn't an environment file inside the site, so the app won't touch it.
         case refused
-        /// Writing `.gitignore`, untracking, or committing failed. The message is for the Debug pane.
+        /// Writing `.gitignore`, untracking, reading HEAD or committing failed, or the commit
+        /// didn't change HEAD as expected. The message is for the Debug pane.
         case failed(String)
     }
 
-    /// Stops git tracking `relPath` (index only — the file stays on disk). Injectable for tests.
-    public typealias Untrack = @Sendable (_ root: URL, _ relPath: String) async -> Bool
+    /// What untracking did (index only — the file stays on disk).
+    public enum UntrackResult: Equatable, Sendable {
+        case untracked
+        case notTracked
+        case failed(String)
+    }
+
+    /// The committed tip, as far as the repair cares: whether the path is in HEAD's tree, and
+    /// HEAD's `.gitignore` text (`nil` when HEAD has none, or there is no commit yet).
+    public struct HeadState: Equatable, Sendable {
+        public let hasPath: Bool
+        public let gitignore: String?
+
+        public init(hasPath: Bool, gitignore: String?) {
+            self.hasPath = hasPath
+            self.gitignore = gitignore
+        }
+    }
+
+    /// Stops git tracking `relPath`. Injectable for tests.
+    public typealias Untrack = @Sendable (_ root: URL, _ relPath: String) async -> UntrackResult
+    /// Reads ``HeadState`` for `relPath`; `nil` when the repository can't be read. Injectable.
+    public typealias ReadHead = @Sendable (_ root: URL, _ relPath: String) async -> HeadState?
     /// Commits what is staged plus `relPaths`, returning the commit id. Injectable for tests.
     public typealias CommitBatch = @Sendable (_ root: URL, _ relPaths: [String], _ message: String) async -> String?
 
     private let untrack: Untrack
+    private let readHead: ReadHead
     private let commitBatch: CommitBatch
 
-    public init(untrack: Untrack? = nil, commitBatch: CommitBatch? = nil) {
+    public init(untrack: Untrack? = nil, readHead: ReadHead? = nil, commitBatch: CommitBatch? = nil) {
         #if canImport(Darwin)
         self.untrack = untrack ?? Self.libgit2Untrack
+        self.readHead = readHead ?? Self.libgit2ReadHead
         self.commitBatch = commitBatch ?? InboxSubmissionCommitter.processGitCommitBatch
         #else
         self.untrack = untrack ?? Self.subprocessUntrack
+        self.readHead = readHead ?? Self.subprocessReadHead
         self.commitBatch = commitBatch ?? Self.subprocessCommit
         #endif
     }
@@ -48,22 +80,35 @@ public struct IgnoreFileRepair: Sendable {
         guard let path = Self.validatedPath(relPath) else { return .refused }
         let gitignoreURL = sourceDirectory.appendingPathComponent(".gitignore")
         let existing = try? String(contentsOf: gitignoreURL, encoding: .utf8)
-        let updated = Self.gitignore(adding: path, to: existing)
-        if let updated {
+        if let updated = Self.gitignore(adding: path, to: existing) {
             do {
                 try updated.write(to: gitignoreURL, atomically: true, encoding: .utf8)
             } catch {
                 return .failed("Couldn't update .gitignore: \(error.localizedDescription)")
             }
         }
-        let wasTracked = await untrack(sourceDirectory, path)
-        guard updated != nil || wasTracked else { return .alreadyRepaired }
+        if case .failed(let reason) = await untrack(sourceDirectory, path) {
+            return .failed("Couldn't stop tracking \(path): \(reason)")
+        }
+        guard let before = await readHead(sourceDirectory, path) else {
+            return .failed("Couldn't read the last saved version of the site.")
+        }
+        if Self.isRepaired(before, path: path) { return .alreadyRepaired }
         // Only `.gitignore` is added: the environment file must not be staged again. Its removal
-        // from the index is already staged, and the batch commit includes it.
+        // from the index is already staged (now or by an earlier try), and the batch commit
+        // includes it.
         guard await commitBatch(sourceDirectory, [".gitignore"], "\(Self.commitMessagePrefix): \(path)") != nil else {
             return .failed("Couldn't commit the .gitignore change for \(path).")
         }
+        guard let after = await readHead(sourceDirectory, path), Self.isRepaired(after, path: path) else {
+            return .failed("The commit for \(path) didn't remove it from the last saved version.")
+        }
         return .repaired
+    }
+
+    /// Whether HEAD already keeps `path` out: not in its tree, and named by its `.gitignore`.
+    static func isRepaired(_ head: HeadState, path: String) -> Bool {
+        !head.hasPath && gitignore(adding: path, to: head.gitignore) == nil
     }
 
     /// `relPath` normalised, or `nil` unless it names an environment file (`.env`, `.env.<anything>`,
@@ -95,16 +140,36 @@ public struct IgnoreFileRepair: Sendable {
     /// `git rm --cached -- relPath`: removes the index entry and leaves the working-tree file.
     /// SwiftGit2's `remove(path:)` also deletes the file from disk, which here would delete the
     /// owner's settings, so this calls libgit2 directly (as `SyncConflictResolver` does).
-    /// Returns whether the path was tracked and is now removed from the index.
-    @Sendable static func libgit2Untrack(_ root: URL, _ relPath: String) async -> Bool {
+    @Sendable static func libgit2Untrack(_ root: URL, _ relPath: String) async -> UntrackResult {
         SwiftGit2Bootstrap.ensureInitialized
-        guard case .success(let repo) = Repository.at(root) else { return false }
+        guard case .success(let repo) = Repository.at(root) else { return .failed("couldn't open the repository") }
         var index: OpaquePointer?
-        guard git_repository_index(&index, repo.pointer) == GIT_OK.rawValue, let index else { return false }
+        guard git_repository_index(&index, repo.pointer) == GIT_OK.rawValue, let index else {
+            return .failed("git_repository_index: \(lastErrorMessage())")
+        }
         defer { git_index_free(index) }
-        guard git_index_get_bypath(index, relPath, 0) != nil else { return false }
-        guard git_index_remove_bypath(index, relPath) == GIT_OK.rawValue else { return false }
-        return git_index_write(index) == GIT_OK.rawValue
+        guard git_index_get_bypath(index, relPath, 0) != nil else { return .notTracked }
+        guard git_index_remove_bypath(index, relPath) == GIT_OK.rawValue else {
+            return .failed("git_index_remove_bypath: \(lastErrorMessage())")
+        }
+        guard git_index_write(index) == GIT_OK.rawValue else {
+            return .failed("git_index_write: \(lastErrorMessage())")
+        }
+        return .untracked
+    }
+
+    @Sendable static func libgit2ReadHead(_ root: URL, _ relPath: String) async -> HeadState? {
+        SwiftGit2Bootstrap.ensureInitialized
+        guard case .success(let repo) = Repository.at(root) else { return nil }
+        // No commit yet (unborn HEAD): nothing is in HEAD, and there is no committed .gitignore.
+        guard case .success(let head) = repo.HEAD() else { return HeadState(hasPath: false, gitignore: nil) }
+        return HeadState(
+            hasPath: repo.headHasEntry(atPath: relPath),
+            gitignore: SyncConflictResolver.blobText(repo: repo, commitOID: head.oid, path: ".gitignore"))
+    }
+
+    private static func lastErrorMessage() -> String {
+        git_error_last().map { String(cString: $0.pointee.message) } ?? "unknown libgit2 error"
     }
     #else
     // Off-Darwin there's no App Sandbox, so plain subprocess git (as `InboxSubmissionCommitter`
@@ -117,9 +182,20 @@ public struct IgnoreFileRepair: Sendable {
         return result
     }
 
-    @Sendable static func subprocessUntrack(_ root: URL, _ relPath: String) async -> Bool {
-        guard await git(root, ["ls-files", "--error-unmatch", "--", relPath]) != nil else { return false }
-        return await git(root, ["rm", "--cached", "--quiet", "--", relPath]) != nil
+    @Sendable static func subprocessUntrack(_ root: URL, _ relPath: String) async -> UntrackResult {
+        guard await git(root, ["rev-parse", "--git-dir"]) != nil else { return .failed("not a repository") }
+        guard await git(root, ["ls-files", "--error-unmatch", "--", relPath]) != nil else { return .notTracked }
+        return await git(root, ["rm", "--cached", "--quiet", "--", relPath]) != nil ? .untracked : .failed("git rm --cached failed")
+    }
+
+    @Sendable static func subprocessReadHead(_ root: URL, _ relPath: String) async -> HeadState? {
+        guard await git(root, ["rev-parse", "--git-dir"]) != nil else { return nil }
+        guard await git(root, ["rev-parse", "--verify", "--quiet", "HEAD"]) != nil else {
+            return HeadState(hasPath: false, gitignore: nil)
+        }
+        let hasPath = await git(root, ["cat-file", "-e", "HEAD:\(relPath)"]) != nil
+        let gitignore = await git(root, ["show", "HEAD:.gitignore"])?.stdout
+        return HeadState(hasPath: hasPath, gitignore: gitignore)
     }
 
     @Sendable static func subprocessCommit(_ root: URL, _ relPaths: [String], _ message: String) async -> String? {

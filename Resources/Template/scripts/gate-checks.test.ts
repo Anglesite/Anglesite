@@ -680,5 +680,8 @@ test("checkPII: the mailto self-link match stays linear on unclosed anchors", ()
   const start = Date.now();
   gate.checkPII("<a ".repeat(200_000), "dist/index.html");
   gate.checkPII('<a href="mailto:a@b.co">'.repeat(50_000), "dist/index.html");
+  // A long whitespace run after a mailto anchor that never closes as `</a>` (#2336 review).
+  gate.checkPII(`<a href="mailto:a@b.co">${" ".repeat(200_000)}x<b>`, "dist/index.html");
+  gate.checkPII(`<a href="mailto:a@b.co">${" \n\t".repeat(50_000)}</b>`, "dist/index.html");
   assert.ok(Date.now() - start < 2000, `took ${Date.now() - start} ms`);
 });

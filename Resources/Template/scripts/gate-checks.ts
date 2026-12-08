@@ -294,9 +294,11 @@ export function checkBlockedRoutes(content: string, file: string): Issue[] {
  * per file, matching the prior inline scan's behavior.
  */
 /** `<a … href="mailto:ADDRESS[?…]" …>TEXT</a>` where TEXT is plain text (no markup). Group 2 is
- *  the address, group 3 the trimmed text; `checkPII` blanks the link when they are equal. */
+ *  the address, group 3 the text, which `checkPII` trims before it compares them. Every part is
+ *  bounded by a delimiter it can't contain, so there is no backtracking between adjacent parts:
+ *  a `\s*` around the text would make a long whitespace run cubic (#2336 review). */
 const MAILTO_SELF_LINK =
-  /<a\s[^<>]*?href\s*=\s*(["'])mailto:([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})(?:\?[^"'<>]*)?\1[^<>]*>\s*([^<]*?)\s*<\/a\s*>/gi;
+  /<a\s[^<>]*?href\s*=\s*(["'])mailto:([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})(?:\?[^"'<>]*)?\1[^<>]*>([^<]*)<\/a\s*>/gi;
 
 /** A built HTML page under `dist/`, the only place a `mailto-link` repair applies. */
 function isBuiltPage(file: string): boolean {
@@ -311,7 +313,7 @@ export function checkPII(content: string, file: string): Issue[] {
   // `mailto-link` repair makes) is blanked whole: showing the address there is the same intent.
   const withoutMailtoLinks = content
     .replace(MAILTO_SELF_LINK, (link, _quote: string, target: string, text: string) =>
-      target.toLowerCase() === text.toLowerCase() ? " ".repeat(link.length) : link,
+      target.toLowerCase() === text.trim().toLowerCase() ? " ".repeat(link.length) : link,
     )
     .replace(/mailto:[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, (link) => " ".repeat(link.length));
   const normalized = file.replace(/\\/g, "/");
