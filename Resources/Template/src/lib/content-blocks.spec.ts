@@ -19,7 +19,7 @@ interface ManifestModule {
 
 const manifest = JSON.parse(readFileSync("blocks.manifest.json", "utf8")) as { modules: ManifestModule[] };
 
-const BLOCKS = ["Callout", "Accordion", "Steps", "Tabs", "Tab", "Gallery", "GalleryImage", "MermaidDiagram"] as const;
+const BLOCKS = ["Callout", "Accordion", "Steps", "Tabs", "Tab", "Gallery", "GalleryImage", "MermaidDiagram", "AudioPlayer"] as const;
 /** Blocks that enhance themselves with a script; every other block ships no JavaScript. */
 const SCRIPTED: ReadonlySet<Block> = new Set(["Tabs", "Gallery"]);
 /** The module each scripted block's `<script>` runs (tested in content-blocks.dom.spec.ts). */
@@ -28,7 +28,7 @@ const ENHANCERS = {
   Gallery: { fn: "enhanceGalleries", file: "gallery-enhance" },
 } as const;
 /** The owner-facing manifest name, where it isn't the component name. */
-const DISPLAY_NAMES: Partial<Record<Block, string>> = { GalleryImage: "Gallery Image", MermaidDiagram: "Diagram" };
+const DISPLAY_NAMES: Partial<Record<Block, string>> = { GalleryImage: "Gallery Image", MermaidDiagram: "Diagram", AudioPlayer: "Audio Player" };
 /** Blocks that take no child content. */
 const SLOTLESS: ReadonlySet<Block> = new Set(["GalleryImage", "MermaidDiagram"]);
 type Block = (typeof BLOCKS)[number];
@@ -356,6 +356,57 @@ describe("MermaidDiagram", () => {
       expect(html, JSON.stringify(code)).not.toMatch(/data-mermaid-error="|Invalid mermaid header/);
       expect(html, JSON.stringify(code)).not.toContain("<svg");
       expect(findings(html)).toEqual([]);
+    }
+  });
+});
+
+describe("AudioPlayer", () => {
+  it("is a figure holding the browser's own player, named by its title", async () => {
+    const html = await render("AudioPlayer", { src: "/audio/episode-1.mp3", title: "Episode 1: Opening day" }, "");
+    expect(html).toMatch(/<figure class="audio-player[^"]*"/);
+    expect(html).toMatch(/<figcaption class="audio-player-title[^"]*"[^>]*>Episode 1: Opening day<\/figcaption>/);
+    expect(html).toMatch(/<audio class="audio-player-audio u-audio[^"]*"[^>]*src="\/audio\/episode-1\.mp3"[^>]*controls[^>]*preload="metadata"/);
+    // No autoplay: a page never starts making sound by itself.
+    expect(html).not.toMatch(/autoplay/i);
+    expect(html).not.toContain("<details");
+    expect(html).not.toMatch(/\sdownload[\s>=]/);
+    expect(findings(html)).toEqual([]);
+  });
+
+  it("shows the transcript in a closed disclosure", async () => {
+    const html = await render("AudioPlayer", { src: "/audio/a.mp3", title: "Interview" }, "<p>Welcome to the show.</p>");
+    expect(html).toMatch(/<details class="audio-player-transcript[^"]*"[^>]*>\s*<summary[^>]*>Transcript<\/summary>/);
+    expect(html).not.toMatch(/<details[^>]*\sopen/);
+    expect(html).toContain("<p>Welcome to the show.</p>");
+    expect(findings(html)).toEqual([]);
+  });
+
+  it("leaves out the title and transcript when they aren't written", async () => {
+    for (const title of [undefined, "", "  "]) {
+      const html = await render("AudioPlayer", { src: "/audio/a.mp3", title }, "  ");
+      expect(html, JSON.stringify(title)).not.toContain("<figcaption");
+      expect(html, JSON.stringify(title)).not.toContain("<details");
+      expect(findings(html)).toEqual([]);
+    }
+  });
+
+  it("adds a download link only when asked, named by the title", async () => {
+    const html = await render("AudioPlayer", { src: "/audio/a.mp3", title: "Interview", download: true }, "");
+    expect(html).toMatch(/<a href="\/audio\/a\.mp3" download[^>]*>Download<span class="visually-hidden[^"]*"[^>]*> Interview<\/span><\/a>/);
+    expect(findings(html)).toEqual([]);
+    const untitled = await render("AudioPlayer", { src: "/audio/a.mp3", download: true }, "");
+    expect(untitled).toMatch(/download[^>]*>Download<\/a>/);
+  });
+
+  it("renders nothing for a file that isn't on this site", async () => {
+    for (const src of [
+      // Another site: the CSP (default-src 'self') would block it with no visible error.
+      "https://cdn.example/a.mp3", "http://cdn.example/a.mp3", "//evil.example/a.mp3",
+      "javascript:alert(1)", "data:audio/mpeg;base64,AAAA", "audio/a.mp3", "", undefined,
+      // The URL parser reads "\\" as "/" and drops tabs and newlines: each of these is another site.
+      "/\\evil.example/a.mp3", "/\t/evil.example/a.mp3", "/\n/evil.example/a.mp3",
+    ]) {
+      expect((await render("AudioPlayer", { src, title: "x" }, "")).trim(), String(src)).toBe("");
     }
   });
 });

@@ -354,6 +354,34 @@
       "placement": {
         "allowedParents": null
       }
+    },
+    {
+      "path": "src/components/AudioPlayer.astro",
+      "export": "AudioPlayer",
+      "kind": "astro",
+      "name": "Audio Player",
+      "description": "A sound file from this site that visitors can play, such as a podcast episode, with an optional transcript.",
+      "icon": null,
+      "propEditors": [
+        {
+          "prop": "src",
+          "editor": "text"
+        },
+        {
+          "prop": "title",
+          "editor": "text"
+        },
+        {
+          "prop": "download",
+          "editor": "boolean"
+        }
+      ],
+      "slots": [
+        "default"
+      ],
+      "placement": {
+        "allowedParents": null
+      }
     }
   ]
 }

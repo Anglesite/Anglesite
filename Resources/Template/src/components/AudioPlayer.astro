@@ -1,0 +1,123 @@
+---
+/**
+ * Content block (#2348): a sound file the visitor can play — a podcast episode, an interview, a
+ * recorded talk. It uses the browser's own `<audio controls>`, so it ships no JavaScript and the
+ * controls already work with the keyboard and screen readers in every browser.
+ *
+ * The file must be on this site (`/audio/episode-1.mp3`). The site's Content-Security-Policy has
+ * no `media-src`, so `default-src 'self'` applies, and the browser blocks sound from another site
+ * with no visible error. This component refuses such an address instead, so the problem shows
+ * up as a missing player in the preview, not a silent one on the live site.
+ *
+ * `preload="metadata"` gets only the length of the recording until the visitor presses play, so
+ * a page with a long episode on it stays light.
+ *
+ * The default slot is the transcript. People who can't hear the recording need it (WCAG 1.2.1),
+ * and search engines and feed readers can read it. It is shown in a closed `<details>`, so it
+ * doesn't push the rest of the page down.
+ *
+ * The `<audio>` carries `u-audio`, so a post that holds the player gives the recording to the
+ * post's h-entry for IndieWeb readers.
+ */
+interface Props {
+  /** The sound file: a path on this site, such as `/audio/episode-1.mp3`. */
+  src: string;
+  /** The name of the recording, shown above the player. */
+  title?: string;
+  /** Show a link to download the file. */
+  download?: boolean;
+}
+
+const { src: requestedSrc, title, download = false } = Astro.props;
+
+/** A path on this site only, never another site and never a `javascript:` URL. Backslashes and
+ *  control characters are refused outright, since the URL parser reads `\` as `/` and drops tabs
+ *  and newlines (so `/\host/…` would be another site), and the path must still resolve to the
+ *  same origin. */
+function sitePath(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const src = value.trim();
+  if (!src.startsWith("/") || /[\\\u0000-\u001f\u007f]/.test(src)) return undefined;
+  const base = "https://site.invalid";
+  try {
+    return new URL(src, base).origin === base ? src : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const src = sitePath(requestedSrc);
+const name = title?.trim();
+const transcript = Astro.slots.has("default") ? (await Astro.slots.render("default")).trim() : "";
+---
+{src && (
+  <figure class="audio-player">
+    {name && <figcaption class="audio-player-title">{name}</figcaption>}
+    <audio class="audio-player-audio u-audio" src={src} controls preload="metadata">
+      <a href={src}>Download the recording</a>
+    </audio>
+    {download && (
+      <p class="audio-player-download">
+        <a href={src} download>Download{name ? <span class="visually-hidden"> {name}</span> : null}</a>
+      </p>
+    )}
+    {transcript && (
+      <details class="audio-player-transcript">
+        <summary>Transcript</summary>
+        <div class="audio-player-transcript-body"><slot /></div>
+      </details>
+    )}
+  </figure>
+)}
+
+<style>
+  .audio-player {
+    margin-block: calc(var(--spacing-unit) * 6);
+    margin-inline: 0;
+    padding: calc(var(--spacing-unit) * 4);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    color: var(--color-text);
+  }
+
+  .audio-player-title {
+    margin-block-end: calc(var(--spacing-unit) * 3);
+    font-family: var(--font-heading);
+    font-weight: 700;
+  }
+
+  .audio-player-audio {
+    display: block;
+    inline-size: 100%;
+  }
+
+  .audio-player-download {
+    margin-block-start: calc(var(--spacing-unit) * 3);
+  }
+
+  .audio-player-transcript {
+    margin-block-start: calc(var(--spacing-unit) * 3);
+  }
+
+  .audio-player-transcript > summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+
+  .audio-player-transcript-body {
+    margin-block-start: calc(var(--spacing-unit) * 3);
+  }
+
+  .audio-player-transcript-body > :global(* + *) {
+    margin-block-start: calc(var(--spacing-unit) * 3);
+  }
+
+  .visually-hidden {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+</style>
