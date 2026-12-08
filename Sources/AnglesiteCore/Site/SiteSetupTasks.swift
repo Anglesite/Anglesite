@@ -138,7 +138,10 @@ public enum SiteSetupTasks {
     private static func emailStatus(_ facts: Facts) -> Status {
         guard normalized(facts.hostname) != nil else { return .cannotStart(.needsAddress) }
         guard let rawProvider = facts.emailProvider, !rawProvider.isEmpty else { return .notStarted }
-        let records = facts.managedRecords.filter { $0.purpose?.hasPrefix("email:") == true }
+        // Only the current provider's records count. Records from an earlier provider stay in the
+        // zone after a switch (Email Setup only adds), and `email:mta-sts` is not a mail record.
+        let purpose = "email:\(rawProvider)" // == DomainRecordPurpose.Email.provider(_:)
+        let records = facts.managedRecords.filter { $0.purpose == purpose }
         let hasMX = records.contains { $0.type.uppercased() == "MX" }
         guard hasMX else { return .inProgress(.emailRecordsMissing) }
         // Every provider signs mail. Where Anglesite adds the signature record itself (Fastmail)

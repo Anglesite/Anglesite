@@ -46,10 +46,10 @@ struct SetupTasksPanel: View {
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .task(id: reloadKey) { reload() }
+        .task(id: reloadKey) { await reload() }
         // Changes made outside this window (another window's sheet, a background publish).
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            reload()
+            Task { await reload() }
         }
     }
 
@@ -126,14 +126,20 @@ struct SetupTasksPanel: View {
 
     // MARK: - State
 
-    private func reload() {
+    /// Reads the two stores off the main actor: the package is in iCloud Drive by default (#865),
+    /// and a file that isn't downloaded yet can block a read.
+    private func reload() async {
         guard let site = model.site else {
             facts = SiteSetupTasks.Facts()
             return
         }
-        let settings = try? SiteConfigStore(configDirectory: site.configDirectory).load()
-        let config = try? DomainConfigStore(sourceDirectory: site.sourceDirectory).load()
-        facts = SiteSetupTasks.Facts(settings: settings, config: config, isPublishing: model.deploy.isRunning)
+        let sourceDirectory = site.sourceDirectory
+        let isPublishing = model.deploy.isRunning
+        // `SiteConfigStore` is an actor, so its load already runs off the main actor.
+        let settings = try? await SiteConfigStore(configDirectory: site.configDirectory).load()
+        let config = await Task.detached { try? DomainConfigStore(sourceDirectory: sourceDirectory).load() }.value
+        guard !Task.isCancelled else { return }
+        facts = SiteSetupTasks.Facts(settings: settings, config: config, isPublishing: isPublishing)
     }
 
     // MARK: - Words

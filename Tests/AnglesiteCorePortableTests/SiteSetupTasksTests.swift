@@ -102,6 +102,25 @@ import Testing
         #expect(SiteSetupTasks.status(of: .email, facts: facts) == .inProgress(.emailRecordsMissing))
     }
 
+    @Test func anEarlierProvidersRecordsDontCountAfterASwitch() {
+        // Fastmail first (all its records added), then Google: only Google's MX was added so far.
+        let plan = EmailSetupPlanner.dnsPlan(for: .fastmail, domain: "example.com", dmarcReportEmail: "a@example.com")
+        let fastmail = plan.records.map {
+            DomainConfig.DNSRecord(type: $0.type, name: $0.name, content: $0.content, purpose: "email:fastmail")
+        }
+        let facts = Facts(
+            hostname: "example.com", emailProvider: "google-workspace",
+            managedRecords: fastmail + [Self.emailRecord("MX", "@")])
+        #expect(SiteSetupTasks.status(of: .email, facts: facts) == .inProgress(.emailSignatureMissing))
+    }
+
+    @Test func theMTASTSRecordIsNotAMailRecord() {
+        let facts = Facts(
+            hostname: "example.com", emailProvider: "google-workspace",
+            managedRecords: [DomainConfig.DNSRecord(type: "MX", name: "@", content: ".", purpose: DomainRecordPurpose.Email.mtaSTS)])
+        #expect(SiteSetupTasks.status(of: .email, facts: facts) == .inProgress(.emailRecordsMissing))
+    }
+
     @Test func factsFromStoresTreatAMissingStoreAsEmpty() {
         #expect(Facts(settings: nil, config: nil, isPublishing: false) == Facts())
         var settings = SiteSettings()
