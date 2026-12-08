@@ -20,12 +20,12 @@ struct BuyDomainSheetView: View {
         .fixedSize(horizontal: false, vertical: true)
         // Stacked on top of this already-open sheet (not a sibling `.sheet` on `SiteWindow`,
         // which can't reliably present two sheets from the same presentation context at once).
-        .sheet(isPresented: $model.tokenPromptPresented) {
-            CloudflareTokenPromptView(
+        .sheet(isPresented: $model.signInPresented) {
+            CloudflareOAuthSignInView(
+                reason: String(localized: "Buying a domain needs a one-time sign-in to your Cloudflare account."),
                 tokenVerification: model.tokenVerification,
-                onSubmit: { await model.verifyAndSaveToken($0) },
-                onCancel: { model.cancelTokenPrompt() }
-            )
+                onSignIn: { model.beginSignIn() },
+                onCancel: { model.cancelSignIn() })
         }
     }
 

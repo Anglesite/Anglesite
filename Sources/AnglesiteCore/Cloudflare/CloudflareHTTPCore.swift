@@ -154,6 +154,17 @@ struct CloudflareHTTPCore: Sendable {
         return (data, http)
     }
 
+    /// Sends `request` as given, with the API token, and returns the response whatever its status:
+    /// for callers that read Cloudflare's error codes from a refusal themselves (#2213).
+    func perform(_ request: URLRequest, apiToken: String) async throws -> (Data, HTTPURLResponse) {
+        var request = request
+        request.setValue("Bearer \(apiToken)", forHTTPHeaderField: "Authorization")
+        return try await transport(request)
+    }
+
+    /// The URL for an API `path`, or `nil` when it can't be built.
+    func url(_ path: String) -> URL? { URL(string: baseURL + path) }
+
     func mutate<Body: Encodable & Sendable>(
         method: String,
         _ path: String,
