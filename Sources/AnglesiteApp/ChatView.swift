@@ -129,9 +129,8 @@ struct ChatView: View {
                     if let error = model.lastError, !model.messages.contains(where: { $0.role == .error && $0.content == error }) {
                         // Surface a one-shot inline error if the model has set lastError but
                         // didn't materialize a message for it (e.g. couldn't even spawn).
-                        Text(error)
+                        StatusLabel(error, tone: .danger)
                             .font(.callout)
-                            .foregroundStyle(.red)
                         if let detail = model.lastErrorDetail { FailureDetailsView(detail: detail) }
                     }
                     // Sentinel for scroll-anchoring during streaming. Tracks the bottom edge
