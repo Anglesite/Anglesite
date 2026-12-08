@@ -6,7 +6,6 @@
 4 Sources/AnglesiteApp/CommunitiesModel.swift
 1 Sources/AnglesiteApp/CompletionNotifier.swift
 1 Sources/AnglesiteApp/ComponentEditorModel.swift
-2 Sources/AnglesiteApp/CopyEditReportModel.swift
 3 Sources/AnglesiteApp/DevicePairingSettingsView.swift
 2 Sources/AnglesiteApp/DomainConfigAuditModel.swift
 1 Sources/AnglesiteApp/EffectsGalleryView.swift

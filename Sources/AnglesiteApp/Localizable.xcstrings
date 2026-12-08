@@ -690,6 +690,9 @@
     "Anglesite couldn't add the moderator." : {
 
     },
+    "Anglesite couldn't apply this rewrite." : {
+
+    },
     "Anglesite couldn't approve the join request from %@." : {
 
     },
@@ -829,6 +832,9 @@
 
     },
     "Anglesite couldn't save the Worker change." : {
+
+    },
+    "Anglesite couldn't save the annotation." : {
 
     },
     "Anglesite couldn't save the inbox capture setting." : {
@@ -1551,10 +1557,16 @@
     "Click Cancel, then choose Sign In… again." : {
 
     },
+    "Click Copy Rewrite and paste it in yourself, or click Done and choose Website ▸ Assistant ▸ Review Copy… for a new review." : {
+
+    },
     "Click Recheck to run the pre-deploy scan against this site." : {
 
     },
     "Click Record Published URLs to try again." : {
+
+    },
+    "Click Resolve on some of them in the chat, then try again." : {
 
     },
     "Click Retry." : {
@@ -1821,9 +1833,6 @@
     "Copy Details" : {
 
     },
-    "Copy Review" : {
-
-    },
     "Copy Rewrite" : {
 
     },
@@ -1852,6 +1861,9 @@
 
     },
     "Couldn't Add the Moderator" : {
+
+    },
+    "Couldn't Apply the Rewrite" : {
 
     },
     "Couldn't Approve the Request" : {
@@ -1911,6 +1923,9 @@
     "Couldn't Remove the Reported Content" : {
 
     },
+    "Couldn't Save the Annotation" : {
+
+    },
     "Couldn't Sign In" : {
 
     },
@@ -1946,9 +1961,6 @@
 
     },
     "Couldn't apply that theme: %@" : {
-
-    },
-    "Couldn't apply the rewrite: %@" : {
 
     },
     "Couldn't clear the stored credential." : {
@@ -2080,9 +2092,6 @@
 
     },
     "Couldn't save the Workers plan: %@" : {
-
-    },
-    "Couldn't save the annotation: %@" : {
 
     },
     "Couldn't save the plan: %@" : {
@@ -4450,6 +4459,9 @@
     "Revoke" : {
 
     },
+    "Rewrite No Longer Fits" : {
+
+    },
     "Right" : {
 
     },
@@ -5198,7 +5210,7 @@
     "The live Cloudflare zone matches everything in this site's domain settings." : {
 
     },
-    "The page text changed since the review — this excerpt no longer matches." : {
+    "The page text changed after the review, so this rewrite no longer fits." : {
 
     },
     "The pages you use to edit your site would be open to everyone." : {
@@ -5478,6 +5490,9 @@
 
     },
     "Try again, or choose a different folder." : {
+
+    },
+    "Try again, or click Copy Rewrite and paste it in yourself." : {
 
     },
     "Try again." : {
@@ -5872,6 +5887,9 @@
 
     },
     "Yes, mostly Apple" : {
+
+    },
+    "You already have %lld open annotations, the most Anglesite keeps." : {
 
     },
     "You aren't signed in yet, and your feeds are unchanged." : {
