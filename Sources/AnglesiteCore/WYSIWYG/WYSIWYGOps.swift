@@ -95,8 +95,13 @@ public struct BlockNode: Codable, Equatable, Sendable {
     /// (`PageModel.Node.block?.manifestPath`, e.g. `src/components/Hero.astro`) — the file its
     /// rendered elements name in `data-astro-source-file` (#2239). `nil` for anything else.
     public var componentPath: String?
+    /// `true` on an element whose text the canvas must not edit, because it also holds content
+    /// a text edit can't keep (a component, a live value, …) — `PageModel.Node.textEditable ==
+    /// false` (#2393). The engine shows the owner why in place of starting an edit. `nil`
+    /// (absent on the wire) everywhere else.
+    public var textLocked: Bool?
 
-    public init(id: BlockId, kind: BlockKind, componentName: String, props: [String: PropValue], slots: [String: [BlockId]], sourceSpan: [Int], richText: [RichTextRun]? = nil, manifestName: String? = nil, sourceLoc: PageModel.Loc? = nil, componentPath: String? = nil) {
+    public init(id: BlockId, kind: BlockKind, componentName: String, props: [String: PropValue], slots: [String: [BlockId]], sourceSpan: [Int], richText: [RichTextRun]? = nil, manifestName: String? = nil, sourceLoc: PageModel.Loc? = nil, componentPath: String? = nil, textLocked: Bool? = nil) {
         self.id = id
         self.kind = kind
         self.componentName = componentName
@@ -107,6 +112,7 @@ public struct BlockNode: Codable, Equatable, Sendable {
         self.manifestName = manifestName
         self.sourceLoc = sourceLoc
         self.componentPath = componentPath
+        self.textLocked = textLocked
     }
 }
 
