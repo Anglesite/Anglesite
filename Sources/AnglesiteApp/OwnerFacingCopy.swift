@@ -4,18 +4,42 @@ import AnglesiteCore
 /// Owner-facing sentences for the failure kinds `OwnerPhrasing` (AnglesiteCore) classifies —
 /// the app-side half of #1963 (decision D1): the primary surface talks about what happened to
 /// the owner's *site*, and the raw git/npm/wrangler reason stays available as a technical
-/// `detail` for a "Details" disclosure or the Debug pane. Kept here (not in AnglesiteCore) so
+/// `detail` for a "Show Details" disclosure or the Debug pane. Kept here (not in AnglesiteCore) so
 /// every sentence goes through `String(localized:)` and lands in the String Catalog.
 ///
 /// Each entry point returns the owner sentence plus the technical detail together so a view
 /// can't accidentally render one without having the other to hand.
+///
+/// A summary follows the three-part shape from Meridian's "When something goes wrong" (#2292):
+/// what happened, what is safe, and the one next step — "Anglesite couldn't publish your
+/// changes. Your edits are saved. Try again in a few minutes." It never holds codes, file paths,
+/// or tool names; those go in `detail`, which `FailureDetailsView` shows under Show Details.
 enum OwnerFacingCopy {
     /// A failure as the owner should see it: `summary` on the primary surface, `detail` behind
-    /// a disclosure. `detail` is `nil` when the summary already says everything (e.g. a
-    /// cancellation).
+    /// the Show Details disclosure. `detail` is `nil` when the summary already says everything
+    /// (e.g. a cancellation).
     struct Failure: Equatable {
         let summary: String
         let detail: String?
+    }
+
+    // MARK: Any thrown error (#2292)
+
+    /// The general entry point for a `catch` block: the three owner sentences, already
+    /// localized by the caller, plus the thrown `error` as the technical detail. Use this
+    /// instead of quoting the error's own description in owner-facing text — that text can
+    /// hold file paths, codes, and tool names.
+    ///
+    /// - Parameters:
+    ///   - happened: What went wrong, in the owner's terms ("Anglesite couldn't rename this site.").
+    ///   - safe: What is not affected, when the app knows it ("Your site is unchanged."). Leave
+    ///     it out rather than guess.
+    ///   - next: The one next step ("Try again."), when there is one.
+    ///   - error: The thrown error. It goes only in `detail`.
+    static func failure(_ happened: String, safe: String? = nil, next: String? = nil, error: (any Error)? = nil) -> Failure {
+        Failure(
+            summary: OwnerPhrasing.compose(happened: happened, safe: safe, next: next),
+            detail: error.map(OwnerPhrasing.technicalDetail(for:)))
     }
 
     // MARK: iCloud sync
@@ -31,17 +55,17 @@ enum OwnerFacingCopy {
         case .unsavedEdits:
             summary = String(localized: "Sync will resume once this site's latest edits are saved into its history.")
         case .historyInUnexpectedState:
-            summary = String(localized: "This site's history is in an unexpected state, so iCloud sync is paused.")
+            summary = String(localized: "This site's history is in an unexpected state, so iCloud sync is paused. Your site on this Mac is unchanged.")
         case .couldNotCombineChanges:
-            summary = String(localized: "Changes made on another Mac couldn't be combined with this one automatically.")
+            summary = String(localized: "Changes made on another Mac couldn't be combined with this one automatically. Your edits on this Mac are unchanged.")
         case .cloudCopyUnreadable:
-            summary = String(localized: "The copy of this site's history in iCloud couldn't be read.")
+            summary = String(localized: "The copy of this site's history in iCloud couldn't be read. Your site on this Mac is unchanged.")
         case .cloudWriteFailed:
-            summary = String(localized: "Anglesite couldn't save this site's history to iCloud Drive.")
+            summary = String(localized: "Anglesite couldn't save this site's history to iCloud Drive. Your site on this Mac is unchanged, and sync tries again on its own.")
         case .cloudReadFailed:
-            summary = String(localized: "Anglesite couldn't read this site's history from iCloud Drive.")
+            summary = String(localized: "Anglesite couldn't read this site's history from iCloud Drive. Your site on this Mac is unchanged, and sync tries again on its own.")
         case .unknown:
-            summary = String(localized: "iCloud sync didn't finish.")
+            summary = String(localized: "iCloud sync didn't finish. Your site on this Mac is unchanged.")
         }
         return Failure(summary: summary, detail: OwnerPhrasing.detail(reason: reason, exitCode: nil))
     }
@@ -57,13 +81,13 @@ enum OwnerFacingCopy {
         case .canceled:
             return Failure(summary: String(localized: "Backup canceled."), detail: nil)
         case .uploadFailed:
-            summary = String(localized: "Anglesite couldn't send this site's changes to its online backup. Check your connection and GitHub sign-in, then try again.")
+            summary = String(localized: "Anglesite couldn't send this site's changes to its online backup. Your site on this Mac is unchanged. Check your connection and GitHub sign-in, then try again.")
         case .recordFailed:
-            summary = String(localized: "Anglesite couldn't save this site's changes into its history.")
+            summary = String(localized: "Anglesite couldn't save this site's changes into its history. Your edits are still on this Mac.")
         case .historyUnreadable:
-            summary = String(localized: "Anglesite couldn't read this site's history.")
+            summary = String(localized: "Anglesite couldn't read this site's history. Your site on this Mac is unchanged.")
         case .unknown:
-            summary = String(localized: "Backup didn't finish.")
+            summary = String(localized: "Backup didn't finish. Your site on this Mac is unchanged.")
         }
         return Failure(summary: summary, detail: OwnerPhrasing.detail(reason: reason, exitCode: exitCode))
     }
@@ -77,21 +101,21 @@ enum OwnerFacingCopy {
         let detail = OwnerPhrasing.detail(reason: reason, exitCode: exitCode)
         switch OwnerPhrasing.operationKind(for: reason) {
         case .buildFailed:
-            return Failure(summary: String(localized: "Anglesite couldn't build this site."), detail: detail)
+            return Failure(summary: String(localized: "Anglesite couldn't build this site. Nothing was published, and your edits are saved."), detail: detail)
         case .buildInterrupted:
-            return Failure(summary: String(localized: "Building this site was interrupted."), detail: detail)
+            return Failure(summary: String(localized: "Building this site was interrupted. Nothing was published, and your edits are saved."), detail: detail)
         case .publishRejected:
-            return Failure(summary: String(localized: "Cloudflare didn't accept this publish."), detail: detail)
+            return Failure(summary: String(localized: "Cloudflare didn't accept this publish. Your site online is unchanged, and your edits are saved."), detail: detail)
         case .publishUnconfirmed:
             return Failure(
                 summary: String(localized: "Anglesite couldn't confirm this publish went through — it may have already succeeded. Check again in a few minutes before trying once more."),
                 detail: detail)
         case .publishInterrupted:
-            return Failure(summary: String(localized: "Publishing was interrupted."), detail: detail)
+            return Failure(summary: String(localized: "Publishing was interrupted. Your edits are saved. Try again in a few minutes."), detail: detail)
         case .safetyCheckUnavailable:
-            return Failure(summary: String(localized: "Anglesite's safety check couldn't run, so nothing was published."), detail: detail)
+            return Failure(summary: String(localized: "Anglesite's safety check couldn't run, so nothing was published. Your edits are saved."), detail: detail)
         case .cloudflareSignInUnreadable:
-            return Failure(summary: String(localized: "Anglesite couldn't read your Cloudflare sign-in. Sign in again in Settings."), detail: detail)
+            return Failure(summary: String(localized: "Anglesite couldn't read your Cloudflare sign-in. Your edits are saved. Sign in again in Settings."), detail: detail)
         case .canceled:
             return Failure(summary: String(localized: "Canceled."), detail: nil)
         case .unknown:
@@ -107,7 +131,7 @@ enum OwnerFacingCopy {
     /// was found and `consequence` says what publishing it would do, both in the owner's terms;
     /// `page` is the visitor-facing address it's on, when it's on a page. The scan's own wording
     /// (message, suggested fix, file path) is technical — it names `dist/`, `_headers`,
-    /// `.gitignore` — so it goes in `detail`, behind the sheet's Details disclosure (D1).
+    /// `.gitignore` — so it goes in `detail`, behind the sheet's Show Details disclosure (D1).
     struct GateFinding: Equatable {
         let title: String
         let consequence: String
@@ -164,7 +188,7 @@ enum OwnerFacingCopy {
         }
         let detail = failure.category == .appOwnedScriptRestored
             ? gateDetail(message: nil, detail: failure.detail, remediation: failure.remediation, file: nil)
-            : gateDetail(message: failure.message, detail: failure.detail, remediation: failure.remediation, file: failure.file)
+            : gateDetail(message: failure.message, detail: failure.detail, remediation: failure.remediation, file: failure.file, location: failure.location)
         return GateFinding(
             title: title,
             consequence: consequence,
@@ -223,14 +247,20 @@ enum OwnerFacingCopy {
             title: title,
             consequence: consequence,
             page: warning.file.flatMap(PreDeployCheck.pageAddress(forPublishedFile:)),
-            detail: gateDetail(message: warning.message, detail: warning.detail, remediation: warning.remediation, file: warning.file)
+            detail: gateDetail(message: warning.message, detail: warning.detail, remediation: warning.remediation, file: warning.file, location: warning.location)
         )
     }
 
-    /// The scan's technical wording, one line per field, for the Details disclosure. `nil` when
+    /// The scan's technical wording, one line per field, for the Show Details disclosure. `nil` when
     /// the scan gave nothing beyond the category.
-    private static func gateDetail(message: String?, detail: String?, remediation: String?, file: String?) -> String? {
-        let lines = [message, detail, remediation, file]
+    /// With a `location` (#2306), the file line also says where in the file, with the scan's
+    /// masked excerpt.
+    private static func gateDetail(
+        message: String?, detail: String?, remediation: String?, file: String?,
+        location: PreDeployCheck.Location? = nil
+    ) -> String? {
+        let place = location.map { $0.detailLine(file: file) } ?? file
+        let lines = [message, detail, remediation, place]
             .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
         var seen = Set<String>()

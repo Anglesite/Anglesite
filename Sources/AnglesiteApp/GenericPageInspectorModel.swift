@@ -25,9 +25,13 @@ final class GenericPageInspectorModel: InspectorEditorModel {
 
     private(set) var isSaving = false
     /// Nothing here can fail to *load* (this model reads no page file of its own), but a failed
-    /// robots-config write has to reach `InspectorChrome` somehow — same `"Save failed: …"` channel
+    /// robots-config write has to reach `InspectorChrome` somehow — same save-failure channel
     /// `PageMetadataModel`/`TypedEntryEditorModel` use.
-    private(set) var loadError: String?
+    /// The load or save failure `InspectorChrome` shows in place of the form: the owner summary
+    /// as `loadError` and the thrown error under Show Details as `loadErrorDetail` (#2292).
+    private(set) var loadFailure: OwnerFacingCopy.Failure?
+    var loadError: String? { loadFailure?.summary }
+    var loadErrorDetail: String? { loadFailure?.detail }
     private(set) var isLoading = false
     var conflictDiskContents: String? {
         get { nil }
@@ -51,7 +55,7 @@ final class GenericPageInspectorModel: InspectorEditorModel {
     func load() async {
         isLoading = true
         defer { isLoading = false }
-        loadError = nil
+        loadFailure = nil
         let flags = RobotsConfigFile.flags(for: robotsSource, under: sourceDirectory)
         noindexEnabled = flags.noindex
         savedNoindexEnabled = flags.noindex
@@ -76,7 +80,10 @@ final class GenericPageInspectorModel: InspectorEditorModel {
             }
             return true
         } catch {
-            loadError = String(localized: "Save failed: \(error.localizedDescription)")
+            loadFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save your changes to this page."),
+                safe: String(localized: "Your published site is unchanged."),
+                error: error)
             return false
         }
     }
