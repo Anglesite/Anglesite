@@ -328,6 +328,22 @@ import Testing
         #expect(result.failure == .denied)
     }
 
+    /// #2413 review: the proxy accepts exactly the regions the app knows a Mail server for.
+    @Test func theProxyAndAppKnowTheSameRegions() throws {
+        let worker = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Workers/zoho-oauth-proxy/src/worker.ts")
+        let source = try String(contentsOf: worker, encoding: .utf8)
+        let start = try #require(source.range(of: "ACCOUNTS_HOSTS: Record<string, string> = {"))
+        let end = try #require(source.range(of: "};", range: start.upperBound..<source.endIndex))
+        let keys = source[start.upperBound..<end.lowerBound].split(separator: "\n").compactMap { line -> String? in
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard let colon = trimmed.firstIndex(of: ":"), !trimmed.hasPrefix("//") else { return nil }
+            return String(trimmed[..<colon])
+        }
+        #expect(Set(keys) == Set(ZohoRegion.allCases.map(\.rawValue)))
+    }
+
     @Test func noProxyMeansNoZohoSetup() {
         #expect(ZohoConnection.proxyURL == nil || ZohoEmailSetup.live(store: Store()) != nil)
     }

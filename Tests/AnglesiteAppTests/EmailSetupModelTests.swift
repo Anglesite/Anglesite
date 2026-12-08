@@ -329,10 +329,83 @@ import AnglesiteTestSupport
         model.getKeyFromZoho()
         await waitForZohoKey(model)
         model.apply()
-        for _ in 0..<10_000 where model.isRunning || model.isCheckingSignature || model.zohoSigning == nil {
+        for _ in 0..<10_000 {
+            guard model.isRunning || model.isCheckingSignature || model.zohoFinish == nil else { break }
             await Task.yield()
         }
         #expect(model.appliedSelectors == ["zmail"])
-        #expect(model.zohoSigning == true)
+        #expect(model.zohoFinish == .success(true))
+    }
+
+    /// Counts requests by path; answers the device flow and Zoho Mail as `answer` says.
+    private final class ZohoServer: @unchecked Sendable {
+        private let lock = NSLock()
+        private var counts: [String: Int] = [:]
+        let answer: @Sendable (String) -> (Int, String)
+        init(_ answer: @escaping @Sendable (String) -> (Int, String)) { self.answer = answer }
+        func count(_ path: String) -> Int { lock.withLock { counts[path] ?? 0 } }
+        var transport: CloudflareTransport {
+            { request in
+                let path = request.url!.path
+                self.lock.withLock { self.counts[path, default: 0] += 1 }
+                let (status, json) = self.answer(path)
+                return (Data(json.utf8), HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
+            }
+        }
+    }
+
+    private static let deviceCode = #"{"user_code":"ABCD","device_code":"d","verification_url":"https://accounts.zoho.com/x","interval":5000,"expires_in":60000}"#
+
+    private func signedOutZohoReview(_ server: ZohoServer) async throws -> EmailSetupModel {
+        let zoho = ZohoEmailSetup(
+            signIn: ZohoDeviceSignIn(
+                proxy: URL(string: "https://zoho.example.test")!, transport: server.transport,
+                sleep: { _ in await Task.yield() }),
+            store: InMemorySecretStore(), transport: server.transport)
+        let model = EmailSetupModel(
+            siteID: "s1", sourceDirectory: try tempDirectory(), domain: "example.com", ops: FakeOps(),
+            dkimLookup: Self.lookup(), zoho: zoho)
+        model.choose(ecosystem: .mixedOrOther)
+        model.selectProvider(.zohoMail)
+        model.dmarcReportEmail = "owner@example.com"
+        model.buildPlan()
+        repeat { await Task.yield() } while model.isRunning
+        return model
+    }
+
+    @Test func aFreshSignInZohoRefusesIsNotRetried() async throws {
+        // #2413 review: the owner must not be asked to approve a second code for nothing.
+        let server = ZohoServer { path in
+            switch path {
+            case "/device/code": return (200, Self.deviceCode)
+            case "/device/token": return (200, #"{"access_token":"at","expires_in":3600}"#)
+            default: return (401, #"{"status":{"code":401}}"#)
+            }
+        }
+        let model = try await signedOutZohoReview(server)
+        model.getKeyFromZoho()
+        await waitForZohoKey(model)
+        #expect(model.zohoKeyStep == .failed(.notAllowed))
+        #expect(server.count("/device/code") == 1)
+    }
+
+    @Test func cancelStopsWaitingForApproval() async throws {
+        let server = ZohoServer { path in
+            path == "/device/code" ? (200, Self.deviceCode) : (400, #"{"error":"authorization_pending"}"#)
+        }
+        let model = try await signedOutZohoReview(server)
+        model.getKeyFromZoho()
+        for _ in 0..<10_000 {
+            if case .approve = model.zohoKeyStep { break }
+            await Task.yield()
+        }
+        guard case .approve = model.zohoKeyStep else {
+            Issue.record("expected .approve, got \(model.zohoKeyStep)")
+            return
+        }
+        model.cancelZoho()
+        for _ in 0..<100 { await Task.yield() }
+        #expect(model.zohoKeyStep == .idle)
+        #expect(model.canGetKeyFromZoho)
     }
 }

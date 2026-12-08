@@ -243,16 +243,7 @@ struct EmailSetupSheetView: View {
                 if !model.appliedSelectors.isEmpty {
                     signatureCheckRow
                 }
-                switch model.zohoSigning {
-                case true?:
-                    Label("Zoho now signs your mail with this key.", systemImage: "checkmark.seal.fill")
-                        .font(.callout).foregroundStyle(.green)
-                case false?:
-                    Label("Zoho can't see your signature record yet. Choose Check Again later.", systemImage: "clock")
-                        .font(.callout)
-                case nil:
-                    EmptyView()
-                }
+                zohoFinishRow
                 Text("Your email will start working once DNS updates reach the internet, usually within a few hours.")
                     .font(.callout).foregroundStyle(.secondary)
             }
@@ -322,18 +313,7 @@ struct EmailSetupSheetView: View {
                 Text("Connecting to Zoho…").font(.caption)
             }
         case .approve(let authorization):
-            VStack(alignment: .leading, spacing: 4) {
-                Text("At Zoho, sign in and enter this code to let Anglesite get your key:").font(.caption)
-                Text(authorization.userCode)
-                    .font(.title3.monospaced().weight(.semibold))
-                    .textSelection(.enabled)
-                    .accessibilityLabel("Zoho code \(authorization.userCode)")
-                HStack(spacing: 8) {
-                    Link("Open Zoho", destination: authorization.verificationURL)
-                    ProgressView().controlSize(.small)
-                    Text("Waiting for you to approve…").font(.caption).foregroundStyle(.secondary)
-                }
-            }
+            zohoApproveView(authorization)
         case .fetching:
             HStack(spacing: 6) {
                 ProgressView().controlSize(.small)
@@ -345,10 +325,81 @@ struct EmailSetupSheetView: View {
         }
     }
 
+    private func zohoApproveView(_ authorization: ZohoDeviceAuthorization) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("At Zoho, sign in and enter this code to let Anglesite get your key:").font(.caption)
+            Text(authorization.userCode)
+                .font(.title3.monospaced().weight(.semibold))
+                .textSelection(.enabled)
+                .accessibilityLabel("Zoho code \(authorization.userCode)")
+            HStack(spacing: 8) {
+                Link("Open Zoho", destination: authorization.verificationURL)
+                ProgressView().controlSize(.small)
+                Text("Waiting for you to approve…").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button("Cancel") { model.cancelZoho() }
+            }
+        }
+    }
+
+    /// After apply, for a key from Zoho: whether Zoho signs with it, and what to do if not.
+    @ViewBuilder
+    private var zohoFinishRow: some View {
+        switch model.zohoFinish {
+        case .success(true)?:
+            Label("Zoho now signs your mail with this key.", systemImage: "checkmark.seal.fill")
+                .font(.callout).foregroundStyle(.green)
+        case .success(false)?:
+            Label("Zoho can't see your signature record yet. Choose Check Again later.", systemImage: "clock")
+                .font(.callout)
+        case .failure(let failure)?:
+            VStack(alignment: .leading, spacing: 6) {
+                Label(Self.zohoFinishMessage(for: failure), systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout).foregroundStyle(.orange)
+                switch model.zohoKeyStep {
+                case .approve(let authorization):
+                    zohoApproveView(authorization)
+                case .connecting:
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text("Connecting to Zoho…").font(.caption)
+                    }
+                default:
+                    if case .failed(let signInFailure) = model.zohoKeyStep {
+                        Text(Self.zohoMessage(for: signInFailure)).font(.caption).foregroundStyle(.secondary)
+                    }
+                    if failure == .signInNeeded {
+                        Button("Sign In to Zoho") { model.signInToZohoAndFinish() }
+                    }
+                }
+            }
+        case nil:
+            EmptyView()
+        }
+    }
+
+    /// Why Zoho doesn't sign with the key yet, after apply.
+    static func zohoFinishMessage(for failure: ZohoDKIMProvisioner.Failure) -> String {
+        switch failure {
+        case .signInNeeded:
+            return String(localized: "Zoho asks you to sign in again before it signs your mail with this key.")
+        case .notAllowed:
+            return String(localized: "Zoho didn't let this account turn on signing. Sign in as a Zoho Mail admin, then choose Check Again.")
+        case .network:
+            return String(localized: "Anglesite couldn't connect to Zoho to turn on signing. Choose Check Again later.")
+        case .domainNotFound:
+            return String(localized: "Zoho doesn't have this domain. Check it in the Zoho Mail admin console.")
+        case .denied, .codeExpired, .unsupportedRegion, .unexpected:
+            return String(localized: "Zoho didn't turn on signing. In the Zoho Mail admin console, open DKIM and verify the key.")
+        }
+    }
+
     static func zohoMessage(for failure: ZohoDKIMProvisioner.Failure) -> String {
         switch failure {
         case .signInNeeded:
             return String(localized: "Zoho asks you to sign in again. Choose Get It from Zoho.")
+        case .notAllowed:
+            return String(localized: "Zoho didn't let this account manage the domain. Sign in at Zoho as a Zoho Mail admin, or paste the key.")
         case .denied:
             return String(localized: "You didn't let Anglesite in at Zoho. Try again, or paste the key.")
         case .codeExpired:
@@ -457,7 +508,7 @@ struct EmailSetupSheetView: View {
                     EmptyView()
                 }
                 Spacer()
-                if model.signatureCheck != .found || model.zohoSigning == false {
+                if model.signatureCheck != .found || (model.zohoFinish != nil && model.zohoFinish != .success(true)) {
                     Button("Check Again") { model.checkSignature() }
                 }
             }

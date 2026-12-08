@@ -106,6 +106,7 @@ describe("guards", () => {
     const response = await worker.fetch(new Request(`${ORIGIN}/refresh`), ENV);
     expect(response.status).toBe(405);
     expect(response.headers.get("allow")).toBe("POST");
+    expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
   it("only takes a form body", async () => {
@@ -117,6 +118,17 @@ describe("guards", () => {
     const calls = stubUpstream();
     const response = await post("/refresh", { refresh_token: "r".repeat(9000), region: "us" });
     expect(response.status).toBe(413);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("refuses a declared large body before reading it", async () => {
+    const calls = stubUpstream();
+    const request = new Request(`${ORIGIN}/refresh`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", "content-length": "9000" },
+      body: "refresh_token=r&region=us",
+    });
+    expect((await worker.fetch(request, ENV)).status).toBe(413);
     expect(calls).toHaveLength(0);
   });
 

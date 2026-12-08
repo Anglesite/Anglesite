@@ -18,7 +18,9 @@ export interface Env {
 }
 
 /// Zoho accounts server per region, from https://www.zoho.com/accounts/protocol/oauth/multi-dc.html.
-/// Keys are the `location` / `user_location` values Zoho returns.
+/// Keys are the `location` / `user_location` values Zoho returns. Keep this list the same as
+/// `ZohoRegion` in Sources/AnglesiteCore/Cloudflare/ZohoSignIn.swift (ZohoSignInTests checks): a
+/// region needs a known Mail API server too, so a region the app can't use isn't accepted here.
 export const ACCOUNTS_HOSTS: Record<string, string> = {
   us: "accounts.zoho.com",
   eu: "accounts.zoho.eu",
@@ -27,7 +29,6 @@ export const ACCOUNTS_HOSTS: Record<string, string> = {
   jp: "accounts.zoho.jp",
   ca: "accounts.zohocloud.ca",
   sa: "accounts.zoho.sa",
-  uk: "accounts.zoho.uk",
   cn: "accounts.zoho.com.cn",
 };
 
@@ -58,6 +59,9 @@ async function readForm(request: Request): Promise<URLSearchParams | Response> {
   if (!type.startsWith("application/x-www-form-urlencoded")) {
     return problem("unsupported_content_type", 415);
   }
+  // Refuse a declared large body before reading it; the check after reading covers chunked bodies.
+  const declared = Number(request.headers.get("content-length") ?? "0");
+  if (declared > MAX_BODY_BYTES) return problem("body_too_large", 413);
   const text = await request.text();
   if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) {
     return problem("body_too_large", 413);
@@ -90,10 +94,9 @@ export default {
     const routes = ["/device/code", "/device/token", "/refresh"];
     if (!routes.includes(path)) return problem("not_found", 404);
     if (request.method !== "POST") {
-      return new Response(JSON.stringify({ error: "method_not_allowed" }), {
-        status: 405,
-        headers: { allow: "POST", "content-type": "application/json" },
-      });
+      const response = problem("method_not_allowed", 405);
+      response.headers.set("allow", "POST");
+      return response;
     }
     if (!env.ZOHO_CLIENT_ID || !env.ZOHO_CLIENT_SECRET) return problem("not_configured", 503);
 

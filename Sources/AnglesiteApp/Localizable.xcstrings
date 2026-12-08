@@ -696,6 +696,9 @@
     "Anglesite couldn't confirm this publish went through — it may have already succeeded. Check again in a few minutes before trying once more." : {
 
     },
+    "Anglesite couldn't connect to Zoho to turn on signing. Choose Check Again later." : {
+
+    },
     "Anglesite couldn't connect to Zoho. Check your internet connection." : {
 
     },
@@ -4783,6 +4786,9 @@
     "Sign In to Cloudflare…" : {
 
     },
+    "Sign In to Zoho" : {
+
+    },
     "Sign In…" : {
 
     },
@@ -5914,6 +5920,9 @@
     "Your writers sign in to EmDash in their browser to write, edit, and publish articles. You keep the website's design here, and Anglesite sets up EmDash for you the first time you publish the website." : {
 
     },
+    "Zoho asks you to sign in again before it signs your mail with this key." : {
+
+    },
     "Zoho asks you to sign in again. Choose Get It from Zoho." : {
 
     },
@@ -5923,7 +5932,19 @@
     "Zoho code %@" : {
 
     },
+    "Zoho didn't let this account manage the domain. Sign in at Zoho as a Zoho Mail admin, or paste the key." : {
+
+    },
+    "Zoho didn't let this account turn on signing. Sign in as a Zoho Mail admin, then choose Check Again." : {
+
+    },
+    "Zoho didn't turn on signing. In the Zoho Mail admin console, open DKIM and verify the key." : {
+
+    },
     "Zoho doesn't have this domain. Add it in the Zoho Mail admin console first." : {
+
+    },
+    "Zoho doesn't have this domain. Check it in the Zoho Mail admin console." : {
 
     },
     "Zoho gave an answer Anglesite didn't expect. Paste the key instead." : {

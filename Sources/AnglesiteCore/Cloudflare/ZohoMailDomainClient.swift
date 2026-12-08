@@ -169,6 +169,9 @@ public struct ZohoDKIMProvisioner: Sendable {
     public enum Failure: Error, Equatable, Sendable {
         /// No stored sign-in, or Zoho refused it: sign in again.
         case signInNeeded
+        /// Zoho refused a sign-in the owner had just made: the account can't manage this
+        /// organization's domains (not a Zoho Mail admin, or the wrong account).
+        case notAllowed
         /// The owner said no at Zoho.
         case denied
         /// The sign-in code expired before the owner approved it.

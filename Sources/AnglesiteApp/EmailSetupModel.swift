@@ -60,8 +60,10 @@ final class EmailSetupModel: Identifiable {
 
     private(set) var zohoKeyStep: ZohoKeyStep = .idle
     /// After apply, for a key from Zoho: `true` when Zoho signs mail with it, `false` when Zoho
-    /// can't see the record yet, `nil` before Anglesite asks.
-    private(set) var zohoSigning: Bool?
+    /// can't see the record yet, a failure when Anglesite couldn't ask, `nil` before it asks.
+    private(set) var zohoFinish: Result<Bool, ZohoDKIMProvisioner.Failure>?
+    /// The selector of the key that came from Zoho; `nil` when the owner pasted the key.
+    private var zohoKeySelector: String?
 
     private let ops: any DomainOperationsService
     private let dkimLookup: DKIMLookup
@@ -223,6 +225,24 @@ final class EmailSetupModel: Identifiable {
         }
     }
 
+    /// Stops a Zoho sign-in or key fetch, so the owner can paste the key instead.
+    func cancelZoho() {
+        zohoTask?.cancel()
+        zohoKeyStep = .idle
+    }
+
+    /// After apply, when Zoho refused the stored sign-in: signs in again, then asks Zoho to
+    /// check the key and sign with it.
+    func signInToZohoAndFinish() {
+        guard let zoho, zohoFinish == .failure(.signInNeeded) else { return }
+        zohoTask?.cancel()
+        zohoTask = Task { @MainActor [weak self] in
+            guard let self, await self.signIn(zoho) else { return }
+            self.zohoKeyStep = .idle
+            await self.finishZohoKey(afterFreshSignIn: true)
+        }
+    }
+
     /// Asks public DNS whether the signature records answer yet. New records can take a few
     /// hours to reach every resolver, so the result step offers this again.
     func checkSignature() {
@@ -277,55 +297,66 @@ final class EmailSetupModel: Identifiable {
     }
 
     private func runGetKeyFromZoho(_ zoho: ZohoEmailSetup, domain: String) async {
-        // A stored sign-in that Zoho refuses is cleared, and the second pass signs in again.
-        for _ in 0..<2 {
-            if !zoho.isSignedIn {
-                zohoKeyStep = .connecting
-                let code = await zoho.requestCode()
-                guard !Task.isCancelled else { return }
-                guard case .success(let authorization) = code else {
-                    if case .failure(let failure) = code { zohoKeyStep = .failed(failure) }
-                    return
-                }
-                zohoKeyStep = .approve(authorization)
-                let signedIn = await zoho.completeSignIn(authorization)
-                guard !Task.isCancelled else { return }
-                if case .failure(let failure) = signedIn {
-                    zohoKeyStep = .failed(failure)
-                    return
-                }
-            }
-            zohoKeyStep = .fetching
-            let result = await zoho.provisioner.signatureKey(domain: domain)
-            guard !Task.isCancelled else { return }
-            switch result {
-            case .success(let key):
-                if let value = reviewPlan?.providerValues.first(where: \.isSignature) {
-                    providerInputs[value.id] = key.publicKey
-                }
-                selectorInput = key.selector
-                zohoKeyStep = .filled
-                return
-            case .failure(.signInNeeded):
-                continue
-            case .failure(let failure):
-                zohoKeyStep = .failed(failure)
-                return
-            }
+        var signedInNow = false
+        if !zoho.isSignedIn {
+            guard await signIn(zoho) else { return }
+            signedInNow = true
         }
-        zohoKeyStep = .failed(.signInNeeded)
+        zohoKeyStep = .fetching
+        var result = await zoho.provisioner.signatureKey(domain: domain)
+        guard !Task.isCancelled else { return }
+        if case .failure(.signInNeeded) = result, !signedInNow {
+            // Zoho refused the stored sign-in (now cleared): sign in once more. A fresh sign-in
+            // that Zoho refuses is not retried, so the owner never approves twice for nothing.
+            guard await signIn(zoho) else { return }
+            signedInNow = true
+            zohoKeyStep = .fetching
+            result = await zoho.provisioner.signatureKey(domain: domain)
+            guard !Task.isCancelled else { return }
+        }
+        switch result {
+        case .success(let key):
+            if let value = reviewPlan?.providerValues.first(where: \.isSignature) {
+                providerInputs[value.id] = key.publicKey
+            }
+            selectorInput = key.selector
+            zohoKeySelector = key.selector
+            zohoKeyStep = .filled
+        case .failure(.signInNeeded):
+            zohoKeyStep = .failed(.notAllowed)
+        case .failure(let failure):
+            zohoKeyStep = .failed(failure)
+        }
+    }
+
+    /// Runs the device sign-in, showing the code while Zoho waits. `false` when it failed (the
+    /// step says why) or was cancelled.
+    private func signIn(_ zoho: ZohoEmailSetup) async -> Bool {
+        zohoKeyStep = .connecting
+        let code = await zoho.requestCode()
+        guard !Task.isCancelled else { return false }
+        guard case .success(let authorization) = code else {
+            if case .failure(let failure) = code { zohoKeyStep = .failed(failure) }
+            return false
+        }
+        zohoKeyStep = .approve(authorization)
+        let signedIn = await zoho.completeSignIn(authorization)
+        guard !Task.isCancelled else { return false }
+        if case .failure(let failure) = signedIn {
+            zohoKeyStep = .failed(failure)
+            return false
+        }
+        return true
     }
 
     /// For a key from Zoho, once its record answers: asks Zoho to check it and sign with it.
-    private func finishZohoKey() async {
-        guard let zoho, zohoKeyStep == .filled, zohoSigning != true,
-              appliedSelectors.contains(where: { $0.caseInsensitiveCompare(selectorInput) == .orderedSame })
+    private func finishZohoKey(afterFreshSignIn: Bool = false) async {
+        guard let zoho, let selector = zohoKeySelector, zohoFinish != .success(true),
+              appliedSelectors.contains(where: { $0.caseInsensitiveCompare(selector) == .orderedSame })
         else { return }
-        if case .success(let signing) = await zoho.provisioner.finish(domain: domain, selector: selectorInput) {
-            zohoSigning = signing
-        } else {
-            zohoSigning = false
-        }
+        let result = await zoho.provisioner.finish(domain: domain, selector: selector)
+        guard !Task.isCancelled else { return }
+        zohoFinish = afterFreshSignIn && result == .failure(.signInNeeded) ? .failure(.notAllowed) : result
     }
 
     private func runApply(plan: EmailSetupPlanner.DNSPlan, domain: String, dmarcReportEmail: String) async {
