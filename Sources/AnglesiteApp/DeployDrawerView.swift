@@ -88,8 +88,10 @@ struct DeployDrawerView: View {
                 // The named step in owner terms ("Step 2 of 4: Checking your site for problems"),
                 // not the raw milestone label, which names the machinery.
                 if case .running = model.phase,
-                   let step = DeployPanelProgress.step(currentMilestonePhase: model.currentMilestonePhase) {
-                    Text(step.caption).font(.caption).foregroundStyle(.secondary)
+                   let step = DeployPanelProgress.step(
+                       currentMilestonePhase: model.currentMilestonePhase,
+                       milestoneInProgress: model.currentMilestone != nil) {
+                    Text(Self.caption(for: step)).font(.caption).foregroundStyle(.secondary)
                 }
                 if case .succeeded = model.phase, case .dirty = model.sourceBundleStatus {
                     Text("Recent changes aren't in the copy used by CMS Mode yet.")
@@ -193,6 +195,20 @@ struct DeployDrawerView: View {
         case .failed: return "Couldn't publish"
         case .idle, .blocked, .workerNameConflict, .webmentionPaidPlanConfirmationNeeded, .domainConfigDrift: return siteName
         }
+    }
+
+    /// "Step 2 of 4: Checking your site for problems" — the words for each
+    /// `DeployPanelProgress.Step.Kind`, which AnglesiteCore leaves to the app so they localize.
+    static func caption(for step: DeployPanelProgress.Step) -> String {
+        let title: String
+        switch step.kind {
+        case .preparingPages: title = String(localized: "Preparing your pages")
+        case .checkingSite: title = String(localized: "Checking your site for problems")
+        case .puttingOnline: title = String(localized: "Putting your site online")
+        case .finishingUp: title = String(localized: "Finishing up")
+        case .notifyingOtherSites: title = String(localized: "Telling other sites about your changes")
+        }
+        return String(localized: "Step \(step.number) of \(step.total): \(title)")
     }
 
     private var headerSubtitle: String? {

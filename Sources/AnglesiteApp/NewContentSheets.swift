@@ -218,7 +218,9 @@ struct NewCollectionEntrySheet: View {
                                 text: urlBinding(field.name),
                                 prompt: Text(verbatim: "https://example.com/post"))
                         }
-                        TextField("Web Address", text: $slug, prompt: Text("Optional"))
+                        // Not "Web Address": the URL fields above take full addresses, and this takes only the
+                        // last part (#2296 review). The example shows that shape.
+                        TextField("Page Address (Optional)", text: $slug, prompt: Text(verbatim: "my-first-post"))
                         if hasMalformedURL {
                             Text("Enter an absolute URL, e.g. https://example.com/post")
                                 .font(.callout)

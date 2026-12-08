@@ -7,7 +7,8 @@ import AnglesiteCore
 /// meaning — instead of "check mark" or "hourglass".
 struct ScaffoldStepRow: View {
     let step: SiteScaffolder.ScaffoldStep
-    /// The step's text, without any status prefix.
+    /// The step's text, without any status prefix. Already localized by the wizard (or a message
+    /// from the scaffolder), so the row shows it verbatim.
     let text: String
     /// True for the newest row. A step that is still going on ("Installing…") shows a clock only
     /// while it is the newest; once a later step arrives, it shows as finished.
@@ -47,8 +48,8 @@ struct ScaffoldStepRow: View {
 
     private var accessibilityText: String {
         switch step {
-        case .warning: return "Warning: \(text)"
-        case .failed: return "Failed: \(text)"
+        case .warning: return String(localized: "Warning: \(text)")
+        case .failed: return String(localized: "Failed: \(text)")
         default: return text
         }
     }

@@ -152,15 +152,17 @@ struct NewSiteWizard: View {
     /// the step warned or failed.
     private func label(for step: SiteScaffolder.ScaffoldStep, isLatest: Bool) -> String {
         switch step {
-        case .creatingFolder:    return "Created the website file"
-        case .copyingTemplate:   return "Copied the template"
-        case .applyingTheme:     return "Applied your theme"
-        case .writingContent:    return "Prepared the starter content"
-        case .installing:        return isLatest ? "Installing\u{2026}" : "Started installing"
-        case .registering:       return isLatest ? "Adding the website to your list\u{2026}" : "Added the website to your list"
+        case .creatingFolder:    return String(localized: "Created the website file")
+        case .copyingTemplate:   return String(localized: "Copied the template")
+        case .applyingTheme:     return String(localized: "Applied your theme")
+        case .writingContent:    return String(localized: "Prepared the starter content")
+        case .installing:        return isLatest ? String(localized: "Installing…") : String(localized: "Started installing")
+        case .registering:       return isLatest
+            ? String(localized: "Adding the website to your list…")
+            : String(localized: "Added the website to your list")
         case .warning(_, let m): return m
         case .failed(_, let m):  return m
-        case .done:              return "Done"
+        case .done:              return String(localized: "Done")
         }
     }
 
