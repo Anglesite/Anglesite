@@ -54,6 +54,6 @@ The owner answered four questions on 2026-12-08.
   history check ignores what the remote has. The password hint covers that case.
 - The history check reads this Mac's last view of `origin`, without a fetch. A view left from
   before `origin` was pointed at another repository can hide commits the new one never had.
-  Anglesite never changes `origin` itself.
+  Anglesite never changes `origin` itself. Follow-up: #2389.
 - Snapshot pushes use only fetch, a detached commit (`git_commit_create` with no ref update),
   push by refspec and a ref update — no new dependency.

@@ -19,7 +19,8 @@ import SwiftGit2
 /// Known limit (#2350 review): the tracking refs are this Mac's last view of `origin`, read
 /// without a fetch. A ref left from before `origin` was pointed elsewhere (`git remote set-url`,
 /// or a repository deleted and created again under the same address) can hide commits the new
-/// remote never had. Anglesite never changes `origin` itself; a fresh view needs the network.
+/// remote never had. Anglesite never changes `origin` itself; a fresh view needs the network
+/// (follow-up #2389).
 ///
 /// The values in the files are never read.
 public enum EnvFileHistory {
