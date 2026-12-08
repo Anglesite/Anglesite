@@ -85,8 +85,8 @@ struct ExperimentConfigureView: View {
                         model.start(unavailableReason: deployUnavailableReason(), deploy: deploySite)
                     }
                     .disabled(!model.canStart)
-                    if let reason = model.startFailureReason {
-                        Text(reason).font(.caption).foregroundStyle(.orange)
+                    if let failure = model.startFailureReason {
+                        FailureNote(failure: failure)
                     }
                 }
             }

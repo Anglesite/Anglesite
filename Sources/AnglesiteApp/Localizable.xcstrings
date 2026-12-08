@@ -1143,6 +1143,9 @@
     "Anglesite couldn't undo or redo the change." : {
 
     },
+    "Anglesite couldn't undo the edit." : {
+
+    },
     "Anglesite couldn't unpublish the post." : {
 
     },
@@ -2469,16 +2472,6 @@
     },
     "Couldn't sign in to Cloudflare. Try again in a moment." : {
 
-    },
-    "Couldn't undo: %@ (%@)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Couldn't undo: %1$@ (%2$@)"
-          }
-        }
-      }
     },
     "Couldn't update this file — see the debug log for details." : {
 
@@ -4581,6 +4574,9 @@
     "Publishing needs a one-time sign-in to your Cloudflare account." : {
 
     },
+    "Publishing paused and needs an answer from you. Close this and choose Publish to finish, then start your test." : {
+
+    },
     "Publishing was interrupted. Your edits are saved. Try again in a few minutes." : {
 
     },
@@ -5713,6 +5709,9 @@
     "The domain must be managed in Cloudflare. Your API token needs Zone DNS Read and Edit permissions." : {
 
     },
+    "The edit is still in your site." : {
+
+    },
     "The export file is unchanged." : {
 
     },
@@ -6623,7 +6622,16 @@
     "Your sites' files are unchanged." : {
 
     },
+    "Your test didn't start, because Anglesite couldn't publish your site." : {
+
+    },
+    "Your test didn't start. Anglesite's safety check found issues to fix first. Your test is saved as a draft." : {
+
+    },
     "Your test is live. Visitors will see one version or the other; I'll tell you when there's a clear answer." : {
+
+    },
+    "Your test is saved as a draft." : {
 
     },
     "Your website belongs to you. It’s stored on your Mac, and you can take it anywhere." : {

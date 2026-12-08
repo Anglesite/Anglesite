@@ -345,7 +345,8 @@ final class ExperimentStatsModel: Identifiable {
     func start(unavailableReason: String? = nil, deploy: () -> Void) {
         guard case .configure(let draft) = step, var experiment = draft.asExperiment else { return }
         if let unavailableReason {
-            startFailureReason = unavailableReason
+            // Already owner text (`DeployModel.deployUnavailableReason`), with nothing behind it.
+            startFailureReason = OwnerFacingCopy.Failure(summary: unavailableReason, detail: nil)
             return
         }
         startFailureReason = nil
@@ -387,10 +388,14 @@ final class ExperimentStatsModel: Identifiable {
             guard let config = try? DomainConfigStore(sourceDirectory: sourceDirectory).load(),
                   let running = config.experiments?.active?.first else { return }
             step = .running(running)
-        case .failed(let reason, _):
-            revertToConfigureAfterFailedStart(reason: reason)
+        case .failed(let reason, let exitCode):
+            // The deploy's reason quotes the build or wrangler output: it goes under Show Details
+            // only (#2292).
+            revertToConfigureAfterFailedStart(failure: Self.startFailure(reason: reason, exitCode: exitCode))
         case .blocked:
-            revertToConfigureAfterFailedStart(reason: "The pre-deploy check found issues that need fixing first.")
+            revertToConfigureAfterFailedStart(failure: OwnerFacingCopy.Failure(
+                summary: String(localized: "Your test didn't start. Anglesite's safety check found issues to fix first. Your test is saved as a draft."),
+                detail: nil))
         case .workerNameConflict, .webmentionPaidPlanConfirmationNeeded, .domainConfigDrift:
             // These three park the deploy on a confirmation sheet of `DeployModel`'s own — which
             // cannot present while this sheet occupies the window's modal slot. Treated as a failed
@@ -398,14 +403,26 @@ final class ExperimentStatsModel: Identifiable {
             // owner never confirmed) rather than ignored: ignoring them would strand `.starting`
             // forever, and Done is disabled during `.starting` to keep this observation alive
             // (#1518 review, I4).
-            revertToConfigureAfterFailedStart(
-                reason: "Publishing paused and needs an answer from you. Close this and choose Publish to finish, then start your test.")
+            revertToConfigureAfterFailedStart(failure: OwnerFacingCopy.Failure(
+                summary: String(localized: "Publishing paused and needs an answer from you. Close this and choose Publish to finish, then start your test."),
+                detail: nil))
         case .idle, .running:
             return
         }
     }
 
-    private func revertToConfigureAfterFailedStart(reason: String) {
+    /// Owner copy for a start whose publish failed (#2292): the test is back to a draft, and the
+    /// deploy's own reason (build or wrangler output) is the Show Details text.
+    nonisolated static func startFailure(reason: String, exitCode: Int32?) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.Failure(
+            summary: OwnerPhrasing.compose(
+                happened: String(localized: "Your test didn't start, because Anglesite couldn't publish your site."),
+                safe: String(localized: "Your test is saved as a draft."),
+                next: String(localized: "Try again.")),
+            detail: OwnerPhrasing.detail(reason: reason, exitCode: exitCode))
+    }
+
+    private func revertToConfigureAfterFailedStart(failure: OwnerFacingCopy.Failure) {
         guard case .starting = step,
               let config = try? DomainConfigStore(sourceDirectory: sourceDirectory).load(),
               let entry = config.experiments?.active?.first else { return }
@@ -420,10 +437,12 @@ final class ExperimentStatsModel: Identifiable {
             variantID: entry.variant.id, variantName: entry.variant.name, variantPage: entry.variant.page,
             goalKind: entry.goal.kind, goalPath: entry.goal.path,
             goalDepth: entry.goal.depth, goalSelector: entry.goal.selector))
-        startFailureReason = reason
+        startFailureReason = failure
     }
 
-    private(set) var startFailureReason: String?
+    /// Why the last start didn't happen, or `nil`. The summary is owner text; `detail`, when set,
+    /// is the deploy's own reason for Show Details (#2292).
+    private(set) var startFailureReason: OwnerFacingCopy.Failure?
 
     // MARK: - Conclude (#1270 slice 6)
 
