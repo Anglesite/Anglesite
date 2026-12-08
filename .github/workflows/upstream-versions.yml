@@ -2,13 +2,13 @@ name: Upstream versions
 
 # libgit2 (vendored in Anglesite/SwiftGit2) and libwebrtc (stasel/WebRTC's prebuilt xcframework)
 # are pinned by git revision in Package.resolved, so neither Dependabot nor the advisory databases
-# match them to their real upstream (#2383). This checks weekly whether a newer upstream release
-# exists and keeps one open issue per component that is behind.
+# match them to their real upstream (#2383). This checks weekly whether either needs an update under
+# docs/specs/2026-12-08-native-dependency-update-lag-decision.md — a newer upstream release, or
+# libwebrtc more than one milestone behind Chrome stable — and keeps one open issue per component
+# that does.
 #
 # scripts/check-upstream-versions.py does the lookups with plain git (no token needed) and exits 1
-# when a lookup fails, so a broken check shows as a red run instead of silence. Chrome's stable
-# milestone is reported for libwebrtc as information only: the acceptable lag is an owner decision
-# recorded in #2383.
+# when a lookup fails, so a broken check shows as a red run instead of silence.
 
 on:
   schedule:
@@ -60,16 +60,24 @@ jobs:
             pinned=$(jq -r .pinned <<<"$row")
             latest=$(jq -r .latest <<<"$row")
             releases=$(jq -r .releases <<<"$row")
-            title="Upstream: $component $latest is available (pinned $pinned)"
+            title=$(jq -r .title <<<"$row")
             {
-              echo "The weekly [upstream version check]($RUN_URL) found a newer **$component** release than the one in the app binary."
+              echo "The weekly [upstream version check]($RUN_URL) found that **$component** needs an update:"
               echo
               cat "$RUNNER_TEMP/report.md"
               echo
               echo "Release notes: $releases. Dependabot cannot raise this pin (see #2383)."
+              echo
+              echo "**Deadline** ([lag decision](https://github.com/$REPO/blob/main/docs/specs/2026-12-08-native-dependency-update-lag-decision.md)), counted from when the release appeared:"
               case "$component" in
-                libgit2) echo "To update: move the \`libgit2\` submodule in [Anglesite/SwiftGit2](https://github.com/Anglesite/SwiftGit2) to $latest, then bump the SwiftGit2 pin here and regenerate \`Resources/Attributions/app-binary.json\`." ;;
-                libwebrtc) echo "To update: bump the \`stasel/WebRTC\` pin to $latest and regenerate \`Resources/Attributions/app-binary.json\`; check the P2P runtime (#1208)." ;;
+                libgit2)
+                  echo "- 7 days if the release fixes a security advisory; 30 days for any other patch release; 90 days for a new minor release."
+                  echo
+                  echo "To update: move the \`libgit2\` submodule in [Anglesite/SwiftGit2](https://github.com/Anglesite/SwiftGit2) to $latest, then bump the SwiftGit2 pin here and regenerate \`Resources/Attributions/app-binary.json\`." ;;
+                libwebrtc)
+                  echo "- 14 days after a new \`stasel/WebRTC\` release, and never more than 1 milestone behind Chrome stable. If no \`stasel/WebRTC\` build exists for a milestone within the limit, that is itself a decision for the owner (see the lag decision)."
+                  echo
+                  echo "To update: bump the \`stasel/WebRTC\` pin to $latest and regenerate \`Resources/Attributions/app-binary.json\`; check the P2P runtime (#1208)." ;;
               esac
             } > "$RUNNER_TEMP/body.md"
             existing=$(gh api "repos/$REPO/issues?state=open&labels=dependencies&per_page=100" \

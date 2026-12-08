@@ -12,9 +12,11 @@ and the advisory databases never match them to their real upstream:
     tag that points at the pinned revision (tags follow Chromium milestones, e.g. 158.0.0 = M158).
 
 Latest = the highest stable (X.Y.Z) tag upstream. Only plain git over HTTPS is used (ls-remote and
-one shallow, blob-less fetch), so no token or API access is needed. Chrome's current stable
-milestone (chromiumdash) is reported for WebRTC as information only; how far behind is acceptable
-is an owner decision recorded in #2383.
+one shallow, blob-less fetch), so no token or API access is needed.
+
+A component needs action when upstream has a newer release, or — libwebrtc only — when its
+milestone trails Chrome stable's (chromiumdash) by more than MAX_WEBRTC_MILESTONES_BEHIND. The
+deadlines for acting are in docs/specs/2026-12-08-native-dependency-update-lag-decision.md.
 
 Prints a Markdown report. Exits 0 when every lookup worked (behind or not), 1 when a lookup failed,
 so a broken check shows as a red scheduled run rather than as silence.
@@ -43,6 +45,9 @@ COMPONENTS = {
 
 STABLE_TAG_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 CHROME_STABLE_URL = "https://chromiumdash.appspot.com/fetch_releases?channel=Stable&platform=Mac&num=1"
+# docs/specs/2026-12-08-native-dependency-update-lag-decision.md: libwebrtc may trail Chrome stable
+# by at most one milestone.
+MAX_WEBRTC_MILESTONES_BEHIND = 1
 
 
 def normalize_location(location):
@@ -96,12 +101,36 @@ def chrome_milestone_from_dash(payload):
 
 def compare(name, pinned_tag, latest_tag):
     pinned, latest = stable_version(pinned_tag or ""), stable_version(latest_tag or "")
+    newer = bool(pinned and latest and latest > pinned)
     return {
         "component": name,
         "pinned": pinned_tag,
         "latest": latest_tag,
-        "behind": bool(pinned and latest and latest > pinned),
+        "behind": newer,
+        "reasons": [f"upstream {latest_tag} is newer than the pinned {pinned_tag}"] if newer else [],
     }
+
+
+def apply_chrome_lag(result, chrome_milestone, max_behind=MAX_WEBRTC_MILESTONES_BEHIND):
+    """Marks a libwebrtc result as needing action when it trails Chrome stable by too much."""
+    pinned = stable_version(result.get("pinned") or "")
+    result["chrome_stable_milestone"] = chrome_milestone
+    if pinned and chrome_milestone is not None:
+        lag = chrome_milestone - pinned[0]
+        result["milestones_behind_chrome"] = lag
+        if lag > max_behind:
+            result["behind"] = True
+            result["reasons"].append(
+                f"M{pinned[0]} trails Chrome stable M{chrome_milestone} by {lag} milestones (limit {max_behind})")
+    return result
+
+
+def issue_title(result):
+    if any(reason.startswith("upstream ") for reason in result.get("reasons", [])):
+        return f"Upstream: {result['component']} {result['latest']} is available (pinned {result['pinned']})"
+    lag = result.get("milestones_behind_chrome")
+    unit = "milestone" if lag == 1 else "milestones"
+    return f"Upstream: {result['component']} is {lag} {unit} behind Chrome stable (pinned {result['pinned']})"
 
 
 # --- I/O -----------------------------------------------------------------------------------------
@@ -152,7 +181,7 @@ def check(repo_root):
             milestone = chrome_milestone_from_dash(r.read())
         for res in results:
             if res["component"] == "libwebrtc":
-                res["chrome_stable_milestone"] = milestone
+                apply_chrome_lag(res, milestone)
     except Exception as e:  # informational only; never fails the check
         for res in results:
             if res["component"] == "libwebrtc":
@@ -163,12 +192,16 @@ def check(repo_root):
 def report(results, errors):
     lines = ["| Component | Pinned | Latest upstream | Status |", "|---|---|---|---|"]
     for r in results:
-        status = "**behind**" if r["behind"] else "current"
+        status = "**needs update**" if r["behind"] else "within limits"
         lines.append(f"| {r['component']} | {r['pinned']} | [{r['latest']}]({r['releases']}) | {status} |")
+    for r in results:
+        for reason in r.get("reasons", []):
+            lines.append(f"\n- {r['component']}: {reason}")
     for r in results:
         if "chrome_stable_milestone" in r:
             lines.append(f"\nChrome stable is M{r['chrome_stable_milestone']}; libwebrtc is pinned to {r['pinned']} "
-                         f"(M{(stable_version(r['pinned']) or ('?',))[0]}).")
+                         f"(M{(stable_version(r['pinned']) or ('?',))[0]}); the limit is "
+                         f"{MAX_WEBRTC_MILESTONES_BEHIND} milestone behind.")
     for e in errors:
         lines.append(f"\nLookup failed: {e}")
     return "\n".join(lines) + "\n"
@@ -179,6 +212,8 @@ def main(argv):
         sys.stderr.write("usage: check-upstream-versions.py <repo-root> [--json <out.json>]\n")
         return 2
     results, errors = check(argv[1])
+    for r in results:
+        r["title"] = issue_title(r) if r["behind"] else None
     sys.stdout.write(report(results, errors))
     if len(argv) == 4:
         with open(argv[3], "w", encoding="utf-8") as f:

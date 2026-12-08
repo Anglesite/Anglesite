@@ -63,13 +63,40 @@ class CompareTests(unittest.TestCase):
         self.assertTrue(cuv.compare("libwebrtc", "158.0.0", "159.0.0")["behind"])
         self.assertFalse(cuv.compare("libwebrtc", "158.0.0", None)["behind"])
 
+    def test_reasons_and_title_for_a_newer_release(self):
+        r = cuv.compare("libgit2", "v1.9.7", "v1.9.8")
+        self.assertEqual(r["reasons"], ["upstream v1.9.8 is newer than the pinned v1.9.7"])
+        self.assertEqual(cuv.issue_title(r), "Upstream: libgit2 v1.9.8 is available (pinned v1.9.7)")
+
+    def test_webrtc_one_milestone_behind_chrome_is_within_limits(self):
+        r = cuv.apply_chrome_lag(cuv.compare("libwebrtc", "158.0.0", "158.0.0"), 159)
+        self.assertFalse(r["behind"])
+        self.assertEqual(r["milestones_behind_chrome"], 1)
+
+    def test_webrtc_two_milestones_behind_chrome_needs_action_without_a_newer_build(self):
+        r = cuv.apply_chrome_lag(cuv.compare("libwebrtc", "158.0.0", "158.0.0"), 160)
+        self.assertTrue(r["behind"])
+        self.assertIn("trails Chrome stable M160 by 2 milestones (limit 1)", r["reasons"][0])
+        self.assertEqual(cuv.issue_title(r), "Upstream: libwebrtc is 2 milestones behind Chrome stable (pinned 158.0.0)")
+
+    def test_webrtc_newer_build_and_chrome_lag_both_reported(self):
+        r = cuv.apply_chrome_lag(cuv.compare("libwebrtc", "157.0.0", "158.0.0"), 160)
+        self.assertEqual(len(r["reasons"]), 2)
+        self.assertEqual(cuv.issue_title(r), "Upstream: libwebrtc 158.0.0 is available (pinned 157.0.0)")
+
+    def test_unknown_chrome_milestone_changes_nothing(self):
+        r = cuv.apply_chrome_lag(cuv.compare("libwebrtc", "158.0.0", "158.0.0"), None)
+        self.assertFalse(r["behind"])
+        self.assertNotIn("milestones_behind_chrome", r)
+
     def test_chrome_milestone(self):
         self.assertEqual(cuv.chrome_milestone_from_dash(b'[{"channel":"Stable","milestone":159}]'), 159)
         self.assertIsNone(cuv.chrome_milestone_from_dash(b"[]"))
 
     def test_report_marks_behind_and_errors(self):
         out = cuv.report([dict(cuv.compare("libgit2", "v1.9.7", "v1.9.8"), releases="u")], ["libwebrtc: boom"])
-        self.assertIn("**behind**", out)
+        self.assertIn("**needs update**", out)
+        self.assertIn("- libgit2: upstream v1.9.8 is newer", out)
         self.assertIn("Lookup failed: libwebrtc: boom", out)
 
 
