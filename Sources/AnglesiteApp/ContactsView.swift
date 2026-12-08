@@ -132,9 +132,8 @@ struct ContactsView: View {
                         NSWorkspace.shared.open(url)
                     }
                 }
-            case .other(let reason):
-                Text("Couldn't scan Contacts").foregroundStyle(.secondary)
-                Text(reason).font(.caption).foregroundStyle(.secondary)
+            case .other(let failure):
+                FailureNote(failure: failure)
             }
         }
         .padding(.horizontal)
@@ -143,12 +142,13 @@ struct ContactsView: View {
 
     /// Surfaces `ContactsModel.writeFailure` (design doc §3: add/update/remove "throw normally
     /// ... since these are direct user actions expecting feedback") — mirrors
-    /// `scanFailureBanner(_:)`'s `.other` case shape.
+    /// `scanFailureBanner(_:)`'s `.other` case shape: owner copy, raw reason under Show Details
+    /// (#2292).
     @ViewBuilder
-    private func writeFailureBanner(_ reason: String) -> some View {
+    private func writeFailureBanner(_ failure: OwnerFacingCopy.Failure) -> some View {
         HStack {
-            Text("Couldn't save your change").foregroundStyle(.secondary)
-            Text(reason).font(.caption).foregroundStyle(.secondary)
+            FailureNote(failure: failure)
+            Spacer()
         }
         .padding(.horizontal)
         .padding(.bottom, 8)

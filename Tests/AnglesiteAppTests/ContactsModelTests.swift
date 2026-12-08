@@ -261,7 +261,9 @@ struct ContactsModelTests {
 
         await model.add(me: URL(string: "https://alice.example")!, displayName: "Alice")
 
-        #expect(model.writeFailure != nil)
+        #expect(model.writeFailure?.summary
+            == "Anglesite couldn't add “Alice” to your contacts. Your other contacts are unchanged. Click Add Contact… to try again.")
+        #expect(model.writeFailure?.detail != nil)
         #expect(model.contacts.isEmpty)
     }
 
