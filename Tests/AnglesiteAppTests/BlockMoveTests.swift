@@ -231,7 +231,8 @@ struct BlockMoveTests {
               {"id": "n4", "kind": "element", "tag": "span", "attrs": [], "span": [41, 50], "loc": {"line": 6, "column": 3}, "children": []}
             ]},
             {"id": "n5", "kind": "component", "tag": "Badge", "attrs": [], "span": [111, 130], "loc": {"line": 10, "column": 1}, "children": []}
-          ]}}
+          ]},
+         "frontmatter": null, "styles": [], "clientScript": null}
         """
         let freshModel = try JSONDecoder().decode(ComponentModel.self, from: Data(fresh.utf8))
         let model = await loadedModel(router: FreshModelRouter(fresh: freshModel))
