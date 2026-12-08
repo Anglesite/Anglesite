@@ -100,8 +100,12 @@ struct AISearchSheetView: View {
                     .font(.callout).foregroundStyle(.secondary)
             }
             .padding()
-        case .failed(let reason):
-            Text(reason).foregroundStyle(.secondary).padding()
+        case .failed(let reason, let detail):
+            VStack(alignment: .leading, spacing: 8) {
+                Text(reason).foregroundStyle(.secondary)
+                if let detail { FailureDetailsView(detail: detail) }
+            }
+            .padding()
         }
     }
 
