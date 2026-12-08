@@ -5901,6 +5901,9 @@
     "This site's saved domain settings don't match what's live on Cloudflare. Review and reconcile before publishing again." : {
 
     },
+    "This text includes a button or a value that fills in by itself, so it can't be edited here." : {
+      "comment" : "Block editor notice, also read by VoiceOver: the owner pressed Return on text that also holds a part the editor can't keep, such as a button or a value the site fills in."
+    },
     "This will remove the file from your site. You can bring it back with Edit ▸ Undo." : {
 
     },
