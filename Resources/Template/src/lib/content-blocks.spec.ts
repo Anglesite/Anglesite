@@ -19,13 +19,18 @@ interface ManifestModule {
 
 const manifest = JSON.parse(readFileSync("blocks.manifest.json", "utf8")) as { modules: ManifestModule[] };
 
-const BLOCKS = ["Callout", "Accordion", "Steps", "Tabs", "Tab", "Gallery", "GalleryImage"] as const;
+const BLOCKS = ["Callout", "Accordion", "Steps", "Tabs", "Tab", "Gallery", "GalleryImage", "MermaidDiagram"] as const;
 /** Blocks that enhance themselves with a script; every other block ships no JavaScript. */
 const SCRIPTED: ReadonlySet<Block> = new Set(["Tabs", "Gallery"]);
+/** The module each scripted block's `<script>` runs (tested in content-blocks.dom.spec.ts). */
+const ENHANCERS = {
+  Tabs: { fn: "enhanceTabs", file: "tabs-enhance" },
+  Gallery: { fn: "enhanceGalleries", file: "gallery-enhance" },
+} as const;
 /** The owner-facing manifest name, where it isn't the component name. */
-const DISPLAY_NAMES: Partial<Record<Block, string>> = { GalleryImage: "Gallery Image" };
+const DISPLAY_NAMES: Partial<Record<Block, string>> = { GalleryImage: "Gallery Image", MermaidDiagram: "Diagram" };
 /** Blocks that take no child content. */
-const SLOTLESS: ReadonlySet<Block> = new Set(["GalleryImage"]);
+const SLOTLESS: ReadonlySet<Block> = new Set(["GalleryImage", "MermaidDiagram"]);
 type Block = (typeof BLOCKS)[number];
 
 const source = (block: Block) => readFileSync(`src/components/${block}.astro`, "utf8");
@@ -96,6 +101,15 @@ describe("content blocks: manifest registration", () => {
           // Bare `<script>` only: no is:inline, set:html or other attribute that changes how it ships.
           expect(tags.length).toBeGreaterThan(0);
           for (const tag of tags) expect(tag).toBe("<script>");
+        });
+
+        it("runs the module its behaviour is tested through", () => {
+          // content-blocks.dom.spec.ts drives these modules in a DOM; the component must run the
+          // same code, not a copy of it.
+          const module = ENHANCERS[block as keyof typeof ENHANCERS];
+          const script = scriptBody(source(block));
+          expect(script).toContain(`import { ${module.fn} } from "../lib/${module.file}";`);
+          expect(script).toContain(`${module.fn}(document);`);
         });
       } else {
         it("ships no JavaScript", () => {
@@ -220,16 +234,6 @@ describe("Tabs", () => {
     expect(findings(html)).toEqual([]);
   });
 
-  it("leaves browser shortcuts and page scrolling alone (#2252 review)", () => {
-    // No DOM in this suite, so these guard the source: a keydown with a modifier (Alt/Cmd+Left is
-    // Back) must return before preventDefault, and a horizontal tab row must not take Up/Down.
-    const script = scriptBody(source("Tabs"));
-    expect(script).not.toBe("");
-    expect(script).toMatch(/if \(event\.altKey \|\| event\.ctrlKey \|\| event\.metaKey \|\| event\.shiftKey\) return;/);
-    expect(script.indexOf("event.altKey")).toBeLessThan(script.indexOf("preventDefault"));
-    expect(script).not.toMatch(/ArrowUp|ArrowDown/);
-  });
-
   it("leaves the label off when none is given", async () => {
     expect(await render("Tabs", { label: "  " }, "")).not.toContain("data-tabs-label");
   });
@@ -288,11 +292,70 @@ describe("Gallery", () => {
     const unnamed = await container.renderToString(gallery, { props: {}, slots: { default: items.join("") } });
     expect(unnamed).not.toMatch(/role="group"|aria-label=/);
   });
+});
 
-  it("leaves modified clicks and keys to the browser", () => {
-    const script = scriptBody(source("Gallery"));
-    expect(script).not.toBe("");
-    expect(script).toMatch(/event\.button !== 0 \|\| event\.altKey \|\| event\.ctrlKey \|\| event\.metaKey \|\| event\.shiftKey/);
-    expect(script).toMatch(/if \(event\.altKey \|\| event\.ctrlKey \|\| event\.metaKey \|\| event\.shiftKey\) return;/);
+describe("MermaidDiagram", () => {
+  const FLOW = "graph TD\n  A[Order placed] --> B{In stock?}\n  B -->|Yes| C[Ship]";
+
+  it("draws the diagram inline as a named image, with its caption", async () => {
+    const html = await render("MermaidDiagram", { code: FLOW, description: "How an order ships", caption: "Fulfilment" }, "");
+    expect(html).toMatch(/<figure class="mermaid-diagram[^"]*"/);
+    expect(html).toMatch(/<div class="mermaid-diagram-image[^"]*"[^>]*role="img"[^>]*aria-label="How an order ships"/);
+    expect(html).toMatch(/<svg id="mermaid-diagram-1"/);
+    expect(html).toMatch(/<figcaption class="mermaid-diagram-caption[^"]*"[^>]*>Fulfilment<\/figcaption>/);
+    expect(html).not.toMatch(/googleapis|@import/);
+    expect(findings(html)).toEqual([]);
+  });
+
+  it("leaves the image unnamed without a description, so the accessibility checks flag it", async () => {
+    for (const description of [undefined, "", "  "]) {
+      const html = await render("MermaidDiagram", { code: FLOW, description }, "");
+      expect(html, JSON.stringify(description)).not.toContain("aria-label");
+    }
+  });
+
+  it("shows the source as code for a type it can't draw, or a mistake", async () => {
+    for (const code of ['pie title Pets\n  "Dogs" : 386', "graph TD\n  A -->", ""]) {
+      const html = await render("MermaidDiagram", { code, description: "x" }, "");
+      if (code === "graph TD\n  A -->" && html.includes("<svg")) continue; // the renderer tolerates a dangling edge
+      expect(html, JSON.stringify(code)).toMatch(/<pre class="mermaid-diagram-source[^"]*"[^>]*data-mermaid-error/);
+      // The parser's message stays in the build log, not the published page.
+      expect(html, JSON.stringify(code)).not.toMatch(/data-mermaid-error="|Invalid mermaid header/);
+      expect(html, JSON.stringify(code)).not.toContain("<svg");
+      expect(findings(html)).toEqual([]);
+    }
+  });
+});
+
+describe("MermaidDiagram", () => {
+  const FLOW = "graph TD\n  A[Order placed] --> B{In stock?}\n  B -->|Yes| C[Ship]";
+
+  it("draws the diagram inline as a named image, with its caption", async () => {
+    const html = await render("MermaidDiagram", { code: FLOW, description: "How an order ships", caption: "Fulfilment" }, "");
+    expect(html).toMatch(/<figure class="mermaid-diagram[^"]*"/);
+    expect(html).toMatch(/<div class="mermaid-diagram-image[^"]*"[^>]*role="img"[^>]*aria-label="How an order ships"/);
+    expect(html).toMatch(/<svg id="mermaid-diagram-1"/);
+    expect(html).toMatch(/<figcaption class="mermaid-diagram-caption[^"]*"[^>]*>Fulfilment<\/figcaption>/);
+    expect(html).not.toMatch(/googleapis|@import/);
+    expect(findings(html)).toEqual([]);
+  });
+
+  it("leaves the image unnamed without a description, so the accessibility checks flag it", async () => {
+    for (const description of [undefined, "", "  "]) {
+      const html = await render("MermaidDiagram", { code: FLOW, description }, "");
+      expect(html, JSON.stringify(description)).not.toContain("aria-label");
+    }
+  });
+
+  it("shows the source as code for a type it can't draw, or a mistake", async () => {
+    for (const code of ['pie title Pets\n  "Dogs" : 386', "graph TD\n  A -->", ""]) {
+      const html = await render("MermaidDiagram", { code, description: "x" }, "");
+      if (code === "graph TD\n  A -->" && html.includes("<svg")) continue; // the renderer tolerates a dangling edge
+      expect(html, JSON.stringify(code)).toMatch(/<pre class="mermaid-diagram-source[^"]*"[^>]*data-mermaid-error/);
+      // The parser's message stays in the build log, not the published page.
+      expect(html, JSON.stringify(code)).not.toMatch(/data-mermaid-error="|Invalid mermaid header/);
+      expect(html, JSON.stringify(code)).not.toContain("<svg");
+      expect(findings(html)).toEqual([]);
+    }
   });
 });

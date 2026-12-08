@@ -11,7 +11,8 @@
 # Requires: `swift package resolve` already run (app-binary), `npm ci` in Resources/Template
 # (website-template) and in Resources/Template/emdash (emdash-site — the EmDash overlay's own
 # lockfile, #2088), and — only for the container-image bucket — a sidecar checkout with
-# `npm ci` already run at $ANGLESITE_SIDECAR_SRC (falls back to ../anglesite, same convention as
+# production deps installed (`container/install-sidecar-deps.sh <dir>`) at
+# $ANGLESITE_SIDECAR_SRC (falls back to ../anglesite, same convention as
 # scripts/lib/stage-dev-image-context.sh). Missing sidecar is a warning, not a failure: this
 # script must still succeed for contributors who don't have the sidecar checked out.
 #
@@ -62,7 +63,7 @@ if [[ -d "$SIDECAR_SRC/node_modules" ]]; then
     node "$ROOT/scripts/generate-npm-attributions.mjs" "$SIDECAR_SRC/node_modules" "$WORK_DIR/container-image.json" "$OVERRIDES"
 else
     echo "warning: $SIDECAR_SRC/node_modules not found — skipping container-image attributions." >&2
-    echo "         Set ANGLESITE_SIDECAR_SRC and run 'npm ci' there to include it." >&2
+    echo "         Set ANGLESITE_SIDECAR_SRC and run 'container/install-sidecar-deps.sh \$ANGLESITE_SIDECAR_SRC' to include it." >&2
 fi
 
 if [[ $CHECK -eq 1 ]]; then

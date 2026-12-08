@@ -27,6 +27,7 @@ Architecture decision records (ADRs): specs named `…-decision.md` / `…-decis
 
 | Date | Title | Issue | Status |
 |---|---|---|---|
+| 2026-12-01 | [Going back to an earlier published version](2026-12-01-going-back-to-an-earlier-published-version.md) | [#2213](https://github.com/Anglesite/Anglesite/issues/2213), [#357](https://github.com/Anglesite/Anglesite/issues/357), [#2212](https://github.com/Anglesite/Anglesite/issues/2212), [#2211](https://github.com/Anglesite/Anglesite/issues/2211), [#2255](https://github.com/Anglesite/Anglesite/issues/2255), [#72](https://github.com/Anglesite/Anglesite/issues/72) | draft |
 | 2026-10-01 | [Worker error reports — privacy review](2026-10-01-worker-issues-privacy-review.md) | [#2095](https://github.com/Anglesite/Anglesite/issues/2095) | draft |
 | 2026-09-30 | [Workers Issues webhook payload — spike notes (slice 0)](2026-09-30-workers-issues-payload-spike-notes.md) | [#2095](https://github.com/Anglesite/Anglesite/issues/2095) | draft |
 | 2026-09-06 | [AnglesiteCore target extraction — measured dependency notes](2026-09-06-anglesite-core-target-extraction-notes.md) | [#1919](https://github.com/Anglesite/Anglesite/issues/1919), [#1820](https://github.com/Anglesite/Anglesite/issues/1820) | draft |

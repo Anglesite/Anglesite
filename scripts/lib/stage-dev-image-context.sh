@@ -11,6 +11,9 @@
 # invoke this exactly once and set no other EXIT trap, but worth remembering if a future caller
 # needs its own EXIT cleanup too.
 
+# shellcheck source=SCRIPTDIR/sidecar-manifests.sh
+source "$(dirname "${BASH_SOURCE[0]}")/sidecar-manifests.sh"
+
 # Dependency-free "x.y.z" >= "x.y.z" compare — no jq, no `sort -V` (BSD sort on macOS, this
 # script's only supported platform, doesn't have it). Non-numeric/missing components read as 0,
 # which is fine for the plain release-tag versions this repo's sidecar actually publishes.
@@ -90,13 +93,13 @@ stage_dev_image_context() {
     rm -rf "$sidecar_stage"
     mkdir -p "$sidecar_stage"
 
-    # Copy the sidecar's server/ directory + package manifests (no node_modules, no .git).
+    # Copy the sidecar's server/ directory + package manifest and lockfile(s) (no node_modules,
+    # no .git). container/install-sidecar-deps.sh installs from whichever lockfile it ships.
     rsync -a --delete \
         --exclude='node_modules/' \
         --exclude='.git/' \
         "$sidecar_src/server/" "$sidecar_stage/server/"
-    cp "$sidecar_src/package.json" "$sidecar_stage/"
-    cp "$sidecar_src/package-lock.json" "$sidecar_stage/"
+    stage_sidecar_manifests "$sidecar_src" "$sidecar_stage"
 
     echo "Sidecar staged: $(ls "$sidecar_stage")"
 
@@ -111,11 +114,12 @@ stage_dev_image_context() {
     cp "$root/Resources/Template/package.json" "$template_stage/"
     cp "$root/Resources/Template/package-lock.json" "$template_stage/"
     cp "$root/container/hydrate.sh" "$ctx/hydrate.sh"
+    cp "$root/container/install-sidecar-deps.sh" "$ctx/install-sidecar-deps.sh"
 
     # Clean up the staged sidecar + template + hydrate script on exit (success or failure) so
     # they don't accumulate in the build context. These are gitignored. The trap body is built
     # as a string with the paths substituted now — `local`s go out of scope with this function's
     # stack frame, so a trap naming them by variable (rather than value) would see them unbound
     # by the time EXIT actually fires.
-    trap "rm -rf '$sidecar_stage' '$template_stage' '$ctx/hydrate.sh'" EXIT
+    trap "rm -rf '$sidecar_stage' '$template_stage' '$ctx/hydrate.sh' '$ctx/install-sidecar-deps.sh'" EXIT
 }

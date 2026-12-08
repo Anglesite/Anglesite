@@ -328,6 +328,32 @@
       "placement": {
         "allowedParents": null
       }
+    },
+    {
+      "path": "src/components/MermaidDiagram.astro",
+      "export": "MermaidDiagram",
+      "kind": "astro",
+      "name": "Diagram",
+      "description": "A flowchart, sequence, state, class, ER or XY chart diagram written in Mermaid, drawn into the page when the site is built.",
+      "icon": null,
+      "propEditors": [
+        {
+          "prop": "code",
+          "editor": "text"
+        },
+        {
+          "prop": "description",
+          "editor": "text"
+        },
+        {
+          "prop": "caption",
+          "editor": "text"
+        }
+      ],
+      "slots": [],
+      "placement": {
+        "allowedParents": null
+      }
     }
   ]
 }

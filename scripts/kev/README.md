@@ -50,10 +50,10 @@ offers the download.
 ```sh
 # 1. Upload <asset-dir> recursively to a NEW versioned prefix (never reuse one the pin has
 #    pointed at — installed apps verify against the digest they shipped with), e.g.
-#    https://anglesite.dwk.io/models/kev-0.5b/2026-09-29/
+#    https://models.anglesite.dwk.io/kev-0.5b/2026-09-29/
 # 2. Pin it. Prints the file list the manifest covers; review, then commit both files.
 scripts/kev/bump-kev-assets.sh ~/Library/Application\ Support/Anglesite/Models/kev-0.5b \
-  https://anglesite.dwk.io/models/kev-0.5b/2026-09-29/
+  https://models.anglesite.dwk.io/kev-0.5b/2026-09-29/
 ```
 
 `scripts/kev/bump-kev-assets.sh --check` runs in CI so the lock and the generated Swift constant
