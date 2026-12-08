@@ -14,6 +14,7 @@ struct WYSIWYGInspectorView: View {
 
     var body: some View {
         Form {
+            suggestionSection()
             if model.descriptors.isEmpty {
                 ContentUnavailableView("No editable properties", systemImage: "slider.horizontal.3")
             } else {
@@ -99,6 +100,24 @@ struct WYSIWYGInspectorView: View {
                     get: { color },
                     set: { stringBinding.wrappedValue = CSSColor.format($0) }))
                 .labelsHidden()
+            }
+        }
+    }
+
+    /// The assistant's pending suggestion for this block (#2287), above the props it would change
+    /// so the owner sees it before the field it fills. `.id` resets the card's Edit state when a
+    /// different suggestion arrives.
+    @ViewBuilder
+    private func suggestionSection() -> some View {
+        if let suggestion = model.controller.pendingSuggestion(for: model.blockId) {
+            Section {
+                SuggestionCard(
+                    imageDescription: suggestion,
+                    onUse: { text in
+                        Task { await model.controller.acceptSuggestion(suggestion, text: text) }
+                    },
+                    onDismiss: { model.controller.dismissSuggestion(suggestion) })
+                    .id(suggestion.id)
             }
         }
     }

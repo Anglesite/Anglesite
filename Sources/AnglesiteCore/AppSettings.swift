@@ -424,10 +424,14 @@ public final class AppSettings: @unchecked Sendable {
         }
     }
 
-    /// When on (the default), dropping an image onto the preview auto-generates alt text with the
-    /// on-device vision model and applies it to the `<img>` (C.7, #157). Both targets. No-ops
-    /// gracefully when Apple Intelligence is unavailable. Stored inverted-from-absent so an
-    /// untouched install defaults to `true`.
+    /// When on (the default), dropping a new image onto a page in the block editor asks the
+    /// on-device vision model for a description and offers it as a suggestion the owner accepts,
+    /// edits, or dismisses (#2287) — nothing is written until they accept. The key name predates
+    /// that change. It also still gates `AltTextGenerator` (C.7, #157), which describes an image
+    /// dropped onto an existing `<img>` on the live page and still applies its result directly;
+    /// moving that path to a suggestion is tracked as a follow-up to #2287. No-ops gracefully when
+    /// Apple Intelligence is unavailable. Stored inverted-from-absent so an untouched install
+    /// defaults to `true`.
     public var autoGenerateAltText: Bool {
         get {
             // Absent → on by default; an explicit stored value wins.
