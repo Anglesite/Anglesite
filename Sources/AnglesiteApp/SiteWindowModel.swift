@@ -2335,7 +2335,7 @@ final class SiteWindowModel {
             raw = nil
             await LogCenter.shared.append(
                 source: "safety-check", stream: .stderr,
-                text: "Make It a Link: couldn't ask the page to link the email: \(error.localizedDescription)")
+                text: "Make It a Link: couldn't ask the page to link the email: \(error.localizedDescription)")  // owner-error-text: not shown (Debug pane)
         }
         let result = raw.flatMap(FindingReveal.LinkResult.decode)
         await LogCenter.shared.append(
