@@ -22,10 +22,14 @@ struct MarkdownFindBar: View {
             }
             HStack(spacing: 6) {
                 ControlGroup {
-                    Button { controller.findPrevious() } label: { Image(systemName: "chevron.left") }
-                        .help("Find Previous")
-                    Button { controller.findNext() } label: { Image(systemName: "chevron.right") }
-                        .help("Find Next")
+                    Button { controller.findPrevious() } label: {
+                        Label("Find Previous", systemImage: "chevron.left").labelStyle(.iconOnly)
+                    }
+                    .help("Find Previous")
+                    Button { controller.findNext() } label: {
+                        Label("Find Next", systemImage: "chevron.right").labelStyle(.iconOnly)
+                    }
+                    .help("Find Next")
                 }
                 .disabled(controller.matchCount == 0)
                 .frame(width: 72)

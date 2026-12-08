@@ -213,7 +213,7 @@ struct SitesLauncherView: View {
         HStack {
             Text("Sites").font(.title2.bold())
             Spacer()
-            Button("Reload sites", systemImage: "arrow.clockwise") {
+            Button("Reload Sites", systemImage: "arrow.clockwise") {
                 Task { await refreshSites() }
             }
             .labelStyle(.iconOnly)
@@ -435,8 +435,8 @@ struct SitesLauncherView: View {
         HStack {
             Spacer()
             Menu {
-                Button("Create new site…") { Task { await presentNewSite() } }
-                Button("Import existing site…") { openFolder() }
+                Button("Create New Site…") { Task { await presentNewSite() } }
+                Button("Import Existing Site…") { openFolder() }
             } label: {
                 Label("Add Site", systemImage: "plus")
             }

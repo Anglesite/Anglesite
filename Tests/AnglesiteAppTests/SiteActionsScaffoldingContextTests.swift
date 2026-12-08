@@ -87,11 +87,12 @@ struct SiteActionsScaffoldingContextTests {
         defer { cleanup() }
         settings.templatePathOverride = bareDir
 
-        var reportedMessage: String?
-        let context = await SiteActions.resolveScaffoldingContext(settings: settings, onFailure: { reportedMessage = $0 })
+        var reported: OwnerFacingCopy.Failure?
+        let context = await SiteActions.resolveScaffoldingContext(settings: settings, onFailure: { reported = $0 })
 
         #expect(context == nil)
-        #expect(reportedMessage == "Template not found — can't create a site. Reinstall the app.")
+        #expect(reported?.summary == "Anglesite can't create a site because part of the app is missing. Your existing sites are unchanged. Reinstall Anglesite, then try again.")
+        #expect(reported?.detail == nil)
     }
 
     @Test("resolveScaffoldingContext reports the catalog-load-failure message via onFailure")
@@ -113,10 +114,12 @@ struct SiteActionsScaffoldingContextTests {
         defer { cleanup() }
         settings.templatePathOverride = root
 
-        var reportedMessage: String?
-        let context = await SiteActions.resolveScaffoldingContext(settings: settings, onFailure: { reportedMessage = $0 })
+        var reported: OwnerFacingCopy.Failure?
+        let context = await SiteActions.resolveScaffoldingContext(settings: settings, onFailure: { reported = $0 })
 
         #expect(context == nil)
-        #expect(reportedMessage?.hasPrefix("Couldn't load themes: ") == true)
+        #expect(reported?.summary == "Anglesite couldn't load its site designs. Your existing sites are unchanged. Reinstall Anglesite, then try again.")
+        // The decode error is kept for Show Details, never in the summary (#2292).
+        #expect(reported?.detail?.isEmpty == false)
     }
 }
