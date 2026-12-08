@@ -236,7 +236,7 @@ private struct ContactEditSheet: View {
             TextField("Name", text: $displayName)
             TextField("Website (e.g. https://example.com)", text: $meText)
             if let validationError {
-                Text(validationError).font(.caption).foregroundStyle(.red)
+                StatusLabel(validationError, tone: .danger).font(.caption)
             }
             HStack {
                 Spacer()

@@ -28,8 +28,13 @@ public final class StubCloudflareReader: CloudflareReading, @unchecked Sendable 
         self.records = records
     }
 
+    /// When set, ``resolveZoneID(domain:apiToken:)`` throws it — any error, so tests can cover
+    /// both Cloudflare refusals and transport failures (`URLError`).
+    public var resolveZoneIDError: (any Error)?
+
     public func resolveZoneID(domain: String, apiToken: String) async throws -> String? {
         resolvedDomain = domain
+        if let resolveZoneIDError { throw resolveZoneIDError }
         return zoneID
     }
     public func zoneState(zoneID: String, domain: String, apiToken: String) async throws -> CloudflareZoneState { state }

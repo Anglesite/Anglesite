@@ -204,7 +204,7 @@ struct DomainConfigAuditSheetView: View {
             LazyVStack(alignment: .leading, spacing: 14) {
                 if result.appliedCount > 0 {
                     Label("\(result.appliedCount) change\(result.appliedCount == 1 ? "" : "s") applied successfully.", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
+                        .labelStyle(.status(.success))
                         .font(.callout)
                 }
 
@@ -214,7 +214,7 @@ struct DomainConfigAuditSheetView: View {
                         ForEach(Array(result.failedItems.enumerated()), id: \.offset) { _, item in
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.description).font(.callout.weight(.medium))
-                                Text(item.error).font(.caption).foregroundStyle(.red)
+                                StatusLabel(item.error, tone: .danger).font(.caption)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(10)
