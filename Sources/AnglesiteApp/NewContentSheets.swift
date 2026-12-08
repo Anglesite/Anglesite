@@ -32,7 +32,7 @@ struct NewPageSheet: View {
                             Text(baseURLPrefix)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
-                            TextField("Route", text: routeBinding, prompt: Text(routePrompt))
+                            TextField("Web Address", text: routeBinding, prompt: Text(routePrompt))
                                 .labelsHidden()
                                 .multilineTextAlignment(.trailing)
                                 .textFieldStyle(.plain)
@@ -205,7 +205,7 @@ struct NewCollectionEntrySheet: View {
                         if selectedDescriptor?.titleField != nil {
                             TextField(
                                 "Title", text: $title,
-                                prompt: selectedDescriptor?.titleIsRequired == true ? nil : Text("optional"))
+                                prompt: selectedDescriptor?.titleIsRequired == true ? nil : Text("Optional"))
                         }
                         // Field names match the inspector's labels in `TypedEntryForm`, including
                         // the " *" required suffix — every field here is schema-required (#916),
@@ -217,7 +217,9 @@ struct NewCollectionEntrySheet: View {
                                 text: urlBinding(field.name),
                                 prompt: Text(verbatim: "https://example.com/post"))
                         }
-                        TextField("Slug", text: $slug, prompt: Text("optional"))
+                        // Not "Web Address": the URL fields above take full addresses, and this takes only the
+                        // last part (#2296 review). The example shows that shape.
+                        TextField("Page Address (Optional)", text: $slug, prompt: Text(verbatim: "my-first-post"))
                         if hasMalformedURL {
                             Text("Enter an absolute URL, e.g. https://example.com/post")
                                 .font(.callout)

@@ -18,6 +18,9 @@ struct DebugPaneView: View {
     @State private var autoScroll: Bool = true
     @State private var subscriberTask: Task<Void, Never>?
     @State private var workerSessions: [WorkersDevSession] = []
+    // Column widths grow with the text size, like the text styles in each row (#2296).
+    @ScaledMetric(relativeTo: .subheadline) private var timeColumnWidth: CGFloat = 88
+    @ScaledMetric(relativeTo: .subheadline) private var sourceColumnWidth: CGFloat = 140
     @State private var workersSubscriberTask: Task<Void, Never>?
     @Bindable private var esiPreviewMode = EsiPreviewMode.shared
 
@@ -163,14 +166,14 @@ struct DebugPaneView: View {
                 .frame(width: 8, height: 8)
                 .accessibilityHidden(true)  // the status text carries the meaning
             Text(session.displayName)
-                .font(.system(size: 12, weight: .medium))
+                .font(.callout.weight(.medium))
                 .accessibilityIdentifier(AXID.debugWorkerName(session.siteID))
             statusText(session.status)
-                .font(.system(size: 12))
+                .font(.callout)
                 .accessibilityIdentifier(AXID.debugWorkerStatus(session.siteID))
             if case .running(.some(let url)) = session.status {
                 Link(url.absoluteString, destination: url)
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(.system(.callout, design: .monospaced))
                     .accessibilityIdentifier(AXID.debugWorkerURL(session.siteID))
                 Button {
                     NSPasteboard.general.clearContents()
@@ -185,7 +188,7 @@ struct DebugPaneView: View {
             }
             if case .failed(let reason) = session.status {
                 Text(reason)
-                    .font(.system(size: 12))
+                    .font(.callout)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -224,20 +227,20 @@ struct DebugPaneView: View {
     private func row(for line: LogCenter.LogLine) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(Self.timeFormatter.string(from: line.timestamp))
-                .font(.system(size: 11, design: .monospaced))
+                .font(.system(.subheadline, design: .monospaced))
                 .foregroundStyle(.tertiary)
-                .frame(width: 88, alignment: .leading)
+                .frame(width: timeColumnWidth, alignment: .leading)
             Text(line.source)
-                .font(.system(size: 11, design: .monospaced))
+                .font(.system(.subheadline, design: .monospaced))
                 .foregroundStyle(.secondary)
-                .frame(width: 140, alignment: .leading)
+                .frame(width: sourceColumnWidth, alignment: .leading)
                 .lineLimit(1)
             Image(systemName: line.stream == .stderr ? "exclamationmark.bubble" : "text.bubble")
                 .foregroundStyle(line.stream == .stderr ? .orange : .secondary)
                 .imageScale(.small)
                 .accessibilityLabel(line.stream == .stderr ? "Standard error" : "Standard output")
             Text(line.text)
-                .font(.system(size: 12, design: .monospaced))
+                .font(.system(.callout, design: .monospaced))
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }

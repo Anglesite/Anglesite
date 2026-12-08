@@ -57,7 +57,7 @@ struct HealthBadgeView: View {
             }
         }
         .frame(width: badgeDimension, height: badgeDimension, alignment: .center)
-        .contentShape(Rectangle())
+        .minimumHitRegion()
     }
 
     /// Shape that distinguishes badge state without relying on color.

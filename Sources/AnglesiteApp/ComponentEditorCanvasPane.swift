@@ -44,14 +44,15 @@ struct ComponentEditorCanvasPane: View {
     private var viewportToolbar: some View {
         HStack(spacing: 2) {
             // A segmented control, not accent-tinted buttons: it marks the selected preset by
-            // shape as well as color, and VoiceOver hears it as selected (#2294).
+            // shape as well as color, and VoiceOver hears it as selected (#2294). The control
+            // sizes its own segments, so no `minimumHitRegion()` (#2295) is needed here.
             Picker("Preview width", selection: $viewportPreset) {
                 ForEach(ComponentViewportPreset.allCases) { preset in
                     // An icon-only `Label`, not a bare `Image`: the title becomes the segment's
                     // accessibility name.
-                    Label(preset.label, systemImage: preset.systemImage)
+                    Label(preset.localizedLabel, systemImage: preset.systemImage)
                         .labelStyle(.iconOnly)
-                        .help(preset.label)
+                        .help(preset.localizedLabel)
                         .tag(preset)
                 }
             }
@@ -246,6 +247,20 @@ private struct ComponentCanvasView: NSViewRepresentable {
             coordinator.loadedURL = targetURL
             coordinator.pendingReload = nil
             webView.load(URLRequest(url: targetURL))
+        }
+    }
+}
+
+private extension ComponentViewportPreset {
+    /// Localized name for the viewport button's VoiceOver label and help tag. `label` in
+    /// `AnglesiteCore` is a plain `String`, so passing it to `Label`/`.help` skips the
+    /// String Catalog (#2295).
+    var localizedLabel: LocalizedStringKey {
+        switch self {
+        case .mobile: "Mobile"
+        case .tablet: "Tablet"
+        case .desktop: "Desktop"
+        case .fill: "Fill"
         }
     }
 }

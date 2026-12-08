@@ -90,7 +90,7 @@ struct CloudflareTokenPromptView: View {
             .font(.callout)
             .fixedSize(horizontal: false, vertical: true)
 
-            SecureField("API token", text: $token, prompt: Text("paste token"))
+            SecureField("API token", text: $token, prompt: Text("Required"))
                 .textFieldStyle(.roundedBorder)
                 .focused($fieldFocused)
                 .disabled(isInputLocked)

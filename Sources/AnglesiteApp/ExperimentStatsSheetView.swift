@@ -186,7 +186,7 @@ struct ExperimentStatsSheetView: View {
                     systemImage: "exclamationmark.triangle.fill")
                     .font(.caption).labelStyle(.status(.warning))
             }
-            Button("Edit and re-analyze") { model.editAgain() }
+            Button("Edit and Reanalyze") { model.editAgain() }
         }
     }
 

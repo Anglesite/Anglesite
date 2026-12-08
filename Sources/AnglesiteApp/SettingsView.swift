@@ -9,7 +9,7 @@ struct SettingsView: View {
             GeneralSettingsView()
                 .tabItem { Label("General", systemImage: "gearshape") }
             SiriReadinessSettingsView()
-                .tabItem { Label("Siri AI", systemImage: "sparkles") }
+                .tabItem { Label("Siri AI", systemImage: "waveform") }
             AgentsSettingsView()
                 .tabItem { Label("Agents", systemImage: "network") }
             DevicePairingSettingsView()
@@ -810,7 +810,7 @@ private struct KeychainTokenRow: View {
                     connectedLabel(identity)
                 }
                 HStack(spacing: 8) {
-                    SecureField("paste token", text: $token, prompt: Text(promptText))
+                    SecureField("Token", text: $token, prompt: Text(promptText))
                         .textFieldStyle(.roundedBorder)
                         .frame(minWidth: 240)
                         .disabled(isBusy)
@@ -876,9 +876,9 @@ private struct KeychainTokenRow: View {
     private var promptText: String {
         switch status {
         case .present, .connected: return "•••••••• (stored)"
-        case .absent:  return "paste token"
+        case .absent:  return "Required"
         case .unknown: return ""
-        case .error:   return "paste token"
+        case .error:   return "Required"
         }
     }
 

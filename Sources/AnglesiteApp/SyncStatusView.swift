@@ -55,7 +55,7 @@ struct SyncStatusView: View {
             }
         }
         .frame(width: badgeDimension, height: badgeDimension, alignment: .center)
-        .contentShape(Rectangle())
+        .minimumHitRegion()
     }
 
     private var isSyncing: Bool {
