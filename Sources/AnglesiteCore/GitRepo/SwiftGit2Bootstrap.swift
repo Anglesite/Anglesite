@@ -1,4 +1,5 @@
 #if canImport(Darwin)
+import os
 import SwiftGit2
 
 /// SwiftGit2 (in-process libgit2, #640) requires `SwiftGit2Init()` before any repository
@@ -19,7 +20,13 @@ enum SwiftGit2Bootstrap {
 
     static let ensureInitialized: Void = {
         _ = SwiftGit2Init()
-        _ = SwiftGit2SetServerTimeouts(serverTimeouts)
+        // A failure here (a libgit2 bump that renames the option, say) means no limits at all,
+        // so it is logged, and stops a Debug build (#2406 review).
+        if case .failure(let error) = SwiftGit2SetServerTimeouts(serverTimeouts) {
+            Logger(subsystem: "io.dwk.anglesite", category: "SwiftGit2Bootstrap")
+                .error("couldn't set libgit2 server timeouts: \(error.localizedDescription, privacy: .public)")
+            assertionFailure("couldn't set libgit2 server timeouts: \(error)")
+        }
     }()
 }
 #endif
