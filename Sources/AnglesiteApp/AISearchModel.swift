@@ -18,7 +18,9 @@ final class AISearchModel {
         case awaitingCostConfirmation(domain: String, zoneID: String)
         case provisioning(domain: String)
         case succeeded(AISearchExecutor.ProvisionedResult)
-        case failed(reason: String)
+        /// `reason` is the owner sentence; `detail` is the technical text for Show Details
+        /// (#2292), `nil` when the reason already says everything.
+        case failed(reason: String, detail: String? = nil)
     }
 
     private(set) var phase: Phase = .idle
@@ -127,7 +129,11 @@ final class AISearchModel {
         do {
             policy = try LicensingStore(sourceDirectory: sourceDirectory).load()
         } catch {
-            setPhase(.failed(reason: "Couldn't read this site's AI usage policy: \(error.localizedDescription)"))
+            setPhase(Self.failedPhase(
+                String(localized: "Anglesite couldn't read this site's AI usage settings."),
+                safe: String(localized: "Nothing was set up."),
+                next: String(localized: "Check the AI usage settings in the Website inspector, then try again."),
+                error: error))
             return
         }
         if let reason = AISearchExecutor.policyBlockReason(for: policy) {
@@ -162,7 +168,11 @@ final class AISearchModel {
         } catch let error as CloudflareError {
             setPhase(.failed(reason: cloudflareErrorMessage(error)))
         } catch {
-            setPhase(.failed(reason: "Failed to resolve zone: \(error.localizedDescription)"))
+            setPhase(Self.failedPhase(
+                String(localized: "Anglesite couldn't look up \(domain) on Cloudflare."),
+                safe: String(localized: "Nothing was set up."),
+                next: String(localized: "Check your connection, then try again."),
+                error: error))
         }
     }
 
@@ -189,8 +199,19 @@ final class AISearchModel {
         } catch let error as CloudflareError {
             setPhase(.failed(reason: cloudflareErrorMessage(error)))
         } catch {
-            setPhase(.failed(reason: "Failed to provision AI Search: \(error.localizedDescription)"))
+            setPhase(Self.failedPhase(
+                String(localized: "Anglesite couldn't set up AI Search."),
+                safe: String(localized: "Your site is unchanged."),
+                next: String(localized: "Try again in a few minutes."),
+                error: error))
         }
+    }
+
+    /// A `.failed` phase in the three-part owner shape, with the thrown error kept for Show
+    /// Details rather than in the sentence (#2292).
+    private static func failedPhase(_ happened: String, safe: String?, next: String?, error: any Error) -> Phase {
+        let failure = OwnerFacingCopy.failure(happened, safe: safe, next: next, error: error)
+        return .failed(reason: failure.summary, detail: failure.detail)
     }
 
     private func cloudflareErrorMessage(_ error: CloudflareError) -> String {

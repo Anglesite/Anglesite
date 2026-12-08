@@ -54,7 +54,7 @@ final class AuditModel {
         return false
     }
 
-    /// Renders the captured build log as plain text for the "Copy log" affordance on the
+    /// Renders the captured build log as plain text for the "Copy Log" affordance on the
     /// failure sheet. Empty for non-failure phases or for failures that produced no output
     /// (e.g. spawn refusal before the build process started).
     var logText: String {
