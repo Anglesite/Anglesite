@@ -18,7 +18,7 @@ struct SocialPlanView: View {
             if model.showsModelTierBadge { ModelTierNoticeView(tier: .privateCloudCompute) }
             if model.unavailable {
                 ContentUnavailableView(
-                    "Apple Intelligence Required", systemImage: "sparkles",
+                    "Apple Intelligence Required", systemImage: "cpu",
                     description: Text(ContentHelpDialogs.assistantUnavailable(feature: "Social planning")))
             } else {
                 HStack {
@@ -40,7 +40,7 @@ struct SocialPlanView: View {
                     .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 6))
                     HStack {
                         Spacer()
-                        if model.saved { Label("Saved", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
+                        if model.saved { Label("Saved", systemImage: "checkmark.circle.fill").labelStyle(.status(.success)) }
                         Button("Save to docs/social-calendar.md") { model.save() }
                             .keyboardShortcut(.defaultAction)
                             .disabled(model.saved)
@@ -51,7 +51,7 @@ struct SocialPlanView: View {
                 }
             }
             if let error = model.errorMessage {
-                Text(error).foregroundStyle(.red).font(.callout)
+                StatusLabel(error, tone: .danger).font(.callout)
             }
         }
         .padding(20)

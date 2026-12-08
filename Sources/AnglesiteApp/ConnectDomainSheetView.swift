@@ -79,9 +79,9 @@ struct ConnectDomainSheetView: View {
         case .connected(let hostname):
             VStack(alignment: .leading, spacing: 8) {
                 Label("We'll connect \(hostname) on your next Publish.", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
+                    .labelStyle(.status(.success))
                 registrarInfoView
-                Button("Use a different domain") { model.beginChangeDomain() }
+                Button("Use a Different Domain") { model.beginChangeDomain() }
                     .buttonStyle(.link)
                     .font(.caption)
             }
@@ -138,7 +138,7 @@ struct ConnectDomainSheetView: View {
                 Button("Done") { model.dismissSheet() }
                     .keyboardShortcut(.defaultAction)
             } else {
-                Button("Not now") { model.notNow() }
+                Button("Not Now") { model.notNow() }
                 Spacer()
             }
         }

@@ -216,7 +216,7 @@ struct HardenSheetView: View {
                 if result.appliedCount > 0 {
                     Section {
                         Label("\(result.appliedCount) change\(result.appliedCount == 1 ? "" : "s") applied successfully.", systemImage: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
+                            .labelStyle(.status(.success))
                             .font(.callout)
                     }
                 }
@@ -227,7 +227,7 @@ struct HardenSheetView: View {
                         ForEach(Array(result.failedItems.enumerated()), id: \.element.description) { _, item in
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.description).font(.callout.weight(.medium))
-                                Text(item.error).font(.caption).foregroundStyle(.red)
+                                StatusLabel(item.error, tone: .danger).font(.caption)
                             }
                             .padding(10)
                             .background(Color.red.opacity(0.06))

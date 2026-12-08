@@ -633,7 +633,7 @@ struct DeployModelTests {
         let workerNameConflictPresented = model.workerNameConflictPresented
         #expect(workerNameConflictPresented)
         let workerNameConflictError = model.workerNameConflictError
-        #expect(workerNameConflictError == "Use only lowercase letters, numbers, hyphens, and underscores.")
+        #expect(workerNameConflictError?.summary == "Use only lowercase letters, numbers, hyphens, and underscores.")
     }
 
     @Test("Cancelling the conflict prompt clears the parked deploy and dismisses the sheet")
@@ -668,7 +668,7 @@ struct DeployModelTests {
         let isRunning = model.isRunning
         #expect(!isRunning)
         let workerNameConflictError = model.workerNameConflictError
-        #expect(workerNameConflictError == "Nothing is waiting to publish — close this and click Publish Site again.")
+        #expect(workerNameConflictError?.summary == "Nothing is waiting to publish — close this and click Publish Site again.")
     }
 
     @Test("a site with no active workers still deploys through the plain static path")
@@ -1075,7 +1075,10 @@ struct DeployModelTests {
         guard case .failed(let message) = model.tokenVerification else {
             Issue.record("expected .failed, got \(model.tokenVerification)"); return
         }
-        #expect(message.contains("Associated Domains"))
+        // #2292: the owner line leaves the signing diagnosis to the Debug pane.
+        #expect(message == DeployModel.signInDidNotOpenMessage)
+        #expect(!message.contains("Associated Domains"))
+        #expect(!message.contains("Debug pane"))
 
         let loggedLines = await logCenter.snapshot()
         #expect(loggedLines.contains { $0.source == "cloudflare-oauth-sign-in" && $0.text.contains("Associated Domains") })
@@ -1173,7 +1176,10 @@ struct DeployModelTests {
         guard case .failed(let message) = model.tokenVerification else {
             Issue.record("expected .failed, got \(model.tokenVerification)"); return
         }
-        #expect(message.contains("Associated Domains"))
+        // #2292: the owner line leaves the signing diagnosis to the Debug pane.
+        #expect(message == DeployModel.signInDidNotOpenMessage)
+        #expect(!message.contains("Associated Domains"))
+        #expect(!message.contains("Debug pane"))
         let hint = model.signInHint
         #expect(hint == nil)
 
@@ -1313,7 +1319,10 @@ struct DeployModelTests {
         guard case .failed(let message) = model.tokenVerification else {
             Issue.record("expected .failed, got \(model.tokenVerification)"); return
         }
-        #expect(message.contains("Associated Domains"))
+        // #2292: the owner line leaves the signing diagnosis to the Debug pane.
+        #expect(message == DeployModel.signInDidNotOpenMessage)
+        #expect(!message.contains("Associated Domains"))
+        #expect(!message.contains("Debug pane"))
 
         let loggedLines = await logCenter.snapshot()
         #expect(loggedLines.contains { $0.source == "cloudflare-oauth-sign-in" && $0.text.contains(reason) })
@@ -1527,10 +1536,10 @@ struct DeployModelTests {
         await model.confirmLicenseChoice(LicenseRef(url: "ftp://example.com/l", name: "Bad"))
 
         let error = model.licenseGateError
-        #expect(error?.contains("ftp://example.com/l") == true)
-        #expect(error?.contains("https://") == true)
+        #expect(error?.summary.contains("ftp://example.com/l") == true)
+        #expect(error?.summary.contains("https://") == true)
         // Not Swift's raw error description, which renders as `unsafeLicenseURL("…")`.
-        #expect(error?.contains("unsafeLicenseURL") == false)
+        #expect(error?.summary.contains("unsafeLicenseURL") == false)
 
         // The gate stays up and the deploy stays parked, so Continue can be retried.
         let stillPresented = model.licenseGatePresented

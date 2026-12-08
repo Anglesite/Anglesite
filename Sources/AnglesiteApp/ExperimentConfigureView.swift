@@ -31,11 +31,11 @@ struct ExperimentConfigureView: View {
             if let draft {
                 Section(draft.name) {
                     if draft.variantPage == nil {
-                        Button("Create the variant page") {
+                        Button("Create the Variant Page") {
                             Task { await model.scaffoldVariant() }
                         }
                         if let reason = model.scaffoldFailureReason {
-                            Text(reason).font(.caption).foregroundStyle(.orange)
+                            StatusLabel(reason, tone: .warning).font(.caption)
                         }
                     } else {
                         LabeledContent("Variant page", value: draft.variantPage ?? "")
@@ -48,7 +48,7 @@ struct ExperimentConfigureView: View {
                         title: "Counts when a visitor reaches a page",
                         isSelected: draft.goalKind == "pageview") {
                         TextField("Page (e.g. /contact/thanks/)", text: $pageviewPath)
-                        Button("Use this page") { model.setPageviewGoal(path: pageviewPath) }
+                        Button("Use This Page") { model.setPageviewGoal(path: pageviewPath) }
                             .disabled(pageviewPath.isEmpty)
                     }
                     goalOptionRow(
@@ -76,17 +76,17 @@ struct ExperimentConfigureView: View {
                             }
                         }
                         if case .failed(let reason) = model.goalPickController.state {
-                            Text(reason).font(.caption).foregroundStyle(.orange)
+                            StatusLabel(reason, tone: .warning).font(.caption)
                         }
                     }
                 }
                 Section {
-                    Button("Start your test") {
+                    Button("Start Your Test") {
                         model.start(unavailableReason: deployUnavailableReason(), deploy: deploySite)
                     }
                     .disabled(!model.canStart)
                     if let reason = model.startFailureReason {
-                        Text(reason).font(.caption).foregroundStyle(.orange)
+                        StatusLabel(reason, tone: .warning).font(.caption)
                     }
                 }
             }

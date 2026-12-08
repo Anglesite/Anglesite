@@ -252,9 +252,13 @@ struct DomainSheetView: View {
             Button(role: .destructive) {
                 model.beginDelete(record)
             } label: {
-                Image(systemName: "trash")
+                Label("Delete record", systemImage: "trash")
+                    .labelStyle(.iconOnly)
+                    .minimumHitRegion()
             }
             .buttonStyle(.borderless)
+            .help("Delete record")
+            .accessibilityLabel("Delete \(DNSRecordLabeler.label(for: record))")
         }
         .padding(10)
         .background(Color.secondary.opacity(0.06))
@@ -318,7 +322,7 @@ struct DomainSheetView: View {
         HStack {
             switch model.phase {
             case .idle:
-                Button("Load records") { model.resolveAndLoad() }
+                Button("Load Records") { model.resolveAndLoad() }
                     .disabled(model.domainInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .buttonStyle(.borderedProminent)
             case .addingRecord(let draft, _, _):

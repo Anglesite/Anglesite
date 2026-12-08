@@ -36,11 +36,11 @@ struct ExperimentRunningStatusView: View {
                 }
             }
             Section("Conclude this test") {
-                Button("Promote the variant") { model.requestConclude(.promote) }
-                Button("Keep the original") { model.requestConclude(.keep) }
-                Button("End test early", role: .destructive) { model.requestConclude(.discard) }
+                Button("Promote the Variant") { model.requestConclude(.promote) }
+                Button("Keep the Original") { model.requestConclude(.keep) }
+                Button("End Test Early", role: .destructive) { model.requestConclude(.discard) }
                 if let reason = model.concludeFailureReason {
-                    Text(reason).font(.caption).foregroundStyle(.orange)
+                    StatusLabel(reason, tone: .warning).font(.caption)
                 }
             }
         }

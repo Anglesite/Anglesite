@@ -18,26 +18,12 @@ final class AISearchModel {
         case awaitingCostConfirmation(domain: String, zoneID: String)
         case provisioning(domain: String)
         case succeeded(AISearchExecutor.ProvisionedResult)
-        case failed(reason: String)
+        /// `reason` is the owner sentence; `detail` is the technical text for Show Details
+        /// (#2292), `nil` when the reason already says everything.
+        case failed(reason: String, detail: String? = nil)
     }
 
     private(set) var phase: Phase = .idle
-
-    /// The last owner-facing failure (#2291). Its `detail` shows behind the sheet's Details
-    /// disclosure only while `phase` still carries the same summary, so a later phase can never
-    /// show a stale detail.
-    private var lastFailure: OwnerFacingCopy.Failure?
-
-    /// Technical detail for the failure `phase` is showing, or `nil`.
-    var failureDetail: String? {
-        guard case .failed(let shown) = phase, let lastFailure, lastFailure.summary == shown else { return nil }
-        return lastFailure.detail
-    }
-
-    private func fail(_ failure: OwnerFacingCopy.Failure) {
-        lastFailure = failure
-        setPhase(.failed(reason: failure.summary))
-    }
     var sheetPresented: Bool = false
     var domainInput: String = ""
 
@@ -143,7 +129,11 @@ final class AISearchModel {
         do {
             policy = try LicensingStore(sourceDirectory: sourceDirectory).load()
         } catch {
-            setPhase(.failed(reason: "Couldn't read this site's AI usage policy: \(error.localizedDescription)"))
+            setPhase(Self.failedPhase(
+                String(localized: "Anglesite couldn't read this site's AI usage settings."),
+                safe: String(localized: "Nothing was set up."),
+                next: String(localized: "Check the AI usage settings in the Website inspector, then try again."),
+                error: error))
             return
         }
         if let reason = AISearchExecutor.policyBlockReason(for: policy) {
@@ -161,7 +151,7 @@ final class AISearchModel {
         async let sitemapReachability = preflight.checkSitemap(domain: domain)
         do {
             guard let zoneID = try await reader.resolveZoneID(domain: domain, apiToken: token) else {
-                fail(OwnerFacingCopy.addressNotOnAccount(domain))
+                setPhase(Self.failedPhase(OwnerFacingCopy.addressNotOnAccount(domain)))
                 return
             }
             let reachability = await sitemapReachability
@@ -176,9 +166,13 @@ final class AISearchModel {
             }
             setPhase(.awaitingCostConfirmation(domain: domain, zoneID: zoneID))
         } catch let error as CloudflareError {
-            fail(OwnerFacingCopy.cloudflare(error))
+            setPhase(Self.failedPhase(OwnerFacingCopy.cloudflare(error)))
         } catch {
-            setPhase(.failed(reason: String(localized: "Anglesite couldn't find this address in your Cloudflare account: \(error.localizedDescription)")))
+            setPhase(Self.failedPhase(
+                String(localized: "Anglesite couldn't look up \(domain) on Cloudflare."),
+                safe: String(localized: "Nothing was set up."),
+                next: String(localized: "Check your connection, then try again."),
+                error: error))
         }
     }
 
@@ -203,10 +197,25 @@ final class AISearchModel {
             // success against someone else's instance.
             setPhase(.failed(reason: "An AI Search instance name conflict was found for this domain. This is unusual — contact support if it persists."))
         } catch let error as CloudflareError {
-            fail(OwnerFacingCopy.cloudflare(error))
+            setPhase(Self.failedPhase(OwnerFacingCopy.cloudflare(error)))
         } catch {
-            setPhase(.failed(reason: "Failed to provision AI Search: \(error.localizedDescription)"))
+            setPhase(Self.failedPhase(
+                String(localized: "Anglesite couldn't set up AI Search."),
+                safe: String(localized: "Your site is unchanged."),
+                next: String(localized: "Try again in a few minutes."),
+                error: error))
         }
     }
 
+    /// A `.failed` phase in the three-part owner shape, with the thrown error kept for Show
+    /// Details rather than in the sentence (#2292).
+    private static func failedPhase(_ happened: String, safe: String?, next: String?, error: any Error) -> Phase {
+        let failure = OwnerFacingCopy.failure(happened, safe: safe, next: next, error: error)
+        return .failed(reason: failure.summary, detail: failure.detail)
+    }
+
+    /// A `.failed` phase from a ready-made owner failure, its detail kept for Show Details.
+    private static func failedPhase(_ failure: OwnerFacingCopy.Failure) -> Phase {
+        .failed(reason: failure.summary, detail: failure.detail)
+    }
 }

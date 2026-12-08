@@ -45,7 +45,27 @@ final class ModerationModel {
     /// buttons are disabled meanwhile, so a double-click can't run the approve sync — a git
     /// commit — twice concurrently.
     private(set) var rulingsInFlight: Set<String> = []
-    var errorMessage: String?
+    /// The failure the alert shows (#2292): an owner-phrased three-part `summary` (what
+    /// happened, what is safe, the next step) and the thrown error as `detail`, which the alert's
+    /// Show Details button opens. Set through ``showError(_:_:)``; cleared by ``dismissError()``.
+    private(set) var errorFailure: OwnerFacingCopy.Failure?
+    /// The alert title: what couldn't be done, in the owner's terms, not a generic "Error".
+    private(set) var errorTitle = String(localized: "Couldn't Finish That")
+    /// The owner summary of `errorFailure`; `errorMessageDetail` holds its Show Details text.
+    var errorMessage: String? { errorFailure?.summary }
+    var errorMessageDetail: String? { errorFailure?.detail }
+
+    func dismissError() { errorFailure = nil }
+
+    private func showError(_ title: String, _ failure: OwnerFacingCopy.Failure) {
+        errorTitle = title
+        errorFailure = failure
+    }
+
+    /// A failure with nothing technical to hide: the message is the whole story.
+    private func showError(_ title: String, message: String) {
+        showError(title, OwnerFacingCopy.Failure(summary: message, detail: nil))
+    }
     /// Cleared by whichever confirmation-dialog button runs — same no-op-setter/
     /// clear-in-button-action contract `SiteWindow.swift:898-916`'s delete confirmation uses
     /// (#968/#969), and `CommunitiesModel.leaveConfirmation`'s sibling pattern.
@@ -127,8 +147,14 @@ final class ModerationModel {
         moderators = settings.moderators ?? []
         members = await loadedMembers
         posts = await loadedPosts
-        pendingFollowers = await loadedPending
-        reports = await loadedReports
+        let (pending, pendingError) = await loadedPending
+        let (openReports, reportsError) = await loadedReports
+        pendingFollowers = pending
+        reports = openReports
+        // The two loads run concurrently, so they report together here rather than each raising
+        // its own alert: with a revoked token both fail, and the second alert would replace the
+        // first at random (#2324 review).
+        showLoadFailure(pendingError: pendingError, reportsError: reportsError)
         // A member banned in-app and then restored some other way (direct Worker/git access,
         // another Anglesite session) would otherwise show up in both lists at once.
         let currentMemberIDs = Set(members.map(\.id))
@@ -147,16 +173,15 @@ final class ModerationModel {
     /// make a real regression on this endpoint invisible to the owner indefinitely. No-ops
     /// (returns `[]`) until `ownActorURL`/`publishToken` are both available, same guard
     /// ``ban(_:)``/``removePost(_:)`` use.
-    private func loadPendingFollowers() async -> [PendingFollower] {
-        guard let ownActorURL, let publishToken else { return [] }
+    private func loadPendingFollowers() async -> (items: [PendingFollower], error: (any Error)?) {
+        guard let ownActorURL, let publishToken else { return ([], nil) }
         let client = CommunityMembershipClient(ownActorURL: ownActorURL, publishToken: publishToken, transport: membershipTransport)
         do {
-            return try await client.listFollowRequests()
+            return (try await client.listFollowRequests(), nil)
         } catch CommunityMembershipError.requestFailed(status: 404, body: _) {
-            return []
+            return ([], nil)
         } catch {
-            errorMessage = String(localized: "Couldn't load pending join requests: \(error.localizedDescription)")
-            return []
+            return ([], error)
         }
     }
 
@@ -166,17 +191,54 @@ final class ModerationModel {
     /// for the same reason: `GET <actor>/reports` (`davidwkeith/workers` PR #500) postdates the
     /// latest tagged `@dwk/workers` release as of this writing. Any other failure surfaces via
     /// `errorMessage`, same as ``loadPendingFollowers()``.
-    private func loadReports() async -> [FlagReport] {
-        guard let ownActorURL, let publishToken else { return [] }
+    private func loadReports() async -> (items: [FlagReport], error: (any Error)?) {
+        guard let ownActorURL, let publishToken else { return ([], nil) }
         let client = CommunityMembershipClient(ownActorURL: ownActorURL, publishToken: publishToken, transport: membershipTransport)
         do {
-            return try await client.listReports()
+            return (try await client.listReports(), nil)
         } catch CommunityMembershipError.requestFailed(status: 404, body: _) {
-            return []
+            return ([], nil)
         } catch {
-            errorMessage = String(localized: "Couldn't load reports: \(error.localizedDescription)")
-            return []
+            return ([], error)
         }
+    }
+
+    /// One alert for ``reload()``'s two Worker loads (#2292): the specific copy when one failed,
+    /// a combined one — with both thrown errors under Show Details — when both did.
+    private func showLoadFailure(pendingError: (any Error)?, reportsError: (any Error)?) {
+        let retry = String(localized: "Choose Website ▸ Moderation… again to retry.")
+        switch (pendingError, reportsError) {
+        case (nil, nil):
+            return
+        case let (pendingError?, nil):
+            showError(String(localized: "Couldn't Load Join Requests"), OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't load your pending join requests."),
+                safe: String(localized: "No request was approved or turned away."),
+                next: retry,
+                error: pendingError))
+        case let (nil, reportsError?):
+            showError(String(localized: "Couldn't Load Reports"), OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't load your community's reports."),
+                safe: String(localized: "No report was changed."),
+                next: retry,
+                error: reportsError))
+        case let (pendingError?, reportsError?):
+            let combined = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't load your join requests or reports."),
+                safe: String(localized: "No request or report was changed."),
+                next: retry)
+            showError(String(localized: "Couldn't Load Moderation"), OwnerFacingCopy.Failure(
+                summary: combined.summary,
+                detail: [pendingError, reportsError].map(OwnerPhrasing.technicalDetail(for:)).joined(separator: "\n\n")))
+        }
+    }
+
+    /// The guard every Worker action shares: with no public URL (no actor to act as) or no
+    /// publish token (minted by the first publish's Worker provisioning), Anglesite didn't try. One place, so the six callers can't drift apart again (#2324 review).
+    private func showNotPublishedYet() {
+        showError(
+            String(localized: "Publish Your Site First"),
+            message: String(localized: "Moderation works on your published site, and Anglesite hasn't set it up there yet. Publish your site, then try again."))
     }
 
     /// Re-evaluates ``canReviewComments`` from disk. No-ops until ``configure(site:)`` has run.
@@ -254,7 +316,7 @@ final class ModerationModel {
                                         configDirectory: configDirectory, secretStore: secretStore)
         heldInteractions.removeAll { $0.id == item.id }
         if outcome == .publishFailed {
-            errorMessage = String(localized: "Couldn't publish this comment right now. It will be published the next time this site syncs.")
+            showError(String(localized: "Comment Not Published Yet"), message: String(localized: "Couldn't publish this comment right now. It will be published the next time this site syncs."))
         }
     }
 
@@ -300,7 +362,7 @@ final class ModerationModel {
 
     func ban(_ member: CommunityMember) async throws {
         guard let ownActorURL, let publishToken else {
-            errorMessage = OwnerFacingCopy.noPublicAddressYet
+            showNotPublishedYet()
             return
         }
         let client = CommunityMembershipClient(ownActorURL: ownActorURL, publishToken: publishToken, transport: membershipTransport)
@@ -312,8 +374,15 @@ final class ModerationModel {
     func confirmBan() async {
         guard let member = banConfirmation else { return }
         banConfirmation = nil
-        do { try await ban(member) }
-        catch { errorMessage = String(localized: "Couldn't ban \(member.name ?? member.actorURL.absoluteString): \(error.localizedDescription)") }
+        do {
+            try await ban(member)
+        } catch {
+            showError(String(localized: "Couldn't Ban the Member"), OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't ban \(member.name ?? member.actorURL.absoluteString)."),
+                safe: String(localized: "They are still a member of your community."),
+                next: String(localized: "Try again."),
+                error: error))
+        }
     }
 
     /// Reverses a ban (#1742) — posts `Add` (``CommunityMembershipClient/add(target:)``, the AS2
@@ -323,7 +392,7 @@ final class ModerationModel {
     /// ``addModerator(_:)`` already use.
     func unban(_ member: CommunityMember) async {
         guard let ownActorURL, let publishToken else {
-            errorMessage = OwnerFacingCopy.noPublicAddressYet
+            showNotPublishedYet()
             return
         }
         let client = CommunityMembershipClient(ownActorURL: ownActorURL, publishToken: publishToken, transport: membershipTransport)
@@ -332,7 +401,11 @@ final class ModerationModel {
             bannedMembers.removeAll { $0.id == member.id }
             members.append(member)
         } catch {
-            errorMessage = String(localized: "Couldn't unban \(member.name ?? member.actorURL.absoluteString): \(error.localizedDescription)")
+            showError(String(localized: "Couldn't Unban the Member"), OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't unban \(member.name ?? member.actorURL.absoluteString)."),
+                safe: String(localized: "They are still banned."),
+                next: String(localized: "Try again."),
+                error: error))
         }
     }
 
@@ -342,7 +415,7 @@ final class ModerationModel {
     /// precedent.
     func approve(_ follower: PendingFollower) async {
         guard let ownActorURL, let publishToken else {
-            errorMessage = OwnerFacingCopy.noPublicAddressYet
+            showNotPublishedYet()
             return
         }
         let client = CommunityMembershipClient(ownActorURL: ownActorURL, publishToken: publishToken, transport: membershipTransport)
@@ -350,13 +423,17 @@ final class ModerationModel {
             try await client.acceptFollow(target: follower.actor)
             pendingFollowers.removeAll { $0.id == follower.id }
         } catch {
-            errorMessage = String(localized: "Couldn't approve \(follower.actor.absoluteString): \(error.localizedDescription)")
+            showError(String(localized: "Couldn't Approve the Request"), OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't approve the join request from \(follower.actor.absoluteString)."),
+                safe: String(localized: "The request is still waiting for you."),
+                next: String(localized: "Try again."),
+                error: error))
         }
     }
 
     func removePost(_ post: AnnouncedPost) async throws {
         guard let ownActorURL, let publishToken else {
-            errorMessage = OwnerFacingCopy.noPublicAddressYet
+            showNotPublishedYet()
             return
         }
         let client = CommunityMembershipClient(ownActorURL: ownActorURL, publishToken: publishToken, transport: membershipTransport)
@@ -375,8 +452,15 @@ final class ModerationModel {
     func confirmRemove() async {
         guard let post = removeConfirmation else { return }
         removeConfirmation = nil
-        do { try await removePost(post) }
-        catch { errorMessage = String(localized: "Couldn't remove this post: \(error.localizedDescription)") }
+        do {
+            try await removePost(post)
+        } catch {
+            showError(String(localized: "Couldn't Remove the Post"), OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't remove this post."),
+                safe: String(localized: "The post is still in your community."),
+                next: String(localized: "Try again."),
+                error: error))
+        }
     }
 
     /// Validates and appends an actor IRI to `SiteSettings.moderators`, persisting via
@@ -395,7 +479,7 @@ final class ModerationModel {
         guard let url = URL(string: trimmed), let scheme = url.scheme, url.host != nil,
             ["http", "https"].contains(scheme.lowercased())
         else {
-            errorMessage = String(localized: "Enter a valid actor URL, e.g. https://example.social/users/alice.")
+            showError(String(localized: "Couldn't Add the Moderator"), message: String(localized: "Enter a valid actor URL, e.g. https://example.social/users/alice."))
             return false
         }
         guard let configDirectory else { return false }
@@ -410,7 +494,11 @@ final class ModerationModel {
             moderators = updated
             return true
         } catch {
-            errorMessage = String(localized: "Couldn't save the moderator: \(error.localizedDescription)")
+            showError(String(localized: "Couldn't Add the Moderator"), OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't add the moderator."),
+                safe: String(localized: "Your list of moderators is unchanged."),
+                next: String(localized: "Try again."),
+                error: error))
             return false
         }
     }
@@ -428,7 +516,11 @@ final class ModerationModel {
             try await store.save(settings)
             moderators = updated
         } catch {
-            errorMessage = String(localized: "Couldn't remove the moderator: \(error.localizedDescription)")
+            showError(String(localized: "Couldn't Remove the Moderator"), OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't remove the moderator."),
+                safe: String(localized: "Your list of moderators is unchanged."),
+                next: String(localized: "Try again."),
+                error: error))
         }
     }
 
@@ -440,7 +532,7 @@ final class ModerationModel {
     /// ``target`` isn't cleared by this).
     func dismissReport(_ report: FlagReport) async {
         guard let ownActorURL, let publishToken else {
-            errorMessage = OwnerFacingCopy.noPublicAddressYet
+            showNotPublishedYet()
             return
         }
         let client = CommunityMembershipClient(ownActorURL: ownActorURL, publishToken: publishToken, transport: membershipTransport)
@@ -448,7 +540,11 @@ final class ModerationModel {
             try await client.resolveReport(activityID: report.activityID)
             reports.removeAll { $0.id == report.id }
         } catch {
-            errorMessage = String(localized: "Couldn't dismiss this report: \(error.localizedDescription)")
+            showError(String(localized: "Couldn't Dismiss the Report"), OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't dismiss this report."),
+                safe: String(localized: "The report is still open."),
+                next: String(localized: "Try again."),
+                error: error))
         }
     }
 
@@ -461,11 +557,11 @@ final class ModerationModel {
     /// removed some other way still shows up for review rather than vanishing silently.
     func removeReportTarget(_ report: FlagReport) async throws {
         guard let target = report.target else {
-            errorMessage = String(localized: "This report doesn't name a specific member or post to remove.")
+            showError(String(localized: "Couldn't Remove the Reported Content"), message: String(localized: "This report doesn't name a specific member or post to remove."))
             return
         }
         guard let ownActorURL, let publishToken else {
-            errorMessage = OwnerFacingCopy.noPublicAddressYet
+            showNotPublishedYet()
             return
         }
         let client = CommunityMembershipClient(ownActorURL: ownActorURL, publishToken: publishToken, transport: membershipTransport)
@@ -475,7 +571,14 @@ final class ModerationModel {
     func confirmRemoveReportTarget() async {
         guard let report = removeReportTargetConfirmation else { return }
         removeReportTargetConfirmation = nil
-        do { try await removeReportTarget(report) }
-        catch { errorMessage = String(localized: "Couldn't remove the reported content: \(error.localizedDescription)") }
+        do {
+            try await removeReportTarget(report)
+        } catch {
+            showError(String(localized: "Couldn't Remove the Reported Content"), OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't remove the reported content."),
+                safe: String(localized: "The content is still there, and the report is still open."),
+                next: String(localized: "Try again."),
+                error: error))
+        }
     }
 }

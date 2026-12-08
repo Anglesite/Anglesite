@@ -35,16 +35,20 @@ import Foundation
             EmailSetupPlanner.RecordTemplate(type: "TXT", name: "@", content: "v=spf1 include:icloud.com ~all")))
     }
 
-    @Test func appleRequiresDKIMAndVerificationAsManualSteps() {
+    @Test func appleAddsItsSignatureRecordAndAsksOnlyForVerification() {
         let plan = EmailSetupPlanner.dnsPlan(for: .icloudPlus, domain: "example.com", dmarcReportEmail: "me@example.com")
-        #expect(plan.manualSteps.count == 2)
-        #expect(plan.manualSteps.contains { $0.instructions.contains("apple-domain-verification=") })
+        // #2311: Apple's DKIM CNAME follows from the domain, so only the verification token is pasted.
+        #expect(plan.records.contains(EmailSetupPlanner.RecordTemplate(
+            type: "CNAME", name: "sig1._domainkey", content: "sig1.dkim.example.com.at.icloudmailadmin.com")))
+        #expect(plan.providerValues.map(\.kind) == [.verification(prefix: nil)])
+        let business = EmailSetupPlanner.dnsPlan(for: .appleBusiness, domain: "example.com", dmarcReportEmail: "me@example.com")
+        #expect(business.providerValues.map(\.kind) == [.verification(prefix: "apple-domain-verification=")])
     }
 
     @Test func fastmailPlanIsFullyPrefillable() {
         let plan = EmailSetupPlanner.dnsPlan(for: .fastmail, domain: "example.com", dmarcReportEmail: "owner@example.com")
-        // Fastmail's DKIM CNAMEs are derivable from the domain — no manual steps at all.
-        #expect(plan.manualSteps.isEmpty)
+        // Fastmail's DKIM CNAMEs are derivable from the domain — nothing to paste at all.
+        #expect(plan.providerValues.isEmpty)
         let dkim = plan.records.filter { $0.type == "CNAME" }
         #expect(dkim.map(\.name) == ["fm1._domainkey", "fm2._domainkey", "fm3._domainkey"])
         #expect(dkim.first?.content == "fm1.example.com.dkim.fmhosted.com")
@@ -57,7 +61,8 @@ import Foundation
         let mx = plan.records.filter { $0.type == "MX" }
         #expect(mx.count == 5)
         #expect(mx.map { $0.priority } == [1, 5, 5, 10, 10])
-        #expect(plan.manualSteps.count == 1) // DKIM is account-generated.
+        // DKIM is account-generated: the owner pastes the key, Anglesite adds it at google._domainkey.
+        #expect(plan.providerValues.map(\.kind) == [.signatureKey(selector: "google")])
     }
 
     @Test func protonUsesQuarantineDMARC() {
@@ -122,9 +127,9 @@ import Foundation
             in: plan, existingSPFRecordContent: "v=spf1 include:_spf.mx.cloudflare.net ~all")
         let spf = reconciled.records.first { $0.type == "TXT" && $0.name == "@" }
         #expect(spf?.content == "v=spf1 include:icloud.com include:_spf.mx.cloudflare.net ~all")
-        // Every other record (MX, manual steps) is untouched.
+        // Every other record (MX, provider values) is untouched.
         #expect(reconciled.records.filter { $0.type == "MX" } == plan.records.filter { $0.type == "MX" })
-        #expect(reconciled.manualSteps == plan.manualSteps)
+        #expect(reconciled.providerValues == plan.providerValues)
     }
 
     @Test func reconcilingExistingSPFIsIdempotentWhenIncludeAlreadyPresent() {

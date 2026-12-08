@@ -22,7 +22,7 @@ struct DomainConflictSheetView: View {
             }
             HStack {
                 Spacer()
-                Button("OK") { onDismiss() }
+                Button("Close") { onDismiss() }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
             }

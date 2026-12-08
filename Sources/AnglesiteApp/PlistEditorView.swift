@@ -165,6 +165,7 @@ struct PlistEditorView: View {
                 Label("Can't open website details", systemImage: "exclamationmark.triangle")
             } description: {
                 Text(loadError)
+                if let detail = model.loadErrorDetail { FailureDetailsView(detail: detail) }
             }
         } else if model.isLoading {
             ProgressView().controlSize(.small)
@@ -182,55 +183,58 @@ struct PlistEditorView: View {
 
                     if let validationMessage = model.validationMessage {
                         Label(validationMessage, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                            .labelStyle(.status(.warning))
                             .font(.callout)
                     }
                     if selectedTab != .analytics, let analyticsError = model.analyticsError {
                         Label(analyticsError, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                            .labelStyle(.status(.warning))
                             .font(.callout)
                     }
                     if selectedTab != .analytics, let utmCodesError = model.utmCodesError {
                         Label(utmCodesError, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                            .labelStyle(.status(.warning))
                             .font(.callout)
                     }
                     if selectedTab != .website, let langError = model.langError {
                         Label(langError, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                            .labelStyle(.status(.warning))
                             .font(.callout)
                     }
                     if selectedTab != .redirects, let redirectsError = model.redirectsError {
                         Label(redirectsError, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                            .labelStyle(.status(.warning))
                             .font(.callout)
                     }
                     if selectedTab != .licensing, let licensingError = model.licensingError {
                         Label(licensingError, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                            .labelStyle(.status(.warning))
                             .font(.callout)
                     }
                     if selectedTab != .emailSecurity, let mtaStsError = model.mtaStsError {
                         Label(mtaStsError, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                            .labelStyle(.status(.warning))
                             .font(.callout)
                     }
                     if selectedTab != .securityReports, let securityReportingError = model.securityReportingError {
                         Label(securityReportingError, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                            .labelStyle(.status(.warning))
                             .font(.callout)
                     }
 
                     switch selectedTab {
                     case .website:
+                        inTabError(model.langError, detail: model.langErrorDetail)
                         websiteTab
                     case .analytics:
                         analyticsTab
                     case .redirects:
+                        inTabError(model.redirectsError, detail: model.redirectsErrorDetail)
                         redirectsTab
                     case .licensing:
                         ContentLicensingTab(model: model)
                     case .emailSecurity:
+                        inTabError(model.mtaStsError, detail: model.mtaStsErrorDetail)
                         emailSecurityTab
                     case .securityReports:
                         securityReportsTab
@@ -242,6 +246,20 @@ struct PlistEditorView: View {
                 }
                 .padding()
                 .frame(maxWidth: .infinity, alignment: .topLeading)
+            }
+        }
+    }
+
+    /// A tab's own error, for the tabs whose error otherwise shows only in the banner on the
+    /// other tabs (#2292): the owner summary, with the technical text under Show Details.
+    @ViewBuilder
+    private func inTabError(_ summary: String?, detail: String?) -> some View {
+        if let summary {
+            VStack(alignment: .leading, spacing: 4) {
+                Label(summary, systemImage: "exclamationmark.triangle.fill")
+                    .labelStyle(.status(.warning))
+                    .font(.callout)
+                if let detail { FailureDetailsView(detail: detail) }
             }
         }
     }
@@ -299,8 +317,9 @@ struct PlistEditorView: View {
             }
             if let iconError = model.iconError {
                 Label(iconError, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+                    .labelStyle(.status(.warning))
                     .font(.callout)
+                if let detail = model.iconErrorDetail { FailureDetailsView(detail: detail) }
             }
             publishingSection
             auditsSection
@@ -324,9 +343,9 @@ struct PlistEditorView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if let externalLinkCheckError = model.externalLinkCheckError {
-                    Text(externalLinkCheckError)
+                    StatusLabel(externalLinkCheckError, tone: .danger)
                         .font(.callout)
-                        .foregroundStyle(.red)
+                    if let detail = model.externalLinkCheckErrorDetail { FailureDetailsView(detail: detail) }
                 }
             }
         }
@@ -410,7 +429,9 @@ struct PlistEditorView: View {
                             Button {
                                 showingCustomAnalyticsHelp = true
                             } label: {
-                                Image(systemName: "questionmark.circle")
+                                Label("About custom analytics", systemImage: "questionmark.circle")
+                                    .labelStyle(.iconOnly)
+                                    .minimumHitRegion()
                             }
                             .buttonStyle(.plain)
                             .help("About custom analytics")
@@ -445,8 +466,9 @@ struct PlistEditorView: View {
                 }
                 if let customAnalyticsMessage {
                     Label(customAnalyticsMessage, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
+                        .labelStyle(.status(.warning))
                         .font(.callout)
+                    if let detail = model.analyticsErrorDetail { FailureDetailsView(detail: detail) }
                 }
             }
             rumSummarySection
@@ -478,8 +500,9 @@ struct PlistEditorView: View {
                             .controlSize(.small)
                     } else if let rumSummaryError = model.rumSummaryError {
                         Label(rumSummaryError, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                            .labelStyle(.status(.warning))
                             .font(.callout)
+                        if let detail = model.rumSummaryErrorDetail { FailureDetailsView(detail: detail) }
                     } else if let summary = model.rumSummary {
                         if summary.dailyPageviews.isEmpty {
                             Text("No traffic recorded in the last 7 days.")
@@ -663,13 +686,12 @@ struct PlistEditorView: View {
             if model.mtaStsSettings.mode != .disabled {
                 SettingsBox(title: "Required DNS Records") {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Point mta-sts.\(displayDomain) at this published site and ensure it has a valid HTTPS certificate. Add these TXT records automatically, or copy them into Website → Manage Domain. The MTA-STS ID changes automatically when this policy changes.")
+                        Text("Point mta-sts.\(displayDomain) at this published site and ensure it has a valid HTTPS certificate. Publish DNS Records adds these TXT records for you. The MTA-STS ID changes automatically when this policy changes.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                         if mtaStsDNSRecords.isEmpty {
-                            Text("Enter a valid mail domain and at least one MX host to prepare the DNS records.")
+                            StatusLabel("Enter a valid mail domain and at least one MX host to prepare the DNS records.", tone: .warning)
                                 .font(.callout)
-                                .foregroundStyle(.orange)
                         } else {
                             ForEach(mtaStsDNSRecords, id: \.name) { record in
                                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -733,8 +755,9 @@ struct PlistEditorView: View {
 
             if let securityReportingError = model.securityReportingError {
                 Label(securityReportingError, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+                    .labelStyle(.status(.warning))
                     .font(.callout)
+                if let detail = model.securityReportingErrorDetail { FailureDetailsView(detail: detail) }
             }
 
             if model.isSavingSecurityReporting || model.isCheckingRepoSecurity {
@@ -772,12 +795,12 @@ struct PlistEditorView: View {
                                 if model.securityReportingRepoIsPrivate {
                                     Label("\(repo.owner)/\(repo.name) is now private, so researchers outside it can't reach this form. Make the repository public, or publish a different contact.", systemImage: "exclamationmark.triangle.fill")
                                         .font(.callout)
-                                        .foregroundStyle(.orange)
+                                        .labelStyle(.status(.warning))
                                 }
                                 if !model.securityReportingPVREnabled {
                                     Label("\(repo.owner)/\(repo.name) has private vulnerability reporting turned off, so this form can't accept reports yet. Turn it on, or publish a different contact.", systemImage: "exclamationmark.triangle.fill")
                                         .font(.callout)
-                                        .foregroundStyle(.orange)
+                                        .labelStyle(.status(.warning))
                                     Button("Enable Private Reporting") { isConfirmingEnablePVRForConfiguredRepo = true }
                                         .buttonStyle(.bordered)
                                         .disabled(model.isCheckingRepoSecurity || model.isSavingSecurityReporting || model.isAdoptingAdvisoryForm)
@@ -883,7 +906,7 @@ struct PlistEditorView: View {
                 if let lastError = model.securityReports.lastError {
                     Label(lastError, systemImage: "exclamationmark.triangle.fill")
                         .font(.callout)
-                        .foregroundStyle(.orange)
+                        .labelStyle(.status(.warning))
                 }
 
                 HStack {
@@ -1010,8 +1033,9 @@ struct PlistEditorView: View {
                     }
                     if let socialError = model.socialError {
                         Label(socialError, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                            .labelStyle(.status(.warning))
                             .font(.callout)
+                        if let detail = model.socialErrorDetail { FailureDetailsView(detail: detail) }
                     }
                     Link(destination: URL(string: "https://standard.site/")!) {
                         Label("Learn more about Atmosphere", systemImage: "arrow.up.forward.app")
@@ -1128,8 +1152,9 @@ struct PlistEditorView: View {
 
             if let workersError = model.workersError {
                 Label(workersError, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+                    .labelStyle(.status(.warning))
                     .font(.callout)
+                if let detail = model.workersErrorDetail { FailureDetailsView(detail: detail) }
             }
 
             ForEach(model.workerGroups) { group in
@@ -1174,8 +1199,9 @@ struct PlistEditorView: View {
             }
             if let inboxCaptureError = model.inboxCaptureError {
                 Label(inboxCaptureError, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+                    .labelStyle(.status(.warning))
                     .font(.callout)
+                if let detail = model.inboxCaptureErrorDetail { FailureDetailsView(detail: detail) }
             }
             if model.inboxCaptureEnabled {
                 Divider()
@@ -1193,9 +1219,8 @@ struct PlistEditorView: View {
                         }
                         .frame(minWidth: 240)
                     if let inboxForwardEmailError = model.inboxForwardEmailError {
-                        Text(inboxForwardEmailError)
+                        StatusLabel(inboxForwardEmailError, tone: .danger)
                             .font(.caption)
-                            .foregroundStyle(.red)
                     }
                     Text("Optional — also sends each submission to this address by email. Leave blank to keep submissions only in your site's inbox.")
                         .font(.caption)
@@ -1222,9 +1247,8 @@ struct PlistEditorView: View {
                         .frame(minWidth: 200)
                 }
                 if let error = model.activityPubUsernameError {
-                    Text(error)
+                    StatusLabel(error, tone: .danger)
                         .font(.caption)
-                        .foregroundStyle(.red)
                 }
                 Text(model.activityPubUsernameLocked
                     ? "People already follow you at this handle — it can't change without losing them."
