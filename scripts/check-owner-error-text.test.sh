@@ -63,6 +63,24 @@ printf '%s\n' "$raw" > "$repo/Sources/AnglesiteApp/New.swift"
 run_check "$repo"
 expect "an untracked new file is checked too" 1 "New.swift:1:"
 
+repo="$(make_repo subfolder)"
+mkdir -p "$repo/Sources/AnglesiteApp/Views"
+write "$repo" Sources/AnglesiteApp/Views/B.swift "$raw"
+run_check "$repo"
+expect "a use in a subfolder fails too" 1 "Views/B.swift:1:"
+
+repo="$(make_repo grep-error)"
+write "$repo" Sources/AnglesiteApp/A.swift 'let ok = true'
+# A `git` shim ahead of the real one: `git grep` fails with 128 (as on a real error); every
+# other subcommand runs the real git.
+shim="$tmp_root/shim-bin"
+mkdir -p "$shim"
+real_git="$(command -v git)"
+printf '#!/usr/bin/env bash\nif [[ "$1" == grep ]]; then echo "fatal: simulated" >&2; exit 128; fi\nexec "%s" "$@"\n' "$real_git" > "$shim/git"
+chmod +x "$shim/git"
+PATH="$shim:$PATH" run_check "$repo"
+expect "a git grep error fails closed" 1 "git grep failed (exit 128)"
+
 repo="$(make_repo marker)"
 write "$repo" Sources/AnglesiteApp/A.swift "log(\"\\(error.localizedDescription)\") // owner-error-text: not shown (Debug pane)"
 run_check "$repo"

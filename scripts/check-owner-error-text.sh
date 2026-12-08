@@ -22,8 +22,17 @@ cd "$repo_root"
 
 marker="owner-error-text: not shown"
 
-matches="$(git grep --untracked -n -F 'localizedDescription' -- 'Sources/AnglesiteApp/*.swift' \
-  | grep -v -F "$marker" || true)"
+# Fail closed: `git grep` exits 1 for no matches but above 1 on an error, and an error must not
+# pass as "zero uses".
+set +e
+found="$(git grep --untracked -n -F 'localizedDescription' -- 'Sources/AnglesiteApp/*.swift')"
+rc=$?
+set -e
+if (( rc > 1 )); then
+  echo "error: git grep failed (exit $rc); cannot check Sources/AnglesiteApp." >&2
+  exit 1
+fi
+matches="$(grep -v -F "$marker" <<<"$found" || true)"
 
 if [[ -n "$matches" ]]; then
   echo "error: localizedDescription in Sources/AnglesiteApp:" >&2
