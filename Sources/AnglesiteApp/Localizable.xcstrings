@@ -825,6 +825,9 @@
     "Anglesite couldn't read your GitHub sign-in." : {
 
     },
+    "Anglesite couldn't record the published URLs for this post." : {
+
+    },
     "Anglesite couldn't remove the moderator." : {
 
     },
@@ -1626,6 +1629,9 @@
     "Click Recheck to run the pre-deploy scan against this site." : {
 
     },
+    "Click Record Published URLs to try again." : {
+
+    },
     "Click Retry." : {
 
     },
@@ -2206,9 +2212,6 @@
 
     },
     "Couldn't read your contacts" : {
-
-    },
-    "Couldn't record the syndication URLs: %@" : {
 
     },
     "Couldn't remove %@. Make sure this site isn't being edited elsewhere, then try again." : {
@@ -4466,6 +4469,9 @@
     "Published URL (paste after posting)" : {
 
     },
+    "Published URLs recorded" : {
+
+    },
     "Published to GitHub" : {
 
     },
@@ -5535,9 +5541,6 @@
     "Sync will resume once this site's latest edits are saved into its history." : {
 
     },
-    "Syndication recorded" : {
-
-    },
     "TLS report mailbox" : {
 
     },
@@ -5644,6 +5647,9 @@
 
     },
     "The post is still in your community." : {
+
+    },
+    "The post is unchanged." : {
 
     },
     "The pre-deploy scan found issues that need fixing before this site can ship." : {
