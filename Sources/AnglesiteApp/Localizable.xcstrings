@@ -318,9 +318,6 @@
     "A WAF rule was added so Bot Fight Mode doesn't block the AI Search crawler." : {
 
     },
-    "A custom token named “Anglesite” should be pre-filled with all permissions Anglesite uses. If it isn’t, add at least the “Edit Cloudflare Workers” template’s permissions plus **Account Settings: Read** (needed to identify your account) so deploying works — Anglesite will ask again when a feature needs more access. Click **Continue to summary**." : {
-
-    },
     "A few questions so copy suggestions sound like you. Leave anything blank to skip it." : {
 
     },
@@ -397,9 +394,6 @@
 
     },
     "AI systems" : {
-
-    },
-    "API token" : {
 
     },
     "About Anglesite" : {
@@ -927,6 +921,9 @@
     "Anglesite plugin" : {
 
     },
+    "Anglesite uses this access to put your website online, connect its address and email, protect it, and show its visitor numbers. Anglesite buys nothing unless you approve the price first. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ Advanced ▸ Credentials." : {
+
+    },
     "Anglesite's safety check couldn't run, so nothing was published." : {
 
     },
@@ -1319,6 +1316,9 @@
     "Buy directly on the Cloudflare dashboard instead" : {
 
     },
+    "Buying a domain needs a one-time sign-in to your Cloudflare account." : {
+
+    },
     "By Content Type" : {
 
     },
@@ -1581,9 +1581,6 @@
     "Clear Filter" : {
 
     },
-    "Click **Create Token**, then copy it and paste it below." : {
-
-    },
     "Click Cancel, then choose Sign In… again." : {
 
     },
@@ -1618,6 +1615,9 @@
 
     },
     "Cloudflare didn't accept this publish. Your site online is unchanged, and your edits are saved." : {
+
+    },
+    "Cloudflare didn't let Anglesite buy domains. Remove the Cloudflare sign-in or saved token in Settings ▸ Advanced ▸ Credentials, then search again." : {
 
     },
     "Cloudflare periodically updates this zone's robots.txt with named-bot rules for the categories you choose there (Search, Agent, Training). Anglesite's own \"AI Answers\"/\"AI Training\" signals above still apply either way." : {
@@ -3749,6 +3749,9 @@
     "No scoped styles" : {
 
     },
+    "No search is waiting — close this and search again." : {
+
+    },
     "No stylesheets" : {
 
     },
@@ -3903,9 +3906,6 @@
 
     },
     "Open Cloudflare" : {
-
-    },
-    "Open Cloudflare API tokens" : {
 
     },
     "Open Cloudflare Domains" : {
@@ -4139,7 +4139,7 @@
     "Point at a checkout of the plugin (e.g. `../anglesite`) to iterate without rebuilding the app." : {
 
     },
-    "Point mta-sts.%@ at this published site and ensure it has a valid HTTPS certificate. Add these TXT records automatically, or copy them into Website → Manage Domain. The MTA-STS ID changes automatically when this policy changes." : {
+    "Point mta-sts.%@ at this published site and ensure it has a valid HTTPS certificate. Publish DNS Records adds these TXT records for you. The MTA-STS ID changes automatically when this policy changes." : {
 
     },
     "Polar" : {
@@ -4332,9 +4332,6 @@
 
     },
     "Publishing is set to Hand-authored, so Anglesite isn't generating security.txt for this site. Add this address to your own file if you want to route reports to GitHub:" : {
-
-    },
-    "Publishing needs a one-time API token. It takes about a minute." : {
 
     },
     "Publishing needs a one-time personal access token. It takes about a minute." : {
@@ -6191,6 +6188,9 @@
 
     },
     "Your Cloudflare sign-in can't read your EmDash sites, so they can't be found. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here." : {
+
+    },
+    "Your Cloudflare sign-in has ended. Search again to sign in." : {
 
     },
     "Your Cloudflare token can't manage KV namespaces — recreate it from Settings → Credentials." : {
