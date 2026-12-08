@@ -24,6 +24,13 @@ public enum WYSIWYGOpTranslator {
     public static func translate(_ op: Op, requestId: String, path: String, baseVersion: String, rootId: BlockId) -> EditMessage {
         switch op {
         case .insertBlock(let parentId, _, let index, _, let block):
+            if let markup = block.markup {
+                // A pasted block (#2316): its whole source markup, inserted verbatim. Takes
+                // precedence over `manifestName`, which would build a new, empty block.
+                return ComponentStructureEditBuilder.insertBlockNode(
+                    id: requestId, path: path, baseVersion: baseVersion,
+                    parentId: resolveParent(parentId, rootId: rootId), index: index, node: .raw(markup: markup))
+            }
             if let manifestName = block.manifestName {
                 // The sidecar resolves `manifestBlock` against its own `blocks.manifest.json`
                 // and computes the correct `{tag, componentPath}` + frontmatter import itself —
