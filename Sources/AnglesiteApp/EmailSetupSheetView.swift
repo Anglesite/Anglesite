@@ -130,9 +130,9 @@ struct EmailSetupSheetView: View {
             Text("Is this email for you personally, or for a registered business?")
                 .font(.headline).multilineTextAlignment(.center).frame(maxWidth: 420)
             HStack(spacing: 12) {
-                Button("Just me") { model.choose(appleTier: .personal) }
+                Button("Just Me") { model.choose(appleTier: .personal) }
                     .buttonStyle(.borderedProminent)
-                Button("Registered business") { model.choose(appleTier: .registeredBusiness) }
+                Button("Registered Business") { model.choose(appleTier: .registeredBusiness) }
             }
             Spacer()
         }

@@ -333,7 +333,7 @@ final class DeployModel {
         return nil
     }
 
-    /// Renders the captured log lines as plain text for the "Copy log" affordance on failure.
+    /// Renders the captured log lines as plain text for the "Copy Log" affordance on failure.
     var logText: String {
         logLines.map(\.text).joined(separator: "\n")
     }
@@ -877,7 +877,7 @@ final class DeployModel {
         domainConfigDriftPresented = false
     }
 
-    /// Called by the paid-plan confirmation sheet's "Enable & retry" button. Persists the
+    /// Called by the paid-plan confirmation sheet's "Enable & Retry" button. Persists the
     /// acknowledgment into `SiteSettings` (so future deploys never re-prompt) and retries the
     /// parked deploy — `runDeploy` re-reads settings and passes `acknowledgesPaidPlan: true`
     /// into `SocialWorkerProvisionCommand.provision`, which then creates the Queue.

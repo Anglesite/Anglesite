@@ -291,7 +291,7 @@ struct AuditSheetView: View {
     private var footer: some View {
         HStack {
             if !model.isRunning, case .succeeded = model.phase {
-                Button("Run again") {
+                Button("Run Again") {
                     onRunAgain()
                 }
             } else if !model.isRunning, case .failed(_, _, let tail) = model.phase {
@@ -299,7 +299,7 @@ struct AuditSheetView: View {
                     onRunAgain()
                 }
                 if !tail.isEmpty {
-                    Button("Copy log") {
+                    Button("Copy Log") {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(model.logText, forType: .string)
                     }

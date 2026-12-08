@@ -315,7 +315,7 @@ struct DomainSheetView: View {
         HStack {
             switch model.phase {
             case .idle:
-                Button("Load records") { model.resolveAndLoad() }
+                Button("Load Records") { model.resolveAndLoad() }
                     .disabled(model.domainInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .buttonStyle(.borderedProminent)
             case .addingRecord(let draft, _, _):
