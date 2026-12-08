@@ -108,7 +108,8 @@ See [#644](https://github.com/Anglesite/Anglesite/issues/644) /
   `error: fatalError` sentinel at the tail otherwise (misdiagnosed as a
   toolchain crash four times before this annotation step existed — see
   [#1335](https://github.com/Anglesite/Anglesite/issues/1335)). Check the job
-  summary/annotations, not just the raw log tail.
+  summary/annotations, not just the raw log tail. `linux-build-test` has the
+  same steps (see its paragraph below).
 - **Fails at "Check no test UserDefaults suites leaked":** a test used a
   hand-rolled `UserDefaults(suiteName:)` instead of
   `AnglesiteTestSupport`'s `TemporaryUserDefaults` and left a plist behind.
@@ -541,6 +542,13 @@ example `ProcessSupervisorRunLoggingPortableTests`); the Darwin-only names
 match nothing. A red in the isolated step is a real failure of a suite with
 a wall-clock bound, not cross-suite contention: reproduce it with
 `scripts/test-timing-sensitive.sh` in the `swift:6.3.3-noble` container.
+Both Linux test steps also tee their output and, on failure, run
+`scripts/annotate-swift-log.sh` (#2394), as `build-test` does: a test-target
+compile error shows as an annotation with a repo-relative path, and the job
+summary has the error digest. A failing *test* (not a compile error) gets no
+annotation, on Linux or macOS: the summary shows the log's last 40 lines, so
+search the raw log for `✘` to find it
+([#2405](https://github.com/Anglesite/Anglesite/issues/2405) tracks annotating these too).
 
 ## Cache-key troubleshooting (all lanes)
 
