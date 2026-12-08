@@ -314,6 +314,12 @@ function postLog(message: string, isWarning = false): void {
   window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "log", level: isWarning ? "warning" : "info", message });
 }
 
+/** Shown on Return over text that can't be edited in place (#2393). About the page, not the
+ *  markup: the owner sees a button or a value that fills in by itself, not a component or an
+ *  expression. English only, like this engine's other toasts (`image-drop.ts`). */
+export const LOCKED_TEXT_NOTICE =
+  "This text includes a button or a value that fills in by itself, so it can't be edited here.";
+
 const SET_ASIDE_NOTICE_KEY = "anglesite-wysiwyg-set-aside-notice";
 const SET_ASIDE_NOTICE_MS = 10_000;
 
@@ -424,6 +430,7 @@ window.__anglesiteWysiwygMount = {
       // dispatched independently, so a fast select-then-Tab could otherwise land the focus
       // request against native's still-stale prior selection.
       (direction, blockId) => window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "focus-inspector", direction, blockId }),
+      () => showToast(LOCKED_TEXT_NOTICE),
     );
     window.__anglesiteWysiwygAccessibility = new AccessibilityAnnotator(engine, displayNames);
     // `wireSelection` below posts every `"selection-changed"` engine event to native regardless of
