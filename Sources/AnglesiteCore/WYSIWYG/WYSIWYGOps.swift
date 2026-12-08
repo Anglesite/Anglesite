@@ -123,8 +123,17 @@ public struct BlockNodeContent: Codable, Equatable, Sendable {
     /// See `BlockNode.manifestName`'s doc comment — identical purpose, `BlockNodeContent` is
     /// `BlockNode` minus `id`.
     public var manifestName: String?
+    /// The block's whole source markup, children and text included, when the app has it — set
+    /// only by block Paste (#2316), from the markup the sidecar returned when the block was cut.
+    /// When present, `WYSIWYGOpTranslator` inserts it verbatim as a `raw` node and
+    /// `SidecarWYSIWYGHostTransport` sends no prop/text follow-ups, because the markup already
+    /// carries them. App-side only: the JS engine never sets or reads it.
+    public var markup: String?
+    /// The component imports `markup` needs (#2316) — sent with the raw insert so the sidecar
+    /// adds any the destination page lacks. Ignored when `markup` is `nil`.
+    public var imports: [ComponentStructureEditBuilder.RawImport]?
 
-    public init(kind: BlockKind, componentName: String, props: [String: PropValue], slots: [String: [BlockId]], sourceSpan: [Int], richText: [RichTextRun]? = nil, manifestName: String? = nil) {
+    public init(kind: BlockKind, componentName: String, props: [String: PropValue], slots: [String: [BlockId]], sourceSpan: [Int], richText: [RichTextRun]? = nil, manifestName: String? = nil, markup: String? = nil, imports: [ComponentStructureEditBuilder.RawImport]? = nil) {
         self.kind = kind
         self.componentName = componentName
         self.props = props
@@ -132,6 +141,8 @@ public struct BlockNodeContent: Codable, Equatable, Sendable {
         self.sourceSpan = sourceSpan
         self.richText = richText
         self.manifestName = manifestName
+        self.markup = markup
+        self.imports = imports
     }
 }
 
