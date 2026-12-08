@@ -125,6 +125,71 @@ enum OwnerFacingCopy {
         }
     }
 
+    // MARK: Preview (#2292)
+
+    /// The preview pane's line for a `SiteRuntimeState.failed` message. The message is technical
+    /// (a container error, a Cloudflare reply, a developer hint), so it goes only in `detail`;
+    /// an unrecognized message is shown as-is, like `operation(reason:exitCode:)`'s `.unknown`.
+    static func preview(message: String) -> Failure {
+        let safe = String(localized: "Your site is unchanged.")
+        let detail = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        let summary: String
+        switch OwnerPhrasing.previewKind(for: message) {
+        case .unknown:
+            return Failure(summary: detail, detail: nil)
+        case .notConnected:
+            return Failure(summary: String(localized: "Connect a Cloudflare account to preview this site."), detail: nil)
+        case .virtualizationUnavailable:
+            summary = OwnerPhrasing.compose(
+                happened: String(localized: "This Mac can't run a local preview."),
+                safe: safe)
+        case .runtimeUnavailable:
+            summary = OwnerPhrasing.compose(
+                happened: String(localized: "This Mac can't run the preview yet."),
+                safe: safe)
+        case .imageMissing:
+            summary = OwnerPhrasing.compose(
+                happened: String(localized: "Anglesite couldn't start the preview, because part of Anglesite is missing."),
+                safe: safe,
+                next: String(localized: "Reinstall Anglesite, then try again."))
+        case .couldNotLoadSite:
+            summary = OwnerPhrasing.compose(
+                happened: String(localized: "Anglesite couldn't load this site into the preview."),
+                safe: safe,
+                next: String(localized: "Try again."))
+        case .previewOutOfDate:
+            summary = OwnerPhrasing.compose(
+                happened: String(localized: "Anglesite couldn't connect to the preview."),
+                safe: safe,
+                next: String(localized: "Update Anglesite, then try again."))
+        case .networkingStuck:
+            summary = OwnerPhrasing.compose(
+                happened: String(localized: "Anglesite couldn't start the preview, because this Mac's preview networking is stuck."),
+                safe: safe,
+                next: String(localized: "Choose Restart Networking & Retry. If that doesn't help, quit other apps that run virtual machines, or restart your Mac."))
+        case .partsDontFit:
+            summary = OwnerPhrasing.compose(
+                happened: String(localized: "The preview can't start, because parts of this site need different versions of the same add-on."),
+                safe: safe)
+        case .signInRejected:
+            summary = OwnerPhrasing.compose(
+                happened: String(localized: "Cloudflare didn't accept your sign-in, so the preview can't start."),
+                safe: safe,
+                next: String(localized: "Sign in again in Settings."))
+        case .cloudflareUnreachable:
+            summary = OwnerPhrasing.compose(
+                happened: String(localized: "Anglesite couldn't reach Cloudflare to start the preview."),
+                safe: safe,
+                next: String(localized: "Check your connection, then try again."))
+        case .couldNotStart:
+            summary = OwnerPhrasing.compose(
+                happened: String(localized: "Anglesite couldn't start the preview."),
+                safe: safe,
+                next: String(localized: "Try again."))
+        }
+        return Failure(summary: summary, detail: detail)
+    }
+
     // MARK: Safety check (pre-deploy gate)
 
     /// One safety-check finding as the blocked-publish sheet shows it (#2211). `title` names what

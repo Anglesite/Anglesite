@@ -2267,9 +2267,15 @@ struct SiteWindow: View {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.largeTitle).foregroundStyle(.orange)
                     Text("Can't preview \(site.name)").font(.headline)
-                    Text(message)
+                    // The runtime's message is technical: owner copy here, the message itself
+                    // under Show Details (#2292).
+                    let failure = OwnerFacingCopy.preview(message: message)
+                    Text(failure.summary)
                         .font(.callout).foregroundStyle(.secondary)
                         .multilineTextAlignment(.center).frame(maxWidth: 420)
+                    if let detail = failure.detail {
+                        FailureDetailsView(detail: detail).frame(maxWidth: 420)
+                    }
                     // Only for the vmnet failures `VmnetFailureRecovery` recognizes — plain Retry
                     // alone would keep reusing the same wedged network object (#812).
                     if VmnetFailureRecovery.isRecoverable(failureMessage: message) {

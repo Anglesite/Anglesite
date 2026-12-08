@@ -79,7 +79,7 @@ struct LiveSiteRuntimeFactory: SiteRuntimeFactory {
         provisioning: BundledImageProvisioningReport
     ) -> String {
         let reason = fallbackReason(support: support, provisioning: provisioning)
-        return "Local container runtime is required, but it is not available yet (\(reason))."
+        return "\(PreviewFailureText.runtimeUnavailable), but it is not available yet (\(reason))."
     }
 
     private func logRuntimeSelection(_ text: String) {
