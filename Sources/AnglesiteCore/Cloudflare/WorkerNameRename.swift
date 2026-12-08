@@ -9,7 +9,7 @@ import Foundation
 /// regenerate would silently drop any social-feature config a user provisioned (via
 /// `SocialWorkerProvisionCommand`) before their first deploy.
 public enum WorkerNameRename {
-    /// Ways ``WorkerNameRename/apply(newName:siteDirectory:configDirectory:fileManager:)`` can
+    /// Ways ``WorkerNameRename/apply(newName:siteDirectory:configDirectory:repairingConfig:fileManager:)`` can
     /// refuse — all thrown before any write, so a failed rename never leaves the two files
     /// half-updated.
     public enum RenameError: Error, Equatable, Sendable {
