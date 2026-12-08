@@ -115,7 +115,18 @@ final class PlistEditorModel {
     private(set) var mtaStsError: String?
     private(set) var isSavingMtaSts = false
     private(set) var isPublishingMtaStsDNS = false
+    /// The result of connecting `mta-sts.<domain>` to the site after the records are published
+    /// (#2313). `nil` until a publish gets that far; cleared when a new publish starts.
+    private(set) var mtaStsHostOutcome: MTAStsPolicyHostCommand.Outcome?
+    /// A record plan that would remove something other than an older mail security setting,
+    /// held until the owner answers the confirmation (#2313). `nil` when nothing is waiting.
+    private(set) var pendingMtaStsChanges: [MTAStsDNSChange]?
+    /// Bound to the replace-confirmation alert. A plain stored flag, not derived from
+    /// `pendingMtaStsChanges`: the alert clears its binding as it closes, and that must not drop
+    /// the plan before the Replace button's action reads it.
+    var mtaStsReplaceConfirmationPresented = false
     private let domainOperations: any DomainOperationsService
+    private let mtaStsHost: MTAStsPolicyHostCommand
     var securityReportingSettings = SecurityReportingAsset.Settings()
     private(set) var savedSecurityReportingSettings = SecurityReportingAsset.Settings()
     private(set) var securityReportingError: String?
@@ -294,6 +305,7 @@ final class PlistEditorModel {
          appSettings: AppSettings = .shared,
          posseCredentials: @escaping POSSECredentialResolver.Provider = POSSECredentialResolver.provider(),
          domainOperations: any DomainOperationsService = DomainOperations(),
+         mtaStsHost: MTAStsPolicyHostCommand = MTAStsPolicyHostCommand(),
          repoSecurity: any RepoSecurityReading & RepoSecurityWriting = HTTPGitHubClient(),
          gitRunner: @escaping BackupCommand.GitRunner = BackupCommand.defaultRunner,
          githubToken: @escaping @Sendable () throws -> String? = { try KeychainStore().readGitHubToken() },
@@ -326,6 +338,7 @@ final class PlistEditorModel {
         self.reader = reader
         self.appSettings = appSettings
         self.domainOperations = domainOperations
+        self.mtaStsHost = mtaStsHost
         self.repoSecurity = repoSecurity
         self.gitRunner = gitRunner
         self.githubToken = githubToken
@@ -983,9 +996,15 @@ final class PlistEditorModel {
         }
     }
 
-    /// Adds the MTA-STS and optional TLS-RPT TXT records through the existing Cloudflare DNS
-    /// integration. It never overwrites an existing record with different content: multiple
-    /// matching TXT records make MTA-STS invalid, and replacing a hand-managed record is not safe.
+    /// Publishes the MTA-STS and optional TLS-RPT TXT records through the existing Cloudflare DNS
+    /// integration, then connects `mta-sts.<domain>` to the site and checks that it serves the
+    /// policy (#2313). The owner never edits DNS by hand.
+    ///
+    /// Records already at those names are planned by `MTAStsPolicyAsset.plan(desired:existing:)`:
+    /// more than one TXT record at a name makes the policy invalid, so the others are removed. An
+    /// older version of the same setting is replaced without asking; anything else (a hand-made
+    /// record, one from another service) waits for the owner's answer to one question
+    /// (`pendingMtaStsChanges`, then `confirmMtaStsReplacement()` / `cancelMtaStsReplacement()`).
     func publishMtaStsDNSRecords() async {
         guard await saveMtaSts() else { return }
         let settings = mtaStsSettings
@@ -994,30 +1013,91 @@ final class PlistEditorModel {
         guard !domain.isEmpty, !desired.isEmpty, !isPublishingMtaStsDNS else { return }
         isPublishingMtaStsDNS = true
         mtaStsError = nil
+        mtaStsHostOutcome = nil
+        pendingMtaStsChanges = nil
+        mtaStsReplaceConfirmationPresented = false
         defer { isPublishingMtaStsDNS = false }
         switch await domainOperations.listRecords(domain: domain) {
         case .failure(let error):
             mtaStsError = mtaStsDNSMessage(for: error)
         case .success(let existing):
-            for record in desired {
-                let matching = existing.filter {
-                    $0.type.caseInsensitiveCompare("TXT") == .orderedSame
-                        && $0.name.caseInsensitiveCompare(record.name) == .orderedSame
-                }
-                if matching.contains(where: { $0.content == record.content }) { continue }
-                if !matching.isEmpty {
-                    mtaStsError = String(localized: "A TXT record already exists for \(record.name) with different content. Update it in Website → Manage Domain, then try again.")
-                    return
-                }
-                switch await domainOperations.addRecord(domain: domain, type: "TXT", name: record.name, content: record.content, ttl: 1, priority: nil, purpose: DomainRecordPurpose.Email.mtaSTS, sourceDirectory: sourceDirectory) {
-                case .success:
-                    continue
-                case .failure(let error):
+            let changes = MTAStsPolicyAsset.plan(desired: desired, existing: existing)
+            if changes.contains(where: \.needsConfirmation) {
+                pendingMtaStsChanges = changes
+                mtaStsReplaceConfirmationPresented = true
+                return
+            }
+            await applyMtaSts(changes, domain: domain, settings: settings)
+        }
+    }
+
+    /// The owner approved replacing the records `pendingMtaStsChanges` would remove.
+    func confirmMtaStsReplacement() async {
+        guard let changes = pendingMtaStsChanges, !isPublishingMtaStsDNS else { return }
+        pendingMtaStsChanges = nil
+        mtaStsReplaceConfirmationPresented = false
+        let settings = mtaStsSettings
+        let domain = MTAStsPolicyAsset.normalizedDomain(settings.domain)
+        guard !domain.isEmpty else { return }
+        isPublishingMtaStsDNS = true
+        defer { isPublishingMtaStsDNS = false }
+        await applyMtaSts(changes, domain: domain, settings: settings)
+    }
+
+    /// The owner declined: nothing changes, and the tab says so.
+    func cancelMtaStsReplacement() {
+        pendingMtaStsChanges = nil
+        mtaStsReplaceConfirmationPresented = false
+        mtaStsError = String(localized: "Anglesite didn't change your mail security settings. The policy only works after these records are published.")
+    }
+
+    /// Names whose existing records `pendingMtaStsChanges` would replace, for the confirmation.
+    var mtaStsReplacementNames: [String] {
+        (pendingMtaStsChanges ?? []).filter(\.needsConfirmation).map(\.record.name)
+    }
+
+    /// One plain sentence per connect-and-check result, its SF Symbol, and whether it is a
+    /// problem the owner should act on (shown in orange) or good news / a wait (secondary text).
+    static func mtaStsHostMessage(_ outcome: MTAStsPolicyHostCommand.Outcome) -> (text: String, symbol: String, isProblem: Bool) {
+        switch outcome {
+        case .ready(let host):
+            return (String(localized: "Done. Mail servers can now read your mail security policy at \(host)."), "checkmark.circle", false)
+        case .connectedNotServingYet(let host):
+            return (String(localized: "Anglesite connected \(host) to your site. It can take a few minutes to start working. If it still doesn't work later, publish your site, then click Publish DNS Records again."), "clock", false)
+        case .siteNotPublished:
+            return (String(localized: "Publish your site first, then click Publish DNS Records again. Mail servers read the policy from your published site."), "exclamationmark.triangle.fill", true)
+        case .notConnected(let host):
+            return (String(localized: "Anglesite can't connect \(host) because the mail domain isn't in your Cloudflare account. Check the mail domain above."), "exclamationmark.triangle.fill", true)
+        case .inUseElsewhere(let host, _):
+            return (String(localized: "Another website in your Cloudflare account already uses \(host). Anglesite didn't change it, so mail servers can't read this site's policy yet."), "exclamationmark.triangle.fill", true)
+        case .noToken:
+            return (CloudflareTokenMessage.notFoundWithHint, "exclamationmark.triangle.fill", true)
+        case .failed(let host):
+            return (String(localized: "Anglesite couldn't connect \(host). Try again in a moment. The Debug pane has details."), "exclamationmark.triangle.fill", true)
+        }
+    }
+
+    /// Removes, then adds, per change; stops at the first failure so a half-applied plan is
+    /// reported rather than hidden. On success, connects and checks the policy host.
+    private func applyMtaSts(_ changes: [MTAStsDNSChange], domain: String, settings: MTAStsPolicyAsset.Settings) async {
+        for change in changes where !change.isNoChange {
+            for old in change.remove {
+                if case .failure(let error) = await domainOperations.deleteRecord(
+                    domain: domain, recordID: old.id, type: old.type, name: old.name, content: old.content,
+                    sourceDirectory: sourceDirectory) {
                     mtaStsError = mtaStsDNSMessage(for: error)
                     return
                 }
             }
+            guard change.add else { continue }
+            if case .failure(let error) = await domainOperations.addRecord(
+                domain: domain, type: "TXT", name: change.record.name, content: change.record.content, ttl: 1,
+                priority: nil, purpose: DomainRecordPurpose.Email.mtaSTS, sourceDirectory: sourceDirectory) {
+                mtaStsError = mtaStsDNSMessage(for: error)
+                return
+            }
         }
+        mtaStsHostOutcome = await mtaStsHost.run(settings: settings, siteDirectory: sourceDirectory)
     }
 
     private func mtaStsDNSMessage(for error: DomainOperationError) -> String {
