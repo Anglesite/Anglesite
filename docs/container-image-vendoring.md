@@ -121,7 +121,10 @@ app. It checks, for each of the three resource directories:
 - **Digest** (kernel + initfs only — the locally built image is excluded from
   digest-pinning since it's non-deterministic, #616) — the on-disk artifact's
   hash matches the lock file, when the lock has a pin recorded. An entry with
-  no pin yet (`null`) never fails here.
+  no pin yet (`null`) never fails here. For the initfs, the layout's
+  `index.json` must reach the pinned arm64 manifest, either directly or (the
+  nested layout `container` CLI ≥ 1.1 saves) through the pinned multi-arch
+  index blob under `blobs/sha256/` (#2445).
 - **MCP protocol stamp** (image only) — `vendor-container-image.sh`'s
   `vendor-manifest.json` stamp matches this build's current
   `MCPClient.protocolVersion`.

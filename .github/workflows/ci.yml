@@ -437,6 +437,11 @@ jobs:
       - name: Test stage-dev-image-context.sh sidecar version guard
         run: scripts/lib/stage-dev-image-context.test.sh
 
+      # Pure-bash, jq stubbed on PATH (this image has none): the build-time initfs guard accepts
+      # container CLI >= 1.1's nested OCI layout, as vendor-container-kernel.sh does (#2445).
+      - name: Test check-container-resources.sh initfs layout check
+        run: scripts/check-container-resources.test.sh
+
       # Stubs `swift` on PATH and uses a throwaway lock dir, so it never touches the real
       # /tmp/anglesite-swift-test.lock or compiles anything (#1594). No model contention here
       # (this lane never calls the live-model suites), but the lock/retry logic under test is
