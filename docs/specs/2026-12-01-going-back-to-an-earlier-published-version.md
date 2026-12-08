@@ -329,4 +329,5 @@ Cloudflare's 401 names. The app and wrangler talk to Cloudflare directly and are
    for those sites.
 3. **Retention wording.** Should the footnote name 30 days, or the owner-facing rule "about the
    last month, and at least your last 100 publishes"?
-4. **Manual pause scope.** Is a manual pause per site (proposed), or app-wide?
+4. **Manual pause scope.** *Resolved 2026-12-08 (owner): per site.* The pause lives in each
+   site's `Config/invisible-publish-queue.json`.
