@@ -15,8 +15,11 @@ Latest = the highest stable (X.Y.Z) tag upstream. Only plain git over HTTPS is u
 one shallow, blob-less fetch), so no token or API access is needed.
 
 A component needs action when upstream has a newer release, or — libwebrtc only — when its
-milestone trails Chrome stable's (chromiumdash) by more than MAX_WEBRTC_MILESTONES_BEHIND. The
-deadlines for acting are in docs/specs/2026-12-08-native-dependency-update-lag-decision.md.
+milestone trails Chrome stable's (chromiumdash) by more than MAX_WEBRTC_MILESTONES_BEHIND. For
+libgit2 the check also asks OSV (api.osv.dev, no key) which advisories affect the pinned and the
+latest tag: one the latest release fixes makes the update a security update ("security": true), the
+7-day row of docs/specs/2026-12-08-native-dependency-update-lag-decision.md. One that affects both
+has no fix yet; it is reported but opens no issue on its own.
 
 Prints a Markdown report. Exits 0 when every lookup worked (behind or not), 1 when a lookup failed,
 so a broken check shows as a red scheduled run rather than as silence.
@@ -35,6 +38,7 @@ COMPONENTS = {
         "submodule": "libgit2",
         "upstream": "https://github.com/libgit2/libgit2.git",
         "releases": "https://github.com/libgit2/libgit2/releases",
+        "osv": {"name": "https://github.com/libgit2/libgit2.git", "ecosystem": "GIT"},
     },
     "libwebrtc": {
         "pin_location": "github.com/stasel/WebRTC",
@@ -44,6 +48,7 @@ COMPONENTS = {
 }
 
 STABLE_TAG_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
+OSV_QUERY_URL = "https://api.osv.dev/v1/query"
 CHROME_STABLE_URL = "https://chromiumdash.appspot.com/fetch_releases?channel=Stable&platform=Mac&num=1"
 # docs/specs/2026-12-08-native-dependency-update-lag-decision.md: libwebrtc may trail Chrome stable
 # by at most one milestone.
@@ -125,7 +130,27 @@ def apply_chrome_lag(result, chrome_milestone, max_behind=MAX_WEBRTC_MILESTONES_
     return result
 
 
+def apply_advisories(result, pinned_ids, latest_ids):
+    """Records OSV advisories; ones the latest release fixes make this a security update."""
+    pinned_ids, latest_ids = set(pinned_ids), set(latest_ids)
+    fixed, unfixed = sorted(pinned_ids - latest_ids), sorted(pinned_ids & latest_ids)
+    result["advisories_fixed"], result["advisories_unfixed"] = fixed, unfixed
+    result["security"] = bool(fixed)
+    if fixed:
+        result["behind"] = True
+        result["reasons"].insert(0, f"{result['latest']} fixes {', '.join(fixed)} (OSV), which affect the pinned "
+                                    f"{result['pinned']}: security update, 7-day deadline")
+    return result
+
+
+def advisory_count(n):
+    return f"{n} security advisory" if n == 1 else f"{n} security advisories"
+
+
 def issue_title(result):
+    if result.get("security"):
+        return (f"Upstream: {result['component']} {result['latest']} fixes "
+                f"{advisory_count(len(result['advisories_fixed']))} (pinned {result['pinned']})")
     if any(reason.startswith("upstream ") for reason in result.get("reasons", [])):
         return f"Upstream: {result['component']} {result['latest']} is available (pinned {result['pinned']})"
     lag = result.get("milestones_behind_chrome")
@@ -141,6 +166,23 @@ def git(*args, cwd=None):
 
 def remote_tags(url):
     return parse_ls_remote_tags(git("ls-remote", "--tags", url))
+
+
+def osv_ids(package, version):
+    """IDs of the OSV advisories that affect one version of a package, following page tokens."""
+    ids, token = [], None
+    while True:
+        query = {"version": version, "package": package}
+        if token:
+            query["page_token"] = token
+        req = urllib.request.Request(OSV_QUERY_URL, data=json.dumps(query).encode(),
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            body = json.load(r)
+        ids += [v["id"] for v in body.get("vulns", [])]
+        token = body.get("next_page_token")
+        if not token:
+            return sorted(set(ids))
 
 
 def submodule_commit(repo_url, revision, path):
@@ -173,7 +215,12 @@ def check(repo_root):
             result = compare(name, pinned_tag, latest_stable_tag(tags))
             result["releases"] = c["releases"]
             results.append(result)
-        except (subprocess.CalledProcessError, RuntimeError, KeyError, ValueError) as e:
+            if "osv" in c:
+                # A failed OSV lookup fails the run: silence here would hide a security update.
+                pinned_ids = osv_ids(c["osv"], result["pinned"])
+                latest_ids = pinned_ids if result["latest"] == result["pinned"] else osv_ids(c["osv"], result["latest"])
+                apply_advisories(result, pinned_ids, latest_ids)
+        except (subprocess.CalledProcessError, RuntimeError, KeyError, ValueError, OSError) as e:
             detail = e.stderr.strip() if isinstance(e, subprocess.CalledProcessError) else str(e)
             errors.append(f"{name}: {detail}")
     try:
@@ -202,6 +249,13 @@ def report(results, errors):
             lines.append(f"\nChrome stable is M{r['chrome_stable_milestone']}; libwebrtc is pinned to {r['pinned']} "
                          f"(M{(stable_version(r['pinned']) or ('?',))[0]}); the limit is "
                          f"{MAX_WEBRTC_MILESTONES_BEHIND} milestone behind.")
+    for r in results:
+        if "advisories_fixed" in r:
+            if not r["advisories_fixed"] and not r["advisories_unfixed"]:
+                lines.append(f"\nOSV lists no advisory against {r['component']} {r['pinned']}.")
+            if r["advisories_unfixed"]:
+                lines.append(f"\nOSV lists {', '.join(r['advisories_unfixed'])} against {r['component']} {r['pinned']} "
+                             f"and the latest {r['latest']}: no release fixes them yet.")
     for e in errors:
         lines.append(f"\nLookup failed: {e}")
     return "\n".join(lines) + "\n"

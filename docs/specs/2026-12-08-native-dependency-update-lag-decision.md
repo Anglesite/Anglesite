@@ -36,11 +36,13 @@ update still has the 7-day deadline.
 
 #### Triage of a libgit2 release
 
-The weekly check opens the issue but cannot tell which row applies. Whoever picks up the issue
-does these steps on the day they see it:
+The weekly check does step 1 itself. When [OSV](https://osv.dev) lists an advisory against the
+pinned tag that the latest release fixes, the issue title says "fixes N security advisories" and
+the deadline is 7 days: go to step 5. Otherwise OSV may only lag behind, so whoever picks up the
+issue does steps 2 to 5 on the day they see it:
 
-1. **Find the advisories that affect the pinned version.** Query [OSV](https://osv.dev) with the
-   pinned tag from the issue (here `v1.9.7`):
+1. **Find the advisories that affect the pinned version** (the check does this every week). By
+   hand, with the pinned tag from the issue (here `v1.9.7`):
 
    ```bash
    curl -s https://api.osv.dev/v1/query -d '{"version":"v1.9.7","package":{"name":"https://github.com/libgit2/libgit2.git","ecosystem":"GIT"}}' | jq -r '.vulns[]?.id'
@@ -76,8 +78,10 @@ does these steps on the day they see it:
 ## Consequences
 
 - The weekly check enforces the WebRTC milestone limit (`MAX_WEBRTC_MILESTONES_BEHIND` in the
-  script). It does not know whether a libgit2 release is a security fix: the person who triages
-  the issue reads the release notes and applies the table above.
+  script) and finds libgit2 security updates that OSV knows. OSV can be late, so a libgit2 issue
+  without "security advisories" in its title still needs the triage steps above.
+- An OSV advisory that affects both the pin and the latest release has no fix to take. The check
+  reports it in its run summary and opens no issue for it alone.
 - A libgit2 update is two changes: move the submodule in Anglesite/SwiftGit2, then raise the pin
   here and regenerate `Resources/Attributions/app-binary.json`.
 - To change a limit, update this record and the script together.

@@ -100,5 +100,33 @@ class CompareTests(unittest.TestCase):
         self.assertIn("Lookup failed: libwebrtc: boom", out)
 
 
+class AdvisoryTests(unittest.TestCase):
+    def test_advisory_fixed_by_latest_makes_a_security_update(self):
+        r = cuv.apply_advisories(cuv.compare("libgit2", "v1.9.7", "v1.9.8"), ["CVE-2", "CVE-1"], [])
+        self.assertTrue(r["behind"] and r["security"])
+        self.assertEqual(r["advisories_fixed"], ["CVE-1", "CVE-2"])
+        self.assertTrue(r["reasons"][0].startswith("v1.9.8 fixes CVE-1, CVE-2 (OSV)"))
+        self.assertEqual(cuv.issue_title(r), "Upstream: libgit2 v1.9.8 fixes 2 security advisories (pinned v1.9.7)")
+
+    def test_one_advisory_title_is_singular(self):
+        r = cuv.apply_advisories(cuv.compare("libgit2", "v1.9.7", "v1.9.8"), ["CVE-1"], [])
+        self.assertEqual(cuv.issue_title(r), "Upstream: libgit2 v1.9.8 fixes 1 security advisory (pinned v1.9.7)")
+
+    def test_advisory_with_no_fix_is_reported_but_needs_no_update(self):
+        r = cuv.apply_advisories(cuv.compare("libgit2", "v1.9.7", "v1.9.7"), ["CVE-1"], ["CVE-1"])
+        self.assertFalse(r["behind"] or r["security"])
+        self.assertEqual(r["advisories_unfixed"], ["CVE-1"])
+        out = cuv.report([dict(r, releases="u")], [])
+        self.assertIn("no release fixes them yet", out)
+        self.assertIn("within limits", out)
+
+    def test_newer_release_without_advisories_is_not_security(self):
+        r = cuv.apply_advisories(cuv.compare("libgit2", "v1.9.7", "v1.9.8"), [], [])
+        self.assertTrue(r["behind"])
+        self.assertFalse(r["security"])
+        self.assertEqual(cuv.issue_title(r), "Upstream: libgit2 v1.9.8 is available (pinned v1.9.7)")
+        self.assertIn("OSV lists no advisory against libgit2 v1.9.7.", cuv.report([dict(r, releases="u")], []))
+
+
 if __name__ == "__main__":
     unittest.main()

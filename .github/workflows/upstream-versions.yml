@@ -4,10 +4,12 @@ name: Upstream versions
 # are pinned by git revision in Package.resolved, so neither Dependabot nor the advisory databases
 # match them to their real upstream (#2383). This checks weekly whether either needs an update under
 # docs/specs/2026-12-08-native-dependency-update-lag-decision.md — a newer upstream release, or
-# libwebrtc more than one milestone behind Chrome stable — and keeps one open issue per component
+# libwebrtc more than one milestone behind Chrome stable, or an OSV advisory against the pinned
+# libgit2 that the latest release fixes — and keeps one open issue per component
 # that does.
 #
-# scripts/check-upstream-versions.py does the lookups with plain git (no token needed) and exits 1
+# scripts/check-upstream-versions.py does the lookups with plain git and the OSV API (no token
+# needed) and exits 1
 # when a lookup fails, so a broken check shows as a red run instead of silence.
 
 on:
@@ -71,13 +73,13 @@ jobs:
               echo "**Deadline** ([lag decision](https://github.com/$REPO/blob/main/docs/specs/2026-12-08-native-dependency-update-lag-decision.md)), counted from when the release appeared:"
               case "$component" in
                 libgit2)
-                  echo "- 7 days if the release fixes a security advisory; 30 days for any other patch release; 90 days for a new minor release."
-                  echo
-                  echo "**Triage:** follow the [libgit2 triage steps](https://github.com/$REPO/blob/main/docs/specs/2026-12-08-native-dependency-update-lag-decision.md#triage-of-a-libgit2-release) to find which deadline applies, then write the result in a comment here (this body is replaced each week). Advisories that OSV knows against the pinned tag:"
-                  echo
-                  echo '```bash'
-                  echo "curl -s https://api.osv.dev/v1/query -d '{\"version\":\"$pinned\",\"package\":{\"name\":\"https://github.com/libgit2/libgit2.git\",\"ecosystem\":\"GIT\"}}' | jq -r '.vulns[]?.id'"
-                  echo '```'
+                  if [ "$(jq -r '.security' <<<"$row")" = true ]; then
+                    echo "- **7 days.** OSV lists advisories against the pinned $pinned that $latest fixes (above), so this is a security update."
+                  else
+                    echo "- 7 days if the release fixes a security advisory; 30 days for any other patch release; 90 days for a new minor release."
+                    echo
+                    echo "**Triage:** this check found no OSV advisory that $latest fixes, but OSV can lag. Do steps 2–5 of the [libgit2 triage](https://github.com/$REPO/blob/main/docs/specs/2026-12-08-native-dependency-update-lag-decision.md#triage-of-a-libgit2-release) and write the result in a comment here (this body is replaced each week)."
+                  fi
                   echo
                   echo "To update: move the \`libgit2\` submodule in [Anglesite/SwiftGit2](https://github.com/Anglesite/SwiftGit2) to $latest, then bump the SwiftGit2 pin here and regenerate \`Resources/Attributions/app-binary.json\`." ;;
                 libwebrtc)
