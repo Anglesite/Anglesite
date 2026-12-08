@@ -175,7 +175,7 @@ struct EnvFileHistoryTests {
     @Test("listing origin that takes too long stops the check (#2389 review)")
     func deadline() async {
         let late = await EnvFileHistory.withDeadline(.milliseconds(50), fallback: "late") {
-            try? await Task.sleep(for: .seconds(5)); return "listed"
+            try? await Task.sleep(for: .seconds(5)); return "listed"  // sleep-is-subject: slow work the deadline must cut off
         }
         #expect(late == "late")
         let quick = await EnvFileHistory.withDeadline(.seconds(5), fallback: "late") { "listed" }
@@ -186,7 +186,7 @@ struct EnvFileHistoryTests {
     func deadlineCancelled() async {
         let task = Task {
             await EnvFileHistory.withDeadline(.seconds(30), fallback: "cancelled") {
-                try? await Task.sleep(for: .seconds(5)); return "listed"
+                try? await Task.sleep(for: .seconds(5)); return "listed"  // sleep-is-subject: slow work the deadline must cut off
             }
         }
         task.cancel()
