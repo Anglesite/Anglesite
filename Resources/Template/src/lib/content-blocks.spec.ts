@@ -724,3 +724,193 @@ describe("FileTree", () => {
     expect(await render("FileTree", { tree: TREE }, "")).not.toContain("file-tree-notice");
   });
 });
+
+describe("block decoration colours (#2432)", () => {
+  // Steps' circles and line, Callout's and Badge's variant borders and Tabs' selected bar are
+  // drawn in the brand colours. Theme packs, and the built-in themes on the template's own
+  // palette, keep --color-primary and --color-accent at one value in both schemes, so those
+  // colours alone can fall far under the 3:1 that WCAG 1.4.11 asks of non-text marks. The blocks
+  // draw with --color-primary-ui and --color-accent-ui instead (src/lib/block-colors.css): the
+  // same hue, with its OKLCH lightness clamped dark enough for a light page and light enough for
+  // a dark one. This suite works the clamp out the way a browser does and checks it on every
+  // palette a site can have.
+  const DECORATED = ["Steps", "Callout", "Badge", "Tabs"] as const;
+  const NON_TEXT = 3;
+  const colorsCss = readFileSync("src/lib/block-colors.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+
+  /** The `name: value` custom properties declared in `css`, the last one winning. */
+  function tokens(css: string): Map<string, string> {
+    return new Map([...css.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+  }
+
+  /** The body of the first `{ … }` block after `marker` in `css` (no nested braces inside). */
+  function blockAfter(css: string, marker: string): string {
+    const at = css.indexOf(marker);
+    expect(at, marker).toBeGreaterThanOrEqual(0);
+    const open = css.indexOf("{", at + marker.length - 1);
+    return css.slice(open + 1, css.indexOf("}", open));
+  }
+
+  /** The OKLCH lightness bound a block-colors.css rule applies to `token`, as `[min|max, bound]`. */
+  function clamp(rule: string, token: "primary" | "accent"): ["min" | "max", number] {
+    const value = tokens(rule).get(`--color-${token}-ui`);
+    const m = value?.match(new RegExp(`^oklch\\(from var\\(--color-${token}\\) (min|max)\\(l, ([\\d.]+)\\) c h\\)$`));
+    expect(m, `--color-${token}-ui: ${value}`).toBeTruthy();
+    return [m![1] as "min" | "max", Number(m![2])];
+  }
+
+  // The supported rules sit inside one @supports block; the fallback outside it is the raw token.
+  const supported = colorsCss.slice(colorsCss.indexOf("@supports"));
+  const LIGHT_RULE = blockAfter(supported, ":root {");
+  const DARK_RULES = [
+    blockAfter(supported, ':root:not([data-theme="light"]) {'),
+    blockAfter(supported, ':root[data-theme="dark"] {'),
+  ];
+
+  type RGB = [number, number, number];
+  const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const hexToLinear = (hex: string): RGB => {
+    const h = hex.replace("#", "");
+    const full = h.length === 3 ? [...h].map((d) => d + d).join("") : h;
+    return [0, 2, 4].map((at) => toLinear(parseInt(full.slice(at, at + 2), 16) / 255)) as RGB;
+  };
+  const luminance = ([r, g, b]: RGB) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+
+  function linearToOklch([r, g, b]: RGB): [number, number, number] {
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+    const a = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+    const bb = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+    return [L, Math.hypot(a, bb), Math.atan2(bb, a)];
+  }
+
+  function oklchToLinear(L: number, C: number, h: number): RGB {
+    const a = C * Math.cos(h);
+    const b = C * Math.sin(h);
+    const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+    const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+    const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+    return [
+      4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+      -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+      -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+    ];
+  }
+
+  const inGamut = (rgb: RGB) => rgb.every((c) => c >= -1e-6 && c <= 1 + 1e-6);
+  const clip = (rgb: RGB) => rgb.map((c) => Math.min(1, Math.max(0, c))) as RGB;
+
+  /** The luminances a browser may paint `hex` clamped by `bound`: per-channel clipping, and CSS
+   *  Color 4's chroma reduction, since browsers differ in how they bring a colour into sRGB. */
+  function clampedLuminances(hex: string, [kind, bound]: ["min" | "max", number]): number[] {
+    const [L0, C, h] = linearToOklch(hexToLinear(hex));
+    const L = kind === "min" ? Math.min(L0, bound) : Math.max(L0, bound);
+    let [lo, hi] = [0, C];
+    if (!inGamut(oklchToLinear(L, C, h))) {
+      for (let i = 0; i < 40; i++) {
+        const mid = (lo + hi) / 2;
+        if (inGamut(oklchToLinear(L, mid, h))) lo = mid;
+        else hi = mid;
+      }
+    } else lo = C;
+    return [luminance(clip(oklchToLinear(L, C, h))), luminance(clip(oklchToLinear(L, lo, h)))];
+  }
+
+  interface Palette { name: string; primary: string; accent: string; background: string; surface: string; dark: boolean }
+
+  /** The light and dark palettes of a global.css whose dark block is a prefers-color-scheme one. */
+  function palettes(name: string, css: string, theme?: { primary: string; accent: string }): Palette[] {
+    const uncommented = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    const light = tokens(blockAfter(uncommented, ":root {"));
+    const darkBlock = uncommented.slice(uncommented.indexOf("@media (prefers-color-scheme: dark)"));
+    const dark = new Map([...light, ...tokens(blockAfter(darkBlock, ":root"))]);
+    // ThemeApplier rewrites primary and accent everywhere in the file, the dark block included.
+    return ([[light, false], [dark, true]] as const).map(([t, isDark]) => ({
+      name: `${name} ${isDark ? "dark" : "light"}`,
+      primary: theme?.primary ?? t.get("--color-primary")!,
+      accent: theme?.accent ?? t.get("--color-accent")!,
+      background: t.get("--color-background")!,
+      surface: t.get("--color-surface")!,
+      dark: isDark,
+    }));
+  }
+
+  const templateCss = readFileSync("src/styles/global.css", "utf8");
+  const themes = JSON.parse(readFileSync("scripts/themes.json", "utf8")) as { id: string; vars: Record<string, string> }[];
+  const PACKS = ["astropaper", "astroplate", "astrowind", "cactus", "starfolio"];
+  const ALL: Palette[] = [
+    ...palettes("template", templateCss),
+    ...themes.flatMap((t) => palettes(`${t.id} on the template`, templateCss, { primary: t.vars["color-primary"], accent: t.vars["color-accent"] })),
+    ...PACKS.flatMap((pack) => palettes(`${pack} pack`, readFileSync(`packs/${pack}/src/styles/global.css`, "utf8"))),
+  ];
+
+  it("reads every palette it checks", () => {
+    expect(ALL.length).toBe(2 * (1 + themes.length + PACKS.length));
+    for (const p of ALL) {
+      for (const value of [p.primary, p.accent, p.background, p.surface]) expect(value, p.name).toMatch(/^#[0-9a-f]{3,6}$/i);
+    }
+    // The dark rules must agree, or the toggle and the system setting would paint differently.
+    for (const token of ["primary", "accent"] as const) expect(clamp(DARK_RULES[0], token)).toEqual(clamp(DARK_RULES[1], token));
+  });
+
+  it("keeps the brand colour unchanged where it already contrasts", () => {
+    // The template's own blue is under the light bound, so light pages see exactly #2563eb.
+    const [L] = linearToOklch(hexToLinear("#2563eb"));
+    expect(L).toBeLessThan(clamp(LIGHT_RULE, "primary")[1]);
+  });
+
+  for (const token of ["primary", "accent"] as const) {
+    it(`draws --color-${token}-ui at least ${NON_TEXT}:1 on background and surface in every palette`, () => {
+      const failures: string[] = [];
+      for (const p of ALL) {
+        const bound = clamp(p.dark ? DARK_RULES[0] : LIGHT_RULE, token);
+        for (const y of clampedLuminances(p[token], bound)) {
+          for (const fill of ["background", "surface"] as const) {
+            const ratio = contrast(y, luminance(hexToLinear(p[fill])));
+            if (ratio < NON_TEXT) failures.push(`${p.name}: ${token} on ${fill} ${ratio.toFixed(2)}:1`);
+          }
+        }
+      }
+      expect(failures).toEqual([]);
+    });
+  }
+
+  it("guards against any brand colour, not only today's themes", () => {
+    // A colour from the design interview can be anything, so sweep the sRGB cube against the
+    // lightest dark fill and the darkest light fill any palette above uses.
+    const lightest = Math.min(...ALL.filter((p) => !p.dark).flatMap((p) => [p.background, p.surface]).map((c) => luminance(hexToLinear(c))));
+    const darkest = Math.max(...ALL.filter((p) => p.dark).flatMap((p) => [p.background, p.surface]).map((c) => luminance(hexToLinear(c))));
+    const hex = (n: number) => n.toString(16).padStart(2, "0");
+    let worst = Infinity;
+    for (let r = 0; r < 256; r += 17) {
+      for (let g = 0; g < 256; g += 17) {
+        for (let b = 0; b < 256; b += 17) {
+          const colour = `#${hex(r)}${hex(g)}${hex(b)}`;
+          for (const y of clampedLuminances(colour, clamp(LIGHT_RULE, "primary"))) worst = Math.min(worst, contrast(y, lightest));
+          for (const y of clampedLuminances(colour, clamp(DARK_RULES[0], "primary"))) worst = Math.min(worst, contrast(y, darkest));
+        }
+      }
+    }
+    expect(worst).toBeGreaterThanOrEqual(NON_TEXT);
+  });
+
+  it("falls back to the raw tokens where the browser can't work the clamp out", () => {
+    const fallback = tokens(colorsCss.slice(0, colorsCss.indexOf("@supports")));
+    expect(fallback.get("--color-primary-ui")).toBe("var(--color-primary)");
+    expect(fallback.get("--color-accent-ui")).toBe("var(--color-accent)");
+    expect(colorsCss).toContain("@supports (color: oklch(from red min(l, 0.5) c h))");
+  });
+
+  for (const block of DECORATED) {
+    it(`${block} draws its decoration with the clamped tokens and loads them`, () => {
+      const text = source(block);
+      const style = text.slice(text.indexOf("<style"));
+      expect(style).toMatch(/var\(--color-(primary|accent)-ui\)/);
+      expect(style).not.toMatch(/var\(--color-(primary|accent)\)/);
+      expect(text).toMatch(/^import "\.\.\/lib\/block-colors\.css";$/m);
+    });
+  }
+});
