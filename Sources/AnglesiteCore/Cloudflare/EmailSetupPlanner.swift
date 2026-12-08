@@ -137,12 +137,16 @@ public enum EmailSetupPlanner {
                     alternatives: [.icloudPlus],
                     reason: "Apple Business gives your business email, calendar, and a company directory, with accounts your business manages.")
             case .registeredBusinessOutsideUS:
-                // Apple Business email is US-only; iCloud+ lets the owner share the domain with
-                // up to five other people (https://support.apple.com/en-us/102540).
+                // Apple Business email is US-only. iCloud+ is only an alternative: the iCloud
+                // terms say the service "is designed and intended for personal use on an
+                // individual basis" (https://www.apple.com/legal/internet-services/icloud/us-en/terms.html,
+                // section IV.A, checked 2026-12-08). Custom Email Domain shares a domain with up to
+                // five other people (https://support.apple.com/en-us/102540), but the terms don't
+                // say whether a business may use it.
                 return Recommendation(
-                    provider: .icloudPlus,
-                    alternatives: [.fastmail, .googleWorkspace, .zohoMail, .protonMail],
-                    reason: "Apple Business email is only for businesses based in the United States. iCloud+ custom domain email works for you and up to five other people.")
+                    provider: .fastmail,
+                    alternatives: [.icloudPlus, .googleWorkspace, .zohoMail, .protonMail],
+                    reason: "Apple Business email is only for businesses based in the United States. Fastmail works the same on every Apple device and is made for business email.")
             }
         case .mixedOrOther:
             return Recommendation(
@@ -346,6 +350,44 @@ public enum EmailSetupPlanner {
         var records = plan.records
         records[index] = RecordTemplate(type: "TXT", name: "@", content: merged)
         return DNSPlan(provider: plan.provider, records: records, providerValues: plan.providerValues)
+    }
+
+    /// Merges a whole SPF policy the owner pasted (from a provider that doesn't publish one,
+    /// Apple Business) into the domain's existing SPF record. Two SPF records at one name make
+    /// SPF fail for every sender ([RFC 7208 §4.5](https://www.rfc-editor.org/rfc/rfc7208#section-4.5)).
+    /// The pasted mechanisms the existing record doesn't have go in before its `all`, which stays: the
+    /// owner chose it. With no existing record, the pasted policy is used as is.
+    public static func mergedSPF(existing: String?, policy: String) -> String {
+        guard let existing = existing?.replacingOccurrences(of: "\"", with: "").trimmingCharacters(in: .whitespaces),
+              existing.lowercased().hasPrefix("v=spf1")
+        else { return policy }
+        var terms = existing.split(separator: " ").map(String.init)
+        var have = Set(terms.map { $0.lowercased() })
+        for term in policy.split(separator: " ").dropFirst().map(String.init) {
+            let lower = term.lowercased()
+            let bare = lower.trimmingCharacters(in: CharacterSet(charactersIn: "+-~?"))
+            guard bare != "all", !lower.hasPrefix("redirect="), !lower.hasPrefix("exp="), !have.contains(lower)
+            else { continue }
+            terms.insert(term, at: terms.firstIndex { $0.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "+-~?")) == "all" } ?? terms.count)
+            have.insert(lower)
+        }
+        return terms.joined(separator: " ")
+    }
+
+    /// `records` with each apex SPF record merged into the zone's existing SPF record, for
+    /// records built from the owner's pastes after the plan's own SPF was reconciled.
+    public static func reconcilingPastedSPF(_ records: [RecordTemplate], existing: [DNSRecord], domain: String) -> [RecordTemplate] {
+        let apex = normalizedName(domain)
+        let existingSPF = existing.first {
+            $0.type.uppercased() == "TXT" && normalizedName($0.name) == apex
+                && $0.content.replacingOccurrences(of: "\"", with: "").lowercased().hasPrefix("v=spf1")
+        }?.content
+        return records.map { record in
+            guard record.type == "TXT", record.name == "@", record.content.lowercased().hasPrefix("v=spf1") else {
+                return record
+            }
+            return RecordTemplate(type: "TXT", name: "@", content: mergedSPF(existing: existingSPF, policy: record.content))
+        }
     }
 
     /// Drops what `existing` already holds, so running Email Setup again (to paste a value the

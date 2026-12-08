@@ -241,12 +241,13 @@ import AnglesiteTestSupport
         #expect(!plan.records.contains { $0.name == "_dmarc" })
     }
 
-    @Test func aBusinessOutsideTheUSIsOfferedICloudPlus() {
+    @Test func aBusinessOutsideTheUSIsOfferedFastmailFirst() {
         // #2381: Apple Business email is US-only.
         let model = EmailSetupModel(siteID: "s1", sourceDirectory: URL(fileURLWithPath: "/tmp"), domain: "", ops: FakeOps())
         model.choose(ecosystem: .apple)
         model.choose(appleTier: .registeredBusinessOutsideUS)
-        #expect(model.recommendation?.provider == .icloudPlus)
+        #expect(model.recommendation?.provider == .fastmail)
+        #expect(model.availableProviders.contains(.icloudPlus))
         #expect(!model.availableProviders.contains(.appleBusiness))
     }
 

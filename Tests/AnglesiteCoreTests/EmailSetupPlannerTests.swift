@@ -17,10 +17,12 @@ import Foundation
         #expect(rec.alternatives == [.icloudPlus])
     }
 
-    @Test func aBusinessOutsideTheUSRoutesToICloudPlus() {
-        // #2381: Apple Business email is offered only to businesses based in the US.
+    @Test func aBusinessOutsideTheUSRoutesToFastmail() {
+        // #2381: Apple Business email is offered only to businesses based in the US. The iCloud
+        // terms describe iCloud as for personal use, so iCloud+ is an alternative only.
         let rec = EmailSetupPlanner.recommend(ecosystem: .apple, appleTier: .registeredBusinessOutsideUS)
-        #expect(rec.provider == .icloudPlus)
+        #expect(rec.provider == .fastmail)
+        #expect(rec.alternatives.first == .icloudPlus)
         #expect(!rec.alternatives.contains(.appleBusiness))
     }
 

@@ -184,7 +184,9 @@ final class EmailSetupModel: Identifiable {
                 unfinished.append(value)
             }
         }
-        // A pasted value whose record the zone already has is not added twice.
+        // A pasted SPF policy joins the zone's SPF record instead of becoming a second one, and a
+        // pasted value whose record the zone already has is not added twice.
+        pasted = EmailSetupPlanner.reconcilingPastedSPF(pasted, existing: existingRecords, domain: domain)
         let fullPlan = EmailSetupPlanner.removingExisting(existingRecords, from: plan.adding(pasted), domain: domain)
         unfinishedValues = unfinished
         appliedSelectors = Self.unique(existingSelectors + DKIMLookup.selectors(in: plan.records + pasted))
