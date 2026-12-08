@@ -628,9 +628,12 @@ jobs:
           # sending `initialize` in this same PR (#1277), which a pre-v1.9.0 (sessionful)
           # server rejects with 400. v1.14.0 is the first pnpm-locked release, so this lane
           # also exercises install-sidecar-deps.sh's pnpm path and packageManager integrity
-          # check. Bump this pin again the next time a newer sidecar feature becomes
-          # load-bearing for CI.
-          ref: v1.14.0
+          # check. v1.15.2 adds the page model's editable text runs (sidecar #480) and the
+          # editText/layout fixes (#477-#479) the block editor's in-canvas text editing (#2393)
+          # relies on; its production dependency tree is unchanged from v1.14.0, so
+          # container-image.json is too. Bump this pin again the next time a newer sidecar
+          # feature becomes load-bearing for CI.
+          ref: v1.15.2
           path: anglesite-plugin
 
       - name: Set up Node (for plugin MCP server tests)
