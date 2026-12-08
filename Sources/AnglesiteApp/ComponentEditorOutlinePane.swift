@@ -2,7 +2,8 @@ import SwiftUI
 import AnglesiteCore
 
 /// Left pane: the component's structure outline plus the drag-and-drop palette (design spec
-/// §4.1). Selection binds directly to `model.selectedNodeID`; drag/drop hit-testing decisions
+/// §4.1). Every drag has a non-drag alternative (#2293): rows have Move Up / Move Down (context
+/// menu and Edit menu), and palette tiles are buttons that insert after the selection. Selection binds directly to `model.selectedNodeID`; drag/drop hit-testing decisions
 /// (`dropZone`/parent+sibling resolution) and the resulting `insertNode`/`moveNode` dispatch live
 /// on `ComponentEditorModel` (`performMove`/`performInsert`, #824) — this view only supplies the
 /// SwiftUI-required synchronous guard (same file, not a self-drop) before handing off to the
@@ -18,6 +19,9 @@ struct ComponentEditorOutlinePane: View {
                     .tag(row.node.id)
             }
             .listStyle(.sidebar)
+            // Edit ▸ Move Up / Move Down (⌥⌘↑/↓) for the selected node, live while this list has
+            // focus (#2293). `BlockMoveMenuItems` reads it.
+            .focusedValue(\.outlineMoveActions, outlineMoveActions)
             Divider()
             paletteView
                 .frame(height: 160)
@@ -60,8 +64,28 @@ struct ComponentEditorOutlinePane: View {
                 Button("Extract into Component…") {
                     onExtract(row.node.id)
                 }
+                Divider()
             }
+            // The non-drag alternative to reordering by drag (#2293, WCAG 2.2 SC 2.5.7).
+            // Disabled, not hidden, at the first/last place.
+            Button("Move Up") {
+                Task { await model.moveNode(row.node.id, .up) }
+            }
+            .disabled(!model.canMoveNode(row.node.id, .up))
+            Button("Move Down") {
+                Task { await model.moveNode(row.node.id, .down) }
+            }
+            .disabled(!model.canMoveNode(row.node.id, .down))
         }
+    }
+
+    private var outlineMoveActions: BlockMoveActions? {
+        guard let id = model.selectedNodeID else { return nil }
+        func action(_ direction: SiblingMove.Direction) -> (@MainActor () -> Void)? {
+            guard model.canMoveNode(id, direction) else { return nil }
+            return { Task { await model.moveNode(id, direction) } }
+        }
+        return BlockMoveActions(moveUp: action(.up), moveDown: action(.down))
     }
 
     private var paletteView: some View {
@@ -69,12 +93,28 @@ struct ComponentEditorOutlinePane: View {
         return ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 90))], spacing: 8) {
                 ForEach(items) { item in
-                    VStack(spacing: 2) {
-                        Image(systemName: item.systemImage)
-                        Text(item.label).font(.caption2).lineLimit(1)
+                    // A real button (#2293, WCAG 2.2 SC 2.5.7): click, Space, or VoiceOver's
+                    // press inserts after the selected node, so dragging is optional. The drag
+                    // still works for placing it anywhere else.
+                    Button {
+                        Task { await model.insertFromPalette(item.kind) }
+                    } label: {
+                        VStack(spacing: 2) {
+                            Image(systemName: item.systemImage)
+                            Text(item.label).font(.caption2).lineLimit(1)
+                        }
+                        .frame(width: 84, height: 44)
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+                        .contentShape(RoundedRectangle(cornerRadius: 6))
                     }
-                    .frame(width: 84, height: 44)
-                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+                    .buttonStyle(.plain)
+                    // Space presses a focused button already; Return does the same here.
+                    .onKeyPress(.return) {
+                        Task { await model.insertFromPalette(item.kind) }
+                        return .handled
+                    }
+                    .accessibilityLabel(Text("Insert \(item.label)"))
+                    .help(Text("Insert \(item.label) after the selection"))
                     .draggable(OutlineDragPayload.insert(PaletteDragPayload(label: item.label, kind: item.kind)))
                     .contextMenu {
                         if case .component(_, let componentPath) = item.kind {

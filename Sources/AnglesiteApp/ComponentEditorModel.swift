@@ -527,6 +527,34 @@ final class ComponentEditorModel {
         )
     }
 
+    /// Whether Move Up / Move Down (#2293) can move `nodeID` one place among its siblings —
+    /// `false` at the first/last place, for the root, or with no model. Drives menu enablement.
+    func canMoveNode(_ nodeID: String?, _ direction: SiblingMove.Direction) -> Bool {
+        guard let nodeID, let root = model?.template else { return false }
+        return ComponentOutline.siblingMoveTarget(of: nodeID, direction: direction, in: root) != nil
+    }
+
+    /// Outline Move Up / Move Down (#2293): the non-drag alternative to reordering an outline row
+    /// by drag (WCAG 2.2 SC 2.5.7). Moves `nodeID` one place within its own parent, keeps it
+    /// selected, and tells VoiceOver where it went. Edit ▸ Undo reverses it like a drag. Returns whether the write applied.
+    @discardableResult
+    func moveNode(_ nodeID: String, _ direction: SiblingMove.Direction) async -> Bool {
+        guard let root = model?.template,
+              let target = ComponentOutline.siblingMoveTarget(of: nodeID, direction: direction, in: root)
+        else { return false }
+        let applied = await moveNode(nodeId: nodeID, newParentId: target.parentID, newIndex: target.newIndex)
+        if applied {
+            // Node ids are positional (the sidecar numbers them depth-first per parse), so the
+            // moved node may come back under another id. Its parent's id doesn't change — a
+            // reorder only renumbers that parent's own subtree — so reselect by new position.
+            if let newRoot = model?.template {
+                selectedNodeID = ComponentOutline.childID(at: target.newIndex, underParent: target.parentID, in: newRoot) ?? nodeID
+            }
+            BlockMoveAnnouncement.post(direction: direction, newIndex: target.newIndex, siblingCount: target.siblingCount)
+        }
+        return applied
+    }
+
     /// Delete a node (the plugin prunes any now-unused component imports). Returns whether the
     /// write actually applied.
     @discardableResult
@@ -660,6 +688,21 @@ final class ComponentEditorModel {
             let zone = dropZone(at: location, for: targetRow)
             let index = zone == .before ? siblingIndex : siblingIndex + 1
             await insertNode(parentId: parentID, index: index, node: payload)
+        }
+    }
+
+    /// A palette tile's button action (#2293): the keyboard and VoiceOver alternative to dragging
+    /// a tile onto the outline (WCAG 2.2 SC 2.5.7). Inserts right after the selected outline node,
+    /// as its sibling, or at the end of the template when nothing is selected — the same "after"
+    /// placement a drop on a row's bottom third gives.
+    func insertFromPalette(_ payload: ComponentStructureEditBuilder.NodeSpec) async {
+        guard let root = model?.template else { return }
+        if let selected = selectedNodeID,
+           let parentID = parentID(of: selected),
+           let siblingIndex = childIndex(of: selected, underParent: parentID) {
+            await insertNode(parentId: parentID, index: siblingIndex + 1, node: payload)
+        } else {
+            await insertNode(parentId: root.id, index: root.children.count, node: payload)
         }
     }
 
