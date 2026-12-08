@@ -34,7 +34,7 @@ struct FollowersView: View {
                     // Owner copy from `FollowersFailure`; the server-supplied reason (untrusted
                     // remote text) is only under Show Details (#2292). `Text(_:)` on a `String`
                     // variable binds the `StringProtocol` overload and renders it verbatim.
-                    message("Couldn't reach this site", detail: Text(failure.summary), technical: failure.detail)
+                    message("Couldn't load your followers", detail: Text(failure.summary), technical: failure.detail)
                 }
             }
         }
@@ -79,20 +79,22 @@ struct FollowersView: View {
                 Text("Pending Requests (\(followers.pendingRows.count))")
                     .font(.headline)
                     .padding()
-                List {
-                    ForEach(followers.pendingRows) { row in
-                        pendingRow(row)
+                if !followers.pendingRows.isEmpty {
+                    List {
+                        ForEach(followers.pendingRows) { row in
+                            pendingRow(row)
+                        }
                     }
-                    if let failure = followers.pendingActionFailure {
-                        failureNote(failure)
-                    }
-                    if let failure = pendingUnreachableFailure {
-                        failureNote(failure)
-                    }
+                    .frame(height: min(CGFloat(followers.pendingRows.count) * 44 + 16, 220))
                 }
-                .frame(height: min(
-                    CGFloat(max(followers.pendingRows.count, pendingUnreachableFailure == nil ? 0 : 1)) * 44 + 16,
-                    220))
+                // Below the fixed-height list, not in it: a note wraps to several lines and its
+                // Show Details opens, so it must size to its content (#2386 review).
+                if let failure = followers.pendingActionFailure {
+                    failureNote(failure).padding(.horizontal).padding(.bottom, 8)
+                }
+                if let failure = pendingUnreachableFailure {
+                    failureNote(failure).padding(.horizontal).padding(.bottom, 8)
+                }
                 Divider()
             }
         }

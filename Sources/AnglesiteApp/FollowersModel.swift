@@ -529,30 +529,71 @@ enum FollowersFailure {
     }
 
     /// The pending-request list didn't load. The poll loop is running whenever this state is
-    /// set (`startPendingPollingIfNeeded` only skips `.unavailable`), so it checks again on its own.
+    /// set (`startPendingPollingIfNeeded` only skips `.unavailable`), so it checks again on its own
+    /// — except after a rejected publish token, where every poll fails the same way.
     static func loadPending(_ error: any Error) -> OwnerFacingCopy.Failure {
-        OwnerFacingCopy.failure(
+        let next: String
+        switch MembershipFailureKind(error) {
+        case .tokenRejected:
+            next = String(localized: "Publish your site again to reconnect Anglesite to it.")
+        case .offline:
+            next = String(localized: "Check your internet connection. Anglesite checks again in a few minutes.")
+        case .other:
+            next = String(localized: "Anglesite checks again in a few minutes.")
+        }
+        return OwnerFacingCopy.failure(
             String(localized: "Anglesite couldn't check for new follow requests."),
             safe: String(localized: "No request was accepted or rejected."),
-            next: String(localized: "Anglesite checks again in a few minutes."),
+            next: next,
             error: error)
     }
 
     /// Accepting a pending request failed; the row is back in the list.
     static func accept(_ name: String, _ error: any Error) -> OwnerFacingCopy.Failure {
-        OwnerFacingCopy.failure(
+        let next: String
+        switch MembershipFailureKind(error) {
+        case .tokenRejected: next = String(localized: "Publish your site again to reconnect Anglesite to it, then click Accept.")
+        case .offline: next = String(localized: "Check your internet connection, then click Accept to try again.")
+        case .other: next = String(localized: "Click Accept to try again.")
+        }
+        return OwnerFacingCopy.failure(
             String(localized: "Anglesite couldn't accept the follow request from \(name)."),
             safe: String(localized: "The request is still waiting for you."),
-            next: String(localized: "Click Accept to try again."),
+            next: next,
             error: error)
     }
 
     /// Rejecting a pending request failed; the row is back in the list.
     static func reject(_ name: String, _ error: any Error) -> OwnerFacingCopy.Failure {
-        OwnerFacingCopy.failure(
+        let next: String
+        switch MembershipFailureKind(error) {
+        case .tokenRejected: next = String(localized: "Publish your site again to reconnect Anglesite to it, then click Reject.")
+        case .offline: next = String(localized: "Check your internet connection, then click Reject to try again.")
+        case .other: next = String(localized: "Click Reject to try again.")
+        }
+        return OwnerFacingCopy.failure(
             String(localized: "Anglesite couldn't reject the follow request from \(name)."),
             safe: String(localized: "The request is still waiting for you."),
-            next: String(localized: "Click Reject to try again."),
+            next: next,
             error: error)
+    }
+
+    /// How a `CommunityMembershipClient` call failed, for picking a next step that can work.
+    /// Every call sends the site's publish token; publishing runs `SocialWorkerProvisionCommand`,
+    /// which sends this Mac's token to the Worker again, so a 401/403 is fixed by publishing.
+    private enum MembershipFailureKind {
+        case tokenRejected, offline, other
+
+        init(_ error: any Error) {
+            switch error {
+            case CommunityMembershipError.requestFailed(status: 401, body: _),
+                 CommunityMembershipError.requestFailed(status: 403, body: _):
+                self = .tokenRejected
+            case CommunityMembershipError.requestFailed(status: 0, body: _):
+                self = .offline
+            default:
+                self = .other
+            }
+        }
     }
 }
