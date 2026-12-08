@@ -642,8 +642,8 @@ One Apple-silicon Mac, registered to this repository with the label
   repository variable names**, for pull requests from branches in this
   repository. `gh variable set SELFHOSTED_MAC_JOBS --body "ios-build"` moves
   one job; the value is a comma-separated list of job ids (`build-test`,
-  `concurrency-tsan`, `xcode27-compile`, `ios-build`). Fork PRs and pushes
-  to `main` always use hosted runners.
+  `concurrency-tsan`, `xcode27-compile`, `ios-build`). Fork PRs, Dependabot PRs
+  and pushes to `main` always use hosted runners.
 
 **If macOS jobs sit "Queued" with no runner picking them up,** the Mac is
 off, asleep or the runner is stopped, and the variable still points jobs at
@@ -667,7 +667,12 @@ why it runs as a dedicated standard account (jobs cannot read the owner's
 files or keychain, and cannot become admin), why the repository requires
 approval before any fork PR's workflows run (Settings ▸ Actions ▸ General),
 and why the routing in `ci.yml` checks that the PR's branch is in this
-repository. The account still has the Mac's network access. Do not put
+repository. The account still has the Mac's network access. The runner is
+also persistent, and its own files belong to that account: a malicious job
+could alter the runner and so affect later jobs, including the nightly,
+whose token can write issues (and nothing else). Moving to a fresh VM per
+job would close that; until then, treat push access to this repository as
+access to that account. Do not put
 secrets in that account, and do not relax the fork-approval setting while
 the runner is registered.
 

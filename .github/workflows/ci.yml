@@ -643,7 +643,10 @@ jobs:
   #     Actions ▸ Variables) lists the job's id, comma-separated, e.g. `ios-build,build-test`;
   #   * the event is a pull request (pushes to `main` stay hosted: they save the caches PRs
   #     restore, and must not depend on one machine being awake);
-  #   * the PR's branch is in this repository, never a fork.
+  #   * the PR's branch is in this repository, never a fork;
+  #   * the PR was not opened by Dependabot. Its branches live in this repository too, but
+  #     their content is third-party dependency code (npm install scripts included) that
+  #     nobody here wrote, and that should not run on a machine that is never wiped.
   # The variable is the off switch: a job sent to a runner that is offline waits up to 24 h,
   # so empty it (`gh variable delete SELFHOSTED_MAC_JOBS`) before the Mac goes away. Unset, as
   # it is by default, nothing here changes anything. The Mac runs one job at a time and has
@@ -659,7 +662,7 @@ jobs:
     # green on macos-26 (PR #646) while it failed 5/5 on macos-15.
     needs: changes
     if: needs.changes.outputs.swiftMacTest == 'true'
-    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',build-test,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'macos-26' }}
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',build-test,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'macos-26' }}
     # Bumped from 15: the debug build + full test suite + release build now routinely runs
     # 13-14m on its own, leaving no margin for the post-job SwiftPM cache save — several PRs
     # (including an unrelated one on the same day as #966) hit "exceeded the maximum execution
@@ -1017,7 +1020,7 @@ jobs:
     # gated targets have no plugin/Node dependency.
     needs: changes
     if: needs.changes.outputs.swiftMac == 'true'
-    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',xcode27-compile,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'xcode-27' }}
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',xcode27-compile,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'xcode-27' }}
     # Longer than build-test's 15: the gated targets add the whole Sources/AnglesiteApp
     # tree (AnglesiteAppCore) to the compile, and a preview image's cache starts cold.
     timeout-minutes: 30
@@ -1150,7 +1153,7 @@ jobs:
     # nothing (it logged "Cache not found" on every run and had no cache entries to its name).
     needs: changes
     if: needs.changes.outputs.swiftMac == 'true'
-    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',ios-build,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'macos-26' }}
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',ios-build,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'macos-26' }}
     timeout-minutes: 15
     env:
       # Pinned so a future XcodeGen release can't silently change what the sync guard accepts.
@@ -1250,7 +1253,7 @@ jobs:
     # macos-15 image's Swift 6.2.x task-allocator bug.
     needs: changes
     if: needs.changes.outputs.swiftMacTsan == 'true'
-    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',concurrency-tsan,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'macos-26' }}
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',concurrency-tsan,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'macos-26' }}
     timeout-minutes: 15
     # The relay suites (TurnRelay/TextStreamRelay) and the ProcessSupervisor/InProcessBackend
     # suites have no plugin/Node dependency, so this lane skips the sibling-plugin checkout.
