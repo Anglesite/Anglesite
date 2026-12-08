@@ -684,9 +684,6 @@
     "Anglesite couldn't accept the follow request from %@." : {
 
     },
-    "Anglesite couldn't add that site." : {
-
-    },
     "Anglesite couldn't add the image to this page." : {
 
     },
@@ -5644,9 +5641,6 @@
 
     },
     "Try again later." : {
-
-    },
-    "Try again, or choose a different folder." : {
 
     },
     "Try again, or click Copy Rewrite and paste it in yourself." : {

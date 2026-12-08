@@ -562,6 +562,8 @@ enum SiteActions {
         guard let context = await resolveScaffoldingContext(onFailure: { setupFailure = $0 })
         else {
             if let setupFailure {
+                // `underlying` is only for logs and `String(reflecting:)`: `failure` uses
+                // `setupFailure` whenever it is set.
                 throw WXRImportError(fileName: url.lastPathComponent,
                                      underlying: ScaffoldFailure(step: "setup", message: setupFailure.summary),
                                      setupFailure: setupFailure)
