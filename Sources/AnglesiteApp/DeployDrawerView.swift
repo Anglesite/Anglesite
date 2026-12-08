@@ -5,9 +5,12 @@ import AnglesiteCore
 /// Slide-up drawer that hosts a deploy in progress and its terminal result.
 ///
 /// Three states drive the body:
-///   - `.running`  → phase progress strip + streaming log
-///   - `.succeeded` → deployed URL with Copy / Open buttons + log
-///   - `.failed`   → reason banner + log + Copy-log
+///   - `.running`  → phase progress strip + the named step ("Step 2 of 4: …")
+///   - `.succeeded` → "Published", the public address, Share / Open buttons
+///   - `.failed`   → reason banner + Copy Log
+///
+/// The raw log is technical detail, so it sits behind Show Details (#2296; Meridian: "Technical
+/// detail lives behind Show Details") rather than always on screen.
 ///
 /// The `.blocked`, `.workerNameConflict`, and `.webmentionPaidPlanConfirmationNeeded` phases are
 /// each rendered by their own modal sheet, not here — by the time this drawer is on screen, the
@@ -19,6 +22,8 @@ struct DeployDrawerView: View {
     /// by `SiteWindow`. Threaded as a closure (matching `AuditSheetView`'s `onRunAgain`) rather than
     /// reaching into `SiteWindowModel` directly, since this view is only ever handed `DeployModel`.
     let onConnectDomain: () -> Void
+    /// Whether the raw log is on screen. Off by default; the owner opens it with Show Details.
+    @State private var showsDetails = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -28,13 +33,38 @@ struct DeployDrawerView: View {
             if hasFailureSummaryContent {
                 Divider()
             }
-            logScroller
+            if showsDetails {
+                logScroller
+            } else {
+                Spacer(minLength: 0)
+            }
             Divider()
             footer
         }
         .frame(maxWidth: .infinity)
         .frame(height: 320)
         .background(.regularMaterial)
+        // VoiceOver live region: announce the deploy start ("Deploying <site>") and the terminal
+        // transition (running → succeeded / failed), not every appended log line. A non-sighted
+        // user who has navigated away from the drawer hears start and outcome; the streaming
+        // lines stay silent to keep speech usable. Attached to the drawer, not the log, because
+        // the log is hidden until Show Details and these must fire either way.
+        .onChange(of: model.phase) { oldPhase, newPhase in
+            guard AppSettings.shared.announcesLiveUpdates else { return }
+            if let announcement = LiveRegionAnnouncer.deployAnnouncement(
+                from: activity(for: oldPhase), to: activity(for: newPhase)) {
+                AccessibilityNotification.Announcement(announcement).post()
+            }
+        }
+        // The one mid-flight exception: warn *once* when the deploy first writes to stderr, so a
+        // failing deploy is flagged before its terminal state — without announcing every line.
+        .onChange(of: stderrLineCount) { previous, current in
+            guard AppSettings.shared.announcesLiveUpdates else { return }
+            if let announcement = LiveRegionAnnouncer.deployStderrAnnouncement(
+                previousStderrCount: previous, currentStderrCount: current) {
+                AccessibilityNotification.Announcement(announcement).post()
+            }
+        }
     }
 
     // MARK: Sections
@@ -43,12 +73,10 @@ struct DeployDrawerView: View {
         HStack(spacing: 10) {
             statusIcon
             VStack(alignment: .leading, spacing: 1) {
+                Text(headerTitle).font(.headline)
                 if case .succeeded(let url, _) = model.phase {
-                    Link(destination: url) {
-                        Text(headerTitle).font(.headline)
-                    }
-                } else {
-                    Text(headerTitle).font(.headline)
+                    // The header says the outcome ("Published"); the public address follows it.
+                    Link(url.absoluteString, destination: url).font(.caption)
                 }
                 if let subtitle = headerSubtitle {
                     Text(subtitle).font(.caption).foregroundStyle(.secondary)
@@ -57,8 +85,13 @@ struct DeployDrawerView: View {
                    let detail = OwnerFacingCopy.operation(reason: reason, exitCode: exit).detail {
                     FailureDetailsView(detail: detail)
                 }
-                if case .running = model.phase, let milestone = model.currentMilestone {
-                    Text(milestone).font(.caption).foregroundStyle(.secondary)
+                // The named step in owner terms ("Step 2 of 4: Checking your site for problems"),
+                // not the raw milestone label, which names the machinery.
+                if case .running = model.phase,
+                   let step = DeployPanelProgress.step(
+                       currentMilestonePhase: model.currentMilestonePhase,
+                       milestoneInProgress: model.currentMilestone != nil) {
+                    Text(Self.caption(for: step)).font(.caption).foregroundStyle(.secondary)
                 }
                 if case .succeeded = model.phase, case .dirty = model.sourceBundleStatus {
                     Text("Recent changes aren't in the copy used by CMS Mode yet.")
@@ -158,16 +191,30 @@ struct DeployDrawerView: View {
     private var headerTitle: String {
         switch model.phase {
         case .running: return "Publishing \(siteName)…"
-        case .succeeded(let url, _): return url.absoluteString
+        case .succeeded: return "Published"
         case .failed: return "Couldn't publish"
         case .idle, .blocked, .workerNameConflict, .webmentionPaidPlanConfirmationNeeded, .domainConfigDrift: return siteName
         }
     }
 
+    /// "Step 2 of 4: Checking your site for problems" — the words for each
+    /// `DeployPanelProgress.Step.Kind`, which AnglesiteCore leaves to the app so they localize.
+    static func caption(for step: DeployPanelProgress.Step) -> String {
+        let title: String
+        switch step.kind {
+        case .preparingPages: title = String(localized: "Preparing your pages")
+        case .checkingSite: title = String(localized: "Checking your site for problems")
+        case .puttingOnline: title = String(localized: "Putting your site online")
+        case .finishingUp: title = String(localized: "Finishing up")
+        case .notifyingOtherSites: title = String(localized: "Telling other sites about your changes")
+        }
+        return String(localized: "Step \(step.number) of \(step.total): \(title)")
+    }
+
     private var headerSubtitle: String? {
         switch model.phase {
         case .succeeded(_, let duration):
-            return String(format: "published in %.1f s", duration)
+            return String(format: "Finished in %.1f seconds", duration)
         case .failed(let reason, let exit):
             return OwnerFacingCopy.operation(reason: reason, exitCode: exit).summary
         default:
@@ -197,7 +244,9 @@ struct DeployDrawerView: View {
                 .padding(.vertical, 10)
             } else if let s = model.failureSummary {
                 VStack(alignment: .leading, spacing: 6) {
-                    Label("AI summary — verify against the log below", systemImage: "sparkles")
+                    // Says where it ran, with no sparkles (Meridian ▸ "Working with the assistant").
+                    Label("Written on this Mac by Apple Intelligence. Check it against the details.",
+                          systemImage: "text.alignleft")
                         .font(.caption)
                         .foregroundStyle(.tertiary)
                     Text(s.summary).font(.callout)
@@ -243,31 +292,15 @@ struct DeployDrawerView: View {
                 .padding(.vertical, 8)
             }
             .background(Color(NSColor.textBackgroundColor))
+            // Opening Show Details mid-publish lands on the newest line, not the first.
+            .onAppear {
+                if let last = model.logLines.last { proxy.scrollTo(last.id, anchor: .bottom) }
+            }
             .onChange(of: model.logLines.count) { _, _ in
                 if let last = model.logLines.last {
                     withAnimation(.linear(duration: 0.1)) {
                         proxy.scrollTo(last.id, anchor: .bottom)
                     }
-                }
-            }
-            // VoiceOver live region: announce the deploy start ("Deploying <site>") and the terminal
-            // transition (running → succeeded / failed), not every appended log line. A non-sighted
-            // user who has navigated away from the drawer hears start and outcome; the streaming
-            // lines stay silent to keep speech usable.
-            .onChange(of: model.phase) { oldPhase, newPhase in
-                guard AppSettings.shared.announcesLiveUpdates else { return }
-                if let announcement = LiveRegionAnnouncer.deployAnnouncement(
-                    from: activity(for: oldPhase), to: activity(for: newPhase)) {
-                    AccessibilityNotification.Announcement(announcement).post()
-                }
-            }
-            // The one mid-flight exception: warn *once* when the deploy first writes to stderr, so a
-            // failing deploy is flagged before its terminal state — without announcing every line.
-            .onChange(of: stderrLineCount) { previous, current in
-                guard AppSettings.shared.announcesLiveUpdates else { return }
-                if let announcement = LiveRegionAnnouncer.deployStderrAnnouncement(
-                    previousStderrCount: previous, currentStderrCount: current) {
-                    AccessibilityNotification.Announcement(announcement).post()
                 }
             }
         }
@@ -303,8 +336,11 @@ struct DeployDrawerView: View {
 
     private var footer: some View {
         HStack {
+            Button(showsDetails ? "Hide Details" : "Show Details") {
+                showsDetails.toggle()
+            }
             if canCopyLog {
-                Button("Copy log") {
+                Button("Copy Log") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(model.logText, forType: .string)
                 }
