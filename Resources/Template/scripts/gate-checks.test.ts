@@ -594,7 +594,6 @@ test("checkInlineHandlers: comment-only and other no-op javascript: bodies pass;
 
 test("maskExcerpt: keeps two characters at each end of a long value, one at the start of a short one", () => {
   assert.equal(gate.maskExcerpt("jo@example.com"), "jo…om");
-  assert.equal(gate.maskExcerpt("555-1234"), "55…34");
   assert.equal(gate.maskExcerpt("secret"), "s…");
   assert.equal(gate.maskExcerpt(""), "…");
 });
@@ -602,7 +601,7 @@ test("maskExcerpt: keeps two characters at each end of a long value, one at the 
 test("locateMatch: 1-based line and column of the match", () => {
   const content = "line one\nline two has 555-123-4567 here\n";
   const index = content.indexOf("555");
-  assert.deepEqual(gate.locateMatch(content, index, 12), { line: 2, column: 14, excerpt: "55…67" });
+  assert.deepEqual(gate.locateMatch(content, index, 12, gate.maskDigits), { line: 2, column: 14, excerpt: "•••-•••-••67" });
   assert.deepEqual(gate.locateMatch("abc", 0, 3), { line: 1, column: 1, excerpt: "a…" });
 });
 
@@ -623,10 +622,20 @@ test("checkPII: a mailto link before the address does not shift its column", () 
 test("checkPII: phone and SSN findings give their locations", () => {
   const issues = gate.checkPII("Call 555-123-4567.\nSSN 123-45-6789", "dist/a/index.html");
   const byCategory = Object.fromEntries(issues.map((i) => [i.category, i.location]));
-  assert.deepEqual(byCategory["pii-phone"], { line: 1, column: 6, excerpt: "55…67" });
-  // The phone pattern also matches the SSN digits, but the first match wins, so the phone
-  // finding points at line 1. The SSN finding points at its own line.
-  assert.deepEqual(byCategory["pii-ssn"], { line: 2, column: 5, excerpt: "12…89" });
+  assert.deepEqual(byCategory["pii-phone"], { line: 1, column: 6, excerpt: "•••-•••-••67" });
+  assert.deepEqual(byCategory["pii-ssn"], { line: 2, column: 5, excerpt: "•••-••-••89" });
+});
+
+test("maskDigits: shows only the last two digits and keeps the separators", () => {
+  assert.equal(gate.maskDigits("123-45-6789"), "•••-••-••89");
+  assert.equal(gate.maskDigits("555-1234"), "•••-••34");
+  assert.equal(gate.maskDigits("5551234567"), "••••••••67");
+});
+
+test("checkPII: an SSN excerpt contains none of the first seven digits", () => {
+  const [issue] = gate.checkPII("<p>SSN: 123-45-6789</p>", "dist/a/index.html");
+  assert.equal(issue.category, "pii-ssn");
+  assert.doesNotMatch(issue.location?.excerpt ?? "", /[1-7]/);
 });
 
 test("checkSecrets: a secret finding gives the location, and never the secret", () => {

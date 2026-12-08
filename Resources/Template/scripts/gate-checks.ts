@@ -36,7 +36,8 @@ export interface IssueLocation {
 /**
  * Masks a matched value so the owner can recognise it without the scan output exposing it: the
  * first two and last two characters of a value of 8 or more characters, otherwise only the
- * first character. `"jo@example.com"` → `"jo…om"`, `"555-1234"` → `"55…34"`, `"secret"` → `"s…"`.
+ * first character. `"jo@example.com"` → `"jo…om"`, `"secret"` → `"s…"`. For emails and secrets;
+ * digit values (phone, SSN) use `maskDigits`, because two digits at each end give too much away.
  */
 export function maskExcerpt(value: string): string {
   const chars = Array.from(value);
@@ -44,15 +45,30 @@ export function maskExcerpt(value: string): string {
   return chars.length > 0 ? `${chars[0]}…` : "…";
 }
 
-/** The location of `content.slice(index, index + length)`, with the excerpt masked. */
-export function locateMatch(content: string, index: number, length: number): IssueLocation {
+/**
+ * Masks a phone number or SSN: every digit but the last two becomes `•`, and separators stay, so
+ * the shape is still recognisable. `"123-45-6789"` → `"•••-••-••89"`.
+ */
+export function maskDigits(value: string): string {
+  const digitCount = (value.match(/\d/g) ?? []).length;
+  let seen = 0;
+  return value.replace(/\d/g, (digit) => (++seen > digitCount - 2 ? digit : "•"));
+}
+
+/** The location of `content.slice(index, index + length)`, with the excerpt masked by `mask`. */
+export function locateMatch(
+  content: string,
+  index: number,
+  length: number,
+  mask: (value: string) => string = maskExcerpt,
+): IssueLocation {
   let line = 1;
   let lineStart = 0;
   for (let i = content.indexOf("\n"); i !== -1 && i < index; i = content.indexOf("\n", i + 1)) {
     line += 1;
     lineStart = i + 1;
   }
-  return { line, column: index - lineStart + 1, excerpt: maskExcerpt(content.slice(index, index + length)) };
+  return { line, column: index - lineStart + 1, excerpt: mask(content.slice(index, index + length)) };
 }
 
 // The restricted-posting epic's audience tier (#963 §2.2): a `visibility: contacts` value on
@@ -285,7 +301,7 @@ export function checkPII(content: string, file: string): Issue[] {
         category: `pii-${name.toLowerCase()}`,
         message: `Possible ${name} found`,
         file,
-        location: locateMatch(content, match.index, match.length),
+        location: locateMatch(content, match.index, match.length, name === "email" ? maskExcerpt : maskDigits),
       });
     }
   }

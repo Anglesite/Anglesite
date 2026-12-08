@@ -237,11 +237,9 @@ public actor PreDeployCheck {
         let warnings: [ScanWarning]
     }
 
-    /// Checked before a full `ScanReport` decode so an unsupported future envelope version
-    /// reports a specific remediation instead of a generic malformed-JSON error.
     /// Where a finding's match is in its file (#2306): a 1-based line and column (UTF-16 code
     /// units, as the scan's JavaScript counts them) and a masked excerpt. The scan masks the
-    /// excerpt itself (`maskExcerpt` in `gate-checks.ts`), so a secret or a personal detail never
+    /// excerpt itself (`maskExcerpt`, `maskDigits` in `gate-checks.ts`), so a secret or a personal detail never
     /// reaches the app; `excerpt` only helps the owner recognise which value it is.
     public struct Location: Sendable, Equatable, Codable {
         public let line: Int
@@ -263,6 +261,8 @@ public actor PreDeployCheck {
         }
     }
 
+    /// Checked before a full `ScanReport` decode so an unsupported future envelope version
+    /// reports a specific remediation instead of a generic malformed-JSON error.
     private struct VersionProbe: Decodable { let version: Int }
 
     /// The single decoder for `pre-deploy-check.ts --json` output (#742). Both `check` below and
