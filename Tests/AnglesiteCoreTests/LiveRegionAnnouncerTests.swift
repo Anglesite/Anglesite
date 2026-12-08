@@ -125,8 +125,10 @@ struct LiveRegionAnnouncerTests {
     }
 
     @Test func experimentDeployFailureIsAnnounced() {
-        let announcement = LiveRegionAnnouncer.experimentAnnouncement(from: .starting, to: .failed(reason: "Deploy blocked"))
-        #expect(announcement == "Couldn't start your test. Deploy blocked")
+        // The reason is the owner summary, spoken as is: no second "couldn't start" (#2453 review).
+        let reason = "Your test didn't start. Your test is saved as a draft. Sign in to Cloudflare first."
+        let announcement = LiveRegionAnnouncer.experimentAnnouncement(from: .starting, to: .failed(reason: reason))
+        #expect(announcement == reason)
     }
 
     @Test func noAnnouncementForANonTransition() {
