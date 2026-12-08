@@ -1344,6 +1344,9 @@
     "Cloudflare periodically updates this zone's robots.txt with named-bot rules for the categories you choose there (Search, Agent, Training). Anglesite's own \"AI Answers\"/\"AI Training\" signals above still apply either way." : {
 
     },
+    "Cloudflare rejected the sign-in request: %@" : {
+
+    },
     "Cloudflare's Agent Readiness score checks whether AI agents and assistants can discover, read, and act on your published site — the 2026 equivalent of a Lighthouse score, but for AI agents instead of browsers." : {
 
     },
@@ -5797,6 +5800,9 @@
 
     },
     "macOS wouldn't open the Cloudflare sign-in window: this build's Associated Domains aren't verified on this Mac. The Debug pane has the fix, or paste a legacy Cloudflare API token in Settings ▸ Advanced ▸ Credentials." : {
+
+    },
+    "macOS wouldn't open the Cloudflare sign-in window: this copy of Anglesite isn't signed for Associated Domains. The Debug pane has the details, or paste a legacy Cloudflare API token in Settings ▸ Advanced ▸ Credentials." : {
 
     },
     "name" : {

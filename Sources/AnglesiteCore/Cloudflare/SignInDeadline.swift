@@ -12,8 +12,9 @@ public enum SignInDeadline {
 
     /// Races `operation` against `timeout`. Whichever finishes first wins and the other is
     /// cancelled, so a sign-in window that never reported back is torn down. If `operation` is
-    /// still pending after `stallAfter`, `onStall` runs once; it never runs after `operation`
-    /// finished, and it has finished before this function returns. Cancelling the calling task
+    /// still pending after `stallAfter`, `onStall` starts once. `operation` can finish while
+    /// `onStall` is running, so `onStall` must re-check whatever it reports on before it acts;
+    /// `onStall` has always finished before this function returns. Cancelling the calling task
     /// cancels `operation`, which surfaces as its own error (normally `CancellationError`).
     public static func run<T: Sendable>(
         timeout: Duration,

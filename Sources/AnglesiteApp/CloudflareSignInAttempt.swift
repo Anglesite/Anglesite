@@ -22,6 +22,14 @@ final class CloudflareSignInAttempt {
     /// `stallHintDelay`. `nil` whenever no sign-in is pending or it reported back in time.
     private(set) var hint: String?
 
+    /// Numbers each `run`, so a run that is still unwinding after Cancel can't set or clear the
+    /// hint of the run that replaced it (#2331 review).
+    @ObservationIgnored private var generation = 0
+    /// The `generation` whose OAuth flow is still pending; `nil` once it has returned or thrown.
+    /// The stall step checks it before it logs and again before it shows the hint, because the
+    /// flow can finish while the stall step waits on the log.
+    @ObservationIgnored private var pendingGeneration: Int?
+
     @ObservationIgnored private let oauthSignIn: CloudflareOAuthSignIn
     @ObservationIgnored private let logCenter: LogCenter
     /// Upper bound on one attempt. A real sign-in takes as long as the owner takes on Cloudflare's
@@ -52,21 +60,39 @@ final class CloudflareSignInAttempt {
         let source = "cloudflare-oauth-sign-in"
         let logCenter = logCenter
         let stallHintDelay = stallHintDelay
+        generation += 1
+        let mine = generation
+        pendingGeneration = mine
         hint = nil
-        defer { hint = nil }
+        defer {
+            if pendingGeneration == mine { pendingGeneration = nil }
+            if generation == mine { hint = nil }
+        }
         do {
             let oauthSignIn = oauthSignIn
             let result = try await SignInDeadline.run(
                 timeout: timeout,
                 stallAfter: stallHintDelay,
                 onStall: { [weak self] in
+                    guard await self?.isPending(mine) == true else { return }
                     // Log before showing the hint, so a reader who reacts to it finds the line.
                     await logCenter.append(
                         source: source, stream: .stderr,
                         text: Self.unverifiedAssociationDiagnostic(context: context, silentFor: stallHintDelay))
-                    await self?.showStallHint()
+                    await self?.showStallHint(for: mine)
                 },
-                operation: { try await oauthSignIn.run() })
+                operation: { [weak self] in
+                    // Mark the flow ended on the main actor before this child returns, so a stall
+                    // step that runs after this point sees it and stays quiet.
+                    do {
+                        let result = try await oauthSignIn.run()
+                        await self?.flowEnded(mine)
+                        return result
+                    } catch {
+                        await self?.flowEnded(mine)
+                        throw error
+                    }
+                })
             return .signedIn(result)
         } catch is CancellationError {
             return .cancelled
@@ -103,13 +129,14 @@ final class CloudflareSignInAttempt {
                 source: source, stream: .stderr,
                 text: "Cloudflare sign-in session from \(context) failed to start — this build likely lacks the "
                     + "Associated Domains entitlement (com.apple.developer.associated-domains) "
-                    + "that OAuth callback matching needs.")
-            return .failed(message: """
-                Cloudflare sign-in needs the Associated Domains entitlement, which this build \
-                doesn't carry (common on an ad-hoc Debug build). Sign the build with a real Team \
-                (see xcconfig/Signing-Debug.local.xcconfig.example) or paste a legacy Cloudflare \
-                API token in Settings ▸ Advanced ▸ Credentials.
-                """)
+                    + "that OAuth callback matching needs (common on an ad-hoc Debug build). Fix: sign the "
+                    + "build with a real Team (see xcconfig/Signing-Debug.local.xcconfig.example).")
+            // The developer detail is in the Debug-pane line; the owner gets the consequence.
+            return .failed(message: String(localized: """
+                macOS wouldn't open the Cloudflare sign-in window: this copy of Anglesite isn't \
+                signed for Associated Domains. The Debug pane has the details, or paste a legacy \
+                Cloudflare API token in Settings ▸ Advanced ▸ Credentials.
+                """))
         } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
             return .cancelled
         } catch CloudflareOAuthError.callbackDenied {
@@ -121,7 +148,7 @@ final class CloudflareSignInAttempt {
             await logCenter.append(
                 source: source, stream: .stderr,
                 text: "Cloudflare sign-in from \(context) was rejected (\(errorCode)): \(description)")
-            return .failed(message: "Cloudflare rejected the sign-in request: \(description)")
+            return .failed(message: String(localized: "Cloudflare rejected the sign-in request: \(description)"))
         } catch {
             // Includes `.stateMismatch`. The raw error can carry a Cloudflare API response body
             // that isn't fit to show a site owner, so only a plain message reaches the UI.
@@ -132,7 +159,16 @@ final class CloudflareSignInAttempt {
         }
     }
 
-    private func showStallHint() {
+    private func isPending(_ run: Int) -> Bool {
+        pendingGeneration == run
+    }
+
+    private func flowEnded(_ run: Int) {
+        if pendingGeneration == run { pendingGeneration = nil }
+    }
+
+    private func showStallHint(for run: Int) {
+        guard pendingGeneration == run, generation == run else { return }
         hint = String(localized: """
             Still waiting for Cloudflare. If no sign-in window appeared, click Cancel and try \
             again — the Debug pane has details.

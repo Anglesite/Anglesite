@@ -68,12 +68,49 @@ func discoveryOnlyOAuthClient() -> CloudflareOAuthClient {
         #expect(signIn.hint == nil)
     }
 
+    /// A run still unwinding after Cancel must not clear the hint of the run that replaced it.
+    @Test func unwindingRunDoesNotClearTheNextRunsHint() async {
+        actor Calls {
+            private(set) var count = 0
+            func next() -> Int { count += 1; return count }
+        }
+        let calls = Calls()
+        let (gate, open) = AsyncStream<Void>.makeStream()
+        let signIn = attempt(stallHintDelay: .milliseconds(10), present: { _ in
+            let call = await calls.next()
+            do {
+                try await Task.sleep(for: .seconds(60)) // sleep-is-subject: a session that never reports back
+            } catch {
+                // The first window takes a while to close after Cancel.
+                if call == 1 { for await _ in gate { break } }
+                throw error
+            }
+            throw CancellationError()
+        })
+
+        let first = Task { await signIn.run(context: "Buy a Domain") }
+        while signIn.hint == nil { await Task.yield() }
+        first.cancel()
+        let second = Task { await signIn.run(context: "Buy a Domain") }
+        while await calls.count < 2 { await Task.yield() }
+        while signIn.hint == nil { await Task.yield() }
+
+        open.yield()
+        open.finish()
+        _ = await first.value
+        #expect(signIn.hint != nil)
+
+        second.cancel()
+        _ = await second.value
+        #expect(signIn.hint == nil)
+    }
+
     @Test func sessionThatFailedToStartGetsItsOwnMessage() async {
         let signIn = attempt(present: { _ in throw CloudflareOAuthPresentationError.sessionFailedToStart })
         guard case .failed(let message) = await signIn.run(context: "New Site") else {
             Issue.record("expected .failed"); return
         }
-        #expect(message.contains("Associated Domains entitlement"))
+        #expect(message.contains("isn't signed for Associated Domains"))
     }
 
     @Test func rejectedSessionGetsItsOwnMessage() async {
