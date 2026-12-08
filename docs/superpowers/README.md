@@ -26,6 +26,7 @@ Architecture decision records (ADRs): specs named `…-decision.md` / `…-decis
 
 | Date | Title | Issue | Status |
 |---|---|---|---|
+| 2026-12-08 | [Encrypted messaging at the owner's Bluesky DID (fm.lysn interop) — design](specs/2026-12-08-fm-lysn-encrypted-messaging-design.md) | [#2349](https://github.com/Anglesite/Anglesite/issues/2349) | draft |
 | 2026-09-30 | [Developer features: Worker Issues → `@dwk/workers` auto-fix — design](specs/2026-09-30-worker-issues-autofix-design.md) | [#2095](https://github.com/Anglesite/Anglesite/issues/2095) | draft |
 | 2026-09-28 | [System One decision seam + received-interaction spam screen — design](specs/2026-09-28-system-one-decision-seam-design.md) | [#2058](https://github.com/Anglesite/Anglesite/issues/2058), [#2059](https://github.com/Anglesite/Anglesite/issues/2059) | current |
 | 2026-09-28 | [Startup screen tips & tricks — design](specs/2026-09-28-startup-tips-design.md) | — | current |

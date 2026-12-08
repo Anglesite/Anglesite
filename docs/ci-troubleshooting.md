@@ -47,7 +47,7 @@ in this repo's Swift code.
 ## `build-test` — main macOS build/test (macos-26)
 
 **What it runs:** checks out the sibling `anglesite-skills` plugin (pinned to
-a specific tag — see `ref: v1.9.0` in the job), installs its deps, verifies
+a specific tag — see `ref: v1.14.0` in the job), installs its deps, verifies
 the `container-image.json`, `website-template.json` and `emdash-site.json`
 attributions manifests, builds the package in debug, runs the full `swift test --parallel`
 (skipping the timing-sensitive filter), then runs the timing-sensitive
@@ -108,7 +108,14 @@ See [#644](https://github.com/Anglesite/Anglesite/issues/644) /
   `error: fatalError` sentinel at the tail otherwise (misdiagnosed as a
   toolchain crash four times before this annotation step existed — see
   [#1335](https://github.com/Anglesite/Anglesite/issues/1335)). Check the job
-  summary/annotations, not just the raw log tail.
+  summary/annotations, not just the raw log tail. `linux-build-test` has the
+  same steps (see its paragraph below).
+- **Fails at "Test" with a failing test:** the same step annotates each issue
+  that Swift Testing records (`✘ Test "…" recorded an issue at File.swift:L:C: …`,
+  or `✘ Test name() …` for a test with no display name) on its source line,
+  and lists them in the job summary above the log tail (#2405). Swift Testing
+  prints a bare file name, so the annotation has no file location when two
+  files in the repo share that name.
 - **Fails at "Check no test UserDefaults suites leaked":** a test used a
   hand-rolled `UserDefaults(suiteName:)` instead of
   `AnglesiteTestSupport`'s `TemporaryUserDefaults` and left a plist behind.
@@ -437,6 +444,21 @@ directly instead of `AnglesiteTestSupport`'s `TemporaryUserDefaults` /
 `withTemporaryUserDefaults`. Fix at the source — see `CONTRIBUTING.md` ▸
 Testing.
 
+**Also in this lane:** `scripts/check-owner-error-text.sh` and its fixture
+test ([#2292](https://github.com/Anglesite/Anglesite/issues/2292)). It is a
+per-file ratchet on `localizedDescription` in `Sources/AnglesiteApp`, against
+`scripts/lib/owner-error-text-baseline.txt`. It matches only the word
+`localizedDescription`, so `"\(error)"` or `String(describing: error)` in owner
+text gets past it: green is not proof that no raw error reaches the owner. A
+red means one of these:
+
+- A file has more uses than its limit. Write the message with
+  `OwnerFacingCopy.failure(_:safe:next:error:)` and show the error with
+  `FailureDetailsView`. A Debug-pane log line can carry the marker
+  `owner-error-text: not shown` instead.
+- A file has fewer uses than its limit. Good: run
+  `scripts/check-owner-error-text.sh --update` and commit the lower number.
+
 ## AppIntents schema conformance — `ios-build`'s last step (macos-26)
 
 *Was the separate `appintents-schema` job until #1865 — a 12-second no-op on
@@ -515,6 +537,23 @@ GTK/WebKitGTK adapter code in the `AnglesiteLinux` executable itself is still
 only built by the non-required Flatpak lane. A red here is either a
 genuine cross-platform-purity regression, or a change that needs the
 target's Linux compatibility explicitly extended in `Package.swift`.
+
+Like `build-test`, this lane runs its tests in two `swift test` processes:
+the main `Test` step skips `TIMING_SENSITIVE_TEST_FILTER`
+(`scripts/lib/timing-sensitive-tests.sh`), and
+`Test (timing-sensitive suites, isolated process)` runs
+`scripts/test-timing-sensitive.sh` with only those suites, away from the
+parallel load. On Linux only the portable suites in that list exist (for
+example `ProcessSupervisorRunLoggingPortableTests`); the Darwin-only names
+match nothing. A red in the isolated step is a real failure of a suite with
+a wall-clock bound, not cross-suite contention: reproduce it with
+`scripts/test-timing-sensitive.sh` in the `swift:6.3.3-noble` container.
+Both Linux test steps also tee their output and, on failure, run
+`scripts/annotate-swift-log.sh` (#2394), as `build-test` does: a test-target
+compile error shows as an annotation with a repo-relative path, and the job
+summary has the error digest. A failing *test* is annotated on its source
+line too, and listed in the summary above the log tail (#2405; see the
+`build-test` "failing test" bullet above).
 
 ## Cache-key troubleshooting (all lanes)
 
