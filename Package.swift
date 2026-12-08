@@ -493,9 +493,6 @@ packageDependencies.append(
 // pinning to anglesite/main's tip would silently pick up unreviewed future commits. Bump
 // deliberately.
 //
-// TEMPORARY PIN (#2406): 335890d8 is the head of Anglesite/SwiftGit2#6, not yet on anglesite/main.
-// Re-pin to that PR's merge commit before this app PR merges.
-//
 // Fork-tracking plan (#1804): `anglesite/main` carries 10 substantive commits beyond upstream's
 // `develop` — the unborn-HEAD commit fix, defaultSignature(), remove/headHasEntry/
 // restorePathFromHEAD (delete+undo), push/addAll/aheadBehind/addRemote (backup/publish),
@@ -512,7 +509,7 @@ packageDependencies.append(
 // that are correctness/safety fixes rather than added convenience API. See #1804 for the full
 // commit-by-commit accounting.
 packageDependencies.append(
-    .package(url: "https://github.com/Anglesite/SwiftGit2.git", revision: "335890d8ca9a9c7ccbbada14c952fa6cdebf080e")
+    .package(url: "https://github.com/Anglesite/SwiftGit2.git", revision: "612b2d824f82aa8fef4ad5080c577fd6542e2a6f")
 )
 
 // Anywhere runtime (#1208): prebuilt libwebrtc for the P2P transport core.
