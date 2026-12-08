@@ -227,8 +227,9 @@ owner decides what happens to that newer work.
   this makes a new version from that row (§3) rather than putting the old one live, and "Live now"
   moves back to that row. **Edit ▸ Undo
   Go Back** offers the same while the sheet is open, as Mac Undo conventions expect.
-- **Manual pause.** **Publish ▸ Pause Automatic Publishing** and **Resume Publishing** are
-  available at any time, not only after going back. This gives owners a way to hold publishing
+- **Manual pause.** **Website ▸ Pause Automatic Publishing** and **Resume Publishing** (one
+  item that names what it will do, after Publish Site…) are available at any time, not only
+  after going back. The pause is per site. This gives owners a way to hold publishing
   while they make a set of related changes.
 
 ### 5. Failures, in owner terms
@@ -260,7 +261,11 @@ relatively and spoken absolutely ("Tuesday, December 1 at 3:12 PM").
    one template script, tested against recorded API responses and a wrangler fixture. It is
    useful on its own: Cloudflare's dashboard becomes readable.
 2. **Pause.** Add the queue `paused` state, `PublishStatus.paused`, the menu items and the
-   popover actions. This also needs no Cloudflare work.
+   popover actions. This also needs no Cloudflare work. Until slice 3, the popover offers only
+   **Resume Publishing** (no ellipsis: with nothing gone back to, resuming never asks), and
+   "Waiting to publish" changes its Differentiate Without Color symbol to `hourglass`, so
+   `pause.circle` means paused only. A publish already running when the owner pauses finishes;
+   a success then settles on paused.
 3. **Go back.** Add the new-version upload and the deployments `POST` (§3), the Earlier Versions
    sheet, the error mapping and the Undo. On a Static Assets site, only versions published
    after slice 1 can be gone back to.

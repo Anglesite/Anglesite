@@ -573,7 +573,8 @@ struct SiteWindow: View {
                 status: model.publishStatus,
                 lastPublished: model.deploy.lastPublished,
                 canShowBlockedDetails: model.deploy.hasBlockedDetails,
-                onShowBlockedDetails: { model.deploy.presentBlocked() }
+                onShowBlockedDetails: { model.deploy.presentBlocked() },
+                onResume: { model.resumePublishing() }
             )
             .accessibilityIdentifier(AXID.toolbar(.publishStatus))
 

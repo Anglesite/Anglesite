@@ -27,6 +27,9 @@ public enum PublishStatus: Equatable, Sendable {
     case blocked(failureCount: Int)
     /// The latest publish failed. `reason` is the raw reason, for owner phrasing and Details.
     case failed(reason: String)
+    /// The owner paused automatic publishing (#2213): visitors see the last published version,
+    /// and new changes wait until the owner resumes.
+    case paused
 
     /// - Parameters:
     ///   - queueState: The background publish queue's current state.
@@ -66,6 +69,9 @@ public enum PublishStatus: Equatable, Sendable {
             self = publishedSince ? .live : .failed(reason: reason)
         case .deferred(let reason):
             self = publishedSince ? .live : .waitingToPublish(reason: reason)
+        case .paused:
+            // Paused is the owner's choice, so it stands even after a Publish Site.
+            self = .paused
         }
     }
 
@@ -87,7 +93,7 @@ public enum PublishStatus: Equatable, Sendable {
     public var tone: Tone {
         switch self {
         case .live: .good
-        case .notPublishedYet, .changesWaiting, .publishing: .neutral
+        case .notPublishedYet, .changesWaiting, .publishing, .paused: .neutral
         case .waitingToPublish, .waitingForConnection: .waiting
         case .blocked: .attention
         case .failed: .problem
@@ -100,11 +106,12 @@ public enum PublishStatus: Equatable, Sendable {
         case .live: "checkmark.circle.fill"
         case .notPublishedYet: "circle.dashed"
         case .changesWaiting: "clock"
-        case .waitingToPublish: "pause.circle"
+        case .waitingToPublish: "hourglass"
         case .publishing: "arrow.up.circle"
         case .waitingForConnection: "wifi.slash"
         case .blocked: "exclamationmark.shield.fill"
         case .failed: "exclamationmark.triangle.fill"
+        case .paused: "pause.circle"
         }
     }
 
@@ -113,18 +120,19 @@ public enum PublishStatus: Equatable, Sendable {
     /// Changes waiting → Publishing… → Live) still announces Live.
     ///
     /// Only settled outcomes are announced, and only when the outcome itself changes: Not
-    /// published, Couldn't publish and Waiting for connection when they begin, and Live only when
-    /// it ends one of those or a wait. A routine edit goes Changes waiting → Publishing… → Live a
+    /// published, Couldn't publish, Waiting for connection and Publishing paused when they begin,
+    /// and Live only when it ends one of those or a wait. (The app words Live after a pause as
+    /// "Publishing resumed".) A routine edit goes Changes waiting → Publishing… → Live a
     /// few seconds after every pause in typing, and announcing any of that would talk over the
     /// owner. A new reason or failure count for the same outcome isn't news either.
     public static func shouldAnnounce(from old: PublishStatus, to new: PublishStatus) -> Bool {
         guard old.outcome != new.outcome else { return false }
         switch new {
-        case .blocked, .failed, .waitingForConnection:
+        case .blocked, .failed, .waitingForConnection, .paused:
             return true
         case .live:
             switch old {
-            case .blocked, .failed, .waitingForConnection, .waitingToPublish: return true
+            case .blocked, .failed, .waitingForConnection, .waitingToPublish, .paused: return true
             default: return false
             }
         case .notPublishedYet, .changesWaiting, .waitingToPublish, .publishing:
@@ -152,6 +160,7 @@ public enum PublishStatus: Equatable, Sendable {
         case .waitingForConnection: 5
         case .blocked: 6
         case .failed: 7
+        case .paused: 8
         }
     }
 

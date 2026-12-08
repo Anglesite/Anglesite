@@ -27,6 +27,19 @@ struct PublishStatusTests {
         #expect(status(.blocked(failureCount: 2)) == .blocked(failureCount: 2))
         #expect(status(.failed(reason: "boom")) == .failed(reason: "boom"))
         #expect(status(.deferred(reason: "the site runtime is not ready")) == .waitingToPublish(reason: "the site runtime is not ready"))
+        #expect(status(.paused) == .paused)
+    }
+
+    @Test("paused reads as paused even after a Publish Site, and is announced when it begins and ends")
+    func paused() {
+        #expect(status(.paused, changedAt: Self.t0.addingTimeInterval(-60)) == .paused)
+        #expect(status(.paused, publishing: true) == .publishing)
+        #expect(PublishStatus.paused.tone == .neutral)
+        #expect(PublishStatus.paused.symbolName == "pause.circle")
+        #expect(PublishStatus.waitingToPublish(reason: "x").symbolName != PublishStatus.paused.symbolName)
+        #expect(!PublishStatus.paused.isTransient)
+        #expect(PublishStatus.shouldAnnounce(from: .live, to: .paused))
+        #expect(PublishStatus.shouldAnnounce(from: .paused, to: .live))
     }
 
     @Test("a site published before publishes were recorded reads Live, not \"Not published yet\"")

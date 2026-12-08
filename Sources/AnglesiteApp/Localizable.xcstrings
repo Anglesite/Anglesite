@@ -3692,6 +3692,9 @@
     "Pause" : {
 
     },
+    "Pause Automatic Publishing" : {
+
+    },
     "Paused — submissions namespace kept, not receiving new ones." : {
 
     },
@@ -3939,6 +3942,12 @@
 
     },
     "Publishing needs a one-time sign-in to your Cloudflare account." : {
+
+    },
+    "Publishing paused" : {
+
+    },
+    "Publishing resumed" : {
 
     },
     "Publishing was interrupted." : {
@@ -4237,6 +4246,9 @@
 
     },
     "Results" : {
+
+    },
+    "Resume Publishing" : {
 
     },
     "Retrieved context from %lld file%@" : {
@@ -5503,6 +5515,9 @@
     "Visitors can only reach it if they already know its address." : {
 
     },
+    "Visitors see the last version you published. New changes won't be published until you resume." : {
+
+    },
     "Visitors see your latest changes." : {
 
     },
@@ -5735,6 +5750,9 @@
 
     },
     "Your site is live. Connect a domain?" : {
+
+    },
+    "Your site is showing the version from %@. New changes won't be published until you resume." : {
 
     },
     "Your site isn't on the web yet. Choose Publish Site to put it there." : {
