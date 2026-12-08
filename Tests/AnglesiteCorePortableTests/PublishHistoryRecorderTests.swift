@@ -57,10 +57,12 @@ struct PublishHistoryRecorderTests {
         "/_astro/site.css": AssetManifestFile(hash: "css", size: 2000),
     ]
 
-    private func publish(_ dir: URL, accountID: String? = "acct", manifest: AssetManifest? = nil) -> PublishHistoryRecorder.Publish {
+    private func publish(
+        _ dir: URL, accountID: String? = "acct", manifest: AssetManifest? = nil, versionID: String? = nil
+    ) -> PublishHistoryRecorder.Publish {
         .init(
             configDirectory: dir, accountID: accountID, apiToken: "token", manifest: manifest,
-            sourceCommit: "abc123", origin: .edit, startedAt: started, logSource: "deploy:test")
+            sourceCommit: "abc123", versionID: versionID, origin: .edit, startedAt: started, logSource: "deploy:test")
     }
 
     private func stderr(_ logs: LogCenter) async -> String {
@@ -97,6 +99,69 @@ struct PublishHistoryRecorderTests {
         }).record(publish(dir))
         #expect(entry?.versionID == "v1")
         #expect(await calls.sleeps == [1, 2])
+    }
+
+    @Test("a stale read of the previous publish, made just before this one, isn't recorded as this one")
+    func previousPublishNotMistaken() async throws {
+        let dir = try configDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let previous = deployment(0, at: started.addingTimeInterval(-10))
+        try await PublishHistoryStore(configDirectory: dir).append(PublishHistoryEntry(
+            versionID: previous.versionID, deploymentID: previous.deploymentID,
+            publishedAt: previous.createdOn, sourceCommit: nil, origin: .edit))
+        let reads: @Sendable (Int) -> WorkerDeploymentSummary = { n in
+            n < 2 ? previous : deployment(1, at: started.addingTimeInterval(5))
+        }
+
+        // Without wrangler's version ID: the deployment the history already has is rejected.
+        let calls = Calls()
+        #expect(await recorder(calls, deployments: reads).record(publish(dir))?.versionID == "v1")
+        #expect(await calls.deploymentReads == 2)
+        #expect(await PublishHistoryStore(configDirectory: dir).entries().map(\.versionID) == ["v0", "v1"])
+    }
+
+    @Test("with wrangler's version ID, only a deployment serving it is this publish")
+    func matchesWranglerVersion() async throws {
+        let dir = try configDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let calls = Calls()
+        // An unrecorded deployment from moments ago (e.g. published from a terminal) isn't enough.
+        let entry = await recorder(calls, deployments: { n in
+            n < 3 ? deployment(9, at: started) : deployment(1, at: started.addingTimeInterval(5))
+        }).record(publish(dir, versionID: "v1"))
+        #expect(entry?.versionID == "v1")
+        #expect(await calls.deploymentReads == 3)
+    }
+
+    @Test("a deployments read that fails is retried like a stale one")
+    func failedReadRetried() async throws {
+        let dir = try configDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let calls = Calls()
+        let entry = await recorder(calls, deployments: { n in
+            if n == 1 { throw Failure() }
+            return deployment(1, at: started)
+        }).record(publish(dir))
+        #expect(entry?.versionID == "v1")
+        #expect(await calls.sleeps == [1])
+
+        let logs = LogCenter()
+        let failing = Calls()
+        #expect(await recorder(failing, logs: logs, deployments: { _ in throw Failure() }).record(publish(dir)) == nil)
+        #expect(await failing.deploymentReads == PublishHistoryRecorder.staleReadRetries + 1)
+        #expect(await stderr(logs).contains("couldn't read this publish's version from Cloudflare"))
+    }
+
+    @Test("wrangler's version ID is read from its deploy output")
+    func versionIDFromOutput() {
+        let output = """
+        Uploaded my-site (3.21 sec)
+        Deployed my-site triggers (0.85 sec)
+          https://my-site.example.workers.dev
+        Current Version ID: 0b5f1a7e-1234-4cde-8f00-0123456789ab
+        """
+        #expect(PublishHistoryRecorder.versionID(fromWranglerOutput: output) == "0b5f1a7e-1234-4cde-8f00-0123456789ab")
+        #expect(PublishHistoryRecorder.versionID(fromWranglerOutput: "Uploaded my-site") == nil)
     }
 
     @Test("a publish Cloudflare never shows isn't recorded")

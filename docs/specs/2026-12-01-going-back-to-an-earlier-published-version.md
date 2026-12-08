@@ -274,7 +274,12 @@ relatively and spoken absolutely ("Tuesday, December 1 at 3:12 PM").
    Cloudflare's dashboard becomes readable. The script lands first, on its own (#2335); the
    wiring follows (`PublishHistoryRecorder`, called from `CloudflareDeployTarget.publish` on
    every Cloudflare path, so a provision or EmDash publish is recorded too). Recording never
-   fails a publish: each problem is logged and the entry is kept with what is known.
+   fails a publish: each problem is logged and the entry is kept with what is known. It runs
+   inline, during "Finishing up…", because the next publish's message reads the history it
+   writes: usually one deployments read and one upload-session check, and at most three
+   retries with 1 s, 2 s and 3 s back-off when Cloudflare doesn't show the new version yet. The
+   version is matched by the `Current Version ID` wrangler prints, so a stale read of the
+   previous publish is never recorded as this one.
 2. **Pause.** Add the queue `paused` state, `PublishStatus.paused`, the menu items and the
    popover actions. This also needs no Cloudflare work.
 3. **Go back.** Add the new-version upload and the deployments `POST` (§3), the Earlier Versions

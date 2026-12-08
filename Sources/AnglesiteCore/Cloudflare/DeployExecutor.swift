@@ -332,22 +332,44 @@ public struct ContainerDeployExecutor: DeployExecutor {
 
     /// Runs the template's `scripts/asset-manifest.ts` in the checkout the publish builds from,
     /// after the build. Exit 0 carries the manifest; any other status means none is recorded
-    /// (the script's header lists them), and its reason is already in the log.
+    /// (the script's header lists them). Only the script's stderr goes to the deploy log: its
+    /// stdout is the manifest itself, one line per file, which would bury the rest of the log.
     public func assetManifest(siteDirectory: URL, source: String) async -> AssetManifest? {
         if await ensureWorkTree(source: source) != nil { return nil }
+        let logCenter = logCenter
+        let (lines, continuation) = AsyncStream<String>.makeStream(bufferingPolicy: .unbounded)
+        let drain = Task.detached(priority: .utility) {
+            for await line in lines { await logCenter.append(source: source, stream: .stderr, text: line) }
+        }
         let result: ContainerExecResult
         do {
-            result = try await WranglerInvocation.exec(
-                control: control, siteID: siteID, argv: Self.assetManifestArgv,
-                environment: [:], workingDirectory: guestDirectory,
-                logCenter: logCenter, source: source)
+            result = try await control.exec(
+                siteID: siteID, argv: Self.assetManifestArgv, environment: [:],
+                workingDirectory: guestDirectory,
+                onOutput: { line, stream in if stream == .stderr { continuation.yield(line) } })
+            continuation.finish()
+            _ = await drain.value
         } catch {
-            await logCenter.append(source: source, stream: .stderr, text: "couldn't record this publish's files: \(error)")
+            continuation.finish()
+            _ = await drain.value
+            await logCenter.append(source: source, stream: .stderr,
+                                   text: "\(Self.noManifestPrefix)couldn't run scripts/asset-manifest.ts: \(error)")
             return nil
         }
-        guard result.exitCode == 0 else { return nil }
-        return Self.parseAssetManifest(result.stdout)
+        guard result.exitCode == 0 else {
+            await logCenter.append(source: source, stream: .stderr,
+                                   text: "\(Self.noManifestPrefix)scripts/asset-manifest.ts exited with code \(result.exitCode)")
+            return nil
+        }
+        guard let manifest = Self.parseAssetManifest(result.stdout) else {
+            await logCenter.append(source: source, stream: .stderr,
+                                   text: "\(Self.noManifestPrefix)scripts/asset-manifest.ts printed something other than a manifest")
+            return nil
+        }
+        return manifest
     }
+
+    static let noManifestPrefix = "this publish can't be gone back to: its file list wasn't recorded. "
 
     /// The `manifest` of the script's JSON output, or `nil` if the output isn't that.
     static func parseAssetManifest(_ stdout: String) -> AssetManifest? {

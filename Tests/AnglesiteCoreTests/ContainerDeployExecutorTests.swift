@@ -46,6 +46,71 @@ struct ContainerDeployExecutorTests {
         #expect(calls[0].argv == ["npx", "wrangler", "deploy"])
     }
 
+    // MARK: - Publish history (#2213)
+
+    @Test("wrangler step carries the deploy message as --tag and --message, and the env key stays out of the guest")
+    func wranglerArgvCarriesDeployMessage() async {
+        let fake = fakePassing()
+        let executor = makeExecutor(fake: fake)
+        _ = await executor.run(
+            step: .wrangler,
+            siteDirectory: URL(fileURLWithPath: "/host/irrelevant"),
+            environment: ["CLOUDFLARE_API_TOKEN": "tok123", DeployVersionMessage.environmentKey: "Changed /, /menu/"],
+            source: "deploy:site-abc"
+        )
+        let calls = await fake.execCalls
+        #expect(calls.count == 1)
+        #expect(calls[0].argv == ["npx", "wrangler", "deploy", "--tag", "anglesite", "--message", "Changed /, /menu/"])
+        #expect(calls[0].env[DeployVersionMessage.environmentKey] == nil)
+    }
+
+    @Test("only the wrangler step gets the deploy message")
+    func buildArgvIgnoresDeployMessage() async {
+        let fake = fakePassing()
+        let executor = makeExecutor(fake: fake)
+        _ = await executor.run(
+            step: .build,
+            siteDirectory: URL(fileURLWithPath: "/host/irrelevant"),
+            environment: [DeployVersionMessage.environmentKey: "Changed /"],
+            source: "deploy:site-abc:build"
+        )
+        #expect(await fake.execCalls.first?.argv == ["npm", "run", "build"])
+    }
+
+    @Test("assetManifest runs the template script and reads its manifest, keeping it out of the log")
+    func assetManifestSuccess() async {
+        let json = #"{"version":1,"directory":"dist","manifest":{"/index.html":{"hash":"abc","size":12}}}"#
+        let fake = FakeLocalContainerControl(
+            startResult: .failure(.virtualizationUnavailable),
+            execResult: ContainerExecResult(exitCode: 0, stdout: json, stderr: ""),
+            execStdoutLines: [json]
+        )
+        let logCenter = LogCenter()
+        let executor = makeExecutor(fake: fake, logCenter: logCenter)
+        let manifest = await executor.assetManifest(
+            siteDirectory: URL(fileURLWithPath: "/host/irrelevant"), source: "deploy:site-abc")
+        #expect(manifest == ["/index.html": AssetManifestFile(hash: "abc", size: 12)])
+        #expect(await fake.execCalls.first?.argv == ContainerDeployExecutor.assetManifestArgv)
+        #expect(await logCenter.snapshot().allSatisfy { !$0.text.contains("\"manifest\"") })
+    }
+
+    @Test("assetManifest logs why a publish has no manifest", arguments: [
+        ContainerExecResult(exitCode: 2, stdout: "", stderr: "hash-wasm is missing"),
+        ContainerExecResult(exitCode: 1, stdout: "", stderr: "_worker.js with no .assetsignore"),
+        ContainerExecResult(exitCode: 0, stdout: "not json", stderr: ""),
+    ])
+    func assetManifestFailureIsLogged(result: ContainerExecResult) async {
+        let fake = FakeLocalContainerControl(
+            startResult: .failure(.virtualizationUnavailable), execResult: result)
+        let logCenter = LogCenter()
+        let executor = makeExecutor(fake: fake, logCenter: logCenter)
+        let manifest = await executor.assetManifest(
+            siteDirectory: URL(fileURLWithPath: "/host/irrelevant"), source: "deploy:site-abc")
+        #expect(manifest == nil)
+        let log = await logCenter.snapshot().map(\.text)
+        #expect(log.contains { $0.hasPrefix(ContainerDeployExecutor.noManifestPrefix) })
+    }
+
     @Test("build step sends correct argv")
     func buildArgv() async {
         let fake = fakePassing()

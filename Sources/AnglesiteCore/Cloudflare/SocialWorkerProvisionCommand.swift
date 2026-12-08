@@ -376,7 +376,7 @@ public actor SocialWorkerProvisionCommand {
             currentRoutes: currentRoutes, wellKnownDynamicClaims: wellKnownDynamicClaims,
             onPreflight: onPreflight, onDomainAttach: onDomainAttach,
             onMarkdownForAgents: onMarkdownForAgents, onProgress: onProgress,
-                publishOrigin: publishOrigin)
+            publishOrigin: publishOrigin)
         return Self.result(deployResult, resources: await target.resources)
     }
 

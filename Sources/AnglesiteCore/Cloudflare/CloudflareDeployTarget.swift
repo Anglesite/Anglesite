@@ -208,10 +208,14 @@ public struct CloudflareDeployTarget: DeployTarget {
             siteDirectory: context.siteDirectory, configDirectory: configDirectory,
             environment: wranglerEnvironment, executor: context.executor, siteID: context.siteID
         )
+        // Inline rather than detached: the next publish's message reads this history, so it must
+        // be written first. The owner already sees "Finishing up…" (`.deployFinalizing`), and the
+        // usual cost is one deployments read and one upload-session check, with no back-off.
         if let publishHistoryRecorder {
             await publishHistoryRecorder.record(.init(
                 configDirectory: configDirectory, accountID: accountID, apiToken: context.credential,
                 manifest: assetManifest, sourceCommit: await context.executor.publishedCommit(),
+                versionID: PublishHistoryRecorder.versionID(fromWranglerOutput: wranglerResult.output),
                 origin: context.publishOrigin, startedAt: started, logSource: "deploy:\(context.siteID)"))
         }
         return .succeeded(url: url, duration: duration)

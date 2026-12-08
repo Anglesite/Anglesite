@@ -33,6 +33,9 @@ public struct PublishHistoryRecorder: Sendable {
         /// The manifest uploaded, as `scripts/asset-manifest.ts` recorded it, or `nil`.
         public var manifest: AssetManifest?
         public var sourceCommit: String?
+        /// The version `wrangler deploy` reported making (``versionID(fromWranglerOutput:)``).
+        /// When known, only a deployment serving it counts as this publish's.
+        public var versionID: String?
         public var origin: PublishHistoryEntry.Origin
         /// When `wrangler deploy` started: a deployment older than this is a stale read.
         public var startedAt: Date
@@ -41,13 +44,15 @@ public struct PublishHistoryRecorder: Sendable {
 
         public init(
             configDirectory: URL, accountID: String?, apiToken: String, manifest: AssetManifest?,
-            sourceCommit: String?, origin: PublishHistoryEntry.Origin, startedAt: Date, logSource: String
+            sourceCommit: String?, versionID: String? = nil, origin: PublishHistoryEntry.Origin,
+            startedAt: Date, logSource: String
         ) {
             self.configDirectory = configDirectory
             self.accountID = accountID
             self.apiToken = apiToken
             self.manifest = manifest
             self.sourceCommit = sourceCommit
+            self.versionID = versionID
             self.origin = origin
             self.startedAt = startedAt
             self.logSource = logSource
@@ -58,7 +63,8 @@ public struct PublishHistoryRecorder: Sendable {
     static let messagePageLimit = 10
     /// Cloudflare's limit on a `workers/message` annotation, in bytes.
     static let messageByteLimit = 1000
-    /// How many times a deployment list that doesn't show this publish yet is read again.
+    /// How many times a deployment list that doesn't show this publish yet, or can't be read, is
+    /// read again.
     static let staleReadRetries = 3
 
     private let latestDeployment: LatestDeployment
@@ -130,22 +136,29 @@ public struct PublishHistoryRecorder: Sendable {
             return nil
         }
 
+        let store = PublishHistoryStore(configDirectory: publish.configDirectory)
+        let recordedDeployments = Set(await store.entries().map(\.deploymentID))
         var deployment: WorkerDeploymentSummary?
+        var lastError: (any Error)?
         for attempt in 0...Self.staleReadRetries {
             if attempt > 0 { await sleep(Double(attempt)) }
             do {
-                deployment = try await latestDeployment(accountID, scriptName, publish.apiToken)
+                lastError = nil
+                if let found = try await latestDeployment(accountID, scriptName, publish.apiToken),
+                   Self.isThisPublish(found, publish, recordedDeployments: recordedDeployments) {
+                    deployment = found
+                    break
+                }
             } catch {
-                await log(publish, "couldn't read this publish's version from Cloudflare: \(error)")
-                return nil
+                lastError = error
             }
-            // Cloudflare's clock and this Mac's can differ a little; a minute's slack still tells
-            // this publish apart from the one before it.
-            if let found = deployment, found.createdOn >= publish.startedAt.addingTimeInterval(-60) { break }
-            deployment = nil
         }
         guard let deployment else {
-            await log(publish, "couldn't record this publish in the site's history: Cloudflare doesn't show its version yet")
+            if let lastError {
+                await log(publish, "couldn't read this publish's version from Cloudflare: \(lastError)")
+            } else {
+                await log(publish, "couldn't record this publish in the site's history: Cloudflare doesn't show its version yet")
+            }
             return nil
         }
 
@@ -168,11 +181,35 @@ public struct PublishHistoryRecorder: Sendable {
             versionID: deployment.versionID, deploymentID: deployment.deploymentID,
             publishedAt: deployment.createdOn, sourceCommit: publish.sourceCommit, origin: publish.origin)
         do {
-            return try await PublishHistoryStore(configDirectory: publish.configDirectory).append(entry, manifest: manifest)
+            return try await store.append(entry, manifest: manifest)
         } catch {
             await log(publish, "couldn't save the site's publish history: \(error)")
             return nil
         }
+    }
+
+    /// Whether `deployment` is the one this publish made, rather than a stale read still showing
+    /// the one before it. With wrangler's version ID that's exact. Without it, the deployment must
+    /// be one the history hasn't recorded, created no earlier than a minute before the deploy
+    /// started (Cloudflare's clock and this Mac's can differ a little).
+    static func isThisPublish(
+        _ deployment: WorkerDeploymentSummary, _ publish: Publish, recordedDeployments: Set<String>
+    ) -> Bool {
+        if let versionID = publish.versionID { return deployment.versionID == versionID }
+        return !recordedDeployments.contains(deployment.deploymentID)
+            && deployment.createdOn >= publish.startedAt.addingTimeInterval(-60)
+    }
+
+    /// The version ID `wrangler deploy` prints (`Current Version ID: …`), or `nil`.
+    public static func versionID(fromWranglerOutput output: String) -> String? {
+        let prefix = "Current Version ID:"
+        for line in output.split(separator: "\n") {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard trimmed.hasPrefix(prefix) else { continue }
+            let id = trimmed.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
+            return id.isEmpty ? nil : id
+        }
+        return nil
     }
 
     /// The Worker's name: `Config/wrangler.toml`'s top-level `name`.
