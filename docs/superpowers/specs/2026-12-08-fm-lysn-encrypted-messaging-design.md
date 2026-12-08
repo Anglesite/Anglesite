@@ -9,34 +9,35 @@
 [Lysn.fm](https://lysn.fm) (the other implementation; not read — no public source was found)
 
 This is a design for a feature that is **blocked**. It records what Anglesite would build and
-what must be true first. Nothing here is approved for implementation, and no code lands until
-the owner decision in §1 and the gates in §2 are met.
+what must be true first. The owner chose option B in §1 on 2026-12-08. Nothing here is approved
+for implementation, and no code lands until the gates in §2 are met.
 
 ---
 
-## 1. Owner decision needed first
+## 1. Owner decision: option B (2026-12-08)
 
 The #963 decision record, §4 "Explicitly out of scope", says:
 
 > 1:1 private messaging — **email is the IndieWeb DM protocol** (decided on the epic). The app
 > publishes `u-email` in the h-card and delegates to the user's mail client.
 
-§2.6 of the same record applies that decision to `/inbox` (#1570). This feature contradicts it.
-Before more work, the owner picks one:
+§2.6 of the same record applies that decision to `/inbox` (#1570). This feature contradicts it,
+so the owner had to pick one:
 
 - **A. Keep the decision.** Close #2349 as "won't do" and keep this doc as `historical`.
 - **B. Amend the decision.** Email stays the default DM path for everyone. fm.lysn messaging
   becomes an opt-in, contacts-only channel for owners who already use fingrr or Lysn. If chosen,
   the #963 record's §4 gets a one-line amendment pointing here.
 
-The rest of this doc assumes B, because A needs no design.
+**Decision: B**, by the owner on 2026-12-08. The #963 record's §4 carries the amendment, and
+§2.6 is unchanged. The rest of this doc designs B.
 
 **Product fit, stated plainly.** fm.lysn is a *contact-to-contact* protocol, not a "contact the
 site owner" channel (§3.5): a recipient only polls the repos of people it already has as
 contacts. A stranger who finds the owner's site cannot reach them this way. So this feature does
 not replace `/inbox` or email for the public. It serves an owner who wants private conversations
 with people they already know, at the identity their site already uses. That is a smaller
-audience than #2349 first suggested, and it is the main input to decision A or B.
+audience than #2349 first suggested, and it is why B is scoped as opt-in and contacts-only.
 
 ## 2. Gates
 
@@ -130,7 +131,7 @@ Found in fingrr's source while writing this doc. Severity is for an Anglesite ow
 | F9 | One keybundle per DID (`self`): a second device overwrites the first. | Running fingrr and Anglesite on the **same** Bluesky account breaks one of them. | v1 is one device per site (§5.4). The owner is told before setup if a keybundle already exists. |
 | F10 | `src/crypto/pow.ts` (proof-of-work) is dead code. | No spam control besides "contacts only". | None needed while contacts-only. |
 
-## 5. Design (if §1 = B and §2 is met)
+## 5. Design (once §2 is met)
 
 ### 5.1 Scope of v1
 
@@ -266,7 +267,7 @@ Follows `docs/mac-assed-app-spec.md`, §7 (system integration) and §8 (privacy 
 
 ## 7. Asks for the fingrr and Lysn.fm authors
 
-To be sent by the owner, if §1 = B:
+To be sent by the owner (§1 chose B):
 
 1. Publish the protocol spec and the shared test vectors (gate 2).
 2. Plan for the external audit, and share its scope (gate 1). Include F7.
@@ -282,7 +283,6 @@ To be sent by the owner, if §1 = B:
 
 ## 8. Open questions
 
-- **Decision A or B (§1).**
 - **Polling interval and limit:** what is the right interval, and the right number of contacts
   polled per run? fingrr lists every contact's whole collection on each poll, with no cursor.
 - **Background receive:** should it ever run in `AnglesiteRemote` (#1208), and with what
