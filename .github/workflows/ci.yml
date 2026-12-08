@@ -392,8 +392,9 @@ jobs:
       # Both test steps tee into a log and, on failure, run scripts/annotate-swift-log.sh on it,
       # the same as build-test (#2394), so a test-target compile error shows as a PR annotation
       # instead of scrolling away under warnings to SwiftPM's bare `error: fatalError` (#1335).
-      # `set -o pipefail` because the default `bash -e {0}` step shell does not set it, and
-      # without it tee's exit 0 would hide the test failure. $RUNNER_TEMP and GITHUB_WORKSPACE
+      # The job's `shell: bash` default already runs with `-o pipefail`; the explicit
+      # `set -o pipefail` keeps the step correct if that default ever changes, because
+      # without pipefail tee's exit 0 would hide the test failure. $RUNNER_TEMP and GITHUB_WORKSPACE
       # are the container's /__w/... paths here, which the swift diagnostics also use, so the
       # script's workspace-prefix strip gives repo-relative annotation paths.
       - name: Test
