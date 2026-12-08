@@ -58,7 +58,11 @@ final class TypedEntryEditorModel: InspectorEditorModel {
     /// earlier save is still in flight (e.g. ⌘S mash, or a teardown flush racing a save). `private(set)`
     /// so `SiteWindowModel.editCommandInFlight` can read it (PR #532 review).
     private(set) var isSaving = false
-    private(set) var loadError: String?
+    /// The load or save failure `InspectorChrome` shows in place of the form: the owner summary
+    /// as `loadError` and the thrown error under Show Details as `loadErrorDetail` (#2292).
+    private(set) var loadFailure: OwnerFacingCopy.Failure?
+    var loadError: String? { loadFailure?.summary }
+    var loadErrorDetail: String? { loadFailure?.detail }
     private(set) var isLoading = false
     /// The site's default language tag (from `.site-config`'s `LANG` key), shown as the "Use site
     /// default" label in `LanguagePicker` for `.language` fields. Defaults to `"en"` when the file
@@ -109,10 +113,13 @@ final class TypedEntryEditorModel: InspectorEditorModel {
             let loaded = try await session.load(from: url)
             fileSession = session
             adopt(loaded)
-            loadError = nil
+            loadFailure = nil
             warnIfNoModificationDate(after: "load")
         } catch {
-            loadError = error.localizedDescription
+            loadFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't read this page's file."),
+                safe: String(localized: "Nothing was changed."),
+                error: error)
         }
         let flags = RobotsConfigFile.flags(for: robotsSource, under: sourceDirectory)
         noindexEnabled = flags.noindex
@@ -175,7 +182,10 @@ final class TypedEntryEditorModel: InspectorEditorModel {
             if robotsChanged { await commitRobotsConfig() }
             return true
         } catch {
-            loadError = String(localized: "Save failed: \(error.localizedDescription)")
+            loadFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save your changes to this page."),
+                safe: String(localized: "Your published site is unchanged."),
+                error: error)
             return false
         }
     }
@@ -225,10 +235,14 @@ final class TypedEntryEditorModel: InspectorEditorModel {
             if robotsChanged { await commitRobotsConfig() }
             return true
         } catch let error as MicropubError where error.requiresReauthorization {
-            loadError = String(localized: "Sign in again to save changes to this site's CMS.")
+            loadFailure = OwnerFacingCopy.failure(String(localized: "Sign in again to save changes to this site's CMS."))
             return false
         } catch {
-            loadError = String(localized: "CMS save failed: \(error.localizedDescription)")
+            loadFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save your changes to this site's CMS."),
+                safe: String(localized: "Your published site is unchanged."),
+                next: String(localized: "Try again in a few minutes."),
+                error: error)
             return false
         }
     }
