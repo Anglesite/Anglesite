@@ -79,7 +79,13 @@ struct LiveSiteRuntimeFactory: SiteRuntimeFactory {
         provisioning: BundledImageProvisioningReport
     ) -> String {
         let reason = fallbackReason(support: support, provisioning: provisioning)
-        return "\(PreviewFailureText.runtimeUnavailable), but it is not available yet (\(reason))."
+        // Only hardware or OS limits mean "this Mac can't"; a missing bundled artifact or a
+        // missing entitlement is a damaged install, which the owner fixes by reinstalling.
+        var hostCanRunContainers = true
+        if case .unavailable(let reasons) = support {
+            hostCanRunContainers = !reasons.contains(.notAppleSilicon) && !reasons.contains(.unsupportedOS)
+        }
+        return PreviewFailureText.noLocalRuntimeMessage(hostCanRunContainers: hostCanRunContainers, reason: reason)
     }
 
     private func logRuntimeSelection(_ text: String) {

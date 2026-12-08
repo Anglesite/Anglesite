@@ -3,7 +3,7 @@
 // `OwnerPhrasing.previewKind(for:)` classification against the runtimes' real message openers.
 import Foundation
 import Testing
-import AnglesiteCore
+@testable import AnglesiteCore
 @testable import AnglesiteLinuxCore
 
 @Suite("ShellFailureCopy")
@@ -18,9 +18,20 @@ struct ShellFailureCopyTests {
         #expect(failure.detail?.contains("MarkerMissing") == true)
     }
 
+    @Test("an unreadable marker asks to check the folder, not to choose another one")
+    func openFailedUnreadableMarker() {
+        let url = URL(fileURLWithPath: "/sites/Shop.anglesite/Info.plist")
+        let failure = ShellFailureCopy.openFailed(
+            AnglesitePackage.PackageError.markerUnreadable(url, underlying: MarkerMissing()))
+        #expect(failure.summary.hasPrefix("Anglesite couldn't read this site."))
+        #expect(!failure.summary.contains("Choose a folder"))
+        let missing = ShellFailureCopy.openFailed(AnglesitePackage.PackageError.markerMissing(url))
+        #expect(missing.summary.contains("Choose a folder that ends in .anglesite"))
+    }
+
     @Test("a boot failure hides the container error behind detail")
     func bootFailure() {
-        let message = "\(PreviewFailureText.localStartFailed): podman exited 125: image not known"
+        let message = "\(PreviewFailureText.localStartFailed): guest process launch failed: timed out"
         let failure = ShellFailureCopy.preview(message: message)
         #expect(failure.summary == "Anglesite couldn't start the preview. Your site is unchanged. Open the site again.")
         #expect(!failure.summary.contains("podman"))
@@ -70,5 +81,34 @@ struct ShellFailureCopyTests {
             #expect(!failure.summary.contains(raw), "\(opener)")
             #expect(failure.detail?.contains(raw) == true, "\(opener)")
         }
+    }
+
+    #if canImport(Glibc)
+    @Test("podman missing and image missing each reach their own next step, end to end")
+    func podmanFailuresReachTheirNextSteps() {
+        let noPodman = PodmanContainerControl.runFailure(exitCode: 127, output: "flatpak-spawn: podman: not found")
+        let noPodmanCopy = ShellFailureCopy.preview(message: LocalContainerSiteRuntime.friendlyMessage(for: noPodman))
+        #expect(noPodmanCopy.summary.contains("Install Podman"))
+
+        let noImage = PodmanContainerControl.runFailure(
+            exitCode: 125, output: "Error: localhost/anglesite-dev:latest: image not known")
+        let noImageCopy = ShellFailureCopy.preview(message: LocalContainerSiteRuntime.friendlyMessage(for: noImage))
+        #expect(noImageCopy.summary.contains("Reinstall Anglesite"))
+
+        // A spawn error that never started the process is the tool missing, too.
+        let spawn = LocalContainerError.runtimeMissing("podman run failed: No such file or directory")
+        #expect(OwnerPhrasing.previewKind(for: LocalContainerSiteRuntime.friendlyMessage(for: spawn)) == .runtimeUnavailable)
+
+        let other = PodmanContainerControl.runFailure(exitCode: 126, output: "OCI runtime error")
+        #expect(other == .bootFailed("podman run failed (exit 126): OCI runtime error"))
+    }
+    #endif
+
+    @Test("a Mac with no local runtime: only host limits say \"can't\"; a damaged install says reinstall")
+    func noLocalRuntimeMessageRouting() {
+        let damaged = PreviewFailureText.noLocalRuntimeMessage(hostCanRunContainers: true, reason: "image missing")
+        #expect(OwnerPhrasing.previewKind(for: damaged) == .imageMissing)
+        let host = PreviewFailureText.noLocalRuntimeMessage(hostCanRunContainers: false, reason: "Apple Silicon is required")
+        #expect(OwnerPhrasing.previewKind(for: host) == .runtimeUnavailable)
     }
 }

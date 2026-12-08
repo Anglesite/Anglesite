@@ -8,9 +8,12 @@ import Foundation
 /// The runtimes build their messages from the ``PreviewFailureText`` openers below, so the
 /// classification keys off text this module owns, never off a third-party error string.
 public enum PreviewFailureKind: String, Equatable, Sendable, CaseIterable {
-    /// This Mac can't run a local preview at all (no Apple Silicon or Virtualization support).
+    /// This Mac can't run a local preview at all. Reserved: nothing throws
+    /// `LocalContainerError.virtualizationUnavailable` today, but `friendlyMessage(for:)` still
+    /// maps it, so the kind stays to keep that mapping honest.
     case virtualizationUnavailable
-    /// The local container runtime isn't available, and there is no fallback.
+    /// This computer can't run the local preview: the Mac's hardware or OS can't, or (on Linux)
+    /// the container tool isn't installed. A broken install is ``imageMissing`` instead.
     case runtimeUnavailable
     /// The bundled preview image is missing or unreadable.
     case imageMissing
@@ -51,6 +54,21 @@ public enum PreviewFailureText {
     public static let remoteStartFailed = "Couldn't start the remote preview"
     /// The marker `VmnetFailureRecovery` puts in a recognized vmnet failure.
     public static let networkingMarker = "VMNET_MEM_FAILURE"
+
+    /// The `.failed` message for a Mac with no usable local runtime (`LiveSiteRuntimeFactory`).
+    /// Only a host that can't run containers (not Apple Silicon, OS too old) is
+    /// ``PreviewFailureKind/runtimeUnavailable``. A missing bundled image, kernel, or init
+    /// filesystem — or a build missing its virtualization entitlement — is a damaged install,
+    /// so it gets the ``PreviewFailureKind/imageMissing`` opener and its "reinstall" copy.
+    ///
+    /// - Parameters:
+    ///   - hostCanRunContainers: `false` when the hardware or OS rules containers out.
+    ///   - reason: The technical reasons, for Show Details.
+    public static func noLocalRuntimeMessage(hostCanRunContainers: Bool, reason: String) -> String {
+        hostCanRunContainers
+            ? "\(imageUnavailable): \(reason)"
+            : "\(runtimeUnavailable), but it is not available yet (\(reason))."
+    }
 }
 
 extension OwnerPhrasing {

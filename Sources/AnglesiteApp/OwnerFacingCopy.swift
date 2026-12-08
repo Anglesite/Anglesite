@@ -145,7 +145,7 @@ enum OwnerFacingCopy {
                 safe: safe)
         case .runtimeUnavailable:
             summary = OwnerPhrasing.compose(
-                happened: String(localized: "This Mac can't run the preview yet."),
+                happened: String(localized: "This Mac can't run the preview."),
                 safe: safe)
         case .imageMissing:
             summary = OwnerPhrasing.compose(

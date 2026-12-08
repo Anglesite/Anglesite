@@ -16,14 +16,25 @@ public enum ShellFailureCopy {
         public let detail: String?
     }
 
-    /// The package couldn't be opened (no marker, or the marker couldn't be read).
+    /// The package couldn't be opened. Only a missing marker means "wrong folder"; a marker that
+    /// exists but can't be read (permissions, a damaged file, a newer format) needs a different
+    /// next step, because the owner already chose the right folder.
     public static func openFailed(_ error: any Error) -> Failure {
-        Failure(
-            summary: OwnerPhrasing.compose(
+        let safe = "The site's files are unchanged."
+        let summary: String
+        switch error as? AnglesitePackage.PackageError {
+        case .markerUnreadable?, .markerTooNew?:
+            summary = OwnerPhrasing.compose(
+                happened: "Anglesite couldn't read this site.",
+                safe: safe,
+                next: "Make sure you can open the folder, or update Anglesite, then try again.")
+        default:
+            summary = OwnerPhrasing.compose(
                 happened: "Anglesite couldn't open this site.",
-                safe: "The site's files are unchanged.",
-                next: "Choose a folder that ends in .anglesite, then try again."),
-            detail: OwnerPhrasing.technicalDetail(for: error))
+                safe: safe,
+                next: "Choose a folder that ends in .anglesite, then try again.")
+        }
+        return Failure(summary: summary, detail: OwnerPhrasing.technicalDetail(for: error))
     }
 
     /// The preview didn't start: `message` is the runtime's `SiteRuntimeState.failed` text.
@@ -36,10 +47,11 @@ public enum ShellFailureCopy {
             // Already owner copy, or unrecognized: show it as-is, with nothing behind it.
             return Failure(summary: detail, detail: nil)
         case .virtualizationUnavailable, .runtimeUnavailable:
+            // On Linux this is `LocalContainerError.runtimeMissing`: podman isn't installed.
             summary = OwnerPhrasing.compose(
-                happened: "This computer can't run the preview.",
+                happened: "This computer can't run the preview, because Podman isn't installed.",
                 safe: safe,
-                next: "Make sure Podman is installed, then open the site again.")
+                next: "Install Podman, then open the site again.")
         case .imageMissing:
             summary = OwnerPhrasing.compose(
                 happened: "Anglesite couldn't start the preview, because part of Anglesite is missing.",
