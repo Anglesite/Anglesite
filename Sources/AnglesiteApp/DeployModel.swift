@@ -147,7 +147,7 @@ final class DeployModel {
     /// Progress of the Cloudflare sign-in, consumed by `CloudflareOAuthSignInView`'s status line
     /// and button-enabled logic. The credential is only persisted once verification reaches
     /// `.connected`; a `.failed` state keeps the sheet open and leaves storage untouched. Shared
-    /// with `BuyDomainModel` (`CloudflareTokenPromptView.swift`) since the case shape is identical.
+    /// with `BuyDomainModel` (`CloudflareTokenVerification.swift`) since the case shape is identical.
     private(set) var tokenVerification: CloudflareTokenVerification = .idle
     /// Advisory shown under the sign-in spinner once a pending Cloudflare sign-in has been silent
     /// for `signInStallHintDelay` (#1951). `nil` whenever no sign-in is pending or it reported

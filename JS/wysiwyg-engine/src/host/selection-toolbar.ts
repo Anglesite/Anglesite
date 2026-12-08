@@ -1,5 +1,6 @@
 import type { RichTextEditor } from "../rich-text.js";
 import type { HostTransport, WritingHelpReply } from "../types.js";
+import { t } from "../strings.js";
 
 /** Extends `HostTransport` with the writing-help round trip (#1227 PR 2, Task 3) —
  *  `NativeHostTransport` implements this alongside `HostTransport`/`QualityGateTransport`, the
@@ -150,7 +151,7 @@ export class SelectionToolbar {
     if (!this.#el) return;
     this.#el.innerHTML = "";
     const label = this.#doc.createElement("span");
-    label.textContent = "Rewriting…";
+    label.textContent = t("selectionToolbar.rewriting");
     label.style.cssText = "font-size:12px;color:#e5e7eb;padding:2px 4px;";
     this.#el.appendChild(label);
   }
@@ -184,7 +185,7 @@ export class SelectionToolbar {
     }
 
     const accept = this.#doc.createElement("button");
-    accept.textContent = "Accept";
+    accept.textContent = t("selectionToolbar.accept");
     accept.style.cssText = "font-size:12px;padding:2px 8px;border-radius:4px;border:none;cursor:pointer;background:#16a34a;color:white;";
     this.#preventFocusSteal(accept);
     accept.addEventListener("click", () => {
@@ -193,7 +194,7 @@ export class SelectionToolbar {
     });
 
     const discard = this.#doc.createElement("button");
-    discard.textContent = "Discard";
+    discard.textContent = t("selectionToolbar.discard");
     discard.style.cssText = "font-size:12px;padding:2px 8px;border-radius:4px;border:none;cursor:pointer;";
     this.#preventFocusSteal(discard);
     discard.addEventListener("click", () => this.#hide());

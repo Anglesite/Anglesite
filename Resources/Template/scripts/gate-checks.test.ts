@@ -589,3 +589,59 @@ test("checkInlineHandlers: comment-only and other no-op javascript: bodies pass;
     assert.equal(gate.checkInlineHandlers(`<a href="${url}">x</a>`, "f", policy).length, 1, url);
   }
 });
+
+// #2306: a check that matches a value reports where, with the value masked.
+
+test("maskExcerpt: keeps two characters at each end of a long value, one at the start of a short one", () => {
+  assert.equal(gate.maskExcerpt("jo@example.com"), "jo…om");
+  assert.equal(gate.maskExcerpt("secret"), "s…");
+  assert.equal(gate.maskExcerpt(""), "…");
+});
+
+test("locateMatch: 1-based line and column of the match", () => {
+  const content = "line one\nline two has 555-123-4567 here\n";
+  const index = content.indexOf("555");
+  assert.deepEqual(gate.locateMatch(content, index, 12, gate.maskDigits), { line: 2, column: 14, excerpt: "•••-•••-••67" });
+  assert.deepEqual(gate.locateMatch("abc", 0, 3), { line: 1, column: 1, excerpt: "a…" });
+});
+
+test("checkPII: an email finding gives the location, and never the address", () => {
+  const html = "<html>\n<body>\n  <p>Write to jo.smith@example.com today</p>\n</body>";
+  const [issue] = gate.checkPII(html, "dist/index.html");
+  assert.equal(issue.category, "pii-email");
+  assert.deepEqual(issue.location, { line: 3, column: 15, excerpt: "jo…om" });
+  assert.doesNotMatch(JSON.stringify(issue), /jo\.smith@example\.com/);
+});
+
+test("checkPII: a mailto link before the address does not shift its column", () => {
+  const html = '<a href="mailto:hi@example.com">Mail</a> admin@internal.example.com';
+  const [issue] = gate.checkPII(html, "dist/contact/index.html");
+  assert.equal(issue.location?.column, html.indexOf("admin@") + 1);
+});
+
+test("checkPII: phone and SSN findings give their locations", () => {
+  const issues = gate.checkPII("Call 555-123-4567.\nSSN 123-45-6789", "dist/a/index.html");
+  const byCategory = Object.fromEntries(issues.map((i) => [i.category, i.location]));
+  assert.deepEqual(byCategory["pii-phone"], { line: 1, column: 6, excerpt: "•••-•••-••67" });
+  assert.deepEqual(byCategory["pii-ssn"], { line: 2, column: 5, excerpt: "•••-••-••89" });
+});
+
+test("maskDigits: shows only the last two digits and keeps the separators", () => {
+  assert.equal(gate.maskDigits("123-45-6789"), "•••-••-••89");
+  assert.equal(gate.maskDigits("555-1234"), "•••-••34");
+  assert.equal(gate.maskDigits("5551234567"), "••••••••67");
+});
+
+test("checkPII: an SSN excerpt contains none of the first seven digits", () => {
+  const [issue] = gate.checkPII("<p>SSN: 123-45-6789</p>", "dist/a/index.html");
+  assert.equal(issue.category, "pii-ssn");
+  assert.doesNotMatch(issue.location?.excerpt ?? "", /[1-7]/);
+});
+
+test("checkSecrets: a secret finding gives the location, and never the secret", () => {
+  const key = "AKIAABCDEFGHIJKLMNOP";
+  const [issue] = gate.checkSecrets(`const a = 1;\nconst k = "${key}";`, "dist/_astro/x.js");
+  assert.equal(issue.category, "exposed-token");
+  assert.deepEqual(issue.location, { line: 2, column: 12, excerpt: "AK…OP" });
+  assert.doesNotMatch(JSON.stringify(issue), new RegExp(key));
+});
