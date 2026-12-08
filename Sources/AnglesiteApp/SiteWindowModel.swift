@@ -1514,8 +1514,35 @@ final class SiteWindowModel {
     /// True while any save/revert IO is in flight on either editing surface. File ▸ Save / Revert
     /// disable during it: none of the editor models guard `load()` against a concurrent in-flight
     /// `save()`, so a revert racing a slow save could desync the buffer from disk (PR #532 review).
-    var editCommandInFlight: Bool {
-        if menuEditCommandRunning { return true }
+    var editCommandInFlight: Bool { menuEditCommandRunning || isSavingAnyEdit }
+
+    /// Serializes File ▸ Save / Revert themselves (the per-model `isSaving` flags only cover each
+    /// model's own write).
+    private var menuEditCommandRunning = false
+
+    /// True while `saveAllEdits()` runs. Unlike `menuEditCommandRunning`, a revert doesn't set it,
+    /// so Revert to Saved never reads as "Saving…".
+    private var isSavingAllEdits = false
+
+    /// Whether the owner's work is saved, for the toolbar's save status (#2289). Separate from
+    /// ``publishStatus``, which describes the live site.
+    var saveStatus: SaveStatus {
+        SaveStatus(
+            hasUnsavedEdits: hasUnsavedEdits,
+            isSaving: isSavingAnyEdit,
+            failure: saveFailure,
+            isWaitingForICloud: isWaitingForICloud)
+    }
+
+    private var isWaitingForICloud: Bool {
+        if case .waitingForICloud = sync.status { return true }
+        return false
+    }
+
+    /// True while any editing surface writes, from File ▸ Save or from an autosave when the
+    /// owner leaves an editor.
+    private var isSavingAnyEdit: Bool {
+        if isSavingAllEdits { return true }
         switch activeEditor {
         case .text(let model): if model.isSaving { return true }
         case .plist(let model): if model.isAnySaving { return true }
@@ -1525,9 +1552,15 @@ final class SiteWindowModel {
         return (websiteInspector?.isSavingTitle ?? false) || (websiteInspector?.isSavingLang ?? false)
     }
 
-    /// Serializes File ▸ Save / Revert themselves (the per-model `isSaving` flags only cover each
-    /// model's own write).
-    private var menuEditCommandRunning = false
+    /// The message from a save that failed and left its edits unsaved, or `nil`. Each editing
+    /// surface keeps its own message; this reads the first one. An inspector reports a failed save
+    /// through `loadError` (`"Save failed: …"`), so that counts only while it still holds edits.
+    private var saveFailure: String? {
+        if case .text(let model) = activeEditor, model.isDirty, let error = model.saveError { return error }
+        if let model = inspectorContext?.model, model.isDirty, let error = model.loadError { return error }
+        if let websiteInspector, websiteInspector.isDirty { return websiteInspector.saveError }
+        return nil
+    }
 
     /// File ▸ Save. Writes every dirty editing surface: a page's content (main-pane editor) and its
     /// metadata (inspector) are one document to the user, so Save covers both. Each model's `save()`
@@ -1535,7 +1568,11 @@ final class SiteWindowModel {
     func saveAllEdits() async {
         guard !menuEditCommandRunning else { return }
         menuEditCommandRunning = true
-        defer { menuEditCommandRunning = false }
+        isSavingAllEdits = true
+        defer {
+            menuEditCommandRunning = false
+            isSavingAllEdits = false
+        }
         switch activeEditor {
         case .text(let model):
             await model.save()

@@ -609,6 +609,9 @@
     "All types" : {
 
     },
+    "All your changes are saved." : {
+
+    },
     "Allow" : {
 
     },
@@ -1832,6 +1835,9 @@
     "Couldn't run the check" : {
 
     },
+    "Couldn't save" : {
+
+    },
     "Couldn't save MTA-STS policy: %@" : {
 
     },
@@ -2151,6 +2157,9 @@
 
     },
     "Edit its content from the page editor, then choose what counts as a win below." : {
+
+    },
+    "Edited" : {
 
     },
     "Edited on Two Macs" : {
@@ -4282,6 +4291,9 @@
     "Save Props" : {
 
     },
+    "Save Status" : {
+
+    },
     "Save Voice" : {
 
     },
@@ -4295,6 +4307,9 @@
 
     },
     "Save failed: %@" : {
+
+    },
+    "Save status" : {
 
     },
     "Save the imported site package." : {
@@ -4315,10 +4330,16 @@
     "Saved in %@" : {
 
     },
+    "Saved on this Mac" : {
+
+    },
     "Save…" : {
 
     },
     "Saving Cloudflare zone settings…" : {
+
+    },
+    "Saving…" : {
 
     },
     "Scan" : {
@@ -4600,7 +4621,13 @@
     "Shows what the safety check found" : {
 
     },
+    "Shows what went wrong and Try Again" : {
+
+    },
     "Shows where your site is live and when it was last published" : {
+
+    },
+    "Shows whether your changes are saved" : {
 
     },
     "Sidebar" : {
@@ -5271,9 +5298,6 @@
     "Unrated" : {
 
     },
-    "Unsaved changes" : {
-
-    },
     "Unsaved changes in the editor and inspector will be discarded." : {
 
     },
@@ -5589,6 +5613,15 @@
     "Your Cloudflare token can't manage KV namespaces — recreate it from Settings → Tokens." : {
 
     },
+    "Your changes are being saved." : {
+
+    },
+    "Your changes are safe on this Mac. They go to iCloud when it's available." : {
+
+    },
+    "Your changes save when you leave this page, choose Save, or close the window." : {
+
+    },
     "Your changes weren't published" : {
 
     },
@@ -5605,6 +5638,9 @@
 
     },
     "Your latest changes are going live." : {
+
+    },
+    "Your latest changes aren't saved yet. They stay here while you try again." : {
 
     },
     "Your latest changes will go live in a moment." : {

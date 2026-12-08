@@ -284,9 +284,8 @@ private struct InspectorChrome<M: InspectorEditorModel & Observable, Form: View>
     private var header: some View {
         HStack {
             Label(model.file.name, systemImage: "doc.text").font(.headline)
-            if model.isDirty {
-                Circle().fill(.secondary).frame(width: 7, height: 7).help("Unsaved changes")
-            }
+            // Whether the edits are saved shows in the toolbar's save status (#2289), not a
+            // color-only dot here.
             Spacer()
             Button("Save") { Task { await model.save() } }.disabled(!model.isDirty)
         }

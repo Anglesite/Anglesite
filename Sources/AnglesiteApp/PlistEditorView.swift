@@ -110,10 +110,9 @@ struct PlistEditorView: View {
         MainPaneTakeoverHeader(systemImage: "gearshape", onDone: onDone) {
             Text("Settings")
         } accessory: {
-            if model.hasAnyUnsavedEdits {
-                Circle().fill(.secondary).frame(width: 7, height: 7)
-                    .help("Unsaved changes")
-            }
+            // Whether the edits are saved shows in the toolbar's save status (#2289), not a
+            // color-only dot here.
+            EmptyView()
         }
     }
 

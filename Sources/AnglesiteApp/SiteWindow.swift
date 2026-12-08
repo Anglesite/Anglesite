@@ -568,6 +568,12 @@ struct SiteWindow: View {
             SyncStatusView(model: model.sync)
                 .accessibilityIdentifier(AXID.toolbar(.sync))
 
+        case .saveStatus:
+            SaveStatusView(status: model.saveStatus) {
+                Task { await model.saveAllEdits() }
+            }
+            .accessibilityIdentifier(AXID.toolbar(.saveStatus))
+
         case .publishStatus:
             PublishStatusView(
                 status: model.publishStatus,
@@ -1175,6 +1181,12 @@ struct SiteWindow: View {
                     // item never widens a local-only site's toolbar.
                     ToolbarItem(id: SiteToolbarItemID.sync.rawValue, placement: .primaryAction) {
                         toolbarItemContent(.sync, site: site)
+                    }
+
+                    // Whether the owner's work is saved (#2289): Saved / Edited / Saving… / Saved on
+                    // this Mac / Couldn't save. Kept beside, and separate from, the publish status.
+                    ToolbarItem(id: SiteToolbarItemID.saveStatus.rawValue, placement: .primaryAction) {
+                        toolbarItemContent(.saveStatus, site: site)
                     }
 
                     // What visitors see right now (#2212): Live / Changes waiting / Publishing… /
