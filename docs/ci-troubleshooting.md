@@ -22,21 +22,32 @@ job you expected to run shows as *skipped* instead, check `changes`' own
 "Detect changed paths" step output first — a path you touched may not be in
 any group's match list (see the `matches` patterns in that step).
 
-The `ci` job at the end is the single required-status-check: it fails loudly
-if `changes` itself errored (which would otherwise silently skip everything
-downstream) or if any of its `needs` jobs failed or was cancelled. If GitHub
+The `ci` job at the end is the single required-status-check. It passes only
+when `changes` succeeded and every other job in its `needs` list either
+succeeded or was skipped; its step prints each job that did not. If GitHub
 shows "CI" red but every individual lane looks green, re-read `ci`'s own
-step — it's telling you `changes` didn't succeed.
+step — it's telling you `changes` didn't succeed (which would otherwise
+silently skip everything downstream).
 
-A *cancelled* lane counts as a failure, because it means the lane never ran
-to the end on this commit. The usual cause is a macOS job that waited for a
-runner until GitHub gave up on it (the org's plan allows five concurrent
-macOS jobs, #1865); a job that hit its `timeout-minutes` reports the same
-way. Nothing is wrong with the change: `ci`'s step names the cancelled lane,
-and `gh run rerun <run-id> --failed` runs it again once the run has
-finished. Two results still pass: a *skipped* lane, since `changes` skips
-lanes on purpose, and a cancelled `linux-flatpak-build`, which is
-non-blocking by design.
+A *cancelled* lane fails the check, because the lane never ran to the end on
+this commit. Open the lane before deciding what to do:
+
+- **It never started** (no runner assigned, no step output). It waited for a
+  macOS runner until GitHub gave up on it — the org's plan allows five
+  concurrent macOS jobs (#1865). Nothing is wrong with the change:
+  `gh run rerun <run-id> --failed` runs it again once the run has finished.
+- **It started and was cut off.** Read its log first. A lane stopped at its
+  `timeout-minutes` may be a real hang caused by the change, and re-running
+  will not clear that.
+
+Two results still pass: a *skipped* lane, since `changes` skips lanes on
+purpose, and a cancelled `linux-flatpak-build`, which is non-blocking by
+design.
+
+**A red `ci` on a commit you have since pushed over is expected.** A new push
+to a PR cancels the previous run, `ci` still runs on it, and it reports the
+cancelled lanes. Only the check on the PR's current head counts toward
+merging.
 
 ## macOS toolchain selection, across every macOS lane
 
