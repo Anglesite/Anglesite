@@ -47,9 +47,13 @@ struct ComponentMetadataInspectorPane: View {
                     Button(role: .destructive) {
                         model.removeAttr(node: node, name: attr.name)
                     } label: {
-                        Image(systemName: "minus.circle")
+                        Label("Remove attribute", systemImage: "minus.circle")
+                            .labelStyle(.iconOnly)
+                            .minimumHitRegion()
                     }
                     .buttonStyle(.plain)
+                    .help("Remove attribute")
+                    .accessibilityLabel("Remove \(attr.name)")
                 }
             }
             HStack {
@@ -95,7 +99,7 @@ struct ComponentMetadataInspectorPane: View {
                         TextField("type", text: $prop.type)
                             .font(.system(.caption, design: .monospaced))
                             .frame(width: 70)
-                        Toggle("optional", isOn: $prop.optional)
+                        Toggle("Optional", isOn: $prop.optional)
                             .labelsHidden()
                             .help("Optional")
                         TextField("default", text: $prop.defaultValue)
@@ -103,9 +107,14 @@ struct ComponentMetadataInspectorPane: View {
                         Button(role: .destructive) {
                             model.propsDraft.removeAll { $0.id == prop.id }
                         } label: {
-                            Image(systemName: "minus.circle")
+                            Label("Remove prop", systemImage: "minus.circle")
+                                .labelStyle(.iconOnly)
+                                .minimumHitRegion()
                         }
                         .buttonStyle(.plain)
+                        .help("Remove prop")
+                        // A just-added prop has no name yet; fall back to the generic action.
+                        .accessibilityLabel(prop.name.isEmpty ? Text("Remove prop") : Text("Remove \(prop.name)"))
                     }
                 }
                 HStack {

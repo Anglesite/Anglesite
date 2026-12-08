@@ -19,7 +19,7 @@ struct RepurposeView: View {
             if model.showsModelTierBadge { ModelTierNoticeView(tier: .privateCloudCompute) }
             if model.unavailable {
                 ContentUnavailableView(
-                    "Apple Intelligence Required", systemImage: "sparkles",
+                    "Apple Intelligence Required", systemImage: "cpu",
                     description: Text(ContentHelpDialogs.assistantUnavailable(feature: "Repurposing")))
             } else {
                 if let domainWarning = model.domainWarning {
