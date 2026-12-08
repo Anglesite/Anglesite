@@ -108,7 +108,7 @@ setup_linux() {
     # subset FoundationXML uses survived the soname bump. Loader warnings about
     # "no version information" are expected and harmless.
     SHIM_DIR="$HOME/.local/lib/anglesite-shims"
-    if ldconfig -p 2>/dev/null | grep -qF 'libxml2.so.2 '; then
+    if ldconfig -p 2>/dev/null | grep -F 'libxml2.so.2 ' >/dev/null; then
         ok "libxml2.so.2 present (no shim needed)"
     else
         # `|| true`: under set -e/pipefail a failed pipeline inside $() aborts the whole

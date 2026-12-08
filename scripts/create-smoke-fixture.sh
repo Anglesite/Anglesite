@@ -86,7 +86,7 @@ fi
 # A real Apple Development identity is required — the App Sandbox entitlements are NOT
 # enforced under ad-hoc signing, so an ad-hoc run would pass for the wrong reasons.
 # Bail early with guidance if no identity is present.
-if ! security find-identity -v -p codesigning | grep -q "Apple Development"; then
+if ! security find-identity -v -p codesigning | grep "Apple Development" >/dev/null; then
     echo "error: no 'Apple Development' signing identity found." >&2
     echo "       Task 11 needs a real cert (Xcode → Settings → Accounts → add Apple ID)." >&2
     echo "       'security find-identity -v -p codesigning' must list ≥1 identity." >&2
@@ -174,7 +174,7 @@ APP="$DERIVED/Build/Products/Debug/Anglesite.app"
 
 # Guard: a *successful* build can still be AD-HOC (TeamIdentifier=not set) if signing
 # silently fell back. That does NOT satisfy Task 11 — fail rather than mislead.
-if codesign -dv --verbose=4 "$APP" 2>&1 | grep -q "TeamIdentifier=not set"; then
+if codesign -dv --verbose=4 "$APP" 2>&1 | grep "TeamIdentifier=not set" >/dev/null; then
     echo "error: Anglesite signed AD-HOC (TeamIdentifier not set) — the smoke needs a real" >&2
     echo "       Team signature. Add team $DEV_TEAM's Apple ID in Xcode → Settings → Accounts" >&2
     echo "       so automatic provisioning signs with the real cert, then re-run." >&2
