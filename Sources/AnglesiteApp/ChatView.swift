@@ -132,6 +132,7 @@ struct ChatView: View {
                         Text(error)
                             .font(.callout)
                             .foregroundStyle(.red)
+                        if let detail = model.lastErrorDetail { FailureDetailsView(detail: detail) }
                     }
                     // Sentinel for scroll-anchoring during streaming. Tracks the bottom edge
                     // even as the latest assistant message grows char-by-char.

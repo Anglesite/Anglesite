@@ -20,13 +20,17 @@ struct WYSIWYGFindBar: View {
                 Button {
                     controller.find(query, backwards: true)
                 } label: {
-                    Image(systemName: "chevron.up")
+                    Label("Find Previous", systemImage: "chevron.up")
+                        .labelStyle(.iconOnly)
                 }
+                .help("Find Previous")
                 Button {
                     controller.find(query)
                 } label: {
-                    Image(systemName: "chevron.down")
+                    Label("Find Next", systemImage: "chevron.down")
+                        .labelStyle(.iconOnly)
                 }
+                .help("Find Next")
                 Button("Done") {
                     controller.isFindBarPresented = false
                 }
