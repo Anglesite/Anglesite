@@ -1844,22 +1844,36 @@ final class SiteWindowModel {
     /// gone (#2288). Navigating in the same tick as the dismissal can drop an alert that
     /// `leaveCurrentEditor()` raises (an external-change conflict) while the sheet animates out,
     /// so the sheet's `onDismiss` calls ``showPendingBlockedFindingPage()`` instead.
-    @ObservationIgnored var pendingBlockedFindingPage: String?
+    @ObservationIgnored var pendingBlockedFinding: BlockedFindingTarget?
+
+    /// What to mark once the preview has loaded the finding's page (#2306). Set by
+    /// ``showBlockedFindingPage(_:)`` when it navigates; taken by the first navigation after it.
+    @ObservationIgnored private var pendingFindingReveal: BlockedFindingTarget?
 
     /// Called from the blocked-publish sheets' `onDismiss`: shows the page "Show the Page" asked
     /// for, if any. A plain "Later" leaves nothing pending, so this no-ops.
     @MainActor
     func showPendingBlockedFindingPage() {
-        guard let page = pendingBlockedFindingPage else { return }
-        pendingBlockedFindingPage = nil
-        showBlockedFindingPage(page)
+        guard let target = pendingBlockedFinding else { return }
+        pendingBlockedFinding = nil
+        showBlockedFindingPage(target)
     }
 
     /// "Show the Page" on a blocked-publish finding (#2288), after the sheet is gone. A page the
     /// navigator shows goes through the same path as a sidebar click; any other address (a
-    /// generated page, or a tree still loading) only moves the preview.
+    /// generated page, or a tree still loading) only moves the preview. When the finding is page
+    /// text, the page then marks it and selects its block (#2306): at once if the preview already
+    /// shows that page (no navigation will happen), else after the page loads.
     @MainActor
-    func showBlockedFindingPage(_ pageAddress: String) {
+    func showBlockedFindingPage(_ target: BlockedFindingTarget) {
+        let alreadyThere = preview.webView?.url.map {
+            BlockedFindingDestination.isSamePage(path: $0.path, address: target.page)
+        } ?? false
+        pendingFindingReveal = (target.reveal != nil && !alreadyThere) ? target : nil
+        if alreadyThere, let reveal = target.reveal {
+            Task { await revealFinding(reveal) }
+        }
+        let pageAddress = target.page
         switch BlockedFindingDestination.resolve(
             pageAddress: pageAddress, navigatorRouteIDs: navigator?.routeIDs ?? [:]) {
         case .navigator(let id):
@@ -2203,7 +2217,47 @@ final class SiteWindowModel {
     func syncEditMode(afterNavigationTo url: URL?) {
         let route = url?.path ?? preview.activeRoute
         let path = PageSourcePath.resolve(route: route, pages: scannedPages)
-        Task { await preview.syncEditMode(toPath: path) }
+        Task {
+            await preview.syncEditMode(toPath: path)
+            // After the sync, so the block editor has stamped its block ids (#2306).
+            await revealPendingFinding(at: url)
+        }
+    }
+
+    /// Marks a blocked-publish finding on the page that just loaded, if "Show the Page" asked for
+    /// it (#2306). The first navigation after the request takes it, so a later visit to the same
+    /// page never re-marks a stale finding.
+    @MainActor
+    private func revealPendingFinding(at url: URL?) async {
+        guard let pending = pendingFindingReveal, let reveal = pending.reveal else { return }
+        pendingFindingReveal = nil
+        guard let url, BlockedFindingDestination.isSamePage(path: url.path, address: pending.page) else { return }
+        await revealFinding(reveal)
+    }
+
+    /// Asks the preview page to find, mark and select the finding (#2306). The page never returns
+    /// the value, so the log line records only what was found.
+    @MainActor
+    private func revealFinding(_ reveal: FindingReveal) async {
+        guard let webView = preview.webView else { return }
+        let raw: String?
+        do {
+            raw = try await webView.evaluateJavaScript(reveal.script) as? String
+        } catch {
+            await LogCenter.shared.append(
+                source: "safety-check", stream: .stderr,
+                text: "Show the Page: couldn't ask the page to mark the \(reveal.kind.rawValue): \(error.localizedDescription)")
+            return
+        }
+        guard let result = raw.flatMap(FindingReveal.Result.decode) else {
+            await LogCenter.shared.append(
+                source: "safety-check", stream: .stderr,
+                text: "Show the Page: the page bridge isn't loaded, so the \(reveal.kind.rawValue) wasn't marked.")
+            return
+        }
+        await LogCenter.shared.append(
+            source: "safety-check", stream: .stdout,
+            text: "Show the Page: \(reveal.kind.rawValue) found=\(result.found) exact=\(result.exact) block=\(result.blockId ?? "none")")
     }
 
     /// The click-to-place controller for the Effects gallery sheet (Website ▸ Effects…, #768).

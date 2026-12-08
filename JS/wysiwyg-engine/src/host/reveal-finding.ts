@@ -1,0 +1,161 @@
+// "Show the Page" on a blocked-publish finding (#2306): the app opens the page, then asks it to
+// find the value the safety check reported, scroll to it, mark it, and say which block holds it.
+//
+// The scan never gives the app the value, only its kind and a masked excerpt (`jo…om`,
+// `•••-••-••89`). So the page searches its own text with the scan's patterns and keeps the match
+// whose mask equals the excerpt. The value stays in the page: the result names only a block.
+//
+// The patterns and masks mirror `Resources/Template/scripts/gate-checks.ts` (`PII_PATTERNS`,
+// `maskExcerpt`, `maskDigits`). The template is a separate package that this bundle can't import,
+// so `test/host/reveal-finding.test.ts` pins the same examples as `gate-checks.test.ts`. Change
+// both together.
+
+import { blockIdForElement } from "../hit-test.js";
+
+export type FindingKind = "email" | "phone" | "ssn";
+
+export interface RevealResult {
+  /** Whether a match is on the page (a value in an attribute or a script is not page text). */
+  found: boolean;
+  /** Whether that match's mask equals the excerpt, not only the first match of its kind. */
+  exact: boolean;
+  /** The block that holds the match, when the block editor has stamped one. When the editor is
+   *  mounted, that block is also selected, and the editor reports the selection to native by its
+   *  normal path. */
+  blockId: string | null;
+}
+
+export const FINDING_HIGHLIGHT_NAME = "anglesite-finding";
+const STYLE_ID = "__anglesite-finding-highlight-style";
+
+interface Match {
+  index: number;
+  value: string;
+}
+
+const EMAIL_LOCAL_CHAR = /[a-zA-Z0-9._%+-]/;
+const EMAIL_DOMAIN_AT = /[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/y;
+
+/** Every email in `text`, in linear time — the same per-`@` walk as `findEmail` in
+ *  gate-checks.ts, because the plain regex is quadratic on a long run of address characters. */
+function* emails(text: string): Generator<Match> {
+  for (let at = text.indexOf("@"); at !== -1; at = text.indexOf("@", at + 1)) {
+    if (at === 0 || !EMAIL_LOCAL_CHAR.test(text.charAt(at - 1))) continue;
+    EMAIL_DOMAIN_AT.lastIndex = at + 1;
+    if (!EMAIL_DOMAIN_AT.test(text)) continue;
+    let start = at - 1;
+    while (start > 0 && EMAIL_LOCAL_CHAR.test(text.charAt(start - 1))) start -= 1;
+    yield { index: start, value: text.slice(start, EMAIL_DOMAIN_AT.lastIndex) };
+  }
+}
+
+function regexMatches(pattern: RegExp): (text: string) => Generator<Match> {
+  return function* (text) {
+    for (const m of text.matchAll(pattern)) yield { index: m.index ?? 0, value: m[0] };
+  };
+}
+
+const FINDERS: Record<FindingKind, (text: string) => Iterable<Match>> = {
+  email: emails,
+  phone: regexMatches(/\b\d{3}[-.]?\d{3}[-.]?\d{4}\b/g),
+  ssn: regexMatches(/\b\d{3}-\d{2}-\d{4}\b/g),
+};
+
+/** Mirrors `maskExcerpt` in gate-checks.ts. */
+export function maskExcerpt(value: string): string {
+  const chars = Array.from(value);
+  if (chars.length >= 8) return `${chars.slice(0, 2).join("")}…${chars.slice(-2).join("")}`;
+  return chars.length > 0 ? `${chars[0]}…` : "…";
+}
+
+/** Mirrors `maskDigits` in gate-checks.ts. */
+export function maskDigits(value: string): string {
+  const digitCount = (value.match(/\d/g) ?? []).length;
+  let seen = 0;
+  return value.replace(/\d/g, (digit) => (++seen > digitCount - 2 ? digit : "•"));
+}
+
+function mask(kind: FindingKind, value: string): string {
+  return kind === "email" ? maskExcerpt(value) : maskDigits(value);
+}
+
+const SKIPPED_PARENTS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE"]);
+
+/** Finds the first match of `kind` whose mask equals `excerpt` (else the first match of `kind`),
+ *  scrolls it into view, marks it, and reports its block. Never returns the value. */
+export function revealFinding(kind: FindingKind, excerpt: string, doc: Document = document): RevealResult {
+  const find = FINDERS[kind];
+  if (!find || !doc.body) return { found: false, exact: false, blockId: null };
+
+  let first: Range | null = null;
+  let exact: Range | null = null;
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node && !exact; node = walker.nextNode()) {
+    const parent = node.parentElement;
+    if (!parent || SKIPPED_PARENTS.has(parent.tagName)) continue;
+    for (const m of find(node.nodeValue ?? "")) {
+      const range = doc.createRange();
+      range.setStart(node, m.index);
+      range.setEnd(node, m.index + m.value.length);
+      first ??= range;
+      if (mask(kind, m.value) === excerpt) {
+        exact = range;
+        break;
+      }
+    }
+  }
+
+  const range = exact ?? first;
+  if (!range) return { found: false, exact: false, blockId: null };
+  const element = range.startContainer.parentElement;
+  element?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+  mark(range, doc);
+  const blockId = blockIdForElement(element);
+  if (blockId) {
+    const engineWin = doc.defaultView as unknown as EngineWindow | null;
+    engineWin?.__anglesiteWysiwygEngine?.selection?.select?.(blockId);
+  }
+  return { found: true, exact: exact !== null, blockId };
+}
+
+/** Marks `range` with the CSS Custom Highlight API, which changes no DOM (so the block editor's
+ *  model never sees an edit). Where that API is missing, selects the range instead. */
+function mark(range: Range, doc: Document): void {
+  const win = doc.defaultView as
+    | (Window & typeof globalThis & { Highlight?: new (...ranges: Range[]) => unknown })
+    | null;
+  const highlights = (win?.CSS as { highlights?: Map<string, unknown> } | undefined)?.highlights;
+  if (win?.Highlight && highlights) {
+    installStyles(doc);
+    highlights.set(FINDING_HIGHLIGHT_NAME, new win.Highlight(range));
+    return;
+  }
+  const selection = win?.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+}
+
+function installStyles(doc: Document): void {
+  if (doc.getElementById(STYLE_ID)) return;
+  const style = doc.createElement("style");
+  style.id = STYLE_ID;
+  style.textContent = `::highlight(${FINDING_HIGHLIGHT_NAME}) { background-color: Mark; color: MarkText; }`;
+  doc.head.appendChild(style);
+}
+
+/** The mounted block editor, reached through its window global so this always-on bridge doesn't
+ *  import the engine (`mount.ts` sets it). */
+interface EngineWindow {
+  __anglesiteWysiwygEngine?: { selection?: { select?: (blockId: string) => void } };
+}
+
+interface RevealWindow {
+  anglesite?: { _revealFinding?: (kind: FindingKind, excerpt: string) => RevealResult };
+}
+
+/** Installs `window.anglesite._revealFinding(kind, excerpt)`, called only by native. */
+export function installRevealFinding(win: Window & typeof globalThis = window): void {
+  const w = win as unknown as RevealWindow;
+  w.anglesite = w.anglesite ?? {};
+  w.anglesite._revealFinding = (kind, excerpt) => revealFinding(kind, excerpt, win.document);
+}

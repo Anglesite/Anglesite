@@ -52,9 +52,9 @@ struct BlockedDeploySheetView: View {
     var context: Context = .shipping
     let failures: [PreDeployCheck.ScanFailure]
     let warnings: [PreDeployCheck.ScanWarning]
-    /// Closes the sheet and opens the page at this address (#2288). `nil` hides the
-    /// "Show the Page" buttons.
-    var onShowPage: ((String) -> Void)? = nil
+    /// Closes the sheet and opens the finding's page (#2288), marking the problem on it when it
+    /// is page text (#2306). `nil` hides the "Show the Page" buttons.
+    var onShowPage: ((BlockedFindingTarget) -> Void)? = nil
     let onDismiss: () -> Void
 
     var body: some View {
@@ -129,7 +129,7 @@ private struct FindingCard: View {
 
     let finding: OwnerFacingCopy.GateFinding
     let severity: Severity
-    let onShowPage: ((String) -> Void)?
+    let onShowPage: ((BlockedFindingTarget) -> Void)?
 
     private var tint: Color { severity == .blocker ? .red : .orange }
 
@@ -162,7 +162,7 @@ private struct FindingCard: View {
                 .font(.caption)
             }
             if let page = finding.page, let onShowPage {
-                Button("Show the Page") { onShowPage(page) }
+                Button("Show the Page") { onShowPage(BlockedFindingTarget(page: page, reveal: finding.reveal)) }
                     .accessibilityHint(Text("Closes this message and opens \(page)."))
             }
         }
