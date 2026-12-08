@@ -20,12 +20,18 @@ public struct HardenExecutor: Sendable {
     public struct ItemFailure: Sendable {
         /// The plan item that failed.
         public let item: HardenPlanItem
-        /// The stringified underlying error, for display.
+        /// The stringified underlying error: technical detail (Show Details, #2292), never the
+        /// owner's primary text.
         public let error: String
+        /// The underlying error when it is a ``CloudflareError``, so the app can pick the owner's
+        /// next step (a token problem, a refusal, or a busy Cloudflare). `nil` for any other error,
+        /// which in practice is a transport failure.
+        public let cloudflareError: CloudflareError?
         /// Creates a failure record.
-        public init(item: HardenPlanItem, error: String) {
+        public init(item: HardenPlanItem, error: String, cloudflareError: CloudflareError? = nil) {
             self.item = item
             self.error = error
+            self.cloudflareError = cloudflareError
         }
     }
 
@@ -43,14 +49,19 @@ public struct HardenExecutor: Sendable {
         /// Set when the post-apply re-read/re-audit itself failed (in which case
         /// ``postAuditFindings`` is empty and says nothing about the zone).
         public let auditError: String?
+        /// ``auditError``'s underlying error when it is a ``CloudflareError`` (see
+        /// ``ItemFailure/cloudflareError``).
+        public let auditCloudflareError: CloudflareError?
 
         /// Creates a result.
         public init(appliedCount: Int, failedItems: [ItemFailure],
-                    postAuditFindings: [AuditReport.Finding], auditError: String? = nil) {
+                    postAuditFindings: [AuditReport.Finding], auditError: String? = nil,
+                    auditCloudflareError: CloudflareError? = nil) {
             self.appliedCount = appliedCount
             self.failedItems = failedItems
             self.postAuditFindings = postAuditFindings
             self.auditError = auditError
+            self.auditCloudflareError = auditCloudflareError
         }
     }
 
@@ -80,7 +91,7 @@ public struct HardenExecutor: Sendable {
                 applied += 1
                 appliedItems.append(item)
             } catch {
-                failures.append(.init(item: item, error: "\(error)"))
+                failures.append(.init(item: item, error: "\(error)", cloudflareError: error as? CloudflareError))
             }
         }
 
@@ -90,6 +101,7 @@ public struct HardenExecutor: Sendable {
 
         let findings: [AuditReport.Finding]
         var auditErr: String?
+        var auditCause: CloudflareError?
         do {
             let freshState = try await reader.zoneState(zoneID: zoneID, domain: domain, apiToken: apiToken)
             let expectsMail = !freshState.mxRecords.isEmpty
@@ -98,10 +110,12 @@ public struct HardenExecutor: Sendable {
         } catch {
             findings = []
             auditErr = "\(error)"
+            auditCause = error as? CloudflareError
         }
 
         return Result(appliedCount: applied, failedItems: failures,
-                      postAuditFindings: findings, auditError: auditErr)
+                      postAuditFindings: findings, auditError: auditErr,
+                      auditCloudflareError: auditCause)
     }
 
     private func apply(_ item: HardenPlanItem, zoneID: String, domain: String,

@@ -18,10 +18,15 @@ public struct DomainConfigReconciler: Sendable {
     /// One plan item that failed to apply, paired with why — mirrors `HardenExecutor.ItemFailure`.
     public struct ItemFailure: Sendable {
         public let item: DomainConfigReconcileItem
+        /// The stringified underlying error: technical detail (Show Details, #2292).
         public let error: String
-        public init(item: DomainConfigReconcileItem, error: String) {
+        /// The underlying error when it is a ``CloudflareError``, so the app can pick the owner's
+        /// next step (see ``HardenExecutor/ItemFailure/cloudflareError``).
+        public let cloudflareError: CloudflareError?
+        public init(item: DomainConfigReconcileItem, error: String, cloudflareError: CloudflareError? = nil) {
             self.item = item
             self.error = error
+            self.cloudflareError = cloudflareError
         }
     }
 
@@ -33,13 +38,17 @@ public struct DomainConfigReconciler: Sendable {
         /// means the audit is clean *or* the re-read failed — check ``auditError`` first.
         public let postAuditFindings: [DomainConfigAudit.Finding]
         public let auditError: String?
+        /// ``auditError``'s underlying error when it is a ``CloudflareError``.
+        public let auditCloudflareError: CloudflareError?
 
         public init(appliedCount: Int, failedItems: [ItemFailure],
-                    postAuditFindings: [DomainConfigAudit.Finding], auditError: String? = nil) {
+                    postAuditFindings: [DomainConfigAudit.Finding], auditError: String? = nil,
+                    auditCloudflareError: CloudflareError? = nil) {
             self.appliedCount = appliedCount
             self.failedItems = failedItems
             self.postAuditFindings = postAuditFindings
             self.auditError = auditError
+            self.auditCloudflareError = auditCloudflareError
         }
     }
 
@@ -66,7 +75,7 @@ public struct DomainConfigReconciler: Sendable {
                     try await writer.addDNSRecord(zoneID: zoneID, record: payload(for: record), apiToken: apiToken)
                     applied += 1
                 } catch {
-                    failures.append(.init(item: item, error: "\(error)"))
+                    failures.append(.init(item: item, error: "\(error)", cloudflareError: error as? CloudflareError))
                 }
             case .replaceManagedRecord(let staleRecordID, let record):
                 do {
@@ -74,7 +83,7 @@ public struct DomainConfigReconciler: Sendable {
                     try await writer.addDNSRecord(zoneID: zoneID, record: payload(for: record), apiToken: apiToken)
                     applied += 1
                 } catch {
-                    failures.append(.init(item: item, error: "\(error)"))
+                    failures.append(.init(item: item, error: "\(error)", cloudflareError: error as? CloudflareError))
                 }
             case .hardenEdge(let hardenItem):
                 edgeItems.append(hardenItem)
@@ -86,12 +95,13 @@ public struct DomainConfigReconciler: Sendable {
                 plan: HardenPlan(items: edgeItems), zoneID: zoneID, domain: domain, apiToken: apiToken)
             applied += hardenResult.appliedCount
             failures += hardenResult.failedItems.map {
-                .init(item: .hardenEdge($0.item), error: $0.error)
+                .init(item: .hardenEdge($0.item), error: $0.error, cloudflareError: $0.cloudflareError)
             }
         }
 
         let findings: [DomainConfigAudit.Finding]
         var auditErr: String?
+        var auditCause: CloudflareError?
         do {
             let freshState = try await reader.zoneState(zoneID: zoneID, domain: domain, apiToken: apiToken)
             let freshRecords = try await reader.listDNSRecords(zoneID: zoneID, apiToken: apiToken)
@@ -100,10 +110,12 @@ public struct DomainConfigReconciler: Sendable {
         } catch {
             findings = []
             auditErr = "\(error)"
+            auditCause = error as? CloudflareError
         }
 
         return Result(appliedCount: applied, failedItems: failures,
-                      postAuditFindings: findings, auditError: auditErr)
+                      postAuditFindings: findings, auditError: auditErr,
+                      auditCloudflareError: auditCause)
     }
 
     private func payload(for record: DomainConfig.DNSRecord) -> DNSRecordPayload {

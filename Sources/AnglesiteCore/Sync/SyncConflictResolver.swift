@@ -132,8 +132,12 @@ public actor SyncConflictResolver {
         case stillConflicted
         /// A libgit2 call failed; the payload carries libgit2's own message for the debug pane.
         case libgit2(String)
+        /// The resolution was committed, but `Source/` couldn't be checked out to it. Unlike every
+        /// other case, history did change, so the owner copy can't say the site is unchanged.
+        case checkoutFailed
 
-        /// Human-readable summary of the failure, used directly in error surfaces.
+        /// Technical summary of the failure: Show Details and the Debug pane only. Owner surfaces
+        /// use their own copy (`SyncConflictFailure`, #2292).
         public var description: String {
             switch self {
             case .repositoryUnavailable: return "this site's git repository couldn't be opened."
@@ -141,6 +145,7 @@ public actor SyncConflictResolver {
             case .missingChoices(let paths): return "no choice was made for: \(paths.joined(separator: ", "))"
             case .stillConflicted: return "some paths are still conflicted after applying the chosen resolutions."
             case .libgit2(let message): return message
+            case .checkoutFailed: return "checkout failed after committing the resolution."
             }
         }
     }
@@ -245,7 +250,7 @@ public actor SyncConflictResolver {
         }
 
         guard case .success = repo.checkout(strategy: [.force, .recreateMissing]) else {
-            return .failure(.libgit2("checkout failed after committing the resolution."))
+            return .failure(.checkoutFailed)
         }
         return .success(())
     }

@@ -88,6 +88,8 @@ struct DomainConfigReconcilerTests {
         #expect(result.appliedCount == 1)
         #expect(result.failedItems.count == 1)
         #expect(result.failedItems[0].item == .hardenEdge(.enableDNSSEC))
+        // The typed cause survives the hand-off from HardenExecutor (#2292).
+        #expect(result.failedItems[0].cloudflareError == .api(message: "mock failure"))
     }
 
     @Test("post-audit findings are recomputed against fresh live state")
@@ -120,5 +122,6 @@ struct DomainConfigReconcilerTests {
         #expect(result.appliedCount == 1)
         #expect(result.postAuditFindings.isEmpty)
         #expect(result.auditError != nil)
+        #expect(result.auditCloudflareError == .malformedResponse)
     }
 }

@@ -19,11 +19,13 @@ final class HardenModel {
         let appliedCount: Int
         let failedItems: [FailedItem]
         let postAuditFindings: [AuditReport.Finding]
-        let auditError: String?
+        /// The re-check after Apply failed (#2292): owner copy, raw reason under Show Details.
+        let auditFailure: OwnerFacingCopy.Failure?
 
         struct FailedItem: Equatable {
             let description: String
-            let error: String
+            /// Owner copy for this item (#2292); the raw error is its `detail`.
+            let failure: OwnerFacingCopy.Failure
         }
     }
 
@@ -162,9 +164,15 @@ final class HardenModel {
 
         setPhase(.succeeded(result: HardenResult(
             appliedCount: result.appliedCount,
-            failedItems: result.failedItems.map { .init(description: $0.item.description, error: $0.error) },
+            failedItems: result.failedItems.map {
+                .init(description: $0.item.description,
+                      failure: CloudflareApplyFailure.item(error: $0.error, cause: $0.cloudflareError))
+            },
             postAuditFindings: result.postAuditFindings,
-            auditError: result.auditError
+            auditFailure: result.auditError.map {
+                CloudflareApplyFailure.recheck(
+                    error: $0, cause: result.auditCloudflareError, appliedCount: result.appliedCount)
+            }
         )))
     }
 
