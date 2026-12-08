@@ -30,15 +30,13 @@ struct PublishStatusTests {
         #expect(status(.paused) == .paused)
     }
 
-    @Test("paused reads as paused even after a Publish Site, and is announced when it begins")
+    @Test("paused reads as paused even after a Publish Site")
     func paused() {
         #expect(status(.paused, changedAt: Self.t0.addingTimeInterval(-60)) == .paused)
         #expect(status(.paused, publishing: true) == .publishing)
-        #expect(PublishStatus.paused.tone == .neutral)
         #expect(PublishStatus.paused.symbolName == "pause.circle")
         #expect(PublishStatus.waitingToPublish(reason: "x").symbolName != PublishStatus.paused.symbolName)
         #expect(!PublishStatus.paused.isTransient)
-        #expect(PublishStatus.shouldAnnounce(from: .live, to: .paused))
         // The app announces "Publishing resumed" when the owner resumes, so the Live that
         // follows isn't announced again.
         #expect(!PublishStatus.shouldAnnounce(from: .paused, to: .live))
@@ -85,6 +83,9 @@ struct PublishStatusTests {
         // A new reason or count for the same outcome isn't news.
         #expect(!announce(.failed(reason: "a"), .failed(reason: "b")))
         #expect(!announce(.blocked(failureCount: 1), .blocked(failureCount: 3)))
+        // The drawer already says "Publishing stopped" (#2315); the toolbar doesn't repeat it.
+        #expect(!announce(.live, .paused))
+        #expect(!PublishStatus.paused.isTransient)
         // The view compares against the last settled status, skipping the transient ones.
         #expect(PublishStatus.changesWaiting.isTransient && PublishStatus.publishing.isTransient)
         #expect(!PublishStatus.live.isTransient && !PublishStatus.failed(reason: "x").isTransient)
@@ -105,17 +106,20 @@ struct PublishStatusTests {
         // Pending edits are still pending, however recent the last publish.
         #expect(status(.debouncing, last: later) == .changesWaiting)
         #expect(status(.queuedOffline, last: later) == .waitingForConnection)
+        // A pause (#2315) stays until the owner publishes again, however recent the last publish.
+        #expect(status(.paused, last: later) == .paused)
     }
 
     @Test("only a block opens the blocked-publish sheet; every status has a symbol for no-color mode")
     func presentation() {
         let all: [PublishStatus] = [.live, .notPublishedYet, .changesWaiting, .waitingToPublish(reason: "r"),
-                                    .publishing, .waitingForConnection, .blocked(failureCount: 1), .failed(reason: "r")]
+                                    .publishing, .waitingForConnection, .blocked(failureCount: 1), .failed(reason: "r"), .paused]
         #expect(all.filter(\.opensBlockedSheet) == [.blocked(failureCount: 1)])
         #expect(Set(all.map(\.symbolName)).count == all.count)
         #expect(PublishStatus.live.tone == .good)
         #expect(PublishStatus.failed(reason: "r").tone == .problem)
         #expect(PublishStatus.blocked(failureCount: 1).tone == .attention)
+        #expect(PublishStatus.paused.tone == .waiting)
     }
 
     @Test("a successful publish is recorded in the site's settings, beside what's already there")
