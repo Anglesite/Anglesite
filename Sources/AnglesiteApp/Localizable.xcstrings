@@ -681,6 +681,12 @@
     "Anglesite couldn't add that site." : {
 
     },
+    "Anglesite couldn't add the image to this page." : {
+
+    },
+    "Anglesite couldn't add the license to that image." : {
+
+    },
     "Anglesite couldn't add the moderator." : {
 
     },
@@ -766,6 +772,9 @@
 
     },
     "Anglesite couldn't mark that annotation as resolved." : {
+
+    },
+    "Anglesite couldn't open that image file." : {
 
     },
     "Anglesite couldn't read this component's layout, so it can't be edited visually. It may use code Anglesite doesn't understand yet, or an edit made outside Anglesite may have left it incomplete. Your other pages and components aren't affected." : {
@@ -1497,6 +1506,9 @@
     "Choose in the preview" : {
 
     },
+    "Choose the image again, or pick a different file." : {
+
+    },
     "Choose where to save the local .anglesite file." : {
 
     },
@@ -1860,6 +1872,9 @@
     "Couldn't Follow the Feed" : {
 
     },
+    "Couldn't Insert the Image" : {
+
+    },
     "Couldn't Load Join Requests" : {
 
     },
@@ -1967,9 +1982,6 @@
           }
         }
       }
-    },
-    "Couldn't insert that image" : {
-
     },
     "Couldn't join %@: %@" : {
       "localizations" : {
@@ -4744,6 +4756,9 @@
     "Show Details names the redirect. Fix it, then save again." : {
 
     },
+    "Show Details…" : {
+
+    },
     "Show Inspector" : {
 
     },
@@ -5465,6 +5480,9 @@
     "Turn On and Route Reports" : {
 
     },
+    "Turn off the license option and insert the image again, or pick a different image." : {
+
+    },
     "Turn on if your Cloudflare account is on the Workers Paid plan. Anglesite then keeps a ready copy of each article, so pages load faster. Takes effect the next time you publish." : {
 
     },
@@ -5905,6 +5923,9 @@
 
     },
     "Your own terms" : {
+
+    },
+    "Your page is unchanged." : {
 
     },
     "Your published site is unchanged." : {

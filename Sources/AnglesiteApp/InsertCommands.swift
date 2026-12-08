@@ -60,7 +60,7 @@ struct InsertCommands: Commands {
         do {
             bytes = try Data(contentsOf: url)
         } catch {
-            presentFailureAlert(detail: error.localizedDescription)
+            presentFailure(InsertImageFailure.unreadable(error))
             return
         }
 
@@ -77,7 +77,7 @@ struct InsertCommands: Commands {
                         bytes = embeddedData
                     }
                 } catch {
-                    presentFailureAlert(detail: error.localizedDescription)
+                    presentFailure(InsertImageFailure.licenseNotEmbedded(error))
                     return
                 }
             }
@@ -94,7 +94,7 @@ struct InsertCommands: Commands {
 
         let reply = await preview.editRouter.apply(message)
         if reply.status != .applied {
-            presentFailureAlert(detail: reply.message ?? "Unknown error")
+            presentFailure(InsertImageFailure.notApplied(reply))
         }
     }
 
@@ -129,12 +129,9 @@ struct InsertCommands: Commands {
     }
 
     @MainActor
-    private static func presentFailureAlert(detail: String) {
-        let alert = NSAlert()
-        alert.messageText = String(localized: "Couldn't insert that image")
-        alert.informativeText = detail
-        alert.alertStyle = .warning
-        alert.runModal()
+    /// The owner summary as the alert text; the raw reason behind Show Details… (#2292).
+    private static func presentFailure(_ failure: OwnerFacingCopy.Failure) {
+        FailureAlert.present(title: String(localized: "Couldn't Insert the Image"), failure: failure)
     }
 
     var body: some Commands {
@@ -229,5 +226,40 @@ struct InsertCommands: Commands {
 
             PlannedItem("Choose…", shortcut: "v", modifiers: [.command, .shift])
         }
+    }
+}
+
+/// The owner copy for Insert ▸ Image… failures (#2292), kept out of the AppKit modal path so
+/// tests can pin it. Each summary says what happened and the next step; the raw reason is only
+/// in `detail`, behind the alert's Show Details… button.
+enum InsertImageFailure {
+    /// The chosen file couldn't be read. Nothing was written yet.
+    static func unreadable(_ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't open that image file."),
+            safe: String(localized: "Your page is unchanged."),
+            next: String(localized: "Choose the image again, or pick a different file."),
+            error: error)
+    }
+
+    /// The license couldn't be embedded in the image's metadata. Nothing was written yet, and
+    /// turning the license option off skips this step.
+    static func licenseNotEmbedded(_ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't add the license to that image."),
+            safe: String(localized: "Your page is unchanged."),
+            next: String(localized: "Turn off the license option and insert the image again, or pick a different image."),
+            error: error)
+    }
+
+    /// The edit router didn't apply the insert. No "what is safe" sentence: the router may have
+    /// copied the image into the site before the page edit failed, so "your page is unchanged"
+    /// can't be promised.
+    static func notApplied(_ reply: EditReply) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.Failure(
+            summary: OwnerPhrasing.compose(
+                happened: String(localized: "Anglesite couldn't add the image to this page."),
+                next: String(localized: "Try again.")),
+            detail: "\(reply.status.rawValue): \(reply.message ?? "no reason given")")
     }
 }
