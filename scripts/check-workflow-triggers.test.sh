@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Exercises scripts/check-workflow-triggers.sh (#2363) against throwaway workflow directories,
+# Exercises scripts/check-workflow-triggers.sh (#2363) against throwaway workflow and action dirs,
 # then against the real .github/workflows. Pure bash + grep/sed, no external dependency: runs
 # in CI's workflow-lint lane next to the check itself.
 
@@ -63,23 +63,62 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha }}'
 
-expect wr-pull-requests 1 'on:
+expect wr-pull-requests 1 'jobs:
+  x:
+    steps:
+      - run: echo "${{ github.event.workflow_run.pull_requests[0].number }}"'
+
+# Review of #2367: bracket property access in either position.
+expect wr-bracket-property 1 "jobs:
+  x:
+    steps:
+      - run: echo \"\${{ github.event.workflow_run['head_sha'] }}\""
+
+expect wr-bracket-object 1 "jobs:
+  x:
+    steps:
+      - run: echo \"\${{ github.event['workflow_run'].head_sha }}\""
+
+expect wr-bracket-double-quotes 1 'jobs:
+  x:
+    steps:
+      - run: echo "${{ github.event["workflow_run"]["head_branch"] }}"'
+
+# Review of #2367: a `#` inside a quoted string must not hide the match after it.
+expect wr-hash-in-string 1 'jobs:
+  x:
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: "pr #${{ github.event.workflow_run.head_sha }}"'
+
+# Any workflow_run trigger needs an allow line, even with no head_* use: artifact poisoning
+# downloads the fork run's artifact by `workflow_run.id` and never touches head_*.
+expect wr-trigger-block 1 'on:
   workflow_run:
     workflows: [CI]
 jobs:
   x:
     steps:
-      - run: echo "${{ github.event.workflow_run.pull_requests[0].number }}"'
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ github.event.workflow_run.id }}'
 
-expect wr-without-head 0 'on:
-  workflow_run:
-    workflows: [CI]
+expect wr-trigger-inline 1 'on: workflow_run'
+
+expect wr-trigger-flow-list 1 'on: [push, workflow_run]'
+
+expect wr-trigger-quoted-on 1 '"on":
+  - workflow_run'
+
+expect wr-conclusion-only-not-trigger 0 'on:
+  pull_request:
 jobs:
   x:
     steps:
       - run: echo "${{ github.event.workflow_run.conclusion }}"'
 
-expect wr-allowed 0 '# workflow-trigger-check: allow workflow_run -- reads conclusion and head_sha for a status badge only
+expect wr-allowed 0 '# workflow-trigger-check: allow workflow_run -- posts the CI conclusion; runs no PR code
 on:
   workflow_run:
     workflows: [CI]
@@ -87,6 +126,10 @@ jobs:
   x:
     steps:
       - run: echo "${{ github.event.workflow_run.head_sha }}"'
+
+# A trailing comment that names a trigger fails on purpose (see the script header).
+expect trailing-comment-is-strict 1 'on:
+  pull_request: # never pull_request_target'
 
 expect similar-name-not-matched 0 'on:
   pull_request:
@@ -101,6 +144,16 @@ if "$check" "$tmp/yaml-ext" >/dev/null 2>&1; then
   failures=$((failures + 1))
 else
   echo "ok   yaml-extension"
+fi
+
+# Composite actions: any *.yml/*.yaml found recursively under a given dir is checked.
+mkdir -p "$tmp/actions/build"
+printf 'runs:\n  using: composite\n  steps:\n    - run: git checkout ${{ github.event.workflow_run.head_sha }}\n      shell: bash\n' >"$tmp/actions/build/action.yml"
+if "$check" "$tmp/actions" >/dev/null 2>&1; then
+  echo "FAIL composite-action: nested action.yml was not checked"
+  failures=$((failures + 1))
+else
+  echo "ok   composite-action"
 fi
 
 # Missing directory is a usage error (exit 2), not a pass.

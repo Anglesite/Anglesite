@@ -481,23 +481,27 @@ expected only until [#1467](https://github.com/Anglesite/Anglesite/issues/1467)
 lands; if you see the skip warning after that PR merged, something removed
 `REUSE.toml`.
 
-## `workflow-lint` — no `pull_request_target` workflows (ubuntu-latest)
+## `workflow-lint` — no `pull_request_target` / `workflow_run` (ubuntu-latest)
 
-**What it runs:** `scripts/check-workflow-triggers.sh` over
-`.github/workflows/`, then its own test, `scripts/check-workflow-triggers.test.sh`.
-Not gated on the `changes` path filter: a new workflow file matches no path
-group, so a gated lane would skip the very PR that adds one
+**What it runs:** `scripts/check-workflow-triggers.sh` over every `*.yml` /
+`*.yaml` under `.github/workflows/` and `.github/actions/`, then its own test,
+`scripts/check-workflow-triggers.test.sh`. Not gated on the `changes` path
+filter: a new workflow file matches no path group, so a gated lane would skip
+the very PR that adds one
 ([#2363](https://github.com/Anglesite/Anglesite/issues/2363)).
 
-**What a red usually means:** a workflow uses the `pull_request_target`
-trigger, or reads `github.event.workflow_run.head_*` /
-`workflow_run.pull_requests`. Both run fork-controlled code with this repo's
-secrets ([GitHub Security Lab: "pwn requests"](https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/)).
+**What a red usually means:** a file uses the `pull_request_target` trigger,
+uses the `workflow_run` trigger, or reads `github.event.workflow_run.head_*` /
+`workflow_run.pull_requests` (dot or bracket notation). All of these can run
+fork-controlled code or artifacts with this repo's secrets
+([GitHub Security Lab: "pwn requests"](https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/)).
 Switch to plain `pull_request`. If the workflow truly needs the trigger and
-never runs the pull request's code, add
+never runs the pull request's code or artifacts, add
 `# workflow-trigger-check: allow <pull_request_target|workflow_run> -- <reason>`
-to the file and get it reviewed. A red in the test step means the check
-script itself changed behaviour.
+to the file and get it reviewed. The check ignores full-line comments only: a
+trailing `# … pull_request_target` comment on a code line also fails, so move
+that comment to its own line. A red in the test step means the check script
+itself changed behaviour.
 
 ## The JS/Node lanes (`wysiwyg-engine`, `safari-extension`, `template-worker`, `workers-tests`, `help-book-links`)
 
