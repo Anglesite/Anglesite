@@ -92,10 +92,15 @@ case "\$mode" in
     export) mkdir -p "\$export_path" && echo pkg > "\$export_path/Anglesite.pkg" ;;
 esac
 STUB
+# The pauses make every identity check meet the SIGPIPE race a real keychain listing can hit:
+# `grep -q` exits on its match, then the next write lands on a closed pipe. release.sh must
+# capture the listing before it greps, or `set -o pipefail` turns a found identity into a bail.
 cat > "$stubs/security" <<'STUB'
 #!/usr/bin/env bash
 echo "1) ABC \"Apple Distribution: Test (TEAM123456)\""
+sleep 0.05
 echo "2) DEF \"3rd Party Mac Developer Installer: Test (TEAM123456)\""
+sleep 0.05
 echo "\"Apple Worldwide Developer Relations Certification Authority\""
 STUB
 cat > "$stubs/codesign" <<'STUB'
