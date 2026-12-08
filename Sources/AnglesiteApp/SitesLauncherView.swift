@@ -266,9 +266,8 @@ struct SitesLauncherView: View {
                         let site = try await SiteActions.registerPackage(at: url)
                         openWindow(value: site.id)
                     } catch {
-                        NSAlert(error: SiteActions.ImportError(
-                            folderName: url.lastPathComponent, underlying: error
-                        )).runModal()
+                        FailureAlert.present(SiteActions.ImportError(
+                            folderName: url.lastPathComponent, underlying: error))
                     }
                 }
             }

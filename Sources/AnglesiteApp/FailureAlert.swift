@@ -5,8 +5,37 @@ import AppKit
 /// technical detail — a Show Details button that opens it in a second alert, in selectable
 /// monospaced text so it can be pasted into a support conversation. The detail is never in the
 /// first alert's text.
+/// An error that carries its own owner-facing alert copy (#2292): a title naming what couldn't be
+/// done and the three-part failure. `errorDescription` is the summary only, so even a plain
+/// `NSAlert(error:)` never shows the underlying error's text.
+protocol OwnerPresentableError: LocalizedError {
+    var title: String { get }
+    var failure: OwnerFacingCopy.Failure { get }
+}
+
+extension OwnerPresentableError {
+    var errorDescription: String? { failure.summary }
+}
+
 @MainActor
 enum FailureAlert {
+    /// Shows an ``OwnerPresentableError`` with its own title and copy.
+    static func present(_ error: any OwnerPresentableError) {
+        present(title: error.title, failure: error.failure)
+    }
+
+    /// Shows an ``OwnerPresentableError`` with its own title and copy. Any other error gets
+    /// `fallbackTitle` and `fallback` copy, with the error under Show Details.
+    static func present(
+        _ error: any Error, fallbackTitle: String, fallback: (any Error) -> OwnerFacingCopy.Failure
+    ) {
+        if let error = error as? any OwnerPresentableError {
+            present(error)
+        } else {
+            present(title: fallbackTitle, failure: fallback(error))
+        }
+    }
+
     /// Runs the alert modally. `title` names what couldn't be done ("Couldn't Insert the Image").
     static func present(title: String, failure: OwnerFacingCopy.Failure) {
         let alert = NSAlert()
