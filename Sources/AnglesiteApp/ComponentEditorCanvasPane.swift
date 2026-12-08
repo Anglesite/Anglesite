@@ -47,11 +47,14 @@ struct ComponentEditorCanvasPane: View {
                 Button {
                     viewportPreset = preset
                 } label: {
-                    Image(systemName: preset.systemImage)
+                    Label(preset.localizedLabel, systemImage: preset.systemImage)
+                        .labelStyle(.iconOnly)
+                        .minimumHitRegion()
                 }
                 .buttonStyle(.borderless)
                 .foregroundStyle(viewportPreset == preset ? Color.accentColor : Color.secondary)
-                .help(preset.label)
+                .help(preset.localizedLabel)
+                .accessibilityAddTraits(viewportPreset == preset ? .isSelected : [])
             }
             Spacer()
         }
@@ -241,6 +244,20 @@ private struct ComponentCanvasView: NSViewRepresentable {
             coordinator.loadedURL = targetURL
             coordinator.pendingReload = nil
             webView.load(URLRequest(url: targetURL))
+        }
+    }
+}
+
+private extension ComponentViewportPreset {
+    /// Localized name for the viewport button's VoiceOver label and help tag. `label` in
+    /// `AnglesiteCore` is a plain `String`, so passing it to `Label`/`.help` skips the
+    /// String Catalog (#2295).
+    var localizedLabel: LocalizedStringKey {
+        switch self {
+        case .mobile: "Mobile"
+        case .tablet: "Tablet"
+        case .desktop: "Desktop"
+        case .fill: "Fill"
         }
     }
 }
