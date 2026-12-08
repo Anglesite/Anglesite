@@ -2256,6 +2256,26 @@ struct SiteWindow: View {
                 model.preview.wysiwygCanvas?.copySelectedBlock()
                 return []
             }
+            // #2316: block Cut and Paste, same `active:`-gated shape as Copy above. Both step
+            // aside while the owner edits text in a block (`isEditingText`), so Cut/Paste then act
+            // on the text. Paste is scoped to the block pasteboard type, so pasting anything else
+            // still reaches the window's URL paste (#531) and the web view. Both closures read
+            // and write `NSPasteboard.general` themselves, like Copy's.
+            .onCutCommand(
+                active: model.preview.wysiwygCanvas.map { $0.hasKeyboardFocus && !$0.isEditingText } == true,
+                perform: model.preview.wysiwygCanvas?.canCutSelectedBlock == true ? {
+                    guard let canvas = model.preview.wysiwygCanvas else { return [] }
+                    Task { await canvas.cutSelectedBlock() }
+                    return []
+                } : nil)
+            .onPasteCommand(
+                active: model.preview.wysiwygCanvas.map { $0.hasKeyboardFocus && !$0.isEditingText } == true,
+                of: [.anglesiteWYSIWYGBlockClipboard],
+                validator: { model.preview.wysiwygCanvas?.canPasteBlock() == true }
+            ) {
+                guard let canvas = model.preview.wysiwygCanvas else { return }
+                Task { await canvas.pasteBlock() }
+            }
             // #1588 Task 19: Edit ▸ Find… over the WYSIWYG canvas. `WYSIWYGFindBar` itself checks
             // `isFindBarPresented`, so this overlay is inert (renders nothing) outside edit mode
             // and while the bar isn't showing.

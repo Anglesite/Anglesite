@@ -2360,6 +2360,9 @@
     "Custom…" : {
 
     },
+    "Cut" : {
+
+    },
     "DMARC reports go to this address so you'll hear about delivery problems." : {
 
     },
@@ -4132,6 +4135,9 @@
     "Part of a page loads over an unprotected connection, so browsers may block it or warn visitors." : {
 
     },
+    "Paste" : {
+
+    },
     "Paste Animation" : {
 
     },
@@ -4146,6 +4152,16 @@
     },
     "Pasted callback URL" : {
 
+    },
+    "Pasted. Position %lld of %lld." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Pasted. Position %1$lld of %2$lld."
+          }
+        }
+      }
     },
     "Pasting from another app? ⌥⇧⌘V pastes the text without its formatting." : {
 
