@@ -88,7 +88,7 @@ struct DomainConfigAuditModelTests {
         model.runAudit()
         try await waitUntil("the audit to finish") { !model.isRunning }
 
-        guard case .failed(let reason) = model.phase else {
+        guard case .failed(_, let reason, _) = model.phase else {
             Issue.record("expected .failed, got \(model.phase)")
             return
         }
@@ -109,11 +109,81 @@ struct DomainConfigAuditModelTests {
         model.runAudit()
         try await waitUntil("the audit to finish") { !model.isRunning }
 
-        guard case .failed(let reason) = model.phase else {
+        guard case .failed(_, let reason, _) = model.phase else {
             Issue.record("expected .failed, got \(model.phase)")
             return
         }
         #expect(reason.contains("example.com"))
+    }
+
+    // MARK: - Owner copy (#2292): message says what happened, what is safe, the next step;
+    // the raw error is only in `detail`, behind Show Details.
+
+    @MainActor
+    @Test("unreadable domain settings keep the raw error under Show Details only")
+    func runAuditUnreadableSettings() async throws {
+        let (site, cleanup) = try tempSite()
+        defer { cleanup() }
+        try Data("{ not json".utf8).write(to: site.sourceDirectory.appendingPathComponent("anglesite.json"))
+        let model = DomainConfigAuditModel(reader: StubCloudflareReader(), writer: StubCloudflareWriter(), keychain: keychain)
+        model.configure(site: site)
+
+        model.runAudit()
+
+        guard case .failed(let title, let message, let detail) = model.phase else {
+            Issue.record("expected .failed, got \(model.phase)")
+            return
+        }
+        #expect(title == "Couldn't Check Domain Settings")
+        #expect(message == "Anglesite couldn't read this site's domain settings. Nothing was changed. Try again.")
+        #expect(detail?.isEmpty == false)
+    }
+
+    @MainActor
+    @Test("a rejected API token points at Settings, with Cloudflare's error under Show Details")
+    func runAuditUnauthorized() async throws {
+        let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimSet()
+        defer { cfToken.release() }
+        let (site, cleanup) = try tempSite(declaring: DomainConfig(domain: .init(hostname: "example.com")))
+        defer { cleanup() }
+        let reader = StubCloudflareReader(zoneID: "z1")
+        reader.resolveZoneIDError = CloudflareError.unauthorized
+        let model = DomainConfigAuditModel(reader: reader, writer: StubCloudflareWriter(), keychain: keychain)
+        model.configure(site: site)
+
+        model.runAudit()
+        try await waitUntil("the audit to finish") { !model.isRunning }
+
+        guard case .failed(let title, let message, let detail) = model.phase else {
+            Issue.record("expected .failed, got \(model.phase)")
+            return
+        }
+        #expect(title == "Couldn't Check Domain Settings")
+        #expect(message == "Anglesite couldn't read the settings for example.com from Cloudflare. Nothing was changed. Check your Cloudflare API token in Settings → Credentials. It needs permission to read zone settings and DNS. Then try again.")
+        #expect(detail?.isEmpty == false)
+    }
+
+    @MainActor
+    @Test("a connection failure says to check the connection, with the raw error under Show Details")
+    func runAuditConnectionFailure() async throws {
+        let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimSet()
+        defer { cfToken.release() }
+        let (site, cleanup) = try tempSite(declaring: DomainConfig(domain: .init(hostname: "example.com")))
+        defer { cleanup() }
+        let reader = StubCloudflareReader(zoneID: "z1")
+        reader.resolveZoneIDError = URLError(.notConnectedToInternet)
+        let model = DomainConfigAuditModel(reader: reader, writer: StubCloudflareWriter(), keychain: keychain)
+        model.configure(site: site)
+
+        model.runAudit()
+        try await waitUntil("the audit to finish") { !model.isRunning }
+
+        guard case .failed(_, let message, let detail) = model.phase else {
+            Issue.record("expected .failed, got \(model.phase)")
+            return
+        }
+        #expect(message == "Anglesite couldn't read the settings for example.com from Cloudflare. Nothing was changed. Check your internet connection, then try again.")
+        #expect(detail?.isEmpty == false)
     }
 
     /// Regression coverage for the #1211 restructuring: the token check moved from a synchronous
@@ -136,7 +206,7 @@ struct DomainConfigAuditModelTests {
         #expect(model.isRunning)
         try await waitUntil("the audit to finish") { !model.isRunning }
 
-        guard case .failed(let reason) = model.phase else {
+        guard case .failed(_, let reason, _) = model.phase else {
             Issue.record("expected .failed, got \(model.phase)")
             return
         }
@@ -174,7 +244,7 @@ struct DomainConfigAuditModelTests {
         #expect(model.isRunning)
         try await waitUntil("the reconcile to finish") { !model.isRunning }
 
-        guard case .failed(let reason) = model.phase else {
+        guard case .failed(_, let reason, _) = model.phase else {
             Issue.record("expected .failed, got \(model.phase)")
             return
         }
