@@ -33,7 +33,9 @@ public actor SidecarWYSIWYGHostTransport: WYSIWYGServerInvertibleTransport {
         let message = WYSIWYGOpTranslator.translate(
             envelope.op, requestId: envelope.id, path: path, baseVersion: envelope.targetVersion, rootId: rootId)
         var insertBlockContent: BlockNodeContent?
-        if case .insertBlock(_, _, _, _, let block) = envelope.op {
+        // A duplicate (#2351) is a copy of the original's source markup, attributes and text
+        // included, so it needs none of the props/richText follow-up calls a fresh insert does.
+        if case .insertBlock(_, _, _, _, let block) = envelope.op, block.duplicateOf == nil {
             insertBlockContent = block
         }
         return await applyMessageAndAdapt(message, insertBlockContent: insertBlockContent, requestId: envelope.id)

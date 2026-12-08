@@ -123,8 +123,16 @@ public struct BlockNodeContent: Codable, Equatable, Sendable {
     /// See `BlockNode.manifestName`'s doc comment — identical purpose, `BlockNodeContent` is
     /// `BlockNode` minus `id`.
     public var manifestName: String?
+    /// The id of the existing block this insert copies, with its whole subtree (#2351). Set only
+    /// by Duplicate. A host that has the page source copies that block's markup itself
+    /// (`SidecarWYSIWYGHostTransport` sends the sidecar's `duplicateBlock` op), because the other
+    /// fields here describe only the block's own tag, props, and text: `slots` names the
+    /// original's children, and copying those ids would make the two blocks share children.
+    /// `StubWYSIWYGHostTransport` deep-copies the subtree with fresh ids. App-side only: the JS
+    /// engine never sends or reads it.
+    public var duplicateOf: BlockId?
 
-    public init(kind: BlockKind, componentName: String, props: [String: PropValue], slots: [String: [BlockId]], sourceSpan: [Int], richText: [RichTextRun]? = nil, manifestName: String? = nil) {
+    public init(kind: BlockKind, componentName: String, props: [String: PropValue], slots: [String: [BlockId]], sourceSpan: [Int], richText: [RichTextRun]? = nil, manifestName: String? = nil, duplicateOf: BlockId? = nil) {
         self.kind = kind
         self.componentName = componentName
         self.props = props
@@ -132,6 +140,7 @@ public struct BlockNodeContent: Codable, Equatable, Sendable {
         self.sourceSpan = sourceSpan
         self.richText = richText
         self.manifestName = manifestName
+        self.duplicateOf = duplicateOf
     }
 }
 

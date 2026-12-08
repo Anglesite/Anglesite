@@ -456,4 +456,47 @@ struct SidecarWYSIWYGHostTransportTests {
             return
         }
     }
+
+    // #2351: Duplicate of a container block goes to the sidecar as ONE duplicateBlock op naming
+    // the original — the sidecar copies the children, attributes and text from the source — so
+    // none of a fresh insert's setAttr/editText follow-ups are sent. The reply's inverse (a
+    // deleteBlock of the copy) is what Undo replays.
+    @Test func duplicateSendsOneDuplicateBlockOpAndReportsTheCopysDeleteAsInverse() async {
+        let pageModelClient = PageModelClient(toolCaller: { _, _ in
+            let data = try! JSONEncoder().encode(emptyPageModel(version: "sha256:fresh999999"))
+            return MCPClient.ToolCallResult(content: [.init(type: "text", text: String(data: data, encoding: .utf8))], isError: false)
+        })
+        let inverseComponent: JSONValue = .object([
+            "path": .string("src/pages/index.astro"), "nodeId": .string("n12"), "baseVersion": .string("sha256:postwrite1"),
+        ])
+        let duplicateReply = EditReply(
+            id: "req-dup", status: .applied, message: nil,
+            inverseOp: "deleteBlock", inverseComponent: inverseComponent)
+        let editRouter = SequencedEditRouter(replies: [duplicateReply])
+        let transport = SidecarWYSIWYGHostTransport(path: "src/pages/index.astro", pageModelClient: pageModelClient, editRouter: editRouter, rootId: "n0")
+
+        let content = BlockNodeContent(
+            kind: .element, componentName: "section", props: ["class": .string("hero")],
+            slots: ["default": ["n6", "n7"]], sourceSpan: [10, 90],
+            richText: [RichTextRun(kind: .text, text: "Title")], duplicateOf: "n5")
+        let op = Op.insertBlock(parentId: "n2", slot: "default", index: 1, newId: "app-uuid", block: content)
+        let (result, serverInverse) = await transport.sendOpReportingServerInverse(
+            OpEnvelope(id: "req-dup", targetVersion: "sha256:base", op: op))
+
+        guard case .applied(let model) = result else { Issue.record("expected .applied, got \(result)"); return }
+        #expect(model.version == "sha256:fresh999999")
+        #expect(editRouter.messages.count == 1)
+        #expect(editRouter.messages.first?.op == EditMessage.Op.duplicateBlock)
+        #expect(editRouter.messages.first.flatMap { attrValue($0, "nodeId") } == .string("n5"))
+        #expect(serverInverse?.op == "deleteBlock")
+        #expect(serverInverse?.component == inverseComponent)
+
+        // Undo replays that inverse as is: a deleteBlock of the copy, not of the original.
+        let undoRouter = SequencedEditRouter(replies: [EditReply(id: "undo-1", status: .applied, message: nil)])
+        let undoTransport = SidecarWYSIWYGHostTransport(path: "src/pages/index.astro", pageModelClient: pageModelClient, editRouter: undoRouter, rootId: "n0")
+        let (undoResult, _) = await undoTransport.applyServerInverse(try! #require(serverInverse), requestId: "undo-1")
+        guard case .applied = undoResult else { Issue.record("expected .applied, got \(undoResult)"); return }
+        #expect(undoRouter.messages.first?.op == EditMessage.Op.deleteBlock)
+        #expect(undoRouter.messages.first.flatMap { attrValue($0, "nodeId") } == .string("n12"))
+    }
 }

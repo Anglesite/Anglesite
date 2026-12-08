@@ -247,6 +247,29 @@ public enum ComponentStructureEditBuilder {
         )
     }
 
+    /// Builds the `duplicateBlock` message (#2351): the sidecar copies `nodeId`'s exact source
+    /// markup, children included, in again right after it, as its next sibling. The reply's
+    /// `inverse` is a `deleteBlock` of the copy, so the reply's `inverseNodeId` is the copy's id.
+    public static func duplicateBlock(
+        id: String,
+        path: String,
+        baseVersion: String,
+        nodeId: String
+    ) -> EditMessage {
+        EditMessage(
+            id: id,
+            path: path,
+            selector: nil,
+            op: EditMessage.Op.duplicateBlock,
+            component: .object([
+                "path": .string(path),
+                "baseVersion": .string(baseVersion),
+                "nodeId": .string(nodeId),
+            ]),
+            value: nil
+        )
+    }
+
     /// Builds the `editText` message: replace `textNodeId`'s rich-text runs. `runs` encodes to
     /// the sidecar's ACTUAL wire shape — `{text, marks: ("strong"|"em"|"code")[], href?}`
     /// (`apply-edit-schema.mjs`'s `runs` field, consumed by `text-run-edit.mjs`'s

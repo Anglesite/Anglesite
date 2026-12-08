@@ -24,6 +24,14 @@ public enum WYSIWYGOpTranslator {
     public static func translate(_ op: Op, requestId: String, path: String, baseVersion: String, rootId: BlockId) -> EditMessage {
         switch op {
         case .insertBlock(let parentId, _, let index, _, let block):
+            if let original = block.duplicateOf {
+                // Duplicate (#2351): `nodeSpec(for:)` names only a tag, so the original's children
+                // would never reach the wire. The sidecar copies the original's source markup
+                // itself and places the copy right after it, which is the same parent/index the
+                // controller asked for (`location.index + 1`).
+                return ComponentStructureEditBuilder.duplicateBlock(
+                    id: requestId, path: path, baseVersion: baseVersion, nodeId: original)
+            }
             if let manifestName = block.manifestName {
                 // The sidecar resolves `manifestBlock` against its own `blocks.manifest.json`
                 // and computes the correct `{tag, componentPath}` + frontmatter import itself —
