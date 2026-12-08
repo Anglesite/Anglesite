@@ -71,13 +71,16 @@ issue does steps 2 to 5 on the day they see it:
   the issue at 2 or more.
 - Take a new `stasel/WebRTC` release within **14 days** of it appearing, even when the pin is
   still within 1 milestone.
-- WebRTC security fixes come through Chrome milestones, so the milestone limit is the security
-  limit. If `stasel/WebRTC` publishes no build within the limit, the owner decides between waiting
-  and building WebRTC ourselves; the issue stays open until then.
+- Take a new `stasel/WebRTC` build within **7 days** when it brings Chrome's fix for an advisory
+  that names WebRTC and the pinned build lacks it. The 7 days count from the later of the build's
+  release and the advisory's publication. As for libgit2, do not extend this because the app may
+  not use the affected code.
+- If `stasel/WebRTC` publishes no build within the milestone limit, or none with a security fix,
+  the owner decides between waiting and building WebRTC ourselves; the issue stays open until then.
 - OSV has no entries for WebRTC as a package, so the weekly check reads OSV's Chromium advisories
   that name WebRTC ("… in WebRTC in Google Chrome prior to 157.0…") and takes the fix milestone
   from them. When a newer `stasel/WebRTC` build has fixes the pin lacks, the issue title says
-  "fixes N security advisories" and the body lists them. This does not change the deadline above.
+  "fixes N security advisories", the body lists them, and the 7-day deadline applies.
   The run report also lists fixes with no `stasel/WebRTC` build yet, and fixes in a later point
   release of the pinned milestone, which the pinned build may lack.
 

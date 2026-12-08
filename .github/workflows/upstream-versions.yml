@@ -83,10 +83,12 @@ jobs:
                   echo
                   echo "To update: move the \`libgit2\` submodule in [Anglesite/SwiftGit2](https://github.com/Anglesite/SwiftGit2) to $latest, then bump the SwiftGit2 pin here and regenerate \`Resources/Attributions/app-binary.json\`." ;;
                 libwebrtc)
-                  echo "- 14 days after a new \`stasel/WebRTC\` release, and never more than 1 milestone behind Chrome stable. If no \`stasel/WebRTC\` build exists for a milestone within the limit, that is itself a decision for the owner (see the lag decision)."
                   if [ "$(jq -r '.security' <<<"$row")" = true ]; then
-                    echo "- This update also brings Chrome's fixes for the WebRTC advisories listed above (from OSV). The deadline does not change; take it early if one is serious."
+                    echo "- **7 days.** This update brings Chrome's fixes for the WebRTC advisories listed above (from OSV), which the pinned $pinned lacks, so this is a security update. The 7 days count from the later of the build's release and the advisory's publication."
+                  else
+                    echo "- 14 days after a new \`stasel/WebRTC\` release, and never more than 1 milestone behind Chrome stable."
                   fi
+                  echo "- If no \`stasel/WebRTC\` build exists within these limits, that is itself a decision for the owner (see the lag decision)."
                   echo
                   echo "To update: bump the \`stasel/WebRTC\` pin to $latest and regenerate \`Resources/Attributions/app-binary.json\`; check the P2P runtime (#1208)." ;;
               esac

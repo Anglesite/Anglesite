@@ -25,8 +25,8 @@ OSV has no entries for WebRTC itself (not stasel/WebRTC, not webrtc.googlesource
 in Chrome, so for libwebrtc the check reads OSV's Chromium advisories (the Debian "chromium" source
 package) whose text says "... in WebRTC in Google Chrome prior to <version>", and takes the
 milestone of that version as the fix milestone F. With the pin at milestone P and the latest
-stasel/WebRTC build at L: P < F <= L is a fix the update brings (a security update; the deadline
-stays the WebRTC rule of the lag decision); F > L has no build yet; F == P is reported as
+stasel/WebRTC build at L: P < F <= L is a fix the update brings (a security update, 7-day
+deadline, as for libgit2); F > L has no build yet; F == P is reported as
 "may be missing", because a fix in a later point release of the pinned milestone may or may not
 be in the stasel build.
 
@@ -177,7 +177,7 @@ def apply_webrtc_advisories(result, fixes):
     if result["security"]:
         result["behind"] = True
         result["reasons"].insert(0, f"{result['latest']} brings Chrome's fixes for "
-                                    f"{', '.join(result['advisories_fixed'])} (OSV), which M{p} lacks")
+                                    f"{', '.join(result['advisories_fixed'])} (OSV), which M{p} lacks: security update, 7-day deadline")
     return result
 
 
