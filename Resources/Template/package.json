@@ -26,7 +26,7 @@
   "dependencies": {
     "@astroanimate/core": "0.1.2",
     "@astrojs/markdown-remark": "^7.3.10",
-    "@astrojs/rss": "^4.0.0",
+    "@astrojs/rss": "^4.0.20",
     "@dwk/activitypub": "1.0.0-beta.12",
     "@dwk/indieauth": "1.0.0-beta.4",
     "@dwk/mcp": "1.0.0-beta.1",
@@ -38,7 +38,7 @@
     "@dwk/webmention": "1.0.0-beta.3",
     "@dwk/websub": "1.0.0-beta.2",
     "@tgwf/co2": "^0.19.0",
-    "astro": "^7.4.2",
+    "astro": "^7.4.14",
     "astro-seo-schema": "^7.0.2",
     "beautiful-mermaid": "1.1.3"
   },
@@ -46,14 +46,14 @@
     "@astrojs/check": "^0.9.12",
     "@astrojs/react": "^7.1.9",
     "@cloudflare/vitest-pool-workers": "0.23.0",
-    "@cloudflare/workers-types": "5.20261127.1",
+    "@cloudflare/workers-types": "5.20261203.1",
     "@keystatic/astro": "^6.0.0",
     "@keystatic/core": "^0.6.9",
     "@types/node": "^26.6.11",
     "happy-dom": "21.0.4",
     "hash-wasm": "4.13.0",
-    "html-validate": "^11.23.0",
-    "impeccable": "4.11.1",
+    "html-validate": "^11.25.0",
+    "impeccable": "4.13.2",
     "microformats-parser": "^2.0.4",
     "pagefind": "^1.6.0",
     "react": "^19.3.1",
@@ -62,7 +62,7 @@
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vitest": "4.1.12",
-    "wrangler": "4.169.0"
+    "wrangler": "4.171.0"
   },
   "overrides": {
     "@astroanimate/core": {
