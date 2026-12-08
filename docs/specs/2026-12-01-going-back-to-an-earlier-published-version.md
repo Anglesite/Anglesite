@@ -107,11 +107,13 @@ going back (§3) depends on the app's own copy.
   arrives only through a nested older wrangler), pinned exactly to wrangler's copy. The owner
   approved it as a template dependency on 2026-12-08 (#2213).
 - **Drift from what wrangler sent.** The script leaves out what wrangler leaves out
-  (`.assetsignore`, `_headers`, `_redirects` and whatever `.assetsignore` lists) and fails where
-  wrangler would refuse the deploy (a Pages `_worker.js`, a file over the size limit).
-  `.assetsignore` takes gitignore patterns; the script reproduces only those that name paths
-  outright (plain names, a leading or trailing `/`), which is what the EmDash build writes. For
-  any other pattern it records no manifest rather than guess, and that publish gets
+  (`.assetsignore`, `_headers`, `_redirects` and whatever `.assetsignore` lists). It fails where
+  wrangler checks a file or `.assetsignore` and would refuse (a Pages `_worker.js`, a file over
+  the size limit, an `.assetsignore` that isn't UTF-8), but not on wrangler's plan-dependent file
+  count. `.assetsignore` takes gitignore patterns; the script reproduces only those that name
+  paths outright (plain names, a leading or trailing `/`, CRLF lines), which is what the EmDash
+  build writes. For any other pattern, or any other failure (including a site that doesn't have
+  `hash-wasm` installed yet), it records no manifest rather than guess, and that publish gets
   `assetManifest: none`. Two checks keep a mismatch from turning into the wrong owner message.
   First, CI runs the script's test, which runs the pinned wrangler (the template pins it exactly)
   against a fake Cloudflare API on sample files and compares the manifest wrangler sends with

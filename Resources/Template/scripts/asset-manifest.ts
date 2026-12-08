@@ -24,17 +24,25 @@
  * `.assetsignore` uses gitignore patterns, matched without regard to case. Only patterns that
  * name paths outright are supported: plain names, optionally anchored with a leading `/` or
  * limited to directories with a trailing `/`. The EmDash build writes exactly that kind
- * (`wrangler.json`, `.dev.vars`). Anything else (wildcards, `!`, escapes) exits with status 2
- * rather than guessing, and the app records no manifest for that publish.
+ * (`wrangler.json`, `.dev.vars`). Anything else (wildcards, `!`, escapes, leading whitespace)
+ * exits with status 2 rather than guessing, and the app records no manifest for that publish.
  *
- * Exit status: 0 with the manifest on stdout; 2 when the manifest can't be reproduced faithfully
- * (the reason on stderr); 1 when wrangler itself would refuse the deploy (an oversized file, or a
- * Pages `_worker.js` with no `.assetsignore`).
+ * Exit status:
+ * - 0: the manifest is on stdout.
+ * - 1: wrangler will refuse these assets, for one of the reasons it checks per file or in
+ *   `.assetsignore` (a file over 25 MiB, a Pages `_worker.js` with no `.assetsignore`, an
+ *   `.assetsignore` that isn't UTF-8 or contains a null character). The script doesn't check
+ *   wrangler's limit on the number of files, which depends on the account's plan, so a deploy can
+ *   still fail after a 0.
+ * - 2: no manifest was recorded, for any other reason: a pattern it can't reproduce, no assets
+ *   directory, an unreadable file, `hash-wasm` not installed (a site whose dependencies predate
+ *   the script). The reason is on stderr.
+ *
+ * A caller treats any other status, or a crash, the same as 2.
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createBLAKE3 } from "hash-wasm";
 
 export interface AssetManifestEntry {
   hash: string;
@@ -61,7 +69,7 @@ export class UnsupportedAssetsError extends Error {
   override name = "UnsupportedAssetsError";
 }
 
-/** wrangler itself would refuse these assets, so there is nothing to record. */
+/** wrangler will refuse these assets, so there is nothing to record. */
 export class InvalidAssetsError extends Error {
   override name = "InvalidAssetsError";
 }
@@ -82,9 +90,12 @@ interface Pattern {
 export function parseIgnorePatterns(lines: string[]): Pattern[] {
   const patterns: Pattern[] = [];
   for (const raw of lines) {
-    if (raw.includes("\r")) throw new UnsupportedAssetsError(`.assetsignore has Windows line endings`);
-    const line = raw.replace(/ +$/, "");
+    // wrangler's matcher drops trailing whitespace, which includes the `\r` of a CRLF line.
+    const line = raw.replace(/\s+$/, "");
     if (line === "" || line.startsWith("#")) continue;
+    if (/^\s/.test(line)) {
+      throw new UnsupportedAssetsError(`.assetsignore pattern ${JSON.stringify(raw)} starts with whitespace`);
+    }
     if (/[*?[\]!\\]/.test(line)) {
       throw new UnsupportedAssetsError(`.assetsignore pattern ${JSON.stringify(raw)} uses wildcards, negation or escapes`);
     }
@@ -128,16 +139,26 @@ function manifestKey(relativePath: string): string {
 /** Builds the manifest for `directory` exactly as wrangler 4.169.0 would. */
 export async function buildAssetManifest(directory: string): Promise<AssetManifest> {
   let assetsIgnore: string | undefined;
+  let bytes: Buffer | undefined;
   try {
-    assetsIgnore = readFileSync(join(directory, ".assetsignore"), "utf8");
+    bytes = readFileSync(join(directory, ".assetsignore"));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
-  if (assetsIgnore?.includes("\u0000") || assetsIgnore?.includes("�")) {
-    throw new InvalidAssetsError(".assetsignore must be UTF-8 with no null characters");
+  if (bytes) {
+    // As wrangler reads it: strict UTF-8 (a malformed byte is an error, not U+FFFD), no NUL.
+    try {
+      assetsIgnore = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      throw new InvalidAssetsError(".assetsignore isn't UTF-8");
+    }
+    if (assetsIgnore.includes("\0")) throw new InvalidAssetsError(".assetsignore contains a null character");
   }
   const patterns = parseIgnorePatterns([...ALWAYS_IGNORED, ...(assetsIgnore?.split("\n") ?? [])]);
 
+  // Loaded here rather than at the top, so a site without `hash-wasm` installed exits 2 ("not
+  // recorded") from `main` instead of failing to load the script at all.
+  const { createBLAKE3 } = await import("hash-wasm");
   const hasher = await createBLAKE3();
   const manifest: AssetManifest = {};
   for (const relativePath of readdirSync(directory, { recursive: true, encoding: "utf8" })) {
@@ -191,12 +212,17 @@ async function main(args: string[]): Promise<number> {
     process.stdout.write(JSON.stringify(output) + "\n");
     return 0;
   } catch (error) {
-    const unsupported = error instanceof UnsupportedAssetsError;
-    console.error(`asset-manifest: ${unsupported ? "not recorded: " : ""}${(error as Error).message}`);
-    return unsupported ? 2 : 1;
+    if (error instanceof InvalidAssetsError) {
+      console.error(`asset-manifest: wrangler will refuse these assets: ${error.message}`);
+      return 1;
+    }
+    console.error(`asset-manifest: not recorded: ${(error as Error).message}`);
+    return 2;
   }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  process.exitCode = await main(process.argv.slice(2));
+  void main(process.argv.slice(2)).then((code) => {
+    process.exitCode = code;
+  });
 }

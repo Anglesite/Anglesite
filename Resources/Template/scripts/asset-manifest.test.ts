@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -32,10 +32,14 @@ function write(root: string, path: string, contents: string | Buffer): void {
 
 /**
  * Runs the template's pinned wrangler (`deploy`, assets only) against a fake Cloudflare API and
- * returns the manifest it sends when it opens its assets upload session. The fake refuses that
- * session, so wrangler stops there and uploads nothing.
+ * returns the manifest it sends when it opens its assets upload session (`undefined` if it never
+ * gets that far), with its output. The fake refuses that session, so wrangler stops there and
+ * uploads nothing.
  */
-async function wranglerManifest(t: test.TestContext, assetsDirectory: string): Promise<AssetManifest> {
+async function runWrangler(
+  t: test.TestContext,
+  assetsDirectory: string,
+): Promise<{ manifest: AssetManifest | undefined; output: string; requests: string[] }> {
   const project = tempDir(t);
   writeFileSync(
     join(project, "wrangler.json"),
@@ -93,8 +97,26 @@ async function wranglerManifest(t: test.TestContext, assetsDirectory: string): P
       (error, stdout, stderr) => done({ code: error ? ((error as { code?: number }).code ?? 1) : 0, output: stdout + stderr }),
     );
   });
-  assert.ok(manifest, `wrangler never opened an assets upload session (exit ${result.code}).\nRequests: ${requests.join(", ")}\n${result.output}`);
+  return { manifest, output: `exit ${result.code}\n${result.output}`, requests };
+}
+
+/** The manifest wrangler sends; fails the test if it never sends one. */
+async function wranglerManifest(t: test.TestContext, assetsDirectory: string): Promise<AssetManifest> {
+  const { manifest, output, requests } = await runWrangler(t, assetsDirectory);
+  assert.ok(manifest, `wrangler never opened an assets upload session.\nRequests: ${requests.join(", ")}\n${output}`);
   return manifest;
+}
+
+/** Runs the script as the app does, returning its exit status and stderr. */
+async function runScript(cwd: string, args: string[] = []): Promise<{ code: number; stdout: string; stderr: string }> {
+  return new Promise((done) => {
+    execFile(
+      process.execPath,
+      [join(templateRoot, "node_modules/tsx/dist/cli.mjs"), join(templateRoot, "scripts/asset-manifest.ts"), ...args],
+      { cwd, timeout: 60_000 },
+      (error, stdout, stderr) => done({ code: error ? ((error as { code?: number }).code ?? -1) : 0, stdout, stderr }),
+    );
+  });
 }
 
 /** A `dist/` with the cases the manifest has to agree with wrangler on. */
@@ -149,12 +171,78 @@ test("matches wrangler when .assetsignore names paths", async (t) => {
   assert.ok(ours["/index.html"]);
 });
 
+test("matches wrangler on CRLF lines, trailing tabs and a real U+FFFD", async (t) => {
+  const project = tempDir(t);
+  const assets = join(project, "public");
+  sampleAssets(assets);
+  write(assets, "wrangler.json", "{}");
+  write(assets, "drafts/post.html", "draft");
+  write(assets, "\uFFFD.html", "a name with the replacement character");
+  // As saved by an editor on Windows, with a trailing tab on one line.
+  write(assets, ".assetsignore", "wrangler.json\r\ndrafts\t\r\n\uFFFD.html\r\n");
+  const ours = await buildAssetManifest(assets);
+  assert.deepEqual(ours, await wranglerManifest(t, assets));
+  for (const gone of ["/wrangler.json", "/drafts/post.html", "/\uFFFD.html"]) assert.equal(ours[gone], undefined, gone);
+});
+
+test("an .assetsignore that isn't UTF-8 is refused by both", async (t) => {
+  const project = tempDir(t);
+  const assets = join(project, "public");
+  sampleAssets(assets);
+  write(assets, ".assetsignore", Buffer.from([0x77, 0xff, 0x0a]));
+  const wrangler = await runWrangler(t, assets);
+  assert.equal(wrangler.manifest, undefined, "wrangler stops before uploading");
+  assert.match(wrangler.output, /must be UTF-8 encoded/);
+  await assert.rejects(buildAssetManifest(assets), InvalidAssetsError);
+  write(assets, ".assetsignore", "wrangler.json\0\n");
+  await assert.rejects(buildAssetManifest(assets), InvalidAssetsError);
+});
+
 test("patterns it can't reproduce are refused, not guessed", () => {
-  for (const pattern of ["*.map", "drafts/**", "file?.txt", "[ab].html", "!keep.html", "\\#name"]) {
+  for (const pattern of ["*.map", "drafts/**", "file?.txt", "[ab].html", "!keep.html", "\\#name", " leading"]) {
     assert.throws(() => parseIgnorePatterns([pattern]), UnsupportedAssetsError, pattern);
   }
   assert.throws(() => parseIgnorePatterns(["a/../b"]), UnsupportedAssetsError);
-  assert.throws(() => parseIgnorePatterns(["wrangler.json\r"]), UnsupportedAssetsError);
+});
+
+test("exit status: 0 with a manifest, 1 only when wrangler will refuse, 2 otherwise", async (t) => {
+  const site = tempDir(t);
+  write(site, "dist/index.html", "<p>Home</p>");
+  const ok = await runScript(site);
+  assert.equal(ok.code, 0, ok.stderr);
+  assert.deepEqual(Object.keys(JSON.parse(ok.stdout).manifest), ["/index.html"]);
+  assert.equal(JSON.parse(ok.stdout).directory, "dist");
+
+  write(site, "dist/_worker.js", "export default {}");
+  const refused = await runScript(site);
+  assert.equal(refused.code, 1, refused.stderr);
+  assert.match(refused.stderr, /wrangler will refuse/);
+
+  const missing = await runScript(site, ["no-such-dir"]);
+  assert.equal(missing.code, 2, "no assets directory isn't wrangler refusing anything");
+  assert.match(missing.stderr, /not recorded/);
+
+  write(site, "dist/server/wrangler.json", "{ not json");
+  assert.equal((await runScript(site)).code, 2, "a malformed server config");
+
+  rmSync(join(site, "dist/server"), { recursive: true });
+  write(site, "dist/.assetsignore", "*.map\n");
+  assert.equal((await runScript(site)).code, 2, "a pattern it can't reproduce");
+
+  // A site whose dependencies predate the script: the same script, with no `hash-wasm` to find.
+  rmSync(join(site, "dist/.assetsignore"));
+  rmSync(join(site, "dist/_worker.js"));
+  copyFileSync(join(templateRoot, "scripts/asset-manifest.ts"), join(site, "asset-manifest.ts"));
+  const noModule = await new Promise<{ code: number; stderr: string }>((done) => {
+    execFile(
+      process.execPath,
+      [join(templateRoot, "node_modules/tsx/dist/cli.mjs"), join(site, "asset-manifest.ts")],
+      { cwd: site, timeout: 60_000 },
+      (error, _stdout, stderr) => done({ code: error ? ((error as { code?: number }).code ?? -1) : 0, stderr }),
+    );
+  });
+  assert.equal(noModule.code, 2, noModule.stderr);
+  assert.match(noModule.stderr, /not recorded: .*hash-wasm/);
 });
 
 test("plain patterns match the way gitignore does, ignoring case", () => {
