@@ -15,7 +15,7 @@ struct ReadinessRow: View {
                 Text(finding.title).font(.body)
                 Text(finding.detail).font(.caption).foregroundStyle(.secondary)
                 if let remediation = finding.remediation {
-                    Text(remediation).font(.caption).foregroundStyle(.blue)
+                    StatusLabel(remediation, tone: .info).font(.caption)
                 }
             }
             Spacer()

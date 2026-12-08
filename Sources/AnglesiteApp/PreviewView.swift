@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 import WebKit
 import AppIntents
 import AnglesiteBridge
@@ -198,6 +199,14 @@ struct PreviewView: NSViewRepresentable {
             onSelectionChanged: { [weak controller] blockId in
                 Task { @MainActor in
                     controller?.selectedBlockId = blockId
+                }
+            },
+            // Same no-ordering caveat as `onSelectionChanged` above; a stale value lasts only until
+            // the next start/end message, and the worst case is a block Cut/Paste that's briefly
+            // unavailable or briefly available (#2316).
+            onTextEditingChanged: { [weak controller] editing in
+                Task { @MainActor in
+                    controller?.isEditingText = editing
                 }
             },
             // `blockId` rides along with the request rather than trusting `controller
@@ -504,6 +513,34 @@ extension View {
     func onCopyCommand(active isActive: Bool, perform action: @escaping () -> [NSItemProvider]) -> some View {
         if isActive {
             onCopyCommand(perform: action)
+        } else {
+            self
+        }
+    }
+}
+
+/// The canvas's block Cut and Paste targets (#2316) — same `active:`-gated shape as
+/// `onCopyCommand(active:perform:)` above, for the same reason (#989/#1423). Cut's `action` is
+/// optional like `onDeleteCommand(active:perform:)`'s: `nil` keeps the modifier attached and
+/// shows Edit ▸ Cut as disabled. Paste's `validator` does the same job for Paste: the pasteboard
+/// type alone can't tell a block of this site from one of another site.
+extension View {
+    @ViewBuilder
+    func onCutCommand(active isActive: Bool, perform action: (() -> [NSItemProvider])?) -> some View {
+        if isActive {
+            onCutCommand(perform: action)
+        } else {
+            self
+        }
+    }
+
+    @ViewBuilder
+    func onPasteCommand(
+        active isActive: Bool, of supportedContentTypes: [UTType],
+        validator: @escaping () -> Bool, perform action: @escaping () -> Void
+    ) -> some View {
+        if isActive {
+            onPasteCommand(of: supportedContentTypes, validator: { _ in validator() ? true : nil }, perform: { _ in action() })
         } else {
             self
         }

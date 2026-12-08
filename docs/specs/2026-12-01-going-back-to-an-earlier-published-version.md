@@ -138,7 +138,7 @@ going back (§3) depends on the app's own copy.
 
 ### 2. Earlier Versions window
 
-**Publish ▸ Earlier Versions…** (a menu item, as `docs/mac-assed-app-spec.md` expects) and a
+**Website ▸ Earlier Versions…** (a menu item, as `docs/mac-assed-app-spec.md` expects) and a
 "See earlier versions" link in the publish-status popover (`PublishStatusView`) open a sheet on
 the site window:
 
@@ -173,7 +173,14 @@ and page names, and never "commit", "deployment", "rollback" or "Worker".
    old version itself live. Read the chosen version's code
    (`GET …/workers/scripts/{name}/content/v2?version={id}`) and its bindings and compatibility
    settings (`GET …/versions/{id}`). Upload them with the secret bindings left out and
-   `keep_bindings: ["secret_text"]`, so Cloudflare carries the current secrets over. The app
+   `keep_bindings: ["secret_text", "secret_key"]`, so Cloudflare carries the current secrets
+   over. Runtime settings map as measured in "Spike: going back on a configured site".
+   A name that was plain text then and is a secret now would be both sent and kept, which
+   Cloudflare refuses ("the site's settings have changed"). A name that was a secret then and
+   isn't one now would leave the old code without it, so the read-back check also requires every
+   secret the chosen version had, and stops going back if one is missing. The new version's own
+   message says it's a copy; "Went back to…" goes on the deployment, so a copy that is never
+   put live doesn't claim the site went back. The app
    never sends or needs secret values.
    The static files come from the chosen entry's `assetManifest`: open an assets upload session
    (`POST …/workers/scripts/{name}/assets-upload-session`) with that manifest, and put the
@@ -284,7 +291,12 @@ relatively and spoken absolutely ("Tuesday, December 1 at 3:12 PM").
    popover actions. This also needs no Cloudflare work.
 3. **Go back.** Add the new-version upload and the deployments `POST` (§3), the Earlier Versions
    sheet, the error mapping and the Undo. On a Static Assets site, only versions published
-   after slice 1 can be gone back to.
+   after slice 1 can be gone back to. The engine (`PublishGoBack`, `AnglesiteCore`) lands
+   first, tested against the responses recorded in "Spike: going back on a configured site";
+   the sheet, menu item and Undo follow. Before deploying, the engine reads the new version
+   back and compares its code, runtime settings and bindings with the chosen one's (secrets
+   and `last_deployed_from` aside). Anything the copy didn't carry stops it before it goes
+   live, and the details go to the log.
 4. **Resume decision.** Add the resume question and "Keep … and edit from there", the new git
    commit restoring `sourceCommit`.
 
@@ -331,6 +343,25 @@ One limit was in this test environment only: its network proxy injects the API t
 `api.cloudflare.com`, which replaces the one-time upload token. The file uploads therefore went
 to the upload service's own host (`api.workers.cloudflare.com/assets/public/upload`), which
 Cloudflare's 401 names. The app and wrangler talk to Cloudflare directly and aren't affected.
+
+## Spike: going back on a configured site
+
+Measured 2026-12-08 on a throwaway Worker deployed by the template's pinned wrangler with the
+settings an Anglesite site uses: `run_worker_first` routes, `html_handling`,
+`not_found_handling = "404-page"`, `nodejs_compat`, a KV namespace, a plain-text variable, a
+secret and observability (all deleted afterwards). D1 was left out: the account was at its
+database limit.
+
+| Step | Result |
+|---|---|
+| `GET …/versions/{v1}` | `resources.script` (`etag`, `handlers`, `last_deployed_from`), `resources.script_runtime` (`assets`, `compatibility_date`, `compatibility_flags`, `usage_model`) and `resources.bindings`. **Observability isn't versioned.** |
+| `GET …/content/v2?version={v1}` | multipart, parts in no fixed order (`worker.js.map` first); the `cf-entrypoint` header names the main module |
+| `script_runtime.assets` as read | adds read-only `static_routing` and `serve_directly`, and names the route list `raw_run_worker_first`. Sent back as read, **the routes were dropped** |
+| Upload with `raw_run_worker_first` sent as `run_worker_first`, the two read-only fields left out, secrets kept with `keep_bindings` | read back identical to v1: script etag, runtime settings and bindings, plus today's `SECRET` |
+| Deploy at 100%, no `force` | pages "v1", 404 page "v1", `/x/*` reached the Worker with `PLAIN=v1`, `SECRET=s2`, KV and `nodejs_compat` working; the deployments list shows the "Went back to…" message |
+
+Each secret edit also makes its own unlabeled version and deployment. The Earlier Versions
+list never shows them: it is built from the app's own publish history (§1), not Cloudflare's.
 
 ## Open questions
 

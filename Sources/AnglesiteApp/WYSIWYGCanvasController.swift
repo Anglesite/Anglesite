@@ -45,6 +45,49 @@ final class WYSIWYGCanvasController {
         webView?.window?.makeFirstResponder(webView)
     }
 
+    /// Assistant suggestions waiting for the owner's decision (#2287) — today, image descriptions
+    /// the on-device model wrote for a dropped image. `WYSIWYGInspectorView` shows the one for the
+    /// selected block as a `SuggestionCard`; nothing reaches the page until `acceptSuggestion`.
+    private(set) var suggestions = AssistantSuggestionQueue()
+
+    /// The suggestion waiting for `blockId`, if it still applies to the current page.
+    func pendingSuggestion(for blockId: BlockId) -> AssistantSuggestion? {
+        suggestions.suggestion(for: blockId, in: model)
+    }
+
+    /// Queues `suggestion` for the owner to review. Does not change the page.
+    func offerSuggestion(_ suggestion: AssistantSuggestion) {
+        guard suggestion.isCurrent(in: model) else { return }
+        suggestions.offer(suggestion)
+    }
+
+    /// Suggestions whose accept is in flight. A second click (or Return then a click) while the
+    /// first `submit` is out must not build a second op against the same version.
+    private(set) var acceptingSuggestionIds: Set<UUID> = []
+
+    /// Writes `text` (the suggestion, or the owner's edit of it) as one op, so the accept is one
+    /// ⌘Z step in the window's undo history (registered through `submit(_:)` like any other op).
+    /// Returns `false` if the page refused the change (the suggestion then stays for another try),
+    /// or if an accept for this suggestion is already in flight.
+    @discardableResult
+    func acceptSuggestion(_ suggestion: AssistantSuggestion, text: String) async -> Bool {
+        guard !acceptingSuggestionIds.contains(suggestion.id) else { return false }
+        acceptingSuggestionIds.insert(suggestion.id)
+        defer { acceptingSuggestionIds.remove(suggestion.id) }
+        guard let op = suggestion.acceptOp(text: text, in: model) else {
+            // Out of date, or nothing to change (a decorative image that is already empty).
+            suggestions.remove(id: suggestion.id)
+            return true
+        }
+        guard case .applied = await submit(op) else { return false }
+        suggestions.remove(id: suggestion.id)
+        return true
+    }
+
+    func dismissSuggestion(_ suggestion: AssistantSuggestion) {
+        suggestions.remove(id: suggestion.id)
+    }
+
     /// Whether the WYSIWYG find bar is showing (#1588 Task 19) — `EditMenuSkeletonCommands`'s
     /// Edit ▸ Find dispatch flips this on; `WYSIWYGFindBar` flips it off.
     var isFindBarPresented = false
@@ -145,19 +188,37 @@ final class WYSIWYGCanvasController {
         self.model = initialModel
         self.transport = transport
         addOpAppliedListener { [weak self] op, inverse, _ in
-            self?.undoCoordinator.registerApplied(op: op, inverse: inverse)
+            guard let self else { return }
+            self.undoCoordinator.registerApplied(
+                op: op, inverse: inverse, actionName: self.undoActionNameForNextRegistration ?? "Edit")
         }
     }
 
     @discardableResult
     func submit(_ op: Op) async -> OpResult {
+        await submitReportingReversal(op).result
+    }
+
+    /// `submit(_:)`, plus the transport's own reversal of the applied op, when it gave one. Cut
+    /// (#2316) reads the block's source markup from the reversal of its delete. `undoActionName`
+    /// names the undo step ("Undo Cut"); `nil` keeps the default "Edit".
+    private func submitReportingReversal(
+        _ op: Op, undoActionName: String? = nil
+    ) async -> (result: OpResult, freshInverse: WYSIWYGReversal?) {
         let (result, freshInverse) = await apply(.op(op))
         if case .applied(let newModel) = result {
             hasUncommittedOps = true
+            // Set and cleared with no suspension between, so only this op's registration sees it,
+            // even when an engine op applies while this one is in flight.
+            undoActionNameForNextRegistration = undoActionName
             fireOpApplied(op, Self.registeredReversal(for: op, freshInverse: freshInverse), newModel)
+            undoActionNameForNextRegistration = nil
         }
-        return result
+        return (result, freshInverse)
     }
+
+    /// Read by the undo-registration listener in `init` — see `submitReportingReversal`.
+    @ObservationIgnored private var undoActionNameForNextRegistration: String?
 
     /// Decides which reversal to register for an applied `op`. `editText` always uses the
     /// client-computed inverse, never a transport-supplied `freshInverse` — server-computed editText
@@ -240,10 +301,12 @@ final class WYSIWYGCanvasController {
         switch result {
         case .applied(let newModel):
             model = newModel
+            suggestions.prune(against: newModel)
             await runQualityGates(model: newModel)
         case .rejected(_, _, let freshModel):
             if let freshModel {
                 model = freshModel
+                suggestions.prune(against: freshModel)
                 await runQualityGates(model: freshModel)
             }
         }
@@ -283,6 +346,7 @@ final class WYSIWYGCanvasController {
 
     private func adoptOutsideModel(_ fresh: BlockModel, replacing previousVersion: String) async {
         model = fresh
+        suggestions.prune(against: fresh)
         if let selectedBlockId, fresh.blocks[selectedBlockId] == nil {
             self.selectedBlockId = nil
         }
@@ -328,6 +392,58 @@ final class WYSIWYGCanvasController {
         selectedBlockId = nil
     }
 
+    /// Where Move Up / Move Down (#2293) would put the selected block among its siblings in the
+    /// same parent slot, or `nil` when there's no selection or the block is already first/last.
+    /// Drives the Edit-menu and context-menu items' enablement as well as the move itself.
+    func moveTarget(for blockId: BlockId?, direction: SiblingMove.Direction)
+        -> (parentId: ParentRef, slot: String, fromIndex: Int, toIndex: Int, siblingCount: Int)? {
+        guard let blockId, let location = locate(blockId) else { return nil }
+        let siblings = location.parentId == rootParentID
+            ? model.rootIds
+            : model.blocks[location.parentId]?.slots[location.slot] ?? []
+        guard let toIndex = SiblingMove.destinationIndex(
+            from: location.index, siblingCount: siblings.count, direction: direction) else { return nil }
+        return (location.parentId, location.slot, location.index, toIndex, siblings.count)
+    }
+
+    /// True while a Move Up / Move Down op is in flight — see `moveSelectedBlock(_:)`.
+    private(set) var isMovingBlock = false
+
+    func canMoveSelectedBlock(_ direction: SiblingMove.Direction) -> Bool {
+        !isMovingBlock && moveTarget(for: selectedBlockId, direction: direction) != nil
+    }
+
+    /// Edit ▸ Move Up / Move Down (⌥⌘↑/↓) and the block context menu's items (#2293) — the
+    /// non-drag alternative to `drag-drop.ts`'s reorder (WCAG 2.2 SC 2.5.7). Moves the selected
+    /// block one place within its own parent slot, keeps it selected, and tells VoiceOver where
+    /// it went. `moveBlock` is invertible, so Edit ▸ Undo reverses it like a drag.
+    ///
+    /// One move at a time: a press that arrives while a move is in flight (key repeat, a quick
+    /// double press) is dropped. Its op would be computed from the pre-move model, so it would be
+    /// rejected as a version mismatch, and the reselect-by-position below assumes no overlap.
+    func moveSelectedBlock(_ direction: SiblingMove.Direction) async {
+        guard !isMovingBlock, let id = selectedBlockId, let target = moveTarget(for: id, direction: direction) else { return }
+        isMovingBlock = true
+        defer { isMovingBlock = false }
+        let result = await submit(.moveBlock(
+            blockId: id,
+            fromParentId: target.parentId, fromSlot: target.slot, fromIndex: target.fromIndex,
+            toParentId: target.parentId, toSlot: target.slot, toIndex: target.toIndex))
+        if case .applied(let newModel) = result {
+            // A sidecar reparse may give the moved block a new id (its inverse names a
+            // `newNodeId`); its parent keeps its id, so reselect by new position.
+            let siblings = target.parentId == rootParentID
+                ? newModel.rootIds
+                : newModel.blocks[target.parentId]?.slots[target.slot] ?? []
+            if siblings.indices.contains(target.toIndex) {
+                let movedId = siblings[target.toIndex]
+                selectedBlockId = movedId
+                pushSelectionToEngine(movedId)
+            }
+            BlockMoveAnnouncement.post(direction: direction, newIndex: target.toIndex, siblingCount: target.siblingCount)
+        }
+    }
+
     /// The Edit ▸ Copy target for the canvas's block selection (#1588 Task 16) — writes real HTML
     /// + plain text via `WYSIWYGBlockClipboardWriter`, not just a debug string. Wired via
     /// `.onCopyCommand(active:perform:)` on `previewPane(for:)` (`SiteWindow.swift`), gated on
@@ -337,11 +453,103 @@ final class WYSIWYGCanvasController {
     /// `deleteSelectedBlock()` does, so callers don't need to check first.
     func copySelectedBlock(pasteboard: NSPasteboard = .general) {
         guard let id = selectedBlockId, let node = model.blocks[id] else { return }
+        Self.write(node, payload: nil, to: pasteboard)
+    }
+
+    /// The site this canvas edits, set by `PreviewModel`. Block Paste refuses a block cut from
+    /// another site (#2316) — see `WYSIWYGBlockClipboardPayload.siteID`.
+    var siteID: String?
+
+    /// True while the owner edits text inside a block — mirrored from the engine's
+    /// `text-editing-changed` bridge message (#2316). Then Edit ▸ Cut/Paste act on the text, so
+    /// `SiteWindow` does not attach the block Cut/Paste below to the Edit menu. The block context
+    /// menu still offers them, as it offers Delete: a right-click on a block asks about the block.
+    var isEditingText = false
+
+    /// True while a block Cut or Paste op is in flight. A second Cut or Paste (key repeat) is
+    /// dropped: its op would be computed from the old model, and it would be rejected as a
+    /// version mismatch.
+    private(set) var isTransferringBlock = false
+
+    var canCutSelectedBlock: Bool {
+        !isTransferringBlock && selectedBlockId.flatMap { model.blocks[$0] } != nil
+    }
+
+    /// Edit ▸ Cut for the canvas's block selection (#2316). Deletes the block, then writes it to
+    /// the pasteboard: HTML and plain text for other apps (as Copy does), and a
+    /// `WYSIWYGBlockClipboardPayload` for block Paste. The payload's markup comes from the
+    /// sidecar's own reversal of the delete, so Paste puts back the whole block, children and
+    /// text included. Nothing goes on the pasteboard if the delete is rejected. Edit ▸ Undo
+    /// reverses the delete like any other.
+    func cutSelectedBlock(pasteboard: NSPasteboard = .general) async {
+        guard canCutSelectedBlock, let id = selectedBlockId, let node = model.blocks[id],
+              let location = locate(id) else { return }
+        isTransferringBlock = true
+        defer { isTransferringBlock = false }
+        let (result, reversal) = await submitReportingReversal(
+            .deleteBlock(parentId: location.parentId, slot: location.slot, index: location.index, blockId: id, block: node),
+            undoActionName: String(localized: "Cut"))
+        guard case .applied = result else { return }
+        if selectedBlockId == id { selectedBlockId = nil }
+        var serverInverse: WireInverse?
+        if case .wire(let inverse)? = reversal { serverInverse = inverse }
+        let payload = WYSIWYGBlockClipboardPayload.cut(node, deleteInverse: serverInverse, siteID: siteID)
+        Self.write(node, payload: payload, to: pasteboard)
+    }
+
+    func canPasteBlock(pasteboard: NSPasteboard = .general) -> Bool {
+        !isTransferringBlock && Self.pastedContent(from: pasteboard, siteID: siteID) != nil
+    }
+
+    /// Where block Paste puts the block: right after the selected block, in the same slot, or at
+    /// the end of the page when nothing is selected.
+    func pasteTarget() -> (parentId: ParentRef, slot: String, index: Int) {
+        if let selectedBlockId, let location = locate(selectedBlockId) {
+            return (location.parentId, location.slot, location.index + 1)
+        }
+        return (rootParentID, "main", model.rootIds.count)
+    }
+
+    /// Edit ▸ Paste for a block that Cut put on the pasteboard (#2316) — see `pasteTarget()` for
+    /// where it goes. Selects the pasted block and tells VoiceOver its position. Does nothing for
+    /// a pasteboard with no block of this site on it.
+    func pasteBlock(pasteboard: NSPasteboard = .general) async {
+        guard !isTransferringBlock, let content = Self.pastedContent(from: pasteboard, siteID: siteID) else { return }
+        let target = pasteTarget()
+        isTransferringBlock = true
+        defer { isTransferringBlock = false }
+        let (result, _) = await submitReportingReversal(
+            .insertBlock(parentId: target.parentId, slot: target.slot, index: target.index, newId: UUID().uuidString, block: content),
+            undoActionName: String(localized: "Paste"))
+        guard case .applied(let newModel) = result else { return }
+        // A sidecar reparse gives the pasted block an id of its own, not `newId`; its parent keeps
+        // its id, so select by position, as Move Up / Move Down do.
+        let siblings = target.parentId == rootParentID
+            ? newModel.rootIds
+            : newModel.blocks[target.parentId]?.slots[target.slot] ?? []
+        guard siblings.indices.contains(target.index) else { return }
+        let pastedId = siblings[target.index]
+        selectedBlockId = pastedId
+        pushSelectionToEngine(pastedId)
+        BlockMoveAnnouncement.postPasted(newIndex: target.index, siblingCount: siblings.count)
+    }
+
+    private static func pastedContent(from pasteboard: NSPasteboard, siteID: String?) -> BlockNodeContent? {
+        guard let data = pasteboard.data(forType: NSPasteboard.PasteboardType(WYSIWYGBlockClipboardPayload.pasteboardType)),
+              let payload = WYSIWYGBlockClipboardPayload.decode(data) else { return nil }
+        return payload.content(forPasteInto: siteID)
+    }
+
+    /// Writes `node` as HTML + plain text, and `payload` when given, as one pasteboard item.
+    private static func write(_ node: BlockNode, payload: WYSIWYGBlockClipboardPayload?, to pasteboard: NSPasteboard) {
         let (html, plain) = WYSIWYGBlockClipboardWriter.render(node)
         pasteboard.clearContents()
         pasteboard.setString(plain, forType: .string)
         if let htmlData = html.data(using: .utf8) {
             pasteboard.setData(htmlData, forType: .html)
+        }
+        if let payloadData = payload?.encoded() {
+            pasteboard.setData(payloadData, forType: NSPasteboard.PasteboardType(WYSIWYGBlockClipboardPayload.pasteboardType))
         }
     }
 
