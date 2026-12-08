@@ -709,13 +709,24 @@ private struct CloudflareOAuthStatusRow: View {
             Button("Sign Out", role: .destructive) { signOut() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Anglesite will no longer be able to publish your sites or manage their addresses and email until you sign in to Cloudflare again.")
+            if CloudflareStoredAccess.hasEnvironmentToken() {
+                // Developer setup: the launching shell's token outranks everything stored, so
+                // Sign Out doesn't end access. Say so instead of claiming it does (#2340 review).
+                Text("Anglesite will remove the Cloudflare sign-in saved on this Mac. Publishing still works while CLOUDFLARE_API_TOKEN is set in the environment Anglesite was opened from.")
+            } else {
+                Text("Anglesite will no longer be able to publish your sites or manage their addresses and email until you sign in to Cloudflare again.")
+            }
         }
     }
 
     @ViewBuilder
     private var statusLabel: some View {
-        if access.hasSignIn {
+        if access.readFailed {
+            // Sign Out stays enabled, but the row doesn't claim a connection it couldn't check.
+            Label("Anglesite couldn't check your Cloudflare sign-in", systemImage: "exclamationmark.triangle.fill")
+                .font(.footnote)
+                .foregroundStyle(.orange)
+        } else if access.hasSignIn {
             Label(
                 canAutoRefresh ? "Connected" : "Connected (won't auto-refresh)",
                 systemImage: "checkmark.circle.fill"

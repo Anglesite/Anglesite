@@ -16,11 +16,16 @@ public struct CloudflareStoredAccess: Equatable, Sendable {
     /// token left after a sign-out that couldn't clear every slot. Sign Out stays available to
     /// clear them.
     public var hasSignInLeftovers: Bool
+    /// A slot couldn't be read (for example, the Keychain refused). The flags above then count it
+    /// as stored, so Sign Out stays available, but the row must not claim a connection it couldn't
+    /// check (#2340 review).
+    public var readFailed: Bool
 
-    public init(hasSignIn: Bool, hasLegacyToken: Bool, hasSignInLeftovers: Bool = false) {
+    public init(hasSignIn: Bool, hasLegacyToken: Bool, hasSignInLeftovers: Bool = false, readFailed: Bool = false) {
         self.hasSignIn = hasSignIn
         self.hasLegacyToken = hasLegacyToken
         self.hasSignInLeftovers = hasSignInLeftovers
+        self.readFailed = readFailed
     }
 
     /// Nothing is stored, so there is nothing for Sign Out to remove.
@@ -29,7 +34,10 @@ public struct CloudflareStoredAccess: Equatable, Sendable {
     /// Reads both credentials. A slot that can't be read counts as stored, so Sign Out stays
     /// available to clear it.
     public static func read(from store: any SecretStore) -> CloudflareStoredAccess {
-        func stored(_ read: () throws -> Bool) -> Bool { (try? read()) ?? true }
+        var readFailed = false
+        func stored(_ read: () throws -> Bool) -> Bool {
+            do { return try read() } catch { readFailed = true; return true }
+        }
         let hasSignIn = stored { try store.readCloudflareOAuthCredential() != nil }
         let anyOAuthSlot = SecretAccounts.cloudflareOAuthSlots.contains { account in
             stored { !(try store.read(account: account) ?? "").isEmpty }
@@ -37,7 +45,16 @@ public struct CloudflareStoredAccess: Equatable, Sendable {
         return CloudflareStoredAccess(
             hasSignIn: hasSignIn,
             hasLegacyToken: stored { !(try store.readCloudflareToken() ?? "").isEmpty },
-            hasSignInLeftovers: !hasSignIn && anyOAuthSlot)
+            hasSignInLeftovers: !hasSignIn && anyOAuthSlot,
+            readFailed: readFailed)
+    }
+
+    /// Whether `CLOUDFLARE_API_TOKEN` is set in `environment`. Anglesite uses it before anything
+    /// it stored, and can't remove it, so Sign Out doesn't end access while it is set.
+    public static func hasEnvironmentToken(
+        in environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> Bool {
+        !(environment["CLOUDFLARE_API_TOKEN"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// Clears the OAuth sign-in and the legacy pasted token. Tries every slot even when one

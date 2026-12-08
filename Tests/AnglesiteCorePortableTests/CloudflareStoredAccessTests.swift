@@ -131,6 +131,17 @@ import Testing
     @Test func unreadableSlotCountsAsStored() throws {
         let store = Store()
         store.failingAccounts = [SecretAccounts.cloudflareToken]
-        #expect(CloudflareStoredAccess.read(from: store) == CloudflareStoredAccess(hasSignIn: false, hasLegacyToken: true))
+        #expect(CloudflareStoredAccess.read(from: store)
+            == CloudflareStoredAccess(hasSignIn: false, hasLegacyToken: true, readFailed: true))
+    }
+
+    @Test func readableSlotsAreNotAReadFailure() throws {
+        #expect(!CloudflareStoredAccess.read(from: try store(signIn: true, legacyToken: true)).readFailed)
+    }
+
+    @Test func environmentTokenIsDetected() {
+        #expect(CloudflareStoredAccess.hasEnvironmentToken(in: ["CLOUDFLARE_API_TOKEN": "tok"]))
+        #expect(!CloudflareStoredAccess.hasEnvironmentToken(in: ["CLOUDFLARE_API_TOKEN": "  "]))
+        #expect(!CloudflareStoredAccess.hasEnvironmentToken(in: [:]))
     }
 }

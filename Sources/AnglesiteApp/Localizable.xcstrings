@@ -666,6 +666,9 @@
     "Anglesite couldn't build this site." : {
 
     },
+    "Anglesite couldn't check your Cloudflare sign-in" : {
+
+    },
     "Anglesite couldn't confirm this publish went through — it may have already succeeded. Check again in a few minutes before trying once more." : {
 
     },
@@ -715,6 +718,9 @@
 
     },
     "Anglesite will no longer be able to publish your sites or manage their addresses and email until you sign in to Cloudflare again." : {
+
+    },
+    "Anglesite will remove the Cloudflare sign-in saved on this Mac. Publishing still works while CLOUDFLARE_API_TOKEN is set in the environment Anglesite was opened from." : {
 
     },
     "Anglesite's safety check couldn't run, so nothing was published." : {
