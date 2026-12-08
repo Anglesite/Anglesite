@@ -526,6 +526,12 @@ example `ProcessSupervisorRunLoggingPortableTests`); the Darwin-only names
 match nothing. A red in the isolated step is a real failure of a suite with
 a wall-clock bound, not cross-suite contention: reproduce it with
 `scripts/test-timing-sensitive.sh` in the `swift:6.3.3-noble` container.
+Both Linux test steps also tee their output and, on failure, run
+`scripts/annotate-swift-log.sh` (#2394), as `build-test` does: a test-target
+compile error shows as an annotation with a repo-relative path, and the job
+summary has the error digest. A failing *test* (not a compile error) gets no
+annotation, on Linux or macOS: the summary shows the log's last 40 lines, so
+search the raw log for `✘` to find it.
 
 ## Cache-key troubleshooting (all lanes)
 

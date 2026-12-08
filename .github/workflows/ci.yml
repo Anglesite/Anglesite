@@ -382,15 +382,36 @@ jobs:
       # ProcessSupervisorRunLoggingPortableTests, whose `runDetaching` case asserts a 2.5s
       # wall-clock bound) ran here under full --parallel load and missed their bounds on PRs
       # that changed no Swift (PR #2353: 2.61s, with unrelated suites also at ~2.6s).
+      #
+      # Both test steps tee into a log and, on failure, run scripts/annotate-swift-log.sh on it,
+      # the same as build-test (#2394), so a test-target compile error shows as a PR annotation
+      # instead of scrolling away under warnings to SwiftPM's bare `error: fatalError` (#1335).
+      # `set -o pipefail` because the default `bash -e {0}` step shell does not set it, and
+      # without it tee's exit 0 would hide the test failure. $RUNNER_TEMP and GITHUB_WORKSPACE
+      # are the container's /__w/... paths here, which the swift diagnostics also use, so the
+      # script's workspace-prefix strip gives repo-relative annotation paths.
       - name: Test
+        id: swift-test
         run: |
+          set -o pipefail
           source scripts/lib/timing-sensitive-tests.sh
-          swift test -c debug --parallel --skip "$TIMING_SENSITIVE_TEST_FILTER"
+          swift test -c debug --parallel --skip "$TIMING_SENSITIVE_TEST_FILTER" 2>&1 | tee "$RUNNER_TEMP/swift-test.log"
+
+      - name: Surface Swift errors (annotations + job summary)
+        if: failure() && steps.swift-test.outcome == 'failure'
+        run: scripts/annotate-swift-log.sh "$RUNNER_TEMP/swift-test.log" "linux-build-test ▸ Test"
 
       # Plain bash + `swift test --filter`, no python3 — works as-is in the swift:6.3.3-noble
       # image. Suites in the filter that are Darwin-only simply match nothing here.
       - name: Test (timing-sensitive suites, isolated process)
-        run: scripts/test-timing-sensitive.sh
+        id: swift-test-timing-sensitive
+        run: |
+          set -o pipefail
+          scripts/test-timing-sensitive.sh 2>&1 | tee "$RUNNER_TEMP/swift-timing-sensitive-test.log"
+
+      - name: Surface Swift errors (annotations + job summary)
+        if: failure() && steps.swift-test-timing-sensitive.outcome == 'failure'
+        run: scripts/annotate-swift-log.sh "$RUNNER_TEMP/swift-timing-sensitive-test.log" "linux-build-test ▸ Test (timing-sensitive suites)"
 
       - name: Test install-swift-linux.sh retry/backoff loop
         run: scripts/install-swift-linux.test.sh
