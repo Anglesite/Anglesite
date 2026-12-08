@@ -188,6 +188,10 @@ final class DeployModel {
     /// outcome. `SiteWindowModel` wires this to the completion notifier and Dock progress
     /// (#526); the model stays UserNotifications- and AppKit-free.
     @ObservationIgnored var onPhaseTransition: ((_ siteID: String, _ phase: Phase) -> Void)?
+    /// Fires when the owner starts a publish (Publish Site, or a test that publishes) and it begins
+    /// to run, not when it parks behind a sign-in or license sheet. The site window resumes
+    /// background publishing here, after a Stop Publishing paused it (#2315).
+    @ObservationIgnored var onOwnerStartedPublish: (() -> Void)?
     /// Fires (on the main actor) for each structured milestone of the identified run, after
     /// `currentMilestone` updates. Drives the determinate Dock-tile progress bar (#526).
     @ObservationIgnored var onMilestone: ((_ siteID: String, _ progress: OperationProgress) -> Void)?
@@ -385,6 +389,7 @@ final class DeployModel {
         // on the same actor hop (e.g. a rapid re-invocation before this Task starts running)
         // sees `isRunning == true` and bails via the guard above instead of racing runDeploy.
         phase = .running(siteID: siteID, since: Date())
+        onOwnerStartedPublish?()
         let suddenTerminationLease = suddenTerminationController.acquire()
         // #2315: the owner can stop a publish they started, between the build starting and the
         // upload starting. The gate travels to `DeployCommand` as a task-local.

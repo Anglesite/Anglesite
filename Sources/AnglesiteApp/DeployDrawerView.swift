@@ -9,7 +9,7 @@ import AnglesiteCore
 ///     Publishing while the site is being built or checked (#2315)
 ///   - `.succeeded` → "Published", the public address, Share / Open buttons
 ///   - `.failed`   → reason banner + Copy Log
-///   - `.canceled` → "Publishing stopped. Nothing on your site changed."
+///   - `.canceled` → "Publishing stopped. Nothing on your site changed. New changes wait until you choose Publish Site."
 ///
 /// The raw log is technical detail, so it sits behind Show Details (#2296; Meridian: "Technical
 /// detail lives behind Show Details") rather than always on screen.
@@ -231,7 +231,7 @@ struct DeployDrawerView: View {
         case .failed(let reason, let exit):
             return OwnerFacingCopy.operation(reason: reason, exitCode: exit).summary
         case .canceled:
-            return String(localized: "Nothing on your site changed.")
+            return String(localized: "Nothing on your site changed. New changes wait until you choose Publish Site.")
         default:
             return nil
         }

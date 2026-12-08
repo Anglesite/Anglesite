@@ -80,7 +80,7 @@ public enum LiveRegionAnnouncer {
         case .running(let site): return "Publishing \(site)"
         case .succeeded(let url): return "Published. \(url)"
         case .failed(let reason): return "Couldn't publish. \(reason)"
-        case .canceled: return "Publishing stopped. Nothing on your site changed."
+        case .canceled: return "Publishing stopped. Nothing on your site changed. New changes wait until you choose Publish Site."
         case .inactive: return nil
         }
     }

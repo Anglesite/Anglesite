@@ -89,7 +89,7 @@ struct LiveRegionAnnouncerTests {
     @Test("Running → canceled says the publish stopped and nothing changed (#2315)")
     func deployCancelAnnouncesNothingChanged() {
         #expect(LiveRegionAnnouncer.deployAnnouncement(from: .running(site: "acme"), to: .canceled)
-                == "Publishing stopped. Nothing on your site changed.")
+                == "Publishing stopped. Nothing on your site changed. New changes wait until you choose Publish Site.")
     }
 
     @Test("A no-op transition (same state re-emitted) announces nothing")

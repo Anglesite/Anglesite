@@ -175,6 +175,40 @@ struct DeployModelTests {
         #expect(!model.runIsCancellable)
     }
 
+    @Test("a stopped publish reports .canceled to the site window, and the next Publish Site reports a start (#2315)")
+    func stopAndRestartReachSiteWindowHooks() async throws {
+        let executor = GatedDeployExecutor()
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: executor)
+        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let directory = try! makeLicenseGateSiteDirectory()
+        try! LicensingStore(sourceDirectory: directory).save(LicensingPolicy(licenseChosen: true))
+        // The site window pauses background publishing on `.canceled` and resumes it on a start.
+        var starts = 0
+        var canceledTransitions = 0
+        model.onOwnerStartedPublish = { starts += 1 }
+        model.onPhaseTransition = { _, phase in
+            if case .canceled = phase { canceledTransitions += 1 }
+        }
+
+        model.deploy(siteID: "test-site", siteDirectory: directory, configDirectory: directory, currentRoutes: [])
+        #expect(starts == 1)
+        try await executor.waitUntilBuildIsParked()
+        model.cancelPublish()
+        await executor.resumeBuild()
+        try await waitUntil("the canceled deploy to finish") { !model.isRunning }
+        #expect(canceledTransitions == 1)
+
+        // A second press while nothing runs starts again; a press while running doesn't count twice.
+        model.deploy(siteID: "test-site", siteDirectory: directory, configDirectory: directory, currentRoutes: [])
+        model.deploy(siteID: "test-site", siteDirectory: directory, configDirectory: directory, currentRoutes: [])
+        #expect(starts == 2)
+        try await executor.waitUntilBuildIsParked()
+        model.cancelPublish()
+        await executor.resumeBuild()
+        try await waitUntil("the second deploy to finish") { !model.isRunning }
+        #expect(canceledTransitions == 2)
+    }
+
     @Test("Stop is withdrawn as soon as the upload commits, before its milestone arrives (#2322)")
     func stopWithdrawnWhenGateCommits() async throws {
         let executor = GatedDeployExecutor()

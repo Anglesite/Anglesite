@@ -3422,7 +3422,7 @@
     "Nothing is waiting to publish — close this and click Publish Site again." : {
 
     },
-    "Nothing on your site changed." : {
+    "Nothing on your site changed. New changes wait until you choose Publish Site." : {
 
     },
     "Nothing to sync yet — this site has no saved changes." : {
@@ -3924,6 +3924,9 @@
 
     },
     "Publishing needs a one-time sign-in to your Cloudflare account." : {
+
+    },
+    "Publishing paused" : {
 
     },
     "Publishing stopped" : {
@@ -5681,6 +5684,9 @@
 
     },
     "You closed the sign-in page before finishing. Sign in when you're ready." : {
+
+    },
+    "You stopped publishing. New changes wait until you choose Publish Site." : {
 
     },
     "You'll need to add these yourself" : {
