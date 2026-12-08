@@ -90,7 +90,7 @@ struct PlistEditorModelRUMAnalyticsTests {
 
         #expect(fixture.model.rumSummary == nil)
         // #2292: the owner sentence leads; Cloudflare's own text is under Show Details.
-        #expect(fixture.model.rumSummaryError?.contains("boom") == false)
+        #expect(fixture.model.rumSummaryError == "Anglesite couldn't load your visitor numbers from Cloudflare. Try again later.")
         #expect(fixture.model.rumSummaryErrorDetail?.contains("boom") == true)
     }
 
