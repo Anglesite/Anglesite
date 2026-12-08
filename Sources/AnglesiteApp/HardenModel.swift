@@ -10,7 +10,9 @@ final class HardenModel {
         case preview(plan: HardenPlan, domain: String, zoneID: String)
         case applying(plan: HardenPlan, domain: String)
         case succeeded(result: HardenResult)
-        case failed(reason: String)
+        /// `title` heads the sheet; `message` is the owner copy (what happened, what is safe,
+        /// the next step); `detail` is the raw error, shown only under Show Details (#2292).
+        case failed(title: String, message: String, detail: String? = nil)
     }
 
     struct HardenResult: Equatable {
@@ -129,29 +131,27 @@ final class HardenModel {
 
     private func runResolveAndPlan(domain: String) async {
         guard let token = await apiToken() else {
-            setPhase(.failed(reason: CloudflareTokenMessage.notFoundWithHint))
+            setPhase(Self.noToken(.check))
             return
         }
 
         do {
             guard let zoneID = try await reader.resolveZoneID(domain: domain, apiToken: token) else {
-                setPhase(.failed(reason: "Zone not found for \"\(domain)\". Check the domain and ensure your API token has Zone Read permission."))
+                setPhase(Self.zoneNotFound(domain: domain))
                 return
             }
 
             let state = try await reader.zoneState(zoneID: zoneID, domain: domain, apiToken: token)
             let plan = HardenPlanner.plan(from: state, domain: domain)
             setPhase(.preview(plan: plan, domain: domain, zoneID: zoneID))
-        } catch let error as CloudflareError {
-            setPhase(.failed(reason: cloudflareErrorMessage(error, domain: domain)))
         } catch {
-            setPhase(.failed(reason: "Failed to read zone state: \(error.localizedDescription)"))
+            setPhase(Self.checkFailure(domain: domain, error: error))
         }
     }
 
     private func runApply(plan: HardenPlan, domain: String, zoneID: String) async {
         guard let token = await apiToken() else {
-            setPhase(.failed(reason: CloudflareTokenMessage.notFound))
+            setPhase(Self.noToken(.apply))
             return
         }
 
@@ -168,16 +168,71 @@ final class HardenModel {
         )))
     }
 
-    private func cloudflareErrorMessage(_ error: CloudflareError, domain: String) -> String {
-        switch error {
-        case .unauthorized:
-            return "API token is unauthorized. Check that it has Zone Read, DNS Read, and Zone Settings Read permissions."
-        case .http(let status):
-            return "Cloudflare API returned HTTP \(status)."
-        case .api(let message):
-            return "Cloudflare API error: \(message)"
-        case .malformedResponse:
-            return "Unexpected response from Cloudflare API."
+    // MARK: - Owner copy (#2292)
+
+    /// The two things this sheet does, for the failure title and the "what is safe" sentence.
+    private enum Step {
+        case check, apply
+
+        var title: String {
+            switch self {
+            case .check: String(localized: "Couldn't Check Security Settings")
+            case .apply: String(localized: "Couldn't Apply Security Settings")
+            }
         }
+
+        /// The check only reads; an apply that fails before it starts changes nothing either.
+        var safe: String {
+            switch self {
+            case .check: String(localized: "Nothing was changed.")
+            case .apply: String(localized: "Nothing was changed on Cloudflare.")
+            }
+        }
+    }
+
+    /// No Cloudflare credential at all, so Anglesite didn't try.
+    private static func noToken(_ step: Step) -> Phase {
+        .failed(
+            title: step.title,
+            message: OwnerPhrasing.compose(
+                happened: CloudflareTokenMessage.notFound,
+                safe: step.safe,
+                next: String(localized: "Add one in Settings → Credentials, then try again.")))
+    }
+
+    /// No Cloudflare zone matched the typed domain. Nothing was thrown, so the technical hint
+    /// (the token's Zone Read permission) goes in `detail` by hand.
+    private static func zoneNotFound(domain: String) -> Phase {
+        .failed(
+            title: Step.check.title,
+            message: OwnerPhrasing.compose(
+                happened: String(localized: "Anglesite couldn't find \(domain) in your Cloudflare account."),
+                safe: Step.check.safe,
+                next: String(localized: "Check the spelling of the domain, then try again.")),
+            detail: "No Cloudflare zone matched \"\(domain)\". The API token needs Zone Read permission for it.")
+    }
+
+    /// A thrown failure while reading the live zone. The next step depends on the cause, as in
+    /// `OnionRoutingModel`/`DomainConfigAuditModel`; the error itself goes only in `detail`:
+    /// - a rejected token is fixed in Settings;
+    /// - a Cloudflare refusal (`.api`) fails the same way on retry, so point at its reason;
+    /// - other Cloudflare failures (5xx, 429, an unreadable reply) are worth another try;
+    /// - anything else is a connection problem.
+    private static func checkFailure(domain: String, error: any Error) -> Phase {
+        let next: String
+        switch error as? CloudflareError {
+        case .unauthorized:
+            next = String(localized: "Check your Cloudflare API token in Settings → Credentials. It needs permission to read zone settings and DNS. Then try again.")
+        case .api:
+            next = String(localized: "Cloudflare refused the request. Show Details has Cloudflare's reason.")
+        case .http, .malformedResponse:
+            next = String(localized: "Try again in a few minutes.")
+        case nil:
+            next = String(localized: "Check your internet connection, then try again.")
+        }
+        let failure = OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't read the settings for \(domain) from Cloudflare."),
+            safe: Step.check.safe, next: next, error: error)
+        return .failed(title: Step.check.title, message: failure.summary, detail: failure.detail)
     }
 }

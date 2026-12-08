@@ -1881,6 +1881,9 @@
     "Couldn't Apply Domain Changes" : {
 
     },
+    "Couldn't Apply Security Settings" : {
+
+    },
     "Couldn't Apply the Rewrite" : {
 
     },
@@ -1897,6 +1900,9 @@
 
     },
     "Couldn't Check Onion Routing" : {
+
+    },
+    "Couldn't Check Security Settings" : {
 
     },
     "Couldn't Delete the Item" : {

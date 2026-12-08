@@ -169,4 +169,65 @@ struct HardenModelTests {
         #expect(domain == "fresh.example")
         #expect(zoneID == "fresh-zone")
     }
+
+    // MARK: - Owner copy (#2292): message says what happened, what is safe, the next step;
+    // the raw error is only in `detail`, behind Show Details.
+
+    @MainActor
+    private func failedPhase(after reader: StubCloudflareReader, tokenSet: Bool = true) async throws
+        -> (title: String, message: String, detail: String?)?
+    {
+        let cfToken = tokenSet
+            ? await CloudflareAPITokenTestEnvironment.shared.claimSet()
+            : await CloudflareAPITokenTestEnvironment.shared.claimClear()
+        defer { cfToken.release() }
+        let store: any SecretStore
+        if tokenSet { store = keychain } else { store = InMemorySecretStore() }
+        let model = HardenModel(reader: reader, writer: StubCloudflareWriter(), keychain: store)
+        model.domainInput = "example.com"
+        model.resolveAndPlan()
+        try await waitUntil("the resolve and plan to finish") { !model.isRunning }
+        guard case .failed(let title, let message, let detail) = model.phase else {
+            Issue.record("expected .failed, got \(model.phase)")
+            return nil
+        }
+        return (title, message, detail)
+    }
+
+    @MainActor
+    @Test("no Cloudflare token says nothing changed and points at Settings")
+    func noTokenCopy() async throws {
+        let failed = try await failedPhase(after: StubCloudflareReader(), tokenSet: false)
+        #expect(failed?.title == "Couldn't Check Security Settings")
+        #expect(failed?.message == "No Cloudflare API token found. Nothing was changed. Add one in Settings → Credentials, then try again.")
+        #expect(failed?.detail == nil)
+    }
+
+    @MainActor
+    @Test("a domain missing from Cloudflare asks to check the spelling; the zone hint is under Show Details")
+    func zoneNotFoundCopy() async throws {
+        let failed = try await failedPhase(after: StubCloudflareReader(zoneID: nil))
+        #expect(failed?.message == "Anglesite couldn't find example.com in your Cloudflare account. Nothing was changed. Check the spelling of the domain, then try again.")
+        #expect(failed?.detail?.contains("Zone Read") == true)
+    }
+
+    @MainActor
+    @Test("a rejected API token points at Settings, with Cloudflare's error under Show Details")
+    func unauthorizedCopy() async throws {
+        let reader = StubCloudflareReader(zoneID: "z1")
+        reader.resolveZoneIDError = CloudflareError.unauthorized
+        let failed = try await failedPhase(after: reader)
+        #expect(failed?.message == "Anglesite couldn't read the settings for example.com from Cloudflare. Nothing was changed. Check your Cloudflare API token in Settings → Credentials. It needs permission to read zone settings and DNS. Then try again.")
+        #expect(failed?.detail?.isEmpty == false)
+    }
+
+    @MainActor
+    @Test("a connection failure says to check the connection, with the raw error under Show Details")
+    func connectionFailureCopy() async throws {
+        let reader = StubCloudflareReader(zoneID: "z1")
+        reader.resolveZoneIDError = URLError(.notConnectedToInternet)
+        let failed = try await failedPhase(after: reader)
+        #expect(failed?.message == "Anglesite couldn't read the settings for example.com from Cloudflare. Nothing was changed. Check your internet connection, then try again.")
+        #expect(failed?.detail?.isEmpty == false)
+    }
 }
