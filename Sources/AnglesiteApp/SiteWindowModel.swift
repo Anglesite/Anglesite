@@ -1685,6 +1685,19 @@ final class SiteWindowModel {
         presentDesignInterview()
     }
 
+    /// Apply (and clear) a pending blocked-publish request for `siteID` (#2288): the owner clicked
+    /// the notification for a publish the safety check stopped, so show the findings. Same
+    /// cold/warm calling convention as `applyPendingDesignInterviewRequest`. A window opened
+    /// fresh has no blocked outcome in memory, so there it only focuses the window.
+    @MainActor
+    func applyPendingBlockedPublishRequest(for siteID: String) {
+        guard router.consumeBlockedPublishDetailsRequest(for: siteID) else { return }
+        // Deploy only: it is the one operation that posts a blocked notice with
+        // `opensBlockedDetails` (`CompletionNoticeBuilder.deploy`). If Publish to GitHub or Backup
+        // start to post one, route it to that model's `blockedPresented` here.
+        deploy.presentBlocked()
+    }
+
     /// Route a navigator selection: pages/posts switch to preview and navigate; files open the editor.
     /// Async — leaving the current editor flushes it to disk off the main actor first, and aborts the
     /// switch if an external conflict needs resolving.
@@ -1824,6 +1837,47 @@ final class SiteWindowModel {
             openFile(FileRef(
                 url: url, group: group,
                 name: hit.title ?? url.lastPathComponent))
+        }
+    }
+
+    /// The page a blocked-publish finding's "Show the Page" asked for, held until the sheet has
+    /// gone (#2288). Navigating in the same tick as the dismissal can drop an alert that
+    /// `leaveCurrentEditor()` raises (an external-change conflict) while the sheet animates out,
+    /// so the sheet's `onDismiss` calls ``showPendingBlockedFindingPage()`` instead.
+    @ObservationIgnored var pendingBlockedFindingPage: String?
+
+    /// Called from the blocked-publish sheets' `onDismiss`: shows the page "Show the Page" asked
+    /// for, if any. A plain "Later" leaves nothing pending, so this no-ops.
+    @MainActor
+    func showPendingBlockedFindingPage() {
+        guard let page = pendingBlockedFindingPage else { return }
+        pendingBlockedFindingPage = nil
+        showBlockedFindingPage(page)
+    }
+
+    /// "Show the Page" on a blocked-publish finding (#2288), after the sheet is gone. A page the
+    /// navigator shows goes through the same path as a sidebar click; any other address (a
+    /// generated page, or a tree still loading) only moves the preview.
+    @MainActor
+    func showBlockedFindingPage(_ pageAddress: String) {
+        switch BlockedFindingDestination.resolve(
+            pageAddress: pageAddress, navigatorRouteIDs: navigator?.routeIDs ?? [:]) {
+        case .navigator(let id):
+            navigator?.selection = id
+            applyNavigatorSelection(id)
+        case .preview(let route):
+            Task {
+                guard await leaveCurrentEditor(), await leaveCurrentInspector() else { return }
+                // No navigator row matches, so no page context replaces the current one: clear
+                // the inspector before the pane switch (the #968/#969-safe path `showGraph()`
+                // and `presentCleanup()` use), and drop the old sidebar row and block selection
+                // (#1588) so neither keeps pointing at the previous page.
+                navigator?.selection = nil
+                preview.wysiwygCanvas?.selectedBlockId = nil
+                activeEditor = nil
+                await clearInspectorThenSwitchPane(to: .preview)
+                if route == "/" { preview.clearRoute() } else { preview.navigate(toRoute: route) }
+            }
         }
     }
 
@@ -2993,6 +3047,7 @@ final class SiteWindowModel {
         // is handled reactively by `.onChange(of: router.pendingNavigation)` in `body`.
         applyPendingNavigation(for: resolved.id)
         applyPendingDesignInterviewRequest(for: resolved.id)
+        applyPendingBlockedPublishRequest(for: resolved.id)
         await contentGraphRefresh.value
         let assistantSession = AssistantSessionAssembler.makeSession(
             for: currentSite,

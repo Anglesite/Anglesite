@@ -199,6 +199,10 @@ struct SiteWindow: View {
         .onChange(of: model.router.pendingDesignInterview) { _, _ in
             if let id = model.site?.id { model.applyPendingDesignInterviewRequest(for: id) }
         }
+        // Same warm/cold split, for a click on a blocked-publish notification (#2288).
+        .onChange(of: model.router.pendingBlockedPublishDetails) { _, _ in
+            if let id = model.site?.id { model.applyPendingBlockedPublishRequest(for: id) }
+        }
         .onChange(of: model.site?.id) { _, _ in model.handleSiteChanged() }
         // `initial: true` covers the common case where the environment value is already set on
         // first render; the change handler covers SwiftUI delivering/replacing it later.
@@ -1314,9 +1318,16 @@ struct SiteWindow: View {
                 ))
             }
         }
-        .sheet(isPresented: $bindableModel.deploy.blockedPresented) {
+        .sheet(isPresented: $bindableModel.deploy.blockedPresented,
+               onDismiss: { model.showPendingBlockedFindingPage() }) {
             if case .blocked(let failures, let warnings) = model.deploy.phase {
-                BlockedDeploySheetView(failures: failures, warnings: warnings) {
+                BlockedDeploySheetView(
+                    failures: failures, warnings: warnings,
+                    onShowPage: { page in
+                        model.pendingBlockedFindingPage = page
+                        model.deploy.dismissBlocked()
+                    }
+                ) {
                     model.deploy.dismissBlocked()
                 }
             }
@@ -1443,16 +1454,30 @@ struct SiteWindow: View {
         // #1959: a publish or backup the source push gate refused shows the same no-override
         // sheet a blocked deploy does — one presentation for every "this can't leave your Mac
         // yet" outcome.
-        .sheet(isPresented: $bindableModel.publish.blockedPresented) {
+        .sheet(isPresented: $bindableModel.publish.blockedPresented,
+               onDismiss: { model.showPendingBlockedFindingPage() }) {
             if case .blocked(let failures, let warnings) = model.publish.phase {
-                BlockedDeploySheetView(failures: failures, warnings: warnings) {
+                BlockedDeploySheetView(
+                    failures: failures, warnings: warnings,
+                    onShowPage: { page in
+                        model.pendingBlockedFindingPage = page
+                        model.publish.dismissBlocked()
+                    }
+                ) {
                     model.publish.dismissBlocked()
                 }
             }
         }
-        .sheet(isPresented: $bindableModel.backup.blockedPresented) {
+        .sheet(isPresented: $bindableModel.backup.blockedPresented,
+               onDismiss: { model.showPendingBlockedFindingPage() }) {
             if case .blocked(let failures, let warnings) = model.backup.phase {
-                BlockedDeploySheetView(context: .backup, failures: failures, warnings: warnings) {
+                BlockedDeploySheetView(
+                    context: .backup, failures: failures, warnings: warnings,
+                    onShowPage: { page in
+                        model.pendingBlockedFindingPage = page
+                        model.backup.dismissBlocked()
+                    }
+                ) {
                     model.backup.dismissBlocked()
                 }
             }
