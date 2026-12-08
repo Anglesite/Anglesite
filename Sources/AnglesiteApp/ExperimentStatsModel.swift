@@ -274,7 +274,7 @@ final class ExperimentStatsModel: Identifiable {
         }
     }
 
-    /// Why the last "Create the variant page" attempt didn't produce a variant — `nil` when none
+    /// Why the last "Create the Variant Page" attempt didn't produce a variant — `nil` when none
     /// has failed since the last success. Surfaced by `ExperimentConfigureView` beside the button.
     private(set) var scaffoldFailureReason: String?
 

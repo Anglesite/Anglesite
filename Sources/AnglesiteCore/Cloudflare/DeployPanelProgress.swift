@@ -23,4 +23,37 @@ public enum DeployPanelProgress {
         default: return 2
         }
     }
+
+    /// One named step of a publish, in the owner's terms (#2296; Meridian ▸ "Waiting": "Step 2 of
+    /// 4: Checking your site for problems"). Never names the machinery (build, wrangler, Worker).
+    public struct Step: Equatable, Sendable {
+        public let number: Int
+        public let total: Int
+        public let title: String
+
+        /// "Step 2 of 4: Checking your site for problems".
+        public var caption: String { "Step \(number) of \(total): \(title)" }
+    }
+
+    /// The number of named steps in a publish.
+    public static let stepCount = 4
+
+    /// Maps the current milestone phase to its named step, in the real emission order (building,
+    /// preflightScan, deploying, then the after-publish milestones). `nil` before the first
+    /// milestone. An unrecognized phase reads forward as the last step, for the same reason
+    /// `filledCount` reads one forward: new milestones only get added after "deploying".
+    public static func step(currentMilestonePhase phase: String?) -> Step? {
+        switch phase {
+        case nil:
+            return nil
+        case OperationProgress.deployBuilding.phase:
+            return Step(number: 1, total: stepCount, title: "Preparing your pages")
+        case OperationProgress.deployPreflight.phase:
+            return Step(number: 2, total: stepCount, title: "Checking your site for problems")
+        case OperationProgress.deployDeploying.phase:
+            return Step(number: 3, total: stepCount, title: "Putting your site online")
+        default:
+            return Step(number: 4, total: stepCount, title: "Telling other sites about your changes")
+        }
+    }
 }

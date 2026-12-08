@@ -60,4 +60,43 @@ struct DeployPanelProgressTests {
             previous = count
         }
     }
+
+    @Test("No milestone yet has no named step")
+    func noMilestoneNoStep() {
+        #expect(DeployPanelProgress.step(currentMilestonePhase: nil) == nil)
+    }
+
+    @Test("Named steps count up 1...4 across the real emission order, in owner terms")
+    func namedStepsFollowEmissionOrder() {
+        let order = [
+            OperationProgress.deployBuilding.phase,
+            OperationProgress.deployPreflight.phase,
+            OperationProgress.deployDeploying.phase,
+            OperationProgress.deployFinalizing.phase,
+        ]
+        let steps = order.compactMap { DeployPanelProgress.step(currentMilestonePhase: $0) }
+        #expect(steps.map(\.number) == [1, 2, 3, 4])
+        #expect(steps.allSatisfy { $0.total == DeployPanelProgress.stepCount })
+        #expect(steps[1].caption == "Step 2 of 4: Checking your site for problems")
+        // Owner terms only: no machinery words in any step title.
+        for step in steps {
+            for word in ["build", "deploy", "wrangler", "worker", "preflight"] {
+                #expect(!step.title.lowercased().contains(word), "\(step.title) names \(word)")
+            }
+        }
+    }
+
+    @Test("After-publish and unrecognized milestones read as the last step, never backward")
+    func lateAndUnknownMilestonesReadAsLastStep() {
+        let phases = [
+            OperationProgress.deployWebmentions.phase,
+            OperationProgress.deploySyndicating.phase,
+            OperationProgress.deployNotifyingSubscribers.phase,
+            OperationProgress.deployBackfillingActivityPub.phase,
+            "someFutureMilestone",
+        ]
+        for phase in phases {
+            #expect(DeployPanelProgress.step(currentMilestonePhase: phase)?.number == DeployPanelProgress.stepCount)
+        }
+    }
 }
