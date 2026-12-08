@@ -18,7 +18,6 @@
 2 Sources/AnglesiteApp/InsertCommands.swift
 1 Sources/AnglesiteApp/InvisiblePublishCoordinator.swift
 5 Sources/AnglesiteApp/MicrosubReaderModel.swift
-10 Sources/AnglesiteApp/ModerationModel.swift
 2 Sources/AnglesiteApp/OnionRoutingModel.swift
 2 Sources/AnglesiteApp/PreviewView.swift
 1 Sources/AnglesiteApp/RepurposeModel.swift

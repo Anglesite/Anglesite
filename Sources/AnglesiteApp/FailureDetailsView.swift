@@ -21,3 +21,44 @@ struct FailureDetailsView: View {
         .accessibilityIdentifier("failure-details")
     }
 }
+
+/// One opening of ``FailureDetailsSheet``: `.sheet(item:)` needs an `Identifiable` value, and a
+/// fresh `id` per opening makes the same text open again after the sheet was closed (#2292).
+struct FailureDetailsItem: Identifiable {
+    let id = UUID()
+    let detail: String
+}
+
+/// The Show Details text for a failure shown in an alert (#2292). An alert can't hold
+/// ``FailureDetailsView``'s disclosure, so the alert offers a Show Details button that opens
+/// this sheet instead — same text styling, selectable so it can be pasted into a support
+/// conversation. Its own accessibility identifier keeps UI tests able to tell it from the inline
+/// disclosure.
+struct FailureDetailsSheet: View {
+    let detail: String
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Details")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            ScrollView {
+                Text(detail)
+                    .font(.system(.caption, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(minHeight: 80, maxHeight: 240)
+            HStack {
+                Spacer()
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding()
+        .frame(width: 420)
+        .accessibilityIdentifier("failure-details-sheet")
+    }
+}

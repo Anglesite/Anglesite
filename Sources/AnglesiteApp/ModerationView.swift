@@ -16,6 +16,8 @@ struct ModerationView: View {
     var showsCommunitySections = true
     /// Bound to the "Add Moderator" text field; cleared after a successful add.
     @State private var newModeratorIRI = ""
+    /// The raw error text the alert's Show Details button opened; non-nil shows the sheet.
+    @State private var shownErrorDetail: FailureDetailsItem?
 
     var body: some View {
         List {
@@ -42,10 +44,23 @@ struct ModerationView: View {
             }
         }
         .navigationSubtitle("Moderation")
-        .alert("Error", isPresented: Binding(get: { moderation.errorMessage != nil }, set: { _ in moderation.errorMessage = nil })) {
-            Button("OK") { moderation.errorMessage = nil }
+        // An alert can't hold a disclosure, so its Show Details button opens the thrown error's
+        // text in a sheet instead (#2292). The summary never quotes that text.
+        .alert(moderation.errorTitle, isPresented: Binding(get: { moderation.errorMessage != nil }, set: { if !$0 { moderation.dismissError() } })) {
+            if let detail = moderation.errorMessageDetail {
+                Button("Show Details") {
+                    moderation.dismissError()
+                    // Present on the next main-actor turn, after the alert has started closing:
+                    // some macOS releases drop a sheet presented in the same action (#2324 review).
+                    Task { @MainActor in shownErrorDetail = FailureDetailsItem(detail: detail) }
+                }
+            }
+            Button("OK", role: .cancel) { moderation.dismissError() }
         } message: {
             Text(moderation.errorMessage ?? "")
+        }
+        .sheet(item: $shownErrorDetail) { item in
+            FailureDetailsSheet(detail: item.detail)
         }
         .confirmationDialog(
             "Ban this member?",
