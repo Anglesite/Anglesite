@@ -45,7 +45,7 @@ enum WYSIWYGBlockContextMenu {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
             item.target = target
             item.representedObject = context
-            item.isEnabled = controller.moveTarget(for: blockId, direction: direction) != nil
+            item.isEnabled = !controller.isMovingBlock && controller.moveTarget(for: blockId, direction: direction) != nil
             menu.addItem(item)
         }
 

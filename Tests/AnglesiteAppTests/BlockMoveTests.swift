@@ -67,6 +67,52 @@ struct BlockMoveTests {
         #expect(controller.model.version == "v0")
     }
 
+    /// Wraps the stub transport and holds each op until the test releases it, to overlap moves.
+    actor GatedTransport: WYSIWYGHostTransport {
+        let inner: StubWYSIWYGHostTransport
+        private(set) var sent = 0
+        private var gate: CheckedContinuation<Void, Never>?
+        private var arrived: CheckedContinuation<Void, Never>?
+        init(model: BlockModel) { inner = StubWYSIWYGHostTransport(model: model) }
+        func waitForArrival() async {
+            if gate != nil { return }
+            await withCheckedContinuation { arrived = $0 }
+        }
+        func release() { gate?.resume(); gate = nil }
+        func sendOp(_ envelope: OpEnvelope) async -> OpResult {
+            sent += 1
+            await withCheckedContinuation { continuation in
+                gate = continuation
+                arrived?.resume(); arrived = nil
+            }
+            return await inner.sendOp(envelope)
+        }
+        func onModelUpdate(_ listener: @escaping @Sendable (BlockModel) -> Void) async -> () -> Void {
+            await inner.onModelUpdate(listener)
+        }
+    }
+
+    @Test("a canvas move while one is in flight is dropped, and Move Up/Down disable")
+    func canvasMoveInFlightGuard() async {
+        let initial = controller().model
+        let transport = GatedTransport(model: initial)
+        let controller = WYSIWYGCanvasController(initialModel: initial, transport: transport)
+        controller.selectedBlockId = "a"
+
+        let first = Task { await controller.moveSelectedBlock(.down) }
+        await transport.waitForArrival()
+        #expect(controller.isMovingBlock)
+        #expect(!controller.canMoveSelectedBlock(.down))
+
+        await controller.moveSelectedBlock(.down)
+
+        await transport.release()
+        await first.value
+        #expect(await transport.sent == 1)
+        #expect(controller.model.rootIds == ["b", "a", "c"])
+        #expect(!controller.isMovingBlock)
+    }
+
     @Test("Move Down is undoable like a drag")
     func canvasMoveUndoes() async {
         let controller = controller()
@@ -159,8 +205,81 @@ struct BlockMoveTests {
         #expect(obj["nodeId"] == .string("n2"))
         #expect(obj["newParentId"] == .string("n1"))
         #expect(obj["newIndex"] == .int(1))
-        // Ids are positional, so the moved node is reselected by its new place (n1's child 1).
-        #expect(model.selectedNodeID == "n3")
+    }
+
+    /// Router whose applied reply carries a fresh model, the way the sidecar piggybacks one.
+    final class FreshModelRouter: EditRouter {
+        let fresh: ComponentModel
+        init(fresh: ComponentModel) { self.fresh = fresh }
+        func apply(_ message: EditMessage) async -> EditReply {
+            EditReply(id: "x", status: .applied, message: nil, model: fresh)
+        }
+    }
+
+    @Test("a moved node is reselected by its new place in the fresh tree, not by its old id")
+    func outlineReselectsByPosition() async throws {
+        // After moving n1 (section) down among n0's three children, the sidecar renumbers
+        // depth-first: aside becomes n1, the section becomes n2 (its children n3, n4), Badge n5.
+        // Reading the old tree would select "n4" (the old aside); the fresh tree gives "n2".
+        let fresh = """
+        {"version": "v2", "path": "src/components/Card.astro",
+         "template": {"id": "n0", "kind": "fragment", "tag": null, "attrs": [], "span": [0, 200], "loc": null,
+          "children": [
+            {"id": "n1", "kind": "element", "tag": "aside", "attrs": [], "span": [10, 20], "loc": {"line": 3, "column": 1}, "children": []},
+            {"id": "n2", "kind": "element", "tag": "section", "attrs": [], "span": [21, 100], "loc": {"line": 4, "column": 1}, "children": [
+              {"id": "n3", "kind": "element", "tag": "p", "attrs": [], "span": [30, 40], "loc": {"line": 5, "column": 3}, "children": []},
+              {"id": "n4", "kind": "element", "tag": "span", "attrs": [], "span": [41, 50], "loc": {"line": 6, "column": 3}, "children": []}
+            ]},
+            {"id": "n5", "kind": "component", "tag": "Badge", "attrs": [], "span": [111, 130], "loc": {"line": 10, "column": 1}, "children": []}
+          ]}}
+        """
+        let freshModel = try JSONDecoder().decode(ComponentModel.self, from: Data(fresh.utf8))
+        let model = await loadedModel(router: FreshModelRouter(fresh: freshModel))
+        model.selectedNodeID = "n1"
+
+        let applied = await model.moveNode("n1", .down)
+
+        #expect(applied)
+        #expect(model.selectedNodeID == "n2")
+    }
+
+    /// Router that holds each write until the test releases it, to overlap two moves.
+    actor GatedRouter: EditRouter {
+        private(set) var messages: [EditMessage] = []
+        private var gate: CheckedContinuation<Void, Never>?
+        private var arrived: CheckedContinuation<Void, Never>?
+        func waitForArrival() async {
+            if gate != nil { return }
+            await withCheckedContinuation { arrived = $0 }
+        }
+        func release() { gate?.resume(); gate = nil }
+        func apply(_ message: EditMessage) async -> EditReply {
+            messages.append(message)
+            await withCheckedContinuation { continuation in
+                gate = continuation
+                arrived?.resume(); arrived = nil
+            }
+            return EditReply(id: "x", status: .applied, message: nil)
+        }
+    }
+
+    @Test("a second outline move while one is in flight is dropped, and the items disable")
+    func outlineMoveInFlightGuard() async {
+        let router = GatedRouter()
+        let model = await loadedModel(router: router)
+
+        let first = Task { await model.moveNode("n1", .down) }
+        await router.waitForArrival()
+        #expect(model.isMovingNode)
+        #expect(!model.canMoveNode("n4", .down))
+
+        let second = await model.moveNode("n4", .down)
+        #expect(!second)
+
+        await router.release()
+        #expect(await first.value)
+        #expect(await router.messages.count == 1)
+        #expect(!model.isMovingNode)
     }
 
     @Test("outline Move Up at the first place sends nothing and is disabled")

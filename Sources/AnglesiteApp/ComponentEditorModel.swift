@@ -527,18 +527,30 @@ final class ComponentEditorModel {
         )
     }
 
+    /// True while an outline Move Up / Move Down write is in flight — see `moveNode(_:_:)`.
+    private(set) var isMovingNode = false
+
     /// Whether Move Up / Move Down (#2293) can move `nodeID` one place among its siblings —
-    /// `false` at the first/last place, for the root, or with no model. Drives menu enablement.
+    /// `false` at the first/last place, for the root, with no model, or while another move is
+    /// in flight. Drives menu enablement.
     func canMoveNode(_ nodeID: String?, _ direction: SiblingMove.Direction) -> Bool {
-        guard let nodeID, let root = model?.template else { return false }
+        guard !isMovingNode, let nodeID, let root = model?.template else { return false }
         return ComponentOutline.siblingMoveTarget(of: nodeID, direction: direction, in: root) != nil
     }
 
     /// Outline Move Up / Move Down (#2293): the non-drag alternative to reordering an outline row
     /// by drag (WCAG 2.2 SC 2.5.7). Moves `nodeID` one place within its own parent, keeps it
-    /// selected, and tells VoiceOver where it went. Edit ▸ Undo reverses it like a drag. Returns whether the write applied.
+    /// selected, and tells VoiceOver where it went. Returns whether the write applied.
+    ///
+    /// One move at a time: a second press (key repeat, a quick double press) that arrives while
+    /// a move is in flight is dropped. It would carry the pre-move tree's positional id and
+    /// `baseVersion`, so the sidecar would refuse it as stale and show the owner a conflict for
+    /// their own edit, or the old id could name a different node after renumbering.
     @discardableResult
     func moveNode(_ nodeID: String, _ direction: SiblingMove.Direction) async -> Bool {
+        guard !isMovingNode else { return false }
+        isMovingNode = true
+        defer { isMovingNode = false }
         guard let root = model?.template,
               let target = ComponentOutline.siblingMoveTarget(of: nodeID, direction: direction, in: root)
         else { return false }

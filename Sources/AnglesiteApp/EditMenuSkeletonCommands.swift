@@ -18,8 +18,9 @@ struct EditMenuSkeletonCommands: Commands {
     var body: some Commands {
         CommandGroup(after: .pasteboard) {
             PlannedItem("Deselect All", shortcut: "a", modifiers: [.command, .shift])
-            // No shortcut while planned: ⌥⌘↑ is Edit ▸ Move Up (`BlockMoveCommands`, #2293), and
-            // two items can't share one key equivalent. Pick a free key when this ships.
+            // No shortcut while planned: ⌥⌘↑ is Edit ▸ Move Up (`BlockMoveMenuItems` in
+            // `NavigatorEditCommands`, #2293), and two items can't share one key equivalent.
+            // Pick a free key when this ships.
             PlannedItem("Select Parent")
 
             Divider()

@@ -342,16 +342,25 @@ final class WYSIWYGCanvasController {
         return (location.parentId, location.slot, location.index, toIndex, siblings.count)
     }
 
+    /// True while a Move Up / Move Down op is in flight — see `moveSelectedBlock(_:)`.
+    private(set) var isMovingBlock = false
+
     func canMoveSelectedBlock(_ direction: SiblingMove.Direction) -> Bool {
-        moveTarget(for: selectedBlockId, direction: direction) != nil
+        !isMovingBlock && moveTarget(for: selectedBlockId, direction: direction) != nil
     }
 
     /// Edit ▸ Move Up / Move Down (⌥⌘↑/↓) and the block context menu's items (#2293) — the
     /// non-drag alternative to `drag-drop.ts`'s reorder (WCAG 2.2 SC 2.5.7). Moves the selected
     /// block one place within its own parent slot, keeps it selected, and tells VoiceOver where
     /// it went. `moveBlock` is invertible, so Edit ▸ Undo reverses it like a drag.
+    ///
+    /// One move at a time: a press that arrives while a move is in flight (key repeat, a quick
+    /// double press) is dropped. Its op would be computed from the pre-move model, so it would be
+    /// rejected as a version mismatch, and the reselect-by-position below assumes no overlap.
     func moveSelectedBlock(_ direction: SiblingMove.Direction) async {
-        guard let id = selectedBlockId, let target = moveTarget(for: id, direction: direction) else { return }
+        guard !isMovingBlock, let id = selectedBlockId, let target = moveTarget(for: id, direction: direction) else { return }
+        isMovingBlock = true
+        defer { isMovingBlock = false }
         let result = await submit(.moveBlock(
             blockId: id,
             fromParentId: target.parentId, fromSlot: target.slot, fromIndex: target.fromIndex,
