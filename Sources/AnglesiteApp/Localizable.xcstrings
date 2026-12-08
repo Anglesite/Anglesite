@@ -2142,9 +2142,6 @@
     "Couldn't read your contacts" : {
 
     },
-    "Couldn't record the syndication URLs: %@" : {
-
-    },
     "Couldn't remove %@. Make sure this site isn't being edited elsewhere, then try again." : {
 
     },
@@ -4244,6 +4241,9 @@
     "Published URL (paste after posting)" : {
 
     },
+    "Published URLs recorded" : {
+
+    },
     "Published to GitHub" : {
 
     },
@@ -5274,9 +5274,6 @@
 
     },
     "Sync will resume once this site's latest edits are saved into its history." : {
-
-    },
-    "Syndication recorded" : {
 
     },
     "TLS report mailbox" : {

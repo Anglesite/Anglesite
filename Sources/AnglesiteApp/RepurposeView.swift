@@ -41,7 +41,7 @@ struct RepurposeView: View {
                     HStack {
                         Spacer()
                         if model.syndicationSaved {
-                            Label("Syndication recorded", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                            Label("Published URLs recorded", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                         }
                         Button("Record Published URLs") { model.saveSyndication() }
                             .disabled(model.publishedURLs.values.allSatisfy(\.isEmpty) || model.syndicationSaved)
