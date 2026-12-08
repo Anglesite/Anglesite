@@ -109,6 +109,11 @@ See [#644](https://github.com/Anglesite/Anglesite/issues/644) /
   toolchain crash four times before this annotation step existed — see
   [#1335](https://github.com/Anglesite/Anglesite/issues/1335)). Check the job
   summary/annotations, not just the raw log tail.
+- **Fails at "Test" with a failing test:** the same step annotates each issue
+  that Swift Testing records (`✘ Test "…" recorded an issue at File.swift:L:C: …`)
+  on its source line, and lists them in the job summary above the log tail
+  (#2405). Swift Testing prints a bare file name, so the annotation has no
+  file location when two files in the repo share that name.
 - **Fails at "Check no test UserDefaults suites leaked":** a test used a
   hand-rolled `UserDefaults(suiteName:)` instead of
   `AnglesiteTestSupport`'s `TemporaryUserDefaults` and left a plist behind.

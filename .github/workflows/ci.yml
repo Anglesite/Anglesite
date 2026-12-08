@@ -407,6 +407,12 @@ jobs:
       - name: Test release.sh source-availability rules
         run: scripts/release.test.sh
 
+      # Fixture logs only (copied from real swift:6.3.3-noble runs) and a throwaway workspace,
+      # so the compile-error and failing-test annotation rules (#2405) are checked without a
+      # failing build. Also passes on bash 3.2, the macOS runners' /bin/bash.
+      - name: Test annotate-swift-log.sh annotation rules
+        run: scripts/annotate-swift-log.test.sh
+
       # No docker/network dependency — runs against throwaway container/ fixtures, so
       # the CANONICAL_IMAGE_DIGEST -> Dockerfile.cloudflare rewrite (#1644) is checked
       # without touching this repo's real files.
