@@ -537,6 +537,9 @@
     "Add one above to get started." : {
 
     },
+    "Add one in Settings → Credentials, then try again." : {
+
+    },
     "Add page ${name} to ${site}" : {
 
     },
@@ -711,6 +714,9 @@
     "Anglesite couldn't change the Worker name." : {
 
     },
+    "Anglesite couldn't check the Onion Routing setting for %@ on Cloudflare." : {
+
+    },
     "Anglesite couldn't check this site's security contact setup on GitHub. Try again." : {
 
     },
@@ -724,6 +730,9 @@
 
     },
     "Anglesite couldn't dismiss this report." : {
+
+    },
+    "Anglesite couldn't find %@ in your Cloudflare account." : {
 
     },
     "Anglesite couldn't find a Cloudflare account for this sign-in." : {
@@ -903,7 +912,13 @@
     "Anglesite couldn't start signing in to your site." : {
 
     },
+    "Anglesite couldn't turn off Onion Routing for %@." : {
+
+    },
     "Anglesite couldn't turn on Cloudflare Web Analytics." : {
+
+    },
+    "Anglesite couldn't turn on Onion Routing for %@." : {
 
     },
     "Anglesite couldn't unban %@." : {
@@ -1463,13 +1478,22 @@
     "Check the address, then try again." : {
 
     },
+    "Check the spelling of the domain, then try again." : {
+
+    },
     "Check whether Siri workflows are ready for this site" : {
 
     },
     "Check your Cloudflare API token in Settings → Credentials." : {
 
     },
+    "Check your Cloudflare API token in Settings → Credentials. It needs permission to read and change zone settings. Then try again." : {
+
+    },
     "Check your connection, then try again." : {
+
+    },
+    "Check your internet connection, then try again." : {
 
     },
     "Checking Agent Readiness…" : {
@@ -1639,6 +1663,9 @@
 
     },
     "Cloudflare periodically updates this zone's robots.txt with named-bot rules for the categories you choose there (Search, Agent, Training). Anglesite's own \"AI Answers\"/\"AI Training\" signals above still apply either way." : {
+
+    },
+    "Cloudflare refused the request. Show Details has Cloudflare's reason." : {
 
     },
     "Cloudflare sign-in didn't open. Nothing was published, and your edits are saved. Try again, or paste a Cloudflare API token in Settings ▸ Advanced ▸ Credentials." : {
@@ -1920,6 +1947,9 @@
     "Couldn't Change Your Site" : {
 
     },
+    "Couldn't Check Onion Routing" : {
+
+    },
     "Couldn't Delete the Item" : {
 
     },
@@ -1966,6 +1996,12 @@
 
     },
     "Couldn't Start Sign-In" : {
+
+    },
+    "Couldn't Turn Off Onion Routing" : {
+
+    },
+    "Couldn't Turn On Onion Routing" : {
 
     },
     "Couldn't Unban the Member" : {
@@ -5626,6 +5662,9 @@
 
     },
     "The safety check noticed something that may need attention. Show Details says what it found." : {
+
+    },
+    "The setting is unchanged." : {
 
     },
     "The site is unchanged." : {
