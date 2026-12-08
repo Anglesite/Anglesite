@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The "Details" disclosure that keeps a failure's technical reason (the raw git/npm/wrangler
+/// The "Show Details" disclosure that keeps a failure's technical reason (the raw git/npm/wrangler
 /// line, exit code included) one click away from the owner-phrased summary above it (#1963,
 /// D1). Collapsed by default so the primary surface never leads with tool vocabulary; the
 /// text is selectable so it can be pasted into a support conversation.
@@ -9,7 +9,7 @@ struct FailureDetailsView: View {
     @State private var expanded = false
 
     var body: some View {
-        DisclosureGroup("Details", isExpanded: $expanded) {
+        DisclosureGroup("Show Details", isExpanded: $expanded) {
             Text(detail)
                 .font(.system(.caption, design: .monospaced))
                 .foregroundStyle(.secondary)

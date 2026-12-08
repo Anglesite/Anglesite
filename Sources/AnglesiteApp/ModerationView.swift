@@ -126,7 +126,7 @@ struct ModerationView: View {
                 Spacer()
             }
             if let spam = item.spamPercent, let confidence = item.confidencePercent {
-                DisclosureGroup("Details") {
+                DisclosureGroup("Show Details") {
                     Text("Estimated chance this is unwanted: \(spam.formatted(.percent))")
                     Text("Confidence: \(confidence.formatted(.percent))")
                 }
