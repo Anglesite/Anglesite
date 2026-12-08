@@ -68,14 +68,23 @@ private extension NSScriptCommand {
         return false
     }
 
-    /// it gets ``AppleScriptCommandService/scriptErrorMessage(for:)`` — never the
-    /// it gets ``AppleScriptCommandService/scriptErrorMessage(for:)`` — never the raw
-    /// raw error description (#2292). The raw detail goes to the unified log instead.
+    /// Fails the command with text for the script author. Script Editor shows one error
+    /// string and has no Show Details, so it gets
+    /// ``AppleScriptCommandService/scriptErrorMessage(for:)`` — never the raw error
+    /// description (#2292). The raw detail goes to the Debug pane (`LogCenter`) and the unified
+    /// log instead. In the unified log the error type, domain and code are public; the
+    /// description stays private because it can hold file paths.
     func failScript(with error: any Error) {
-        if !(error is AppleScriptCommandService.CommandError) {
+        if let logged = AppleScriptCommandService.loggedError(for: error) {
+            let nsError = logged as NSError
+            let type = String(reflecting: Swift.type(of: logged))
+            let detail = OwnerPhrasing.technicalDetail(for: logged)
             appleScriptLogger.error(
-                "AppleScript command failed: \(OwnerPhrasing.technicalDetail(for: error), privacy: .private)"
+                "AppleScript command failed: \(type, privacy: .public) \(nsError.domain, privacy: .public) \(nsError.code, privacy: .public): \(detail, privacy: .private)"
             )
+            Task {
+                await LogCenter.shared.append(source: "applescript", stream: .stderr, text: "command failed: \(detail)")
+            }
         }
         scriptErrorNumber = -10000
         scriptErrorString = AppleScriptCommandService.scriptErrorMessage(for: error)

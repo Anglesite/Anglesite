@@ -42,20 +42,51 @@ public struct AppleScriptCommandService: Sendable {
         }
     }
 
+    /// ``resolveSite(_:)`` could not read the list of registered sites. Thrown before any site
+    /// is resolved, so nothing was changed. `underlying` keeps the original error for the log;
+    /// it never reaches the script (#2292).
+    public struct SiteListUnreadable: LocalizedError {
+        public let underlying: any Error
+
+        public init(underlying: any Error) {
+            self.underlying = underlying
+        }
+
+        public var errorDescription: String? {
+            OwnerPhrasing.compose(
+                happened: "Anglesite could not read its list of sites.",
+                safe: "No site was changed.",
+                next: "Quit Anglesite and open it again, then run the script again."
+            )
+        }
+    }
+
     /// The text a failed command hands to `osascript` / Script Editor (#2292). A
     /// ``CommandError`` keeps its own message — each is already phrased as an instruction to the
-    /// script author. Any other error (today only a failure to read the recents registry) gets a
-    /// fixed three-part sentence instead of its `localizedDescription`, which can hold file
-    /// paths; the caller logs ``OwnerPhrasing/technicalDetail(for:)`` for the raw detail.
+    /// script author — and so does ``SiteListUnreadable``. Any other error gets a fixed sentence
+    /// instead of its `localizedDescription`, which can hold file paths. That sentence says only
+    /// what happened: for an unknown error, Anglesite can't say whether a site was changed.
+    /// The caller logs ``loggedError(for:)`` for the raw detail.
     public static func scriptErrorMessage(for error: any Error) -> String {
         if let commandError = error as? CommandError, let message = commandError.errorDescription {
             return message
         }
+        if let unreadable = error as? SiteListUnreadable, let message = unreadable.errorDescription {
+            return message
+        }
         return OwnerPhrasing.compose(
             happened: "Anglesite could not finish the command.",
-            safe: "No site was changed.",
-            next: "Open Anglesite, then run the script again."
+            next: "Run the script again."
         )
+    }
+
+    /// The error whose raw detail belongs in the log, or `nil` when the script error already
+    /// says everything (a ``CommandError`` is about the script's own input). A
+    /// ``SiteListUnreadable`` gives its `underlying` error.
+    public static func loggedError(for error: any Error) -> (any Error)? {
+        if error is CommandError { return nil }
+        if let unreadable = error as? SiteListUnreadable { return unreadable.underlying }
+        return error
     }
 
     private let store: SiteStore
@@ -93,7 +124,11 @@ public struct AppleScriptCommandService: Sendable {
         let needle = specifier.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !needle.isEmpty else { throw CommandError.emptySiteSpecifier }
 
-        try await loadSites()
+        do {
+            try await loadSites()
+        } catch {
+            throw SiteListUnreadable(underlying: error)
+        }
         let sites = await store.sites
 
         if let site = sites.first(where: { $0.id.caseInsensitiveCompare(needle) == .orderedSame }) {
