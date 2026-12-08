@@ -16,7 +16,7 @@
 # Publishing flow (macOS, after scripts/kev/convert-kev-coreml.py wrote <asset-dir>):
 #   1. Upload <asset-dir>/* (recursively, preserving the relative paths MANIFEST.json lists) to a
 #      *new versioned* prefix under the Anglesite-operated host, e.g.
-#      https://anglesite.dwk.io/models/kev-0.5b/2026-09-29/ — never overwrite a prefix the pin
+#      https://models.anglesite.dwk.io/kev-0.5b/2026-09-29/ — never overwrite a prefix the pin
 #      has ever pointed at, since an installed app verifies against the digest it shipped with.
 #   2. scripts/kev/bump-kev-assets.sh <asset-dir> <base-url>
 #   3. Review the printed manifest summary, then commit the lock and the regenerated Swift file
