@@ -437,6 +437,18 @@ directly instead of `AnglesiteTestSupport`'s `TemporaryUserDefaults` /
 `withTemporaryUserDefaults`. Fix at the source — see `CONTRIBUTING.md` ▸
 Testing.
 
+**Also in this lane:** `scripts/check-owner-error-text.sh` and its fixture
+test ([#2292](https://github.com/Anglesite/Anglesite/issues/2292)). It is a
+per-file ratchet on `localizedDescription` in `Sources/AnglesiteApp`, against
+`scripts/lib/owner-error-text-baseline.txt`. A red means one of these:
+
+- A file has more uses than its limit. Write the message with
+  `OwnerFacingCopy.failure(_:safe:next:error:)` and show the error with
+  `FailureDetailsView`. A Debug-pane log line can carry the marker
+  `owner-error-text: not shown` instead.
+- A file has fewer uses than its limit. Good: run
+  `scripts/check-owner-error-text.sh --update` and commit the lower number.
+
 ## AppIntents schema conformance — `ios-build`'s last step (macos-26)
 
 *Was the separate `appintents-schema` job until #1865 — a 12-second no-op on
