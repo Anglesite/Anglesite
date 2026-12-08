@@ -163,6 +163,11 @@ struct AppleScriptCommandServiceTests {
             try await service.addPost("Alpha", title: "Hello", collection: nil, slug: nil)
                 == "Could not add the post to Alpha. Something with that name already exists. Give it a different name, then try again."
         )
+        // With an explicit slug, the slug is what collides, so that is what to change (#2451 review).
+        #expect(
+            try await service.addPost("Alpha", title: "Hello", collection: nil, slug: "hello")
+                == "Could not add the post to Alpha. Something with that slug already exists. Give it a different slug, then try again."
+        )
     }
 
     private final class Fixture {
