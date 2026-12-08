@@ -134,6 +134,7 @@ struct ContactsView: View {
                 }
             case .other(let failure):
                 FailureNote(failure: failure)
+                Spacer()
             }
         }
         .padding(.horizontal)

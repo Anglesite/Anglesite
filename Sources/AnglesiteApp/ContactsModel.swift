@@ -114,8 +114,10 @@ final class ContactsModel {
             try await store.update(contact)
             writeFailure = nil
         } catch {
+            // Name it as the list still shows it, not by the unsaved new name (#2443 review).
+            let current = contacts.first { $0.id == contact.id } ?? contact
             writeFailure = ContactsFailure.update(
-                ContactsFailure.label(displayName: contact.displayName, me: contact.me), error)
+                ContactsFailure.label(displayName: current.displayName, me: current.me), error)
         }
         await reload()
         firePushAllowlist()

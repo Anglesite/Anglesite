@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import AnglesiteCore
 @testable import AnglesiteAppCore
 
 /// The Contacts pane's and the screening model's failure copy (#2292): each summary names what
@@ -40,6 +41,16 @@ struct ContactsFailureTests {
         #expect(download.summary
             == "Anglesite couldn't download the screening model. Nothing was installed. Check your internet connection, then click Try Again.")
         #expect(download.detail?.contains("contacts.json") == true)
+
+        #expect(KevModelFailure.download(KevModelDownloadError.fetchFailed("https://example.invalid/a")).summary
+            == "Anglesite couldn't download the screening model. Nothing was installed. Check your internet connection, then click Try Again.")
+        let full = KevModelFailure.download(
+            KevModelDownloadError.insufficientDiskSpace(required: 1_000_000_000, available: 10))
+        let size = ByteCountFormatter.string(fromByteCount: 1_000_000_000, countStyle: .file)
+        #expect(full.summary
+            == "Your Mac doesn't have enough free space for the screening model (\(size)). Nothing was installed. Free up some space, then click Try Again.")
+        #expect(KevModelFailure.download(KevModelDownloadError.fileDigestMismatch(path: "model.safetensors")).summary
+            == "Anglesite couldn't download the screening model. Nothing was installed. Click Try Again.")
 
         #expect(KevModelFailure.remove(Boom()).summary
             == "Anglesite couldn't remove the screening model. Click Try Again.")

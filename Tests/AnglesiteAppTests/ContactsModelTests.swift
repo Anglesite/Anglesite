@@ -267,6 +267,35 @@ struct ContactsModelTests {
         #expect(model.contacts.isEmpty)
     }
 
+    @Test("a failed rename names the contact as the list still shows it (#2443 review)")
+    func failedRenameUsesStoredName() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ContactsModelTests-\(UUID().uuidString)")
+        let config = root.appendingPathComponent("Config")
+        try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let site = CurrentSite(
+            id: "site-1", packageURL: root, sourceDirectory: root, configDirectory: config)
+
+        let model = ContactsModel(
+            contactsProvider: FakeContactsProvider(result: .success([])), pushAllowlist: { _ in })
+        model.configure(site: site)
+        await model.reload()
+        await model.add(me: URL(string: "https://alice.example")!, displayName: "Alice")
+        let alice = try #require(model.contacts.first)
+
+        // A regular file where `Config/` was makes the next write throw.
+        try FileManager.default.removeItem(at: config)
+        try Data().write(to: config)
+
+        var renamed = alice
+        renamed.displayName = "Alicia"
+        await model.update(renamed)
+
+        #expect(model.writeFailure?.summary
+            == "Anglesite couldn't save your changes to “Alice”. The contact is unchanged. Choose Edit… on the contact to try again.")
+    }
+
     @Test("dismissing a suggestion removes it and it does not resurface until the next scan")
     func dismissSuggestion() async throws {
         let bob = URL(string: "https://mastodon.social/users/bob")!

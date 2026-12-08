@@ -2990,6 +2990,9 @@
     "Free during open beta: 100 instances, 20,000 queries/month, 500 crawled pages/day. Reader queries run on Cloudflare's AI models — beyond free limits, usage is billed by Cloudflare." : {
 
     },
+    "Free up some space, then click Try Again." : {
+
+    },
     "From %@" : {
 
     },
@@ -6405,6 +6408,9 @@
 
     },
     "Your Cloudflare token can't manage KV namespaces — recreate it from Settings → Credentials." : {
+
+    },
+    "Your Mac doesn't have enough free space for the screening model (%@)." : {
 
     },
     "Your changes are still here in the editor." : {

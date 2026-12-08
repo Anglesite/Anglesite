@@ -128,13 +128,29 @@ enum KevModelFailure {
             detail: "No Application Support directory")
     }
 
-    /// The downloader removes its staging directory on failure, so nothing is left behind.
+    /// The downloader removes its staging directory on failure, so nothing is left behind. The
+    /// next step depends on the cause (#2443 review): only a failed fetch is about the owner's
+    /// connection; a full disk needs space freed first; anything else (a digest or size
+    /// mismatch, a bad manifest, a failed move) gets a plain retry rather than a guess.
     static func download(_ error: any Error) -> OwnerFacingCopy.Failure {
-        OwnerFacingCopy.failure(
-            String(localized: "Anglesite couldn't download the screening model."),
-            safe: String(localized: "Nothing was installed."),
-            next: String(localized: "Check your internet connection, then click Try Again."),
-            error: error)
+        let happened = String(localized: "Anglesite couldn't download the screening model.")
+        let next: String
+        switch error as? KevModelDownloadError {
+        case .insufficientDiskSpace(let required, _):
+            let size = ByteCountFormatter.string(fromByteCount: required, countStyle: .file)
+            return OwnerFacingCopy.failure(
+                String(localized: "Your Mac doesn't have enough free space for the screening model (\(size))."),
+                safe: String(localized: "Nothing was installed."),
+                next: String(localized: "Free up some space, then click Try Again."),
+                error: error)
+        case .fetchFailed, nil:
+            next = String(localized: "Check your internet connection, then click Try Again.")
+        case .notConfigured, .manifestDigestMismatch, .invalidManifest, .fileSizeMismatch,
+             .fileExceedsManifestSize, .fileDigestMismatch, .installFailed:
+            next = String(localized: "Click Try Again.")
+        }
+        return OwnerFacingCopy.failure(
+            happened, safe: String(localized: "Nothing was installed."), next: next, error: error)
     }
 
     /// Part of the model can be gone, so the copy makes no claim about what is left.
