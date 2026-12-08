@@ -18,11 +18,12 @@ struct ContentActionFailureTests {
         #expect(failure.detail == "A page already exists at src/pages/about.astro")
     }
 
-    @Test("a collision the owner didn't name gets the plain retry")
+    @Test("a collision the owner didn't name never ends in a retry that can't work (#2448 review)")
     func alreadyExistsNotOwnerNamed() {
-        #expect(ContentActionFailure.failure(
+        let summary = ContentActionFailure.failure(
             .createVariant, reason: "A variant page already exists at src/pages/x/a/b.astro", kind: .alreadyExists).summary
-            == "Anglesite couldn't create the variant page. Your page is unchanged. Try again.")
+        #expect(summary == "Anglesite couldn't create the variant page. A page for this variant is already in your site.")
+        #expect(!summary.contains("Try again"))
     }
 
     @Test("not found names what is missing for the action")

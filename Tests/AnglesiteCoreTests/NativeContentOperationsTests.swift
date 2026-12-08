@@ -1222,6 +1222,40 @@ struct NativeContentOperationsDuplicateAsVariantTests {
         #expect(config.noindex.contains { $0.path == "/x/homepage-hero/b/" })
     }
 
+    @Test("duplicatePageAsVariant removes its variant page when the robots write fails, so a retry works")
+    func robotsFailureLeavesNoVariantPage() async throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let controlRelPath = "src/pages/pricing.astro"
+        let abs = root.appendingPathComponent(controlRelPath)
+        try FileManager.default.createDirectory(at: abs.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try controlContents.write(to: abs, atomically: true, encoding: .utf8)
+        // A directory where robots-config.json goes makes the robots write throw.
+        let robotsURL = RobotsConfigFile.url(under: root)
+        try FileManager.default.createDirectory(at: robotsURL, withIntermediateDirectories: true)
+
+        let ops = NativeContentOperations(siteDirectory: { _ in root }, gitCommit: { _, _, _ in "deadbeef" })
+        let variantURL = root.appendingPathComponent("src/pages/x/homepage-hero/b.astro")
+
+        let first = await ops.duplicatePageAsVariant(
+            siteID: "s1", relativePath: controlRelPath, experimentID: "homepage-hero", variantID: "b")
+        guard case .failed = first else {
+            Issue.record("expected .failed, got \(first)")
+            return
+        }
+        #expect(!FileManager.default.fileExists(atPath: variantURL.path))
+
+        // Clear the blocker: the retry must not trip over a leftover variant page.
+        try FileManager.default.removeItem(at: robotsURL)
+        let second = await ops.duplicatePageAsVariant(
+            siteID: "s1", relativePath: controlRelPath, experimentID: "homepage-hero", variantID: "b")
+        guard case .created = second else {
+            Issue.record("expected .created on retry, got \(second)")
+            return
+        }
+        #expect(FileManager.default.fileExists(atPath: variantURL.path))
+    }
+
     // Encodes `Resources/Template/scripts/pre-deploy-check.ts`'s
     // `experimentPathProblem(path, { requireTrailingSlash: true })` — the contract every
     // `experiments.active[]` entry's `page`/`variant.page` must satisfy, for *draft* entries as

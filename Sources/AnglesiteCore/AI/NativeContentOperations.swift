@@ -535,7 +535,12 @@ public struct NativeContentOperations: ContentOperationsService {
         do {
             robotsChanged = try RobotsConfigFile.apply(
                 source: .page(file: relPath), noindex: true, disallowCrawl: false, path: servedRoute, under: root)
-        } catch { return .failed(reason: "\(error)") }
+        } catch {
+            // Take the variant file back out, so the scaffold is all-or-nothing. Left on disk, it
+            // made every retry fail with "A variant page already exists" (#2448 review).
+            try? fileManager.removeItem(at: root.appendingPathComponent(relPath))
+            return .failed(reason: "\(error)")
+        }
 
         _ = await gitCommit(root, relPath, "anglesite: scaffold experiment variant \(servedRoute)")
         if robotsChanged {

@@ -81,7 +81,15 @@ enum ContentActionFailure {
             summary = OwnerPhrasing.compose(
                 happened: String(localized: "The change is in your site, but Anglesite couldn't save it in your site's history."),
                 next: String(localized: "Try again in a moment."))
-        case .alreadyExists, .other:
+        case .alreadyExists:
+            // A collision on a name Anglesite chose (in practice the variant page's fixed route,
+            // `/x/<experiment>/<variant>/`): a retry hits the same file, so no "Try again"
+            // (#2448 review). The scaffold removes its own file when it fails part-way, so this is
+            // a page that was there before.
+            summary = OwnerPhrasing.compose(
+                happened: action.happened,
+                safe: String(localized: "A page for this variant is already in your site."))
+        case .other:
             summary = OwnerPhrasing.compose(
                 happened: action.happened,
                 safe: action.safe,

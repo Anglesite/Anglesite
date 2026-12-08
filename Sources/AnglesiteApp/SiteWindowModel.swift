@@ -2762,6 +2762,9 @@ final class SiteWindowModel {
             await refreshAfterContentMutation()
         case .failed(let reason, let kind):
             contentActionError = ContentActionFailure.failure(.publish, reason: reason, kind: kind)
+            // The file changed on disk even though history missed it: refresh so the list
+            // matches the "saved" message (#2448 review).
+            if kind == .savedButNotCommitted { await refreshAfterContentMutation() }
         case .siteNotFound:
             contentActionError = ContentActionFailure.plain(Self.siteNotFoundMessage)
         }
@@ -2783,6 +2786,9 @@ final class SiteWindowModel {
             await refreshAfterContentMutation()
         case .failed(let reason, let kind):
             contentActionError = ContentActionFailure.failure(.unpublish, reason: reason, kind: kind)
+            // The file changed on disk even though history missed it: refresh so the list
+            // matches the "saved" message (#2448 review).
+            if kind == .savedButNotCommitted { await refreshAfterContentMutation() }
         case .siteNotFound:
             contentActionError = ContentActionFailure.plain(Self.siteNotFoundMessage)
         }
