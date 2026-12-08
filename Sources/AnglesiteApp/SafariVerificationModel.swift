@@ -26,7 +26,9 @@ final class SafariVerificationModel {
         case idle
         case running(previewURL: URL)
         case succeeded(report: SafariVerificationReport, previewURL: URL)
-        case failed(reason: String)
+        /// Owner copy (#2292): what happened, what is safe, the next step; the bridge's own words
+        /// and any thrown error go only in `detail` (Show Details).
+        case failed(OwnerFacingCopy.Failure)
     }
 
     private(set) var phase: Phase = .idle
@@ -74,7 +76,7 @@ final class SafariVerificationModel {
     func run(previewURL: URL?) {
         guard !isRunning else { return }
         guard let previewURL else {
-            phase = .failed(reason: "Start the preview first — there's no live preview URL to verify yet.")
+            phase = .failed(SafariVerificationFailure.noPreview)
             return
         }
         phase = .running(previewURL: previewURL)
@@ -98,21 +100,55 @@ final class SafariVerificationModel {
             phase = .succeeded(report: report, previewURL: previewURL)
         } catch let error as SafariVerificationPass.PassError {
             guard !Task.isCancelled else { return }
-            phase = .failed(reason: Self.message(for: error))
+            phase = .failed(SafariVerificationFailure.pass(error))
         } catch {
             guard !Task.isCancelled else { return }
-            phase = .failed(reason: "Couldn't reach the connected Safari session: \(error.localizedDescription)")
+            phase = .failed(SafariVerificationFailure.bridge(error))
+        }
+    }
+}
+
+/// Owner-facing failure copy for the Safari Verification sheet (#2292). The pass only reads the
+/// preview, so every failure leaves the site unchanged. The bridge's own words go in `detail`.
+enum SafariVerificationFailure {
+    private static var safe: String { String(localized: "Your site is unchanged.") }
+    private static var happenedBridge: String { String(localized: "Anglesite couldn't connect to Safari.") }
+    /// The bridge is set up by hand (a Terminal command). Its steps are in Settings ▸ Advanced,
+    /// which shows them only when "Show developer tools" is on, and the Safari Verification menu
+    /// item isn't behind that toggle, so the copy names it.
+    private static var checkBridge: String {
+        String(localized: "Check that the Safari bridge is running. To see the steps, turn on Show developer tools in Settings → Advanced. Then try again.")
+    }
+
+    static var noPreview: OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "The preview isn't running yet, so there is nothing for Safari to check."),
+            next: String(localized: "Wait until the preview shows your site, then try again."))
+    }
+
+    static func pass(_ error: SafariVerificationPass.PassError) -> OwnerFacingCopy.Failure {
+        switch error {
+        case .toolListUnavailable(let detail):
+            return OwnerFacingCopy.Failure(
+                summary: OwnerPhrasing.compose(happened: happenedBridge, safe: safe, next: checkBridge),
+                detail: detail)
+        case .navigateToolUnavailable:
+            return OwnerFacingCopy.failure(
+                String(localized: "This version of Safari can't open the preview for a check."),
+                safe: safe,
+                next: String(localized: "Update Safari, then try again."))
+        case .navigateFailed(let detail):
+            return OwnerFacingCopy.Failure(
+                summary: OwnerPhrasing.compose(
+                    happened: String(localized: "Safari couldn't open the preview."),
+                    safe: safe,
+                    next: String(localized: "Wait until the preview shows your site, then try again.")),
+                detail: detail)
         }
     }
 
-    private static func message(for error: SafariVerificationPass.PassError) -> String {
-        switch error {
-        case .toolListUnavailable(let detail):
-            return "Couldn't ask the connected Safari session what it can do: \(detail)"
-        case .navigateToolUnavailable:
-            return "The connected Safari session doesn't support opening the preview page."
-        case .navigateFailed(let detail):
-            return "Safari couldn't open the preview: \(detail)"
-        }
+    /// Any other thrown error: the bridge didn't answer.
+    static func bridge(_ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(happenedBridge, safe: safe, next: checkBridge, error: error)
     }
 }

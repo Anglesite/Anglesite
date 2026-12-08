@@ -64,11 +64,11 @@ struct AgentReadinessModelTests {
     func runScanNoSite() async {
         let model = AgentReadinessModel(scanner: StubScanner(), tokenSource: { "token" })
         model.runScan()
-        guard case .failed(let reason) = model.phase else {
+        guard case .failed(let failure) = model.phase else {
             Issue.record("expected .failed, got \(model.phase)")
             return
         }
-        #expect(reason.contains("No site is open"))
+        #expect(failure == AgentReadinessFailure.noSite)
     }
 
     @MainActor
@@ -81,11 +81,12 @@ struct AgentReadinessModelTests {
 
         model.runScan()
 
-        guard case .failed(let reason) = model.phase else {
+        guard case .failed(let failure) = model.phase else {
             Issue.record("expected .failed, got \(model.phase)")
             return
         }
-        #expect(reason.contains("published"))
+        #expect(failure.summary
+            == "This site isn't published yet, so there is nothing for Cloudflare to check. Publish your site, then try again.")
     }
 
     @MainActor
@@ -99,11 +100,11 @@ struct AgentReadinessModelTests {
         model.runScan()
         try await waitUntil("the scan to finish") { !model.isRunning }
 
-        guard case .failed(let reason) = model.phase else {
+        guard case .failed(let failure) = model.phase else {
             Issue.record("expected .failed, got \(model.phase)")
             return
         }
-        #expect(reason.contains("No Cloudflare API token"))
+        #expect(failure.summary.contains("No Cloudflare API token"))
     }
 
     @MainActor
@@ -140,11 +141,13 @@ struct AgentReadinessModelTests {
         model.runScan()
         try await waitUntil("the scan to finish") { !model.isRunning }
 
-        guard case .failed(let reason) = model.phase else {
+        guard case .failed(let failure) = model.phase else {
             Issue.record("expected .failed, got \(model.phase)")
             return
         }
-        #expect(reason.contains("unauthorized"))
+        #expect(failure.summary
+            == "Anglesite couldn't get your site's Agent Readiness score from Cloudflare. Your site is unchanged. Check your Cloudflare API token in Settings → Credentials. It needs Account Settings Read permission. Then try again.")
+        #expect(failure.detail != nil)
     }
 
     @MainActor

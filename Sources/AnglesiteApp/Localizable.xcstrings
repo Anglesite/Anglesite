@@ -723,6 +723,9 @@
     "Anglesite couldn't confirm this publish went through — it may have already succeeded. Check again in a few minutes before trying once more." : {
 
     },
+    "Anglesite couldn't connect to Safari." : {
+
+    },
     "Anglesite couldn't dismiss this report." : {
 
     },
@@ -742,6 +745,9 @@
 
     },
     "Anglesite couldn't get access to “%@” again." : {
+
+    },
+    "Anglesite couldn't get your site's Agent Readiness score from Cloudflare." : {
 
     },
     "Anglesite couldn't import that WordPress export." : {
@@ -1490,6 +1496,9 @@
     "Check that it is an Anglesite site, then try again." : {
 
     },
+    "Check that the Safari bridge is running. To see the steps, turn on Show developer tools in Settings → Advanced. Then try again." : {
+
+    },
     "Check that the domain is in the Cloudflare account connected in Settings → Credentials, then try again." : {
 
     },
@@ -1518,6 +1527,9 @@
 
     },
     "Check your Cloudflare API token in Settings → Credentials." : {
+
+    },
+    "Check your Cloudflare API token in Settings → Credentials. It needs Account Settings Read permission. Then try again." : {
 
     },
     "Check your Cloudflare API token in Settings → Credentials. It needs permission to read and change zone settings. Then try again." : {
@@ -1753,6 +1765,9 @@
 
     },
     "Cloudflare didn't accept this publish. Your site online is unchanged, and your edits are saved." : {
+
+    },
+    "Cloudflare didn't finish the scan in time." : {
 
     },
     "Cloudflare periodically updates this zone's robots.txt with named-bot rules for the categories you choose there (Search, Agent, Training). Anglesite's own \"AI Answers\"/\"AI Training\" signals above still apply either way." : {
@@ -4230,6 +4245,9 @@
     "Publish your site again, then click Try Again." : {
 
     },
+    "Publish your site, then try again." : {
+
+    },
     "Publish “%@” to GitHub" : {
 
     },
@@ -4656,6 +4674,9 @@
 
     },
     "Safari Verification…" : {
+
+    },
+    "Safari couldn't open the preview." : {
 
     },
     "Safety check restored" : {
@@ -5382,6 +5403,9 @@
     "The preview is paused for %@. Start it again to resume." : {
 
     },
+    "The preview isn't running yet, so there is nothing for Safari to check." : {
+
+    },
     "The report is still open." : {
 
     },
@@ -5565,6 +5589,9 @@
     "This site isn't connected to the Fediverse yet." : {
 
     },
+    "This site isn't published yet, so there is nothing for Cloudflare to check." : {
+
+    },
     "This site publishes a security.txt Anglesite didn't generate. Adopt it so Anglesite keeps it current going forward, or leave it as yours to maintain." : {
 
     },
@@ -5590,6 +5617,9 @@
 
     },
     "This site's saved domain settings don't match what's live on Cloudflare. Review and reconcile before publishing again." : {
+
+    },
+    "This version of Safari can't open the preview for a check." : {
 
     },
     "This will remove the file from your site. You can bring it back with Edit ▸ Undo." : {
@@ -5764,6 +5794,9 @@
     "Update Link" : {
 
     },
+    "Update Safari, then try again." : {
+
+    },
     "Update This File" : {
 
     },
@@ -5882,6 +5915,9 @@
 
     },
     "Wait a few minutes, then click Try Again." : {
+
+    },
+    "Wait until the preview shows your site, then try again." : {
 
     },
     "Waiting for connection" : {
