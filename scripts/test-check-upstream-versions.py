@@ -128,5 +128,38 @@ class AdvisoryTests(unittest.TestCase):
         self.assertIn("OSV lists no advisory against libgit2 v1.9.7.", cuv.report([dict(r, releases="u")], []))
 
 
+class WebRTCAdvisoryTests(unittest.TestCase):
+    VULNS = [
+        {"id": "DEBIAN-CVE-1", "details": "Use after free in WebRTC in Google Chrome prior to 157.0.1.2 allowed..."},
+        {"id": "DEBIAN-CVE-2", "details": "Heap buffer overflow in WebRTC in Google Chrome on prior to 159.0.1.2 ..."},
+        {"id": "DEBIAN-CVE-3", "details": "Use after free in WebRTC in Google Chrome on Android prior to 160.0.1.2"},
+        {"id": "DEBIAN-CVE-4", "details": "Use after free in WebRTC in Google Chrome prior to 158.0.9.9"},
+        {"id": "DEBIAN-CVE-5", "details": "Use after free in V8 in Google Chrome prior to 159.0.1.2"},
+        {"id": "DEBIAN-CVE-6", "details": "Chromium: CVE-6 Use after free in WebRTC"},
+    ]
+
+    def test_fix_milestones_only_for_webrtc_with_a_version(self):
+        self.assertEqual(cuv.webrtc_fix_milestones(self.VULNS),
+                         {"CVE-1": 157, "CVE-2": 159, "CVE-3": 160, "CVE-4": 158})
+
+    def test_fixes_sorted_by_pinned_and_latest_build(self):
+        fixes = cuv.webrtc_fix_milestones(self.VULNS)
+        r = cuv.apply_webrtc_advisories(cuv.compare("libwebrtc", "158.0.0", "159.0.0"), fixes)
+        self.assertEqual(r["advisories_fixed"], ["CVE-2"])
+        self.assertEqual(r["advisories_unfixed"], ["CVE-3"])
+        self.assertEqual(r["advisories_same_milestone"], ["CVE-4"])
+        self.assertTrue(r["security"])
+        self.assertEqual(cuv.issue_title(r), "Upstream: libwebrtc 159.0.0 fixes 1 security advisory (pinned 158.0.0)")
+
+    def test_current_pin_with_newer_chrome_fixes_is_reported_only(self):
+        r = cuv.apply_webrtc_advisories(cuv.compare("libwebrtc", "158.0.0", "158.0.0"),
+                                        cuv.webrtc_fix_milestones(self.VULNS))
+        self.assertFalse(r["behind"] or r["security"])
+        self.assertEqual(r["advisories_unfixed"], ["CVE-2", "CVE-3"])
+        out = cuv.report([dict(r, releases="u")], [])
+        self.assertIn("no release fixes them yet", out)
+        self.assertIn("build may lack them", out)
+
+
 if __name__ == "__main__":
     unittest.main()

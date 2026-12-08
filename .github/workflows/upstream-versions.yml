@@ -3,10 +3,10 @@ name: Upstream versions
 # libgit2 (vendored in Anglesite/SwiftGit2) and libwebrtc (stasel/WebRTC's prebuilt xcframework)
 # are pinned by git revision in Package.resolved, so neither Dependabot nor the advisory databases
 # match them to their real upstream (#2383). This checks weekly whether either needs an update under
-# docs/specs/2026-12-08-native-dependency-update-lag-decision.md — a newer upstream release, or
-# libwebrtc more than one milestone behind Chrome stable, or an OSV advisory against the pinned
-# libgit2 that the latest release fixes — and keeps one open issue per component
-# that does.
+# docs/specs/2026-12-08-native-dependency-update-lag-decision.md — a newer upstream release,
+# libwebrtc more than one milestone behind Chrome stable, or an OSV advisory (for libwebrtc, a
+# Chrome advisory that names WebRTC) that the latest release fixes — and keeps one open issue per
+# component that does.
 #
 # scripts/check-upstream-versions.py does the lookups with plain git and the OSV API (no token
 # needed) and exits 1
@@ -84,6 +84,9 @@ jobs:
                   echo "To update: move the \`libgit2\` submodule in [Anglesite/SwiftGit2](https://github.com/Anglesite/SwiftGit2) to $latest, then bump the SwiftGit2 pin here and regenerate \`Resources/Attributions/app-binary.json\`." ;;
                 libwebrtc)
                   echo "- 14 days after a new \`stasel/WebRTC\` release, and never more than 1 milestone behind Chrome stable. If no \`stasel/WebRTC\` build exists for a milestone within the limit, that is itself a decision for the owner (see the lag decision)."
+                  if [ "$(jq -r '.security' <<<"$row")" = true ]; then
+                    echo "- This update also brings Chrome's fixes for the WebRTC advisories listed above (from OSV). The deadline does not change; take it early if one is serious."
+                  fi
                   echo
                   echo "To update: bump the \`stasel/WebRTC\` pin to $latest and regenerate \`Resources/Attributions/app-binary.json\`; check the P2P runtime (#1208)." ;;
               esac

@@ -21,6 +21,15 @@ latest tag: one the latest release fixes makes the update a security update ("se
 7-day row of docs/specs/2026-12-08-native-dependency-update-lag-decision.md. One that affects both
 has no fix yet; it is reported but opens no issue on its own.
 
+OSV has no entries for WebRTC itself (not stasel/WebRTC, not webrtc.googlesource.com). WebRTC ships
+in Chrome, so for libwebrtc the check reads OSV's Chromium advisories (the Debian "chromium" source
+package) whose text says "... in WebRTC in Google Chrome prior to <version>", and takes the
+milestone of that version as the fix milestone F. With the pin at milestone P and the latest
+stasel/WebRTC build at L: P < F <= L is a fix the update brings (a security update; the deadline
+stays the WebRTC rule of the lag decision); F > L has no build yet; F == P is reported as
+"may be missing", because a fix in a later point release of the pinned milestone may or may not
+be in the stasel build.
+
 Prints a Markdown report. Exits 0 when every lookup worked (behind or not), 1 when a lookup failed,
 so a broken check shows as a red scheduled run rather than as silence.
 """
@@ -44,6 +53,7 @@ COMPONENTS = {
         "pin_location": "github.com/stasel/WebRTC",
         "upstream": "https://github.com/stasel/WebRTC.git",
         "releases": "https://github.com/stasel/WebRTC/releases",
+        "osv_chromium": {"name": "chromium", "ecosystem": "Debian"},
     },
 }
 
@@ -53,6 +63,7 @@ CHROME_STABLE_URL = "https://chromiumdash.appspot.com/fetch_releases?channel=Sta
 # docs/specs/2026-12-08-native-dependency-update-lag-decision.md: libwebrtc may trail Chrome stable
 # by at most one milestone.
 MAX_WEBRTC_MILESTONES_BEHIND = 1
+WEBRTC_FIX_RE = re.compile(r"\bWebRTC\b.*?\bGoogle Chrome(?: on\b[\w ]*?)? prior to (\d+)\.", re.S)
 
 
 def normalize_location(location):
@@ -143,6 +154,33 @@ def apply_advisories(result, pinned_ids, latest_ids):
     return result
 
 
+def webrtc_fix_milestones(vulns):
+    """Maps advisory ID -> the Chrome milestone that fixes it, for advisories about WebRTC."""
+    fixes = {}
+    for v in vulns:
+        m = WEBRTC_FIX_RE.search(f"{v.get('summary', '')} {v.get('details', '')}")
+        if m:
+            fixes[v["id"].removeprefix("DEBIAN-")] = int(m.group(1))
+    return fixes
+
+
+def apply_webrtc_advisories(result, fixes):
+    """Sorts Chrome's WebRTC fixes by whether the pinned and the latest stasel/WebRTC build have them."""
+    pinned, latest = stable_version(result.get("pinned") or ""), stable_version(result.get("latest") or "")
+    if not pinned or not latest:
+        return result
+    p, l = pinned[0], latest[0]
+    result["advisories_fixed"] = sorted(i for i, f in fixes.items() if p < f <= l)
+    result["advisories_unfixed"] = sorted(i for i, f in fixes.items() if f > max(p, l))
+    result["advisories_same_milestone"] = sorted(i for i, f in fixes.items() if f == p)
+    result["security"] = bool(result["advisories_fixed"])
+    if result["security"]:
+        result["behind"] = True
+        result["reasons"].insert(0, f"{result['latest']} brings Chrome's fixes for "
+                                    f"{', '.join(result['advisories_fixed'])} (OSV), which M{p} lacks")
+    return result
+
+
 def advisory_count(n):
     return f"{n} security advisory" if n == 1 else f"{n} security advisories"
 
@@ -169,20 +207,25 @@ def remote_tags(url):
 
 
 def osv_ids(package, version):
-    """IDs of the OSV advisories that affect one version of a package, following page tokens."""
-    ids, token = [], None
+    """IDs of the OSV advisories that affect one version of a package."""
+    return sorted({v["id"] for v in osv_vulns({"version": version, "package": package})})
+
+
+def osv_vulns(base_query):
+    """Every OSV record a query matches, following page tokens."""
+    vulns, token = [], None
     while True:
-        query = {"version": version, "package": package}
+        query = dict(base_query)
         if token:
             query["page_token"] = token
         req = urllib.request.Request(OSV_QUERY_URL, data=json.dumps(query).encode(),
                                      headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=30) as r:
+        with urllib.request.urlopen(req, timeout=60) as r:
             body = json.load(r)
-        ids += [v["id"] for v in body.get("vulns", [])]
+        vulns += body.get("vulns", [])
         token = body.get("next_page_token")
         if not token:
-            return sorted(set(ids))
+            return vulns
 
 
 def submodule_commit(repo_url, revision, path):
@@ -220,6 +263,8 @@ def check(repo_root):
                 pinned_ids = osv_ids(c["osv"], result["pinned"])
                 latest_ids = pinned_ids if result["latest"] == result["pinned"] else osv_ids(c["osv"], result["latest"])
                 apply_advisories(result, pinned_ids, latest_ids)
+            if "osv_chromium" in c:
+                apply_webrtc_advisories(result, webrtc_fix_milestones(osv_vulns({"package": c["osv_chromium"]})))
         except (subprocess.CalledProcessError, RuntimeError, KeyError, ValueError, OSError) as e:
             detail = e.stderr.strip() if isinstance(e, subprocess.CalledProcessError) else str(e)
             errors.append(f"{name}: {detail}")
@@ -251,11 +296,14 @@ def report(results, errors):
                          f"{MAX_WEBRTC_MILESTONES_BEHIND} milestone behind.")
     for r in results:
         if "advisories_fixed" in r:
-            if not r["advisories_fixed"] and not r["advisories_unfixed"]:
+            if not (r["advisories_fixed"] or r["advisories_unfixed"] or r.get("advisories_same_milestone")):
                 lines.append(f"\nOSV lists no advisory against {r['component']} {r['pinned']}.")
             if r["advisories_unfixed"]:
                 lines.append(f"\nOSV lists {', '.join(r['advisories_unfixed'])} against {r['component']} {r['pinned']} "
                              f"and the latest {r['latest']}: no release fixes them yet.")
+            if r.get("advisories_same_milestone"):
+                lines.append(f"\nChrome fixed {', '.join(r['advisories_same_milestone'])} in a point release of the "
+                             f"pinned milestone; the {r['component']} {r['pinned']} build may lack them.")
     for e in errors:
         lines.append(f"\nLookup failed: {e}")
     return "\n".join(lines) + "\n"
