@@ -154,14 +154,14 @@ struct AppleScriptCommandServiceTests {
         let fixture = try await Fixture()
         let content = FakeContentOperations(
             pageResult: .created(filePath: "src/pages/about.md", identifier: "/about"),
-            postResult: .failed(reason: "slug already exists")
+            postResult: .failed(reason: "A post entry already exists at src/content/posts/hello.md", kind: .alreadyExists)
         )
         let service = fixture.service(content: content)
 
         #expect(try await service.addPage("Alpha", name: "About", route: " /about ") == "Added a page at /about on Alpha.")
         #expect(
             try await service.addPost("Alpha", title: "Hello", collection: nil, slug: nil)
-                == "Could not add the post: slug already exists"
+                == "Could not add the post to Alpha. Something with that name already exists. Give it a different name, then try again."
         )
     }
 

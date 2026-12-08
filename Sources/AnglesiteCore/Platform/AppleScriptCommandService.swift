@@ -241,8 +241,10 @@ public struct AppleScriptCommandService: Sendable {
             return "Added a \(kind) at \(identifier) on \(siteName)."
         case .siteNotFound:
             return "Could not find \(siteName)."
-        case .failed(let reason, _):
-            return "Could not add the \(kind): \(reason)"
+        case .failed(let reason, let failureKind):
+            // The reason can hold a path or a thrown error: log it, never show it (#2292).
+            ContentCreateFailurePhrase.log(reason: reason, surface: "AppleScript")
+            return "Could not add the \(kind) to \(siteName). \(ContentCreateFailurePhrase.cause(failureKind))"
         }
     }
 

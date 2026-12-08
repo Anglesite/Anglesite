@@ -472,8 +472,10 @@ public enum ContentDialogs {
             return "Added a \(kind.rawValue) at \(identifier) on \(siteName)."
         case .siteNotFound:
             return "Couldn’t find \(siteName)."
-        case .failed(let reason, _):
-            return "Couldn’t add the \(kind.rawValue): \(reason)"
+        case .failed(let reason, let failureKind):
+            // The reason can hold a path or a thrown error: log it, never speak it (#2292).
+            ContentCreateFailurePhrase.log(reason: reason, surface: "Shortcuts")
+            return "Couldn’t add the \(kind.rawValue) to \(siteName). \(ContentCreateFailurePhrase.cause(failureKind))"
         }
     }
 

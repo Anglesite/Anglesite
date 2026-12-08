@@ -113,8 +113,10 @@ public enum LinkPostDialogs {
                 : "Saved a link post draft on \(siteName)."
         case .siteNotFound:
             return "\(siteName) isn’t available right now."
-        case .failed(let reason, _):
-            return "Couldn’t add that link post to \(siteName): \(reason)"
+        case .failed(let reason, let kind):
+            // The reason can hold a path or a thrown error: log it, never speak it (#2292).
+            ContentCreateFailurePhrase.log(reason: reason, surface: "Shortcuts")
+            return "Couldn’t add that link post to \(siteName). \(ContentCreateFailurePhrase.cause(kind))"
         }
     }
 }
