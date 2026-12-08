@@ -624,6 +624,9 @@
     "Allowed MX hosts" : {
 
     },
+    "Already replacing this image — wait for it to finish" : {
+
+    },
     "Also check links to other sites during audits" : {
 
     },
@@ -631,6 +634,9 @@
 
     },
     "Also worth a look" : {
+
+    },
+    "Alt text" : {
 
     },
     "An article isn't showing to readers because it needs a fix." : {
@@ -827,6 +833,21 @@
 
     },
     "Apply a Theme…" : {
+
+    },
+    "Apply fix for alt text issue" : {
+
+    },
+    "Apply fix for broken link issue" : {
+
+    },
+    "Apply fix for contrast issue" : {
+
+    },
+    "Apply fix for heading order issue" : {
+
+    },
+    "Apply fix for image size issue" : {
 
     },
     "Apply this rewrite?" : {
@@ -1031,6 +1052,9 @@
 
     },
     "Bring to Front" : {
+
+    },
+    "Broken link" : {
 
     },
     "Browse All Versions…" : {
@@ -1296,6 +1320,9 @@
     "Choose an existing Anglesite site folder to import." : {
 
     },
+    "Choose an image file to replace this image" : {
+
+    },
     "Choose an image to insert into this page." : {
 
     },
@@ -1557,6 +1584,9 @@
     "Continue" : {
 
     },
+    "Contrast" : {
+
+    },
     "Control rate" : {
 
     },
@@ -1792,6 +1822,9 @@
 
     },
     "Couldn't read the GitHub token from the Keychain: %@" : {
+
+    },
+    "Couldn't read the dropped file" : {
 
     },
     "Couldn't read this site's saved UTM campaigns — they may be damaged. Saving now would replace them." : {
@@ -2163,6 +2196,12 @@
 
     },
     "Drag a link from your browser onto the Sites window to start a link post." : {
+
+    },
+    "Drop anywhere to add this image to the page" : {
+
+    },
+    "Drop onto a highlighted image to replace it, or anywhere else to add it to the page" : {
 
     },
     "Duplicate" : {
@@ -2600,6 +2639,9 @@
     "Heading 6" : {
 
     },
+    "Heading order" : {
+
+    },
     "Hero" : {
 
     },
@@ -2679,6 +2721,15 @@
 
     },
     "Image Playground…" : {
+
+    },
+    "Image edit failed" : {
+
+    },
+    "Image edit timed out" : {
+
+    },
+    "Image size" : {
 
     },
     "Images" : {
@@ -4295,6 +4346,9 @@
 
     },
     "Revoke" : {
+
+    },
+    "Rewriting…" : {
 
     },
     "Right" : {
@@ -5945,6 +5999,9 @@
 
     },
     "value" : {
+
+    },
+    "{category} issue: {message}" : {
 
     },
     "—" : {
