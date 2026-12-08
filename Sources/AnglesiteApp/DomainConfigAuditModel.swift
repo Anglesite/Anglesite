@@ -100,11 +100,7 @@ final class DomainConfigAuditModel {
         do {
             declared = try DomainConfigStore(sourceDirectory: site.sourceDirectory).load()
         } catch {
-            phase = Self.failed(.check, OwnerFacingCopy.failure(
-                String(localized: "Anglesite couldn't read this site's domain settings."),
-                safe: Step.check.safe,
-                next: String(localized: "Try again."),
-                error: error))
+            phase = Self.unreadableSettings(.check, error: error)
             return
         }
         guard let domain = declared.domain?.hostname, !domain.isEmpty else {
@@ -112,6 +108,7 @@ final class DomainConfigAuditModel {
                 title: Step.check.title,
                 message: OwnerPhrasing.compose(
                     happened: String(localized: "This site doesn't have a domain yet."),
+                    safe: Step.check.safe,
                     next: String(localized: "Choose Website ▸ Connect a Domain… first, then try again.")))
             return
         }
@@ -131,7 +128,15 @@ final class DomainConfigAuditModel {
             phase = Self.noSite(.apply)
             return
         }
-        let declared = (try? DomainConfigStore(sourceDirectory: site.sourceDirectory).load()) ?? DomainConfig()
+        // Stop rather than apply against an empty declaration if the file went bad after Check
+        // (#2368 review).
+        let declared: DomainConfig
+        do {
+            declared = try DomainConfigStore(sourceDirectory: site.sourceDirectory).load()
+        } catch {
+            phase = Self.unreadableSettings(.apply, error: error)
+            return
+        }
 
         phase = .reconciling(domain: domain)
 
@@ -259,6 +264,18 @@ final class DomainConfigAuditModel {
         .failed(title: step.title, message: failure.summary, detail: failure.detail)
     }
 
+    /// `anglesite.json` didn't decode. A retry reads the same file, so the next step is the
+    /// command that rewrites the domain section: Connect a Domain goes through
+    /// `DomainConfigStore.update`, which falls back to an empty config when the file doesn't
+    /// decode and then saves over it.
+    private static func unreadableSettings(_ step: Step, error: any Error) -> Phase {
+        failed(step, OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't read this site's domain settings."),
+            safe: step.safe,
+            next: String(localized: "Choose Website ▸ Connect a Domain… to set up the domain again, then try again."),
+            error: error))
+    }
+
     private static func noSite(_ step: Step) -> Phase {
         .failed(
             title: step.title,
@@ -290,24 +307,12 @@ final class DomainConfigAuditModel {
             detail: "No Cloudflare zone matched \"\(domain)\". The API token needs Zone Read permission for it.")
     }
 
-    /// A thrown failure while reading the live zone. The next step depends on the cause, as in
-    /// `OnionRoutingModel`; the error itself goes only in `detail`:
-    /// - a rejected token is fixed in Settings;
-    /// - a Cloudflare refusal (`.api`) fails the same way on retry, so point at its reason;
-    /// - other Cloudflare failures (5xx, 429, an unreadable reply) are worth another try;
-    /// - anything else is a connection problem.
+    /// A thrown failure while reading the live zone. The next step depends on the cause
+    /// (`CloudflareFailureCopy`); the error itself goes only in `detail`.
     private static func checkFailure(domain: String, error: any Error) -> Phase {
-        let next: String
-        switch error as? CloudflareError {
-        case .unauthorized:
-            next = String(localized: "Check your Cloudflare API token in Settings → Credentials. It needs permission to read zone settings and DNS. Then try again.")
-        case .api:
-            next = String(localized: "Cloudflare refused the request. Show Details has Cloudflare's reason.")
-        case .http, .malformedResponse:
-            next = String(localized: "Try again in a few minutes.")
-        case nil:
-            next = String(localized: "Check your internet connection, then try again.")
-        }
+        let next = CloudflareFailureCopy.nextStep(
+            for: error,
+            tokenStep: String(localized: "Check your Cloudflare API token in Settings → Credentials. It needs permission to read zone settings and DNS. Then try again."))
         return failed(.check, OwnerFacingCopy.failure(
             String(localized: "Anglesite couldn't read the settings for \(domain) from Cloudflare."),
             safe: Step.check.safe, next: next, error: error))
