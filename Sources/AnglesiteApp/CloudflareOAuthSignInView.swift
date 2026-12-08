@@ -107,11 +107,10 @@ struct CloudflareOAuthSignInView: View {
                 systemImage: "checkmark.circle.fill"
             )
             .font(.footnote)
-            .foregroundStyle(.green)
+            .labelStyle(.status(.success))
         case .failed(let message):
-            Text(message)
+            StatusLabel(message, tone: .danger)
                 .font(.footnote)
-                .foregroundStyle(.red)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
