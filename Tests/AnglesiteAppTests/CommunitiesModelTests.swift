@@ -121,7 +121,11 @@ final class CommunitiesModelTests {
         await model.join()
 
         #expect(model.joined.isEmpty)
-        #expect(model.errorMessage != nil)
+        #expect(model.errorTitle == "Couldn't Join the Community")
+        #expect(model.errorMessage
+            == "Anglesite couldn't join https://lemmy.ml/c/ghost. Nothing was joined. Check the community's address, then try again.")
+        #expect(model.errorMessage?.contains("not found") == false)
+        #expect(model.errorMessageDetail != nil)
     }
 
     @Test("confirmLeave unfollows and removes the community from the ledger")
@@ -191,7 +195,10 @@ final class CommunitiesModelTests {
         #expect(model.joined.count == 1)
         #expect(model.joinHandleText.isEmpty)
         // ...but the local write failed, and that must not be silent.
-        #expect(model.errorMessage != nil)
+        #expect(model.errorTitle == "Couldn't Save the Community")
+        #expect(model.errorMessage
+            == "You joined Birding, but Anglesite couldn't save it in its list on this Mac. Your membership is active. If the community is missing after you restart Anglesite, join it again.")
+        #expect(model.errorMessageDetail != nil)
     }
 
     @Test("a ledger-persistence failure after a successful leave surfaces errorMessage without losing the leave")
@@ -228,7 +235,9 @@ final class CommunitiesModelTests {
         #expect(model.joined.isEmpty)
         #expect(model.leaveConfirmation == nil)
         // ...but the local write failed, and that must not be silent.
-        #expect(model.errorMessage != nil)
+        #expect(model.errorMessage
+            == "You left Birding, but Anglesite couldn't remove it from its list on this Mac. You are no longer a member. If the community still shows after you restart Anglesite, leave it again.")
+        #expect(model.errorMessageDetail != nil)
     }
 
     @Test("confirmLeave clears a stale errorMessage on success")
@@ -250,7 +259,7 @@ final class CommunitiesModelTests {
         let fake = FakeTransport(["https://example.com/users/site/outbox": (202, "{}")])
         let model = Self.model(secretStore: secretStore, fake: fake)
         model.configure(site: Self.site(configDirectory: config, sourceDirectory: source))
-        model.errorMessage = "stale error from an earlier failure"
+        model.errorFailure = OwnerFacingCopy.Failure(summary: "stale error from an earlier failure", detail: nil)
 
         model.requestLeave(community)
         await model.confirmLeave()
@@ -292,7 +301,7 @@ final class CommunitiesModelTests {
         // is harmless (same fetch, same result) rather than a race — same pattern as
         // `loadTimelinePopulates` above.
         model.selectCommunity(community.id)
-        model.errorMessage = "stale error from an earlier failure"
+        model.errorFailure = OwnerFacingCopy.Failure(summary: "stale error from an earlier failure", detail: nil)
         await model.loadTimeline()
 
         #expect(model.errorMessage == nil)
@@ -670,11 +679,11 @@ final class CommunitiesModelTests {
         #expect(model.discoveryResults.count == 1)
         #expect(model.discoveryResults.first?.name == "birding")
         #expect(model.discoveryResults.first?.subscriberCount == 42)
-        #expect(model.discoveryErrorMessage == nil)
+        #expect(model.discoveryFailure == nil)
         #expect(model.isSearchingDiscovery == false)
     }
 
-    @Test("searchDiscovery surfaces a discoveryErrorMessage without touching the blocking alert")
+    @Test("searchDiscovery surfaces a discoveryFailure without touching the blocking alert")
     func searchDiscoveryFailureSurfacesInlineError() async throws {
         let (config, source) = try Self.makeSiteDirectories()
         defer { try? FileManager.default.removeItem(at: config.deletingLastPathComponent()) }
@@ -692,7 +701,11 @@ final class CommunitiesModelTests {
         await model.searchDiscovery()
 
         #expect(model.discoveryResults.isEmpty)
-        #expect(model.discoveryErrorMessage != nil)
+        #expect(model.discoveryFailure?.summary
+            == "Anglesite couldn't search lemmy.example. Check your internet connection or try a different source, then search again.")
+        // The server's body stays under Show Details (#2292).
+        #expect(model.discoveryFailure?.summary.contains("internal error") == false)
+        #expect(model.discoveryFailure?.detail != nil)
         // A search hiccup is recoverable in-panel (try again), not the alert-worthy failure
         // `errorMessage`'s `.alert` binds to.
         #expect(model.errorMessage == nil)
@@ -822,5 +835,58 @@ final class CommunitiesModelTests {
         #expect(model.joined.isEmpty)
         #expect(model.errorMessage != nil)
         #expect(model.discoveryPresented == true)
+    }
+
+    // MARK: - Owner-facing copy (#2292)
+
+    @Test("join without a published Fediverse site says what to turn on, with no detail")
+    func joinNotConnectedCopy() async throws {
+        let (config, source) = try Self.makeSiteDirectories()
+        defer { try? FileManager.default.removeItem(at: config.deletingLastPathComponent()) }
+        // No publish token: the site isn't provisioned for the Fediverse.
+        let model = Self.model(secretStore: InMemorySecretStore(), fake: FakeTransport([:]))
+        model.configure(site: Self.site(configDirectory: config, sourceDirectory: source))
+        model.joinHandleText = "!birding@lemmy.ml"
+
+        await model.join()
+
+        #expect(model.errorTitle == "Couldn't Join the Community")
+        #expect(model.errorMessage
+            == "This site isn't connected to the Fediverse yet. Nothing was joined. Turn on the Fediverse in Settings ▸ Workers, then publish again.")
+        #expect(model.errorMessageDetail == nil)
+    }
+
+    @Test("a network failure on join points at the connection")
+    func joinNetworkCopy() {
+        let failure = CommunitiesFailure.join(
+            "!birding@lemmy.ml", CommunityActorResolverError.requestFailed(status: 0, body: "offline"))
+        #expect(failure.summary
+            == "Anglesite couldn't join !birding@lemmy.ml. Nothing was joined. Check your internet connection, then try again.")
+        #expect(failure.detail?.contains("offline") == true)
+    }
+
+    @Test("a failed leave says the owner is still a member")
+    func leaveCopy() {
+        let failure = CommunitiesFailure.leave(
+            "Birding", CommunityMembershipError.requestFailed(status: 500, body: "server error"))
+        #expect(failure.summary
+            == "Anglesite couldn't leave Birding. You are still a member of this community. Check your internet connection, then try again.")
+        #expect(failure.detail?.contains("server error") == true)
+    }
+
+    @Test("a failed timeline load names how to retry")
+    func timelineCopy() {
+        let failure = CommunitiesFailure.timeline(
+            "Birding", GroupTimelineError.requestFailed(status: 500, body: "server error"))
+        #expect(failure.summary
+            == "Anglesite couldn't load the posts from Birding. Your membership is unchanged. Select a different community, then select this one again.")
+        #expect(failure.detail?.contains("server error") == true)
+    }
+
+    @Test("a bad search source points at the Source field")
+    func searchInvalidInstanceCopy() {
+        let failure = CommunitiesFailure.search("not a host", CommunitySearchError.invalidInstance)
+        #expect(failure.summary
+            == "Anglesite couldn't search not a host. Check the server name in Source, then search again.")
     }
 }
