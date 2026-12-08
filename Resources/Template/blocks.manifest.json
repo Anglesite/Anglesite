@@ -504,6 +504,28 @@
       "placement": {
         "allowedParents": null
       }
+    },
+    {
+      "path": "src/components/FileTree.astro",
+      "export": "FileTree",
+      "kind": "astro",
+      "name": "File Tree",
+      "description": "Files and folders drawn as a tree. Write one per line, indent to put it inside the folder above, end a folder with /, and add a note after #.",
+      "icon": null,
+      "propEditors": [
+        {
+          "prop": "tree",
+          "editor": "text"
+        },
+        {
+          "prop": "caption",
+          "editor": "text"
+        }
+      ],
+      "slots": [],
+      "placement": {
+        "allowedParents": null
+      }
     }
   ]
 }

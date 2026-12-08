@@ -19,7 +19,7 @@ interface ManifestModule {
 
 const manifest = JSON.parse(readFileSync("blocks.manifest.json", "utf8")) as { modules: ManifestModule[] };
 
-const BLOCKS = ["Callout", "Accordion", "Steps", "Tabs", "Tab", "Gallery", "GalleryImage", "MermaidDiagram", "AudioPlayer", "VideoPlayer", "Card", "CardGrid", "Badge"] as const;
+const BLOCKS = ["Callout", "Accordion", "Steps", "Tabs", "Tab", "Gallery", "GalleryImage", "MermaidDiagram", "AudioPlayer", "VideoPlayer", "Card", "CardGrid", "Badge", "FileTree"] as const;
 /** Blocks that enhance themselves with a script; every other block ships no JavaScript. */
 const SCRIPTED: ReadonlySet<Block> = new Set(["Tabs", "Gallery"]);
 /** The module each scripted block's `<script>` runs (tested in content-blocks.dom.spec.ts). */
@@ -28,9 +28,9 @@ const ENHANCERS = {
   Gallery: { fn: "enhanceGalleries", file: "gallery-enhance" },
 } as const;
 /** The owner-facing manifest name, where it isn't the component name. */
-const DISPLAY_NAMES: Partial<Record<Block, string>> = { GalleryImage: "Gallery Image", MermaidDiagram: "Diagram", AudioPlayer: "Audio Player", VideoPlayer: "Video Player", CardGrid: "Card Grid" };
+const DISPLAY_NAMES: Partial<Record<Block, string>> = { GalleryImage: "Gallery Image", MermaidDiagram: "Diagram", AudioPlayer: "Audio Player", VideoPlayer: "Video Player", CardGrid: "Card Grid", FileTree: "File Tree" };
 /** Blocks that take no child content. */
-const SLOTLESS: ReadonlySet<Block> = new Set(["GalleryImage", "MermaidDiagram"]);
+const SLOTLESS: ReadonlySet<Block> = new Set(["GalleryImage", "MermaidDiagram", "FileTree"]);
 type Block = (typeof BLOCKS)[number];
 
 const source = (block: Block) => readFileSync(`src/components/${block}.astro`, "utf8");
@@ -634,5 +634,47 @@ describe("Badge", () => {
     }
     const html = await render("Badge", {}, "<em>Only once</em>");
     expect(html.split("Only once").length - 1).toBe(1);
+  });
+});
+
+describe("FileTree", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  const TREE = "public/\n  audio/\n    episode-1.mp3  # the first show\n  favicon.ico\nREADME.md";
+
+  it("draws nested lists, with folders that fold away natively", async () => {
+    const html = await render("FileTree", { tree: TREE, caption: "What the site holds" }, "");
+    expect(html).toMatch(/<figure class="file-tree[^"]*"/);
+    expect(html.match(/<ul class="file-tree-list[^"]*"[^>]*role="list"/g)?.length).toBe(3);
+    expect(html.match(/<details open/g)?.length).toBe(2);
+    expect(html).toMatch(/<summary[^>]*>\s*<span class="file-tree-name[^"]*"[^>]*>public\/<\/span>/);
+    expect(html).toMatch(/<li class="file-tree-item file-tree-file[^"]*"[^>]*>\s*<span class="file-tree-name[^"]*"[^>]*>episode-1\.mp3<\/span>\s*<span class="file-tree-note[^"]*"[^>]*>the first show<\/span>/);
+    expect(html).toMatch(/<figcaption class="file-tree-caption[^"]*"[^>]*>What the site holds<\/figcaption>/);
+    expect(html).not.toMatch(/<script/);
+    expect(findings(html)).toEqual([]);
+  });
+
+  it("escapes names and notes as text", async () => {
+    const html = await render("FileTree", { tree: "<img src=x onerror=alert(1)>  # <b>bold</b>" }, "");
+    expect(html).not.toMatch(/<img|<b>/);
+    expect(html).toContain("&lt;img");
+    expect(findings(html)).toEqual([]);
+  });
+
+  it("on the published site, renders nothing for an empty tree", async () => {
+    vi.stubEnv("DEV", false);
+    for (const tree of ["", "   \n", " # only a note", undefined, 42]) {
+      expect((await render("FileTree", { tree }, "")).trim(), String(tree)).toBe("");
+    }
+  });
+
+  it("in the edit preview, says what to write in place of an empty tree", async () => {
+    const html = await render("FileTree", { tree: "" }, "");
+    expect(html).toMatch(/<p class="file-tree-notice[^"]*"[^>]*>This file tree shows once it has one file or folder per line/);
+    expect(html).not.toContain("<figure");
+    expect(findings(html)).toEqual([]);
+    expect(await render("FileTree", { tree: TREE }, "")).not.toContain("file-tree-notice");
   });
 });

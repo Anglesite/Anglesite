@@ -1,0 +1,100 @@
+---
+/**
+ * Content block (#2348): a list of files and folders drawn as a tree — what is in a download, how
+ * a project is laid out, where to put a file. Written as text (`src/lib/file-tree.ts`): one name
+ * per line, indented to go inside the folder above, a trailing `/` for a folder, and ` # ` before
+ * a note. Static HTML, no JavaScript.
+ *
+ * A folder is told apart by its trailing `/` in the text itself, not by an icon or colour, so it
+ * reads the same to everyone. Folders with something in them can be folded away (`<details>`).
+ *
+ * An empty tree renders nothing on the published page. While the site is being edited
+ * (`astro dev`, which the app's preview runs), it shows a short notice saying what to write.
+ */
+import FileTreeList from "./FileTreeList.astro";
+import { parseFileTree } from "../lib/file-tree";
+
+interface Props {
+  /** The files and folders, one per line ("public/\n  favicon.ico"). */
+  tree: string;
+  /** A line shown under the tree. */
+  caption?: string;
+}
+
+const { tree = "", caption } = Astro.props;
+const entries = parseFileTree(typeof tree === "string" ? tree : "");
+const note = caption?.trim();
+---
+{entries.length > 0 ? (
+  <figure class="file-tree">
+    <div class="file-tree-body">
+      <FileTreeList entries={entries} />
+    </div>
+    {note && <figcaption class="file-tree-caption">{note}</figcaption>}
+  </figure>
+) : import.meta.env.DEV && (
+  <p class="file-tree-notice">This file tree shows once it has one file or folder per line, such as "public/" with "favicon.ico" indented under it.</p>
+)}
+
+<style>
+  .file-tree {
+    margin-block: calc(var(--spacing-unit) * 6);
+    margin-inline: 0;
+  }
+
+  .file-tree-body {
+    padding: calc(var(--spacing-unit) * 4);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.9em;
+    overflow-x: auto;
+  }
+
+  .file-tree-body :global(.file-tree-list) {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* Each level is indented, with a guide line down its left edge. */
+  .file-tree-body :global(.file-tree-list .file-tree-list) {
+    margin-inline-start: 0.6em;
+    padding-inline-start: 1em;
+    border-inline-start: 1px solid var(--color-text-muted);
+  }
+
+  .file-tree-body :global(.file-tree-item) {
+    padding-block: 0.1em;
+  }
+
+  .file-tree-body :global(summary) {
+    cursor: pointer;
+  }
+
+  .file-tree-body :global(.file-tree-folder > .file-tree-name),
+  .file-tree-body :global(.file-tree-folder > details > summary > .file-tree-name) {
+    font-weight: 700;
+  }
+
+  .file-tree-body :global(.file-tree-note) {
+    margin-inline-start: 1em;
+    color: var(--color-text-muted);
+    font-family: var(--font-body);
+  }
+
+  .file-tree-caption {
+    margin-block-start: calc(var(--spacing-unit) * 2);
+    color: var(--color-text-muted);
+    font-size: 0.9em;
+  }
+
+  .file-tree-notice {
+    margin-block: calc(var(--spacing-unit) * 6);
+    padding: calc(var(--spacing-unit) * 3) calc(var(--spacing-unit) * 4);
+    border: 1px dashed var(--color-text-muted);
+    border-radius: var(--radius-md);
+    color: var(--color-text);
+  }
+</style>

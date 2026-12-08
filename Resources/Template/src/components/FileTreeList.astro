@@ -1,0 +1,35 @@
+---
+/**
+ * One level of a `FileTree` (#2348): not a block of its own. A folder with something in it is a
+ * native `<details open>`, so a visitor can fold it away with no JavaScript; its contents are the
+ * next level, drawn by this same component (`Astro.self`). Nested lists keep their list semantics,
+ * so screen readers say how deep each name is and how many are at that level.
+ */
+import type { FileTreeEntry } from "../lib/file-tree";
+
+interface Props {
+  entries: FileTreeEntry[];
+}
+
+const { entries } = Astro.props;
+---
+<ul class="file-tree-list" role="list">
+  {entries.map((entry) => (
+    <li class:list={["file-tree-item", entry.folder ? "file-tree-folder" : "file-tree-file"]}>
+      {entry.children.length > 0 ? (
+        <details open>
+          <summary>
+            <span class="file-tree-name">{entry.name}</span>
+            {entry.note && <span class="file-tree-note">{entry.note}</span>}
+          </summary>
+          <Astro.self entries={entry.children} />
+        </details>
+      ) : (
+        <>
+          <span class="file-tree-name">{entry.name}</span>
+          {entry.note && <span class="file-tree-note">{entry.note}</span>}
+        </>
+      )}
+    </li>
+  ))}
+</ul>
