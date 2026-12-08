@@ -148,8 +148,11 @@ public final class ContentUndoCoordinator {
         if opensGroup { undoManager.beginUndoGrouping() }
         for mutation in mutations { register(mutation) }
         if opensGroup {
-            undoManager.endUndoGrouping()
+            // Name the group while it is still open, as `UndoBridge.register` does: with no open
+            // group (`groupsByEvent` off, as in tests), `setActionName` throws
+            // NSInternalInconsistencyException ("must begin a group before registering undo").
             undoManager.setActionName(mutations[0].actionName)
+            undoManager.endUndoGrouping()
         }
     }
 
