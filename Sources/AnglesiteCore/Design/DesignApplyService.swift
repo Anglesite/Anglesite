@@ -86,7 +86,7 @@ public enum DesignApplyService {
     static let designContextRelativePath = "DESIGN.md"
     static let productContextRelativePath = "PRODUCT.md"
 
-    /// The `Source/`-relative files ``apply(_:to:fileManager:)`` may write for `input`, so a
+    /// The `Source/`-relative files ``apply(_:to:fileManager:)-(_,URL,_)`` may write for `input`, so a
     /// caller can snapshot them first (an accepted assistant theme is one ⌘Z step, #2330).
     public static func relativePaths(writtenBy input: DesignApplyInput) -> [String] {
         var paths: [String] = []
