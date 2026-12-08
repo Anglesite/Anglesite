@@ -532,7 +532,8 @@ Both Linux test steps also tee their output and, on failure, run
 compile error shows as an annotation with a repo-relative path, and the job
 summary has the error digest. A failing *test* (not a compile error) gets no
 annotation, on Linux or macOS: the summary shows the log's last 40 lines, so
-search the raw log for `✘` to find it.
+search the raw log for `✘` to find it
+([#2405](https://github.com/Anglesite/Anglesite/issues/2405) tracks annotating these too).
 
 ## Cache-key troubleshooting (all lanes)
 
