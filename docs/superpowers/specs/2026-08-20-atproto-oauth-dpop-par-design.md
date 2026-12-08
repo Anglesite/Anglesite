@@ -62,7 +62,7 @@ against a static, pre-registered client. atproto has neither:
 | Abstraction level | New standalone `ATProtoOAuthClient`, no shared `OAuthEngine` across Cloudflare/IndieAuth/atproto | This codebase has already rejected a generalized token-onboarding abstraction once (`GitHubTokenOnboarding`, out of scope for #654); the three flows differ enough (PAR/DPoP required or not, identity resolution or not) that a shared engine would mostly be conditionals |
 | DPoP implementation | Reuse `DPoPKeyPair`/`DPoPNonceChallenge` unchanged | Already RFC 9449-compliant and provider-agnostic despite currently only being used by IndieAuth/Micropub; no reason to fork it |
 | PAR implementation | New, small, standalone type — not folded into `DPoPKeyPair` | PAR is a distinct spec concept (request pushing) from proof-of-possession; keeping it separate matches "one clear purpose per unit" |
-| Redirect mechanism | `https://auth.anglesite.dwk.io/atproto-callback` (owner decision, 2026-09-04, on #1485; shipped in #1889), superseding the custom-URI-scheme choice below | The owner's infra decision routed redirect handling through the same host as the client-metadata document, mirroring Cloudflare's universal-link callback shape instead of a custom scheme |
+| Redirect mechanism | `https://auth.anglesite.dwk.io/atproto-callback` (owner decision, 2026-09-04, on #1485; shipped in #1889; the app side aligned in #2360), superseding the custom-URI-scheme choice below | The owner's infra decision routed redirect handling through the same host as the client-metadata document, mirroring Cloudflare's universal-link callback shape instead of a custom scheme |
 | ~~Redirect mechanism (superseded)~~ | ~~Custom URI scheme (e.g. `io.dwk.anglesite:/oauth-callback`), not Associated Domains/universal link~~ | ~~Simpler, no domain-verification dependency, and the more typical shape for atproto native OAuth clients; deliberately diverges from Cloudflare's universal-link choice~~ |
 | Client-metadata hosting | `https://auth.anglesite.dwk.io/atproto/client-metadata.json`, served statically by `Workers/anglesite-oauth-callback/` alongside its existing Cloudflare OAuth callback (owner decision, 2026-09-04, on #1485; shipped in #1889) | Reuses the Worker that already serves `/oauth-callback` and the Apple App Site Association document, rather than standing up a second host |
 | Session storage scope | Per-site, mirroring `posse:<siteID>:bluesky-app-password` and `indieAuthDPoPKey`'s two-key shape | A site's Bluesky identity is already modeled as site-scoped credential state; no reason to diverge for OAuth |
@@ -143,7 +143,7 @@ two-key pattern rather than Cloudflare's un-scoped keys:
 - **Sign-in attempt** (triggered by a future UI, out of scope here): identifier in →
   `ATProtoIdentityResolver.resolve(_:)` → `ATProtoAuthServerMetadata.discover(pdsURL:)` →
   generate/load `DPoPKeyPair` for this site → `ATProtoPushedAuthorizationRequest.push(...)` →
-  `request_uri` → build `authorize` URL → `ASWebAuthenticationSession` (custom-scheme redirect) →
+  `request_uri` → build `authorize` URL → `ASWebAuthenticationSession` (`.https(host:path:)` callback on `auth.anglesite.dwk.io/atproto-callback`, via Associated Domains) →
   `authorizationCode(from:matching:)` validates `state` → `ATProtoOAuthClient.exchange(code:for:)` →
   `ATProtoOAuthSession` → persisted via the new `SecretAccounts` entries.
 - **Refresh** (called by a future consumer before an XRPC request, when `expiresAt` has passed):
@@ -186,8 +186,8 @@ two-key pattern rather than Cloudflare's un-scoped keys:
   *new* refresh token is what gets persisted, not the old one).
 - `SecretStore`/`PlatformSecretStore` tests — extend for the new site-scoped key set, mirroring the
   existing IndieAuth pair tests.
-- **Not covered by automated tests:** the live custom-URI-scheme redirect handoff against a real
-  signed build (needs a manual verification pass once implementation starts), and whether any real
+- **Not covered by automated tests:** the live Associated Domains redirect handoff against a real
+  company-team-signed build (#1767) (needs a manual verification pass once implementation starts), and whether any real
   PDS's PAR/token endpoints behave exactly as RFC 9449/atproto's OAuth profile describes (both
   Bluesky's own PDS and third-party PDSes should be checked — atproto is a federated protocol, and
   it can't be assumed every implementation is equally spec-compliant).
@@ -208,9 +208,12 @@ two-key pattern rather than Cloudflare's un-scoped keys:
   currently authenticate via `createSession` + Bearer JWT from the app password; wiring them to
   consume `ATProtoOAuthSession` (DPoP-proofed requests instead of a plain Bearer header) is a
   separate follow-up.
-- **Scope string.** atproto OAuth scopes (`atproto`, `transition:generic`, etc.) aren't finalized
-  here — should be verified against whatever XRPC methods `BlueskyPOSSEClient`/`BlueskyThreadClient`
-  actually call before implementation.
+- **Scope string.** *Resolved in #2347.* The scope is granular, not `transition:generic`: `atproto`,
+  a `repo:` grant for each collection the app writes (narrowed by `action=` where it never deletes),
+  and `blob:image/*`. No `rpc:` grants — backfeed reads use the public AppView without auth. No
+  fallback to a transitional scope. `ATProtoOAuthScope` in `ATProtoOAuthClient.swift` is the source
+  of truth; the callback Worker's client metadata must match it, and `ATProtoOAuthClientMetadataTests`
+  enforces both that and the grant-to-call-site trace.
 
 ## Epic touchpoints
 

@@ -32,8 +32,8 @@ private struct GeneralSettingsView: View {
     var body: some View {
         Form {
             Section("Editing") {
-                Toggle("Auto-generate alt text for dropped images", isOn: $autoGenerateAltText)
-                Text("When you drop an image onto the preview, Anglesite uses Apple's on-device vision model to write descriptive alt text and applies it automatically. Runs locally; requires Apple Intelligence to be enabled. Purely decorative images get empty alt text and role=\"presentation\".")
+                Toggle("Suggest descriptions for dropped images", isOn: $autoGenerateAltText)
+                Text("When you drop an image onto a page you're editing, Anglesite uses Apple's on-device vision model to suggest a description for screen readers. The suggestion waits in the inspector, and nothing changes until you choose Use Suggestion. Runs locally; requires Apple Intelligence to be enabled.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Toggle("Auto-suggest descriptions for new pages and posts", isOn: $autoGeneratePageCopy)
