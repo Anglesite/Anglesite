@@ -3176,7 +3176,7 @@ final class SiteWindowModel {
                 } catch {
                     await LogCenter.shared.append(
                         source: "publish:\(site.id)", stream: .stderr,
-                        text: "the preview couldn't catch up with the restored files: \(error.localizedDescription)")
+                        text: "the preview couldn't catch up with the restored files: \(error.localizedDescription)") // owner-error-text: not shown (Debug pane)
                 }
                 preview.reloadPreview()
                 await resumeNow(publishingSiteFiles: created != nil)
