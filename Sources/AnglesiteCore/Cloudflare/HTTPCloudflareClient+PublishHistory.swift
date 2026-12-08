@@ -79,7 +79,7 @@ extension HTTPCloudflareClient {
         return ISO8601DateFormatter().date(from: string)
     }
 
-    private static func pathComponent(_ name: String) -> String {
+    static func pathComponent(_ name: String) -> String {
         name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? name
     }
 }
