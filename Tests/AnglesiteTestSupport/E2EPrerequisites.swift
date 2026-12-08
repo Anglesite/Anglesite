@@ -30,13 +30,17 @@ public enum E2EPrerequisites {
         // install) crashes the server on load before it ever listens. Gating on both the MCP SDK and
         // `sharp` means an incomplete install yields a *skip* with a clear reason instead of an
         // opaque connect timeout. (CI installs deps fresh, so this only bites stale local checkouts.)
-        let bootCriticalDeps = ["@modelcontextprotocol/sdk", "sharp"]
+        // The MCP SDK is `@modelcontextprotocol/sdk` in older sidecars and the split v2
+        // `@modelcontextprotocol/server` in newer ones (v1.14.0, CI's pin); accept either, or a
+        // newer pin would make every gated E2E test skip silently.
+        func installed(_ dep: String) -> Bool {
+            FileManager.default.fileExists(
+                atPath: candidate.appendingPathComponent("node_modules/\(dep)").path)
+        }
         guard FileManager.default.isReadableFile(
                 atPath: candidate.appendingPathComponent("server/index.mjs").path),
-              bootCriticalDeps.allSatisfy({ dep in
-                  FileManager.default.fileExists(
-                    atPath: candidate.appendingPathComponent("node_modules/\(dep)").path)
-              })
+              installed("@modelcontextprotocol/server") || installed("@modelcontextprotocol/sdk"),
+              installed("sharp")
         else { return nil }
         return candidate
     }

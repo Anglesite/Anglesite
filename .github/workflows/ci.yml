@@ -570,9 +570,11 @@ jobs:
           # the MCP 2026-07-28 stateless spec (sidecar #432) that this e2e lane's
           # MCPClientHTTPEndToEndTests needs — the app's HTTPTransport/MCPClient stopped
           # sending `initialize` in this same PR (#1277), which a pre-v1.9.0 (sessionful)
-          # server rejects with 400. Bump this pin again the next time a newer sidecar
-          # feature becomes load-bearing for CI.
-          ref: v1.9.0
+          # server rejects with 400. v1.14.0 is the first pnpm-locked release, so this lane
+          # also exercises install-sidecar-deps.sh's pnpm path and packageManager integrity
+          # check. Bump this pin again the next time a newer sidecar feature becomes
+          # load-bearing for CI.
+          ref: v1.14.0
           path: anglesite-plugin
 
       - name: Set up Node (for plugin MCP server tests)
