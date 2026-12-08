@@ -265,17 +265,7 @@ private struct CommunityDiscoverySheet: View {
                 .foregroundStyle(.secondary)
 
             if let failure = communities.discoveryFailure {
-                VStack(alignment: .leading, spacing: 2) {
-                    Label {
-                        Text(failure.summary)
-                    } icon: {
-                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
-                    }
-                    .font(.callout)
-                    if let detail = failure.detail {
-                        FailureDetailsView(detail: detail)
-                    }
-                }
+                FailureNote(failure: failure, font: .callout)
             }
 
             Group {

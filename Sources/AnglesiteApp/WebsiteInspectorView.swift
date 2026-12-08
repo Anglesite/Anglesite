@@ -38,22 +38,6 @@ struct WebsiteInspectorView: View {
         }
     }
 
-    /// The owner sentence with a warning icon, then the raw reason under Show Details (#2292).
-    @ViewBuilder
-    private func failureNote(_ failure: OwnerFacingCopy.Failure) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Label {
-                Text(failure.summary)
-            } icon: {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
-            }
-            .font(.callout)
-            if let detail = failure.detail {
-                FailureDetailsView(detail: detail)
-            }
-        }
-    }
-
     @ViewBuilder private var content: some View {
         switch tab {
         case .metadata:
@@ -61,7 +45,7 @@ struct WebsiteInspectorView: View {
                 // A failed load leaves the fields empty; say so, with a way to load again (#2292).
                 if let failure = model.loadFailure {
                     VStack(alignment: .leading, spacing: 4) {
-                        failureNote(failure)
+                        FailureNote(failure: failure, font: .callout)
                         Button("Try Again") { Task { await model.load() } }
                             .disabled(model.isLoading)
                     }
@@ -95,7 +79,7 @@ struct WebsiteInspectorView: View {
                     }
                 }
                 ForEach(Array(model.saveFailures.enumerated()), id: \.offset) { _, failure in
-                    failureNote(failure)
+                    FailureNote(failure: failure, font: .callout)
                 }
                 Section {
                     Button("More Settings…") { openMoreSettings() }
