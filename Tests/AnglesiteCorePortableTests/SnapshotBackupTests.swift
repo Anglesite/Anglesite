@@ -90,6 +90,37 @@ struct SnapshotBackupTests {
         #expect(try repo.bareGit("log", "draft", "--format=", "--name-only").split(separator: "\n").contains(".env") == false)
     }
 
+    @Test("a snapshot never replaces work pushed from somewhere else (#2350 review)")
+    func refusesToOverwriteOutsideWork() async throws {
+        let repo = try siteWithEnvInHistory()
+        defer { repo.remove() }
+        guard case .pushed = await live.push(repo.url, "draft", "Backup", "test") else {
+            Issue.record("expected a push"); return
+        }
+        // Someone pushes an ordinary commit on top of the snapshot from another clone.
+        let other = repo.root.appendingPathComponent("other")
+        try Repo.run(repo.root, "/usr/bin/git", ["clone", "--quiet", "-b", "draft", repo.bare.path, other.path])
+        try "elsewhere\n".write(to: other.appendingPathComponent("elsewhere.md"), atomically: true, encoding: .utf8)
+        for args in [["add", "-A"], ["-c", "user.name=O", "-c", "user.email=o@example.invalid", "commit", "--quiet", "-m", "outside"],
+                     ["push", "--quiet", "origin", "draft"]] {
+            try Repo.run(other, "/usr/bin/git", args)
+        }
+        let outside = try repo.bareGit("rev-parse", "draft")
+
+        try repo.write("about.md", "about\n")
+        try repo.commitAll("about page")
+        #expect(await live.prepare(repo.url, "draft", "test") == .failed(reason: SnapshotBackup.divergedReason))
+        #expect(try repo.bareGit("rev-parse", "draft") == outside)
+    }
+
+    @Test("the trailer names the local commit a snapshot was made from")
+    func snapshotSource() {
+        let sha = String(repeating: "a", count: 40)
+        #expect(SnapshotBackup.snapshotSource(SnapshotBackup.message(subject: "Backup", localSHA: sha)) == sha)
+        #expect(SnapshotBackup.snapshotSource("Backup\n\nAnglesite-Snapshot: not-a-sha\n") == nil)
+        #expect(SnapshotBackup.snapshotSource("Backup") == nil)
+    }
+
     @Test("another Mac's snapshot is found after a fetch")
     func detectAfterFetch() async throws {
         let repo = try siteWithEnvInHistory()

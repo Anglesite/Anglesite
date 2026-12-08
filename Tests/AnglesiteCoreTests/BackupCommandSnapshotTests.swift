@@ -164,4 +164,83 @@ struct BackupCommandSnapshotTests {
             .backup(siteID: "s", siteDirectory: site, snapshot: true)
         #expect(result == .failed(reason: "offline", exitCode: nil))
     }
+
+    // MARK: Real git, end to end (#2350 review)
+
+    @discardableResult
+    private static func git(_ dir: URL, _ args: String...) throws -> String {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        process.arguments = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid"] + args
+        process.currentDirectoryURL = dir
+        let out = Pipe()
+        process.standardOutput = out
+        try process.run()
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        try #require(process.terminationStatus == 0, "git \(args.joined(separator: " ")) failed")
+        return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    @Test("snapshot, then a commit pushed from elsewhere, then backups: the outside work is never replaced",
+          .enabled(if: FileManager.default.isExecutableFile(atPath: "/usr/bin/git")))
+    func snapshotThenOutsideCommitThenBackup() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("snapshot-e2e-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let site = root.appendingPathComponent("site"), bare = root.appendingPathComponent("origin.git")
+        let other = root.appendingPathComponent("other")
+        try FileManager.default.createDirectory(at: site, withIntermediateDirectories: true)
+        try Self.git(root, "init", "--quiet", "--bare", bare.path)
+        try Self.git(site, "init", "--quiet", "-b", "draft")
+        try Self.git(site, "config", "user.name", "Test")
+        try Self.git(site, "config", "user.email", "test@example.invalid")
+        try Self.git(site, "remote", "add", "origin", bare.path)
+        try "API_KEY=value\n".write(to: site.appendingPathComponent(".env"), atomically: true, encoding: .utf8)
+        try "hello\n".write(to: site.appendingPathComponent("index.md"), atomically: true, encoding: .utf8)
+        try Self.git(site, "add", "-A")
+        try Self.git(site, "commit", "--quiet", "-m", "add settings")
+        try Self.git(site, "rm", "--cached", "--quiet", ".env")
+        try ".env\n".write(to: site.appendingPathComponent(".gitignore"), atomically: true, encoding: .utf8)
+        try Self.git(site, "add", ".gitignore")
+        try Self.git(site, "commit", "--quiet", "-m", "keep settings out")
+
+        let cmd = BackupCommand(
+            gate: SourcePublishGate(
+                templateDirectory: { nil },
+                runtime: { _ in .init(scriptsCopy: nil, scan: { _ in .passed(warnings: []) }) },
+                logCenter: LogCenter(), gitCommitBatch: { _, _, _ in nil }),
+            snapshots: .live)
+
+        // 1. A normal backup of an edit is blocked by the history; a snapshot goes through.
+        try "edit\n".write(to: site.appendingPathComponent("index.md"), atomically: true, encoding: .utf8)
+        guard case .blocked(let failures, _) = await cmd.backup(siteID: "s", siteDirectory: site) else {
+            Issue.record("expected the history to block"); return
+        }
+        #expect(failures.map(\.category) == [.envFileInHistory])
+        guard case .succeeded = await cmd.backup(siteID: "s", siteDirectory: site, snapshot: true) else {
+            Issue.record("expected the snapshot to succeed"); return
+        }
+
+        // 2. Someone pushes an ordinary commit on top of the snapshot from another clone.
+        try Self.git(root, "clone", "--quiet", "-b", "draft", bare.path, other.path)
+        try "elsewhere\n".write(to: other.appendingPathComponent("elsewhere.md"), atomically: true, encoding: .utf8)
+        try Self.git(other, "add", "-A")
+        try Self.git(other, "commit", "--quiet", "-m", "outside")
+        try Self.git(other, "push", "--quiet", "origin", "draft")
+        let outside = try Self.git(root, "--git-dir", bare.path, "rev-parse", "draft")
+
+        // 3. This Mac edits and backs up: still in snapshot mode, but the outside work is kept.
+        try "about\n".write(to: site.appendingPathComponent("about.md"), atomically: true, encoding: .utf8)
+        #expect(await cmd.backup(siteID: "s", siteDirectory: site) == .failed(reason: SnapshotBackup.divergedReason, exitCode: nil))
+        #expect(try Self.git(root, "--git-dir", bare.path, "rev-parse", "draft") == outside)
+
+        // 4. The fetch moved this Mac's view to the outside commit (no trailer): a normal backup
+        //    is blocked by the history again, and the snapshot is refused the same way.
+        guard case .blocked = await cmd.backup(siteID: "s", siteDirectory: site) else {
+            Issue.record("expected the history to block"); return
+        }
+        #expect(await cmd.backup(siteID: "s", siteDirectory: site, snapshot: true)
+            == .failed(reason: SnapshotBackup.divergedReason, exitCode: nil))
+        #expect(try Self.git(root, "--git-dir", bare.path, "rev-parse", "draft") == outside)
+    }
 }

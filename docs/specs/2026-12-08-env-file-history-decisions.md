@@ -17,8 +17,8 @@ The owner answered four questions on 2026-12-08.
 ## Decisions
 
 1. **Detect: block.** `SourcePublishGate` runs a history check (`EnvFileHistory`) after its
-   integrity check. It reads only the commits the remote does not have (reachable from `HEAD`,
-   not from `refs/remotes/*`). A commit that adds or changes an environment file that `HEAD` no
+   integrity check. It reads only the commits `origin` does not have (reachable from `HEAD`,
+   not from `refs/remotes/origin/*`). A commit that adds or changes an environment file that `HEAD` no
    longer has is a blocker (`.envFileInHistory`). A file still in `HEAD` is left to the source
    scan, which has its own repair. When the history cannot be read, the gate refuses; it never
    passes by default. File contents are never read.
@@ -32,6 +32,10 @@ The owner answered four questions on 2026-12-08.
    `refs/remotes/origin/<branch>` moves to it. `HEAD` and the local branch do not move, and iCloud
    sync is not touched. The gate skips the history check for a snapshot (it sends no history),
    but the source scan still checks every snapshot.
+   - **Never over outside work.** A snapshot replaces the remote's files with this Mac's, so it
+     is refused when the remote tip's content is not in local history (the tip is not an
+     ancestor of `HEAD`, and its trailer names no local ancestor). That keeps commits pushed from
+     somewhere else (#72).
    - **The mode persists.** A backup whose remote tip carries the trailer stays in snapshot mode,
      read without a fetch. A Mac whose normal push is rejected fetches and checks the trailer,
      then sends a snapshot. A first squash-to-one-commit design was dropped because iCloud sync
@@ -48,5 +52,8 @@ The owner answered four questions on 2026-12-08.
   shorter than the local history; the local copy (and iCloud) keeps the full history.
 - A remote that already holds the file (pushed before Anglesite knew) is out of scope: the
   history check ignores what the remote has. The password hint covers that case.
+- The history check reads this Mac's last view of `origin`, without a fetch. A view left from
+  before `origin` was pointed at another repository can hide commits the new one never had.
+  Anglesite never changes `origin` itself.
 - Snapshot pushes use only fetch, a detached commit (`git_commit_create` with no ref update),
   push by refspec and a ref update — no new dependency.

@@ -15,6 +15,11 @@ import SwiftGit2
 /// - its one parent is the remote branch's tip after a fetch (none if the remote has no branch);
 /// - its message ends with the trailer `Anglesite-Snapshot: <local HEAD>`.
 ///
+/// A snapshot replaces the remote's files with this Mac's, so it is only made when the remote
+/// tip's content is already in `HEAD`'s history: the tip is an ancestor of `HEAD`, or its trailer
+/// names one. Otherwise ``Operations/prepare`` refuses (``divergedReason``) rather than undo work
+/// pushed from somewhere else (#72; #2350 review).
+///
 /// It is pushed as `<snapshot>:refs/heads/<branch>` (a fast-forward on the remote), and
 /// `refs/remotes/origin/<branch>` is moved to it. `HEAD` and the local branch stay where they are.
 ///
@@ -80,6 +85,22 @@ public enum SnapshotBackup {
     static func isSnapshotMessage(_ message: String) -> Bool {
         message.split(whereSeparator: \.isNewline).contains { $0.hasPrefix(trailer) }
     }
+
+    /// The local commit a snapshot was made from (its trailer value), or `nil` when `message`
+    /// has no well-formed trailer.
+    static func snapshotSource(_ message: String) -> String? {
+        for line in message.split(whereSeparator: \.isNewline) where line.hasPrefix(trailer) {
+            let value = line.dropFirst(trailer.count).trimmingCharacters(in: .whitespaces)
+            let isHex = value.allSatisfy { $0.isHexDigit }
+            if isHex, value.count == 40 || value.count == 64 { return value }
+        }
+        return nil
+    }
+
+    /// Why a snapshot is refused when the backup copy has work this Mac doesn't have (#2350
+    /// review): a snapshot holds this Mac's files only, so stacking it would undo that work.
+    static let divergedReason =
+        "the backup copy has changes made somewhere else that aren't on this Mac yet, so Anglesite won't replace them. Let iCloud finish syncing this site, or bring those changes to this Mac, then back up again."
 
     #if canImport(Darwin)
     public static let live = Operations(
@@ -158,7 +179,25 @@ public enum SnapshotBackup {
         defer { git_commit_free(head) }
         guard let tip = commit(named: "refs/remotes/origin/\(branch)", in: repo) else { return .ready }
         defer { git_commit_free(tip) }
-        return git_oid_equal(git_commit_tree_id(tip), git_commit_tree_id(head)) != 0 ? .unchanged : .ready
+        if git_oid_equal(git_commit_tree_id(tip), git_commit_tree_id(head)) != 0 { return .unchanged }
+        // The snapshot replaces the remote's files with HEAD's, so the remote tip's content must
+        // already be in HEAD's history: either the tip itself, or the commit it is a snapshot of.
+        if isAncestor(git_commit_id(tip), of: git_commit_id(head), in: repo) { return .ready }
+        guard let message = git_commit_message(tip),
+              let source = snapshotSource(String(cString: message))
+        else { return .failed(reason: divergedReason) }
+        var sourceOID = git_oid()
+        guard git_oid_fromstr(&sourceOID, source) == GIT_OK.rawValue,
+              isAncestor(&sourceOID, of: git_commit_id(head), in: repo)
+        else { return .failed(reason: divergedReason) }
+        return .ready
+    }
+
+    /// `ancestor` is `descendant` or one of its ancestors. An unknown commit is not.
+    private static func isAncestor(
+        _ ancestor: UnsafePointer<git_oid>, of descendant: UnsafePointer<git_oid>, in repo: Repository
+    ) -> Bool {
+        git_oid_equal(ancestor, descendant) != 0 || git_graph_descendant_of(repo.pointer, descendant, ancestor) == 1
     }
 
     static func libgit2Push(_ root: URL, branch: String, subject: String, tokenProvider: InProcessGit.TokenProvider) -> Pushed {
@@ -256,9 +295,17 @@ public enum SnapshotBackup {
         guard let headTree = await git(["rev-parse", "--verify", "--quiet", "HEAD^{tree}"], in: root, source: source) else {
             return .failed(reason: "this site has no saved version yet")
         }
-        let tipTree = await git(
-            ["rev-parse", "--verify", "--quiet", "refs/remotes/origin/\(branch)^{tree}"], in: root, source: source)
-        return tipTree == headTree ? .unchanged : .ready
+        guard let tip = await git(
+            ["rev-parse", "--verify", "--quiet", "refs/remotes/origin/\(branch)^{commit}"], in: root, source: source)
+        else { return .ready }
+        if await git(["rev-parse", "\(tip)^{tree}"], in: root, source: source) == headTree { return .unchanged }
+        // See `libgit2Prepare`: the remote's content must already be in HEAD's history.
+        if await git(["merge-base", "--is-ancestor", tip, "HEAD"], in: root, source: source) != nil { return .ready }
+        guard let message = await git(["log", "-1", "--format=%B", tip], in: root, source: source),
+              let snapshotOf = snapshotSource(message),
+              await git(["merge-base", "--is-ancestor", snapshotOf, "HEAD"], in: root, source: source) != nil
+        else { return .failed(reason: divergedReason) }
+        return .ready
     }
 
     static func subprocessPush(_ root: URL, branch: String, subject: String, source: String) async -> Pushed {

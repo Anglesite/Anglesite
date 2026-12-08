@@ -59,6 +59,34 @@ struct EnvFileHistoryTests {
         #expect(await EnvFileHistory.live(repo.url) == [])
     }
 
+    @Test("a non-ASCII path still in the current version is left to the source scan (#2350 review)")
+    func nonASCIIPathInHead() async throws {
+        let repo = try Repo()
+        defer { repo.remove() }
+        try repo.write("café/.env", "API_KEY=value\n")
+        try repo.commitAll("add settings")
+        #expect(await EnvFileHistory.live(repo.url) == [])
+        try repo.git("rm", "--cached", "--quiet", "café/.env")
+        try repo.git("commit", "--quiet", "-m", "keep settings out")
+        #expect(await EnvFileHistory.live(repo.url) == ["café/.env"])
+    }
+
+    @Test("only origin counts as sent; another remote does not (#2350 review)")
+    func onlyOriginCounts() async throws {
+        let repo = try Repo()
+        defer { repo.remove() }
+        try repo.write(".env", "API_KEY=value\n")
+        try repo.commitAll("add settings")
+        let upstream = repo.root.appendingPathComponent("upstream.git")
+        try Repo.run(repo.root, "/usr/bin/git", ["init", "--quiet", "--bare", upstream.path])
+        try repo.git("remote", "add", "upstream", upstream.path)
+        try repo.git("push", "--quiet", "upstream", "draft")
+        try repo.git("fetch", "--quiet", "upstream")
+        try repo.git("rm", "--cached", "--quiet", ".env")
+        try repo.git("commit", "--quiet", "-m", "keep settings out")
+        #expect(await EnvFileHistory.live(repo.url) == [".env"])
+    }
+
     @Test("no commit yet is nothing to find; no repository can't be checked")
     func edges() async throws {
         let repo = try Repo()

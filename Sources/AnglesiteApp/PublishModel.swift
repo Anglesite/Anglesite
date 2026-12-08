@@ -51,9 +51,10 @@ final class PublishModel {
     private var refreshTask: Task<Void, Never>?
     /// Site parked while the token prompt is open; retried once a token verifies. `nil` outside
     /// that flow.
-    private var pendingPublish: (siteID: String, source: URL, repoName: String)?
+    /// `snapshot` carries "Publish Current Files Only" across the prompt (#2350).
+    private var pendingPublish: (siteID: String, source: URL, repoName: String, snapshot: Bool)?
     /// The most recent publish, for "Publish Current Files Only" (#2350).
-    private var lastPublish: (siteID: String, source: URL, repoName: String)?
+    private var lastPublish: (siteID: String, source: URL, repoName: String, snapshot: Bool)?
 
     init(
         bootstrap: RepoBootstrap = .live(),
@@ -111,7 +112,7 @@ final class PublishModel {
             pendingPublish = nil
             tokenPromptPresented = false
             tokenVerification = .idle
-            start(siteID: pending.siteID, source: pending.source, repoName: pending.repoName)
+            start(siteID: pending.siteID, source: pending.source, repoName: pending.repoName, snapshot: pending.snapshot)
         case .stay(let message):
             tokenVerification = .failed(message: message)
         case .abort:
@@ -157,7 +158,7 @@ final class PublishModel {
     /// `consume` loop over the same window.
     private func start(siteID: String, source: URL, repoName: String, snapshot: Bool = false) {
         guard !isRunning else { return }
-        lastPublish = (siteID, source, repoName)
+        lastPublish = (siteID, source, repoName, snapshot)
         phase = .running(milestone: "Starting…")
         sheetPresented = true
         blockedPresented = false
@@ -177,7 +178,7 @@ final class PublishModel {
             case .progress(_, let message): phase = .running(milestone: message)
             case .needsAuth:
                 phase = .needsAuth
-                pendingPublish = (siteID, source, repoName)
+                pendingPublish = lastPublish ?? (siteID, source, repoName, false)
                 tokenVerification = .idle
                 tokenPromptPresented = true
                 sheetPresented = false
