@@ -382,6 +382,8 @@ jobs:
       # 2.5s bound here (run 47933693693) on a PR that changed no Swift. Skip them in the
       # parallel run and run them on their own, not in parallel.
       - name: Test
+        # The swift image's default `run` shell is sh, which has no `source`.
+        shell: bash
         run: |
           source scripts/lib/timing-sensitive-tests.sh
           swift test -c debug --parallel --skip "$TIMING_SENSITIVE_TEST_FILTER"
