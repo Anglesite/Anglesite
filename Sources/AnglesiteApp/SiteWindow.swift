@@ -1699,7 +1699,7 @@ struct SiteWindow: View {
             Text("This will remove the file from your site. You can bring it back with Edit ▸ Undo.")
         }
         .alert(
-            "Couldn't complete that action",
+            model.contentActionKind.failureTitle,
             isPresented: Binding(
                 get: { model.contentActionError != nil },
                 set: { if !$0 { model.contentActionError = nil } }),
@@ -2120,7 +2120,7 @@ struct SiteWindow: View {
                         } catch {
                             await logCenter.append(
                                 source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
-                                text: "failed to embed license metadata into dropped image: \(error.localizedDescription)")
+                                text: "failed to embed license metadata into dropped image: \(error.localizedDescription)") // owner-error-text: not shown (Debug pane)
                         }
                     }
 
@@ -2135,7 +2135,7 @@ struct SiteWindow: View {
                     } catch {
                         await logCenter.append(
                             source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
-                            text: "failed to write dropped image into public/images: \(error.localizedDescription)")
+                            text: "failed to write dropped image into public/images: \(error.localizedDescription)") // owner-error-text: not shown (Debug pane)
                         return
                     }
                     guard let assetPath else { return }

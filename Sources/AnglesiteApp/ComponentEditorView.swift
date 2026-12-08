@@ -27,7 +27,7 @@ struct ComponentEditorView: View {
     /// .showsCodeEditors`, and turning the setting off snaps an open Source tab back to Design.
     @State private var mode: Mode = .design
     @AppStorage(AppSettings.Key.developerToolsEnabled) private var developerToolsEnabled: Bool = false
-    /// Whether the parse-failure "Details" disclosure is open — collapsed by default so the
+    /// Whether the parse-failure "Show Details" disclosure is open — collapsed by default so the
     /// compiler diagnostic never leads for an owner who didn't ask for it.
     @State private var isParseDetailsExpanded = false
     /// The harness canvas's live `WKWebView`, bubbled up from `ComponentEditorCanvasPane` — used
@@ -172,7 +172,7 @@ struct ComponentEditorView: View {
                 if developerTools.showsCodeEditors {
                     Button("Show Source") { mode = .source }
                 }
-                DisclosureGroup("Details", isExpanded: $isParseDetailsExpanded) {
+                DisclosureGroup("Show Details", isExpanded: $isParseDetailsExpanded) {
                     Text(diagnostic)
                         .font(.system(.caption, design: .monospaced))
                         .textSelection(.enabled)

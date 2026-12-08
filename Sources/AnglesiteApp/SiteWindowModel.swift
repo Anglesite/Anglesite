@@ -383,6 +383,28 @@ final class SiteWindowModel {
     /// Surfaces a Delete/Duplicate failure — mirrors `cleanup.deleteError`, but for content
     /// (page/post) delete/duplicate rather than Cleanup's dead-asset delete.
     var contentActionError: String?
+    /// Which content action `contentActionError` is about, so the alert's title can name it
+    /// instead of a generic "Couldn't complete that action" (#2292). Set when each action starts.
+    private(set) var contentActionKind: ContentActionKind = .other
+
+    /// The content actions that report through `contentActionError`.
+    enum ContentActionKind: Equatable {
+        case delete, duplicate, publish, unpublish, other
+        /// Edit ▸ Undo or Redo of a content change: the same applier runs both directions.
+        case undo
+
+        /// The alert title: what couldn't be done, in the owner's terms.
+        var failureTitle: String {
+            switch self {
+            case .delete: String(localized: "Couldn't Delete the Item")
+            case .duplicate: String(localized: "Couldn't Duplicate the Item")
+            case .publish: String(localized: "Couldn't Publish the Post")
+            case .unpublish: String(localized: "Couldn't Unpublish the Post")
+            case .undo: String(localized: "Couldn't Undo or Redo")
+            case .other: String(localized: "Couldn't Change Your Site")
+            }
+        }
+    }
     /// Non-nil ⟺ the "Add Redirect?" prompt is showing (#530), holding the route that was just
     /// deleted (a page's `route`, or a post's `postRoute(for:)`) — set by `confirmDelete()` only
     /// when the delete actually succeeded. Never break an inbound URL a user didn't choose to
@@ -2558,6 +2580,7 @@ final class SiteWindowModel {
     func applyContentUndo(
         _ mutation: ContentUndoCoordinator.Mutation
     ) async -> ContentUndoCoordinator.ApplyOutcome {
+        contentActionKind = .undo
         guard let site else { return .failed }
         let url = site.sourceDirectory.appendingPathComponent(mutation.relativePath)
 
@@ -2619,6 +2642,7 @@ final class SiteWindowModel {
     /// restore reopens it (#675).
     @MainActor
     func confirmDelete() async {
+        contentActionKind = .delete
         guard let item = deleteConfirmation else { return }
         deleteConfirmation = nil
         guard let site, case .route = item.target else { return }
@@ -2682,6 +2706,7 @@ final class SiteWindowModel {
     /// route (page) or slug (post) per that type's own doc comment.
     @MainActor
     func duplicate(id: String) async {
+        contentActionKind = .duplicate
         guard let site else { return }
 
         let result: ContentCreateResult
@@ -2723,6 +2748,7 @@ final class SiteWindowModel {
     /// no-confirmation precedent as `duplicate(id:)`.
     @MainActor
     func publish(id: String) async {
+        contentActionKind = .publish
         guard let site else { return }
         guard let post = await contentGraph.post(id: id) else {
             reportUnresolvedRow(id: id)
@@ -2743,6 +2769,7 @@ final class SiteWindowModel {
     /// Unpublishes the post at `id` (#798): sets `draft: true`, leaving `publishDate` untouched.
     @MainActor
     func unpublish(id: String) async {
+        contentActionKind = .unpublish
         guard let site else { return }
         guard let post = await contentGraph.post(id: id) else {
             reportUnresolvedRow(id: id)
