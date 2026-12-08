@@ -58,7 +58,7 @@ struct SecurityReportsBadgeView: View {
             }
         }
         .frame(width: badgeDimension, height: badgeDimension, alignment: .center)
-        .contentShape(Rectangle())
+        .minimumHitRegion()
     }
 
     private var stateSymbol: String {
