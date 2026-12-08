@@ -1,21 +1,34 @@
 name: Dependabot attributions
 
-# Dependabot bumps the template's lockfiles but runs no scripts, so every template PR it opened
+# Dependabot bumps lockfiles but runs no scripts, so every PR of its that moved a dependency
 # failed build-test's attribution-manifest diff until someone regenerated the manifests by hand
-# (#2254, #2337). This job does that on Dependabot's own PRs:
+# (#2254, #2337). This job does that on Dependabot's own PRs, for whichever manifests the PR
+# touches:
 #
-#   1. Install the template and the EmDash overlay on an arm64 Mac — the platform the committed
-#      manifests describe (see ci.yml ▸ "Install website-template dependencies"). Not Linux with
-#      npm's --os=darwin --cpu=arm64: npm 11 (Node 24's) then also drops optional packages with no
-#      cpu field, such as @img/sharp-wasm32, which a real Mac installs (#2337).
-#   2. Carry license overrides forward for new versions of packages that ship no license file, only
-#      when the license declaration is unchanged since the earlier version
-#      (scripts/carry-forward-attribution-overrides.mjs). Anything else still fails generation
-#      loudly, and a person writes the override.
-#   3. Regenerate website-template.json and emdash-site.json, commit them to the Dependabot
-#      branch, and start CI on that commit. A push made with GITHUB_TOKEN starts no workflow run,
-#      so CI is dispatched explicitly (workflow_dispatch is the documented exception); its check
-#      runs land on the new head, where branch protection reads them.
+#   npm (Resources/Template, Resources/Template/emdash lockfiles):
+#     1. Install the template and the EmDash overlay on an arm64 Mac — the platform the committed
+#        manifests describe (see ci.yml ▸ "Install website-template dependencies"). Not Linux with
+#        npm's --os=darwin --cpu=arm64: npm 11 (Node 24's) then also drops optional packages with
+#        no cpu field, such as @img/sharp-wasm32, which a real Mac installs (#2337).
+#     2. Carry license overrides forward for new versions of packages that ship no license file,
+#        only when the license declaration is unchanged since the earlier version
+#        (scripts/carry-forward-attribution-overrides.mjs). Anything else still fails generation
+#        loudly, and a person writes the override.
+#     3. Regenerate website-template.json and emdash-site.json.
+#
+#   Swift (Package.swift, Package.resolved):
+#     4. Resolve the full package graph with the Xcode build-test selects, and with
+#        ANGLESITE_SKIP_CONTAINER=0 (the app's real graph, as ci.yml ▸ "Check app-binary
+#        attributions manifest"), then regenerate app-binary.json. No carry-forward here: a Swift
+#        package with no license file fails generation for a person to fix.
+#
+# Then commit the manifests to the Dependabot branch and start CI on that commit. A push made with
+# GITHUB_TOKEN starts no workflow run, so CI is dispatched explicitly (workflow_dispatch is the
+# documented exception); its check runs land on the new head, where branch protection reads them.
+#
+# Dependency code runs here (npm with --ignore-scripts; Swift dependency manifests, which SwiftPM
+# evaluates in the macOS sandbox), so the checkout keeps no token in .git/config and only the
+# final step holds GITHUB_TOKEN.
 #
 # The reviewer confirms the carried overrides, listed in the commit message, before merging.
 # After this commit Dependabot no longer rebases the PR on its own; comment
@@ -27,6 +40,8 @@ on:
     paths:
       - 'Resources/Template/package-lock.json'
       - 'Resources/Template/emdash/package-lock.json'
+      - 'Package.swift'
+      - 'Package.resolved'
 
 permissions:
   contents: read
@@ -41,8 +56,8 @@ jobs:
     if: >-
       github.event.pull_request.user.login == 'dependabot[bot]' &&
       github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: macos-26 # arm64, as build-test's manifest check
-    timeout-minutes: 15
+    runs-on: macos-26 # arm64, as build-test's manifest checks
+    timeout-minutes: 30
     permissions:
       contents: write # push the regenerated manifests to the Dependabot branch
       actions: write # dispatch CI on that commit
@@ -50,13 +65,32 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.head_ref }}
+          fetch-depth: 0
+          persist-credentials: false
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - name: Find which manifests this PR affects
+        id: which
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          changed=$(git diff --name-only "$(git merge-base "$BASE_SHA" HEAD)" HEAD)
+          printf '  changed: %s\n' $changed
+          npm=false; swift=false
+          grep -qxE 'Resources/Template/(emdash/)?package-lock\.json' <<<"$changed" && npm=true
+          grep -qxE 'Package\.(swift|resolved)' <<<"$changed" && swift=true
+          echo "npm=$npm" >> "$GITHUB_OUTPUT"
+          echo "swift=$swift" >> "$GITHUB_OUTPUT"
+          : > "$RUNNER_TEMP/carried.txt"
+
+      - if: steps.which.outputs.npm == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: scripts/node-version.txt
 
-      # --ignore-scripts: nothing from the updated packages runs in a job that holds a write token.
+      # --ignore-scripts: no install script from the updated packages runs.
       - name: Install the template and EmDash overlay
+        if: steps.which.outputs.npm == 'true'
         run: |
           set -euo pipefail
           for dir in Resources/Template Resources/Template/emdash; do
@@ -64,13 +98,15 @@ jobs:
           done
 
       - name: Carry license overrides forward
+        if: steps.which.outputs.npm == 'true'
         run: |
           set -euo pipefail
           node scripts/carry-forward-attribution-overrides.mjs scripts/attributions-overrides.json \
             Resources/Template/node_modules Resources/Template/emdash/node_modules \
             | tee "$RUNNER_TEMP/carried.txt"
 
-      - name: Regenerate the attribution manifests
+      - name: Regenerate the npm attribution manifests
+        if: steps.which.outputs.npm == 'true'
         run: |
           set -euo pipefail
           node scripts/generate-npm-attributions.mjs Resources/Template/node_modules \
@@ -78,10 +114,38 @@ jobs:
           node scripts/generate-npm-attributions.mjs Resources/Template/emdash/node_modules \
             Resources/Attributions/emdash-site.json scripts/attributions-overrides.json
 
+      # Same choice as ci.yml ▸ build-test ▸ "Select latest available Xcode" (keep the two in
+      # step): Package.swift gates some targets on the compiler, so a different toolchain could
+      # resolve a different graph than the one build-test checks app-binary.json against.
+      - name: Select latest available Xcode
+        if: steps.which.outputs.swift == 'true'
+        run: |
+          set -euo pipefail
+          LATEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | grep -vE '/Xcode_26\.3(\.app|\.[0-9]+\.app)$' | tail -1)
+          echo "Selecting: $LATEST"
+          sudo xcode-select -s "$LATEST"
+          swift --version
+
+      - name: Regenerate the Swift attribution manifest
+        if: steps.which.outputs.swift == 'true'
+        env:
+          ANGLESITE_SKIP_CONTAINER: '0'
+        run: |
+          set -euo pipefail
+          swift package resolve
+          scripts/generate-swift-attributions.sh "$PWD" Resources/Attributions/app-binary.json \
+            scripts/attributions-overrides.json
+          # Generated after resolve, as CI's check does; then put back the PR's own lock file in
+          # case resolve rewrote its metadata (only the manifests are committed anyway).
+          git checkout -- Package.resolved
+
       - name: Commit, push, and run CI on the new commit
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_REF: ${{ github.head_ref }}
+          REPO: ${{ github.repository }}
+          NPM: ${{ steps.which.outputs.npm }}
+          SWIFT: ${{ steps.which.outputs.swift }}
         run: |
           set -euo pipefail
           if git diff --quiet -- Resources/Attributions scripts/attributions-overrides.json; then
@@ -91,8 +155,9 @@ jobs:
           {
             echo "build(deps): regenerate attribution manifests"
             echo
-            echo "Regenerated by .github/workflows/dependabot-attributions.yml from an"
-            echo "arm64 macOS install of Resources/Template and its EmDash overlay."
+            echo "Regenerated by .github/workflows/dependabot-attributions.yml on arm64 macOS:"
+            if [ "$NPM" = true ]; then echo "website-template.json and emdash-site.json from npm ci."; fi
+            if [ "$SWIFT" = true ]; then echo "app-binary.json from swift package resolve (full graph)."; fi
             if [ -s "$RUNNER_TEMP/carried.txt" ]; then
               echo
               echo "License overrides carried forward (same license declaration as the"
@@ -105,7 +170,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Resources/Attributions scripts/attributions-overrides.json
           git commit -F "$RUNNER_TEMP/message.txt"
-          git push origin "HEAD:$HEAD_REF"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "HEAD:$HEAD_REF"
           gh workflow run ci.yml --ref "$HEAD_REF"
           {
             echo "### Attribution manifests regenerated"

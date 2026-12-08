@@ -90,6 +90,8 @@ updates:
         patterns:
           - "*"
 
+  # app-binary.json, which these PRs change, is regenerated on the PR by
+  # .github/workflows/dependabot-attributions.yml.
   - package-ecosystem: "swift"
     directory: "/"
     schedule:
