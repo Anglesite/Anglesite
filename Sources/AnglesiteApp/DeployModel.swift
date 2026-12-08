@@ -462,13 +462,30 @@ final class DeployModel {
     func goBack(
         to entry: PublishHistoryEntry, siteID: String, siteDirectory: URL, configDirectory: URL, message: String
     ) async -> Result<PublishHistoryEntry, PublishGoBack.Failure> {
+        let source = "deploy:\(siteID)"
         guard !isGoingBack else { return .failure(.failed) }
+        // A deploy parked on a prompt (a Worker rename, a paid-plan confirmation, domain drift)
+        // would run when the owner answers it and replace the version gone back to (#1076).
+        guard !awaitingUserAction else {
+            await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: a publish is waiting for an answer to its question")
+            return .failure(.failed)
+        }
         isGoingBack = true
         defer { isGoingBack = false }
+        // A background publish has no task to await (it runs inside the queue's own), so wait on
+        // the phase, bounded well past any real publish.
+        let deadline = ContinuousClock.now + .seconds(15 * 60)
         while case .running = phase {
+            guard ContinuousClock.now < deadline, !Task.isCancelled else {
+                await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: the publish already running didn't finish")
+                return .failure(.failed)
+            }
             try? await Task.sleep(for: .milliseconds(500))
         }
-        let source = "deploy:\(siteID)"
+        guard !awaitingUserAction else {
+            await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: a publish is waiting for an answer to its question")
+            return .failure(.failed)
+        }
         guard let target = command.target(for: siteDirectory) as? CloudflareDeployTarget else {
             await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: this site doesn't publish to Cloudflare")
             return .failure(.notRestorable)
