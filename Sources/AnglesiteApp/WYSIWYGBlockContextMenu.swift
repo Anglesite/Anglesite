@@ -25,6 +25,21 @@ enum WYSIWYGBlockContextMenu {
         let context = Context(controller: controller, blockId: blockId)
         let target = Target()
 
+        // Cut / Copy / Paste (#2316), first, in the standard Mac order. Paste puts the block on
+        // the pasteboard right after this one.
+        for (title, action, enabled) in [
+            (String(localized: "Cut"), #selector(Target.cutBlock(_:)), !controller.isTransferringBlock),
+            (String(localized: "Copy"), #selector(Target.copyBlock(_:)), true),
+            (String(localized: "Paste"), #selector(Target.pasteBlock(_:)), controller.canPasteBlock()),
+        ] {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.target = target
+            item.representedObject = context
+            item.isEnabled = enabled
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+
         let duplicate = NSMenuItem(title: "Duplicate", action: #selector(Target.duplicate(_:)), keyEquivalent: "")
         duplicate.target = target
         duplicate.representedObject = context
@@ -68,6 +83,24 @@ enum WYSIWYGBlockContextMenu {
             guard let context = sender.representedObject as? Context else { return }
             context.controller.selectedBlockId = context.blockId
             Task { await context.controller.deleteSelectedBlock() }
+        }
+
+        @objc func cutBlock(_ sender: NSMenuItem) {
+            guard let context = sender.representedObject as? Context else { return }
+            context.controller.selectedBlockId = context.blockId
+            Task { await context.controller.cutSelectedBlock() }
+        }
+
+        @objc func copyBlock(_ sender: NSMenuItem) {
+            guard let context = sender.representedObject as? Context else { return }
+            context.controller.selectedBlockId = context.blockId
+            context.controller.copySelectedBlock()
+        }
+
+        @objc func pasteBlock(_ sender: NSMenuItem) {
+            guard let context = sender.representedObject as? Context else { return }
+            context.controller.selectedBlockId = context.blockId
+            Task { await context.controller.pasteBlock() }
         }
 
         @objc func moveUp(_ sender: NSMenuItem) {
