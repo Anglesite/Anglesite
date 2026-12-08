@@ -699,6 +699,9 @@
     "Anglesite couldn't add the moderator." : {
 
     },
+    "Anglesite couldn't apply this rewrite." : {
+
+    },
     "Anglesite couldn't approve the join request from %@." : {
 
     },
@@ -789,6 +792,9 @@
     "Anglesite couldn't open this file." : {
 
     },
+    "Anglesite couldn't read the settings for %@ from Cloudflare." : {
+
+    },
     "Anglesite couldn't read this component's layout, so it can't be edited visually. It may use code Anglesite doesn't understand yet, or an edit made outside Anglesite may have left it incomplete. Your other pages and components aren't affected." : {
 
     },
@@ -796,6 +802,9 @@
 
     },
     "Anglesite couldn't read this site's AI usage settings." : {
+
+    },
+    "Anglesite couldn't read this site's domain settings." : {
 
     },
     "Anglesite couldn't read this site's history from iCloud Drive. Your site on this Mac is unchanged, and sync tries again on its own." : {
@@ -838,6 +847,9 @@
 
     },
     "Anglesite couldn't save the Worker change." : {
+
+    },
+    "Anglesite couldn't save the annotation." : {
 
     },
     "Anglesite couldn't save the inbox capture setting." : {
@@ -1415,6 +1427,9 @@
     "Check for domain config drift" : {
 
     },
+    "Check that the domain is in your Cloudflare account, then try again." : {
+
+    },
     "Check that this site's domain settings match what's live on Cloudflare" : {
 
     },
@@ -1434,6 +1449,9 @@
 
     },
     "Check your Cloudflare API token in Settings → Credentials. It needs permission to read and change zone settings. Then try again." : {
+
+    },
+    "Check your Cloudflare API token in Settings → Credentials. It needs permission to read zone settings and DNS. Then try again." : {
 
     },
     "Check your connection, then try again." : {
@@ -1491,7 +1509,13 @@
     "Choose Website ▸ Assistant ▸ Review Copy… for a second look at the writing on your pages." : {
 
     },
+    "Choose Website ▸ Connect a Domain… first, then try again." : {
+
+    },
     "Choose Website ▸ Connect a Domain… to give your site its own web address." : {
+
+    },
+    "Choose Website ▸ Connect a Domain… to set up the domain again, then try again." : {
 
     },
     "Choose Website ▸ Graph… to see how your pages connect to each other." : {
@@ -1569,10 +1593,16 @@
     "Click Cancel, then choose Sign In… again." : {
 
     },
+    "Click Copy Rewrite and paste it in yourself, or click Done and choose Website ▸ Assistant ▸ Review Copy… for a new review." : {
+
+    },
     "Click Recheck to run the pre-deploy scan against this site." : {
 
     },
     "Click Record Published URLs to try again." : {
+
+    },
+    "Click Resolve on some of them in the chat, then try again." : {
 
     },
     "Click Retry." : {
@@ -1845,9 +1875,6 @@
     "Copy Log" : {
 
     },
-    "Copy Review" : {
-
-    },
     "Copy Rewrite" : {
 
     },
@@ -1875,6 +1902,12 @@
     "Couldn't Add the Moderator" : {
 
     },
+    "Couldn't Apply Domain Changes" : {
+
+    },
+    "Couldn't Apply the Rewrite" : {
+
+    },
     "Couldn't Approve the Request" : {
 
     },
@@ -1882,6 +1915,9 @@
 
     },
     "Couldn't Change Your Site" : {
+
+    },
+    "Couldn't Check Domain Settings" : {
 
     },
     "Couldn't Check Onion Routing" : {
@@ -1932,6 +1968,9 @@
     "Couldn't Remove the Reported Content" : {
 
     },
+    "Couldn't Save the Annotation" : {
+
+    },
     "Couldn't Sign In" : {
 
     },
@@ -1967,9 +2006,6 @@
 
     },
     "Couldn't apply that theme: %@" : {
-
-    },
-    "Couldn't apply the rewrite: %@" : {
 
     },
     "Couldn't clear the stored credential." : {
@@ -2101,9 +2137,6 @@
 
     },
     "Couldn't save the Workers plan: %@" : {
-
-    },
-    "Couldn't save the annotation: %@" : {
 
     },
     "Couldn't save the plan: %@" : {
@@ -3581,6 +3614,9 @@
     "No scoped styles" : {
 
     },
+    "No site is open." : {
+
+    },
     "No stylesheets" : {
 
     },
@@ -3657,6 +3693,9 @@
 
     },
     "Nothing to sync yet — this site has no saved changes." : {
+
+    },
+    "Nothing was changed on Cloudflare." : {
 
     },
     "Nothing was changed." : {
@@ -3783,6 +3822,9 @@
 
     },
     "Open Website Anyway" : {
+
+    },
+    "Open a site, then try again." : {
 
     },
     "Open in Browser" : {
@@ -4535,6 +4577,9 @@
 
     },
     "Revoke" : {
+
+    },
+    "Rewrite No Longer Fits" : {
 
     },
     "Right" : {
@@ -5301,7 +5346,7 @@
     "The live Cloudflare zone matches everything in this site's domain settings." : {
 
     },
-    "The page text changed since the review — this excerpt no longer matches." : {
+    "The page text changed after the review, so this rewrite no longer fits." : {
 
     },
     "The pages you use to edit your site would be open to everyone." : {
@@ -5475,6 +5520,9 @@
     "This site does not have any collection-backed content types." : {
 
     },
+    "This site doesn't have a domain yet." : {
+
+    },
     "This site doesn't offer IndieAuth sign-in yet. Redeploy it with a current Anglesite build." : {
 
     },
@@ -5584,6 +5632,9 @@
 
     },
     "Try again, or choose a different folder." : {
+
+    },
+    "Try again, or click Copy Rewrite and paste it in yourself." : {
 
     },
     "Try again." : {
@@ -5992,6 +6043,9 @@
     "Yes, mostly Apple" : {
 
     },
+    "You already have %lld open annotations, the most Anglesite keeps." : {
+
+    },
     "You aren't signed in yet, and your feeds are unchanged." : {
 
     },
@@ -6050,6 +6104,9 @@
 
     },
     "Your list of moderators is unchanged." : {
+
+    },
+    "Your other annotations are kept." : {
 
     },
     "Your own terms" : {

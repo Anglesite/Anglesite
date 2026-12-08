@@ -8,6 +8,8 @@ struct CopyEditReportView: View {
     @Bindable var model: CopyEditReportModel
     @Environment(\.dismiss) private var dismiss
     @State private var confirming: CopyFinding?
+    /// The raw error text the alert's Show Details button opened; non-nil shows the sheet.
+    @State private var shownErrorDetail: FailureDetailsItem?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -29,17 +31,36 @@ struct CopyEditReportView: View {
         }
         .frame(minWidth: 640, minHeight: 480)
         .task { if model.report == nil { await model.run() } }
-        .alert("Copy Review", isPresented: Binding(
+        // An alert can't hold a disclosure, so its Show Details button opens the raw error in a
+        // sheet instead (#2292). The summary never quotes that text.
+        .alert(model.errorTitle, isPresented: Binding(
             get: { model.errorMessage != nil },
-            set: { if !$0 { model.errorMessage = nil } })) {
-            Button("OK") { model.errorMessage = nil }
+            set: { if !$0 { model.dismissError() } })) {
+            if let detail = model.errorMessageDetail {
+                Button("Show Details") {
+                    model.dismissError()
+                    // Present on the next main-actor turn, after the alert has started closing:
+                    // some macOS releases drop a sheet presented in the same action (#2324 review).
+                    Task { @MainActor in shownErrorDetail = FailureDetailsItem(detail: detail) }
+                }
+            }
+            Button("OK", role: .cancel) { model.dismissError() }
         } message: { Text(model.errorMessage ?? "") }
+        .sheet(item: $shownErrorDetail) { item in
+            FailureDetailsSheet(detail: item.detail)
+        }
         .confirmationDialog(
             "Apply this rewrite?",
             isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
             presenting: confirming
         ) { finding in
-            Button("Replace") { model.apply(finding); confirming = nil }
+            Button("Replace") {
+                confirming = nil
+                // Apply on the next main-actor turn, after the dialog has started closing: a
+                // failure presents the alert, and some macOS releases drop a presentation made in
+                // the same action that dismisses another (#2324, #2357 review).
+                Task { @MainActor in model.apply(finding) }
+            }
             Button("Cancel", role: .cancel) { confirming = nil }
         } message: { finding in
             Text("“\(finding.excerpt)”\n\nbecomes\n\n“\(finding.suggestedRewrite)”")
