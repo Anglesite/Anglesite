@@ -9,6 +9,10 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Dispatched by dependabot-attributions.yml after it pushes regenerated manifests to a
+  # Dependabot branch: a GITHUB_TOKEN push starts no `pull_request` run, so without this the
+  # required checks would never report on the new head.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -79,6 +83,9 @@ jobs:
 
           if [ "$EVENT_NAME" = "pull_request" ]; then
             base="$BASE_SHA"
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            # A dispatched branch is checked as its PR would be: everything since it left main.
+            base=$(git merge-base origin/main HEAD)
           else
             base="$BEFORE_SHA"
             # First push of a new branch (or a force-push) reports an all-zero `before` — fall
@@ -113,7 +120,7 @@ jobs:
           matches 'JS/anglesite-gate/**' 'Resources/Template/scripts/gate-checks.ts' 'Resources/Template/scripts/emdash-gate/**' 'scripts/node-version.txt' '.github/workflows/ci.yml' && emdashGate=true
           # Resources/Template/** covers the EmDash overlay's own package.json/package-lock.json
           # (Resources/Template/emdash/), the input to the emdash-site attributions manifest.
-          matches 'Resources/Template/**' 'scripts/node-version.txt' 'scripts/check-emdash-overlay.sh' 'scripts/check-emdash-gate-runtime.mjs' 'scripts/generate-npm-attributions.mjs' 'scripts/attributions-overrides.json' '.github/workflows/ci.yml' && template=true
+          matches 'Resources/Template/**' 'scripts/node-version.txt' 'scripts/check-emdash-overlay.sh' 'scripts/check-emdash-gate-runtime.mjs' 'scripts/generate-npm-attributions.mjs' 'scripts/carry-forward-attribution-overrides.mjs' 'scripts/carry-forward-attribution-overrides.test.mjs' 'scripts/carry-forward-swift-attribution-overrides.py' 'scripts/test-carry-forward-swift-attribution-overrides.py' 'scripts/check-upstream-versions.py' 'scripts/test-check-upstream-versions.py' 'scripts/attributions-overrides.json' '.github/workflows/ci.yml' && template=true
           matches 'Resources/Anglesite.help/**' 'scripts/check-help-links.sh' '.github/workflows/ci.yml' && helpBook=true
           matches 'Workers/**' 'scripts/node-version.txt' '.github/workflows/ci.yml' && workers=true
           matches 'docs/specs/**' 'docs/superpowers/**' 'scripts/generate-docs-index.py' 'scripts/test-generate-docs-index.py' '.github/workflows/ci.yml' && docsIndex=true
@@ -222,9 +229,12 @@ jobs:
       # working-directory default — this `template` filter already triggers on changes to
       # that file (see the `changes` job), and setup-node above already put the right Node
       # on PATH, so this is the natural lane for it (#1797).
-      - name: Test generate-npm-attributions.mjs
+      - name: Test the attribution and upstream-version scripts
         working-directory: ${{ github.workspace }}
-        run: node --test scripts/generate-npm-attributions.test.mjs
+        run: |
+          node --test scripts/generate-npm-attributions.test.mjs scripts/carry-forward-attribution-overrides.test.mjs
+          python3 scripts/test-carry-forward-swift-attribution-overrides.py
+          python3 scripts/test-check-upstream-versions.py
 
       # The website-template and emdash-site attributions manifest checks live in build-test
       # (macos-26), not here (ubuntu-latest) — see that job's "Check website-template
@@ -331,6 +341,12 @@ jobs:
     # target in the off-Darwin manifest.
     container:
       image: swift:6.3.3-noble
+    # In a container job, `run:` steps default to `sh -e {0}` (dash), not bash, so `source`
+    # fails with "source: not found" (exit 127, seen on PR #2390). Pin bash for the whole job:
+    # GitHub then runs each step as `bash --noprofile --norc -eo pipefail {0}`.
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -376,8 +392,42 @@ jobs:
       - name: Build (debug)
         run: swift build -c debug
 
+      # Same split as build-test (#1344): the timing-sensitive suites assert wall-clock
+      # budgets and miss them under the full `--parallel` run's thread-pool contention —
+      # ProcessSupervisorRunLoggingPortableTests' `runDetaching` case took 4.7s against its
+      # 2.5s bound here (run 47933693693) on a PR that changed no Swift. Skip them in the
+      # parallel run and run them on their own, not in parallel.
+      #
+      # Both test steps tee into a log and, on failure, run scripts/annotate-swift-log.sh on it,
+      # the same as build-test (#2394), so a test-target compile error shows as a PR annotation
+      # instead of scrolling away under warnings to SwiftPM's bare `error: fatalError` (#1335).
+      # The job's `shell: bash` default already runs with `-o pipefail`; the explicit
+      # `set -o pipefail` keeps the step correct if that default ever changes, because
+      # without pipefail tee's exit 0 would hide the test failure. $RUNNER_TEMP and GITHUB_WORKSPACE
+      # are the container's /__w/... paths here, which the swift diagnostics also use, so the
+      # script's workspace-prefix strip gives repo-relative annotation paths.
       - name: Test
-        run: swift test -c debug --parallel
+        id: swift-test
+        # The swift image's default `run` shell is sh, which has no `source`.
+        shell: bash
+        run: |
+          set -o pipefail
+          source scripts/lib/timing-sensitive-tests.sh
+          swift test -c debug --parallel --skip "$TIMING_SENSITIVE_TEST_FILTER" 2>&1 | tee "$RUNNER_TEMP/swift-test.log"
+
+      - name: Surface Swift errors (annotations + job summary)
+        if: failure() && steps.swift-test.outcome == 'failure'
+        run: scripts/annotate-swift-log.sh "$RUNNER_TEMP/swift-test.log" "linux-build-test ▸ Test"
+
+      - name: Test (timing-sensitive suites, isolated process)
+        id: swift-test-timing-sensitive
+        run: |
+          set -o pipefail
+          scripts/test-timing-sensitive.sh 2>&1 | tee "$RUNNER_TEMP/swift-timing-sensitive-test.log"
+
+      - name: Surface Swift errors (annotations + job summary)
+        if: failure() && steps.swift-test-timing-sensitive.outcome == 'failure'
+        run: scripts/annotate-swift-log.sh "$RUNNER_TEMP/swift-timing-sensitive-test.log" "linux-build-test ▸ Test (timing-sensitive suites)"
 
       - name: Test install-swift-linux.sh retry/backoff loop
         run: scripts/install-swift-linux.test.sh
@@ -406,6 +456,12 @@ jobs:
       # credentials.
       - name: Test release.sh source-availability rules
         run: scripts/release.test.sh
+
+      # Fixture logs only (copied from real swift:6.3.3-noble runs) and a throwaway workspace,
+      # so the compile-error and failing-test annotation rules (#2405) are checked without a
+      # failing build. Also passes on bash 3.2, the macOS runners' /bin/bash.
+      - name: Test annotate-swift-log.sh annotation rules
+        run: scripts/annotate-swift-log.test.sh
 
       # No docker/network dependency — runs against throwaway container/ fixtures, so
       # the CANONICAL_IMAGE_DIGEST -> Dockerfile.cloudflare rewrite (#1644) is checked
@@ -570,9 +626,11 @@ jobs:
           # the MCP 2026-07-28 stateless spec (sidecar #432) that this e2e lane's
           # MCPClientHTTPEndToEndTests needs — the app's HTTPTransport/MCPClient stopped
           # sending `initialize` in this same PR (#1277), which a pre-v1.9.0 (sessionful)
-          # server rejects with 400. Bump this pin again the next time a newer sidecar
-          # feature becomes load-bearing for CI.
-          ref: v1.9.0
+          # server rejects with 400. v1.14.0 is the first pnpm-locked release, so this lane
+          # also exercises install-sidecar-deps.sh's pnpm path and packageManager integrity
+          # check. Bump this pin again the next time a newer sidecar feature becomes
+          # load-bearing for CI.
+          ref: v1.14.0
           path: anglesite-plugin
 
       - name: Set up Node (for plugin MCP server tests)
@@ -1192,6 +1250,11 @@ jobs:
       # #1990: no async closure parameter may default to a function/value reference (Swift 6.3.3
       # re-emits the synthesized thunk per client module with a different context size).
       - run: scripts/check-async-closure-default-args.sh
+      # #2292: no new `localizedDescription` in owner-facing app text — a per-file ratchet against
+      # scripts/lib/owner-error-text-baseline.txt. Its fixture tests need only bash and git.
+      - run: scripts/check-owner-error-text.sh
+      - name: Test check-owner-error-text.sh
+        run: scripts/check-owner-error-text.test.sh
 
   reuse-lint:
     name: REUSE licensing lint
@@ -1230,6 +1293,22 @@ jobs:
           fi
           pipx run --spec "$REUSE_SPEC" reuse lint
 
+  workflow-lint:
+    name: Workflow trigger lint (fork-safe triggers)
+    # Not gated on the `changes` path filter, for the same reason as reuse-lint: a new file in
+    # .github/workflows/ matches no path group, so a gated lane would skip exactly the PR that
+    # adds a risky workflow. Pure bash + grep on ubuntu-latest; costs seconds (#2363).
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check workflow triggers
+        run: scripts/check-workflow-triggers.sh
+      - name: Test check-workflow-triggers.sh
+        run: scripts/check-workflow-triggers.test.sh
+
   ci:
     name: CI required checks
     # Every job above is conditionally skipped by the `changes` path filter, so no single
@@ -1253,6 +1332,7 @@ jobs:
       - localization-catalog
       - test-userdefaults-suite-lint
       - reuse-lint
+      - workflow-lint
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

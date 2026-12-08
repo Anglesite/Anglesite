@@ -121,7 +121,7 @@ struct IntegrationWizard: View {
             VStack(alignment: .leading, spacing: 8) {
                 if let planError = model.planError {
                     Label(planError, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.red)
+                        .labelStyle(.status(.danger))
                         .padding()
                 } else {
                     Text(model.plan?.summary ?? "Preparing plan…")

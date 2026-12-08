@@ -218,8 +218,9 @@ struct DebugPaneView: View {
         switch status {
         case .starting: return Text("Starting…").foregroundStyle(.secondary)
         case .running: return Text("Running").foregroundStyle(.secondary)
-        case .restarting(let attempt): return Text("Restarting (attempt \(attempt))").foregroundStyle(.orange)
-        case .failed: return Text("Failed").foregroundStyle(.red)
+        // The status dot beside this word carries the color; the word stays `.secondary` (#2294).
+        case .restarting(let attempt): return Text("Restarting (attempt \(attempt))").foregroundStyle(.secondary)
+        case .failed: return Text("Failed").foregroundStyle(.secondary)
         }
     }
 

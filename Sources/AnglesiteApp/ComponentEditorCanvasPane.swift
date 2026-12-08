@@ -43,16 +43,22 @@ struct ComponentEditorCanvasPane: View {
     /// as its own increment if needed.
     private var viewportToolbar: some View {
         HStack(spacing: 2) {
-            ForEach(ComponentViewportPreset.allCases) { preset in
-                Button {
-                    viewportPreset = preset
-                } label: {
-                    Image(systemName: preset.systemImage)
+            // A segmented control, not accent-tinted buttons: it marks the selected preset by
+            // shape as well as color, and VoiceOver hears it as selected (#2294). The control
+            // sizes its own segments, so no `minimumHitRegion()` (#2295) is needed here.
+            Picker("Preview width", selection: $viewportPreset) {
+                ForEach(ComponentViewportPreset.allCases) { preset in
+                    // An icon-only `Label`, not a bare `Image`: the title becomes the segment's
+                    // accessibility name.
+                    Label(preset.localizedLabel, systemImage: preset.systemImage)
+                        .labelStyle(.iconOnly)
+                        .help(preset.localizedLabel)
+                        .tag(preset)
                 }
-                .buttonStyle(.borderless)
-                .foregroundStyle(viewportPreset == preset ? Color.accentColor : Color.secondary)
-                .help(preset.label)
             }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
             Spacer()
         }
         .padding(.horizontal, 8)
@@ -241,6 +247,20 @@ private struct ComponentCanvasView: NSViewRepresentable {
             coordinator.loadedURL = targetURL
             coordinator.pendingReload = nil
             webView.load(URLRequest(url: targetURL))
+        }
+    }
+}
+
+private extension ComponentViewportPreset {
+    /// Localized name for the viewport button's VoiceOver label and help tag. `label` in
+    /// `AnglesiteCore` is a plain `String`, so passing it to `Label`/`.help` skips the
+    /// String Catalog (#2295).
+    var localizedLabel: LocalizedStringKey {
+        switch self {
+        case .mobile: "Mobile"
+        case .tablet: "Tablet"
+        case .desktop: "Desktop"
+        case .fill: "Fill"
         }
     }
 }

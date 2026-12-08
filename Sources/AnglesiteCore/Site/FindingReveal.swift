@@ -1,0 +1,136 @@
+import Foundation
+
+/// What "Show the Page" asks the opened page to find and mark (#2306): the kind of value and the
+/// scan's masked excerpt. The scan never gives the app the value itself, so the page searches its
+/// own text (`window.anglesite._revealFinding` in `JS/wysiwyg-engine/src/host/reveal-finding.ts`)
+/// and keeps the match whose mask equals ``excerpt``. Only the block that holds it comes back.
+public struct FindingReveal: Equatable, Sendable {
+    /// The kinds the page can search for: values that appear as page text. A secret is usually in
+    /// a script, not text, so it has no kind here.
+    public enum Kind: String, Sendable {
+        case email, phone, ssn
+    }
+
+    public let kind: Kind
+    public let excerpt: String
+
+    public init(kind: Kind, excerpt: String) {
+        self.kind = kind
+        self.excerpt = excerpt
+    }
+
+    /// The reveal for a blocker, or `nil` when its category isn't page text or the scan reported
+    /// no location.
+    public init?(category: PreDeployCheck.ScanFailure.Category, location: PreDeployCheck.Location?) {
+        guard let location else { return nil }
+        switch category {
+        case .piiEmail: kind = .email
+        case .piiPhone: kind = .phone
+        case .piiSSN: kind = .ssn
+        default: return nil
+        }
+        excerpt = location.excerpt
+    }
+
+    /// The JavaScript the app evaluates in the page. It returns a JSON string (or `"null"` when
+    /// the page bridge isn't there), decoded with ``Result/decode(_:)``. Both arguments are
+    /// JSON-encoded, so an excerpt can't break out of the string literal.
+    public var script: String {
+        "JSON.stringify(window.anglesite?._revealFinding?.(\(Self.jsonString(kind.rawValue)), \(Self.jsonString(excerpt))) ?? null)"
+    }
+
+    /// What the page reported. Never the value: only whether it found a match, whether the match's
+    /// mask equals the excerpt, and the block that holds it.
+    public struct Result: Equatable, Sendable, Decodable {
+        public let found: Bool
+        public let exact: Bool
+        public let blockId: String?
+
+        public init(found: Bool, exact: Bool, blockId: String?) {
+            self.found = found
+            self.exact = exact
+            self.blockId = blockId
+        }
+
+        /// Decodes the string ``FindingReveal/script`` evaluates to. `nil` for `"null"` (no page
+        /// bridge) or anything malformed.
+        public static func decode(_ json: String) -> Result? {
+            guard let data = json.data(using: .utf8) else { return nil }
+            return try? JSONDecoder().decode(Result.self, from: data)
+        }
+    }
+
+    private static func jsonString(_ value: String) -> String {
+        // A top-level JSON string is valid input for JSONEncoder on every supported platform.
+        guard let data = try? JSONEncoder().encode(value), let encoded = String(data: data, encoding: .utf8) else {
+            return "\"\""
+        }
+        return encoded
+    }
+}
+
+/// A "Show the Page" request from the blocked-publish sheet: the page address, and what to mark
+/// on it when the finding is page text (#2306).
+public struct BlockedFindingTarget: Equatable, Sendable {
+    public let page: String
+    public let reveal: FindingReveal?
+
+    public init(page: String, reveal: FindingReveal?) {
+        self.page = page
+        self.reveal = reveal
+    }
+}
+
+extension BlockedFindingDestination {
+    /// Whether the preview's `path` is the page at `address`, ignoring a trailing slash
+    /// (`/contact` and `/contact/` are the same page).
+    public static func isSamePage(path: String, address: String) -> Bool {
+        func normalized(_ value: String) -> String {
+            var trimmed = value
+            while trimmed.count > 1, trimmed.hasSuffix("/") { trimmed.removeLast() }
+            return trimmed.isEmpty ? "/" : trimmed
+        }
+        return normalized(path) == normalized(address)
+    }
+}
+
+/// When a "Show the Page" reveal runs (#2306, #2328 review). The app records the preview's
+/// `displayURL` before it decides where to go, and holds the reveal as pending. Two moments
+/// then decide it:
+///
+/// - ``afterNavigation(displayBefore:displayAfter:shownPath:page:)``, once the decision is final
+///   (the navigator or preview task has finished, including its block-selection reset). A changed
+///   `displayURL` means the web view will load it, so the load takes the reveal. An unchanged one
+///   means no load follows: reveal now if the page is showing, else drop it (the switch was
+///   cancelled, or the owner had moved the preview elsewhere).
+/// - ``onLoad(loadedPath:headingToPath:page:)``, for each finished load while one is pending.
+///
+/// The web view's own URL can't stand in for "a load will follow": after the owner clicks a link
+/// inside the preview, it shows a page the app's route doesn't name, and the route change still
+/// reloads it, which would throw away an early mark.
+public enum FindingRevealTiming {
+    public enum Step: Equatable, Sendable {
+        /// Leave it pending: a load is coming.
+        case wait
+        /// Run it now, and clear it.
+        case reveal
+        /// Clear it without running.
+        case drop
+    }
+
+    public static func afterNavigation(displayBefore: URL?, displayAfter: URL?, shownPath: String?, page: String) -> Step {
+        guard displayBefore == displayAfter else { return .wait }
+        guard let shownPath, BlockedFindingDestination.isSamePage(path: shownPath, address: page) else { return .drop }
+        return .reveal
+    }
+
+    /// A load finished at `loadedPath` while the app is heading to `headingToPath` (the path of
+    /// `displayURL`). The finding's page reveals. Another page keeps the reveal only while the app
+    /// is still heading to the finding's page (an earlier load finishing first); otherwise the
+    /// owner went elsewhere, so a later visit never marks a stale finding.
+    public static func onLoad(loadedPath: String?, headingToPath: String?, page: String) -> Step {
+        if let loadedPath, BlockedFindingDestination.isSamePage(path: loadedPath, address: page) { return .reveal }
+        if let headingToPath, BlockedFindingDestination.isSamePage(path: headingToPath, address: page) { return .wait }
+        return .drop
+    }
+}

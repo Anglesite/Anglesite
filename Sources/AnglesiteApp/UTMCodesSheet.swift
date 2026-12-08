@@ -51,8 +51,9 @@ struct UTMCodesSheet: View {
 
             if let utmCodesError = model.utmCodesError {
                 Label(utmCodesError, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+                    .labelStyle(.status(.warning))
                     .font(.callout)
+                if let detail = model.utmCodesErrorDetail { FailureDetailsView(detail: detail) }
             }
         }
         .padding()
@@ -99,9 +100,13 @@ private struct UTMCampaignRow: View {
                 Button(role: .destructive) {
                     onDelete()
                 } label: {
-                    Image(systemName: "trash")
+                    Label("Delete UTM code", systemImage: "trash")
+                        .labelStyle(.iconOnly)
+                        .minimumHitRegion()
                 }
                 .buttonStyle(.plain)
+                .help("Delete UTM code")
+                .accessibilityLabel("Delete \(summary)")
             }
         }
     }

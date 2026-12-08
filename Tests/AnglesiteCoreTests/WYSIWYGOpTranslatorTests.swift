@@ -3,13 +3,9 @@ import Testing
 
 @Suite("WYSIWYGOpTranslator")
 struct WYSIWYGOpTranslatorTests {
-    // NOTE: the plan/brief named this test "...ToRawNodeInsert" and originally asserted
-    // node["kind"] == "raw", but that's unreachable: `BlockNodeContent` (kind/componentName/
-    // props/slots/sourceSpan/richText) carries no pre-serialized markup, and `nodeSpec(for:)`
-    // (as literally specified by the brief) never constructs `.raw(markup:)` — only
-    // `.component(...)`/`.element(...)`. Asserting "raw" here is a stale artifact from an
-    // earlier design iteration; fixed to assert the actual, implementable-from-available-data
-    // behavior. Flagged as a concern in the task report rather than silently reinterpreted.
+    // A fresh insert (no `markup`) still becomes a component/element node — see
+    // `translatesPastedBlockMarkupToRawInsert` in `AnglesiteCorePortableTests` for the `raw`
+    // path a pasted block takes (#2316).
     @Test func translatesInsertBlockToComponentNodeInsert() {
         let content = BlockNodeContent(
             kind: .astro, componentName: "p", props: [:], slots: [:], sourceSpan: [0, 0], richText: nil)

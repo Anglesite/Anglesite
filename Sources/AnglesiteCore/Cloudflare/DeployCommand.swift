@@ -231,7 +231,9 @@ public actor DeployCommand {
         onPreflight: PreflightObserver? = nil,
         onDomainAttach: DomainAttachObserver? = nil,
         onMarkdownForAgents: MarkdownForAgentsObserver? = nil,
-        onProgress: ProgressHandler? = nil
+        onProgress: ProgressHandler? = nil,
+        /// How this publish started, for the site's publish history (#2213).
+        publishOrigin: PublishHistoryEntry.Origin = .manual
     ) async -> Result {
         // Which host this site publishes to (#1682) — read once, here, so the kind check,
         // authorization and the publish hand-off below can't disagree about the target even if
@@ -335,7 +337,8 @@ public actor DeployCommand {
             executor: executor,
             onDomainAttach: onDomainAttach,
             onMarkdownForAgents: onMarkdownForAgents,
-            onProgress: onProgress
+            onProgress: onProgress,
+            publishOrigin: publishOrigin
         )
 
         // #2103: anything the build itself needs from the target. An EmDash site's build reads
