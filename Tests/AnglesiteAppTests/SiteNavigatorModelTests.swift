@@ -462,7 +462,9 @@ struct SiteNavigatorModelRedirectsTests {
 
         let saved = await model.saveRedirect(source: "/a", destination: "/a", code: .permanent)
         #expect(saved == false)
-        #expect(model.redirectSaveError != nil)
+        #expect(model.redirectSaveError?.summary
+            == "That destination would send visitors back to the page they started from. No redirect was added. Enter a different destination, then click Save.")
+        #expect(model.redirectSaveError?.detail != nil)
     }
 
     /// A saved redirect must land in git the same way the delete that prompted it did, rather than

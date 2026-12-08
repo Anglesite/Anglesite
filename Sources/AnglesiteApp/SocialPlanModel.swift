@@ -17,6 +17,8 @@ final class SocialPlanModel: Identifiable {
     var running = false
     var saved = false
     var errorMessage: String?
+    /// The raw reason behind a failed save, for Show Details (#2292). `nil` otherwise.
+    var errorDetail: String?
     var unavailable: Bool { planner == nil }
     /// Set when `generate()` discovers Apple Intelligence is unavailable *at runtime* (a 6.4+
     /// build, but `planner.plan` came back `nil` — either the backend itself is unreachable or
@@ -40,6 +42,7 @@ final class SocialPlanModel: Identifiable {
 
     func generate() async {
         errorMessage = nil
+        errorDetail = nil
         runtimeUnavailable = false
         weeks = min(max(weeks, 1), 8)
         guard let planner, !running else { return }
@@ -62,12 +65,25 @@ final class SocialPlanModel: Identifiable {
 
     func save() {
         errorMessage = nil
+        errorDetail = nil
         guard let markdown else { return }
         do {
             try SocialCalendarMarkdown.write(markdown: markdown, sourceDirectory: sourceDirectory)
             saved = true
         } catch {
-            errorMessage = String(localized: "Couldn't save the plan: \(error.localizedDescription)")
+            let failure = Self.saveFailure(error)
+            errorMessage = failure.summary
+            errorDetail = failure.detail
         }
+    }
+
+    /// Owner copy for a failed save (#2292). The generated plan stays on screen, so saving again
+    /// loses nothing; the raw reason goes only in `detail`.
+    static func saveFailure(_ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't save your social media plan."),
+            safe: String(localized: "The plan is still here, and your site is unchanged."),
+            next: String(localized: "Click Save to try again."),
+            error: error)
     }
 }

@@ -53,6 +53,9 @@
         }
       }
     },
+    "%@ already has a redirect." : {
+
+    },
     "%@ already permits this use. Crawlers reading both your license and these signals will see them disagree." : {
 
     },
@@ -319,6 +322,12 @@
 
     },
     "A custom token named “Anglesite” should be pre-filled with all permissions Anglesite uses. If it isn’t, add at least the “Edit Cloudflare Workers” template’s permissions plus **Account Settings: Read** (needed to identify your account) so deploying works — Anglesite will ask again when a feature needs more access. Click **Continue to summary**." : {
+
+    },
+    "A destination can't contain spaces." : {
+
+    },
+    "A destination must start with / for a page on your site, or with https:// for another site." : {
 
     },
     "A few questions so copy suggestions sound like you. Leave anything blank to skip it." : {
@@ -672,6 +681,9 @@
     "Anglesite can check new comments on this Mac before they appear on your site and hold anything that looks like spam for you to review. The screening model stays on your Mac and never sends your comments anywhere. Progress shows in Settings › General, where you can also download or remove it later." : {
 
     },
+    "Anglesite can't add a redirect for this address." : {
+
+    },
     "Anglesite can't check your site safely until its settings can be read." : {
 
     },
@@ -927,6 +939,9 @@
     "Anglesite couldn't save the inbox capture setting." : {
 
     },
+    "Anglesite couldn't save the redirect." : {
+
+    },
     "Anglesite couldn't save the title because this site's information file is damaged." : {
 
     },
@@ -982,6 +997,9 @@
 
     },
     "Anglesite couldn't save your security contact settings." : {
+
+    },
+    "Anglesite couldn't save your social media plan." : {
 
     },
     "Anglesite couldn't save your website's language." : {
@@ -1472,6 +1490,9 @@
     "Change Logo…" : {
 
     },
+    "Change the destination, then click Save." : {
+
+    },
     "Change to" : {
 
     },
@@ -1756,6 +1777,15 @@
 
     },
     "Click Save to try again, or click Discard Changes to go back to the last saved version." : {
+
+    },
+    "Click Save to try again." : {
+
+    },
+    "Click Skip." : {
+
+    },
+    "Click Skip. To change that redirect, choose Website ▸ Website Settings… ▸ Redirects." : {
 
     },
     "Click Try Again." : {
@@ -2266,12 +2296,6 @@
     "Couldn't run the check" : {
 
     },
-    "Couldn't save the plan: %@" : {
-
-    },
-    "Couldn't save the redirect: %@" : {
-
-    },
     "Couldn't save your change" : {
 
     },
@@ -2621,6 +2645,9 @@
     "Enforce" : {
 
     },
+    "Enter a different destination, then click Save." : {
+
+    },
     "Enter a valid actor URL, e.g. https://example.social/users/alice." : {
 
     },
@@ -2814,6 +2841,9 @@
 
     },
     "Fix each item below, then publish again." : {
+
+    },
+    "Fix it in Website ▸ Website Settings… ▸ Redirects, then try again." : {
 
     },
     "Flip Horizontally" : {
@@ -3699,6 +3729,9 @@
     "No posts yet." : {
 
     },
+    "No redirect was added." : {
+
+    },
     "No redirects yet. Add one below." : {
 
     },
@@ -3847,6 +3880,9 @@
 
     },
     "One more step to start sending error reports" : {
+
+    },
+    "One of the redirects already saved for this site isn't valid, so Anglesite can't add another." : {
 
     },
     "One of your UTM campaigns isn't valid, so none were saved." : {
@@ -4525,6 +4561,9 @@
 
     },
     "Remove the reported content?" : {
+
+    },
+    "Remove the spaces, then click Save." : {
 
     },
     "Remove this post?" : {
@@ -5428,6 +5467,9 @@
     "That address can’t be used as a link." : {
 
     },
+    "That destination would send visitors back to the page they started from." : {
+
+    },
     "That doesn't look like a web address. Copy the whole address from your browser's address bar, then paste it again." : {
 
     },
@@ -5498,6 +5540,9 @@
 
     },
     "The pages you use to edit your site would be open to everyone." : {
+
+    },
+    "The plan is still here, and your site is unchanged." : {
 
     },
     "The post is still in your community." : {

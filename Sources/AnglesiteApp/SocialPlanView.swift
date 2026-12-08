@@ -52,6 +52,9 @@ struct SocialPlanView: View {
             }
             if let error = model.errorMessage {
                 Text(error).foregroundStyle(.red).font(.callout)
+                if let detail = model.errorDetail {
+                    FailureDetailsView(detail: detail)
+                }
             }
         }
         .padding(20)
