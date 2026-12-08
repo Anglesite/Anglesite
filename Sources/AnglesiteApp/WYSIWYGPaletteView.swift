@@ -22,20 +22,45 @@ struct WYSIWYGPaletteDragPayload: Codable, Transferable {
     }
 }
 
-/// The native block palette (#1588 Task 9, design doc §4: "native source list"). Double-clicking a
-/// row inserts at the page root (same as `InsertCommands`'s menu items); dragging a row into the
-/// canvas is wired in Task 11.
+/// The native block palette (#1588 Task 9, design doc §4: "native source list"). A row inserts at
+/// the page root (same as `InsertCommands`'s menu items) on double-click, Return, or Space, or
+/// with VoiceOver's default action; dragging a row into the canvas places it anywhere else. The
+/// keyboard paths are the non-drag alternative WCAG 2.2 SC 2.5.7 asks for (#2293) — a plain
+/// `onTapGesture(count: 2)` reached only the mouse.
 struct WYSIWYGPaletteView: View {
     let entries: [WYSIWYGBlockPaletteEntry]
     let onInsert: (WYSIWYGBlockPaletteEntry) -> Void
 
+    @State private var selection: WYSIWYGBlockPaletteEntry.ID?
+
     var body: some View {
-        List(entries) { entry in
+        List(entries, selection: $selection) { entry in
             Label(entry.displayName, systemImage: Self.icon(for: entry.kind))
                 .draggable(WYSIWYGPaletteDragPayload(kind: entry.kind, componentName: entry.componentName, displayName: entry.displayName))
-                .onTapGesture(count: 2) { onInsert(entry) }
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint(Text("Inserts this block at the end of the page"))
+                .accessibilityAction { onInsert(entry) }
         }
         .listStyle(.sidebar)
+        // `primaryAction` is the macOS list's double-click and Return action.
+        .contextMenu(forSelectionType: WYSIWYGBlockPaletteEntry.ID.self) { ids in
+            if let entry = entries.first(where: { ids.contains($0.id) }) {
+                Button("Insert") { onInsert(entry) }
+            }
+        } primaryAction: { ids in
+            insert(ids)
+        }
+        .onKeyPress(.space) {
+            guard let selection else { return .ignored }
+            insert([selection])
+            return .handled
+        }
+    }
+
+    private func insert(_ ids: Set<WYSIWYGBlockPaletteEntry.ID>) {
+        for entry in entries where ids.contains(entry.id) {
+            onInsert(entry)
+        }
     }
 
     private static func icon(for kind: BlockKind) -> String {

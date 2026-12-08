@@ -25,16 +25,24 @@ public struct CompletionNotice: Equatable, Sendable {
     /// True for failed/blocked outcomes — lets the notifier pick a more insistent presentation
     /// (sound) for the outcomes the user actually has to act on.
     public let isFailure: Bool
+    /// True when a click should open the blocked-publish panel, not only focus the window
+    /// (#2288). A background publish never shows that panel by itself, so the notification is
+    /// how the owner gets to the findings.
+    public let opensBlockedDetails: Bool
 
     /// Memberwise initializer — public for tests; app code should get notices from
     /// ``CompletionNoticeBuilder`` so the wording and identifier conventions stay in one place.
-    public init(title: String, subtitle: String, body: String, siteID: String, identifier: String, isFailure: Bool) {
+    public init(
+        title: String, subtitle: String, body: String, siteID: String, identifier: String,
+        isFailure: Bool, opensBlockedDetails: Bool = false
+    ) {
         self.title = title
         self.subtitle = subtitle
         self.body = body
         self.siteID = siteID
         self.identifier = identifier
         self.isFailure = isFailure
+        self.opensBlockedDetails = opensBlockedDetails
     }
 }
 
@@ -89,7 +97,7 @@ public enum CompletionNoticeBuilder {
                 title: "Deploy Blocked",
                 subtitle: siteName,
                 body: "Pre-deploy check found \(failureCount) \(noun) that must be fixed before deploying.",
-                siteID: siteID, identifier: identifier, isFailure: true
+                siteID: siteID, identifier: identifier, isFailure: true, opensBlockedDetails: true
             )
         case .domainConfigDrift(let findingCount):
             let noun = findingCount == 1 ? "item" : "items"

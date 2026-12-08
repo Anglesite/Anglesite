@@ -33,7 +33,9 @@ public actor SidecarWYSIWYGHostTransport: WYSIWYGServerInvertibleTransport {
         let message = WYSIWYGOpTranslator.translate(
             envelope.op, requestId: envelope.id, path: path, baseVersion: envelope.targetVersion, rootId: rootId)
         var insertBlockContent: BlockNodeContent?
-        if case .insertBlock(_, _, _, _, let block) = envelope.op {
+        // A pasted block's markup (#2316) already carries its props and text, so it gets no
+        // `applyInsertFollowUp` calls.
+        if case .insertBlock(_, _, _, _, let block) = envelope.op, block.markup == nil {
             insertBlockContent = block
         }
         return await applyMessageAndAdapt(message, insertBlockContent: insertBlockContent, requestId: envelope.id)
