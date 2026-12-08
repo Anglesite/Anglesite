@@ -135,6 +135,22 @@ struct EnvFileHistoryTests {
         #expect(await EnvFileHistory.live(repo.url) == .found([]))
     }
 
+    @Test("when origin advertises only commits this Mac lacks, nothing is hidden (#2389 review)")
+    func onlyUnknownTips() async throws {
+        let repo = try pushedThenRemoved()
+        defer { repo.remove() }
+        let other = repo.root.appendingPathComponent("other")
+        try Repo.run(repo.root, "/usr/bin/git", ["clone", "--quiet", repo.bare.path, other.path])
+        try "x\n".write(to: other.appendingPathComponent("x.md"), atomically: true, encoding: .utf8)
+        for args in [["checkout", "--quiet", "-b", "elsewhere"], ["add", "-A"],
+                     ["-c", "user.name=O", "-c", "user.email=o@example.invalid", "commit", "--quiet", "-m", "x"],
+                     ["push", "--quiet", "origin", "elsewhere"], ["push", "--quiet", "origin", "--delete", "draft"]] {
+            try Repo.run(other, "/usr/bin/git", args)
+        }
+        // `elsewhere` sits on the pushed `.env` commit, but this Mac never fetched it.
+        #expect(await EnvFileHistory.live(repo.url) == .found([".env"]))
+    }
+
     @Test("an origin that can't be reached stops the check (#2389)")
     func unreachableOrigin() async throws {
         let repo = try pushedThenRemoved()
@@ -155,6 +171,37 @@ struct EnvFileHistoryTests {
         try repo.git("commit", "--quiet", "-m", "keep settings out")
         #expect(await EnvFileHistory.live(repo.url) == .found([".env"]))
     }
+
+    @Test("listing origin that takes too long stops the check (#2389 review)")
+    func deadline() async {
+        let late = await EnvFileHistory.withDeadline(.milliseconds(50), fallback: "late") {
+            try? await Task.sleep(for: .seconds(5)); return "listed"
+        }
+        #expect(late == "late")
+        let quick = await EnvFileHistory.withDeadline(.seconds(5), fallback: "late") { "listed" }
+        #expect(quick == "listed")
+    }
+
+    @Test("cancelling a backup stops waiting for origin (#2389 review)")
+    func deadlineCancelled() async {
+        let task = Task {
+            await EnvFileHistory.withDeadline(.seconds(30), fallback: "cancelled") {
+                try? await Task.sleep(for: .seconds(5)); return "listed"
+            }
+        }
+        task.cancel()
+        #expect(await task.value == "cancelled")
+    }
+
+    #if !canImport(Darwin)
+    @Test("git never asks for a password while listing origin (#2389 review)")
+    func noPrompt() {
+        let environment = EnvFileHistory.noPromptEnvironment
+        #expect(environment["GIT_TERMINAL_PROMPT"] == "0")
+        #expect(environment["GIT_ASKPASS"] == "")
+        #expect(environment["PATH"] == ProcessInfo.processInfo.environment["PATH"])
+    }
+    #endif
 
     @Test("no commit yet is nothing to find; no repository can't be checked")
     func edges() async throws {
