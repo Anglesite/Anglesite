@@ -24,9 +24,19 @@ any group's match list (see the `matches` patterns in that step).
 
 The `ci` job at the end is the single required-status-check: it fails loudly
 if `changes` itself errored (which would otherwise silently skip everything
-downstream) or if any of its `needs` jobs failed. If GitHub shows "CI" red
-but every individual lane looks green, re-read `ci`'s own step — it's telling
-you `changes` didn't succeed.
+downstream) or if any of its `needs` jobs failed or was cancelled. If GitHub
+shows "CI" red but every individual lane looks green, re-read `ci`'s own
+step — it's telling you `changes` didn't succeed.
+
+A *cancelled* lane counts as a failure, because it means the lane never ran
+to the end on this commit. The usual cause is a macOS job that waited for a
+runner until GitHub gave up on it (the org's plan allows five concurrent
+macOS jobs, #1865); a job that hit its `timeout-minutes` reports the same
+way. Nothing is wrong with the change: `ci`'s step names the cancelled lane,
+and `gh run rerun <run-id> --failed` runs it again once the run has
+finished. Two results still pass: a *skipped* lane, since `changes` skips
+lanes on purpose, and a cancelled `linux-flatpak-build`, which is
+non-blocking by design.
 
 ## macOS toolchain selection, across every macOS lane
 

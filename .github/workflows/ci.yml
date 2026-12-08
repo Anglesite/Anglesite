@@ -1325,9 +1325,28 @@ jobs:
         # condition reads an empty output and quietly resolves to "skipped" rather than
         # "failed" — this job is `always()`, so it still runs and turns that into a loud
         # failure instead of a workflow that looks CI-clean with zero tests actually run.
-        # `contains(needs.*.result, 'failure')` catches ordinary job failures too, so this one
-        # job is a complete required-check signal on its own.
-        if: needs.changes.result != 'success' || contains(needs.*.result, 'failure')
+        # A needed job that reports "failure" fails this one too, so this one job is a complete
+        # required-check signal on its own.
+        # So does one that reports "cancelled", which means it never ran to the end: it waited
+        # for a macOS runner until GitHub gave up on it, or it hit its timeout. The rest of the
+        # run carries on when that happens, so before this test a PR looked green with
+        # build-test never run on its head commit (seen on #2404). Re-run the cancelled jobs to
+        # clear it. linux-flatpak-build is exempt because it is non-blocking by design (see its
+        # `continue-on-error` note). "skipped" stays a pass: `changes` skips lanes on purpose.
+        env:
+          NEEDS: ${{ toJSON(needs) }}
         run: |
-          echo "::error::One or more required jobs did not succeed, or path detection itself failed (which silently skips everything downstream instead of failing it)."
-          exit 1
+          set -euo pipefail
+          bad=$(jq -r '
+            to_entries[]
+            | select(
+                (.key == "changes" and .value.result != "success")
+                or .value.result == "failure"
+                or (.value.result == "cancelled" and .key != "linux-flatpak-build")
+              )
+            | "\(.key): \(.value.result)"' <<<"$NEEDS")
+          if [ -n "$bad" ]; then
+            printf '%s\n' "$bad"
+            echo "::error::One or more required jobs failed or were cancelled before finishing, or path detection itself failed (which silently skips everything downstream instead of failing it). A job cancelled while waiting for a runner only needs the failed jobs re-run."
+            exit 1
+          fi
