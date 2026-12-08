@@ -224,14 +224,17 @@ struct PlistEditorView: View {
 
                     switch selectedTab {
                     case .website:
+                        inTabError(model.langError, detail: model.langErrorDetail)
                         websiteTab
                     case .analytics:
                         analyticsTab
                     case .redirects:
+                        inTabError(model.redirectsError, detail: model.redirectsErrorDetail)
                         redirectsTab
                     case .licensing:
                         ContentLicensingTab(model: model)
                     case .emailSecurity:
+                        inTabError(model.mtaStsError, detail: model.mtaStsErrorDetail)
                         emailSecurityTab
                     case .securityReports:
                         securityReportsTab
@@ -243,6 +246,20 @@ struct PlistEditorView: View {
                 }
                 .padding()
                 .frame(maxWidth: .infinity, alignment: .topLeading)
+            }
+        }
+    }
+
+    /// A tab's own error, for the tabs whose error otherwise shows only in the banner on the
+    /// other tabs (#2292): the owner summary, with the technical text under Show Details.
+    @ViewBuilder
+    private func inTabError(_ summary: String?, detail: String?) -> some View {
+        if let summary {
+            VStack(alignment: .leading, spacing: 4) {
+                Label(summary, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .font(.callout)
+                if let detail { FailureDetailsView(detail: detail) }
             }
         }
     }

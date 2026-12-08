@@ -659,6 +659,14 @@ final class PlistEditorModel {
             savedRedirectEntries = entries
             _ = await gitCommit(sourceDirectory, "redirects.json", "anglesite: update redirects.json")
             return true
+        } catch let error as RedirectsStore.ValidationError {
+            // The owner can fix this one, so "Try again" would be the wrong step (#2321 review).
+            redirectsFailure = OwnerFacingCopy.failure(
+                String(localized: "One of your redirects isn't valid, so none were saved."),
+                safe: String(localized: "Your published site is unchanged."),
+                next: String(localized: "Show Details names the redirect. Fix it, then save again."),
+                error: error)
+            return false
         } catch {
             redirectsFailure = OwnerFacingCopy.failure(
                 String(localized: "Anglesite couldn't save your redirects."),
@@ -692,6 +700,13 @@ final class PlistEditorModel {
             savedUTMCampaigns = campaigns
             _ = await gitCommit(sourceDirectory, "utm-codes.json", "anglesite: update utm-codes.json")
             return true
+        } catch let error as UTMCodesStore.ValidationError {
+            utmCodesFailure = OwnerFacingCopy.failure(
+                String(localized: "One of your UTM campaigns isn't valid, so none were saved."),
+                safe: String(localized: "Your published site is unchanged."),
+                next: String(localized: "Show Details names the campaign. Fix it, then save again."),
+                error: error)
+            return false
         } catch {
             utmCodesFailure = OwnerFacingCopy.failure(
                 String(localized: "Anglesite couldn't save your UTM campaigns."),
@@ -1117,7 +1132,7 @@ final class PlistEditorModel {
         case .noToken:
             return CloudflareTokenMessage.notFoundWithHint
         case .zoneNotFound(let domain):
-            return "Zone not found for \(domain). Check that the mail domain is managed in Cloudflare."
+            return String(localized: "Zone not found for \(domain). Check that the mail domain is managed in Cloudflare.")
         case .cloudflare:
             // The caller keeps the Cloudflare error for Show Details (#2292).
             return String(localized: "Anglesite couldn't update your email protection records on Cloudflare. Try again.")
@@ -1147,9 +1162,11 @@ final class PlistEditorModel {
             analyticsSettings.cloudflareToken = siteTag
             _ = await saveAnalytics()
         } catch {
+            // The token read, `loadConfig` or the site-tag lookup threw; `saveAnalytics()` reports
+            // its own failures. `cloudflareToken` is only set after the lookup succeeds.
             analyticsFailure = OwnerFacingCopy.failure(
-                String(localized: "Anglesite couldn't save your analytics settings."),
-                safe: String(localized: "Your published site is unchanged."),
+                String(localized: "Anglesite couldn't turn on Cloudflare Web Analytics."),
+                safe: String(localized: "Nothing was changed."),
                 next: String(localized: "Try again."),
                 error: error)
         }
@@ -1452,10 +1469,10 @@ final class PlistEditorModel {
                 try await store.save(settings)
             } catch {
                 inboxCaptureFailure = OwnerFacingCopy.failure(
-                String(localized: "Anglesite couldn't save the inbox capture setting."),
-                safe: String(localized: "Your published site is unchanged."),
-                next: String(localized: "Try again."),
-                error: error)
+                    String(localized: "Anglesite couldn't save the inbox capture setting."),
+                    safe: String(localized: "Your published site is unchanged."),
+                    next: String(localized: "Try again."),
+                    error: error)
                 return
             }
             workerSettings = settings
@@ -1470,17 +1487,17 @@ final class PlistEditorModel {
             inboxCaptureFailure = OwnerFacingCopy.failure(
                 String(localized: "Anglesite couldn't read your Cloudflare sign-in."),
                 safe: String(localized: "Nothing was changed."),
-                next: String(localized: "Sign in to Cloudflare again in Settings."),
+                next: String(localized: "Check your Cloudflare API token in Settings → Credentials."),
                 error: error)
             return
         }
         guard let token, !token.isEmpty else {
-            inboxCaptureFailure = OwnerFacingCopy.failure(String(localized: "Connect a Cloudflare API token first, in Settings → Advanced → Credentials."))
+            inboxCaptureFailure = OwnerFacingCopy.failure(CloudflareTokenMessage.notFoundWithHint)
             return
         }
         let capabilities = await capabilityProber.probe(token: token, zoneID: nil)
         guard capabilities.contains(.kv) else {
-            inboxCaptureFailure = OwnerFacingCopy.failure(String(localized: "Your Cloudflare token can't manage KV namespaces — recreate it from Settings → Tokens."))
+            inboxCaptureFailure = OwnerFacingCopy.failure(String(localized: "Your Cloudflare token can't manage KV namespaces — recreate it from Settings → Credentials."))
             return
         }
         var settings = (try? await store.load()) ?? workerSettings

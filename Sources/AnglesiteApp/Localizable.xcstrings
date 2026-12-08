@@ -846,6 +846,9 @@
     "Anglesite couldn't set up AI Search." : {
 
     },
+    "Anglesite couldn't turn on Cloudflare Web Analytics." : {
+
+    },
     "Anglesite couldn't update your email protection records on Cloudflare. Try again." : {
 
     },
@@ -1371,6 +1374,9 @@
 
     },
     "Check whether Siri workflows are ready for this site" : {
+
+    },
+    "Check your Cloudflare API token in Settings → Credentials." : {
 
     },
     "Check your connection, then try again." : {
@@ -3680,6 +3686,12 @@
     "One more step to start sending error reports" : {
 
     },
+    "One of your UTM campaigns isn't valid, so none were saved." : {
+
+    },
+    "One of your redirects isn't valid, so none were saved." : {
+
+    },
     "One per line, most preferred first. An email address, or an https:// page where reports are accepted." : {
 
     },
@@ -4819,6 +4831,12 @@
     "Show Details" : {
 
     },
+    "Show Details names the campaign. Fix it, then save again." : {
+
+    },
+    "Show Details names the redirect. Fix it, then save again." : {
+
+    },
     "Show Inspector" : {
 
     },
@@ -4916,9 +4934,6 @@
 
     },
     "Sign in again to save changes to this site's CMS." : {
-
-    },
-    "Sign in to Cloudflare again in Settings." : {
 
     },
     "Sign in to Cloudflare so Anglesite can find your EmDash sites." : {
@@ -5959,6 +5974,9 @@
     "Your Cloudflare sign-in can't read your EmDash sites, so they can't be found. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here." : {
 
     },
+    "Your Cloudflare token can't manage KV namespaces — recreate it from Settings → Credentials." : {
+
+    },
     "Your Cloudflare token can't manage KV namespaces — recreate it from Settings → Tokens." : {
 
     },
@@ -6044,6 +6062,9 @@
 
     },
     "Zone" : {
+
+    },
+    "Zone not found for %@. Check that the mail domain is managed in Cloudflare." : {
 
     },
     "Zoom In" : {
