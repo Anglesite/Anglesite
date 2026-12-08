@@ -14,8 +14,8 @@ updates:
   # The EmDash overlay keeps its own lockfile but must hold every template dependency at
   # the template's version (EmDashOverlayTemplateTests). One entry with both directories
   # makes the group bump them in one PR; the overlay alone was never bumped, so its
-  # transitive packages fell behind (minimatch, #2337). Regenerate both attribution
-  # manifests (website-template.json, emdash-site.json) before merging these PRs.
+  # transitive packages fell behind (minimatch, #2337). The attribution manifests these PRs
+  # change are regenerated on the PR by .github/workflows/dependabot-attributions.yml.
   - package-ecosystem: "npm"
     directories:
       - "/Resources/Template"
