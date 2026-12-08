@@ -220,10 +220,15 @@ struct SetupIntegrationToolReviewTests {
     private actor Service: IntegrationOperationsService {
         private(set) var applied = 0
         private(set) var planned = 0
+        /// When true, every plan after the first also creates a file (the site changed).
+        private let laterPlansGrow: Bool
+        init(laterPlansGrow: Bool = false) { self.laterPlansGrow = laterPlansGrow }
         nonisolated func descriptors() -> [IntegrationDescriptor] { IntegrationCatalog.all }
         func plan(integrationID: IntegrationID, answers: Answers, siteID: String) async -> Result<OperationPlan, IntegrationError> {
             planned += 1
-            return .success(OperationPlan(integrationID: integrationID, steps: [.addCSP(["x"])], warnings: [PlanWarning("Check your inbox.")]))
+            var steps: [PlannedStep] = [.addCSP(["x"])]
+            if laterPlansGrow, planned > 1 { steps.append(.createFile(relativePath: "src/components/New.astro", contents: "")) }
+            return .success(OperationPlan(integrationID: integrationID, steps: steps, warnings: [PlanWarning("Check your inbox.")]))
         }
         func apply(_ plan: OperationPlan, siteID: String) async -> IntegrationScaffolder.SetupStep {
             applied += 1
@@ -259,6 +264,17 @@ struct SetupIntegrationToolReviewTests {
         // Planned again inside the accept, so a Try Again never runs a plan the site has outgrown.
         #expect(await service.planned == 2)
         #expect(reply.hasPrefix("Set up"))
+    }
+
+    @Test("a re-plan that writes files the card didn't cover applies nothing (#2356 review)")
+    func grownPlanRefused() async throws {
+        let service = Service(laterPlansGrow: true)
+        let tool = SetupIntegrationTool(service: service, siteID: "s", reviewer: ScriptedReviewer(.accept(nil)).reviewer)
+
+        let reply = try await tool.call(arguments: .init(integrationType: "giscus", provider: nil, config: nil, apply: nil))
+
+        #expect(await service.applied == 0)
+        #expect(reply == SetupIntegrationArguments.siteChangedReply)
     }
 }
 

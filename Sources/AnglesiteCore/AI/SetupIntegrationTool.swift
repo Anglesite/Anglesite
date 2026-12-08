@@ -68,6 +68,10 @@ public enum SetupIntegrationArguments {
         }
     }
 
+    /// Reply when the site changed between the card and Use Suggestion, so the setup would now
+    /// write files the card did not cover (#2356 review). Nothing was changed.
+    public static let siteChangedReply = "The site changed after I suggested this setup, so I didn't apply it. Nothing was changed. Call this tool again to plan the setup for the site as it is now."
+
     /// Map the terminal apply step to a short user-facing string.
     public static func applyReply(for step: IntegrationScaffolder.SetupStep) -> String {
         switch step {
@@ -147,7 +151,9 @@ public struct SetupIntegrationTool: Tool, Sendable {
             // The card shows only the plan's warnings (already in owner words); its steps name
             // site files, which stay out of the owner's view. Setup writes only the files its
             // steps name (and `.site-config`), so the app snapshots them for one ⌘Z step (#2344).
+            // Undo deletes a file setup created, but not a folder it made for that file.
             let box = AssistantResultBox<String>()
+            let snapshotted = Set(plan.writtenRelativePaths)
             let proposal = AssistantProposal(
                 kind: .integration(name: descriptor.displayName),
                 text: plan.warnings.map(\.message).joined(separator: "\n"),
@@ -160,6 +166,13 @@ public struct SetupIntegrationTool: Tool, Sendable {
                 guard case .success(let currentPlan) = current else {
                     // Nothing to try again: the reply explains why.
                     await box.set(SetupIntegrationArguments.reply(for: current, descriptor: descriptor))
+                    return true
+                }
+                // The card's ⌘Z step covers the first plan's files only. If the site changed so
+                // the new plan writes others, applying would leave a partial Undo record: refuse,
+                // and let the model plan it fresh (a new card, with the right files).
+                guard Set(currentPlan.writtenRelativePaths).isSubset(of: snapshotted) else {
+                    await box.set(SetupIntegrationArguments.siteChangedReply)
                     return true
                 }
                 let terminal = await service.apply(currentPlan, siteID: siteID)

@@ -162,8 +162,8 @@ public actor FoundationModelAssistant: ConversationalAssistant {
     /// retains conversation history across turns. Created lazily on the first turn and cleared by
     /// ``resetSession()``. The one-shot ``generate(prompt:context:)`` path deliberately bypasses it.
     private var session: LanguageModelSession?
-    /// The turn stamp shared by the cached ``session``'s tools (#2344). Replaced with the session
-    /// whenever a new conversational tool set is built; ``converse`` sets it at each turn start.
+    /// The turn stamp shared by the cached ``session``'s tools (#2344); ``converse`` sets it at
+    /// each turn start. Only ``cacheSession(_:stamp:)`` replaces it, always with the session.
     private var sessionStamp = AssistantChatTurnStamp()
     /// How many user turns (`Transcript.Entry.prompt` entries) the cached ``session`` retains
     /// before it's rebuilt from a trimmed window (#456). Apple's session accumulates the full
@@ -360,8 +360,8 @@ public actor FoundationModelAssistant: ConversationalAssistant {
         // tool set (#657) can already have pushed the cached session within reach of the on-device
         // budget even though `maxRetainedTurns` hasn't been crossed, and the existing post-turn,
         // turn-count-only trim below only protects *future* turns, not the one about to run.
-        let session = sessionFittingBudget(try conversationSession(for: context), context: context)
-        self.session = session
+        let (session, rebuiltStamp) = sessionFittingBudget(try conversationSession(for: context), context: context)
+        cacheSession(session, stamp: rebuiltStamp ?? sessionStamp)
         // Cards this turn's tools propose carry its id, so a card a stopped turn makes late is
         // never shown as this turn's (#2344). The session is single-flight, so this is exact.
         sessionStamp.set(context.chatTurn)
@@ -546,9 +546,15 @@ public actor FoundationModelAssistant: ConversationalAssistant {
         if let session { return session }
         let stamp = AssistantChatTurnStamp()
         let created = try makeSession(context: context, includeSpotlight: true, stamp: stamp)
-        session = created
-        sessionStamp = stamp
+        cacheSession(created, stamp: stamp)
         return created
+    }
+
+    /// Caches `session` with the stamp its tools were built with (#2344). The one place that sets
+    /// either, so the two can't drift.
+    private func cacheSession(_ session: LanguageModelSession, stamp: AssistantChatTurnStamp) {
+        self.session = session
+        sessionStamp = stamp
     }
 
     // MARK: Session
@@ -694,8 +700,7 @@ public actor FoundationModelAssistant: ConversationalAssistant {
         guard let trimmed = Self.trimmedTranscript(current.transcript, retaining: maxRetainedTurns) else { return }
         let stamp = AssistantChatTurnStamp()
         let tools = conversationTools(for: context, includeSpotlight: true, stamp: stamp)
-        session = LanguageModelSession(tools: tools, transcript: trimmed)
-        sessionStamp = stamp
+        cacheSession(LanguageModelSession(tools: tools, transcript: trimmed), stamp: stamp)
     }
 
     /// Rebuilds `transcript` keeping only its most recent `turns` `.prompt` entries (and everything
@@ -751,23 +756,25 @@ public actor FoundationModelAssistant: ConversationalAssistant {
     /// so it stops as soon as the transcript fits, instead of over-trimming history that wasn't the
     /// problem. Returns `session` unchanged once it fits, or once shrunk to a single retained turn —
     /// the smallest useful window, past which the tool schemas (not history) are what dominate.
-    private func sessionFittingBudget(_ session: LanguageModelSession, context: AssistantContext) -> LanguageModelSession {
+    /// A rebuilt session comes back with its tools' turn stamp (#2344); an unchanged one with `nil`.
+    private func sessionFittingBudget(
+        _ session: LanguageModelSession, context: AssistantContext
+    ) -> (session: LanguageModelSession, stamp: AssistantChatTurnStamp?) {
         guard Self.estimatedTranscriptTokens(session.transcript) > Self.transcriptBudgetThreshold else {
-            return session
+            return (session, nil)
         }
         var window = maxRetainedTurns
         while window > 1 {
             window -= 1
             guard let candidate = Self.trimmedTranscript(session.transcript, retaining: window) else { continue }
             if window == 1 || Self.estimatedTranscriptTokens(candidate) <= Self.transcriptBudgetThreshold {
-                // The caller caches the returned session, so its stamp becomes the session's.
+                // A rebuilt session has new tools, so it comes back with their stamp.
                 let stamp = AssistantChatTurnStamp()
                 let tools = conversationTools(for: context, includeSpotlight: true, stamp: stamp)
-                sessionStamp = stamp
-                return LanguageModelSession(tools: tools, transcript: candidate)
+                return (LanguageModelSession(tools: tools, transcript: candidate), stamp)
             }
         }
-        return session
+        return (session, nil)
     }
 
     /// Character cap on how much of ``AssistantContext/currentPageContent`` is folded into a

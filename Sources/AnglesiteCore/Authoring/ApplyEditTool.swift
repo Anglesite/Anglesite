@@ -4,12 +4,20 @@ import Foundation
 enum ApplyEditSnapshot {
     /// The files to snapshot around a reviewed edit (#2344): the file the model named, plus the
     /// file a dry run says the edit lands in when that differs. A dry run that fails or names no
-    /// file adds nothing — the edit itself then reports what went wrong.
+    /// file adds nothing — the edit itself then reports what went wrong. A target that is not a
+    /// plain path relative to `Source/` (absolute, or with a `..` part) is dropped too: one bad
+    /// path makes `AssistantEditSnapshot.wrap` skip every snapshot, and the named file must keep
+    /// its ⌘Z step. The edit's Debug-pane log then names the uncovered file.
     static func paths(named filePath: String, preview: EditReply) -> [String] {
-        guard preview.status == .preview, let target = preview.file, !target.isEmpty, target != filePath else {
+        guard preview.status == .preview, let target = preview.file, isPlainRelative(target),
+              target != filePath else {
             return [filePath]
         }
         return [filePath, target]
+    }
+
+    private static func isPlainRelative(_ path: String) -> Bool {
+        !path.isEmpty && !path.hasPrefix("/") && !path.split(separator: "/").contains("..")
     }
 }
 

@@ -25,6 +25,14 @@ struct AssistantReviewPathsTests {
         }
     }
 
+    @Test("a dry-run file that is not relative to Source keeps the named file's snapshot")
+    func unsafeTargetDropped() {
+        for target in ["/workspace/src/components/Hero.astro", "../outside.astro", "src/../../x.astro"] {
+            let preview = EditReply(id: "1", status: .preview, message: nil, file: target)
+            #expect(ApplyEditSnapshot.paths(named: "src/pages/index.astro", preview: preview) == ["src/pages/index.astro"])
+        }
+    }
+
     // MARK: - Integration files (item 4)
 
     @Test("an integration plan names every file it writes, once, with config steps as .site-config")
