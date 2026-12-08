@@ -512,9 +512,10 @@ enum SiteActions {
         // WordPress Export… silently do nothing, the same gap Task 6's review caught and fixed for
         // the New Site/New Community launcher flows.
         var setupFailureMessage: String?
-        guard let context = await resolveScaffoldingContext(onFailure: { failure in
-            setupFailureMessage = [failure.summary, failure.detail].compactMap { $0 }.joined(separator: "\n")
-        })
+        // Summary only: `WXRImportError` puts this text on the primary surface, so the technical
+        // detail must not ride along (#2292). Giving the import alert a Show Details disclosure is
+        // the follow-up that brings the detail back.
+        guard let context = await resolveScaffoldingContext(onFailure: { setupFailureMessage = $0.summary })
         else {
             if let setupFailureMessage {
                 throw WXRImportError(fileName: url.lastPathComponent,

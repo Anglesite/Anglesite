@@ -440,7 +440,10 @@ Testing.
 **Also in this lane:** `scripts/check-owner-error-text.sh` and its fixture
 test ([#2292](https://github.com/Anglesite/Anglesite/issues/2292)). It is a
 per-file ratchet on `localizedDescription` in `Sources/AnglesiteApp`, against
-`scripts/lib/owner-error-text-baseline.txt`. A red means one of these:
+`scripts/lib/owner-error-text-baseline.txt`. It matches only the word
+`localizedDescription`, so `"\(error)"` or `String(describing: error)` in owner
+text gets past it: green is not proof that no raw error reaches the owner. A
+red means one of these:
 
 - A file has more uses than its limit. Write the message with
   `OwnerFacingCopy.failure(_:safe:next:error:)` and show the error with

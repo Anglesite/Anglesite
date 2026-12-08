@@ -418,9 +418,6 @@ final class ChatModel {
         isStreaming = false
     }
 
-    /// Mirrors the transcript's error + usage telemetry into the `@Observable` properties bound by
-    /// `ChatView`. Called after each applied event; the transcript is the source of truth during a
-    /// turn (out-of-band setters — load/undo/annotation failures — write `lastError` directly).
     /// Shows an owner-facing failure inline in the chat (#2292): the summary as `lastError`, the
     /// thrown error under Show Details as `lastErrorDetail`.
     private func recordFailure(_ failure: OwnerFacingCopy.Failure) {
@@ -428,6 +425,9 @@ final class ChatModel {
         lastErrorDetail = failure.detail
     }
 
+    /// Mirrors the transcript's error + usage telemetry into the `@Observable` properties bound by
+    /// `ChatView`. Called after each applied event; the transcript is the source of truth during a
+    /// turn (out-of-band setters — load/undo/annotation failures — write `lastError` directly).
     private func syncObservedTelemetry() {
         if lastError != transcript.lastError { lastErrorDetail = nil }
         lastError = transcript.lastError

@@ -12,6 +12,10 @@
 # change so the gain is kept). `--update` rewrites the list from the tree; review its diff — a
 # number may only go down.
 #
+# Not a complete guard: it matches only the word `localizedDescription`. `"\(error)"` and
+# `String(describing: error)` in owner text get past it, so a green run doesn't mean the app shows
+# no raw errors — review those by eye.
+#
 # A line that uses `localizedDescription` for something other than owner text (a Debug-pane log
 # line, a comparison) can opt out with the marker `owner-error-text: not shown` on the same line.
 set -euo pipefail

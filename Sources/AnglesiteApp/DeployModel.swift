@@ -642,20 +642,20 @@ final class DeployModel {
         duration.components.seconds
     }
 
-    /// Debug-pane text for a sign-in that has been silent for `silentFor` — the likely cause and
-    /// how to confirm and fix it, aimed at whoever is running this build (#1951). Shared by the
-    /// stall hint and the timeout so the two can't drift apart.
     /// The owner-facing line for the three ways Cloudflare sign-in can fail to open on this Mac
     /// (#1766, #1951). The cause is how this copy of the app was signed, which the owner can't
-    /// act on, so the message says what happened, what is safe, and one step (#2292); the
-    /// technical diagnosis goes only to the Debug pane.
+    /// fix, so the message says what happened, what is safe, and the workaround that does work:
+    /// a pasted API token (#2292). The signing diagnosis goes only to the Debug pane.
     nonisolated static var signInDidNotOpenMessage: String {
         String(localized: """
             Cloudflare sign-in didn't open. Nothing was published, and your edits are saved. Try \
-            again. If it keeps happening, reinstall Anglesite from the App Store.
+            again, or paste a Cloudflare API token in Settings ▸ Advanced ▸ Credentials.
             """)
     }
 
+    /// Debug-pane text for a sign-in that has been silent for `silentFor` — the likely cause and
+    /// how to confirm and fix it, aimed at whoever is running this build (#1951). Shared by the
+    /// stall hint and the timeout so the two can't drift apart.
     private nonisolated static func unverifiedAssociationDiagnostic(silentFor: Duration) -> String {
         "Cloudflare sign-in has been silent for \(seconds(silentFor))s. If no sign-in window appeared, "
             + "most likely " + unverifiedAssociationRemedy
