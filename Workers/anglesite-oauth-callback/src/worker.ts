@@ -31,8 +31,9 @@ const ATPROTO_CALLBACK_PATH = "/atproto-callback";
 /// It must equal `ATProtoOAuthScope.requested` in
 /// `Sources/AnglesiteCore/ATProtoOAuthClient.swift` character for character — an
 /// authorization request's scope must be a subset of this one, and
-/// `ATProtoOAuthScopeTests` fails if the two drift. Never add a `transition:` scope:
-/// `transition:generic` is app-password-level access to the whole account.
+/// `ATProtoOAuthScopeTests` fails if the two drift (it reads the scope string literal
+/// below, so keep it a plain string, not a computed value). Never add a transitional
+/// grant: `transition:generic` is app-password-level access to the whole account.
 const ATPROTO_CLIENT_METADATA = {
   client_id: `${ORIGIN}${ATPROTO_CLIENT_METADATA_PATH}`,
   client_name: "Anglesite",
