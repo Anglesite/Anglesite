@@ -8,6 +8,7 @@
 #   * pnpm-lock.yaml + packageManager   -> pnpm@<version> install --frozen-lockfile --prod (hoisted)
 #   * packageManager integrity suffix   -> enforced against the pnpm tarball
 #   * --allow-drift                     -> fallback command printed too
+#   * --linux-images                    -> linux arm64+x64 target flags (pnpm), refused (npm)
 #   * two directory arguments           -> usage error
 #   * pnpm-lock.yaml, no packageManager -> fails
 #   * no lockfile                       -> fails
@@ -67,10 +68,13 @@ bad_sha=$(printf '0%.0s' {1..128})
 d=$(fixture npm '{"name":"anglesite"}' package-lock.json)
 expect_cmd "npm lockfile → npm ci" "$d" "npm ci --omit=dev"
 expect_cmd "npm --allow-drift → fallback printed" "$d" $'npm ci --omit=dev\nfallback: npm install --omit=dev' --allow-drift
+expect_fail "npm --linux-images → refused" --linux-images "$d"
 
 d=$(fixture pnpm '{"name":"anglesite","packageManager":"pnpm@12.25.1"}' pnpm-lock.yaml pnpm-workspace.yaml)
 expect_cmd "pnpm lockfile → pinned pnpm" "$d" "$PNPM_CMD"
 expect_cmd "pnpm --allow-drift → fallback printed" "$d" "$PNPM_CMD"$'\n'"fallback: $PNPM_DRIFT" --allow-drift
+
+expect_cmd "pnpm --linux-images → linux arm64+x64 targets" "$d" "$PNPM_CMD --os=linux --cpu=arm64 --cpu=x64 --libc=glibc --ignore-scripts" --linux-images
 
 d=$(fixture both '{"name":"anglesite","packageManager":"pnpm@12.25.1"}' pnpm-lock.yaml package-lock.json)
 expect_cmd "pnpm lockfile wins over a stray package-lock.json" "$d" "$PNPM_CMD"
