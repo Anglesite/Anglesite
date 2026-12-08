@@ -95,7 +95,9 @@ struct ComponentEditorOutlinePane: View {
                 ForEach(items) { item in
                     // A real button (#2293, WCAG 2.2 SC 2.5.7): click, Space, or VoiceOver's
                     // press inserts after the selected node, so dragging is optional. The drag
-                    // still works for placing it anywhere else.
+                    // still works for placing it anywhere else. `.draggable` sits on the label,
+                    // not the button: on macOS a button's press gesture can claim the mouse-down
+                    // and stop a drag on the button itself from starting.
                     Button {
                         Task { await model.insertFromPalette(item.kind) }
                     } label: {
@@ -106,6 +108,7 @@ struct ComponentEditorOutlinePane: View {
                         .frame(width: 84, height: 44)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
                         .contentShape(RoundedRectangle(cornerRadius: 6))
+                        .draggable(OutlineDragPayload.insert(PaletteDragPayload(label: item.label, kind: item.kind)))
                     }
                     .buttonStyle(.plain)
                     // Space presses a focused button already; Return does the same here.
@@ -115,7 +118,6 @@ struct ComponentEditorOutlinePane: View {
                     }
                     .accessibilityLabel(Text("Insert \(item.label)"))
                     .help(Text("Insert \(item.label) after the selection"))
-                    .draggable(OutlineDragPayload.insert(PaletteDragPayload(label: item.label, kind: item.kind)))
                     .contextMenu {
                         if case .component(_, let componentPath) = item.kind {
                             Button("Duplicate & Modify") {
