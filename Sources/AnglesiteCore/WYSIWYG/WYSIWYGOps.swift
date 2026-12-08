@@ -129,8 +129,11 @@ public struct BlockNodeContent: Codable, Equatable, Sendable {
     /// `SidecarWYSIWYGHostTransport` sends no prop/text follow-ups, because the markup already
     /// carries them. App-side only: the JS engine never sets or reads it.
     public var markup: String?
+    /// The component imports `markup` needs (#2316) — sent with the raw insert so the sidecar
+    /// adds any the destination page lacks. Ignored when `markup` is `nil`.
+    public var imports: [ComponentStructureEditBuilder.RawImport]?
 
-    public init(kind: BlockKind, componentName: String, props: [String: PropValue], slots: [String: [BlockId]], sourceSpan: [Int], richText: [RichTextRun]? = nil, manifestName: String? = nil, markup: String? = nil) {
+    public init(kind: BlockKind, componentName: String, props: [String: PropValue], slots: [String: [BlockId]], sourceSpan: [Int], richText: [RichTextRun]? = nil, manifestName: String? = nil, markup: String? = nil, imports: [ComponentStructureEditBuilder.RawImport]? = nil) {
         self.kind = kind
         self.componentName = componentName
         self.props = props
@@ -139,6 +142,7 @@ public struct BlockNodeContent: Codable, Equatable, Sendable {
         self.richText = richText
         self.manifestName = manifestName
         self.markup = markup
+        self.imports = imports
     }
 }
 

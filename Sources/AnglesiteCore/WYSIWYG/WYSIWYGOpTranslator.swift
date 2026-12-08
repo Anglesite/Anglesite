@@ -29,7 +29,7 @@ public enum WYSIWYGOpTranslator {
                 // precedence over `manifestName`, which would build a new, empty block.
                 return ComponentStructureEditBuilder.insertBlockNode(
                     id: requestId, path: path, baseVersion: baseVersion,
-                    parentId: resolveParent(parentId, rootId: rootId), index: index, node: .raw(markup: markup))
+                    parentId: resolveParent(parentId, rootId: rootId), index: index, node: .raw(markup: markup, imports: block.imports ?? []))
             }
             if let manifestName = block.manifestName {
                 // The sidecar resolves `manifestBlock` against its own `blocks.manifest.json`

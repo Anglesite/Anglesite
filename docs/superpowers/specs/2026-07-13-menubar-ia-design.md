@@ -113,7 +113,7 @@ Document verbs follow the **git-backed document model** (§4.1). Site-operations
 | Item | Tag | Notes |
 |---|---|---|
 | Undo ⌘Z / Redo ⇧⌘Z | shipped | #527 |
-| Cut ⌘X / Copy ⌘C / Paste ⌘V / Paste and Match Style ⌥⇧⌘V / Delete | shipped/editor | Focus-scoped |
+| Cut ⌘X / Copy ⌘C / Paste ⌘V / Paste and Match Style ⌥⇧⌘V / Delete | shipped/editor | Focus-scoped. On the page canvas with a block selected and no text session, Cut/Paste act on the whole block, also across pages of one site (#2316); while text is being edited they act on the text. Outline-node Cut/Paste is not yet shipped |
 | Duplicate ⌘D | shipped/editor | Shipped for navigator (#516); extends to editor selection ("Duplicate Selection" folds in) |
 | Select All ⌘A / Deselect All ⇧⌘A | shipped/editor | |
 | Move Up ⌥⌘↑ / Move Down ⌥⌘↓ | shipped | Moves the selected canvas block or Component Editor outline node one place among its siblings; the non-drag alternative to reordering by drag (WCAG 2.2 SC 2.5.7, #2293). Also in the block and outline context menus; VoiceOver announces the new position |
