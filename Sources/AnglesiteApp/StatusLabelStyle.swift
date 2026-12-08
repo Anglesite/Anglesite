@@ -55,24 +55,37 @@ extension LabelStyle where Self == StatusLabelStyle {
     static func status(_ tone: StatusTone) -> StatusLabelStyle { StatusLabelStyle(tone: tone) }
 }
 
-/// A run-time status message (an error string, a validation hint) shown as the tone's symbol
-/// plus the words, with only the symbol in color (#2294).
+/// A status message (an error, a validation hint) shown as the tone's symbol plus the words,
+/// with only the symbol in color (#2294).
 ///
-/// The text is shown verbatim, like `Text(_:)` with a `String`. For a string literal, use a
-/// `Label` with `.labelStyle(.status(_:))` instead, so the string stays localizable.
+/// It resolves its title like `Text` and `Label` do: a string literal is a localized key, and a
+/// `String` value is shown verbatim.
 struct StatusLabel: View {
-    private let title: String
+    private let title: Text
     private let tone: StatusTone
     private let systemImage: String
 
+    /// A localized message. A string literal resolves here, so it goes to the String Catalog.
+    init(_ titleKey: LocalizedStringKey, tone: StatusTone, systemImage: String? = nil) {
+        self.title = Text(titleKey)
+        self.tone = tone
+        self.systemImage = systemImage ?? tone.systemImage
+    }
+
+    /// A run-time message, such as an error string, shown verbatim.
+    @_disfavoredOverload
     init<S: StringProtocol>(_ title: S, tone: StatusTone, systemImage: String? = nil) {
-        self.title = String(title)
+        self.title = Text(title)
         self.tone = tone
         self.systemImage = systemImage ?? tone.systemImage
     }
 
     var body: some View {
-        Label(title, systemImage: systemImage)
-            .labelStyle(.status(tone))
+        Label {
+            title
+        } icon: {
+            Image(systemName: systemImage)
+        }
+        .labelStyle(.status(tone))
     }
 }

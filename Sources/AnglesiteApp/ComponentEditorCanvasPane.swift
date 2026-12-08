@@ -47,8 +47,10 @@ struct ComponentEditorCanvasPane: View {
             // shape as well as color, and VoiceOver hears it as selected (#2294).
             Picker("Preview width", selection: $viewportPreset) {
                 ForEach(ComponentViewportPreset.allCases) { preset in
-                    Image(systemName: preset.systemImage)
-                        .accessibilityLabel(preset.label)
+                    // An icon-only `Label`, not a bare `Image`: the title becomes the segment's
+                    // accessibility name.
+                    Label(preset.label, systemImage: preset.systemImage)
+                        .labelStyle(.iconOnly)
                         .help(preset.label)
                         .tag(preset)
                 }

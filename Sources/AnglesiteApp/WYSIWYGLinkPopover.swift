@@ -152,9 +152,8 @@ struct WYSIWYGLinkPopoverView: View {
                 .onSubmit(onCommit)
                 .accessibilityLabel(Text("Link address for “\(selectedText)”"))
             if model.isInvalid {
-                Label("That address can’t be used as a link.", systemImage: StatusTone.danger.systemImage)
+                StatusLabel("That address can’t be used as a link.", tone: .danger)
                     .font(.callout)
-                    .labelStyle(.status(.danger))
             }
             HStack {
                 Spacer()

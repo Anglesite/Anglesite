@@ -666,10 +666,8 @@ struct PlistEditorView: View {
                             .font(.callout)
                             .foregroundStyle(.secondary)
                         if mtaStsDNSRecords.isEmpty {
-                            Label("Enter a valid mail domain and at least one MX host to prepare the DNS records.",
-                                  systemImage: StatusTone.warning.systemImage)
+                            StatusLabel("Enter a valid mail domain and at least one MX host to prepare the DNS records.", tone: .warning)
                                 .font(.callout)
-                                .labelStyle(.status(.warning))
                         } else {
                             ForEach(mtaStsDNSRecords, id: \.name) { record in
                                 HStack(alignment: .firstTextBaseline, spacing: 8) {
