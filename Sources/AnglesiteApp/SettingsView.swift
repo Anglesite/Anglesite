@@ -202,7 +202,7 @@ private struct AgentsSettingsView: View {
                     isPresentingEditor = true
                 }
                 if let loadError {
-                    Text(loadError).font(.caption).foregroundStyle(.red)
+                    StatusLabel(loadError, tone: .danger).font(.caption)
                 }
             }
         }
@@ -689,9 +689,8 @@ private struct CloudflareOAuthStatusRow: View {
                 Button("Sign Out") { signOut() }
                     .disabled(!isConnected)
                 if let errorMessage {
-                    Text(errorMessage)
+                    StatusLabel(errorMessage, tone: .danger)
                         .font(.caption)
-                        .foregroundStyle(.red)
                 }
             }
         }
@@ -706,7 +705,7 @@ private struct CloudflareOAuthStatusRow: View {
                 systemImage: "checkmark.circle.fill"
             )
             .font(.footnote)
-            .foregroundStyle(.green)
+            .labelStyle(.status(.success))
         } else {
             Text("Not connected")
                 .font(.footnote)
@@ -838,9 +837,8 @@ private struct KeychainTokenRow: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else if case .error(let message) = status {
-                    Text(message)
+                    StatusLabel(message, tone: .danger)
                         .font(.caption)
-                        .foregroundStyle(.red)
                 }
             }
         }
@@ -1023,7 +1021,7 @@ private struct SafariMCPBridgeStatusRow: View {
             ProgressView().controlSize(.small)
         case .reachable(let name):
             Label("Connected to \(name)", systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.green)
+                .labelStyle(.status(.success))
                 .font(.caption)
         case .unreachable:
             Label("Not reachable", systemImage: "xmark.circle")

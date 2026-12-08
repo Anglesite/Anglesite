@@ -40,7 +40,7 @@ struct ExperimentRunningStatusView: View {
                 Button("Keep the Original") { model.requestConclude(.keep) }
                 Button("End Test Early", role: .destructive) { model.requestConclude(.discard) }
                 if let reason = model.concludeFailureReason {
-                    Text(reason).font(.caption).foregroundStyle(.orange)
+                    StatusLabel(reason, tone: .warning).font(.caption)
                 }
             }
         }

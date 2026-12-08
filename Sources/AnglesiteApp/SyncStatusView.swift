@@ -2,14 +2,13 @@ import SwiftUI
 import AnglesiteCore
 
 /// iCloud sync status badge (#881), rendered as a palette `ToolbarItem` (`SiteToolbarItemID.sync`)
-/// — mirrors `HealthBadgeView`'s small dot-indicator + popover shape. Hidden entirely (an
+/// — mirrors `HealthBadgeView`'s small state-glyph indicator + popover shape. Hidden entirely (an
 /// `EmptyView`) for a package that doesn't live in iCloud Drive, so a local-only site's toolbar
 /// never implies a feature that isn't active for it.
 struct SyncStatusView: View {
     @Bindable var model: SyncModel
 
     @State private var popoverPresented = false
-    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
     @ScaledMetric(relativeTo: .body) private var badgeDimension = 18
     @ScaledMetric(relativeTo: .body) private var glyphSize = 11
 
@@ -43,15 +42,12 @@ struct SyncStatusView: View {
     @ViewBuilder
     private var indicator: some View {
         ZStack {
-            if differentiateWithoutColor {
-                Image(systemName: stateSymbol)
-                    .font(.system(size: glyphSize, weight: .bold))
-                    .foregroundStyle(color)
-            } else {
-                Circle()
-                    .fill(color)
-                    .frame(width: 10, height: 10)
-            }
+            // Always a state-specific glyph, never a plain colored dot: the shape carries the
+            // state, the color only reinforces it (#2294).
+            Image(systemName: stateSymbol)
+                .font(.system(size: glyphSize, weight: .bold))
+                .foregroundStyle(color)
+                .accessibilityHidden(true)
             if isSyncing {
                 Circle()
                     .strokeBorder(Color.secondary.opacity(0.5), lineWidth: 1)
