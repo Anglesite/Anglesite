@@ -57,17 +57,23 @@ public actor RepoBootstrap {
     private let provider: RepoProvider
     private let run: RepoCommandRunner
     private let gate: SourcePublishGate
+    private let snapshots: SnapshotBackup.Operations
     private let env = URL(fileURLWithPath: "/usr/bin/env")
 
     /// Injection seam for tests: pass a fake ``RepoProvider`` and ``RepoCommandRunner`` to drive
     /// the pipeline without touching GitHub or spawning processes. Production wiring comes from
     /// ``live(supervisor:logCenter:)``. `gate` runs before the first push (#1959); its default,
     /// `SourcePublishGate.live`, scans in the site's registered runtime and refuses the push when
-    /// there is none — there is no "no gate" value.
-    public init(provider: RepoProvider, run: @escaping RepoCommandRunner, gate: SourcePublishGate = .live) {
+    /// there is none — there is no "no gate" value. `snapshots` sends the current files only
+    /// when the owner chose that (#2350); tests inject fakes.
+    public init(
+        provider: RepoProvider, run: @escaping RepoCommandRunner, gate: SourcePublishGate = .live,
+        snapshots: SnapshotBackup.Operations = .live
+    ) {
         self.provider = provider
         self.run = run
         self.gate = gate
+        self.snapshots = snapshots
     }
 
     #if canImport(Darwin)
@@ -253,7 +259,12 @@ public actor RepoBootstrap {
     /// yields `.published(existing)` with no side effects. `siteID` keys the gate's runtime lookup
     /// (#1959) — the scan runs in the site's container, on the commit `ensureCommittable` just
     /// made, so what's scanned is exactly what would be pushed.
-    public nonisolated func publish(siteID: String, source: URL, repoName: String, isPrivate: Bool) -> AsyncStream<Event> {
+    ///
+    /// `snapshot: true` (#2350) sends the current files only, as one commit, so earlier commits
+    /// that held an environment file never leave the Mac. The gate then skips its history check.
+    public nonisolated func publish(
+        siteID: String, source: URL, repoName: String, isPrivate: Bool, snapshot: Bool = false
+    ) -> AsyncStream<Event> {
         AsyncStream { continuation in
             let task = Task {
                 let emit: @Sendable (Event) -> Void = { continuation.yield($0) }
@@ -271,7 +282,8 @@ public actor RepoBootstrap {
                     try await self.ensureCommittable(source: source, emit: emit)
                     emit(.progress(step: .scanning, message: "Checking your site before it leaves this Mac…"))
                     switch await self.gate.check(
-                        siteID: siteID, sourceDirectory: source, configDirectory: nil, source: "publish:\(siteID)"
+                        siteID: siteID, sourceDirectory: source, configDirectory: nil, source: "publish:\(siteID)",
+                        includeHistory: !snapshot
                     ) {
                     case .passed:
                         break
@@ -284,7 +296,12 @@ public actor RepoBootstrap {
                     // Sanitize the display name: callers pass human names ("My Cool Site!"); GitHub
                     // repo names must be URL-safe slugs, so derive one via SiteSlug.
                     let slug = SiteSlug.derive(from: repoName)
-                    let created = try await self.provider.createAndPush(name: slug, isPrivate: isPrivate, source: source)
+                    let created: RemoteRepo
+                    if snapshot {
+                        created = try await self.publishSnapshot(siteID: siteID, slug: slug, isPrivate: isPrivate, source: source)
+                    } else {
+                        created = try await self.provider.createAndPush(name: slug, isPrivate: isPrivate, source: source)
+                    }
                     emit(.progress(step: .pushing, message: "Pushed to \(created.url.absoluteString)"))
                     emit(.published(created))
                 } catch let err as RepoBootstrapError {
@@ -296,6 +313,23 @@ public actor RepoBootstrap {
             }
             continuation.onTermination = { _ in task.cancel() }
         }
+    }
+
+    /// Creates the repository, then sends one snapshot commit of the current files (#2350).
+    private func publishSnapshot(siteID: String, slug: String, isPrivate: Bool, source: URL) async throws -> RemoteRepo {
+        guard let branch = await snapshots.currentBranch(source) else {
+            throw RepoBootstrapError(reason: "Anglesite couldn't tell which version of this site to publish.")
+        }
+        let created = try await provider.create(name: slug, isPrivate: isPrivate, source: source)
+        let log = "publish:\(siteID)"
+        if case .failed(let reason) = await snapshots.prepare(source, branch, log) {
+            throw RepoBootstrapError(reason: "Created \(created.url.absoluteString), but couldn't send the site: \(reason)")
+        }
+        let subject = "Publish \(ISO8601DateFormatter().string(from: Date()))"
+        if case .failed(let reason) = await snapshots.push(source, branch, subject, log) {
+            throw RepoBootstrapError(reason: "Created \(created.url.absoluteString), but couldn't send the site: \(reason)")
+        }
+        return created
     }
 
     /// Production wiring. On Darwin, repo creation + push run in-process via `HTTPRepoProvider`

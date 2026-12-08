@@ -928,6 +928,9 @@
     "Back" : {
 
     },
+    "Back Up Current Files Only" : {
+
+    },
     "Back up ${site}" : {
 
     },
@@ -1338,7 +1341,13 @@
     "Close" : {
 
     },
+    "Closes this message and backs up your site as it is now, without the earlier versions." : {
+
+    },
     "Closes this message and opens %@." : {
+
+    },
+    "Closes this message and publishes your site as it is now, without the earlier versions." : {
 
     },
     "Closes this message, opens %@, and makes the email address a link visitors can use." : {
@@ -2150,6 +2159,9 @@
     "ESI Fragments" : {
 
     },
+    "Earlier saved versions of your site hold a settings file that can contain passwords or keys. Sending your site the usual way would send those versions too." : {
+
+    },
     "Edit Contact" : {
 
     },
@@ -2432,7 +2444,7 @@
     "Fix each item below, then publish again." : {
 
     },
-    "Fixed. The file stays on this Mac, and Anglesite won't send it." : {
+    "Fixed. The file stays on this Mac, and Anglesite won't send it. If it holds passwords or keys that were backed up or published before, change them." : {
 
     },
     "Flip Horizontally" : {
@@ -3638,6 +3650,9 @@
     "Part of a page loads over an unprotected connection, so browsers may block it or warn visitors." : {
 
     },
+    "Passwords or keys in earlier versions" : {
+
+    },
     "Paste Animation" : {
 
     },
@@ -3825,6 +3840,9 @@
 
     },
     "Publish" : {
+
+    },
+    "Publish Current Files Only" : {
 
     },
     "Publish DNS Records" : {

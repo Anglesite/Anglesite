@@ -25,6 +25,12 @@ import Foundation
 /// `SourcePublishGate` first (#1959, owner decision D5): the app-owned scripts are verified
 /// against the app's copy and the source-tree scan runs in the site's runtime. A refusal is the
 /// `.blocked` result with no override.
+///
+/// **Snapshot backups (#2350).** When unpushed history holds an environment file, the gate blocks
+/// a normal push; the owner's fix is `backup(…, snapshot: true)`, which sends one new commit that
+/// holds only the current files (`SnapshotBackup`). Local history is never rewritten. A branch
+/// whose remote tip is a snapshot stays in snapshot mode on later backups, and a normal push that
+/// is rejected checks (with a fetch) whether another Mac switched the branch to snapshots.
 public actor BackupCommand {
     /// Terminal outcome of one ``BackupCommand/backup(siteID:siteDirectory:onProgress:)`` run.
     /// Deliberately a
@@ -68,23 +74,27 @@ public actor BackupCommand {
     private let streamer: GitStreamer
     private let clock: @Sendable () -> Date
     private let gate: SourcePublishGate
+    private let snapshots: SnapshotBackup.Operations
 
     /// Creates a backup command with injectable seams; production callers take the defaults
     /// (`defaultRunner`/`defaultStreamer` — in-process SwiftGit2 on Darwin, subprocess `git`
     /// elsewhere). `clock` feeds the commit-message timestamp so tests can pin it to a known
     /// instant instead of matching a live `Date()`. `gate` runs before every push (#1959); its
     /// default, `SourcePublishGate.live`, scans in the site's registered runtime and refuses the
-    /// push when there is none — there is no "no gate" value.
+    /// push when there is none — there is no "no gate" value. `snapshots` is the snapshot
+    /// backup's git work (#2350); tests inject fakes.
     public init(
         runner: @escaping GitRunner = BackupCommand.defaultRunner,
         streamer: @escaping GitStreamer = BackupCommand.defaultStreamer,
         clock: @escaping @Sendable () -> Date = { Date() },
-        gate: SourcePublishGate = .live
+        gate: SourcePublishGate = .live,
+        snapshots: SnapshotBackup.Operations = .live
     ) {
         self.runner = runner
         self.streamer = streamer
         self.clock = clock
         self.gate = gate
+        self.snapshots = snapshots
     }
 
     /// Runs the full pre-flight + `add` → `commit` → `push` sequence described on the type.
@@ -93,8 +103,11 @@ public actor BackupCommand {
     /// markers (staging/committing/pushing) for intent progress UI; detailed log lines stream to
     /// `LogCenter` under `backup:<siteID>` independently. Cooperative cancellation is honored
     /// between steps — a cancel mid-sequence yields `.failed`, and a commit stranded by a cancel
-    /// before its push is recovered by the *next* backup (#246).
-    public func backup(siteID: String, siteDirectory: URL, onProgress: ProgressHandler? = nil) async -> Result {
+    /// before its push is recovered by the *next* backup (#246). `snapshot: true` sends the
+    /// current files only (#2350; see the type).
+    public func backup(
+        siteID: String, siteDirectory: URL, snapshot: Bool = false, onProgress: ProgressHandler? = nil
+    ) async -> Result {
         let source = "backup:\(siteID)"
 
         // 0. Repository — refuse outside a git work tree with a clear, actionable message.
@@ -155,6 +168,10 @@ public actor BackupCommand {
             return .failed(reason: "couldn't read `origin` remote: \(error)", exitCode: nil)
         }
 
+        // Snapshot mode: asked for, or the remote branch is already a snapshot (#2350). Read
+        // without a fetch — this Mac's own last view — so a normal backup costs no network.
+        let snapshotMode = snapshot ? true : await snapshots.detect(siteDirectory, branch, false)
+
         // 3. Status — on a clean working tree there's nothing new to commit, but HEAD may
         // still be *ahead* of the remote: a prior backup that committed and was cancelled (or
         // failed) before its push leaves an unpushed commit (#246). A naive `.noChanges` here
@@ -166,6 +183,11 @@ public actor BackupCommand {
                 return .failed(reason: "`git status` exited \(result.exitCode)", exitCode: result.exitCode)
             }
             if result.stdout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                if snapshotMode {
+                    return await snapshotBackup(
+                        siteID: siteID, branch: branch, remoteURL: remoteURL, in: siteDirectory, source: source,
+                        gated: false, onProgress: onProgress)
+                }
                 return await pushPendingCommitsIfAhead(
                     siteID: siteID, branch: branch, remoteURL: remoteURL, in: siteDirectory, source: source, onProgress: onProgress)
             }
@@ -188,6 +210,13 @@ public actor BackupCommand {
         if let failure = await streamGit(["commit", "-m", commitMessage], in: siteDirectory, source: source, label: "git commit") {
             return failure
         }
+        if snapshotMode {
+            // The commit stays local; the remote gets a snapshot of the same files.
+            if Task.isCancelled { return .failed(reason: "backup canceled", exitCode: nil) }
+            return await snapshotBackup(
+                siteID: siteID, branch: branch, remoteURL: remoteURL, in: siteDirectory, source: source,
+                gated: false, onProgress: onProgress)
+        }
         let sha: String
         do {
             let result = try await runner(siteDirectory, ["rev-parse", "HEAD"])
@@ -207,17 +236,59 @@ public actor BackupCommand {
         }
         onProgress?(.backupPushing)
         if let failure = await streamGit(["push", "origin", branch], in: siteDirectory, source: source, label: "git push") {
-            return failure
+            return await snapshotFallback(
+                failure, siteID: siteID, branch: branch, remoteURL: remoteURL, in: siteDirectory, source: source,
+                onProgress: onProgress)
         }
 
         return .succeeded(commitSHA: sha, branch: branch, remote: remoteURL)
     }
 
+    /// The snapshot path (#2350): check the remote copy, gate, then send one commit holding the
+    /// current files. The gate skips the history check — a snapshot sends no history — and runs
+    /// only when there is something to send. `gated: true` when the caller's gate already passed.
+    private func snapshotBackup(
+        siteID: String, branch: String, remoteURL: String, in siteDirectory: URL, source: String,
+        gated: Bool, onProgress: ProgressHandler?
+    ) async -> Result {
+        switch await snapshots.prepare(siteDirectory, branch, source) {
+        case .unchanged: return .noChanges
+        case .failed(let reason): return .failed(reason: reason, exitCode: nil)
+        case .ready: break
+        }
+        if Task.isCancelled { return .failed(reason: "backup canceled", exitCode: nil) }
+        if !gated, let refusal = await gatePush(siteID: siteID, siteDirectory: siteDirectory, source: source, includeHistory: false) {
+            return refusal
+        }
+        onProgress?(.backupPushing)
+        let subject = "Backup \(Self.iso8601Formatter.string(from: clock()))"
+        switch await snapshots.push(siteDirectory, branch, subject, source) {
+        case .pushed(let sha): return .succeeded(commitSHA: sha, branch: branch, remote: remoteURL)
+        case .failed(let reason): return .failed(reason: reason, exitCode: nil)
+        }
+    }
+
+    /// A normal push failed. If another Mac switched this branch to snapshots (#2350), the remote
+    /// has moved on without this history, so the push is rejected; fetch, check, and send a
+    /// snapshot instead. Otherwise the push's own failure stands.
+    private func snapshotFallback(
+        _ failure: Result, siteID: String, branch: String, remoteURL: String, in siteDirectory: URL, source: String,
+        onProgress: ProgressHandler?
+    ) async -> Result {
+        guard !Task.isCancelled, await snapshots.detect(siteDirectory, branch, true) else { return failure }
+        await LogCenter.shared.append(
+            source: source, stream: .stdout, text: "the backup copy holds current files only; backing up the same way")
+        return await snapshotBackup(
+            siteID: siteID, branch: branch, remoteURL: remoteURL, in: siteDirectory, source: source,
+            gated: true, onProgress: onProgress)
+    }
+
     /// Runs the source push gate and maps a refusal into a terminal `Result`; `nil` means the
     /// push may proceed. Both push sites (the normal add→commit→push path and the
     /// ahead-of-origin recovery) go through here so neither can skip it.
-    private func gatePush(siteID: String, siteDirectory: URL, source: String) async -> Result? {
-        switch await gate.check(siteID: siteID, sourceDirectory: siteDirectory, configDirectory: nil, source: source) {
+    private func gatePush(siteID: String, siteDirectory: URL, source: String, includeHistory: Bool = true) async -> Result? {
+        switch await gate.check(
+            siteID: siteID, sourceDirectory: siteDirectory, configDirectory: nil, source: source, includeHistory: includeHistory) {
         case .passed:
             return nil
         case .blocked(let failures, let warnings):
@@ -301,7 +372,9 @@ public actor BackupCommand {
         }
         onProgress?(.backupPushing)
         if let failure = await streamGit(["push", "origin", branch], in: siteDirectory, source: source, label: "git push") {
-            return failure
+            return await snapshotFallback(
+                failure, siteID: siteID, branch: branch, remoteURL: remoteURL, in: siteDirectory, source: source,
+                onProgress: onProgress)
         }
         return .succeeded(commitSHA: sha, branch: branch, remote: remoteURL)
     }

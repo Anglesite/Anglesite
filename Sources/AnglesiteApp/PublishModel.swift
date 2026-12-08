@@ -52,6 +52,8 @@ final class PublishModel {
     /// Site parked while the token prompt is open; retried once a token verifies. `nil` outside
     /// that flow.
     private var pendingPublish: (siteID: String, source: URL, repoName: String)?
+    /// The most recent publish, for "Publish Current Files Only" (#2350).
+    private var lastPublish: (siteID: String, source: URL, repoName: String)?
 
     init(
         bootstrap: RepoBootstrap = .live(),
@@ -139,20 +141,29 @@ final class PublishModel {
 
     func dismiss() { sheetPresented = false }
 
-    /// The blocked sheet's only action (#1959).
+    /// The blocked sheet's "Later" (#1959).
     func dismissBlocked() { blockedPresented = false }
+
+    /// The blocked sheet's "Publish Current Files Only" (#2350): closes the sheet and publishes
+    /// again, sending the current files without the earlier versions.
+    func publishCurrentFilesOnly() {
+        blockedPresented = false
+        guard let lastPublish else { return }
+        start(siteID: lastPublish.siteID, source: lastPublish.source, repoName: lastPublish.repoName, snapshot: true)
+    }
 
     /// Single entry point for kicking off a publish. The `guard` is the only concurrency gate —
     /// it prevents both a second toolbar tap and `verifyAndSaveToken` from opening a second
     /// `consume` loop over the same window.
-    private func start(siteID: String, source: URL, repoName: String) {
+    private func start(siteID: String, source: URL, repoName: String, snapshot: Bool = false) {
         guard !isRunning else { return }
+        lastPublish = (siteID, source, repoName)
         phase = .running(milestone: "Starting…")
         sheetPresented = true
         blockedPresented = false
         inFlight = Task {
             await self.consume(
-                bootstrap.publish(siteID: siteID, source: source, repoName: repoName, isPrivate: true),
+                bootstrap.publish(siteID: siteID, source: source, repoName: repoName, isPrivate: true, snapshot: snapshot),
                 siteID: siteID,
                 source: source,
                 repoName: repoName
