@@ -182,6 +182,65 @@ describe("every block can be added to a site made before it", () => {
   });
 });
 
+describe("every block follows the theme's colours, light and dark", () => {
+  // A block takes its colours only from the theme's `--color-*` tokens. Every theme (the template's
+  // global.css and each pack) gives those tokens a dark value under `prefers-color-scheme: dark`,
+  // and `validateContrast` checks both sets, so a block that uses only the tokens is readable in
+  // both modes with no dark-mode CSS of its own (#2348). A colour written into a block would stay
+  // the same in dark mode. The one allowed form is a fallback inside `var(--color-x, …)`, for the
+  // optional tokens (`--color-success`, `--color-danger`), and the block then gives the dark
+  // fallback itself, as Callout and Badge do.
+  //
+  // Why block styles are not in a low-priority `@layer` (#2348): every site's own global.css (the
+  // template's and each pack's) has an unlayered reset, `*, *::before, *::after { margin: 0;
+  // padding: 0 }`. Unlayered styles beat layered ones whatever their specificity, so a layered
+  // block would lose all its margins and padding. Global.css is the site's own file, which the app
+  // does not update, and a new block reaches a site made before it (see above), so layering the
+  // blocks would break every existing site that receives one. The scoped, unlayered styles already
+  // lose to a site's own unlayered rules of higher specificity, which is the override a theme needs.
+
+  /** Colours a block may write, each with the reason. */
+  const ALLOWED: Partial<Record<Block, string[]>> = {
+    // The dimmed page behind the enlarged picture: dark in both modes, as a backdrop should be.
+    Gallery: ["rgb(0 0 0 / 0.75)"],
+  };
+
+  const NAMED = ["white", "black", "red", "green", "blue", "yellow", "orange", "purple", "gray", "grey", "silver", "navy", "teal", "maroon", "pink", "brown"];
+  const LITERAL = new RegExp(
+    [
+      String.raw`#[0-9a-fA-F]{3,8}\b`,
+      String.raw`\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^)]*\)`,
+      String.raw`(?<![-\w])(?:${NAMED.join("|")})(?![-\w])`,
+    ].join("|"),
+    "gi",
+  );
+
+  /** The colours written in a component's styles, outside comments and `var(--color-*, …)` fallbacks. */
+  function colourLiterals(text: string): string[] {
+    const styles = [...text.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join("\n");
+    const css = styles.replace(/\/\*[\s\S]*?\*\//g, "").replace(/var\(\s*--color-[\w-]+\s*,[^)]*\)/g, "var()");
+    return [...css.matchAll(LITERAL)].map((m) => m[0]);
+  }
+
+  for (const block of BLOCKS) {
+    it(`${block} uses only the theme's colour tokens`, () => {
+      const found = colourLiterals(source(block)).filter((colour) => !(ALLOWED[block] ?? []).includes(colour));
+      expect(found, `${block} writes a colour that would not change in dark mode`).toEqual([]);
+    });
+  }
+
+  it("finds the colours it checks", () => {
+    // Guards the scanner above: comments, `white-space` and token fallbacks are not colours.
+    const sample = `<style>
+      /* #2348: white */
+      .a { color: #fff; background: rgb(0 0 0); border-color: red; white-space: nowrap; }
+      .b { color: var(--color-success, #15803d); outline-color: oklch(70% 0.1 200); }
+    </style>`;
+    expect(colourLiterals(sample)).toEqual(["#fff", "rgb(0 0 0)", "red", "oklch(70% 0.1 200)"]);
+    expect(colourLiterals(source("Gallery"))).toEqual(ALLOWED.Gallery);
+  });
+});
+
 describe("Callout", () => {
   it("is a note labelled with its variant, holding the slotted text", async () => {
     for (const [variant, label] of [["note", "Note"], ["tip", "Tip"], ["warning", "Warning"], ["danger", "Danger"]]) {
