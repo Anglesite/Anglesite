@@ -123,9 +123,12 @@ struct ComponentStyleInspectorPane: View {
                     Button(role: .destructive) {
                         model.removeDeclaration(rule: rule, decl: decl)
                     } label: {
-                        Image(systemName: "minus.circle")
+                        Label("Remove Declaration", systemImage: "minus.circle")
+                            .labelStyle(.iconOnly)
+                            .minimumHitRegion()
                     }
                     .buttonStyle(.plain)
+                    .help("Remove Declaration")
                 }
             }
             Button("Add declaration") {

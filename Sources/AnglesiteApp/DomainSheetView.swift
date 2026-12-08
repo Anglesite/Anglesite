@@ -249,9 +249,12 @@ struct DomainSheetView: View {
             Button(role: .destructive) {
                 model.beginDelete(record)
             } label: {
-                Image(systemName: "trash")
+                Label("Delete Record", systemImage: "trash")
+                    .labelStyle(.iconOnly)
+                    .minimumHitRegion()
             }
             .buttonStyle(.borderless)
+            .help("Delete Record")
         }
         .padding(10)
         .background(Color.secondary.opacity(0.06))

@@ -47,9 +47,12 @@ struct ComponentMetadataInspectorPane: View {
                     Button(role: .destructive) {
                         model.removeAttr(node: node, name: attr.name)
                     } label: {
-                        Image(systemName: "minus.circle")
+                        Label("Remove Attribute", systemImage: "minus.circle")
+                            .labelStyle(.iconOnly)
+                            .minimumHitRegion()
                     }
                     .buttonStyle(.plain)
+                    .help("Remove Attribute")
                 }
             }
             HStack {
@@ -103,9 +106,12 @@ struct ComponentMetadataInspectorPane: View {
                         Button(role: .destructive) {
                             model.propsDraft.removeAll { $0.id == prop.id }
                         } label: {
-                            Image(systemName: "minus.circle")
+                            Label("Remove Prop", systemImage: "minus.circle")
+                                .labelStyle(.iconOnly)
+                                .minimumHitRegion()
                         }
                         .buttonStyle(.plain)
+                        .help("Remove Prop")
                     }
                 }
                 HStack {

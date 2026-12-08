@@ -99,9 +99,12 @@ private struct UTMCampaignRow: View {
                 Button(role: .destructive) {
                     onDelete()
                 } label: {
-                    Image(systemName: "trash")
+                    Label("Delete UTM Code", systemImage: "trash")
+                        .labelStyle(.iconOnly)
+                        .minimumHitRegion()
                 }
                 .buttonStyle(.plain)
+                .help("Delete UTM Code")
             }
         }
     }

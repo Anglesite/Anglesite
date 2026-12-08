@@ -2000,6 +2000,12 @@
     "Delete" : {
 
     },
+    "Delete Record" : {
+
+    },
+    "Delete UTM Code" : {
+
+    },
     "Delete a DNS record from ${domain}" : {
 
     },
@@ -4013,10 +4019,19 @@
     "Remove %@" : {
 
     },
+    "Remove Attribute" : {
+
+    },
+    "Remove Declaration" : {
+
+    },
     "Remove Highlights and Comments" : {
 
     },
     "Remove Link" : {
+
+    },
+    "Remove Prop" : {
 
     },
     "Remove RSS Feed" : {

@@ -47,11 +47,14 @@ struct ComponentEditorCanvasPane: View {
                 Button {
                     viewportPreset = preset
                 } label: {
-                    Image(systemName: preset.systemImage)
+                    Label(preset.label, systemImage: preset.systemImage)
+                        .labelStyle(.iconOnly)
+                        .minimumHitRegion()
                 }
                 .buttonStyle(.borderless)
                 .foregroundStyle(viewportPreset == preset ? Color.accentColor : Color.secondary)
                 .help(preset.label)
+                .accessibilityAddTraits(viewportPreset == preset ? .isSelected : [])
             }
             Spacer()
         }
