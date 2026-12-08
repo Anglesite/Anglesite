@@ -2,7 +2,7 @@ import AppKit
 
 /// The AppKit counterpart of `FailureDetailsView`/`FailureDetailsSheet` for failures shown in
 /// an `NSAlert` (#2292): the owner summary as the informative text, and — when there is a
-/// technical detail — a Show Details… button that opens it in a second alert, in selectable
+/// technical detail — a Show Details button that opens it in a second alert, in selectable
 /// monospaced text so it can be pasted into a support conversation. The detail is never in the
 /// first alert's text.
 @MainActor
@@ -18,7 +18,7 @@ enum FailureAlert {
             alert.runModal()
             return
         }
-        alert.addButton(withTitle: String(localized: "Show Details…"))
+        alert.addButton(withTitle: String(localized: "Show Details"))
         if alert.runModal() == .alertSecondButtonReturn {
             presentDetails(detail)
         }
@@ -40,6 +40,7 @@ enum FailureAlert {
         textView.isVerticallyResizable = true
         textView.textContainer?.widthTracksTextView = true
         textView.setAccessibilityIdentifier("failure-details-alert")
+        textView.setAccessibilityLabel(String(localized: "Details"))
 
         let scrollView = NSScrollView(frame: textView.frame)
         scrollView.hasVerticalScroller = true

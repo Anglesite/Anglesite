@@ -128,8 +128,8 @@ struct InsertCommands: Commands {
         return (accessory, checkbox, popup)
     }
 
+    /// The owner summary as the alert text; the raw reason behind Show Details (#2292).
     @MainActor
-    /// The owner summary as the alert text; the raw reason behind Show Details… (#2292).
     private static func presentFailure(_ failure: OwnerFacingCopy.Failure) {
         FailureAlert.present(title: String(localized: "Couldn't Insert the Image"), failure: failure)
     }
@@ -231,7 +231,7 @@ struct InsertCommands: Commands {
 
 /// The owner copy for Insert ▸ Image… failures (#2292), kept out of the AppKit modal path so
 /// tests can pin it. Each summary says what happened and the next step; the raw reason is only
-/// in `detail`, behind the alert's Show Details… button.
+/// in `detail`, behind the alert's Show Details button.
 enum InsertImageFailure {
     /// The chosen file couldn't be read. Nothing was written yet.
     static func unreadable(_ error: any Error) -> OwnerFacingCopy.Failure {
@@ -243,18 +243,20 @@ enum InsertImageFailure {
     }
 
     /// The license couldn't be embedded in the image's metadata. Nothing was written yet, and
-    /// turning the license option off skips this step.
+    /// unchecking “Embed a license in this file” skips this step.
     static func licenseNotEmbedded(_ error: any Error) -> OwnerFacingCopy.Failure {
         OwnerFacingCopy.failure(
             String(localized: "Anglesite couldn't add the license to that image."),
             safe: String(localized: "Your page is unchanged."),
-            next: String(localized: "Turn off the license option and insert the image again, or pick a different image."),
+            next: String(localized: "Uncheck “Embed a license in this file” and insert the image again, or pick a different image."),
             error: error)
     }
 
     /// The edit router didn't apply the insert. No "what is safe" sentence: the router may have
     /// copied the image into the site before the page edit failed, so "your page is unchanged"
-    /// can't be promised.
+    /// can't be promised. A retry can then leave a second, unused copy in `public/images`;
+    /// #2334 makes the insert leave no file behind when it fails, and this copy stays "Try
+    /// again." until then.
     static func notApplied(_ reply: EditReply) -> OwnerFacingCopy.Failure {
         OwnerFacingCopy.Failure(
             summary: OwnerPhrasing.compose(

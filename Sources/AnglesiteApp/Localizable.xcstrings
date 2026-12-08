@@ -4756,9 +4756,6 @@
     "Show Details names the redirect. Fix it, then save again." : {
 
     },
-    "Show Details…" : {
-
-    },
     "Show Inspector" : {
 
     },
@@ -5480,9 +5477,6 @@
     "Turn On and Route Reports" : {
 
     },
-    "Turn off the license option and insert the image again, or pick a different image." : {
-
-    },
     "Turn on if your Cloudflare account is on the Workers Paid plan. Anglesite then keeps a ready copy of each article, so pages load faster. Takes effect the next time you publish." : {
 
     },
@@ -5524,6 +5518,9 @@
 
     },
     "Unban" : {
+
+    },
+    "Uncheck “Embed a license in this file” and insert the image again, or pick a different image." : {
 
     },
     "Unchecked code from another service" : {
