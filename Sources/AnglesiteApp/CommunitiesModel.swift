@@ -49,11 +49,30 @@ final class CommunitiesModel {
     var errorMessage: String? { errorFailure?.summary }
     var errorMessageDetail: String? { errorFailure?.detail }
 
-    func dismissError() { errorFailure = nil }
+    /// The alert's Try Again action, when the failure has one that works in place (#2387
+    /// review): a timeline load, whose only other retry — selecting the community again — is
+    /// impossible with one joined community. `nil` hides the button.
+    private(set) var errorRetry: (@MainActor () async -> Void)?
+    var canRetryError: Bool { errorRetry != nil }
 
-    private func showError(_ title: String, _ failure: OwnerFacingCopy.Failure) {
+    func dismissError() {
+        errorFailure = nil
+        errorRetry = nil
+    }
+
+    /// The alert's Try Again button: closes the alert, then runs the failed action again.
+    func retryAfterError() async {
+        let retry = errorRetry
+        dismissError()
+        await retry?()
+    }
+
+    private func showError(
+        _ title: String, _ failure: OwnerFacingCopy.Failure, retry: (@MainActor () async -> Void)? = nil
+    ) {
         errorTitle = title
         errorFailure = failure
+        errorRetry = retry
     }
     /// Drives the Discovery sheet (V-5.4, #371) — the join flow's "Find a community" browse/search
     /// step, opened from a button beside the existing handle/URL join bar.
@@ -81,7 +100,7 @@ final class CommunitiesModel {
     /// `isLoadingTimeline`) once it finally lands — mirrors `FollowersModel.generation`.
     private var timelineGeneration = 0
     /// Bumped at the top of every `searchDiscovery()` call, checked before writing
-    /// `discoveryResults`/`discoveryErrorMessage`/`isSearchingDiscovery` — otherwise a search for
+    /// `discoveryResults`/`discoveryFailure`/`isSearchingDiscovery` — otherwise a search for
     /// an earlier, now-stale query (or a slower response from an earlier request) could land after
     /// a newer one and silently overwrite its results. Mirrors `timelineGeneration`.
     private var discoveryGeneration = 0
@@ -180,7 +199,7 @@ final class CommunitiesModel {
             showError(CommunitiesFailure.joinTitle, CommunitiesFailure.notConnected(safe: CommunitiesFailure.nothingJoined))
             return
         }
-        errorFailure = nil
+        dismissError()
         do {
             let resolved = try await CommunityActorResolver(transport: resolverTransport).resolve(input)
             // Already joined: `CommunitiesLedger.record(_:)` would no-op on the duplicate
@@ -285,7 +304,7 @@ final class CommunitiesModel {
         // this set for the duration of the network round-trip below let SwiftUI re-present the
         // same alert and fire a second `unfollow` before the first completed.
         leaveConfirmation = nil
-        errorFailure = nil
+        dismissError()
         let name = community.displayName ?? community.id
         guard let ownActorURL, let publishToken else {
             showError(CommunitiesFailure.leaveTitle, CommunitiesFailure.notConnected(safe: CommunitiesFailure.stillMember))
@@ -346,7 +365,7 @@ final class CommunitiesModel {
             return
         }
         let token = timelineGeneration
-        errorFailure = nil
+        dismissError()
         isLoadingTimeline = true
         let client = GroupTimelineClient(transport: timelineTransport)
         do {
@@ -367,7 +386,8 @@ final class CommunitiesModel {
             guard token == timelineGeneration else { return }
             showError(
                 String(localized: "Couldn't Load Posts"),
-                CommunitiesFailure.timeline(community.displayName ?? community.id, error))
+                CommunitiesFailure.timeline(community.displayName ?? community.id, error),
+                retry: { [weak self] in await self?.loadTimeline() })
             isLoadingTimeline = false
         }
     }
@@ -430,22 +450,23 @@ enum CommunitiesFailure {
             error: error)
     }
 
-    /// `selectCommunity(_:)` ignores the current selection, so the retry is to select another
-    /// community and come back.
+    /// The alert for this failure has a Try Again button (`errorRetry`), because
+    /// `selectCommunity(_:)` ignores the current selection and the sidebar can't deselect.
     static func timeline(_ name: String, _ error: any Error) -> OwnerFacingCopy.Failure {
         OwnerFacingCopy.failure(
             String(localized: "Anglesite couldn't load the posts from \(name)."),
             safe: String(localized: "Your membership is unchanged."),
-            next: String(localized: "Select a different community, then select this one again."),
+            next: String(localized: "Click Try Again."),
             error: error)
     }
 
     /// Shown inside the Find a Community sheet, not in an alert.
     static func search(_ source: String, _ error: any Error) -> OwnerFacingCopy.Failure {
         let next: String
-        if case CommunitySearchError.invalidInstance = error {
+        switch error {
+        case CommunitySearchError.invalidInstance, CommunitySearchError.insecureURL:
             next = String(localized: "Check the server name in Source, then search again.")
-        } else {
+        default:
             next = String(localized: "Check your internet connection or try a different source, then search again.")
         }
         return OwnerFacingCopy.failure(
@@ -478,6 +499,7 @@ enum CommunitiesFailure {
              CommunityActorResolverError.insecureURL,
              CommunityActorResolverError.noActorLink,
              CommunityActorResolverError.webfingerFailed(status: 404, body: _),
+             CommunityActorResolverError.webfingerFailed(status: 410, body: _),
              CommunityActorResolverError.requestFailed(status: 404, body: _),
              CommunityActorResolverError.requestFailed(status: 410, body: _):
             return true

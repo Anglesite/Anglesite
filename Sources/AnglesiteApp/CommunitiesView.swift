@@ -44,6 +44,9 @@ struct CommunitiesView: View {
                     Task { @MainActor in shownErrorDetail = FailureDetailsItem(detail: detail) }
                 }
             }
+            if communities.canRetryError {
+                Button("Try Again") { Task { await communities.retryAfterError() } }
+            }
             Button("OK", role: .cancel) { communities.dismissError() }
         } message: {
             Text(communities.errorMessage ?? "")

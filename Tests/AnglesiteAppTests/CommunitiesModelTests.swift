@@ -879,7 +879,7 @@ final class CommunitiesModelTests {
         let failure = CommunitiesFailure.timeline(
             "Birding", GroupTimelineError.requestFailed(status: 500, body: "server error"))
         #expect(failure.summary
-            == "Anglesite couldn't load the posts from Birding. Your membership is unchanged. Select a different community, then select this one again.")
+            == "Anglesite couldn't load the posts from Birding. Your membership is unchanged. Click Try Again.")
         #expect(failure.detail?.contains("server error") == true)
     }
 
@@ -898,5 +898,53 @@ final class CommunitiesModelTests {
         #expect(CommunitiesFailure.leave("Birding",
             CommunityMembershipError.requestFailed(status: 403, body: "forbidden")).summary
             == "Anglesite couldn't leave Birding. You are still a member of this community. Publish your site again to reconnect Anglesite to it, then try again.")
+    }
+
+    @Test("a failed timeline load offers Try Again, which loads the same community again")
+    func timelineFailureOffersRetry() async throws {
+        let (config, source) = try Self.makeSiteDirectories()
+        defer { try? FileManager.default.removeItem(at: config.deletingLastPathComponent()) }
+        let secretStore = InMemorySecretStore()
+        secretStore.values[SecretAccounts.activityPubPublishToken(siteID: "site-1")] = "token"
+
+        var ledger = CommunitiesLedger()
+        let community = JoinedCommunity(
+            actorID: URL(string: "https://lemmy.ml/c/birding")!,
+            outboxURL: URL(string: "https://lemmy.ml/c/birding/outbox")!,
+            handle: "@birding@lemmy.ml", displayName: "Birding", joinedAt: Date(),
+            followActivityID: nil)
+        ledger.record(community)
+        try ledger.save(to: config)
+
+        let fake = FakeTransport(["https://lemmy.ml/c/birding/outbox": (500, "server error")])
+        let model = Self.model(secretStore: secretStore, fake: fake)
+        model.configure(site: Self.site(configDirectory: config, sourceDirectory: source))
+        model.selectCommunity(community.id)
+        await model.loadTimeline()
+
+        #expect(model.errorTitle == "Couldn't Load Posts")
+        #expect(model.canRetryError)
+        let outbox = URL(string: "https://lemmy.ml/c/birding/outbox")!
+        let before = await fake.requestedURLs.filter { $0 == outbox }.count
+
+        await model.retryAfterError()
+
+        // The retry fetched the outbox again and failed again, so the alert is back with its retry.
+        // `>=`, not `==`: `selectCommunity` also starts its own load in a `Task`, which may record
+        // its request after `before` was read.
+        #expect(await fake.requestedURLs.filter { $0 == outbox }.count >= before + 1)
+        #expect(model.errorTitle == "Couldn't Load Posts")
+        #expect(model.canRetryError)
+
+        model.dismissError()
+        #expect(model.errorMessage == nil)
+        #expect(!model.canRetryError)
+    }
+
+    @Test("an http Source points at the Source field, not the connection")
+    func searchInsecureSourceCopy() {
+        let failure = CommunitiesFailure.search("http://lemmy.example", CommunitySearchError.insecureURL)
+        #expect(failure.summary
+            == "Anglesite couldn't search http://lemmy.example. Check the server name in Source, then search again.")
     }
 }
