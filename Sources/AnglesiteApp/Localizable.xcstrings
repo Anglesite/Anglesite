@@ -690,9 +690,6 @@
     "Anglesite couldn't ban %@." : {
 
     },
-    "Anglesite couldn't build this site." : {
-
-    },
     "Anglesite couldn't build this site. Nothing was published, and your edits are saved." : {
 
     },
@@ -780,13 +777,7 @@
     "Anglesite couldn't read this site's AI usage settings." : {
 
     },
-    "Anglesite couldn't read this site's history from iCloud Drive." : {
-
-    },
     "Anglesite couldn't read this site's history from iCloud Drive. Your site on this Mac is unchanged, and sync tries again on its own." : {
-
-    },
-    "Anglesite couldn't read this site's history." : {
 
     },
     "Anglesite couldn't read this site's history. Your site on this Mac is unchanged." : {
@@ -796,9 +787,6 @@
 
     },
     "Anglesite couldn't read your Cloudflare sign-in." : {
-
-    },
-    "Anglesite couldn't read your Cloudflare sign-in. Sign in again in Settings." : {
 
     },
     "Anglesite couldn't read your Cloudflare sign-in. Your edits are saved. Sign in again in Settings." : {
@@ -840,13 +828,7 @@
     "Anglesite couldn't save this change." : {
 
     },
-    "Anglesite couldn't save this site's changes into its history." : {
-
-    },
     "Anglesite couldn't save this site's changes into its history. Your edits are still on this Mac." : {
-
-    },
-    "Anglesite couldn't save this site's history to iCloud Drive." : {
 
     },
     "Anglesite couldn't save this site's history to iCloud Drive. Your site on this Mac is unchanged, and sync tries again on its own." : {
@@ -883,9 +865,6 @@
 
     },
     "Anglesite couldn't save your website's language." : {
-
-    },
-    "Anglesite couldn't send this site's changes to its online backup. Check your connection and GitHub sign-in, then try again." : {
 
     },
     "Anglesite couldn't send this site's changes to its online backup. Your site on this Mac is unchanged. Check your connection and GitHub sign-in, then try again." : {
@@ -928,9 +907,6 @@
 
     },
     "Anglesite plugin" : {
-
-    },
-    "Anglesite's safety check couldn't run, so nothing was published." : {
 
     },
     "Anglesite's safety check couldn't run, so nothing was published. Your edits are saved." : {
@@ -1144,9 +1120,6 @@
     "Backup canceled." : {
 
     },
-    "Backup didn't finish." : {
-
-    },
     "Backup didn't finish. Your site on this Mac is unchanged." : {
 
     },
@@ -1249,9 +1222,6 @@
     "Build, scan, and publish this site to Cloudflare" : {
 
     },
-    "Building this site was interrupted." : {
-
-    },
     "Building this site was interrupted. Nothing was published, and your edits are saved." : {
 
     },
@@ -1305,9 +1275,6 @@
 
     },
     "CMS Mode Not Available" : {
-
-    },
-    "CMS save failed: %@" : {
 
     },
     "Campaign" : {
@@ -1380,9 +1347,6 @@
 
     },
     "Changed on both Macs" : {
-
-    },
-    "Changes made on another Mac couldn't be combined with this one automatically." : {
 
     },
     "Changes made on another Mac couldn't be combined with this one automatically. Your edits on this Mac are unchanged." : {
@@ -1599,9 +1563,6 @@
     "Cloudflare didn't accept the saved sign-in. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here." : {
 
     },
-    "Cloudflare didn't accept this publish." : {
-
-    },
     "Cloudflare didn't accept this publish. Your site online is unchanged, and your edits are saved." : {
 
     },
@@ -1729,9 +1690,6 @@
 
     },
     "Connect a Bluesky account for POSSE syndication to turn this on." : {
-
-    },
-    "Connect a Cloudflare API token first, in Settings → Advanced → Credentials." : {
 
     },
     "Connect a Domain" : {
@@ -1969,26 +1927,6 @@
     "Couldn't apply the rewrite: %@" : {
 
     },
-    "Couldn't approve %@: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Couldn't approve %1$@: %2$@"
-          }
-        }
-      }
-    },
-    "Couldn't ban %@: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Couldn't ban %1$@: %2$@"
-          }
-        }
-      }
-    },
     "Couldn't clear the stored credential." : {
 
     },
@@ -2005,9 +1943,6 @@
         }
       }
     },
-    "Couldn't dismiss this report: %@" : {
-
-    },
     "Couldn't download the screening model." : {
 
     },
@@ -2022,16 +1957,6 @@
     },
     "Couldn't finish setup" : {
 
-    },
-    "Couldn't follow %@: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Couldn't follow %1$@: %2$@"
-          }
-        }
-      }
     },
     "Couldn't import “%@”: %@" : {
       "localizations" : {
@@ -2076,28 +2001,13 @@
         }
       }
     },
-    "Couldn't load channels: %@" : {
-
-    },
     "Couldn't load more followers" : {
-
-    },
-    "Couldn't load pending join requests: %@" : {
-
-    },
-    "Couldn't load reports: %@" : {
-
-    },
-    "Couldn't load sites" : {
 
     },
     "Couldn't load the effects catalog: %@" : {
 
     },
     "Couldn't load the post \"%@\"." : {
-
-    },
-    "Couldn't load the timeline: %@" : {
 
     },
     "Couldn't load this component: %@" : {
@@ -2136,45 +2046,10 @@
     "Couldn't read this site's saved redirects — they may be damaged. Saving now would replace them." : {
 
     },
-    "Couldn't read your Cloudflare API token: %@" : {
-
-    },
     "Couldn't read your contacts" : {
 
     },
     "Couldn't remove %@. Make sure this site isn't being edited elsewhere, then try again." : {
-
-    },
-    "Couldn't remove %@: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Couldn't remove %1$@: %2$@"
-          }
-        }
-      }
-    },
-    "Couldn't remove the moderator: %@" : {
-
-    },
-    "Couldn't remove the reported content: %@" : {
-
-    },
-    "Couldn't remove this post: %@" : {
-
-    },
-    "Couldn't rename %@: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Couldn't rename %1$@: %2$@"
-          }
-        }
-      }
-    },
-    "Couldn't rename the Worker: %@" : {
 
     },
     "Couldn't rename: %@" : {
@@ -2183,34 +2058,10 @@
     "Couldn't run the check" : {
 
     },
-    "Couldn't save MTA-STS policy: %@" : {
-
-    },
-    "Couldn't save UTM codes: %@" : {
-
-    },
-    "Couldn't save content licensing: %@" : {
-
-    },
-    "Couldn't save redirects: %@" : {
-
-    },
-    "Couldn't save security reporting settings: %@" : {
-
-    },
-    "Couldn't save the Atmosphere setting: %@" : {
-
-    },
     "Couldn't save the Workers plan: %@" : {
 
     },
     "Couldn't save the annotation: %@" : {
-
-    },
-    "Couldn't save the inbox capture setting: %@" : {
-
-    },
-    "Couldn't save the moderator: %@" : {
 
     },
     "Couldn't save the plan: %@" : {
@@ -2219,22 +2070,10 @@
     "Couldn't save the redirect: %@" : {
 
     },
-    "Couldn't save the worker change: %@" : {
-
-    },
-    "Couldn't save this change: %@" : {
-
-    },
     "Couldn't save website language: %@" : {
 
     },
-    "Couldn't save your answer: %@" : {
-
-    },
     "Couldn't save your change" : {
-
-    },
-    "Couldn't save your license choice: %@" : {
 
     },
     "Couldn't scan Contacts" : {
@@ -2252,19 +2091,6 @@
     },
     "Couldn't sign in to Cloudflare. Try again in a moment." : {
 
-    },
-    "Couldn't start sign-in: %@" : {
-
-    },
-    "Couldn't unban %@: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Couldn't unban %1$@: %2$@"
-          }
-        }
-      }
     },
     "Couldn't undo: %@ (%@)" : {
       "localizations" : {
@@ -2679,9 +2505,6 @@
 
     },
     "Failed" : {
-
-    },
-    "Failed to load zone settings" : {
 
     },
     "Fediverse Handle" : {
@@ -3572,9 +3395,6 @@
     "No changes needed." : {
 
     },
-    "No channel to follow into." : {
-
-    },
     "No comments are waiting for your review." : {
 
     },
@@ -4265,9 +4085,6 @@
     "Publishing needs a one-time sign-in to your Cloudflare account." : {
 
     },
-    "Publishing was interrupted." : {
-
-    },
     "Publishing was interrupted. Your edits are saved. Try again in a few minutes." : {
 
     },
@@ -4293,9 +4110,6 @@
 
     },
     "Reader" : {
-
-    },
-    "Reader error" : {
 
     },
     "Reader…" : {
@@ -5047,9 +4861,6 @@
     "Sign-In Not Available" : {
 
     },
-    "Sign-in failed: %@" : {
-
-    },
     "Signed in" : {
 
     },
@@ -5315,9 +5126,6 @@
     "That address can’t be used as a link." : {
 
     },
-    "That doesn't look like a URL." : {
-
-    },
     "That doesn't look like a web address. Copy the whole address from your browser's address bar, then paste it again." : {
 
     },
@@ -5340,9 +5148,6 @@
 
     },
     "The content is still there, and the report is still open." : {
-
-    },
-    "The copy of this site's history in iCloud couldn't be read." : {
 
     },
     "The copy of this site's history in iCloud couldn't be read. Your site on this Mac is unchanged." : {
@@ -5534,9 +5339,6 @@
     "This removes it from Anglesite's list only. Its files stay on this Mac." : {
 
     },
-    "This removes it from Anglesite's list only. The files in %@ are left on disk." : {
-
-    },
     "This removes the post from the community timeline. The author's own copy on their own site is unaffected." : {
 
     },
@@ -5547,9 +5349,6 @@
 
     },
     "This site doesn't offer IndieAuth sign-in yet. Redeploy it with a current Anglesite build." : {
-
-    },
-    "This site has no known public URL yet — deploy it at least once first." : {
 
     },
     "This site has no known public URL yet — publish it at least once first." : {
@@ -5580,9 +5379,6 @@
 
     },
     "This site's Worker doesn't include Micropub yet. Redeploy it with a current Anglesite build." : {
-
-    },
-    "This site's history is in an unexpected state, so iCloud sync is paused." : {
 
     },
     "This site's history is in an unexpected state, so iCloud sync is paused. Your site on this Mac is unchanged." : {
@@ -6072,9 +5868,6 @@
     "Your Cloudflare token can't manage KV namespaces — recreate it from Settings → Credentials." : {
 
     },
-    "Your Cloudflare token can't manage KV namespaces — recreate it from Settings → Tokens." : {
-
-    },
     "Your changes weren't published" : {
 
     },
@@ -6187,16 +5980,7 @@
     "claude-code-acp" : {
 
     },
-    "couldn't clear history: %@" : {
-
-    },
     "couldn't load agents: %@" : {
-
-    },
-    "couldn't load annotations: %@" : {
-
-    },
-    "couldn't load history: %@" : {
 
     },
     "couldn't load paired devices: %@" : {
@@ -6211,9 +5995,6 @@
     "couldn't render the pairing QR code." : {
 
     },
-    "couldn't resolve annotation: %@" : {
-
-    },
     "couldn't revoke %@: %@" : {
       "localizations" : {
         "en" : {
@@ -6226,16 +6007,6 @@
     },
     "couldn't save: %@" : {
 
-    },
-    "couldn't start %@: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "couldn't start %1$@: %2$@"
-          }
-        }
-      }
     },
     "default" : {
 
@@ -6286,9 +6057,6 @@
 
     },
     "iCloud set these aside while the two Macs were syncing. Anglesite already has their content, so discarding them doesn't lose anything." : {
-
-    },
-    "iCloud sync didn't finish." : {
 
     },
     "iCloud sync didn't finish. Your site on this Mac is unchanged." : {
