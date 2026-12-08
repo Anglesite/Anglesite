@@ -85,7 +85,9 @@ stage_dev_image_context() {
     # only the MCP path silently breaks. Since this staged image is a gitignored local build
     # artifact (never rebuilt automatically), a checkout that predates this requirement would
     # otherwise bake that mismatch into the image with no signal until a `tools/call` fails at
-    # runtime. Matches the CI sidecar pin in .github/workflows/ci.yml — bump both together.
+    # runtime. This is the oldest sidecar the app can talk to, not the CI sidecar pin in
+    # .github/workflows/ci.yml: CI can pin a newer release without a change here. Raise it
+    # only when the app stops working with an older sidecar.
     require_min_sidecar_version "$sidecar_src" "1.9.0"
 
     local sidecar_stage="$ctx/mcp-sidecar"
