@@ -13,6 +13,10 @@ import AnglesiteTestSupport
 ///
 /// A `final class` (not a `struct`) so `deinit` can tear down the temp site, mirroring the
 /// former `tearDownWithError`.
+///
+/// `.serialized` like the other plugin-backed E2E suites: three Node servers booting in parallel
+/// under the full CI test load blew the 15 s `readyTimeout`.
+@Suite(.serialized)
 final class AppliesEditEndToEndTests {
     private let tmpSite: URL
     private static let editableHeading = "Welcome to E2E Test Site"

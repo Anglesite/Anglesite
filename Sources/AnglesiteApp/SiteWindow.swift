@@ -1334,9 +1334,12 @@ struct SiteWindow: View {
             }
         }
         .sheet(isPresented: $bindableModel.deploy.tokenPromptPresented) {
-            CloudflareOAuthSignInView(model: model.deploy) {
-                model.deploy.cancelTokenPrompt()
-            }
+            CloudflareOAuthSignInView(
+                reason: String(localized: "Publishing needs a one-time sign-in to your Cloudflare account."),
+                tokenVerification: model.deploy.tokenVerification,
+                signInHint: model.deploy.signInHint,
+                onSignIn: { model.deploy.beginSignInWithCloudflare() },
+                onCancel: { model.deploy.cancelTokenPrompt() })
         }
         .sheet(isPresented: $bindableModel.deploy.workerNameConflictPresented) {
             if case .workerNameConflict(let name) = model.deploy.phase {
