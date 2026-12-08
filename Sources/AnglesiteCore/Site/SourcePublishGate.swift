@@ -126,11 +126,18 @@ public struct SourcePublishGate: Sendable {
 
         var historyFailures: [PreDeployCheck.ScanFailure] = []
         if includeHistory {
-            guard let paths = await history(sourceDirectory) else {
+            switch await history(sourceDirectory) {
+            case .found(let paths):
+                historyFailures = paths.map(Self.historyFailure(path:))
+            case .unreadable:
                 await logCenter.append(source: source, stream: .stderr, text: "history check could not read the site's saved versions")
                 return .error(reason: "Anglesite couldn't check the earlier saved versions of this site.")
+            case .unreachable(let reason):
+                // #2389 (owner decision: fail closed) — what the backup copy already has decides
+                // which versions would be sent, so the check can't run without asking it.
+                await logCenter.append(source: source, stream: .stderr, text: "history check could not list origin: \(reason)")
+                return .error(reason: "Anglesite couldn't reach your backup copy to see what it already has. Check your internet connection and your GitHub sign-in, then try again.")
             }
-            historyFailures = paths.map(Self.historyFailure(path:))
         }
 
         switch await runtime.scan(sourceDirectory) {

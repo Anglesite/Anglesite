@@ -49,7 +49,7 @@ struct SnapshotBackupTests {
         #expect(try repo.git("rev-parse", "HEAD") == head, "local history never moves")
         #expect(try repo.git("rev-parse", "refs/remotes/origin/draft") == sha)
         #expect(await live.detect(repo.url, "draft", false))
-        #expect(await EnvFileHistory.live(repo.url) == [".env"], "local history still has it; snapshot mode skips that check")
+        #expect(await EnvFileHistory.live(repo.url) == .found([".env"]), "local history still has it; snapshot mode skips that check")
     }
 
     @Test("the same files again send nothing; new files stack on the last snapshot")

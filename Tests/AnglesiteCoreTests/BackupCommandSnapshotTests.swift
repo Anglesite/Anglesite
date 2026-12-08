@@ -43,7 +43,7 @@ struct BackupCommandSnapshotTests {
             templateDirectory: { nil },
             runtime: { _ in .init(scriptsCopy: nil, scan: { _ in calls.add("scan"); return .passed(warnings: []) }) },
             logCenter: LogCenter(), gitCommitBatch: { _, _, _ in nil },
-            history: { _ in calls.add("history"); return [".env"] })
+            history: { _ in calls.add("history"); return .found([".env"]) })
     }
 
     private func runner(clean: Bool) -> BackupCommand.GitRunner {
@@ -133,7 +133,7 @@ struct BackupCommandSnapshotTests {
             gate: SourcePublishGate(
                 templateDirectory: { nil },
                 runtime: { _ in .init(scriptsCopy: nil, scan: { _ in calls.add("scan"); return .passed(warnings: []) }) },
-                logCenter: LogCenter(), gitCommitBatch: { _, _, _ in nil }, history: { _ in [] }),
+                logCenter: LogCenter(), gitCommitBatch: { _, _, _ in nil }, history: { _ in .found([]) }),
             snapshots: snapshots(calls, isSnapshot: { $0 }))
         let result = await cmd.backup(siteID: "s", siteDirectory: site)
         #expect(result == .succeeded(commitSHA: "snap123", branch: "draft", remote: "https://github.com/owner/site.git"))
