@@ -277,7 +277,7 @@
     "The upload didn't go through — try again." : {
 
     },
-    "This device couldn't sign the request, so nothing was sent to your site. Your text is still here. Try again." : {
+    "This device couldn't sign the request, so nothing was sent to your site. Your text is still here. Sign out of this site and sign in again, then try again." : {
 
     },
     "This post changed on your site since you started editing." : {

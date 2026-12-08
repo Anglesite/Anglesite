@@ -236,6 +236,10 @@ public final class PostComposerModel {
     public func takeTheirs() {
         guard case .conflict(let theirs) = phase, let url = postURL else { return }
         guard adopt(post: theirs, url: url) else {
+            // The owner's version stays in the form. Re-baseline on the server's copy (as
+            // `keepMine()` does) so that sending again keeps the owner's version, as the failure
+            // copy says, rather than raising the same conflict again (#2459 review).
+            baseline = theirs
             phase = .failed(Failure(kind: .serverCopyUnreadable, detail: nil))
             return
         }

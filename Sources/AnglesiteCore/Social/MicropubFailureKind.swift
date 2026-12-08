@@ -15,7 +15,9 @@ public enum MicropubFailureKind: Equatable, Sendable {
     case unconfirmed
     /// The site has no media endpoint, so it can't take photos yet.
     case noMediaEndpoint
-    /// This device couldn't sign the request. Nothing was sent.
+    /// This device couldn't sign the request. Nothing was sent. Expect it to persist: the same
+    /// key fails the same way on the next try, so the next step is a new sign-in (which makes a
+    /// new key), not a plain retry.
     case signingUnavailable
     /// The site's server had trouble (5xx). Its effect is unknown, and a retry later can work.
     case serverTrouble

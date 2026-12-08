@@ -91,7 +91,8 @@ struct RestrictedPostPublisher {
             summary = OwnerPhrasing.compose(
                 happened: String(localized: "This Mac couldn't sign the request, so nothing was sent to your site."),
                 safe: safe,
-                next: String(localized: "Try again."))
+                // A retry with the same key fails the same way; connecting again makes a new key.
+                next: String(localized: "Connect this site again from Website ▸ Connect Site, then try again."))
         case .noMediaEndpoint:
             summary = OwnerPhrasing.compose(
                 happened: String(localized: "Your site can't take photos yet."),
