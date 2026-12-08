@@ -22,15 +22,15 @@ public struct DKIMLookup: Sendable {
         case couldNotCheck
     }
 
-    private let transport: GitHubAPITokenVerifier.Transport
+    private let transport: CloudflareTransport
     private let resolver: URL
 
     public init(
-        transport: GitHubAPITokenVerifier.Transport? = nil,
+        transport: CloudflareTransport? = nil,
         resolver: URL = URL(string: "https://cloudflare-dns.com/dns-query")!
     ) {
         // Optional and resolved here (#1990, `scripts/check-async-closure-default-args.sh`).
-        self.transport = transport ?? GitHubAPITokenVerifier.defaultTransport
+        self.transport = transport ?? HTTPCloudflareClient.defaultTransport
         self.resolver = resolver
     }
 

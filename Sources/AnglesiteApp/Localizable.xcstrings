@@ -2150,6 +2150,9 @@
     "Domain Config" : {
 
     },
+    "Domain verification code" : {
+
+    },
     "Domain…" : {
 
     },
@@ -2726,7 +2729,25 @@
     "Importing…" : {
 
     },
+    "In Apple Business, open Settings, then Domains, then Add Domain. Choose Copy next to the code." : {
+
+    },
     "In Cloudflare, open this site's Issues page, choose Automations ▸ Add automation, set it to run after 1 occurrence, and pick Generic Webhook as the destination. Paste the address and secret below, then turn it on." : {
+
+    },
+    "In Proton, open Settings, then All settings, then Domain names. Choose Review next to your domain, then open the DKIM tab. Copy the value in row %lld." : {
+
+    },
+    "In Proton, open Settings, then All settings, then Domain names. Choose Review next to your domain, then open the Verify tab." : {
+
+    },
+    "In the Google Admin console, open Apps, then Google Workspace, then Gmail, then Authenticate email. Choose Generate new record, then copy the TXT record value. A new key can take up to 72 hours to appear." : {
+
+    },
+    "In the Zoho Mail admin console, open Domains, choose your domain, then Email Configuration, then DKIM. Copy the selector and the TXT record value." : {
+
+    },
+    "In the Zoho Mail admin console, open Domains, choose your domain, then Verify Domain Ownership. Choose TXT and copy the value." : {
 
     },
     "In the dashboard: open this instance's Settings, locate \"NLWeb Worker\", and enable it." : {
@@ -3479,6 +3500,9 @@
     "On %@" : {
 
     },
+    "On icloud.com, open Custom Email Domain, choose your domain, then View. Copy the TXT value." : {
+
+    },
     "On the Workers Paid plan, Anglesite keeps a ready copy of each article, so pages load faster and your site uses less of its computing time. Each change you publish replaces the copy right away." : {
 
     },
@@ -3597,6 +3621,9 @@
 
     },
     "Open this site's GitHub repository" : {
+
+    },
+    "Open your email provider's settings for your domain." : {
 
     },
     "Opens %@" : {
@@ -4748,6 +4775,12 @@
 
     },
     "Sign-in failed: %@" : {
+
+    },
+    "Signature address %lld of 3" : {
+
+    },
+    "Signature key" : {
 
     },
     "Signed in" : {

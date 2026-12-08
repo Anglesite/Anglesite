@@ -49,6 +49,12 @@ final class EmailSetupModel: Identifiable {
     private let ops: any DomainOperationsService
     private let dkimLookup: DKIMLookup
     private var inFlight: Task<Void, Never>?
+    private var signatureTask: Task<Void, Never>?
+    /// The zone's records when the plan was built: pasted values are checked against them too.
+    private var existingRecords: [DNSRecord] = []
+    /// Selectors whose signature records the zone already has (a second run drops them from the
+    /// plan, but the check after apply still asks about them).
+    private var existingSelectors: [String] = []
 
     /// `domain` prefills from the site's declared `anglesite.json` hostname (empty if none yet);
     /// the owner can still edit it before building a plan.
@@ -157,10 +163,13 @@ final class EmailSetupModel: Identifiable {
                 unfinished.append(value)
             }
         }
-        let fullPlan = plan.adding(pasted)
+        // A pasted value whose record the zone already has is not added twice.
+        let fullPlan = EmailSetupPlanner.removingExisting(existingRecords, from: plan.adding(pasted), domain: domain)
         unfinishedValues = unfinished
-        appliedSelectors = DKIMLookup.selectors(in: fullPlan.records)
+        appliedSelectors = Self.unique(existingSelectors + DKIMLookup.selectors(in: plan.records + pasted))
         signatureCheck = nil
+        signatureTask?.cancel()
+        isCheckingSignature = false
         let domain = self.domain
         let dmarcReportEmail = self.dmarcReportEmail
         inFlight?.cancel()
@@ -177,11 +186,23 @@ final class EmailSetupModel: Identifiable {
         let selectors = appliedSelectors
         let domain = self.domain
         let lookup = dkimLookup
-        Task { @MainActor [weak self] in
+        signatureTask = Task { @MainActor [weak self] in
             let answer = await lookup.check(selectors: selectors, domain: domain)
-            self?.signatureCheck = answer
-            self?.isCheckingSignature = false
+            guard !Task.isCancelled, let self else { return }
+            self.signatureCheck = answer
+            self.isCheckingSignature = false
         }
+    }
+
+    /// Stops work still running when the sheet closes.
+    func cancel() {
+        inFlight?.cancel()
+        signatureTask?.cancel()
+    }
+
+    private static func unique(_ selectors: [String]) -> [String] {
+        var seen = Set<String>()
+        return selectors.filter { seen.insert($0).inserted }
     }
 
     // MARK: - Private
@@ -201,6 +222,10 @@ final class EmailSetupModel: Identifiable {
         let reconciled = EmailSetupPlanner.reconcilingExistingSPF(in: basePlan, existingSPFRecordContent: existingSPF)
         // A second run (to paste a value the owner didn't have the first time) adds only what's new.
         let plan = EmailSetupPlanner.removingExisting(existing, from: reconciled, domain: domain)
+        existingRecords = existing
+        let present = reconciled.records.filter { !plan.records.contains($0) }
+        let setValues = reconciled.providerValues.filter { !plan.providerValues.contains($0) }
+        existingSelectors = DKIMLookup.selectors(in: present) + setValues.compactMap(\.selector)
         step = .review(plan: plan, spfWasMerged: reconciled != basePlan)
     }
 

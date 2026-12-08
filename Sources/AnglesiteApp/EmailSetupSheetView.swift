@@ -21,6 +21,7 @@ struct EmailSetupSheetView: View {
             footer
         }
         .frame(minWidth: 560, idealWidth: 640, minHeight: 460, idealHeight: 560)
+        .onDisappear { model.cancel() }
     }
 
     // MARK: - Header
@@ -218,7 +219,7 @@ struct EmailSetupSheetView: View {
                         Text("Not finished yet").font(.subheadline.weight(.semibold))
                         ForEach(model.unfinishedValues) { value in
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(value.title).font(.callout.weight(.medium))
+                                Text(Self.title(value)).font(.callout.weight(.medium))
                                 // Two literals, not a ternary: a ternary makes a `String`, which isn't localized.
                                 if value.isSignature {
                                     Text("Without it, more of your mail goes to spam folders.")
@@ -253,21 +254,22 @@ struct EmailSetupSheetView: View {
             Link("Open \(plan.provider.displayName)", destination: plan.provider.setupURL)
                 .font(.caption)
             ForEach(plan.providerValues) { value in
-                providerValueField(value)
+                providerValueField(value, provider: plan.provider)
             }
         }
     }
 
-    private func providerValueField(_ value: EmailProviderValue) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(value.title).font(.callout.weight(.medium))
-            Text(value.whereToFind).font(.caption).foregroundStyle(.secondary)
+    private func providerValueField(_ value: EmailProviderValue, provider: EmailSetupPlanner.Provider) -> some View {
+        let title = Self.title(value)
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.callout.weight(.medium))
+            Text(Self.whereToFind(value, provider: provider)).font(.caption).foregroundStyle(.secondary)
             if case .signatureKey(selector: nil) = value.kind {
                 TextField("Selector", text: $model.selectorInput)
                     .textFieldStyle(.roundedBorder)
-                    .accessibilityLabel("\(value.title) selector")
+                    .accessibilityLabel("\(title) selector")
             }
-            TextField(value.title, text: Binding(
+            TextField(title, text: Binding(
                 get: { model.providerInputs[value.id] ?? "" },
                 set: { model.providerInputs[value.id] = $0 }
             ))
@@ -281,6 +283,43 @@ struct EmailSetupSheetView: View {
         .padding(10)
         .background(Color.secondary.opacity(0.06))
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+
+    /// The owner-facing name of a value. AnglesiteCore carries no copy (#2311 review).
+    static func title(_ value: EmailProviderValue) -> String {
+        switch value.kind {
+        case .verification:
+            return String(localized: "Domain verification code")
+        case .signatureKey:
+            return String(localized: "Signature key")
+        case .signatureHost:
+            let index = Int(value.id.split(separator: "-").last ?? "") ?? 1
+            return String(localized: "Signature address \(index) of 3")
+        }
+    }
+
+    /// Where in the provider's dashboard the value is, as a click path.
+    static func whereToFind(_ value: EmailProviderValue, provider: EmailSetupPlanner.Provider) -> String {
+        switch (provider, value.kind) {
+        case (.icloudPlus, _):
+            return String(localized: "On icloud.com, open Custom Email Domain, choose your domain, then View. Copy the TXT value.")
+        case (.appleBusiness, _):
+            return String(localized: "In Apple Business, open Settings, then Domains, then Add Domain. Choose Copy next to the code.")
+        case (.googleWorkspace, _):
+            return String(localized: "In the Google Admin console, open Apps, then Google Workspace, then Gmail, then Authenticate email. Choose Generate new record, then copy the TXT record value. A new key can take up to 72 hours to appear.")
+        case (.protonMail, .verification):
+            return String(localized: "In Proton, open Settings, then All settings, then Domain names. Choose Review next to your domain, then open the Verify tab.")
+        case (.protonMail, _):
+            let index = Int(value.id.split(separator: "-").last ?? "") ?? 1
+            return String(localized: "In Proton, open Settings, then All settings, then Domain names. Choose Review next to your domain, then open the DKIM tab. Copy the value in row \(index).")
+        case (.zohoMail, .verification):
+            return String(localized: "In the Zoho Mail admin console, open Domains, choose your domain, then Verify Domain Ownership. Choose TXT and copy the value.")
+        case (.zohoMail, _):
+            return String(localized: "In the Zoho Mail admin console, open Domains, choose your domain, then Email Configuration, then DKIM. Copy the selector and the TXT record value.")
+        case (.fastmail, _):
+            // Fastmail's plan asks for nothing; kept for a complete switch.
+            return String(localized: "Open your email provider's settings for your domain.")
+        }
     }
 
     private func message(for problem: EmailProviderValue.Problem) -> String {

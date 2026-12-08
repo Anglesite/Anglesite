@@ -9,13 +9,13 @@ import Testing
 @Suite struct EmailProviderValueTests {
     static let key = String(repeating: "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA", count: 4)
     static let google = EmailProviderValue(
-        id: "signature", kind: .signatureKey(selector: "google"), title: "", whereToFind: "")
+        id: "signature", kind: .signatureKey(selector: "google"))
     static let zoho = EmailProviderValue(
-        id: "signature", kind: .signatureKey(selector: nil), title: "", whereToFind: "")
+        id: "signature", kind: .signatureKey(selector: nil))
     static let proton1 = EmailProviderValue(
-        id: "signature-1", kind: .signatureHost(name: "protonmail._domainkey"), title: "", whereToFind: "")
+        id: "signature-1", kind: .signatureHost(name: "protonmail._domainkey"))
     static let protonVerify = EmailProviderValue(
-        id: "verification", kind: .verification(prefix: "protonmail-verification="), title: "", whereToFind: "")
+        id: "verification", kind: .verification(prefix: "protonmail-verification="))
 
     // MARK: Signature keys
 
@@ -52,6 +52,11 @@ import Testing
         #expect(Self.zoho.record(for: Self.key, selector: "two words") == .failure(.notASelector))
     }
 
+    @Test func aStrayQuoteIsDropped() throws {
+        #expect(try Self.google.record(for: Self.key + "\"").get().content == "v=DKIM1; k=rsa; p=\(Self.key)")
+        #expect(try Self.google.record(for: "\"" + Self.key).get().content == "v=DKIM1; k=rsa; p=\(Self.key)")
+    }
+
     // MARK: Signature hosts
 
     @Test func aHostNameBecomesACNAME() throws {
@@ -81,7 +86,7 @@ import Testing
     }
 
     @Test func verificationWithoutAKnownPrefixTakesAnyToken() throws {
-        let apple = EmailProviderValue(id: "v", kind: .verification(prefix: nil), title: "", whereToFind: "")
+        let apple = EmailProviderValue(id: "v", kind: .verification(prefix: nil))
         #expect(try apple.record(for: "apple-domain=AbCdEf123").get().content == "apple-domain=AbCdEf123")
     }
 
@@ -124,15 +129,74 @@ import Testing
             DNSRecord(id: "1", type: "MX", name: "example.com", content: "IN1-SMTP.messagingengine.com.", ttl: 1, proxied: false),
             DNSRecord(id: "2", type: "CNAME", name: "fm1._domainkey.example.com", content: "fm1.example.com.dkim.fmhosted.com", ttl: 1, proxied: false),
             DNSRecord(id: "3", type: "TXT", name: "_dmarc.example.com", content: "\"v=DMARC1; p=none; rua=mailto:o@example.com\"", ttl: 1, proxied: false),
-            // Same name, other value: still added.
+            // Same name, other value: a CNAME can't share its name, so it isn't added either.
             DNSRecord(id: "4", type: "CNAME", name: "fm2._domainkey.example.com", content: "elsewhere.example.net", ttl: 1, proxied: false),
         ]
         let left = EmailSetupPlanner.removingExisting(existing, from: plan, domain: "example.com")
-        #expect(left.records.count == plan.records.count - 3)
+        #expect(left.records.count == plan.records.count - 4)
         #expect(!left.records.contains { $0.name == "fm1._domainkey" || $0.name == "_dmarc" })
-        #expect(left.records.contains { $0.name == "fm2._domainkey" })
+        #expect(!left.records.contains { $0.name == "fm2._domainkey" })
+        #expect(left.records.contains { $0.name == "fm3._domainkey" })
         #expect(left.records.filter { $0.type == "MX" }.map(\.content) == ["in2-smtp.messagingengine.com"])
         #expect(EmailSetupPlanner.removingExisting([], from: plan, domain: "example.com") == plan)
+    }
+
+    static func zone(_ type: String, _ name: String, _ content: String, comment: String? = nil) -> DNSRecord {
+        DNSRecord(id: UUID().uuidString, type: type, name: name, content: content, ttl: 1, proxied: false, comment: comment)
+    }
+
+    @Test func aDMARCRecordWithAnotherAddressIsNotAddedTwice() {
+        let plan = EmailSetupPlanner.dnsPlan(for: .fastmail, domain: "example.com", dmarcReportEmail: "new@example.com")
+        let left = EmailSetupPlanner.removingExisting(
+            [Self.zone("TXT", "_dmarc.example.com", "\"v=DMARC1; p=none; rua=mailto:old@example.com\"")],
+            from: plan, domain: "example.com")
+        #expect(!left.records.contains { $0.name == "_dmarc" })
+    }
+
+    @Test func aCNAMENameThatIsTakenIsNotAddedAgain() {
+        let plan = EmailSetupPlanner.dnsPlan(for: .icloudPlus, domain: "example.com", dmarcReportEmail: "o@example.com")
+        let left = EmailSetupPlanner.removingExisting(
+            [Self.zone("CNAME", "sig1._domainkey.example.com", "sig1.dkim.example.com.at.icloudmailadmin.com.")],
+            from: plan, domain: "example.com")
+        #expect(!left.records.contains { $0.type == "CNAME" })
+        let handMade = EmailSetupPlanner.removingExisting(
+            [Self.zone("TXT", "sig1._domainkey.example.com", "v=DKIM1; p=abc")], from: plan, domain: "example.com")
+        #expect(!handMade.records.contains { $0.type == "CNAME" })
+    }
+
+    @Test func valuesTheZoneHasAreNotAskedForAgain() {
+        let google = EmailSetupPlanner.dnsPlan(for: .googleWorkspace, domain: "example.com", dmarcReportEmail: "o@example.com")
+        let key = Self.zone("TXT", "google._domainkey.example.com", "v=DKIM1; k=rsa; p=\(Self.key)")
+        #expect(EmailSetupPlanner.removingExisting([key], from: google, domain: "example.com").providerValues.isEmpty)
+        #expect(EmailSetupPlanner.removingExisting([], from: google, domain: "example.com").providerValues.count == 1)
+
+        let proton = EmailSetupPlanner.dnsPlan(for: .protonMail, domain: "example.com", dmarcReportEmail: "o@example.com")
+        let protonLeft = EmailSetupPlanner.removingExisting([
+            Self.zone("TXT", "example.com", "\"protonmail-verification=abc123def\""),
+            Self.zone("CNAME", "protonmail._domainkey.example.com", "x.domains.proton.ch"),
+        ], from: proton, domain: "example.com")
+        #expect(protonLeft.providerValues.map(\.id) == ["signature-2", "signature-3"])
+    }
+
+    @Test func valuesWithoutAFixedShapeCountOnlyWhenAnglesiteAddedThem() {
+        let icloud = EmailSetupPlanner.dnsPlan(for: .icloudPlus, domain: "example.com", dmarcReportEmail: "o@example.com")
+        let ours = Self.zone("TXT", "example.com", "apple-domain=AbCd1234", comment: "anglesite:email:icloud-plus")
+        let other = Self.zone("TXT", "example.com", "google-site-verification=xyz12345")
+        let spf = Self.zone("TXT", "example.com", "v=spf1 include:icloud.com ~all", comment: "anglesite:email:icloud-plus")
+        #expect(EmailSetupPlanner.removingExisting([ours], from: icloud, domain: "example.com").providerValues.isEmpty)
+        #expect(EmailSetupPlanner.removingExisting([other, spf], from: icloud, domain: "example.com").providerValues.count == 1)
+
+        let zoho = EmailSetupPlanner.dnsPlan(for: .zohoMail, domain: "example.com", dmarcReportEmail: "o@example.com")
+        let zohoKey = Self.zone("TXT", "zmail._domainkey.example.com", "v=DKIM1; p=abc", comment: "anglesite:email:zoho-mail")
+        #expect(EmailSetupPlanner.removingExisting([zohoKey], from: zoho, domain: "example.com").providerValues.map(\.id)
+            == ["verification"])
+    }
+
+    @Test func selectorsComeFromTheValueKind() {
+        #expect(Self.google.selector == "google")
+        #expect(Self.proton1.selector == "protonmail")
+        #expect(Self.zoho.selector == nil)
+        #expect(Self.protonVerify.selector == nil)
     }
 
     // MARK: DKIM lookup

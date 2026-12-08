@@ -210,13 +210,9 @@ public enum EmailSetupPlanner {
                 providerValues: [
                     provider == .icloudPlus
                         ? EmailProviderValue(
-                            id: "verification", kind: .verification(prefix: nil),
-                            title: "Domain verification code",
-                            whereToFind: "On icloud.com, open Custom Email Domain, choose your domain, then View. Copy the TXT value.")
+                            id: "verification", kind: .verification(prefix: nil))
                         : EmailProviderValue(
-                            id: "verification", kind: .verification(prefix: "apple-domain-verification="),
-                            title: "Domain verification code",
-                            whereToFind: "In Apple Business, open Settings, then Domains, then Add Domain. Choose Copy next to the code."),
+                            id: "verification", kind: .verification(prefix: "apple-domain-verification=")),
                 ])
         case .fastmail:
             return DNSPlan(
@@ -245,9 +241,7 @@ public enum EmailSetupPlanner {
                 ],
                 providerValues: [
                     EmailProviderValue(
-                        id: "signature", kind: .signatureKey(selector: "google"),
-                        title: "Signature key",
-                        whereToFind: "In the Google Admin console, open Apps, then Google Workspace, then Gmail, then Authenticate email. Choose Generate new record, then copy the TXT record value. A new key can take up to 72 hours to appear."),
+                        id: "signature", kind: .signatureKey(selector: "google")),
                 ])
         case .protonMail:
             return DNSPlan(
@@ -262,15 +256,11 @@ public enum EmailSetupPlanner {
                 ],
                 providerValues: [
                     EmailProviderValue(
-                        id: "verification", kind: .verification(prefix: "protonmail-verification="),
-                        title: "Domain verification code",
-                        whereToFind: "In Proton, open Settings, then All settings, then Domain names. Choose Review next to your domain, then open the Verify tab."),
+                        id: "verification", kind: .verification(prefix: "protonmail-verification=")),
                 ] + (1...3).map { index in
                     let name = index == 1 ? "protonmail._domainkey" : "protonmail\(index)._domainkey"
                     return EmailProviderValue(
-                        id: "signature-\(index)", kind: .signatureHost(name: name),
-                        title: "Signature address \(index) of 3",
-                        whereToFind: "In Proton, open Settings, then All settings, then Domain names. Choose Review next to your domain, then open the DKIM tab. Copy the value in row \(index).")
+                        id: "signature-\(index)", kind: .signatureHost(name: name))
                 })
         case .zohoMail:
             return DNSPlan(
@@ -284,13 +274,9 @@ public enum EmailSetupPlanner {
                 ],
                 providerValues: [
                     EmailProviderValue(
-                        id: "verification", kind: .verification(prefix: "zoho-verification="),
-                        title: "Domain verification code",
-                        whereToFind: "In the Zoho Mail admin console, open Domains, choose your domain, then Verify Domain Ownership. Choose TXT and copy the value."),
+                        id: "verification", kind: .verification(prefix: "zoho-verification=")),
                     EmailProviderValue(
-                        id: "signature", kind: .signatureKey(selector: nil),
-                        title: "Signature key",
-                        whereToFind: "In the Zoho Mail admin console, open Domains, choose your domain, then Email Configuration, then DKIM. Copy the selector and the TXT record value."),
+                        id: "signature", kind: .signatureKey(selector: nil)),
                 ])
         }
     }
@@ -341,30 +327,61 @@ public enum EmailSetupPlanner {
         return DNSPlan(provider: plan.provider, records: records, providerValues: plan.providerValues)
     }
 
-    /// Drops the records `existing` already holds, so running Email Setup again (to paste a value
-    /// the owner didn't have the first time, #2311) adds only what is new instead of failing on
-    /// duplicates. A record matches on type, name and value; the zone's names are fully qualified.
+    /// Drops what `existing` already holds, so running Email Setup again (to paste a value the
+    /// owner didn't have the first time, #2311) adds only what is new instead of failing on
+    /// duplicates or doubling a record that must be unique. `existing` names are fully qualified.
+    ///
+    /// A record counts as present when the zone has:
+    /// - the same type, name and value (MX, SPF), or
+    /// - any record at a CNAME's name (a CNAME can't share its name, so an add would fail), or
+    /// - any DMARC record at `_dmarc` (two DMARC records mean no DMARC policy,
+    ///   [RFC 7489 §6.6.3](https://www.rfc-editor.org/rfc/rfc7489#section-6.6.3)), or
+    /// - any DKIM key at a `_domainkey` name (one key per selector).
+    ///
+    /// A provider value is dropped when ``EmailProviderValue/isSet(in:domain:purpose:)`` says the
+    /// zone has it.
     public static func removingExisting(_ existing: [DNSRecord], from plan: DNSPlan, domain: String) -> DNSPlan {
+        let domain = normalizedName(domain)
         let have = Set(existing.map { key(type: $0.type, fqdn: $0.name, content: $0.content) })
-        let records = plan.records.filter { record in
-            let fqdn = record.name == "@" ? domain : "\(record.name).\(domain)"
-            return !have.contains(key(type: record.type, fqdn: fqdn, content: record.content))
+        func isPresent(_ record: RecordTemplate) -> Bool {
+            let fqdn = record.name == "@" ? domain : "\(record.name.lowercased()).\(domain)"
+            if have.contains(key(type: record.type, fqdn: fqdn, content: record.content)) { return true }
+            let atName = existing.filter { normalizedName($0.name) == fqdn }
+            switch record.type.uppercased() {
+            case "CNAME":
+                return !atName.isEmpty
+            case "TXT":
+                let values = atName.filter { $0.type.uppercased() == "TXT" }
+                    .map { $0.content.replacingOccurrences(of: "\"", with: "").lowercased() }
+                let content = record.content.lowercased()
+                for tag in ["v=dmarc1", "v=dkim1"] where content.hasPrefix(tag) {
+                    if values.contains(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix(tag) }) { return true }
+                }
+                return false
+            default:
+                return false
+            }
         }
-        return DNSPlan(provider: plan.provider, records: records, providerValues: plan.providerValues)
+        let purpose = DomainRecordPurpose.Email.provider(plan.provider)
+        return DNSPlan(
+            provider: plan.provider,
+            records: plan.records.filter { !isPresent($0) },
+            providerValues: plan.providerValues.filter { !$0.isSet(in: existing, domain: domain, purpose: purpose) })
+    }
+
+    private static func normalizedName(_ name: String) -> String {
+        var name = name.trimmingCharacters(in: .whitespaces).lowercased()
+        if name.hasSuffix(".") { name.removeLast() }
+        return name
     }
 
     private static func key(type: String, fqdn: String, content: String) -> String {
-        func trimmed(_ text: String) -> String {
-            var text = text.trimmingCharacters(in: .whitespaces)
-            if text.hasSuffix(".") { text.removeLast() }
-            return text
-        }
         let type = type.uppercased()
         // TXT values are case-sensitive (keys, tokens) and may come back quoted; host names are not.
         let value = type == "TXT"
             ? content.replacingOccurrences(of: "\"", with: "").trimmingCharacters(in: .whitespaces)
-            : trimmed(content).lowercased()
-        return "\(type) \(trimmed(fqdn).lowercased()) \(value)"
+            : normalizedName(content)
+        return "\(type) \(normalizedName(fqdn)) \(value)"
     }
 
     // MARK: - Owner-facing education

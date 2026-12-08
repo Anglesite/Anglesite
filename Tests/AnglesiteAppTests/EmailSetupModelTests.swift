@@ -207,4 +207,36 @@ import Foundation
         #expect(!plan.records.contains { $0.type == "TXT" && $0.name == "@" })
         #expect(plan.records.filter { $0.type == "MX" }.count == 4)
     }
+
+    @Test func aSecondRunDoesntAskForAKeyTheZoneHas() async throws {
+        let key = DNSRecord(
+            id: "k", type: "TXT", name: "google._domainkey.example.com",
+            content: "v=DKIM1; k=rsa; p=\(Self.key)", ttl: 1, proxied: false)
+        let ops = FakeOps(existingRecords: [key])
+        let model = try await googleReview(ops: ops)
+        let plan = try #require(model.reviewPlan)
+        #expect(plan.providerValues.isEmpty)
+        model.apply()
+        repeat { await Task.yield() } while model.isRunning
+        // No false "Not finished yet", and the key already there is still checked.
+        #expect(model.unfinishedValues.isEmpty)
+        #expect(model.appliedSelectors == ["google"])
+        // 5 MX + SPF + DMARC; the key is not added again.
+        #expect((await ops.addedTypes).count == 7)
+    }
+
+    @Test func aSecondRunWithAnotherDMARCAddressKeepsOneDMARCRecord() async throws {
+        let dmarc = DNSRecord(
+            id: "d", type: "TXT", name: "_dmarc.example.com",
+            content: "\"v=DMARC1; p=none; rua=mailto:old@example.com\"", ttl: 1, proxied: false)
+        let model = EmailSetupModel(
+            siteID: "s1", sourceDirectory: try tempDirectory(), domain: "example.com",
+            ops: FakeOps(existingRecords: [dmarc]), dkimLookup: Self.lookup())
+        model.choose(ecosystem: .mixedOrOther)
+        model.dmarcReportEmail = "new@example.com"
+        model.buildPlan()
+        repeat { await Task.yield() } while model.isRunning
+        let plan = try #require(model.reviewPlan)
+        #expect(!plan.records.contains { $0.name == "_dmarc" })
+    }
 }

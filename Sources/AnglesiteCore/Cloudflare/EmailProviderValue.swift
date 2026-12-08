@@ -27,25 +27,65 @@ public struct EmailProviderValue: Sendable, Equatable, Identifiable {
         case verification(prefix: String?)
     }
 
-    /// Stable within a plan; keys the owner's input.
+    /// Stable within a plan; keys the owner's input. The app words each value from its `id`,
+    /// `kind` and the plan's provider (AnglesiteCore carries no owner-facing copy).
     public let id: String
     public let kind: Kind
-    /// Short owner-facing name ("Signature key").
-    public let title: String
-    /// Where in the provider's dashboard the value is, as a click path.
-    public let whereToFind: String
 
-    public init(id: String, kind: Kind, title: String, whereToFind: String) {
+    public init(id: String, kind: Kind) {
         self.id = id
         self.kind = kind
-        self.title = title
-        self.whereToFind = whereToFind
     }
 
     /// Whether the value signs mail. A missing signature sends more mail to spam folders.
     public var isSignature: Bool {
         if case .verification = kind { return false }
         return true
+    }
+
+    /// The DKIM selector this value signs with, when the plan fixes it.
+    public var selector: String? {
+        switch kind {
+        case .signatureKey(let selector): return selector
+        case .signatureHost(let name): return Self.selectorLabel(name)
+        case .verification: return nil
+        }
+    }
+
+    /// Whether the zone already holds this value's record, so a second run of Email Setup
+    /// doesn't ask for it again (#2311). `existing` names are fully qualified. `purpose` is the
+    /// provider's record purpose (`email:<provider>`), stamped in each record's comment.
+    ///
+    /// - A fixed-selector key or a signature host: any record at that name (a CNAME can't share
+    ///   its name, and one DKIM key per selector is the rule).
+    /// - A key whose selector the owner chooses: a DKIM key Anglesite added for this provider.
+    /// - A verification token: an apex TXT with the provider's prefix, or, with no known prefix,
+    ///   an apex TXT (not SPF) Anglesite added for this provider.
+    public func isSet(in existing: [DNSRecord], domain: String, purpose: String) -> Bool {
+        let domain = domain.lowercased()
+        func fqdn(_ record: DNSRecord) -> String {
+            var name = record.name.lowercased()
+            if name.hasSuffix(".") { name.removeLast() }
+            return name
+        }
+        func ours(_ record: DNSRecord) -> Bool { record.comment == "anglesite:\(purpose)" }
+        switch kind {
+        case .signatureKey(let selector?):
+            return existing.contains { fqdn($0) == "\(selector)._domainkey.\(domain)" }
+        case .signatureHost(let name):
+            return existing.contains { fqdn($0) == "\(name.lowercased()).\(domain)" }
+        case .signatureKey(nil):
+            return existing.contains {
+                $0.type.uppercased() == "TXT" && fqdn($0).hasSuffix("._domainkey.\(domain)") && ours($0)
+            }
+        case .verification(let prefix):
+            return existing.contains { record in
+                guard record.type.uppercased() == "TXT", fqdn(record) == domain else { return false }
+                let content = Self.unquoted(record.content).lowercased()
+                if let prefix { return content.hasPrefix(prefix.lowercased()) }
+                return !content.hasPrefix("v=spf1") && ours(record)
+            }
+        }
     }
 
     /// Why a pasted value can't be used. The app words each case.
@@ -89,10 +129,14 @@ public struct EmailProviderValue: Sendable, Equatable, Identifiable {
     /// Joins a TXT value the dashboard shows as several quoted strings, and drops the quotes.
     static func unquoted(_ input: String) -> String {
         var text = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        if text.contains("\"") {
+        let quotes = text.filter { $0 == "\"" }.count
+        if quotes > 0, quotes % 2 == 0 {
             // `"v=DKIM1; k=rsa; " "p=MIIB…"` → the strings joined, as DNS joins them.
             let parts = text.components(separatedBy: "\"").enumerated().filter { $0.offset % 2 == 1 }.map(\.element)
             if !parts.isEmpty { text = parts.joined() }
+        } else if quotes > 0 {
+            // A stray quote (half a copy): drop the quotes and keep the rest.
+            text = text.replacingOccurrences(of: "\"", with: "")
         }
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
