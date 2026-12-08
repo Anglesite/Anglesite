@@ -162,6 +162,9 @@ public actor FoundationModelAssistant: ConversationalAssistant {
     /// retains conversation history across turns. Created lazily on the first turn and cleared by
     /// ``resetSession()``. The one-shot ``generate(prompt:context:)`` path deliberately bypasses it.
     private var session: LanguageModelSession?
+    /// The turn stamp shared by the cached ``session``'s tools (#2344). Replaced with the session
+    /// whenever a new conversational tool set is built; ``converse`` sets it at each turn start.
+    private var sessionStamp = AssistantChatTurnStamp()
     /// How many user turns (`Transcript.Entry.prompt` entries) the cached ``session`` retains
     /// before it's rebuilt from a trimmed window (#456). Apple's session accumulates the full
     /// prompt/response/tool-call transcript internally with no built-in compaction, and
@@ -359,6 +362,9 @@ public actor FoundationModelAssistant: ConversationalAssistant {
         // turn-count-only trim below only protects *future* turns, not the one about to run.
         let session = sessionFittingBudget(try conversationSession(for: context), context: context)
         self.session = session
+        // Cards this turn's tools propose carry its id, so a card a stopped turn makes late is
+        // never shown as this turn's (#2344). The session is single-flight, so this is exact.
+        sessionStamp.set(context.chatTurn)
         let providerName = capabilities.providerName
         let toolNames = attachedToolNames
 
@@ -538,8 +544,10 @@ public actor FoundationModelAssistant: ConversationalAssistant {
     /// The session persists across turns to retain history; ``resetSession()`` clears it.
     private func conversationSession(for context: AssistantContext) throws -> LanguageModelSession {
         if let session { return session }
-        let created = try makeSession(context: context, includeSpotlight: true)
+        let stamp = AssistantChatTurnStamp()
+        let created = try makeSession(context: context, includeSpotlight: true, stamp: stamp)
         session = created
+        sessionStamp = stamp
         return created
     }
 
@@ -551,7 +559,8 @@ public actor FoundationModelAssistant: ConversationalAssistant {
     /// and caches it (multi-turn history). The instructions fold in the context's route/content at
     /// construction time, so a cached session keeps the first turn's system prompt.
     private func makeSession(context: AssistantContext,
-                             includeSpotlight: Bool = false) throws -> LanguageModelSession {
+                             includeSpotlight: Bool = false,
+                             stamp: AssistantChatTurnStamp? = nil) throws -> LanguageModelSession {
         // The owner's global switch (#2318) comes first: with the assistant off, no request
         // reaches the model, whatever feature asked.
         if let reason = AssistantSwitch.unavailableReason() {
@@ -575,7 +584,7 @@ public actor FoundationModelAssistant: ConversationalAssistant {
         // risk there — they keep the fuller instructions (`FoundationModelEditInterpreter` and
         // `AltTextGenerator` both rely on `currentPageRoute` reaching the model this way).
         let instructions = Self.instructions(for: context, includePageContext: !includeSpotlight)
-        let tools = conversationTools(for: context, includeSpotlight: includeSpotlight)
+        let tools = conversationTools(for: context, includeSpotlight: includeSpotlight, stamp: stamp)
         // `tools` is empty only on the one-shot paths (`includeSpotlight: false`) with no
         // editBridge/contentGraph; the converse path always appends Spotlight, so its session is
         // never tool-less. The empty branch preserves the prior tool-less one-shot behavior.
@@ -586,8 +595,12 @@ public actor FoundationModelAssistant: ConversationalAssistant {
 
     /// Builds the tool set for `context`. Shared by ``makeSession(context:includeSpotlight:)`` and
     /// ``trimSessionIfNeeded(current:context:)`` so a rebuilt (trimmed) conversational session gets
-    /// the same tools a freshly-created one would.
-    private func conversationTools(for context: AssistantContext, includeSpotlight: Bool) -> [any Tool] {
+    /// the same tools a freshly-created one would. With a `stamp` (the conversational session's),
+    /// every card a tool proposes is tagged with the turn the stamp holds (#2344).
+    private func conversationTools(
+        for context: AssistantContext, includeSpotlight: Bool, stamp: AssistantChatTurnStamp? = nil
+    ) -> [any Tool] {
+        let editReviewer = stamp?.tagging(self.editReviewer) ?? self.editReviewer
         var tools: [any Tool] = []
         // The iOS *simulator* SDK doesn't vend `SpotlightSearchTool` (device and macOS SDKs do),
         // so the append compiles out there — simulators have no Apple Intelligence session to
@@ -679,8 +692,10 @@ public actor FoundationModelAssistant: ConversationalAssistant {
     private func trimSessionIfNeeded(current: LanguageModelSession, context: AssistantContext) {
         guard session === current else { return }
         guard let trimmed = Self.trimmedTranscript(current.transcript, retaining: maxRetainedTurns) else { return }
-        let tools = conversationTools(for: context, includeSpotlight: true)
+        let stamp = AssistantChatTurnStamp()
+        let tools = conversationTools(for: context, includeSpotlight: true, stamp: stamp)
         session = LanguageModelSession(tools: tools, transcript: trimmed)
+        sessionStamp = stamp
     }
 
     /// Rebuilds `transcript` keeping only its most recent `turns` `.prompt` entries (and everything
@@ -745,7 +760,10 @@ public actor FoundationModelAssistant: ConversationalAssistant {
             window -= 1
             guard let candidate = Self.trimmedTranscript(session.transcript, retaining: window) else { continue }
             if window == 1 || Self.estimatedTranscriptTokens(candidate) <= Self.transcriptBudgetThreshold {
-                let tools = conversationTools(for: context, includeSpotlight: true)
+                // The caller caches the returned session, so its stamp becomes the session's.
+                let stamp = AssistantChatTurnStamp()
+                let tools = conversationTools(for: context, includeSpotlight: true, stamp: stamp)
+                sessionStamp = stamp
                 return LanguageModelSession(tools: tools, transcript: candidate)
             }
         }

@@ -273,9 +273,9 @@ final class ChatModel {
 
         isStreaming = true
         // Suggestions this turn's tools make belong to it, so Stop can withdraw them (#2330).
-        proposals?.beginChatTurn()
+        let chatTurn = proposals?.beginChatTurn()
         streamTask = Task { @MainActor [weak self] in
-            await self?.consumeAssistantStream(prompt: trimmed, searchOptions: searchOptions)
+            await self?.consumeAssistantStream(prompt: trimmed, searchOptions: searchOptions, chatTurn: chatTurn)
         }
     }
 
@@ -385,10 +385,13 @@ final class ChatModel {
 
     // MARK: Event consumption
 
-    private func consumeAssistantStream(prompt: String, searchOptions: SiteKnowledgeIndex.SearchOptions = .init()) async {
+    private func consumeAssistantStream(
+        prompt: String, searchOptions: SiteKnowledgeIndex.SearchOptions = .init(), chatTurn: UUID? = nil
+    ) async {
         let stream: AsyncStream<AssistantEvent>
         do {
-            let context = AssistantContext(siteID: siteID, siteDirectory: siteDirectory, searchOptions: searchOptions)
+            let context = AssistantContext(
+                siteID: siteID, siteDirectory: siteDirectory, searchOptions: searchOptions, chatTurn: chatTurn)
             stream = try await assistant.converse(prompt: prompt, context: context)
         } catch {
             transcript.endTurn()

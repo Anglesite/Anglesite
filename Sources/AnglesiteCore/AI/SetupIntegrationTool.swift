@@ -21,6 +21,17 @@ public enum SetupIntegrationArguments {
     /// guessing.
     public static func id(for type: String) -> IntegrationID? { IntegrationID(rawValue: type) }
 
+    /// The model-facing tool description. Without a reviewer the tool plans first and applies on
+    /// a second call with `apply: true`. With one (#2344), the owner's suggestion card is the
+    /// confirmation, so the description drops the confirm step: asking in chat first, then
+    /// calling again, would show the owner a second card for the same setup.
+    public static func toolDescription(reviewed: Bool) -> String {
+        let base = "Set up a website integration (booking, contact form, donations, giscus comments, or newsletter)."
+        return reviewed
+            ? base + " The owner reviews the setup in a card and applies it there, so don't ask them to confirm first. Call this tool once per setup, and leave apply unset."
+            : base + " Returns a plan to confirm before applying."
+    }
+
     /// Turn a plan result into a chat reply: re-prompt on missing field, else a confirm-before-apply summary.
     /// Appends a hint instructing the model to call again with `apply: true` once the user confirms.
     public static func reply(for result: Result<OperationPlan, IntegrationError>,
@@ -81,9 +92,9 @@ public struct SetupIntegrationTool: Tool, Sendable {
     public static let toolName = "setupIntegration"
     /// `Tool` conformance: the name the model calls this tool by.
     public let name = SetupIntegrationTool.toolName
-    /// `Tool` conformance: model-facing usage guidance, including the confirm-before-apply
-    /// contract.
-    public let description = "Set up a website integration (booking, contact form, donations, giscus comments, or newsletter). Returns a plan to confirm before applying."
+    /// `Tool` conformance: model-facing usage guidance — the confirm-before-apply contract
+    /// without a reviewer, or "the card is the confirmation" with one (#2344).
+    public var description: String { SetupIntegrationArguments.toolDescription(reviewed: reviewer != nil) }
 
     /// Model-generated arguments; the `@Guide` text is what steers the model, this is just
     /// its shape.
@@ -102,7 +113,7 @@ public struct SetupIntegrationTool: Tool, Sendable {
         public var config: String?
         /// The confirm-before-apply gate: `true` only after the owner has confirmed the plan;
         /// anything else re-plans without touching the site.
-        @Guide(description: "Set to true ONLY after the user has confirmed they want these changes applied.")
+        @Guide(description: "Set to true ONLY when this tool's earlier reply asked for the user's confirmation and the user has confirmed they want these changes applied.")
         public var apply: Bool?
     }
 
@@ -134,12 +145,13 @@ public struct SetupIntegrationTool: Tool, Sendable {
         }
         if let reviewer {
             // The card shows only the plan's warnings (already in owner words); its steps name
-            // site files, which stay out of the owner's view. No file snapshot: setup can touch
-            // files the plan can't name up front, so a partial ⌘Z record would mislead.
+            // site files, which stay out of the owner's view. Setup writes only the files its
+            // steps name (and `.site-config`), so the app snapshots them for one ⌘Z step (#2344).
             let box = AssistantResultBox<String>()
             let proposal = AssistantProposal(
                 kind: .integration(name: descriptor.displayName),
-                text: plan.warnings.map(\.message).joined(separator: "\n"))
+                text: plan.warnings.map(\.message).joined(separator: "\n"),
+                filePaths: plan.writtenRelativePaths)
             let outcome = await reviewer(proposal) { [service, siteID, answers] _ in
                 // Re-plan on every attempt: after a failed run left some steps applied, the
                 // first plan no longer matches the site (an append step would repeat). Planning

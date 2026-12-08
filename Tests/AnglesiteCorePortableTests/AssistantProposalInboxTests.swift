@@ -169,4 +169,59 @@ struct AssistantProposalInboxTests {
         await inbox.accept(next.id, text: next.text)
         #expect(await task.value == .applied("next"))
     }
+
+    // MARK: - Turn tags (#2344)
+
+    @Test("a stopped turn's card that arrives during the next turn is refused")
+    func lateCardFromStoppedTurnRefused() async {
+        let inbox = AssistantProposalInbox()
+        let recorder = Recorder()
+        let stopped = inbox.beginChatTurn()
+        inbox.stopChatTurn()
+        let current = inbox.beginChatTurn()
+
+        let late = await inbox.review(proposal("late").tagged(chatTurn: stopped)) { _ in true }
+        #expect(late == .dismissed)
+        #expect(inbox.pending.isEmpty)
+
+        let next = proposal("next").tagged(chatTurn: current)
+        let task = await startReview(inbox, next, recorder: recorder)
+        #expect(inbox.pending.map(\.id) == [next.id])
+        await inbox.accept(next.id, text: next.text)
+        #expect(await task.value == .applied("next"))
+    }
+
+    @Test("a finished turn's late card is refused too")
+    func lateCardFromFinishedTurnRefused() async {
+        let inbox = AssistantProposalInbox()
+        let earlier = inbox.beginChatTurn()
+        inbox.beginChatTurn()
+
+        let late = await inbox.review(proposal("late").tagged(chatTurn: earlier)) { _ in true }
+        #expect(late == .dismissed)
+        #expect(inbox.pending.isEmpty)
+    }
+
+    @Test("the turn stamp tags each card with the turn it holds when the tool asks")
+    func stampTagsProposals() async {
+        let stamp = AssistantChatTurnStamp()
+        let seen = SeenTurns()
+        let tagging = stamp.tagging { proposal, _ in
+            await seen.add(proposal.chatTurn)
+            return .dismissed
+        }
+        let first = UUID(), second = UUID()
+        stamp.set(first)
+        _ = await tagging?(proposal("a")) { _ in true }
+        stamp.set(second)
+        _ = await tagging?(proposal("b")) { _ in true }
+
+        #expect(await seen.turns == [first, second])
+        #expect(stamp.tagging(nil) == nil)
+    }
+}
+
+private actor SeenTurns {
+    private(set) var turns: [UUID?] = []
+    func add(_ turn: UUID?) { turns.append(turn) }
 }

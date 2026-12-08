@@ -18,12 +18,21 @@ public struct AssistantProposal: Identifiable, Equatable, Sendable {
     /// app snapshots them around the change so the accept is one ⌘Z step. Empty when the change
     /// writes no site file, or files it can't name up front.
     public let filePaths: [String]
+    /// The chat turn whose tool made this proposal (#2344), set by the assistant from
+    /// ``AssistantContext/chatTurn``. `nil` means "the turn running when it arrives".
+    public let chatTurn: UUID?
 
-    public init(id: UUID = UUID(), kind: Kind, text: String, filePaths: [String] = []) {
+    public init(id: UUID = UUID(), kind: Kind, text: String, filePaths: [String] = [], chatTurn: UUID? = nil) {
         self.id = id
         self.kind = kind
         self.text = text
         self.filePaths = filePaths
+        self.chatTurn = chatTurn
+    }
+
+    /// The same proposal, tagged with the chat turn that made it.
+    public func tagged(chatTurn: UUID?) -> AssistantProposal {
+        AssistantProposal(id: id, kind: kind, text: text, filePaths: filePaths, chatTurn: chatTurn)
     }
 
     /// The kinds of change the assistant proposes.
@@ -113,7 +122,9 @@ public typealias AssistantProposalReviewer =
 /// Chat turns (#2330): stopping a turn can't cancel the tool that waits here — the assistant
 /// drains the model's stream on a task it never cancels, because cancelling it traps the process.
 /// So the chat tells the inbox when a turn begins and stops: ``stopChatTurn()`` withdraws that
-/// turn's cards, and a card the stopped turn proposes later is refused at once.
+/// turn's cards, and a card the stopped turn proposes later is refused at once. A card tagged
+/// with an earlier turn (``AssistantProposal/chatTurn``, #2344) is refused too: that turn was
+/// stopped or has ended, even when its late card arrives while a new turn runs.
 @MainActor
 @Observable
 public final class AssistantProposalInbox {
@@ -130,8 +141,8 @@ public final class AssistantProposalInbox {
     /// The chat turn now running (or last stopped); `nil` before the first turn.
     @ObservationIgnored
     private var chatTurn: UUID?
-    /// Whether ``chatTurn`` was stopped. Only the current turn matters: a proposal is tagged
-    /// with the turn running when it arrives.
+    /// Whether ``chatTurn`` was stopped. Only the current turn needs this flag: a card from any
+    /// earlier turn is refused by its tag.
     @ObservationIgnored
     private var chatTurnStopped = false
 
@@ -144,9 +155,13 @@ public final class AssistantProposalInbox {
     public init() {}
 
     /// Call when the chat sends a new prompt: chat proposals from now on belong to this turn.
-    public func beginChatTurn() {
-        chatTurn = UUID()
+    /// Returns the turn's id, for the chat to pass on in ``AssistantContext/chatTurn``.
+    @discardableResult
+    public func beginChatTurn() -> UUID {
+        let turn = UUID()
+        chatTurn = turn
         chatTurnStopped = false
+        return turn
     }
 
     /// Call when the owner stops the chat turn: withdraws its waiting cards (each returns
@@ -165,8 +180,8 @@ public final class AssistantProposalInbox {
         _ proposal: AssistantProposal, apply: @escaping @Sendable (String) async -> Bool
     ) async -> AssistantProposalOutcome {
         let id = proposal.id
-        let turn = proposal.kind.comesFromChat ? chatTurn : nil
-        if turn != nil, chatTurnStopped { return .dismissed }
+        let turn = proposal.kind.comesFromChat ? (proposal.chatTurn ?? chatTurn) : nil
+        if let turn, turn != chatTurn || chatTurnStopped { return .dismissed }
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<AssistantProposalOutcome, Never>) in
                 guard !Task.isCancelled else {

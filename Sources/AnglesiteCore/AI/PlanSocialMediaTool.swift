@@ -2,6 +2,17 @@ import Foundation
 
 /// Pure chat replies for the social planner tool, non-gated for CI tests.
 public enum PlanSocialMediaReply {
+    /// The model-facing tool description. Without a reviewer the tool previews first and saves
+    /// on a second call with `apply: true`. With one (#2344), the owner's suggestion card is the
+    /// confirmation, so the description drops the confirm step: asking in chat first, then
+    /// calling again, would show the owner a second card for the same plan.
+    public static func toolDescription(reviewed: Bool) -> String {
+        let base = "Create a social media plan: recommended platforms, profile bios, content pillars, and a weekly content calendar saved to docs/social-calendar.md."
+        return reviewed
+            ? base + " The owner reviews the plan in a card and saves it there, so don't ask them to confirm first. Call this tool once per plan request, and leave apply unset."
+            : base + " Returns a preview to confirm before saving."
+    }
+
     /// `weeks` is the requested/clamped week count the caller asked for — not
     /// `plan.weeks.count`, since a week whose generation failed is silently dropped from
     /// `plan.weeks`, and the model must resupply the count the user actually confirmed
@@ -37,9 +48,10 @@ public struct PlanSocialMediaTool: Tool, Sendable {
     public static let toolName = "planSocialMedia"
     /// The name the model calls this tool by (`Tool` requirement).
     public let name = PlanSocialMediaTool.toolName
-    /// Model-facing tool description (`Tool` requirement). Spells out the preview-then-confirm
-    /// contract so the model doesn't promise an immediate save on the first call.
-    public let description = "Create a social media plan: recommended platforms, profile bios, content pillars, and a weekly content calendar saved to docs/social-calendar.md. Returns a preview to confirm before saving."
+    /// Model-facing tool description (`Tool` requirement). Without a reviewer it spells out the
+    /// preview-then-confirm contract so the model doesn't promise an immediate save on the first
+    /// call; with one, the card is the confirmation (#2344).
+    public var description: String { PlanSocialMediaReply.toolDescription(reviewed: reviewer != nil) }
 
     /// Model-supplied arguments. Both fields are optional so a bare `planSocialMedia` call
     /// (the common first turn) is valid and takes the preview defaults.
@@ -52,7 +64,7 @@ public struct PlanSocialMediaTool: Tool, Sendable {
         /// The confirm-before-write flag: absent/`false` previews, `true` regenerates and
         /// saves. The `@Guide` wording is deliberately emphatic — it's the only thing standing
         /// between the model and an unconfirmed write.
-        @Guide(description: "Set to true ONLY after the user has confirmed they want the plan saved.")
+        @Guide(description: "Set to true ONLY when this tool's earlier reply asked for the user's confirmation and the user has confirmed they want the plan saved.")
         public var apply: Bool?
     }
 
