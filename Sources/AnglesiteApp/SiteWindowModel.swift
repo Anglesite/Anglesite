@@ -634,7 +634,12 @@ final class SiteWindowModel {
                 Task { [weak self] in await self?.refreshIsHostedCommunity() }
             }
             if case .running = phase { deploySound.play() } else { deploySound.stop() }
+            // #2315: Stop Publishing also stops the background queue, so the stopped changes
+            // don't go online a few seconds later anyway. Only an owner-started publish can end
+            // as `.canceled`.
+            if case .canceled = phase { self?.invisiblePublish.pause() }
         }
+        deploy.onOwnerStartedPublish = { [weak self] in self?.invisiblePublish.resume() }
     }
 
     /// Re-reads `SiteSettings.communityActorURL != nil` from disk and updates the cached
@@ -3304,6 +3309,9 @@ final class SiteWindowModel {
 
     private func performInvisiblePublish(siteID: String) async -> InvisiblePublishQueue.Result {
         guard let site, site.id == siteID else { return .deferred(reason: "the site is no longer open") }
+        // #2315: the queue can begin a publish just before a pause reaches it; refuse that one.
+        // The queue keeps the work pending and reports `.paused`, not this reason.
+        guard !invisiblePublish.isPaused else { return .deferred(reason: "the owner stopped publishing") }
         guard !backup.isRunning, !audit.isRunning else {
             return .deferred(reason: "another site operation is running")
         }
