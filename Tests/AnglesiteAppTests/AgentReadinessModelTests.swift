@@ -129,7 +129,7 @@ struct AgentReadinessModelTests {
     }
 
     @MainActor
-    @Test("runScan() surfaces a Cloudflare API error")
+    @Test("runScan() shows a Cloudflare error in owner terms, with the API detail behind Details (#2291)")
     func runScanCloudflareError() async throws {
         let (site, cleanup) = try tempSite()
         defer { cleanup() }
@@ -144,7 +144,10 @@ struct AgentReadinessModelTests {
             Issue.record("expected .failed, got \(model.phase)")
             return
         }
-        #expect(reason.contains("unauthorized"))
+        let expected = OwnerFacingCopy.cloudflare(.unauthorized)
+        #expect(reason == expected.summary)
+        let detail = model.failureDetail
+        #expect(detail == expected.detail)
     }
 
     @MainActor
