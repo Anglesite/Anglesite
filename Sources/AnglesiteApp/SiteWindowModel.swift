@@ -2301,7 +2301,7 @@ final class SiteWindowModel {
         } catch {
             await LogCenter.shared.append(
                 source: "safety-check", stream: .stderr,
-                text: "Show the Page: couldn't ask the page to mark the \(reveal.kind.rawValue): \(error.localizedDescription)")
+                text: "Show the Page: couldn't ask the page to mark the \(reveal.kind.rawValue): \(error.localizedDescription)")  // owner-error-text: not shown (Debug pane)
             return
         }
         guard let result = raw.flatMap(FindingReveal.Result.decode) else {
