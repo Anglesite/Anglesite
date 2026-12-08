@@ -116,8 +116,12 @@ See [#644](https://github.com/Anglesite/Anglesite/issues/644) /
   manifest":** you added/removed/upgraded an npm dependency in the sidecar's
   `node_modules`, `Resources/Template/` or the EmDash overlay
   (`Resources/Template/emdash/package-lock.json`, #2088) without regenerating
-  the committed manifest. Run `scripts/generate-npm-attributions.mjs` locally
-  against the same input and commit the diff. The website-template and
+  the committed manifest. Run `scripts/generate-attributions.sh` (or
+  `scripts/generate-npm-attributions.mjs` against the same input) locally and
+  commit the diff. The container-image manifest comes from a separate
+  Linux-targeted install of the sidecar (linux arm64 + x64, via
+  `scripts/generate-container-attributions.sh`), so it matches what the images
+  ship and regenerates the same on any host. The website-template and
   emdash-site manifests are arm64-only (`npm ci` pulls `@esbuild/darwin-arm64`
   and friends), which is why these checks live here (macos-26) and not in the
   Linux `template-worker` lane; on another platform,
