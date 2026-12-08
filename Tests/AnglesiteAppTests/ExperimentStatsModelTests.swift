@@ -516,7 +516,8 @@ import AnglesiteTestSupport
 
         #expect(!deployCalled)
         guard case .configure = model.step else { Issue.record("expected .configure, got \(model.step)"); return }
-        #expect(model.startFailureReason == OwnerFacingCopy.Failure(summary: "Sign in to Cloudflare first.", detail: nil))
+        #expect(model.startFailureReason == OwnerFacingCopy.Failure(
+            summary: "Your test didn't start. Your test is saved as a draft. Sign in to Cloudflare first.", detail: nil))
         // Nothing may claim the test is live when no deploy was even attempted.
         let saved = try DomainConfigStore(sourceDirectory: tmp).load()
         #expect(saved.experiments?.active?.first?.status == "draft")

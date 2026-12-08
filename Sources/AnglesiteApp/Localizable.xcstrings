@@ -6673,6 +6673,9 @@
     "Your test didn't start, because Anglesite couldn't publish your site." : {
 
     },
+    "Your test didn't start." : {
+
+    },
     "Your test didn't start. Anglesite's safety check found issues to fix first. Your test is saved as a draft." : {
 
     },

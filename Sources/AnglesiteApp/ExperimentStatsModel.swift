@@ -345,8 +345,11 @@ final class ExperimentStatsModel: Identifiable {
     func start(unavailableReason: String? = nil, deploy: () -> Void) {
         guard case .configure(let draft) = step, var experiment = draft.asExperiment else { return }
         if let unavailableReason {
-            // Already owner text (`DeployModel.deployUnavailableReason`), with nothing behind it.
-            startFailureReason = OwnerFacingCopy.Failure(summary: unavailableReason, detail: nil)
+            // `DeployModel.deployUnavailableReason` is already owner text, and the next step.
+            // Every start failure opens the same way, so VoiceOver can speak the summary as is
+            // (#2453 review).
+            startFailureReason = OwnerFacingCopy.Failure(
+                summary: Self.notStarted(next: unavailableReason), detail: nil)
             return
         }
         startFailureReason = nil
@@ -404,11 +407,20 @@ final class ExperimentStatsModel: Identifiable {
             // forever, and Done is disabled during `.starting` to keep this observation alive
             // (#1518 review, I4).
             revertToConfigureAfterFailedStart(failure: OwnerFacingCopy.Failure(
-                summary: String(localized: "Publishing paused and needs an answer from you. Close this and choose Publish to finish, then start your test."),
+                summary: Self.notStarted(next: String(localized: "Publishing paused and needs an answer from you. Close this and choose Publish to finish, then start your test.")),
                 detail: nil))
         case .idle, .running:
             return
         }
+    }
+
+    /// "Your test didn't start. Your test is saved as a draft. <next>" — the shape of every start
+    /// failure whose cause is the next step itself (#2453 review).
+    nonisolated static func notStarted(next: String) -> String {
+        OwnerPhrasing.compose(
+            happened: String(localized: "Your test didn't start."),
+            safe: String(localized: "Your test is saved as a draft."),
+            next: next)
     }
 
     /// Owner copy for a start whose publish failed (#2292): the test is back to a draft, and the
