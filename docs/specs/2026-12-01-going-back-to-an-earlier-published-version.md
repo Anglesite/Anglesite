@@ -79,10 +79,10 @@ markers (D6), it is app-owned state, never in `Source/`:
 | `versionID`, `deploymentID` | `GET …/workers/scripts/{name}/deployments` after `wrangler deploy` returns: the newest deployment and its 100% version. Reading the API avoids parsing wrangler's text output, which has no `--json` for deploy. |
 | `publishedAt` | the deployment's `created_on` |
 | `sourceCommit` | the commit `PublishCheckout` pinned for this attempt (#2255), which today is only logged |
-| `changedPages` | the difference between this publish's page list and the previous entry's, using the same route list `DeployedRoutesSnapshot` already saves |
+| `changedPages` | the pages whose files differ from the previous entry's: an `.html` file added, removed or changed between the two asset manifests, as routes (`/`, `/menu/`). `nil` when either manifest is missing. |
 | `origin` | `edit` (background publish), `manual` (Publish Now) or `wentBack` (§3) |
 | `assetManifest` | a reference to the static-asset manifest this publish uploaded (path → `{hash, size}`), or `none` when it couldn't be recorded or verified. See "Asset manifests" below. |
-| `restoredFrom` | `wentBack` only: the `versionID` of the entry gone back to. Going back makes a **new** version (§3), so this links it to the version it reproduces. A `wentBack` entry copies that entry's `sourceCommit` and route list, and points at the same `assetManifest` (a reference, not a copy), so the resume question (§4) has a commit to restore and the next publish's `changedPages` compares against the pages actually live. |
+| `restoredFrom` | `wentBack` only: the `versionID` of the entry gone back to. Going back makes a **new** version (§3), so this links it to the version it reproduces. A `wentBack` entry copies that entry's `sourceCommit` and points at the same `assetManifest` (a reference, not a copy), so the resume question (§4) has a commit to restore and the next publish's `changedPages` compares against the pages actually live. |
 
 The deploy also gains `--tag anglesite --message "<summary>"`, so the history reads sensibly in
 Cloudflare's own dashboard. The summary is plain text, e.g. "Updated Home, Menu".
@@ -127,7 +127,9 @@ going back (§3) depends on the app's own copy.
   only its path → hash map as a diff from the previous entry, with a full map every 20th entry.
   An edit that changes two pages then adds a few lines. Trimming the history drops only the pairs
   that no remaining entry uses. A `wentBack` entry references its `restoredFrom` entry's
-  manifest, so that manifest is kept for as long as either entry is.
+  manifest, so that manifest is kept for as long as either entry is. In `PublishHistoryStore`,
+  `publish-manifests/<versionID>.json` holds a map or its changes and `publish-manifests/files.json`
+  holds each hash's size; a manifest whose base is trimmed is rewritten as a full map.
 
 ### 2. Earlier Versions window
 
