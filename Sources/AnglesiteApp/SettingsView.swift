@@ -740,15 +740,19 @@ private struct CloudflareOAuthStatusRow: View {
     }
 
     private func signOut() {
-        do {
-            try CloudflareStoredAccess.removeAll(from: KeychainStore())
-            AppSettings.shared.cloudflareAccount = nil
-            errorMessage = nil
-        } catch {
-            errorMessage = String(localized: "Couldn't clear the stored credential.")
+        Task {
+            do {
+                try await CloudflareStoredAccess.removeAll(from: KeychainStore())
+                errorMessage = nil
+            } catch {
+                errorMessage = String(localized: "Couldn't clear the stored credential.")
+            }
+            refreshStatus()
+            // The cached account name belongs to the old token: clear it whenever that token is
+            // gone, even if another slot couldn't be cleared (#2340 review).
+            if !access.hasLegacyToken { AppSettings.shared.cloudflareAccount = nil }
+            onRemoved()
         }
-        refreshStatus()
-        onRemoved()
     }
 }
 

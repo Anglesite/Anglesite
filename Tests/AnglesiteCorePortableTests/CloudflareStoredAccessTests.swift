@@ -46,26 +46,85 @@ import Testing
     }
 
     /// The bug in #2309: after Sign Out, an old pasted token kept Cloudflare access.
-    @Test func removeAllClearsTheSignInAndTheOldToken() throws {
+    @Test func removeAllClearsTheSignInAndTheOldToken() async throws {
         let store = try store(signIn: true, legacyToken: true)
-        try CloudflareStoredAccess.removeAll(from: store)
+        try await CloudflareStoredAccess.removeAll(from: store, coordinator: CloudflareOAuthRefreshCoordinator())
         #expect(CloudflareStoredAccess.read(from: store).isEmpty)
         #expect(store.values.isEmpty)
     }
 
     /// An owner with only an old token can remove access from the same place.
-    @Test func removeAllClearsAnOldTokenAlone() throws {
+    @Test func removeAllClearsAnOldTokenAlone() async throws {
         let store = try store(signIn: false, legacyToken: true)
-        try CloudflareStoredAccess.removeAll(from: store)
+        try await CloudflareStoredAccess.removeAll(from: store, coordinator: CloudflareOAuthRefreshCoordinator())
         #expect(CloudflareStoredAccess.read(from: store).isEmpty)
     }
 
     /// One slot that can't be cleared doesn't leave the other in place, and the error is reported.
-    @Test func removeAllStillClearsTheOtherSlotWhenOneFails() throws {
+    @Test func removeAllStillClearsTheOtherSlotWhenOneFails() async throws {
         let store = try store(signIn: true, legacyToken: true)
         store.failingAccounts = [SecretAccounts.cloudflareOAuthAccessToken]
-        #expect(throws: Store.Refused.self) { try CloudflareStoredAccess.removeAll(from: store) }
+        await #expect(throws: Store.Refused.self) {
+            try await CloudflareStoredAccess.removeAll(from: store, coordinator: CloudflareOAuthRefreshCoordinator())
+        }
         #expect(store.values[SecretAccounts.cloudflareToken] == nil)
+    }
+
+    /// The mirror case: the old token can't be cleared, but the sign-in is, and the error is reported.
+    @Test func removeAllClearsTheSignInWhenTheOldTokenFails() async throws {
+        let store = try store(signIn: true, legacyToken: true)
+        store.failingAccounts = [SecretAccounts.cloudflareToken]
+        await #expect(throws: Store.Refused.self) {
+            try await CloudflareStoredAccess.removeAll(from: store, coordinator: CloudflareOAuthRefreshCoordinator())
+        }
+        for account in SecretAccounts.cloudflareOAuthSlots { #expect(store.values[account] == nil) }
+    }
+
+    /// A later OAuth slot that can't be cleared doesn't stop the others, and what is left keeps
+    /// Sign Out available.
+    @Test func laterOAuthSlotFailureClearsTheRestAndKeepsSignOutAvailable() async throws {
+        let store = try store(signIn: true, legacyToken: false)
+        store.failingAccounts = [SecretAccounts.cloudflareOAuthRefreshToken]
+        await #expect(throws: Store.Refused.self) {
+            try await CloudflareStoredAccess.removeAll(from: store, coordinator: CloudflareOAuthRefreshCoordinator())
+        }
+        #expect(store.values[SecretAccounts.cloudflareOAuthAccessToken] == nil)
+        #expect(store.values[SecretAccounts.cloudflareOAuthTokenEndpoint] == nil)
+        #expect(store.values[SecretAccounts.cloudflareOAuthRefreshToken] == "refresh")
+
+        store.failingAccounts = []
+        let access = CloudflareStoredAccess.read(from: store)
+        #expect(access == CloudflareStoredAccess(hasSignIn: false, hasLegacyToken: false, hasSignInLeftovers: true))
+        #expect(!access.isEmpty)
+    }
+
+    /// #2340 review: a token refresh already running when the owner signs out must not write the
+    /// sign-in back afterwards.
+    @Test func refreshInFlightDoesNotSignBackInAfterSignOut() async throws {
+        let store = Store()
+        try store.writeCloudflareOAuthCredential(CloudflareOAuthCredential(
+            accessToken: "expired", refreshToken: "refresh", expiresAt: Date(timeIntervalSince1970: 0),
+            tokenEndpoint: URL(string: "https://dash.cloudflare.com/oauth2/token")!))
+        let coordinator = CloudflareOAuthRefreshCoordinator()
+        let (started, startedContinuation) = AsyncStream<Void>.makeStream()
+        let (gate, open) = AsyncStream<Void>.makeStream()
+        let source = CloudflareOAuthTokenSource(
+            secretStore: store,
+            refresh: { _, _ in
+                startedContinuation.yield()
+                for await _ in gate { break }
+                return OAuthToken(accessToken: "new", tokenType: "bearer", expiresIn: 3600, refreshToken: "new-refresh")
+            },
+            coordinator: coordinator)
+
+        let resolving = Task { try await source.resolve() }
+        for await _ in started { break }
+        try await CloudflareStoredAccess.removeAll(from: store, coordinator: coordinator)
+        open.yield()
+        open.finish()
+
+        #expect(try await resolving.value == nil)
+        #expect(CloudflareStoredAccess.read(from: store).isEmpty)
     }
 
     /// A slot that can't be read counts as stored, so Sign Out stays available to clear it.

@@ -8,34 +8,51 @@ import Foundation
 /// one step. The environment variable belongs to the shell that launched the app; Anglesite
 /// can't remove it.
 public struct CloudflareStoredAccess: Equatable, Sendable {
-    /// An OAuth sign-in is stored.
+    /// A usable OAuth sign-in is stored.
     public var hasSignIn: Bool
     /// A legacy pasted API token is stored. No current flow saves one (#1204, #2303).
     public var hasLegacyToken: Bool
+    /// Some OAuth slots are stored but they don't make a usable sign-in — for example, a refresh
+    /// token left after a sign-out that couldn't clear every slot. Sign Out stays available to
+    /// clear them.
+    public var hasSignInLeftovers: Bool
 
-    public init(hasSignIn: Bool, hasLegacyToken: Bool) {
+    public init(hasSignIn: Bool, hasLegacyToken: Bool, hasSignInLeftovers: Bool = false) {
         self.hasSignIn = hasSignIn
         self.hasLegacyToken = hasLegacyToken
+        self.hasSignInLeftovers = hasSignInLeftovers
     }
 
     /// Nothing is stored, so there is nothing for Sign Out to remove.
-    public var isEmpty: Bool { !hasSignIn && !hasLegacyToken }
+    public var isEmpty: Bool { !hasSignIn && !hasLegacyToken && !hasSignInLeftovers }
 
-    /// Reads both slots. A slot that can't be read counts as stored, so Sign Out stays available
-    /// to clear it.
+    /// Reads both credentials. A slot that can't be read counts as stored, so Sign Out stays
+    /// available to clear it.
     public static func read(from store: any SecretStore) -> CloudflareStoredAccess {
         func stored(_ read: () throws -> Bool) -> Bool { (try? read()) ?? true }
+        let hasSignIn = stored { try store.readCloudflareOAuthCredential() != nil }
+        let anyOAuthSlot = SecretAccounts.cloudflareOAuthSlots.contains { account in
+            stored { !(try store.read(account: account) ?? "").isEmpty }
+        }
         return CloudflareStoredAccess(
-            hasSignIn: stored { try store.readCloudflareOAuthCredential() != nil },
-            hasLegacyToken: stored { !(try store.readCloudflareToken() ?? "").isEmpty })
+            hasSignIn: hasSignIn,
+            hasLegacyToken: stored { !(try store.readCloudflareToken() ?? "").isEmpty },
+            hasSignInLeftovers: !hasSignIn && anyOAuthSlot)
     }
 
-    /// Clears the OAuth sign-in and the legacy pasted token. Tries both even when one fails, then
-    /// throws the first error, so one bad slot never leaves the other in place.
-    public static func removeAll(from store: any SecretStore) throws {
-        var firstError: (any Error)?
-        do { try store.clearCloudflareOAuthCredential() } catch { firstError = error }
-        do { try store.clearCloudflareToken() } catch { firstError = firstError ?? error }
-        if let firstError { throw firstError }
+    /// Clears the OAuth sign-in and the legacy pasted token. Tries every slot even when one
+    /// fails, then throws the first error, so one bad slot never leaves the others in place.
+    /// Runs through `coordinator`, so a token refresh already in flight can't write the sign-in
+    /// back afterwards.
+    public static func removeAll(
+        from store: any SecretStore,
+        coordinator: CloudflareOAuthRefreshCoordinator = .shared
+    ) async throws {
+        try await coordinator.signOut {
+            var firstError: (any Error)?
+            do { try store.clearCloudflareOAuthCredential() } catch { firstError = error }
+            do { try store.clearCloudflareToken() } catch { firstError = firstError ?? error }
+            if let firstError { throw firstError }
+        }
     }
 }
