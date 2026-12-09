@@ -1362,7 +1362,8 @@ struct SiteWindow: View {
                     onShowPage: { target in
                         model.pendingBlockedFinding = target
                         model.deploy.dismissBlocked()
-                    }
+                    },
+                    onRemoveFile: { await model.removeFindingFile($0) }
                 ) {
                     model.deploy.dismissBlocked()
                 }
@@ -1501,7 +1502,8 @@ struct SiteWindow: View {
                     onShowPage: { target in
                         model.pendingBlockedFinding = target
                         model.publish.dismissBlocked()
-                    }
+                    },
+                    onRemoveFile: { await model.removeFindingFile($0) }
                 ) {
                     model.publish.dismissBlocked()
                 }
@@ -1515,7 +1517,8 @@ struct SiteWindow: View {
                     onShowPage: { target in
                         model.pendingBlockedFinding = target
                         model.backup.dismissBlocked()
-                    }
+                    },
+                    onRemoveFile: { await model.removeFindingFile($0) }
                 ) {
                     model.backup.dismissBlocked()
                 }

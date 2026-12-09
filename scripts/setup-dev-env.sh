@@ -108,12 +108,14 @@ setup_linux() {
     # subset FoundationXML uses survived the soname bump. Loader warnings about
     # "no version information" are expected and harmless.
     SHIM_DIR="$HOME/.local/lib/anglesite-shims"
-    if ldconfig -p 2>/dev/null | grep -qF 'libxml2.so.2 '; then
+    # Capture the listing, then search it: `ldconfig -p | grep -q` under pipefail fails when
+    # grep exits on its match and ldconfig then dies of SIGPIPE (see scripts/release.sh).
+    # `|| true`: ldconfig may be missing from a non-root PATH; fall through to the todo below.
+    ldconfig_list=$(ldconfig -p 2>/dev/null || true)
+    if grep -qF 'libxml2.so.2 ' <<<"$ldconfig_list"; then
         ok "libxml2.so.2 present (no shim needed)"
     else
-        # `|| true`: under set -e/pipefail a failed pipeline inside $() aborts the whole
-        # script (e.g. ldconfig not on a non-root PATH); fall through to the todo below instead.
-        LIBXML2_NEW=$(ldconfig -p 2>/dev/null | awk '/libxml2\.so\.[0-9]+ /{ print $NF; exit }' || true)
+        LIBXML2_NEW=$(awk '/libxml2\.so\.[0-9]+ /{ print $NF; exit }' <<<"$ldconfig_list")
         if [[ -n "$LIBXML2_NEW" ]]; then
             mkdir -p "$SHIM_DIR"
             ln -sf "$LIBXML2_NEW" "$SHIM_DIR/libxml2.so.2"

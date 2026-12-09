@@ -27,6 +27,7 @@ struct PublishStatusTests {
         #expect(status(.blocked(failureCount: 2)) == .blocked(failureCount: 2))
         #expect(status(.failed(reason: "boom")) == .failed(reason: "boom"))
         #expect(status(.deferred(reason: "the site runtime is not ready")) == .waitingToPublish(reason: "the site runtime is not ready"))
+        #expect(status(.paused) == .paused)
     }
 
     @Test("a site published before publishes were recorded reads Live, not \"Not published yet\"")
@@ -54,6 +55,9 @@ struct PublishStatusTests {
         // A new reason or count for the same outcome isn't news.
         #expect(!announce(.failed(reason: "a"), .failed(reason: "b")))
         #expect(!announce(.blocked(failureCount: 1), .blocked(failureCount: 3)))
+        // The drawer already says "Publishing stopped" (#2315); the toolbar doesn't repeat it.
+        #expect(!announce(.live, .paused))
+        #expect(!PublishStatus.paused.isTransient)
         // The view compares against the last settled status, skipping the transient ones.
         #expect(PublishStatus.changesWaiting.isTransient && PublishStatus.publishing.isTransient)
         #expect(!PublishStatus.live.isTransient && !PublishStatus.failed(reason: "x").isTransient)
@@ -74,17 +78,20 @@ struct PublishStatusTests {
         // Pending edits are still pending, however recent the last publish.
         #expect(status(.debouncing, last: later) == .changesWaiting)
         #expect(status(.queuedOffline, last: later) == .waitingForConnection)
+        // A pause (#2315) stays until the owner publishes again, however recent the last publish.
+        #expect(status(.paused, last: later) == .paused)
     }
 
     @Test("only a block opens the blocked-publish sheet; every status has a symbol for no-color mode")
     func presentation() {
         let all: [PublishStatus] = [.live, .notPublishedYet, .changesWaiting, .waitingToPublish(reason: "r"),
-                                    .publishing, .waitingForConnection, .blocked(failureCount: 1), .failed(reason: "r")]
+                                    .publishing, .waitingForConnection, .blocked(failureCount: 1), .failed(reason: "r"), .paused]
         #expect(all.filter(\.opensBlockedSheet) == [.blocked(failureCount: 1)])
         #expect(Set(all.map(\.symbolName)).count == all.count)
         #expect(PublishStatus.live.tone == .good)
         #expect(PublishStatus.failed(reason: "r").tone == .problem)
         #expect(PublishStatus.blocked(failureCount: 1).tone == .attention)
+        #expect(PublishStatus.paused.tone == .waiting)
     }
 
     @Test("a successful publish is recorded in the site's settings, beside what's already there")
