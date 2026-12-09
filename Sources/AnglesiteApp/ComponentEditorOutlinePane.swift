@@ -25,11 +25,16 @@ struct ComponentEditorOutlinePane: View {
             // Edit ▸ Move Up / Move Down (⌥⌘↑/↓) for the selected node, live while this list has
             // focus (#2293). `BlockMoveMenuItems` reads it.
             .focusedValue(\.outlineMoveActions, outlineMoveActions)
-            // Edit ▸ Cut / Paste for outline nodes (#2316), live while this list has focus.
-            // Copy isn't offered: the outline can't read a node's markup without removing it.
-            // A nil Cut action leaves the modifier attached and shows Cut disabled.
+            // Edit ▸ Cut / Copy / Paste for outline nodes (#2316), live while this list has
+            // focus. A nil action leaves the modifier attached and shows the item disabled. Cut
+            // and Copy write the pasteboard themselves once the sidecar answers, so they hand
+            // SwiftUI no item providers.
             .onCutCommand(perform: model.canCutNode(model.selectedNodeID) ? {
                 if let id = model.selectedNodeID { Task { await model.cutNode(id) } }
+                return []
+            } : nil)
+            .onCopyCommand(perform: model.canCopyNode(model.selectedNodeID) ? {
+                if let id = model.selectedNodeID { Task { await model.copyNode(id) } }
                 return []
             } : nil)
             .onPasteCommand(
@@ -93,6 +98,10 @@ struct ComponentEditorOutlinePane: View {
                 Task { await model.cutNode(row.node.id) }
             }
             .disabled(!model.canCutNode(row.node.id))
+            Button("Copy") {
+                Task { await model.copyNode(row.node.id) }
+            }
+            .disabled(!model.canCopyNode(row.node.id))
             Button("Paste") {
                 model.selectedNodeID = row.node.id
                 Task { await model.pasteNode() }

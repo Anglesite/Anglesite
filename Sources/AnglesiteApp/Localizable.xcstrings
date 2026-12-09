@@ -5841,6 +5841,9 @@
     "The host your next publish goes to. Whatever you published before stays online until you publish again. GitHub Pages publishes with the GitHub token in Settings → Advanced → Credentials." : {
 
     },
+    "The item couldn't be copied." : {
+
+    },
     "The item was removed but couldn't be copied." : {
 
     },

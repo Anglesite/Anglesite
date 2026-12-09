@@ -594,7 +594,7 @@ final class ComponentEditorModel {
 
     // MARK: - Cut / Paste (#2316)
 
-    /// True while an outline Cut, Paste or Delete write is in flight. A second one (key repeat) is
+    /// True while an outline Cut, Copy, Paste or Delete is in flight. A second one (key repeat) is
     /// dropped: it would carry the old tree's positional ids and `baseVersion`.
     private(set) var isTransferringNode = false
 
@@ -627,8 +627,7 @@ final class ComponentEditorModel {
               let payload = WYSIWYGBlockClipboardPayload.cutNode(
                 kind: node.kind == .component ? .astro : .element, componentName: node.tag ?? "",
                 deleteInverse: inverse, siteID: context.site?.id),
-              let data = payload.encoded(),
-              let markup = payload.content.markup
+              writePasteboard(payload, to: pasteboard)
         else {
             // Applied, but the reply had no markup to keep. With a reversal, `applyUndoable`
             // registered an undo step, so Undo brings the node back; without one there is no
@@ -638,6 +637,54 @@ final class ComponentEditorModel {
                 : String(localized: "The item was removed but couldn't be copied. Choose Edit ▸ Undo to put it back.")
             return true
         }
+        return true
+    }
+
+    /// Whether Edit ▸ Copy can copy `nodeID`: the same rule as Cut — any node but the template
+    /// root, with no Cut, Paste, Copy or Delete in flight — and a running site to read it from.
+    func canCopyNode(_ nodeID: String?) -> Bool {
+        context.modelClient != nil && canCutNode(nodeID)
+    }
+
+    /// Outline Edit ▸ Copy (#2316): reads `nodeID`'s markup and imports from the sidecar
+    /// (`get_node_source`, which changes nothing) and puts them on the pasteboard in the same
+    /// payload a Cut writes, so Paste treats a copy and a cut the same — here, in another
+    /// component, or on a page. No undo step: nothing changed. If the read fails, the pasteboard
+    /// keeps what it had.
+    @discardableResult
+    func copyNode(_ nodeID: String, pasteboard: NSPasteboard = .general) async -> Bool {
+        guard canCopyNode(nodeID), let client = context.modelClient, let version = model?.version,
+              let node = selectedOrOutlineNode(nodeID) else { return false }
+        isTransferringNode = true
+        defer { isTransferringNode = false }
+        let source: ComponentModelClient.NodeSource
+        do {
+            source = try await client.fetchNodeSource(path: relativePath, nodeId: nodeID, baseVersion: version)
+        } catch ComponentModelClient.ModelError.toolFailed(reason: "stale", _) {
+            // The file changed outside this editor, so the id may name another node. Reload and
+            // let the owner copy again from the fresh outline.
+            conflict = true
+            undoCoordinator.invalidateAll()
+            await load()
+            return false
+        } catch {
+            writeError = String(localized: "The item couldn't be copied.")
+            return false
+        }
+        let payload = WYSIWYGBlockClipboardPayload.copied(
+            kind: node.kind == .component ? .astro : .element, componentName: node.tag ?? "",
+            source: source, siteID: context.site?.id)
+        guard writePasteboard(payload, to: pasteboard) else {
+            writeError = String(localized: "The item couldn't be copied.")
+            return false
+        }
+        return true
+    }
+
+    /// Puts a cut or copied node on `pasteboard`: its markup as plain text, for other apps, and
+    /// the payload Paste reads. Returns false, and leaves the pasteboard alone, without markup.
+    private func writePasteboard(_ payload: WYSIWYGBlockClipboardPayload, to pasteboard: NSPasteboard) -> Bool {
+        guard let data = payload.encoded(), let markup = payload.content.markup else { return false }
         pasteboard.clearContents()
         pasteboard.setString(markup, forType: .string)
         pasteboard.setData(data, forType: NSPasteboard.PasteboardType(WYSIWYGBlockClipboardPayload.pasteboardType))

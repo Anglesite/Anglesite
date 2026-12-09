@@ -55,6 +55,18 @@ public struct WYSIWYGBlockClipboardPayload: Codable, Equatable, Sendable {
         return Self(siteID: siteID, content: content)
     }
 
+    /// Builds the payload for a node or block copied with Copy (#2316): the markup and imports the
+    /// sidecar's `get_node_source` read, which have the same shape as a Cut's.
+    public static func copied(
+        kind: BlockKind, componentName: String, source: ComponentModelClient.NodeSource, siteID: String?
+    ) -> Self {
+        let imports = source.imports.flatMap { $0.isEmpty ? nil : $0 }
+        let content = BlockNodeContent(
+            kind: kind, componentName: componentName, props: [:], slots: [:], sourceSpan: [0, 0],
+            markup: source.markup, imports: imports)
+        return Self(siteID: siteID, content: content)
+    }
+
     /// True when pasting this into the component at `componentPath` (project-relative) would put
     /// that component inside itself, which never ends when the page renders. Checks the imports
     /// by path only: an alias `specifier` can't be resolved here, and the sidecar has no check.

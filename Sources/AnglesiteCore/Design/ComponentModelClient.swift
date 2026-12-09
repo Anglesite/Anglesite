@@ -57,7 +57,39 @@ public struct ComponentModelClient: Sendable {
     ///
     /// - Throws: ``ModelError``.
     public func fetch(path: String) async throws -> ComponentModel {
-        let result = try await toolCaller("get_component_model", .object(["path": .string(path)]))
+        try await call("get_component_model", .object(["path": .string(path)]))
+    }
+
+    /// One template node's own markup and the component imports it needs, read without changing
+    /// the file — the sidecar's `get_node_source` (`anglesite-skills#487`), what Copy (#2316)
+    /// puts on the pasteboard. The same `{markup, imports}` a Cut takes from the delete's
+    /// reversal, so a copied node pastes like a cut one.
+    public struct NodeSource: Decodable, Equatable, Sendable {
+        public let markup: String
+        public let imports: [ComponentStructureEditBuilder.RawImport]?
+
+        public init(markup: String, imports: [ComponentStructureEditBuilder.RawImport]? = nil) {
+            self.markup = markup
+            self.imports = imports
+        }
+    }
+
+    /// Reads `nodeId`'s source in the component or page at `path`. `baseVersion` is the model's
+    /// `version`: ids are positional, so the sidecar refuses (reason `"stale"`) when the file has
+    /// changed since and the id may name another node. A sidecar without the tool fails as
+    /// ``ModelError/toolFailed(reason:detail:)`` with reason `"unknown"`.
+    ///
+    /// - Throws: ``ModelError``.
+    public func fetchNodeSource(path: String, nodeId: String, baseVersion: String) async throws -> NodeSource {
+        try await call("get_node_source", .object([
+            "path": .string(path), "nodeId": .string(nodeId), "baseVersion": .string(baseVersion),
+        ]))
+    }
+
+    /// Calls `tool` and decodes its text content as `T`, or its failure envelope as
+    /// ``ModelError/toolFailed(reason:detail:)``.
+    private func call<T: Decodable>(_ tool: String, _ arguments: JSONValue) async throws -> T {
+        let result = try await toolCaller(tool, arguments)
         let text = result.content.compactMap(\.text).joined(separator: "\n")
         guard !result.isError else {
             if let data = text.data(using: .utf8),
@@ -68,7 +100,7 @@ public struct ComponentModelClient: Sendable {
         }
         guard let data = text.data(using: .utf8) else { throw ModelError.decodeFailed("non-utf8 payload") }
         do {
-            return try JSONDecoder().decode(ComponentModel.self, from: data)
+            return try JSONDecoder().decode(T.self, from: data)
         } catch {
             throw ModelError.decodeFailed(String(describing: error))
         }
