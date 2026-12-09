@@ -36,24 +36,40 @@ struct ComponentEditUndoCoordinatorTests {
         WireInverse(op: op, component: .object(["path": .string("src/components/Card.astro"), "baseVersion": .string(version)]))
     }
 
-    @Test("undo replays the inverse and redo replays the forward write, under the given name")
+    @Test("undo replays the inverse, under the given name, and redo replays the undo's fresh reversal")
     func undoThenRedo() async {
         let undoManager = makeUndoManager()
         let (coordinator, spy) = makeCoordinator(undoManager)
-        let forward = step("remove-node", version: "v1")
         let inverse = step("insertBlock", version: "v2")
+        let redo = step("deleteBlock", version: "v3")
 
-        coordinator.registerApplied(forward: forward, inverse: inverse, actionName: "Cut")
+        coordinator.registerApplied(forward: step("remove-node", version: "v1"), inverse: inverse, actionName: "Cut")
         #expect(undoManager.undoActionName == "Cut")
 
+        spy.outcome = .applied(freshInverse: redo)
         undoManager.undo()
         await coordinator.pendingPerform?.value
         #expect(spy.replayed == [inverse])
         #expect(undoManager.canRedo)
+        #expect(undoManager.redoActionName == "Cut")
 
         undoManager.redo()
         await coordinator.pendingPerform?.value
-        #expect(spy.replayed == [inverse, forward])
+        #expect(spy.replayed == [inverse, redo])
+    }
+
+    @Test("an undo whose reply has no fresh reversal drops the guessed redo, which carries an old hash")
+    func undoWithoutFreshInverseDropsRedo() async {
+        let undoManager = makeUndoManager()
+        let (coordinator, spy) = makeCoordinator(undoManager)
+        coordinator.registerApplied(forward: step("remove-node", version: "v1"), inverse: step("insertBlock", version: "v2"), actionName: "Cut")
+
+        spy.outcome = .applied(freshInverse: nil)
+        undoManager.undo()
+        await coordinator.pendingPerform?.value
+
+        #expect(spy.replayed.count == 1)
+        #expect(!undoManager.canRedo)
     }
 
     @Test("a fresh inverse from the undo reply replaces the stale redo step")

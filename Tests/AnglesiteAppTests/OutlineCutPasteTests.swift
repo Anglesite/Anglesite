@@ -116,8 +116,21 @@ struct OutlineCutPasteTests {
         let cut = await model.cutNode("n4", pasteboard: pasteboard)
 
         #expect(cut)
-        #expect(model.writeError != nil)
+        // No reversal in the reply means no undo step, so the message must not promise one.
+        #expect(model.writeError == "The item was removed but couldn't be copied.")
         #expect(pasteboard.string(forType: .string) == "before")
+    }
+
+    @Test("a Cut of a node that isn't selected clears the selection, whose id now names another node")
+    func cutClearsUnrelatedSelection() async throws {
+        let model = await loadedModel(router: try cutAsideRouter())
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        model.selectedNodeID = "n5" // Badge; after the aside is cut, "n5" no longer exists and Badge is "n2"
+
+        await model.cutNode("n4", pasteboard: pasteboard)
+
+        #expect(model.selectedNodeID == nil)
     }
 
     @Test("Paste inserts the markup and imports after the selected node, and selects the new node")
@@ -192,6 +205,8 @@ struct OutlineCutPasteTests {
         undoManager.undo()
         await model.undoCoordinator.pendingPerform?.value
 
+        // The sidecar reverses `remove-node` with `insertBlock`, the same as `deleteBlock`
+        // (anglesite-skills `server/component-structure-edit.mjs`, one resolver for both).
         let replay = try #require(router.messages.last)
         #expect(replay.op == "insertBlock")
         #expect(replay.component == Self.reinsert(markup: "<aside></aside>"))

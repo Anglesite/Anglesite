@@ -618,17 +618,24 @@ final class ComponentEditorModel {
         guard let reply = await removeNodeReportingReply(nodeId: nodeID, undoActionName: String(localized: "Cut")) else {
             return false
         }
-        if selectedNodeID == nodeID { selectedNodeID = nil }
-        guard let inverse = Self.wireInverse(of: reply),
+        // Ids are positional and the sidecar renumbers them, so after any Cut the old selected id
+        // can name a different node (the next sibling moves into its place). Clear it, so a
+        // later Paste goes at the end rather than after the wrong node.
+        selectedNodeID = nil
+        let inverse = Self.wireInverse(of: reply)
+        guard let inverse,
               let payload = WYSIWYGBlockClipboardPayload.cutNode(
                 kind: node.kind == .component ? .astro : .element, componentName: node.tag ?? "",
                 deleteInverse: inverse, siteID: context.site?.id),
               let data = payload.encoded(),
               let markup = payload.content.markup
         else {
-            // Applied, but the reply had no markup to keep: the node is gone and only Undo
-            // brings it back. Say so rather than leave an empty pasteboard unexplained.
-            writeError = String(localized: "The item was removed but couldn't be copied. Choose Edit ▸ Undo to put it back.")
+            // Applied, but the reply had no markup to keep. With a reversal, `applyUndoable`
+            // registered an undo step, so Undo brings the node back; without one there is no
+            // undo step, so don't promise one.
+            writeError = inverse == nil
+                ? String(localized: "The item was removed but couldn't be copied.")
+                : String(localized: "The item was removed but couldn't be copied. Choose Edit ▸ Undo to put it back.")
             return true
         }
         pasteboard.clearContents()
@@ -978,6 +985,8 @@ final class ComponentEditorModel {
             return reply
         case .failed where reply.reason == "stale":
             conflict = true
+            // The file changed outside this editor, so every undo step's content hash is old.
+            undoCoordinator.invalidateAll()
             await load()
             return nil
         default:

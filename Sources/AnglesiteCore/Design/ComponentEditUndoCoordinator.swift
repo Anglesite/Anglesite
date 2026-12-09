@@ -8,7 +8,9 @@ public enum ComponentEditReplayOutcome: Sendable {
     /// The sidecar refused the replay (for example, the file changed since) — nothing changed.
     case rejected
     /// The replay landed. `freshInverse` is the sidecar's own reversal of what was just done,
-    /// computed against the new tree; it replaces the guessed next step. `nil` keeps the guess.
+    /// computed against the new tree; it replaces the guessed next step. With `nil` the guessed
+    /// step is dropped: it carries the content hash from before two writes, so the sidecar
+    /// would refuse it as stale and the owner would see a false conflict.
     case applied(freshInverse: WireInverse?)
 }
 
@@ -40,7 +42,8 @@ public final class ComponentEditUndoCoordinator {
             case .rejected:
                 return .rejected
             case .applied(let freshInverse):
-                guard let freshInverse else { return .succeeded }
+                // `.rejected` here only removes the guessed opposite step; the replay did land.
+                guard let freshInverse else { return .rejected }
                 return .corrected(freshInverse)
             }
         }
@@ -48,7 +51,7 @@ public final class ComponentEditUndoCoordinator {
 
     /// Registers one applied write. `inverse` is the sidecar's reversal from the write's reply;
     /// `forward` is the write itself, kept as the redo step until the undo's own reply supplies
-    /// an accurate one. `actionName` is the Edit-menu name ("Undo Cut").
+    /// an accurate one (or dropped, when that reply has none). `actionName` is the Edit-menu name ("Undo Cut").
     public func registerApplied(forward: WireInverse, inverse: WireInverse, actionName: String) {
         bridge.register(
             inverse, redo: forward, actionName: actionName,

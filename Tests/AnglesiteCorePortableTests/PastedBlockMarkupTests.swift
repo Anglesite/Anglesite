@@ -159,6 +159,8 @@ struct BlockClipboardPayloadTests {
             kind: .astro, componentName: "Badge", deleteInverse: inverse, siteID: nil))
 
         #expect(payload.wouldNest(intoComponentAt: "src/components/Badge.astro"))
+        #expect(payload.wouldNest(intoComponentAt: "./src/components/Badge.astro"))
+        #expect(payload.wouldNest(intoComponentAt: "/src/components/Badge.astro"))
         #expect(!payload.wouldNest(intoComponentAt: "src/components/Card.astro"))
         #expect(!WYSIWYGBlockClipboardPayload.cut(node, deleteInverse: nil, siteID: nil)
             .wouldNest(intoComponentAt: "src/components/Badge.astro"))
