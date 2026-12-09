@@ -747,6 +747,12 @@
     "Anglesite couldn't build this site. Nothing was published, and your edits are saved." : {
 
     },
+    "Anglesite couldn't buy %@." : {
+
+    },
+    "Anglesite couldn't buy the domain." : {
+
+    },
     "Anglesite couldn't change the Worker name." : {
 
     },
@@ -766,6 +772,21 @@
 
     },
     "Anglesite couldn't clear this site's chat history." : {
+
+    },
+    "Anglesite couldn't confirm that Cloudflare added the record to %@." : {
+
+    },
+    "Anglesite couldn't confirm that Cloudflare deleted the record from %@." : {
+
+    },
+    "Anglesite couldn't confirm that Cloudflare saved your email protection records. Try again: Anglesite skips any record that is already there." : {
+
+    },
+    "Anglesite couldn't confirm the purchase of %@." : {
+
+    },
+    "Anglesite couldn't confirm the purchase." : {
 
     },
     "Anglesite couldn't confirm this publish went through — it may have already succeeded. Check again in a few minutes before trying once more." : {
@@ -936,10 +957,19 @@
     "Anglesite couldn't publish the post." : {
 
     },
+    "Anglesite couldn't reach Cloudflare." : {
+
+    },
+    "Anglesite couldn't reach Cloudflare. Your email protection records are unchanged. Check your internet connection, then try again." : {
+
+    },
     "Anglesite couldn't reach your site to load your followers." : {
 
     },
     "Anglesite couldn't reach your site's preview, so it didn't place the effect." : {
+
+    },
+    "Anglesite couldn't read the DNS records for %@." : {
 
     },
     "Anglesite couldn't read the redirects already saved for this site." : {
@@ -1114,6 +1144,9 @@
 
     },
     "Anglesite couldn't search %@." : {
+
+    },
+    "Anglesite couldn't search for domains." : {
 
     },
     "Anglesite couldn't search your Contacts." : {
@@ -1706,6 +1739,9 @@
     "Check the spelling of the domain, and check that it is in the Cloudflare account connected in Settings → Credentials. Then try again." : {
 
     },
+    "Check the spelling. If the domain is in a different Cloudflare account, use an API token from that account." : {
+
+    },
     "Check whether Siri workflows are ready for this site" : {
 
     },
@@ -1715,6 +1751,9 @@
     "Check your Cloudflare API token in Settings → Credentials. It needs Account Settings Read permission. Then try again." : {
 
     },
+    "Check your Cloudflare API token in Settings → Credentials. It needs Registrar permission. Then try again." : {
+
+    },
     "Check your Cloudflare API token in Settings → Credentials. It needs permission to edit zone settings and DNS. Then try again." : {
 
     },
@@ -1722,6 +1761,9 @@
 
     },
     "Check your Cloudflare API token in Settings → Credentials. It needs permission to read zone settings and DNS. Then try again." : {
+
+    },
+    "Check your Cloudflare API token in Settings → Credentials. It needs permission to read zones and edit DNS. Then try again." : {
 
     },
     "Check your connection, then try again." : {
@@ -1792,6 +1834,9 @@
 
     },
     "Choose Logo" : {
+
+    },
+    "Choose Try Again to reload the records, and check whether the change is there before you make it again." : {
 
     },
     "Choose Website ▸ Apply a Theme… to try a new look for your whole site." : {
@@ -1995,16 +2040,28 @@
     "Cloudflare (OAuth)" : {
 
     },
+    "Cloudflare couldn't register %@." : {
+
+    },
     "Cloudflare didn't accept the saved sign-in. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here." : {
 
     },
     "Cloudflare didn't accept this publish. Your site online is unchanged, and your edits are saved." : {
 
     },
+    "Cloudflare didn't add the record to %@." : {
+
+    },
+    "Cloudflare didn't delete the record from %@." : {
+
+    },
     "Cloudflare didn't finish the scan in time." : {
 
     },
     "Cloudflare didn't make this change." : {
+
+    },
+    "Cloudflare has no domain named %@ in your account." : {
 
     },
     "Cloudflare periodically updates this zone's robots.txt with named-bot rules for the categories you choose there (Search, Agent, Training). Anglesite's own \"AI Answers\"/\"AI Training\" signals above still apply either way." : {
@@ -4019,6 +4076,9 @@
     "Nothing to sync yet — this site has no saved changes." : {
 
     },
+    "Nothing was bought." : {
+
+    },
     "Nothing was changed on Cloudflare." : {
 
     },
@@ -4188,6 +4248,9 @@
 
     },
     "Open this site's GitHub repository" : {
+
+    },
+    "Open your Cloudflare dashboard to see why, or choose a different domain." : {
 
     },
     "Opens %@" : {
@@ -5769,6 +5832,12 @@
     "The preview isn't running, so there is nothing for Safari to check." : {
 
     },
+    "The purchase may have gone through. Check the Domains page of your Cloudflare dashboard before you try again." : {
+
+    },
+    "The record is still there." : {
+
+    },
     "The report is still open." : {
 
     },
@@ -6505,6 +6574,9 @@
     "Your Cloudflare token can't manage KV namespaces — recreate it from Settings → Credentials." : {
 
     },
+    "Your DNS records are unchanged." : {
+
+    },
     "Your Mac doesn't have enough free space for the screening model (%@)." : {
 
     },
@@ -6566,6 +6638,9 @@
 
     },
     "Your new title is still in the Title field, and your published site is unchanged." : {
+
+    },
+    "Your other DNS records are unchanged." : {
 
     },
     "Your other agents are unchanged." : {

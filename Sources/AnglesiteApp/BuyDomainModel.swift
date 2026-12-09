@@ -26,7 +26,8 @@ final class BuyDomainModel {
         case purchased(hostname: String)
         case needsAccountSetup(hostname: String)
         case stillProcessing(hostname: String)
-        case failed(reason: String)
+        /// Owner copy; the Cloudflare error, if any, is the Show Details text (#2292).
+        case failed(OwnerFacingCopy.Failure)
     }
 
     private(set) var phase: Phase = .searching(query: "")
@@ -196,7 +197,7 @@ final class BuyDomainModel {
             tokenPromptPresented = true
             phase = .searching(query: query)
         case .failure(let error):
-            phase = .failed(reason: message(for: error))
+            phase = .failed(DomainFailureCopy.registrar(error, action: .search))
         case .success(let names):
             guard !names.isEmpty else {
                 phase = .results(query: query, candidates: [])
@@ -204,7 +205,7 @@ final class BuyDomainModel {
             }
             switch await ops.checkDomainAvailability(domains: names) {
             case .failure(let error):
-                phase = .failed(reason: message(for: error))
+                phase = .failed(DomainFailureCopy.registrar(error, action: .search))
             case .success(let checks):
                 let unsorted = checks.map {
                     DomainCandidate(
@@ -230,39 +231,21 @@ final class BuyDomainModel {
     private func runPurchase(candidate: DomainCandidate) async {
         // `phase` is already `.purchasing(candidate:)` — set synchronously by `confirmPurchase()`.
         guard let site = currentSite else {
-            phase = .failed(reason: "No site is open.")
+            phase = .failed(OwnerFacingCopy.Failure(summary: String(localized: "No site is open."), detail: nil))
             return
         }
         switch await ops.registerDomain(name: candidate.name) {
         case .failure(let error):
-            phase = .failed(reason: message(for: error))
+            phase = .failed(DomainFailureCopy.registrar(error, action: .purchase, hostname: candidate.name))
         case .success(.succeeded):
             ConnectDomainCommand.recordTransfer(hostname: candidate.name, siteDirectory: site.sourceDirectory)
             phase = .purchased(hostname: candidate.name)
         case .success(.failed(let reason)):
-            phase = .failed(reason: reason)
+            phase = .failed(DomainFailureCopy.registrationFailed(hostname: candidate.name, reason: reason))
         case .success(.actionRequired), .success(.blocked):
             phase = .needsAccountSetup(hostname: candidate.name)
         case .success(.stillProcessing):
             phase = .stillProcessing(hostname: candidate.name)
-        }
-    }
-
-    private func message(for error: RegistrarOperationError) -> String {
-        switch error {
-        case .noToken:
-            return CloudflareTokenMessage.notFoundWithHint
-        case .cloudflare(let cfError):
-            switch cfError {
-            case .unauthorized:
-                return "API token is unauthorized. Check that it has Registrar permissions."
-            case .http(let status):
-                return "Cloudflare API returned HTTP \(status)."
-            case .api(let msg):
-                return "Cloudflare API error: \(msg)"
-            case .malformedResponse:
-                return "Unexpected response from Cloudflare API."
-            }
         }
     }
 
