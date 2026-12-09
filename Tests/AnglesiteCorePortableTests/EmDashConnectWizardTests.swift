@@ -247,7 +247,7 @@ struct EmDashConnectWizardTests {
         let install = Self.install("news_room")
         var failure: String?
         for await step in scaffolder.scaffold(NewSiteDraft(siteType: .blog, name: "News", siteKind: .emdash, emdashInstall: install)) {
-            if case .failed(_, let message) = step { failure = message }
+            if case .failed(_, _, let detail) = step { failure = detail }
         }
         #expect(failure == nil)
 
