@@ -26,6 +26,12 @@
      the catalog entry's `vars` pin it (ThemeApplier rewrites `--color-primary:`
      declarations file-wide, so a dark override would be flattened on theme re-apply). */
   --ap-link: var(--color-primary);
+  /* Decoration in the brand colours (#2432): block borders, circles and bars. These read
+     `--color-primary` / `--color-accent`, so they follow a theme re-apply, with the OKLCH
+     lightness held at 0.6 or darker here and 0.7 or lighter in the dark palette: at least
+     3:1 on the background and surface of both (see the template's global.css). */
+  --color-primary-ui: oklch(from var(--color-primary) min(l, 0.6) c h);
+  --color-accent-ui: oklch(from var(--color-accent) min(l, 0.6) c h);
   --ap-border: #ded6c4;
 }
 
@@ -39,6 +45,8 @@
     --color-text: #e7ece9;
     --color-text-muted: #9caaa3;
     --ap-link: #6fbfa6;
+    --color-primary-ui: oklch(from var(--color-primary) max(l, 0.7) c h);
+    --color-accent-ui: oklch(from var(--color-accent) max(l, 0.7) c h);
     --ap-border: #2b3733;
   }
 }

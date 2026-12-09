@@ -9,6 +9,14 @@
      that leaves them out gets these same values from the component's own fallbacks. */
   --color-success: #15803d;
   --color-danger: #b91c1c;
+  /* Decoration in the brand colours (#2432): the borders, circles and bars content blocks draw.
+     Each is the brand colour with its OKLCH lightness held at 0.6 or darker here, and at 0.7 or
+     lighter in the dark palette below, so any primary or accent a theme or the owner picks stays
+     at least 3:1 (WCAG 1.4.11) on the background and surface of either scheme; a colour already
+     on the right side of the line is used as is. A theme never lists these two, so ThemeApplier
+     leaves them alone and they follow whatever `--color-primary` / `--color-accent` it writes. */
+  --color-primary-ui: oklch(from var(--color-primary) min(l, 0.6) c h);
+  --color-accent-ui: oklch(from var(--color-accent) min(l, 0.6) c h);
   --font-heading: system-ui, -apple-system, sans-serif;
   --font-body: system-ui, -apple-system, sans-serif;
   --spacing-unit: 0.25rem;
@@ -34,6 +42,8 @@
     --color-text-muted: #94a3b8;
     --color-success: #4ade80;
     --color-danger: #f87171;
+    --color-primary-ui: oklch(from var(--color-primary) max(l, 0.7) c h);
+    --color-accent-ui: oklch(from var(--color-accent) max(l, 0.7) c h);
   }
 }
 

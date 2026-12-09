@@ -37,8 +37,10 @@ const first = Number.isInteger(start) && start! > 1 ? start : undefined;
     margin-block-start: calc(var(--spacing-unit) * 3);
   }
 
-  /* The number, in a circle drawn with the theme's primary colour; the digit itself stays in the
-     text colour, so it keeps the theme's contrast whatever the primary colour is. `list-item` is
+  /* The number, in a circle drawn with the theme's primary colour (its decoration shade, #2432,
+     which stays at least 3:1 on the page in both schemes); the digit itself stays in the text
+     colour, so it keeps the theme's contrast whatever the primary colour is. The fallback is for a
+     site whose global.css predates `--color-primary-ui`. `list-item` is
      the list's own counter, so it follows `start` with no counter of ours to keep in step. */
   .steps > :global(li)::before {
     content: counter(list-item);
@@ -49,7 +51,7 @@ const first = Number.isInteger(start) && start! > 1 ? start : undefined;
     place-items: center;
     inline-size: calc(var(--spacing-unit) * 8);
     block-size: calc(var(--spacing-unit) * 8);
-    border: 2px solid var(--color-primary);
+    border: 2px solid var(--color-primary-ui, var(--color-primary));
     border-radius: 50%;
     background: var(--color-background);
     color: var(--color-text);
@@ -58,12 +60,13 @@ const first = Number.isInteger(start) && start! > 1 ? start : undefined;
     line-height: 1;
   }
 
-  /* The line joining one step's circle to the next. */
+  /* The line joining one step's circle to the next, in the circles' colour: a lighter mix of it
+     would fall under 3:1 on the page. */
   .steps > :global(li:not(:last-child))::after {
     content: "";
     position: absolute;
     inset-inline-start: calc(var(--spacing-unit) * 4 - 1px);
     inset-block: calc(var(--spacing-unit) * 8) 0;
-    border-inline-start: 2px solid color-mix(in srgb, var(--color-primary) 40%, transparent);
+    border-inline-start: 2px solid var(--color-primary-ui, var(--color-primary));
   }
 </style>

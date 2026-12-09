@@ -190,8 +190,12 @@ describe("every block follows the theme's colours, light and dark", () => {
   //   in dark mode in every theme. The theme packs keep `--color-primary` and `--color-accent` at
   //   their light values in dark mode (ThemeApplier rewrites those declarations file-wide) and switch
   //   a pack-private link colour instead, so on a dark page they can drop to 1.05:1 (Starfolio). A
-  //   block may use them for decoration (a border, a circle, a bar) but never for something a
-  //   visitor must see: text (checked by `validateContrast`) or a focus ring (checked below).
+  //   block never uses them for something a visitor must see: text (checked by `validateContrast`)
+  //   or a focus ring (checked below). Decoration (a border, a circle, a bar) uses their decoration
+  //   shades, `--color-primary-ui` / `--color-accent-ui` (#2432), which every global.css sets with
+  //   their lightness clamped per scheme, so they stay 3:1 on the page (checked, palette by palette,
+  //   in scripts/check-pack.test.ts). The one form a block writes is `var(--color-primary-ui,
+  //   var(--color-primary))`: the fallback serves a site whose global.css predates the tokens.
   // - A colour written into a block stays the same in dark mode. The one allowed form is the
   //   fallback of an optional token (`--color-success`, `--color-danger`), which the template's
   //   global.css sets and a pack may not; the block must then give a dark fallback too, for both the
@@ -215,6 +219,8 @@ describe("every block follows the theme's colours, light and dark", () => {
   const OPTIONAL = new Set(["--color-success", "--color-danger"]);
   /** Tokens that do not change in a theme pack's dark mode. */
   const PINNED = ["--color-primary", "--color-accent"];
+  /** Each pinned token's decoration shade, written with the pinned token as its fallback. */
+  const DECORATION: Record<string, string> = { "--color-primary-ui": "var(--color-primary)", "--color-accent-ui": "var(--color-accent)" };
   /** Whole values a block may write, each with the reason. */
   const ALLOWED: Partial<Record<Block, string[]>> = {
     // The dimmed page behind the enlarged picture: dark in both modes, as a backdrop should be.
@@ -276,6 +282,7 @@ describe("every block follows the theme's colours, light and dark", () => {
       from = group.end;
       if (group.fallback === undefined) continue;
       if (group.name.startsWith("--color-")) {
+        if (DECORATION[group.name] === group.fallback) continue;
         if (!OPTIONAL.has(group.name)) found.push(`a written fallback for ${group.name}, which every theme sets`);
       } else {
         found.push(...problems(group.fallback));
@@ -321,6 +328,15 @@ describe("every block follows the theme's colours, light and dark", () => {
       }
     });
 
+    it(`${block} draws decoration in the decoration shades, not a colour a theme keeps light in dark mode`, () => {
+      const shades = Object.entries(DECORATION).map(([token, fallback]) => `var(${token}, ${fallback})`);
+      const bare = declarations(source(block)).filter((d) => {
+        const rest = shades.reduce((value, shade) => value.split(shade).join(""), d.value);
+        return COLOURED.test(d.property) && PINNED.some((token) => rest.includes(token));
+      });
+      expect(bare, `${block} draws with a colour that fades on a theme pack's dark page; use its -ui shade`).toEqual([]);
+    });
+
     it(`${block} draws no focus ring in a colour a theme keeps light in dark mode`, () => {
       const rings = declarations(source(block)).filter((d) => d.property.startsWith("outline") && PINNED.some((token) => d.value.includes(token)));
       expect(rings, `${block}'s focus ring would vanish on a theme pack's dark page`).toEqual([]);
@@ -336,12 +352,14 @@ describe("every block follows the theme's colours, light and dark", () => {
       .a { border: 1px solid #fff; box-shadow: inset 0 3px 0 var(--color-primary); }
       .b { color: var(--color-text, #333); --x: var(--color-success, rgb(0 128 0)); outline-color: whitesmoke; }
       .c { border-inline-start: 2px solid color-mix(in srgb, var(--color-primary) 40%, transparent); }
+      .d { border-color: var(--color-accent-ui, var(--color-accent)); outline-color: var(--color-primary-ui, #00f); }
     </style>`;
     expect(colourProblems(sample)).toEqual([
       "color: crimson (crimson)",
       "border: 1px solid #fff (#fff)",
       "color: var(--color-text, #333) (a written fallback for --color-text, which every theme sets)",
       "outline-color: whitesmoke (whitesmoke)",
+      "outline-color: var(--color-primary-ui, #00f) (a written fallback for --color-primary-ui, which every theme sets)",
     ]);
     expect(colourProblems(source("Gallery"))).not.toEqual([]);
     expect(colourProblems(source("Gallery"), ALLOWED.Gallery)).toEqual([]);

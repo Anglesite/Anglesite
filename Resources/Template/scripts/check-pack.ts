@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { THEME_RECORDS, type ThemeRecord } from "./themes";
-import { contrastRatio, parseOpaqueColor } from "./a11y-validate";
+import { contrastRatio, oklchToRgb, parseOpaqueColor, rgbToOklch } from "./a11y-validate";
 
 /** The 12 base custom properties every pack's global.css must declare in :root. */
 export const REQUIRED_ROOT_VARS = [
@@ -32,7 +32,7 @@ const NON_TEXT_CONTRAST = 3;
  * so a status colour set only in the light palette is still checked against the dark surface it
  * also lands on.
  */
-function palettes(css: string): Map<string, string>[] {
+export function palettes(css: string): Map<string, string>[] {
   const blocks: Map<string, string>[] = [];
   for (const rule of css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
     if (!rule[1].includes(":root")) continue;
@@ -71,6 +71,72 @@ export function statusColorErrors(css: string): string[] {
     }
   }
   return errors;
+}
+
+/**
+ * The colours content blocks draw decoration in (#2432) — Steps' circles and line, the note and
+ * warning borders of Callout and Badge, the selected tab's bar — each with the brand colour a block
+ * falls back to when a site's global.css doesn't set it.
+ */
+export const DECORATION_VARS = [
+  ["--color-primary-ui", "--color-primary"],
+  ["--color-accent-ui", "--color-accent"],
+] as const;
+
+/** `oklch(from <colour> min(l, N) c h)` or `max(…)`: a colour with its OKLCH lightness clamped. */
+const CLAMPED_LIGHTNESS = /^oklch\(\s*from\s+([\s\S]+?)\s+(min|max)\(\s*l\s*,\s*([\d.]+)\s*\)\s+c\s+h\s*\)$/i;
+
+/**
+ * A palette value as an opaque colour: a colour `parseOpaqueColor` reads, a `var()` of another of
+ * the palette's custom properties, or a clamped-lightness relative colour of either. `undefined`
+ * for anything else.
+ */
+export function resolveColor(vars: Map<string, string>, value: string, depth = 0): ReturnType<typeof parseOpaqueColor> {
+  if (depth > 5) return undefined;
+  const v = value.trim();
+  const ref = /^var\(\s*(--[\w-]+)\s*(?:,\s*([\s\S]*))?\)$/.exec(v);
+  if (ref) {
+    const next = vars.get(ref[1]) ?? ref[2];
+    return next === undefined ? undefined : resolveColor(vars, next, depth + 1);
+  }
+  const clamp = CLAMPED_LIGHTNESS.exec(v);
+  if (clamp) {
+    const origin = resolveColor(vars, clamp[1], depth + 1);
+    if (!origin) return undefined;
+    const [l, c, h] = rgbToOklch(origin);
+    const bound = Number(clamp[3]);
+    return oklchToRgb(clamp[2].toLowerCase() === "min" ? Math.min(l, bound) : Math.max(l, bound), c, h);
+  }
+  return parseOpaqueColor(v);
+}
+
+/**
+ * Errors for block decoration that would fall under 3:1 on the page or a surface in any of a
+ * global.css's palettes. A decoration colour the palette doesn't set is its brand colour, as the
+ * blocks fall back to; a palette whose colours can't be read is left to the other checks.
+ */
+export function decorationColorErrors(css: string): string[] {
+  const errors = new Set<string>();
+  for (const vars of palettes(css)) {
+    for (const [name, brand] of DECORATION_VARS) {
+      const value = vars.get(name);
+      const color = resolveColor(vars, value ?? `var(${brand})`);
+      if (!color) {
+        if (value !== undefined) errors.add(`src/styles/global.css: ${name} (${value}) must be a colour the check can read`);
+        continue;
+      }
+      const shown = value === undefined ? `${name} (unset, so ${brand} ${vars.get(brand)})` : `${name} (from ${brand} ${vars.get(brand)})`;
+      for (const ground of ["--color-background", "--color-surface"]) {
+        const fill = resolveColor(vars, vars.get(ground) ?? "");
+        if (!fill) continue;
+        const ratio = contrastRatio(color, fill);
+        if (ratio < NON_TEXT_CONTRAST) {
+          errors.add(`src/styles/global.css: ${shown} has ${ratio.toFixed(2)}:1 against ${ground} ${vars.get(ground)}; block decoration needs ${NON_TEXT_CONTRAST}:1`);
+        }
+      }
+    }
+  }
+  return [...errors];
 }
 
 /** Marker anchors required per file, when the pack overrides that file. */
@@ -209,6 +275,7 @@ export function validatePack(packDir: string, entry: ThemeRecord | undefined, ch
       if (!css.includes(`${name}:`)) errors.push(`src/styles/global.css: missing ${name}`);
     }
     errors.push(...statusColorErrors(css));
+    errors.push(...decorationColorErrors(css));
   }
 
   return errors;

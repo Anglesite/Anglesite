@@ -50,7 +50,7 @@ const text = Astro.slots.has("default") ? (await Astro.slots.render("default")).
   }
 
   .badge--warning {
-    --badge-color: var(--color-accent);
+    --badge-color: var(--color-accent-ui, var(--color-accent));
   }
 
   .badge--danger {

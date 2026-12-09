@@ -29,6 +29,12 @@
      text color: at 2.8:1 on the paper ground (2.6:1 on the surface) it could never
      carry text. */
   --ap-link: var(--color-primary);
+  /* Decoration in the brand colours (#2432): block borders, circles and bars. These read
+     `--color-primary` / `--color-accent`, so they follow a theme re-apply, with the OKLCH
+     lightness held at 0.6 or darker here and 0.7 or lighter in the dark palette: at least
+     3:1 on the background and surface of both (see the template's global.css). */
+  --color-primary-ui: oklch(from var(--color-primary) min(l, 0.6) c h);
+  --color-accent-ui: oklch(from var(--color-accent) min(l, 0.6) c h);
   --ap-border: #ece9e9;
   /* AstroPaper's single narrow column (the original's `max-w-3xl`). */
   --ap-measure: 48rem;
@@ -44,6 +50,8 @@
     --color-text: #eaedf3;
     --color-text-muted: #afb9ca;
     --ap-link: #ff8534;
+    --color-primary-ui: oklch(from var(--color-primary) max(l, 0.7) c h);
+    --color-accent-ui: oklch(from var(--color-accent) max(l, 0.7) c h);
     --ap-border: #3d4762;
   }
 }

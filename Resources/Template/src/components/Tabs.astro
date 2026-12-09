@@ -63,7 +63,7 @@ const { label } = Astro.props;
     border-color: color-mix(in srgb, var(--color-text) 20%, transparent);
     background: var(--color-background);
     color: var(--color-text);
-    box-shadow: inset 0 3px 0 var(--color-primary);
+    box-shadow: inset 0 3px 0 var(--color-primary-ui, var(--color-primary));
   }
 
   /* Once the tabs exist, the panel's own label line would repeat the selected tab's name. */

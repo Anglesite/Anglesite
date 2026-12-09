@@ -39,7 +39,7 @@ const label = title?.trim() || LABELS[variant];
 
 <style>
   .callout {
-    --callout-color: var(--color-primary);
+    --callout-color: var(--color-primary-ui, var(--color-primary));
     margin-block: calc(var(--spacing-unit) * 6);
     padding: calc(var(--spacing-unit) * 4) calc(var(--spacing-unit) * 5);
     border-inline-start: calc(var(--spacing-unit) * 1) solid var(--callout-color);
@@ -55,7 +55,7 @@ const label = title?.trim() || LABELS[variant];
   }
 
   .callout--warning {
-    --callout-color: var(--color-accent);
+    --callout-color: var(--color-accent-ui, var(--color-accent));
   }
 
   .callout--danger {
