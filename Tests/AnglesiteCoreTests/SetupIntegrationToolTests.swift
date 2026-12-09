@@ -58,7 +58,13 @@ import Testing
         }
     }
 
-    @Test func aMissingPlaceOffersNoRetry() {
-        #expect(!SetupIntegrationArguments.failureReply(for: .placeNotFound).contains("try again"))
+    @Test func aMissingPlaceSaysNothingChangedAndUndoComesBeforeARetry() {
+        // A plain retry fails the same way, so the retry must follow the undo step.
+        let s = SetupIntegrationArguments.failureReply(for: .placeNotFound)
+        #expect(s.contains("didn't change anything"))
+        let undo = s.range(of: "Undo that edit")
+        let retry = s.range(of: "try again", options: .caseInsensitive)
+        #expect(undo != nil && retry != nil && undo!.lowerBound < retry!.lowerBound)
+        #expect(s.components(separatedBy: "ry again").count == 2, "exactly one retry, after the undo: \(s)")
     }
 }

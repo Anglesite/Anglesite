@@ -15,4 +15,16 @@ import Testing
     @Test func unavailableDialogExplains() {
         #expect(ContentHelpDialogs.assistantUnavailable(feature: "Copy review").contains("Apple Intelligence"))
     }
+
+    @Test func missingFolderAndPostDialogsAreOwnerPhrased() {
+        let folder = ContentHelpDialogs.siteFolderUnavailable(siteName: "Portfolio")
+        let post = ContentHelpDialogs.postNotFound(slug: "coast-trip", siteName: "Portfolio")
+        #expect(folder.contains("Portfolio") && folder.contains("didn't change anything"))
+        #expect(post.contains("Portfolio") && post.contains("coast-trip"))
+        for text in [folder, post] {
+            for word in ["folder unavailable", "package", "Source/", ".anglesite", "slug"] {
+                #expect(!text.contains(word), "\(text)")
+            }
+        }
+    }
 }

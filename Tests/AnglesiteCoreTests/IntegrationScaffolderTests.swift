@@ -63,6 +63,45 @@ import Foundation
         #expect(detail.contains("src/layouts/BaseLayout.astro"))
     }
 
+    @Test func aMissingPlaceStopsBeforeWritingAnything() async {
+        // The imports anchor exists, the body-end one doesn't: the setup must stop before the
+        // first injection or the new component is written, so the site is unchanged (#2465 review).
+        let src = makeSource(withLayout: false)
+        let layoutURL = src.appendingPathComponent("src/layouts/BaseLayout.astro")
+        let layout = "---\n// anglesite:imports\n---\n<body></body>\n"
+        try! layout.write(to: layoutURL, atomically: true, encoding: .utf8)
+        let plan = OperationPlan(integrationID: .booking, steps: [
+            .createFile(relativePath: "src/components/Booking.astro", contents: "<X/>"),
+            .injectAnchor(relativeFile: "src/layouts/BaseLayout.astro", anchor: "// anglesite:imports",
+                          id: "booking", snippet: "import X from '../components/Booking.astro';", style: .line),
+            .injectAnchor(relativeFile: "src/layouts/BaseLayout.astro", anchor: "<!-- anglesite:body-end -->",
+                          id: "booking", snippet: "<X/>", style: .html),
+            .upsertConfig([ConfigKV(key: "BOOKING", value: "cal")]),
+        ], warnings: [])
+        let steps = await collect(IntegrationScaffolder().apply(plan, in: src))
+        guard case .failed(_, let problem, let detail)? = steps.last else {
+            Issue.record("expected a failed terminal step"); return
+        }
+        #expect(problem == .placeNotFound)
+        #expect(detail.contains("body-end"))
+        #expect(!steps.contains(.writingFiles))
+        #expect(try! String(contentsOf: layoutURL, encoding: .utf8) == layout)
+        #expect(!FileManager.default.fileExists(atPath: src.appendingPathComponent("src/components/Booking.astro").path))
+        #expect(!FileManager.default.fileExists(atPath: src.appendingPathComponent(".site-config").path))
+    }
+
+    @Test func preflightUsesAFileThePlanCreates() async {
+        // An injection into a file an earlier step creates must not fail the check.
+        let src = makeSource()
+        let plan = OperationPlan(integrationID: .booking, steps: [
+            .createFile(relativePath: "src/pages/new.astro", contents: "<!-- anglesite:body-end -->\n"),
+            .injectAnchor(relativeFile: "src/pages/new.astro", anchor: "<!-- anglesite:body-end -->",
+                          id: "booking", snippet: "<X/>", style: .html),
+        ], warnings: [])
+        let steps = await collect(IntegrationScaffolder().apply(plan, in: src))
+        #expect(steps.contains(.done(integrationID: "booking")))
+    }
+
     @Test func warnsRatherThanClobberingHandEditedFile() async {
         let src = makeSource()
         let path = src.appendingPathComponent("src/components/DonationButton.astro")

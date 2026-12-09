@@ -14,6 +14,8 @@ public enum IntegrationDialogs {
     /// Failure dialog for a plan-stage error (#2292). It reuses the chat tool's owner phrasing
     /// ("I need the Booking URL to continue.") and never quotes the error value itself.
     public static func planFailed(_ error: IntegrationError, descriptor: IntegrationDescriptor?) -> String {
+        // The same condition reads the same at both stages (#2465 review).
+        if error == .siteNotFound { return SetupIntegrationArguments.failureReply(for: .siteNotFound) }
         guard let descriptor else { return "Anglesite couldn't prepare this setup, so it didn't change anything. Try again." }
         return SetupIntegrationArguments.reply(for: .failure(error), descriptor: descriptor)
     }

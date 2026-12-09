@@ -10,8 +10,9 @@ enum IntegrationProblemCopy {
         case .couldNotWriteFiles:
             return String(localized: "Anglesite couldn't save the files for this integration. Setting it up again is safe. Check that your Mac has free space, then try again.")
         case .placeNotFound:
-            // Retrying fails the same way until the layout changes, so no retry is offered.
-            return String(localized: "Anglesite couldn't find the place for this integration in your site's layout. This can happen after the layout was edited. Your layout is unchanged.")
+            // See `SetupIntegrationArguments.failureReply(for:)`: nothing changed, and a plain
+            // retry fails the same way.
+            return String(localized: "Anglesite couldn't find the place for this integration in your site, so it didn't change anything. This can happen after a page was edited by hand. Undo that edit, then try again.")
         case .couldNotSaveSettings:
             return String(localized: "Anglesite added the integration but couldn't save your site's settings. Setting it up again is safe. Try again.")
         case .siteNotFound:

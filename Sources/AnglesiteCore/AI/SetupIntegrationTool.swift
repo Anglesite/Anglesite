@@ -76,8 +76,9 @@ public enum SetupIntegrationArguments {
         case .couldNotWriteFiles:
             return "Anglesite couldn't save the files for this integration. Setting it up again is safe. Check that your Mac has free space, then try again."
         case .placeNotFound:
-            // Retrying fails the same way until the layout changes, so no retry is offered.
-            return "Anglesite couldn't find the place for this integration in your site's layout. This can happen after the layout was edited. Your layout is unchanged."
+            // The scaffolder checks every place before it writes, so nothing changed. A plain
+            // retry fails the same way, so the next step is to undo the hand edit first.
+            return "Anglesite couldn't find the place for this integration in your site, so it didn't change anything. This can happen after a page was edited by hand. Undo that edit, then try again."
         case .couldNotSaveSettings:
             return "Anglesite added the integration but couldn't save your site's settings. Setting it up again is safe. Try again."
         case .siteNotFound:

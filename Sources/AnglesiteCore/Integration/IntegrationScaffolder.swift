@@ -67,6 +67,11 @@ public actor IntegrationScaffolder {
 
     private func run(_ plan: OperationPlan, in source: URL, emit: @Sendable (SetupStep) -> Void) async {
         for w in plan.warnings { emit(.warning(step: "plan", message: w.message)) }
+        // Check every injection before writing anything, so a missing place stops the setup
+        // with the site unchanged rather than half-written (#2465 review).
+        if let (rel, failure) = preflightInjections(plan, in: source) {
+            return emit(.failed(step: "writingFiles", problem: .placeNotFound, detail: "\(rel): \(failure)"))
+        }
         emit(.writingFiles)
         for step in plan.steps {
             switch step {
@@ -134,6 +139,33 @@ public actor IntegrationScaffolder {
         }
 
         emit(.done(integrationID: plan.integrationID.rawValue))
+    }
+
+    /// Runs every `.injectAnchor` step in memory, in plan order, against the files as they will
+    /// be when that step runs: the file on disk, or the plan's own `.createFile` contents when it
+    /// doesn't exist yet. Returns the first file and failure, or `nil` when every place exists.
+    /// A file it can't read is left to the real step, which reports the I/O error.
+    private func preflightInjections(_ plan: OperationPlan, in source: URL) -> (String, MarkerInjector.Failure)? {
+        var files: [String: String] = [:]
+        func current(_ rel: String) -> String? {
+            files[rel] ?? (try? String(contentsOf: source.appendingPathComponent(rel), encoding: .utf8))
+        }
+        for step in plan.steps {
+            switch step {
+            case .createFile(let rel, let contents):
+                // An existing file wins: the real step keeps the owner's copy.
+                files[rel] = current(rel) ?? contents
+            case .injectAnchor(let rel, let anchor, let id, let snippet, let style):
+                guard let content = current(rel) else { continue }
+                switch MarkerInjector.inject(snippet: snippet, withID: id, atAnchor: anchor, into: content, style: style) {
+                case .success(let updated): files[rel] = updated
+                case .failure(let failure): return (rel, failure)
+                }
+            case .appendLine, .upsertConfig, .addCSP:
+                continue
+            }
+        }
+        return nil
     }
 
     private func humanize(_ error: Error) -> String { OwnerPhrasing.technicalDetail(for: error) }

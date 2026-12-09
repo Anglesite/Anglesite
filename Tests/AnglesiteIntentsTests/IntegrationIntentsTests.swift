@@ -81,7 +81,10 @@ import AnglesiteCore
         #expect(IntegrationDialogs.applied(integration: "booking", siteName: "Acme").contains("Acme"))
         #expect(IntegrationDialogs.applyFailed(.couldNotWriteFiles)
             == SetupIntegrationArguments.failureReply(for: .couldNotWriteFiles))
-        #expect(IntegrationDialogs.planFailed(.siteNotFound, descriptor: nil).contains("didn't change anything"))
+        // The same condition reads the same at the plan and apply stages (#2465 review).
+        #expect(IntegrationDialogs.planFailed(.siteNotFound, descriptor: IntegrationCatalog.all.first)
+            == SetupIntegrationArguments.failureReply(for: .siteNotFound))
+        #expect(IntegrationDialogs.planFailed(.templateUnavailable, descriptor: nil).contains("didn't change anything"))
     }
 
     @Test func addStoreIntentRoutesServiceToStripeBuyButton() async throws {
