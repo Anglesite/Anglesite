@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import AnglesiteCore
 @testable import AnglesiteAppCore
 
 /// #2372 item 2: `AssistantCalendarPluralTests` reads the string catalog as JSON. This checks that
@@ -26,6 +27,13 @@ struct AssistantCalendarPluralRuntimeTests {
         let message = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         process.waitUntilExit()
         try #require(process.terminationStatus == 0, "xcstringstool compile failed: \(message)")
+        // `Bundle(url:)` opens any directory, so check the layout first: without the plural
+        // table, the lookup falls back to the key and the failure would only show as a wrong
+        // string.
+        let plurals = directory.appendingPathComponent("en.lproj/Localizable.stringsdict")
+        try #require(
+            FileManager.default.fileExists(atPath: plurals.path),
+            "xcstringstool wrote no en.lproj/Localizable.stringsdict: \((try? FileManager.default.subpathsOfDirectory(atPath: directory.path)) ?? [])")
         return try #require(Bundle(url: directory), "no bundle at \(directory.path)")
     }
 
@@ -37,7 +45,22 @@ struct AssistantCalendarPluralRuntimeTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let bundle = try Self.compiledCatalog(in: directory)
 
-        #expect(AssistantProposalCopy.calendarSpan(weeks: 1, bundle: bundle) == "A posting calendar for the next week.")
-        #expect(AssistantProposalCopy.calendarSpan(weeks: 4, bundle: bundle) == "A posting calendar for the next 4 weeks.")
+        // English plural rules, whatever the Mac's language (#2482 review).
+        let english = Locale(identifier: "en_US")
+        #expect(AssistantProposalCopy.calendarSpan(weeks: 1, bundle: bundle, locale: english)
+            == "A posting calendar for the next week.")
+        #expect(AssistantProposalCopy.calendarSpan(weeks: 4, bundle: bundle, locale: english)
+            == "A posting calendar for the next 4 weeks.")
+    }
+
+    @Test("the social-calendar card shows calendarSpan as its detail")
+    func cardUsesSpan() {
+        // Same bundle and locale on both sides (`.main`, `.current`), so this checks the wiring:
+        // the card shows what `calendarSpan` returns, which the test above checks.
+        for weeks in [1, 4] {
+            let card = AssistantProposalCopy.card(
+                for: AssistantProposal(kind: .socialCalendar(weeks: weeks, pillars: []), text: ""))
+            #expect(card.detail == AssistantProposalCopy.calendarSpan(weeks: weeks))
+        }
     }
 }

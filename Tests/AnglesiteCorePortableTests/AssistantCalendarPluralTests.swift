@@ -40,5 +40,7 @@ struct AssistantCalendarPluralTests {
             contentsOf: Self.appSources.appendingPathComponent("AssistantProposalCopy.swift"), encoding: .utf8)
         // `\(weeks)` with an `Int` is what becomes `%lld` in the catalog key.
         #expect(source.contains(#"String(localized: "A posting calendar for the next \(weeks) weeks.""#))
+        // …and the card's `.socialCalendar` case still goes through that helper (#2482 review).
+        #expect(source.contains("let span = calendarSpan(weeks: weeks)"))
     }
 }

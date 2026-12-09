@@ -22,10 +22,11 @@ enum AssistantProposalCopy {
     }
 
     /// The social-calendar card's first sentence: "the next week" for one week, "the next 4
-    /// weeks" for more (catalog plural variants, #2344). `bundle` is for the run-time test
-    /// (#2372), which compiles the catalog into its own bundle; the app reads `.main`.
-    static func calendarSpan(weeks: Int, bundle: Bundle = .main) -> String {
-        String(localized: "A posting calendar for the next \(weeks) weeks.", bundle: bundle)
+    /// weeks" for more (catalog plural variants, #2344). `bundle` and `locale` are for the
+    /// run-time test (#2372), which compiles the catalog into its own bundle and pins the plural
+    /// rules; the app reads `.main` in the owner's locale.
+    static func calendarSpan(weeks: Int, bundle: Bundle = .main, locale: Locale = .current) -> String {
+        String(localized: "A posting calendar for the next \(weeks) weeks.", bundle: bundle, locale: locale)
     }
 
     static func card(for proposal: AssistantProposal) -> Card {
