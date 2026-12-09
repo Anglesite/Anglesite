@@ -127,17 +127,23 @@ if [[ -n "$SOURCE_REVISION" ]]; then
     fi
 fi
 
+# Capture each listing first, then grep the string. Piping `security …` straight into `grep -q`
+# under `set -o pipefail` races: grep exits on its first match, `security` can then die of
+# SIGPIPE writing the rest, and the pipeline fails even though the identity is there.
 # Apple Distribution signing identity (signs the .app).
-security find-identity -v -p codesigning 2>/dev/null | grep -q "Apple Distribution" \
+codesign_ids=$(security find-identity -v -p codesigning 2>/dev/null || true)
+grep -q "Apple Distribution" <<<"$codesign_ids" \
     || bail "no 'Apple Distribution' codesigning identity in the keychain. Create one in the Apple Developer portal and install it."
 
 # Mac Installer Distribution identity (signs the .pkg). Installer certs are not codesigning
 # certs, so they don't appear under -p codesigning; scan the full identity list.
-security find-identity -v 2>/dev/null | grep -Eq "Mac Installer Distribution|3rd Party Mac Developer Installer" \
+all_ids=$(security find-identity -v 2>/dev/null || true)
+grep -Eq "Mac Installer Distribution|3rd Party Mac Developer Installer" <<<"$all_ids" \
     || bail "no 'Mac Installer Distribution' (installer) identity in the keychain. App Store .pkg signing needs it."
 
 # WWDR-G3 intermediate cert — without it the distribution chain won't validate at upload.
-security find-certificate -a 2>/dev/null | grep -q "Apple Worldwide Developer Relations" \
+all_certs=$(security find-certificate -a 2>/dev/null || true)
+grep -q "Apple Worldwide Developer Relations" <<<"$all_certs" \
     || bail "Apple WWDR intermediate cert missing. Download G3 from https://www.apple.com/certificateauthority/ and add it to the keychain."
 
 ASC_KEY_PATH=""

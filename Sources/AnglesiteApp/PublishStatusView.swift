@@ -129,6 +129,7 @@ extension PublishStatus {
         case .waitingForConnection: String(localized: "Waiting for connection")
         case .blocked: String(localized: "Not published")
         case .failed: String(localized: "Couldn't publish")
+        case .paused: String(localized: "Publishing paused")
         }
     }
 
@@ -151,6 +152,8 @@ extension PublishStatus {
             String(localized: "A safety check stopped your latest changes from going live. Visitors still see the version before them.")
         case .failed(let reason):
             OwnerFacingCopy.operation(reason: reason, exitCode: nil).summary
+        case .paused:
+            String(localized: "You stopped publishing. New changes wait until you choose Publish Site.")
         }
     }
 }

@@ -180,6 +180,114 @@ struct InvisiblePublishQueueTests {
         #expect(await queue.currentState() == .idle)
     }
 
+    // MARK: - Pause after Stop Publishing (#2315)
+
+    @Test("a pause cancels the debounce, and edits while paused don't publish until resume")
+    func pauseHoldsEditsUntilResume() async throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let probe = PublishProbe()
+        let gate = ManualDebounceGate()
+        let queue = InvisiblePublishQueue(
+            configDirectory: directory,
+            debounce: .milliseconds(10),
+            publisher: { await probe.publish() },
+            sleep: { _ in try await gate.sleep() }
+        )
+        await queue.start(isOnline: true)
+        await queue.recordEdit()
+        try await waitUntil { await gate.armedCount() == 1 }
+
+        await queue.pause()
+        try await waitUntil { await gate.cancelledCount() == 1 }
+        #expect(await queue.currentState() == .paused)
+
+        await queue.recordEdit()
+        await queue.setOnline(false)
+        await queue.setOnline(true)
+        await queue.retryPending()
+        #expect(await gate.armedCount() == 0)
+        #expect(await probe.calls == 0)
+        #expect(await queue.currentState() == .paused)
+        #expect(await queue.hasPendingPublish())
+
+        await queue.resume()
+        #expect(await queue.currentState() == .debouncing)
+        try await waitUntil { await gate.armedCount() == 1 }
+        await gate.release()
+        try await waitUntil {
+            let calls = await probe.calls
+            let pending = await queue.hasPendingPublish()
+            return calls == 1 && !pending
+        }
+        #expect(await queue.currentState() == .idle)
+    }
+
+    @Test("a pause survives queue recreation, and resume with nothing pending clears the marker")
+    func pausePersists() async throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let marker = directory.appendingPathComponent(InvisiblePublishQueue.filename)
+        let probe = PublishProbe()
+        let first = InvisiblePublishQueue(configDirectory: directory, publisher: { await probe.publish() })
+        await first.start(isOnline: true)
+        await first.pause()
+        await first.stop()
+        #expect(FileManager.default.fileExists(atPath: marker.path))
+
+        let restored = InvisiblePublishQueue(configDirectory: directory, publisher: { await probe.publish() })
+        await restored.start(isOnline: true)
+        #expect(await restored.currentState() == .paused)
+        #expect(await restored.isPublishingPaused())
+        #expect(await !restored.hasPendingPublish())
+
+        await restored.resume()
+        #expect(await restored.currentState() == .idle)
+        #expect(!FileManager.default.fileExists(atPath: marker.path))
+        #expect(await probe.calls == 0)
+    }
+
+    @Test("a publish already running when the pause lands keeps the queue paused after it ends")
+    func pauseDuringPublish() async throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let probe = GatedPublishProbe()
+        let gate = ManualDebounceGate()
+        let queue = InvisiblePublishQueue(
+            configDirectory: directory,
+            debounce: .milliseconds(10),
+            publisher: { await probe.publish() },
+            sleep: { _ in try await gate.sleep() }
+        )
+        await queue.start(isOnline: true)
+        await queue.recordEdit()
+        try await waitUntil { await gate.armedCount() == 1 }
+        await gate.release()
+        await probe.waitUntilFirstPublishStarts()
+
+        await queue.pause()
+        #expect(await queue.currentState() == .publishing)
+        await queue.recordEdit()
+        await probe.finishFirstPublish()
+
+        try await waitUntil { await queue.currentState() == .paused }
+        #expect(await queue.hasPendingPublish())
+        #expect(await gate.armedCount() == 0)
+        #expect(await probe.calls == 1)
+    }
+
+    @Test("a marker written before pausing existed still loads, as not paused")
+    func legacyMarkerLoadsUnpaused() async throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let legacy = #"{"version":1,"pending":true,"lastEditedAt":0}"#
+        try Data(legacy.utf8).write(to: directory.appendingPathComponent(InvisiblePublishQueue.filename))
+        let queue = InvisiblePublishQueue(configDirectory: directory, publisher: { .deferred(reason: "test") })
+        await queue.start(isOnline: false)
+        #expect(await queue.currentState() == .queuedOffline)
+        #expect(await !queue.isPublishingPaused())
+    }
+
     private func temporaryDirectory() -> URL {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("InvisiblePublishQueueTests-\(UUID().uuidString)")
