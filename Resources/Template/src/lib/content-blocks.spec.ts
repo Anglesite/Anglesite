@@ -734,6 +734,12 @@ describe("block decoration colours (#2432)", () => {
   // same hue, with its OKLCH lightness clamped dark enough for a light page and light enough for
   // a dark one. This suite works the clamp out the way a browser does and checks it on every
   // palette a site can have.
+  //
+  // "Light scheme" doesn't always mean a light page: the design interview can generate a dark
+  // palette (DesignPaletteGenerator), which DesignApplyService writes into the top-level :root
+  // that the light rule targets. DesignTokenWriter then also writes --ui-lightness-min/-max, so
+  // the light rule clamps toward the page it is really on. The Swift side
+  // (DesignTokenWriterTests) checks the values it writes match this file's bounds.
   const DECORATED = ["Steps", "Callout", "Badge", "Tabs"] as const;
   const NON_TEXT = 3;
   const colorsCss = readFileSync("src/lib/block-colors.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
@@ -751,12 +757,19 @@ describe("block decoration colours (#2432)", () => {
     return css.slice(open + 1, css.indexOf("}", open));
   }
 
-  /** The OKLCH lightness bound a block-colors.css rule applies to `token`, as `[min|max, bound]`. */
-  function clamp(rule: string, token: "primary" | "accent"): ["min" | "max", number] {
-    const value = tokens(rule).get(`--color-${token}-ui`);
-    const m = value?.match(new RegExp(`^oklch\\(from var\\(--color-${token}\\) (min|max)\\(l, ([\\d.]+)\\) c h\\)$`));
-    expect(m, `--color-${token}-ui: ${value}`).toBeTruthy();
-    return [m![1] as "min" | "max", Number(m![2])];
+  /** An OKLCH lightness range `[lowest, highest]` a colour is clamped into. */
+  type Bound = [number, number];
+
+  /** The lightness range a block-colors.css rule clamps `token` into. The light rule reads it from
+   *  `--ui-lightness-min`/`-max`; this returns its fallbacks, what a site that sets neither gets. */
+  function clamp(rule: string, token: "primary" | "accent"): Bound {
+    const value = tokens(rule).get(`--color-${token}-ui`) ?? "";
+    const origin = `^oklch\\(from var\\(--color-${token}\\) `;
+    const fixed = value.match(new RegExp(`${origin}max\\(l, ([\\d.]+)\\) c h\\)$`));
+    if (fixed) return [Number(fixed[1]), 1];
+    const ranged = value.match(new RegExp(`${origin}clamp\\(var\\(--ui-lightness-min, ([\\d.]+)\\), l, var\\(--ui-lightness-max, ([\\d.]+)\\)\\) c h\\)$`));
+    expect(ranged, `--color-${token}-ui: ${value}`).toBeTruthy();
+    return [Number(ranged![1]), Number(ranged![2])];
   }
 
   // The supported rules sit inside one @supports block; the fallback outside it is the raw token.
@@ -805,9 +818,9 @@ describe("block decoration colours (#2432)", () => {
 
   /** The luminances a browser may paint `hex` clamped by `bound`: per-channel clipping, and CSS
    *  Color 4's chroma reduction, since browsers differ in how they bring a colour into sRGB. */
-  function clampedLuminances(hex: string, [kind, bound]: ["min" | "max", number]): number[] {
+  function clampedLuminances(hex: string, [lowest, highest]: Bound): number[] {
     const [L0, C, h] = linearToOklch(hexToLinear(hex));
-    const L = kind === "min" ? Math.min(L0, bound) : Math.max(L0, bound);
+    const L = Math.min(Math.max(L0, lowest), highest);
     let [lo, hi] = [0, C];
     if (!inGamut(oklchToLinear(L, C, h))) {
       for (let i = 0; i < 40; i++) {
@@ -856,17 +869,50 @@ describe("block decoration colours (#2432)", () => {
     for (const token of ["primary", "accent"] as const) expect(clamp(DARK_RULES[0], token)).toEqual(clamp(DARK_RULES[1], token));
   });
 
+  /** Whether `hex` is a dark page colour: white text contrasts with it more than black does.
+   *  The same test DesignTokenWriter makes on a design's background. */
+  const isDarkFill = (hex: string) => {
+    const y = luminance(hexToLinear(hex));
+    return contrast(y, 1) > contrast(y, 0);
+  };
+
+  /** The range the light rule clamps into on `background`: the dark rule's when a design put a
+   *  dark page in the light scheme (DesignTokenWriter writes it), the light fallback otherwise. */
+  const lightSchemeBound = (background: string, token: "primary" | "accent"): Bound =>
+    isDarkFill(background) ? clamp(DARK_RULES[0], token) : clamp(LIGHT_RULE, token);
+
+  /** Every page DesignPaletteGenerator can make, over hue and the temperature axis: its light and
+   *  dark background and surface (`hsl()` values ported from the Swift). All sit in the top-level
+   *  :root, so the light scheme paints all of them. */
+  const hslHex = (h: number, s: number, l: number) => {
+    const a = s * Math.min(l, 1 - l);
+    const f = (n: number) => {
+      const k = (n + h / 30) % 12;
+      return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, "0");
+    };
+    return `#${f(0)}${f(8)}${f(4)}`;
+  };
+  const DESIGN_FILLS: string[] = [];
+  for (let h = 0; h < 360; h += 15) {
+    for (const t of [0, 0.5, 1]) {
+      const s = 0.05 + t * 0.1;
+      DESIGN_FILLS.push(hslHex(h, s, 0.99 - t * 0.02), hslHex(h, s + 0.02, 0.96 - t * 0.02));
+      DESIGN_FILLS.push(hslHex(h, 0.15, 0.08 + t * 0.04), hslHex(h, 0.12, 0.12 + t * 0.04));
+    }
+  }
+
   it("keeps the brand colour unchanged where it already contrasts", () => {
     // The template's own blue is under the light bound, so light pages see exactly #2563eb.
     const [L] = linearToOklch(hexToLinear("#2563eb"));
     expect(L).toBeLessThan(clamp(LIGHT_RULE, "primary")[1]);
+    expect(L).toBeGreaterThan(clamp(LIGHT_RULE, "primary")[0]);
   });
 
   for (const token of ["primary", "accent"] as const) {
     it(`draws --color-${token}-ui at least ${NON_TEXT}:1 on background and surface in every palette`, () => {
       const failures: string[] = [];
       for (const p of ALL) {
-        const bound = clamp(p.dark ? DARK_RULES[0] : LIGHT_RULE, token);
+        const bound = p.dark ? clamp(DARK_RULES[0], token) : lightSchemeBound(p.background, token);
         for (const y of clampedLuminances(p[token], bound)) {
           for (const fill of ["background", "surface"] as const) {
             const ratio = contrast(y, luminance(hexToLinear(p[fill])));
@@ -878,23 +924,36 @@ describe("block decoration colours (#2432)", () => {
     });
   }
 
-  it("guards against any brand colour, not only today's themes", () => {
-    // A colour from the design interview can be anything, so sweep the sRGB cube against the
-    // lightest dark fill and the darkest light fill any palette above uses.
-    const lightest = Math.min(...ALL.filter((p) => !p.dark).flatMap((p) => [p.background, p.surface]).map((c) => luminance(hexToLinear(c))));
-    const darkest = Math.max(...ALL.filter((p) => p.dark).flatMap((p) => [p.background, p.surface]).map((c) => luminance(hexToLinear(c))));
+  it("guards against any brand colour on any page, the design interview's included", () => {
+    // A brand colour from the design interview can be anything, so sweep the sRGB cube against
+    // the hardest fill on each side: the darkest light page, and the lightest dark one. Dark
+    // pages include a generated dark design, which the light scheme paints too.
+    const fills = [...ALL.flatMap((p) => [p.background, p.surface]), ...DESIGN_FILLS];
+    const darkestLight = Math.min(...fills.filter((c) => !isDarkFill(c)).map((c) => luminance(hexToLinear(c))));
+    const lightestDark = Math.max(...fills.filter(isDarkFill).map((c) => luminance(hexToLinear(c))));
     const hex = (n: number) => n.toString(16).padStart(2, "0");
     let worst = Infinity;
     for (let r = 0; r < 256; r += 17) {
       for (let g = 0; g < 256; g += 17) {
         for (let b = 0; b < 256; b += 17) {
           const colour = `#${hex(r)}${hex(g)}${hex(b)}`;
-          for (const y of clampedLuminances(colour, clamp(LIGHT_RULE, "primary"))) worst = Math.min(worst, contrast(y, lightest));
-          for (const y of clampedLuminances(colour, clamp(DARK_RULES[0], "primary"))) worst = Math.min(worst, contrast(y, darkest));
+          for (const y of clampedLuminances(colour, clamp(LIGHT_RULE, "primary"))) worst = Math.min(worst, contrast(y, darkestLight));
+          for (const y of clampedLuminances(colour, clamp(DARK_RULES[0], "primary"))) worst = Math.min(worst, contrast(y, lightestDark));
         }
       }
     }
     expect(worst).toBeGreaterThanOrEqual(NON_TEXT);
+  });
+
+  it("would fail a dark design without the bounds DesignTokenWriter writes", () => {
+    // Guards the guard: the light rule's own fallback pulls a bright brand colour toward a dark
+    // generated page (#ff66ff on its surface drops from 6.1:1 to about 2.7:1).
+    const surface = hslHex(300, 0.12, 0.16);
+    expect(isDarkFill(surface)).toBe(true);
+    const ratios = clampedLuminances("#ff66ff", clamp(LIGHT_RULE, "primary")).map((y) => contrast(y, luminance(hexToLinear(surface))));
+    expect(Math.min(...ratios)).toBeLessThan(NON_TEXT);
+    const fixed = clampedLuminances("#ff66ff", lightSchemeBound(surface, "primary")).map((y) => contrast(y, luminance(hexToLinear(surface))));
+    expect(Math.min(...fixed)).toBeGreaterThanOrEqual(NON_TEXT);
   });
 
   it("falls back to the raw tokens where the browser can't work the clamp out", () => {
