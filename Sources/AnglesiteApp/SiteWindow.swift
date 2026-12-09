@@ -1811,6 +1811,33 @@ struct SiteWindow: View {
         } message: {
             Text("This will remove the file from your site. You can bring it back with Edit ▸ Undo.")
         }
+        // Resuming after going back (#2213 §4): one question, about the site, never about files.
+        .alert(
+            "Resume Publishing",
+            isPresented: Binding(
+                get: { model.resumeQuestion != nil },
+                set: { if !$0 { model.resumeQuestion = nil } }),
+            presenting: model.resumeQuestion
+        ) { question in
+            Button("Publish My Newer Changes") { model.publishNewerChanges() }
+            if question.restoring != nil {
+                Button(ResumeQuestionCopy.keepTitle(question.liveVersionDate)) { model.keepLiveVersionAndEdit() }
+            }
+            Button("Cancel", role: .cancel) { model.resumeQuestion = nil }
+        } message: { question in
+            Text(ResumeQuestionCopy.message(question))
+        }
+        .alert(
+            "Couldn't keep that version",
+            isPresented: Binding(
+                get: { model.resumeFailureMessage != nil },
+                set: { if !$0 { model.resumeFailureMessage = nil } }),
+            presenting: model.resumeFailureMessage
+        ) { _ in
+            Button("OK", role: .cancel) { model.resumeFailureMessage = nil }
+        } message: { message in
+            Text(message)
+        }
         .alert(
             model.contentActionKind.failureTitle,
             isPresented: Binding(

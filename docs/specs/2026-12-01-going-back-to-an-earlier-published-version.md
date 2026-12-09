@@ -309,7 +309,15 @@ relatively and spoken absolutely ("Tuesday, December 1 at 3:12 PM").
    and `last_deployed_from` aside). Anything the copy didn't carry stops it before it goes
    live, and the details go to the log.
 4. **Resume decision.** Add the resume question and "Keep … and edit from there", the new git
-   commit restoring `sourceCommit`.
+   commit restoring `sourceCommit`. `ResumeDecision` (`AnglesiteCore`) asks only when the newest
+   history entry is a go-back and the site's files differ from its `sourceCommit` (or that
+   couldn't be checked). A plain pause resumes as it paused. `SourceRestore` writes the earlier
+   commit's files over the current ones and commits them on top, in-process (the sandbox can't
+   run `git`). Uncommitted changes from another app (#2244) are committed first, on their own, so
+   they stay in the history too. The preview catches up with `syncFromHost`, and resuming then
+   publishes the site's files even if no edit was waiting. "Publish My Newer Changes" does the
+   same without restoring. The version is named by weekday within the last week and by date
+   before that.
 
 Each slice ships behind the previous one. Slices 1–2 carry no risk to a live site.
 

@@ -98,12 +98,16 @@ final class InvisiblePublishCoordinator {
     /// chosen right after the window opens isn't lost to it.
     /// Stop Publishing (#2315) and Publish Site use this too, so there is one pause.
     /// `publishingNow`: see ``InvisiblePublishQueue/resume(publishingNow:)``.
-    func setPaused(_ paused: Bool, publishingNow: Bool = false) async -> Bool? {
+    ///
+    /// `publishingSiteFiles` (resuming only) publishes the site's files on resume even when no
+    /// edit is waiting: after going back, the files are newer than the live site (#2213 §4).
+    func setPaused(_ paused: Bool, publishingNow: Bool = false, publishingSiteFiles: Bool = false) async -> Bool? {
         guard let queue else { return nil }
         // Set before any await, so a publish the queue begins meanwhile is refused.
         if paused { isPaused = true }
         await startTask?.value
         guard self.queue === queue else { return nil }
+        if !paused, publishingSiteFiles { await queue.recordEdit() }
         if paused { await queue.pause() } else { await queue.resume(publishingNow: publishingNow) }
         isPaused = await queue.isPublishingPaused()
         return isPaused

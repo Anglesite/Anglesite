@@ -2252,6 +2252,9 @@
         }
       }
     },
+    "Couldn't keep that version" : {
+
+    },
     "Couldn't leave %@: %@" : {
       "localizations" : {
         "en" : {
@@ -3421,6 +3424,9 @@
     "Justify" : {
 
     },
+    "Keep %@'s Version and Edit From There" : {
+
+    },
     "Keep @%@" : {
 
     },
@@ -3446,6 +3452,9 @@
 
     },
     "Keep the Original" : {
+
+    },
+    "Keep the Version from %@ and Edit From There" : {
 
     },
     "Keep which version" : {
@@ -4635,6 +4644,9 @@
     "Publish DNS Records adds these TXT records and connects mta-sts.%@ to this site, so mail servers can read the policy. The MTA-STS ID changes automatically when this policy changes." : {
 
     },
+    "Publish My Newer Changes" : {
+
+    },
     "Publish Post" : {
 
     },
@@ -4726,6 +4738,9 @@
 
     },
     "Publishing was interrupted. Your edits are saved. Try again in a few minutes." : {
+
+    },
+    "Publishing your newer changes replaces that version. Keeping it puts your pages back to how they were then; your newer changes stay in your site's history." : {
 
     },
     "Publishing…" : {
@@ -6875,6 +6890,9 @@
     "Your page is unchanged." : {
 
     },
+    "Your pages couldn't be put back to that version. Nothing was lost, and publishing is still paused." : {
+
+    },
     "Your pages will look the same; only design or code will change." : {
 
     },
@@ -6891,6 +6909,12 @@
 
     },
     "Your site is showing the version from %@. New changes won't be published until you resume." : {
+
+    },
+    "Your site is showing the version from %@. You have newer changes that aren't on it." : {
+
+    },
+    "Your site is showing the version from %@. You may have newer changes that aren't on it." : {
 
     },
     "Your site is unchanged." : {
