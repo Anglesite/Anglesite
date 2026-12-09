@@ -129,6 +129,7 @@ enum SiteAssistantSessionFactory {
                                     text: "applying generated alt text failed: \(reply.message ?? "unknown error")"
                                 )
                             }
+                            return reply.status == .applied
                         },
                         reviewer: reviewer,
                         log: { message in
