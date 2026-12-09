@@ -122,6 +122,9 @@ final class SiteWindowModel {
     private(set) var invisiblePublishState: InvisiblePublishQueue.State = .idle {
         didSet { if invisiblePublishState != oldValue { invisiblePublishStateChangedAt = .now } }
     }
+    /// Whether the owner paused automatic publishing for this site (#2213). Separate from
+    /// ``invisiblePublishState``, which can show a failure while paused.
+    private(set) var isPublishingPaused = false
     /// When ``invisiblePublishState`` was last entered, so a later Publish Site success can
     /// supersede a stale background failure in ``publishStatus`` (#2212).
     private(set) var invisiblePublishStateChangedAt: Date = .distantPast
@@ -132,7 +135,8 @@ final class SiteWindowModel {
             isPublishing: deploy.isRunning,
             lastPublished: deploy.lastPublished,
             hasPublishedBefore: deploy.hasPublishedBefore,
-            queueStateChangedAt: invisiblePublishStateChangedAt)
+            queueStateChangedAt: invisiblePublishStateChangedAt,
+            isPaused: isPublishingPaused)
     }
     var publish = PublishModel()
     var backup = BackupModel()
@@ -145,6 +149,12 @@ final class SiteWindowModel {
     /// observation, and the conflict banner/resolution sheet. No-ops entirely for a package that
     /// doesn't live in iCloud Drive — see `SyncModel.start(package:)`.
     var sync = SyncModel()
+    /// Website ▸ Earlier Versions… (#2213).
+    var earlierVersions = EarlierVersionsModel()
+    /// When the version visitors see was published: the newest publish, or the one the newest
+    /// go-back copied (#2213). Refreshed when publishing pauses and after going back, so the
+    /// Publishing paused popover names the right version.
+    private(set) var liveVersionDate: Date?
     // Chat is now on both targets and backed by the on-device `FoundationModelAssistant`;
     // the panel UI is target-agnostic.
     /// `nil` until the site resolves in `loadAndStart`. The `didSet` hands a pending input-focus
@@ -252,13 +262,17 @@ final class SiteWindowModel {
     func makeEditReviewer(sourceDirectory: URL) -> AssistantProposalReviewer {
         let inbox = assistantProposals
         return { [weak self] proposal, apply in
+            // Every file the change wrote becomes one ⌘Z step (#2330: a theme writes several).
             let undoable = AssistantEditSnapshot.wrap(
-                apply, relativePath: proposal.filePath, sourceDirectory: sourceDirectory,
-                register: { path, before, after in
+                apply, relativePaths: proposal.filePaths, sourceDirectory: sourceDirectory,
+                register: { changes in
                     await MainActor.run {
-                        self?.contentUndoCoordinator.register(ContentUndoCoordinator.Mutation(
-                            relativePath: path, before: before, after: after,
-                            actionName: String(localized: "Assistant Suggestion")))
+                        let actionName = String(localized: "Assistant Suggestion")
+                        self?.contentUndoCoordinator.register(group: changes.map {
+                            ContentUndoCoordinator.Mutation(
+                                relativePath: $0.relativePath, before: $0.before, after: $0.after,
+                                actionName: actionName)
+                        })
                     }
                 })
             return await inbox.review(proposal, apply: undoable)
@@ -662,9 +676,12 @@ final class SiteWindowModel {
             // #2315: Stop Publishing also stops the background queue, so the stopped changes
             // don't go online a few seconds later anyway. Only an owner-started publish can end
             // as `.canceled`.
-            if case .canceled = phase { self?.invisiblePublish.pause() }
+            // It's the same pause as Pause Automatic Publishing (#2213), so the status and
+            // Website ▸ Resume Publishing follow it.
+            if case .canceled = phase { Task { await self?.setPublishingPaused(true) } }
         }
-        deploy.onOwnerStartedPublish = { [weak self] in self?.invisiblePublish.resume() }
+        // Publish Site publishes itself, so background publishing resumes on its normal schedule.
+        deploy.onOwnerStartedPublish = { [weak self] in Task { await self?.setPublishingPaused(false) } }
     }
 
     /// Re-reads `SiteSettings.communityActorURL != nil` from disk and updates the cached
@@ -3410,20 +3427,132 @@ final class SiteWindowModel {
                 guard let self else { return .deferred(reason: "the site window closed") }
                 return await self.performInvisiblePublish(siteID: site.id)
             },
-            onStateChange: { [weak self] state in self?.invisiblePublishState = state }
+            onStateChange: { [weak self] state in self?.invisiblePublishState = state },
+            onPausedChange: { [weak self] paused in
+                self?.isPublishingPaused = paused
+                if paused { Task { await self?.refreshLiveVersionDate() } }
+            }
         )
     }
 
     private func stopInvisiblePublishing() {
         invisiblePublish.stop()
         invisiblePublishState = .idle
+        isPublishingPaused = false
+    }
+
+    /// Whether Website ▸ Pause Automatic Publishing applies: a site is open, it has been
+    /// published (pausing holds visitors on the last published version, so there must be one),
+    /// and publishing isn't already paused.
+    var canPauseAutomaticPublishing: Bool {
+        site?.isValid == true && !isPublishingPaused
+            && (deploy.lastPublished != nil || deploy.hasPublishedBefore)
+    }
+
+    /// Whether Website ▸ Resume Publishing applies.
+    var canResumePublishing: Bool { site?.isValid == true && isPublishingPaused }
+
+    /// Holds automatic publishing until the owner resumes (#2213, design doc §4). Edits keep
+    /// being saved; they publish on resume.
+    func pauseAutomaticPublishing() {
+        Task {
+            await setPublishingPaused(true)
+            // The status line doesn't announce a pause (the action that paused it does), so
+            // say it here.
+            guard isPublishingPaused else { return }
+            NSAccessibility.post(
+                element: NSApp as Any, notification: .announcementRequested,
+                userInfo: [
+                    .announcement: String(localized: "Automatic publishing paused"),
+                    .priority: NSAccessibilityPriorityLevel.high.rawValue,
+                ])
+        }
+    }
+
+    /// Resumes automatic publishing; changes made while paused publish at once.
+    func resumePublishing() {
+        Task {
+            await setPublishingPaused(false, publishingNow: true)
+            // Announced here, when it happens, rather than when the next publish finishes (which
+            // can take a while, or fail).
+            guard !isPublishingPaused else { return }
+            NSAccessibility.post(
+                element: NSApp as Any, notification: .announcementRequested,
+                userInfo: [
+                    .announcement: String(localized: "Publishing resumed"),
+                    .priority: NSAccessibilityPriorityLevel.high.rawValue,
+                ])
+        }
+    }
+
+    /// `publishingNow`: when resuming, publish waiting changes at once (Resume Publishing) rather
+    /// than on the normal schedule (Publish Site, which publishes itself).
+    private func setPublishingPaused(_ paused: Bool, publishingNow: Bool = false) async {
+        if let now = await invisiblePublish.setPaused(paused, publishingNow: publishingNow) { isPublishingPaused = now }
+    }
+
+    // MARK: - Earlier versions (#2213)
+
+    /// Whether Website ▸ Earlier Versions… applies: a site is open and has been published.
+    var canShowEarlierVersions: Bool {
+        site?.isValid == true && (deploy.lastPublished != nil || deploy.hasPublishedBefore)
+    }
+
+    /// Opens the Earlier Versions sheet.
+    func showEarlierVersions() {
+        guard let site, canShowEarlierVersions else { return }
+        earlierVersions.performGoBack = { [weak self] entry, leavingPaused in
+            guard let self else { return .failed }
+            return await self.goBack(to: entry, leavingPaused: leavingPaused)
+        }
+        earlierVersions.isPublishingPaused = { [weak self] in self?.isPublishingPaused ?? false }
+        Task { await earlierVersions.open(configDirectory: site.configDirectory) }
+    }
+
+    /// Goes back to `entry` (design doc §3–§4): pauses automatic publishing first, so no
+    /// publish lands in the middle or right after, and leaves it paused on success, so newer
+    /// changes don't replace the version the owner chose. On failure, publishing returns to how
+    /// it was. Returns `nil` on success.
+    ///
+    /// `leavingPaused: false` (Undo Go Back, when publishing wasn't paused before the go-back it
+    /// undoes) resumes publishing once it has gone back, so Undo puts things back as they were.
+    func goBack(to entry: PublishHistoryEntry, leavingPaused: Bool = true) async -> PublishGoBack.Failure? {
+        guard let site else { return .notRestorable }
+        let wasPaused = isPublishingPaused
+        await setPublishingPaused(true)
+        // §3 step 1: never go back unpaused, or a waiting edit would publish over the version.
+        guard isPublishingPaused else {
+            await LogCenter.shared.append(
+                source: "deploy:\(site.id)", stream: .stderr,
+                text: "couldn't go back: automatic publishing couldn't be paused first (it hasn't started yet)")
+            return .failed
+        }
+        let date = entry.publishedAt.formatted(.dateTime.weekday(.wide).month(.wide).day().hour().minute())
+        let result = await deploy.goBack(
+            to: entry, siteID: site.id, siteDirectory: site.sourceDirectory, configDirectory: site.configDirectory,
+            message: String(localized: "Went back to the version from \(date)"))
+        switch result {
+        case .success:
+            await refreshLiveVersionDate()
+            if !leavingPaused { await setPublishingPaused(false, publishingNow: true) }
+            return nil
+        case .failure(let failure):
+            if !wasPaused { await setPublishingPaused(false, publishingNow: true) }
+            return failure
+        }
+    }
+
+    private func refreshLiveVersionDate() async {
+        guard let site else { liveVersionDate = nil; return }
+        let entries = await PublishHistoryStore(configDirectory: site.configDirectory).entries()
+        liveVersionDate = EarlierVersions.liveVersion(in: entries)?.publishedAt
     }
 
     private func performInvisiblePublish(siteID: String) async -> InvisiblePublishQueue.Result {
         guard let site, site.id == siteID else { return .deferred(reason: "the site is no longer open") }
         // #2315: the queue can begin a publish just before a pause reaches it; refuse that one.
         // The queue keeps the work pending and reports `.paused`, not this reason.
-        guard !invisiblePublish.isPaused else { return .deferred(reason: "the owner stopped publishing") }
+        guard !invisiblePublish.isPaused else { return .deferred(reason: "automatic publishing is paused") }
         guard !backup.isRunning, !audit.isRunning else {
             return .deferred(reason: "another site operation is running")
         }

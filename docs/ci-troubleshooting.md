@@ -77,7 +77,7 @@ in this repo's Swift code.
 ## `build-test` — main macOS build/test (macos-26)
 
 **What it runs:** checks out the sibling `anglesite-skills` plugin (pinned to
-a specific tag — see `ref: v1.15.0` in the job), installs its deps, verifies
+a specific tag — see `ref: v1.15.2` in the job), installs its deps, verifies
 the `container-image.json`, `website-template.json` and `emdash-site.json`
 attributions manifests, builds the package in debug, runs the full `swift test --parallel`
 (skipping the timing-sensitive filter), then runs the timing-sensitive
@@ -210,9 +210,10 @@ real subprocess spawns, `ContinuousClock` deadlines — in their own
 low-concurrency `swift test` invocation, isolated from `build-test`'s
 ~4,700-test `--parallel` run. `build-test`'s main `Test` step explicitly
 `--skip`s this same filter, so each suite runs exactly once, in the "Test
-(timing-sensitive suites, isolated process)" step that follows it. No
-`ANGLESITE_PLUGIN_PATH` is set for that step (matching the old lane), so the
-e2e-gated variants inside these suites stay skipped.
+(timing-sensitive suites, isolated process)" step that follows it. That step
+sets `ANGLESITE_PLUGIN_PATH` (#2466), so the sidecar e2e suites in the filter
+(`MCPClientHTTPEndToEndTests`, `AppliesEditEndToEndTests`) run there instead of
+skipping; no other suite in the filter is gated on it.
 
 **Why this step exists:** `build-test`'s shared GCD/dispatch thread pool gets
 oversubscribed badly enough under full parallel load that these suites miss

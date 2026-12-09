@@ -31,7 +31,7 @@ public enum E2EPrerequisites {
         // `sharp` means an incomplete install yields a *skip* with a clear reason instead of an
         // opaque connect timeout. (CI installs deps fresh, so this only bites stale local checkouts.)
         // The MCP SDK is `@modelcontextprotocol/sdk` in older sidecars and the split v2 packages in
-        // newer ones (v1.14.0, CI's pin): `server/index-tools.mjs` imports `@modelcontextprotocol/server`
+        // newer ones (v1.14.0 and later): `server/index-tools.mjs` imports `@modelcontextprotocol/server`
         // and `server/http-server.mjs` imports `@modelcontextprotocol/node`. Accept either generation
         // (checking only the old name would make every gated E2E test skip silently on a newer pin),
         // but require both v2 packages so a partial install skips instead of timing out.

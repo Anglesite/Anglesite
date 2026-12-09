@@ -37,6 +37,12 @@ struct SuggestionCard: View {
     /// False when the suggestion can no longer be applied (e.g. the page text it replaces has
     /// changed). Disables Use Suggestion and Edit only; Dismiss and the extra actions still work.
     let canUse: Bool
+    /// False when the suggestion only summarizes the change (a theme, a plan), so there is no
+    /// text to edit: the card hides Edit.
+    let canEdit: Bool
+    /// Set when the owner's accept did not land (#2330). Shown under the suggestion; Use
+    /// Suggestion becomes Try Again.
+    let failureMessage: String?
     /// Whether an empty suggestion means "keep it as it is" (true: a freshly dropped image already
     /// has an empty description, so the card offers Keep Empty / Describe…) or "make it empty"
     /// (false: Use Suggestion clears the current value).
@@ -49,6 +55,7 @@ struct SuggestionCard: View {
     init(
         label: String, source: String, detail: String? = nil, suggestion: String,
         emptyExplanation: String = "", fieldLabel: String, isBusy: Bool = false, canUse: Bool = true,
+        canEdit: Bool = true, failureMessage: String? = nil,
         emptyIsCurrent: Bool = true, extraActions: [ExtraAction] = [],
         onUse: @escaping (String) -> Void, onDismiss: @escaping () -> Void
     ) {
@@ -60,6 +67,8 @@ struct SuggestionCard: View {
         self.fieldLabel = fieldLabel
         self.isBusy = isBusy
         self.canUse = canUse
+        self.canEdit = canEdit
+        self.failureMessage = failureMessage
         self.emptyIsCurrent = emptyIsCurrent
         self.extraActions = extraActions
         self.onUse = onUse
@@ -102,8 +111,15 @@ struct SuggestionCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
+            if let failureMessage {
+                Label(failureMessage, systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             HStack {
-                if suggestion.isEmpty && emptyIsCurrent && !isEditing {
+                if suggestion.isEmpty && emptyIsCurrent && !isEditing && failureMessage == nil {
                     // Decorative: the description is already empty, so "using" the suggestion
                     // would change nothing. Offer what the owner can actually decide instead.
                     Button("Keep Empty") { onDismiss() }
@@ -111,11 +127,11 @@ struct SuggestionCard: View {
                     Button("Describe…") { startEditing() }
                 } else {
                     Group {
-                        Button(suggestion.isEmpty && emptyIsCurrent ? "Use Description" : "Use Suggestion") {
+                        Button(useTitle) {
                             onUse(isEditing ? draft : suggestion)
                         }
                         .buttonStyle(.borderedProminent)
-                        if !isEditing {
+                        if !isEditing && canEdit {
                             Button("Edit") { startEditing() }
                         }
                     }
@@ -134,6 +150,11 @@ struct SuggestionCard: View {
         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(label))
+    }
+
+    private var useTitle: LocalizedStringKey {
+        if failureMessage != nil { return "Try Again" }
+        return suggestion.isEmpty && emptyIsCurrent ? "Use Description" : "Use Suggestion"
     }
 
     private func startEditing() {
