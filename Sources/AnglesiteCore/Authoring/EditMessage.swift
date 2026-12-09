@@ -62,6 +62,10 @@ public struct EditMessage: Sendable, Equatable {
         /// `"deleteBlock"` — delete a node and its subtree (WYSIWYG editor). Carries a
         /// `component` payload.
         public static let deleteBlock = "deleteBlock"
+        /// `"duplicateBlock"` — copy a node and its whole subtree in again as its next sibling,
+        /// from the page source (WYSIWYG editor Duplicate, #2351). Carries a `component` payload
+        /// with `nodeId`; the reply's inverse is a `deleteBlock` of the copy.
+        public static let duplicateBlock = "duplicateBlock"
         /// `"editText"` — replace a text node's rich-text runs (WYSIWYG editor honest-runs
         /// inline editing). Carries a `component` payload.
         public static let editText = "editText"

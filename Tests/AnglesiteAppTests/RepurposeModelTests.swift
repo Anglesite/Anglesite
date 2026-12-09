@@ -92,4 +92,30 @@ import AnglesiteCore
         #expect(model.variants.isEmpty)
         #expect(model.showsModelTierBadge)
     }
+
+    /// A failed write of the syndication trail (#2292): the owner gets what happened, that the
+    /// post is unchanged, and the button to click again; the thrown error stays under Show
+    /// Details. A directory where the post file was makes the read throw.
+    @MainActor
+    @Test("a failed syndication save keeps the raw error under Show Details only")
+    func saveSyndicationFailureHasDetails() throws {
+        let siteDirectory = try makeSiteWithPost(slug: "post")
+        defer { try? FileManager.default.removeItem(at: siteDirectory) }
+        let model = RepurposeModel(
+            siteID: "s", sourceDirectory: siteDirectory, slug: "post",
+            conventionsStore: makeConventionsStore(), repurposer: nil)
+        let post = try #require(PostSource.load(slug: "post", sourceDirectory: siteDirectory))
+        model.post = post
+        let postFile = siteDirectory.appendingPathComponent(post.filePath)
+        try FileManager.default.removeItem(at: postFile)
+        try FileManager.default.createDirectory(at: postFile, withIntermediateDirectories: false)
+        model.publishedURLs = ["Mastodon": "https://example.social/@me/1"]
+
+        model.saveSyndication()
+
+        #expect(!model.syndicationSaved)
+        #expect(model.errorMessage == "Anglesite couldn't record the published URLs for this post. The post is unchanged. Click Record Published URLs to try again.")
+        #expect(model.errorMessageDetail != nil)
+        #expect(model.errorMessage?.contains(post.filePath) == false)
+    }
 }
