@@ -811,6 +811,9 @@
     "Anglesite couldn't look up %@ on Cloudflare." : {
 
     },
+    "Anglesite couldn't make this email address a link. It's marked on the page: select it, then choose Format ▸ Add Link, or delete it." : {
+
+    },
     "Anglesite couldn't make website icons from that image." : {
 
     },
@@ -851,6 +854,9 @@
 
     },
     "Anglesite couldn't read your GitHub sign-in." : {
+
+    },
+    "Anglesite couldn't remove it. Show Details says how to fix it by hand." : {
 
     },
     "Anglesite couldn't remove the moderator." : {
@@ -1685,6 +1691,9 @@
 
     },
     "Closes this message and opens %@." : {
+
+    },
+    "Closes this message, opens %@, and makes the email address a link visitors can use." : {
 
     },
     "Cloudflare" : {
@@ -2934,6 +2943,9 @@
     "Fix each item below, then publish again." : {
 
     },
+    "Fixed. The file stays on this Mac, and Anglesite won't send it." : {
+
+    },
     "Flip Horizontally" : {
 
     },
@@ -3376,6 +3388,9 @@
     "Keep which version of %@" : {
 
     },
+    "Keeps this file on this Mac, and stops Anglesite from sending it anywhere." : {
+
+    },
     "Key Props" : {
 
     },
@@ -3592,6 +3607,9 @@
 
     },
     "Mail domain" : {
+
+    },
+    "Make It a Link" : {
 
     },
     "Makes this change to the page." : {
@@ -4032,6 +4050,9 @@
 
     },
     "Nothing is waiting to publish — close this and click Publish Site again." : {
+
+    },
+    "Nothing on your site changed. New changes wait until you choose Publish Site." : {
 
     },
     "Nothing to sync yet — this site has no saved changes." : {
@@ -4572,6 +4593,12 @@
     "Publishing needs a one-time sign-in to your Cloudflare account." : {
 
     },
+    "Publishing paused" : {
+
+    },
+    "Publishing stopped" : {
+
+    },
     "Publishing was interrupted." : {
 
     },
@@ -4723,6 +4750,9 @@
 
     },
     "Remove Highlights and Comments" : {
+
+    },
+    "Remove It" : {
 
     },
     "Remove Link" : {
@@ -5602,6 +5632,15 @@
     "Stop" : {
 
     },
+    "Stop Publishing" : {
+
+    },
+    "Stop before anything goes public. Your edits stay saved." : {
+
+    },
+    "Stopping…" : {
+
+    },
     "Stream" : {
 
     },
@@ -5762,6 +5801,9 @@
 
     },
     "The domain must be managed in Cloudflare. Your API token needs Zone DNS Read and Edit permissions." : {
+
+    },
+    "The email address is now a link." : {
 
     },
     "The feeds you already follow are unchanged." : {
@@ -6025,6 +6067,9 @@
     "This site's saved domain settings don't match what's live on Cloudflare. Review and reconcile before publishing again." : {
 
     },
+    "This text includes a button or a value that fills in by itself, so it can't be edited here." : {
+      "comment" : "Block editor notice, also read by VoiceOver: the owner pressed Return on text that also holds a part the editor can't keep, such as a button or a value the site fills in."
+    },
     "This will remove the file from your site. You can bring it back with Edit ▸ Undo." : {
 
     },
@@ -6056,6 +6101,9 @@
 
     },
     "Tone: %@" : {
+
+    },
+    "Too late to stop: your changes are already going online." : {
 
     },
     "Top" : {
@@ -6537,6 +6585,9 @@
 
     },
     "You closed the sign-in page before finishing. Sign in when you're ready." : {
+
+    },
+    "You stopped publishing. New changes wait until you choose Publish Site." : {
 
     },
     "Your Cloudflare sign-in can't read your EmDash sites, so they can't be found. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here." : {

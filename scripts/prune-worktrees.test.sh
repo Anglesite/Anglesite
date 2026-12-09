@@ -133,7 +133,10 @@ assert_exists "remove: open-pr kept"                      "$wt/open-pr"
 assert_gone   "remove: stale DerivedData removed"         "$dd/Anglesite-stale"
 assert_gone   "remove: freed worktree's DerivedData removed" "$dd/Anglesite-forclean"
 assert_exists "remove: live DerivedData kept"             "$dd/Anglesite-live"
-if git -C "$main" worktree list --porcelain | grep -q "merged-clean"; then
+# Capture the list before grepping: under pipefail, `git … | grep -q` can lose `git` to SIGPIPE,
+# and the `if` then reports "deregistered" even while the worktree is still listed (#2418).
+registered=$(git -C "$main" worktree list --porcelain)
+if grep -q "merged-clean" <<<"$registered"; then
   fail "remove: merged-clean still registered in git worktree list"
 else
   pass "remove: merged-clean deregistered"

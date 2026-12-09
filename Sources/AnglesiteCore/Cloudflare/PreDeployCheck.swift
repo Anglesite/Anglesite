@@ -113,6 +113,8 @@ public actor PreDeployCheck {
         public let remediation: String?
         /// Where in `file` the first match is, for a check that matches a value (#2306).
         public let location: Location?
+        /// The repair the app can make for this finding, when the scan offers one (#2306).
+        public let fix: Fix?
 
         /// Memberwise initializer, used by tests and by Swift-side scanners (e.g.
         /// `WellKnownInventory`) that merge their own findings into the scan outcome.
@@ -122,7 +124,8 @@ public actor PreDeployCheck {
             file: String? = nil,
             detail: String? = nil,
             remediation: String? = nil,
-            location: Location? = nil
+            location: Location? = nil,
+            fix: Fix? = nil
         ) {
             self.category = category
             self.message = message
@@ -130,6 +133,7 @@ public actor PreDeployCheck {
             self.detail = detail
             self.remediation = remediation
             self.location = location
+            self.fix = fix
         }
     }
 
@@ -208,6 +212,8 @@ public actor PreDeployCheck {
         public let remediation: String?
         /// Where in `file` the first match is, when the check reports one (#2306).
         public let location: Location?
+        /// The repair the app can make for this finding, when the scan offers one (#2306).
+        public let fix: Fix?
 
         /// Memberwise initializer, used by tests and by Swift-side scanners
         /// (`RouteCoverageScanner`, `WellKnownInventory`) that merge their own findings into
@@ -218,7 +224,8 @@ public actor PreDeployCheck {
             file: String? = nil,
             detail: String? = nil,
             remediation: String? = nil,
-            location: Location? = nil
+            location: Location? = nil,
+            fix: Fix? = nil
         ) {
             self.category = category
             self.message = message
@@ -226,6 +233,7 @@ public actor PreDeployCheck {
             self.detail = detail
             self.remediation = remediation
             self.location = location
+            self.fix = fix
         }
     }
 
@@ -258,6 +266,24 @@ public actor PreDeployCheck {
             let position = "\(line):\(column)"
             let place = file.map { "\($0):\(position)" } ?? "line \(position)"
             return "\(place) (\(excerpt))"
+        }
+    }
+
+    /// A repair the app can make for a finding (#2306; owner decision 2026-12-08). Raw values
+    /// match `IssueFix` in `gate-checks.ts`. A value this build doesn't know decodes as
+    /// `.unsupported`, so a newer scan never makes the whole report unreadable; the app shows
+    /// no repair button for it.
+    public enum Fix: String, Sendable, Equatable, Codable {
+        /// Keep an environment file out of git (`.gitignore` + untrack, file stays on disk).
+        case ignoreFile = "ignore-file"
+        /// Turn a plain email address on a built page into a `mailto:` link.
+        case mailtoLink = "mailto-link"
+        /// A repair this build doesn't know.
+        case unsupported
+
+        public init(from decoder: Decoder) throws {
+            let raw = try decoder.singleValueContainer().decode(String.self)
+            self = Fix(rawValue: raw) ?? .unsupported
         }
     }
 
