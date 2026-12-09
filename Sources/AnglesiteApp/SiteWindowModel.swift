@@ -264,21 +264,25 @@ final class SiteWindowModel {
         let conventionsStore = ProjectConventionsStore(configDirectory: configDirectory)
         return { [weak self] proposal, apply in
             var apply = apply
-            if case .brandVoice = proposal.kind {
+            if case .brandVoice(let answers) = proposal.kind {
                 apply = BrandVoiceUndo.wrap(
                     apply, engine: engine, store: conventionsStore, siteID: siteID,
-                    register: { before, after in
+                    limitTo: BrandVoiceUndo.savedFields(answers),
+                    register: { change in
+                        // Puts the changed brand-voice fields back to one side (#2398), then
+                        // shows the result in an open Style Guide. A failed write re-arms ⌘Z.
+                        let restore: @Sendable (BrandVoiceUndo.Fields, BrandVoiceUndo.Fields) async -> Bool = {
+                            [weak self] side, expected in
+                            let landed = await BrandVoiceUndo.restore(
+                                side, expecting: expected, fields: change.fields, engine: engine, store: conventionsStore, siteID: siteID)
+                            await self?.styleGuide?.refresh()
+                            return landed
+                        }
                         await MainActor.run {
                             self?.stateUndoCoordinator.register(StateUndoCoordinator.Step(
                                 actionName: String(localized: "Assistant Suggestion"),
-                                undo: {
-                                    await BrandVoiceUndo.restore(before, engine: engine, store: conventionsStore, siteID: siteID)
-                                    return true
-                                },
-                                redo: {
-                                    await BrandVoiceUndo.restore(after, engine: engine, store: conventionsStore, siteID: siteID)
-                                    return true
-                                }))
+                                undo: { await restore(change.before, change.after) },
+                                redo: { await restore(change.after, change.before) }))
                         }
                     })
             }

@@ -2,17 +2,18 @@ import Foundation
 import Testing
 @testable import AnglesiteCore
 
-/// #2358: an accepted assistant brand-voice save is one Undo step. The answers live in app state
-/// (the conventions engine and `Config/conventions.json`), so the undo snapshots both.
+/// #2358/#2398: an accepted assistant brand-voice save is one Undo step. The answers live in app
+/// state (the conventions engine and `Config/conventions.json`). The undo puts back only the
+/// brand-voice fields the save changed, so later changes to other fields are kept.
 @Suite("BrandVoiceUndo")
 struct BrandVoiceUndoTests {
-    private actor Steps {
-        private(set) var recorded: [(before: BrandVoiceUndo.Snapshot, after: BrandVoiceUndo.Snapshot)] = []
-        func add(_ before: BrandVoiceUndo.Snapshot, _ after: BrandVoiceUndo.Snapshot) { recorded.append((before, after)) }
+    private actor Changes {
+        private(set) var recorded: [BrandVoiceUndo.Change] = []
+        func add(_ change: BrandVoiceUndo.Change) { recorded.append(change) }
     }
 
     private let answers = BrandVoiceAnswers(
-        audience: "home cooks", toneWords: ["warm"], brandTerms: ["Anglesite"], avoidPhrases: [])
+        audience: "home cooks", toneWords: ["warm"], brandTerms: [], avoidPhrases: [])
 
     private func makeConfig() throws -> URL {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("brand-undo-\(UUID().uuidString)")
@@ -20,56 +21,143 @@ struct BrandVoiceUndoTests {
         return dir
     }
 
-    @Test("a first save undoes to no conventions at all, and redoes to the saved answers")
-    func firstSaveUndoesToNothing() async throws {
-        let config = try makeConfig()
-        defer { try? FileManager.default.removeItem(at: config) }
-        let engine = ProjectConventionsEngine()
-        let store = ProjectConventionsStore(configDirectory: config)
-        let steps = Steps()
-        let apply = BrandVoiceUndo.wrap(
-            { _ in await BrandVoiceWriter.save(self.answers, engine: engine, store: store, siteID: "s") },
+    private func wrapSave(
+        engine: ProjectConventionsEngine, store: ProjectConventionsStore, changes: Changes
+    ) -> @Sendable (String) async -> Bool {
+        let answers = self.answers
+        return BrandVoiceUndo.wrap(
+            { _ in await BrandVoiceWriter.save(answers, engine: engine, store: store, siteID: "s") },
             engine: engine, store: store, siteID: "s",
-            register: { before, after in await steps.add(before, after) })
-
-        #expect(await apply(""))
-
-        let recorded = await steps.recorded
-        #expect(recorded.count == 1)
-        let step = try #require(recorded.first)
-        #expect(step.before == BrandVoiceUndo.Snapshot(engine: nil, stored: nil))
-        #expect(step.after.stored != nil)
-
-        await BrandVoiceUndo.restore(step.before, engine: engine, store: store, siteID: "s")
-        #expect(await engine.conventions(siteID: "s") == nil)
-        #expect(await store.load() == nil)
-        #expect(!FileManager.default.fileExists(atPath: config.appendingPathComponent("conventions.json").path))
-
-        await BrandVoiceUndo.restore(step.after, engine: engine, store: store, siteID: "s")
-        #expect(await BrandVoiceUndo.capture(engine: engine, store: store, siteID: "s") == step.after)
+            register: { change in await changes.add(change) })
     }
 
-    @Test("undo puts back the earlier conventions, even with the engine already loaded")
-    func undoRestoresEarlierConventions() async throws {
+    @Test("a save records only the fields it changed")
+    func recordsChangedFields() async throws {
         let config = try makeConfig()
         defer { try? FileManager.default.removeItem(at: config) }
         let engine = ProjectConventionsEngine()
         let store = ProjectConventionsStore(configDirectory: config)
-        let earlier = BrandVoiceAnswers(audience: "students", toneWords: [], brandTerms: [], avoidPhrases: [])
-        await BrandVoiceWriter.save(earlier, engine: engine, store: store, siteID: "s")
-        let before = await BrandVoiceUndo.capture(engine: engine, store: store, siteID: "s")
-        let steps = Steps()
+        let changes = Changes()
+
+        #expect(await wrapSave(engine: engine, store: store, changes: changes)(""))
+
+        let change = try #require(await changes.recorded.first)
+        #expect(change.fields == [.audience, .toneDescriptors])
+        #expect(change.before.audience.value == "")
+        #expect(change.after.audience.value == "home cooks")
+        #expect(change.after.audience.isOverridden)
+    }
+
+    @Test("undo puts back the changed fields and keeps a later change to another field")
+    func undoKeepsLaterChanges() async throws {
+        let config = try makeConfig()
+        defer { try? FileManager.default.removeItem(at: config) }
+        let engine = ProjectConventionsEngine()
+        let store = ProjectConventionsStore(configDirectory: config)
+        let changes = Changes()
+        _ = await wrapSave(engine: engine, store: store, changes: changes)("")
+        let change = try #require(await changes.recorded.first)
+
+        // The owner sets brand terms in the Style Guide after the save.
+        await engine.applyOverride(siteID: "s", value: .brandTerms(["Anglesite"]))
+
+        #expect(await BrandVoiceUndo.restore(
+            change.before, expecting: change.after, fields: change.fields, engine: engine, store: store, siteID: "s"))
+        let undone = try #require(await engine.conventions(siteID: "s"))
+        #expect(undone.writing.audience == change.before.audience)
+        #expect(undone.writing.toneDescriptors == change.before.toneDescriptors)
+        #expect(undone.writing.brandTerms.value == ["Anglesite"])
+        #expect(await store.load() == undone)
+
+        #expect(await BrandVoiceUndo.restore(
+            change.after, expecting: change.before, fields: change.fields, engine: engine, store: store, siteID: "s"))
+        let redone = try #require(await engine.conventions(siteID: "s"))
+        #expect(redone.writing.audience.value == "home cooks")
+        #expect(redone.writing.brandTerms.value == ["Anglesite"])
+    }
+
+    @Test("a restore whose write fails reports it, so ⌘Z re-arms")
+    func failedWriteReported() async throws {
+        let config = try makeConfig()
+        defer { try? FileManager.default.removeItem(at: config) }
+        // A file where the Config folder should be: the store can't write under it.
+        let blocked = config.appendingPathComponent("blocked")
+        try "x".write(to: blocked, atomically: true, encoding: .utf8)
+        let engine = ProjectConventionsEngine()
+        let store = ProjectConventionsStore(configDirectory: blocked)
+        let fields = BrandVoiceUndo.Fields(.empty)
+
+        #expect(await BrandVoiceUndo.restore(
+            fields, expecting: fields, fields: [.audience], engine: engine, store: store, siteID: "s") == false)
+    }
+
+    @Test("undo and redo keep a later change to the same field (#2403 review)")
+    func laterSameFieldChangeKept() async throws {
+        let config = try makeConfig()
+        defer { try? FileManager.default.removeItem(at: config) }
+        let engine = ProjectConventionsEngine()
+        let store = ProjectConventionsStore(configDirectory: config)
+        let changes = Changes()
+        _ = await wrapSave(engine: engine, store: store, changes: changes)("")
+        let change = try #require(await changes.recorded.first)
+
+        // The owner changes the tone words in the Style Guide after the save.
+        await engine.applyOverride(siteID: "s", value: .toneDescriptors(["direct"]))
+
+        #expect(await BrandVoiceUndo.restore(
+            change.before, expecting: change.after, fields: change.fields, engine: engine, store: store, siteID: "s"))
+        let undone = try #require(await engine.conventions(siteID: "s"))
+        #expect(undone.writing.audience == change.before.audience)
+        #expect(undone.writing.toneDescriptors.value == ["direct"])
+
+        // After Undo, the owner sets the audience; Redo must not overwrite it.
+        await engine.applyOverride(siteID: "s", value: .audience("bakers"))
+        #expect(await BrandVoiceUndo.restore(
+            change.after, expecting: change.before, fields: change.fields, engine: engine, store: store, siteID: "s"))
+        let redone = try #require(await engine.conventions(siteID: "s"))
+        #expect(redone.writing.audience.value == "bakers")
+        #expect(redone.writing.toneDescriptors.value == ["direct"])
+    }
+
+    @Test("a change outside the saved answers is not part of the step (#2403 review)")
+    func limitedToSavedFields() async throws {
+        let config = try makeConfig()
+        defer { try? FileManager.default.removeItem(at: config) }
+        let engine = ProjectConventionsEngine()
+        let store = ProjectConventionsStore(configDirectory: config)
+        let changes = Changes()
+        let answers = self.answers
+        #expect(BrandVoiceUndo.savedFields(answers) == [.audience, .toneDescriptors])
         let apply = BrandVoiceUndo.wrap(
-            { _ in await BrandVoiceWriter.save(self.answers, engine: engine, store: store, siteID: "s") },
-            engine: engine, store: store, siteID: "s",
-            register: { before, after in await steps.add(before, after) })
+            { _ in
+                let saved = await BrandVoiceWriter.save(answers, engine: engine, store: store, siteID: "s")
+                // A rebuild lands while the save runs and changes another field.
+                await engine.applyOverride(siteID: "s", value: .brandTerms(["Anglesite"]))
+                return saved
+            },
+            engine: engine, store: store, siteID: "s", limitTo: BrandVoiceUndo.savedFields(answers),
+            register: { change in await changes.add(change) })
 
-        _ = await apply("")
-        let step = try #require(await steps.recorded.first)
-        #expect(step.before == before)
+        #expect(await apply(""))
+        let change = try #require(await changes.recorded.first)
+        #expect(change.fields == [.audience, .toneDescriptors])
+    }
 
-        await BrandVoiceUndo.restore(step.before, engine: engine, store: store, siteID: "s")
-        #expect(await BrandVoiceUndo.capture(engine: engine, store: store, siteID: "s") == before)
+    @Test("undo of a first save leaves stored conventions with the brand voice unset")
+    func undoOfFirstSave() async throws {
+        let config = try makeConfig()
+        defer { try? FileManager.default.removeItem(at: config) }
+        let engine = ProjectConventionsEngine()
+        let store = ProjectConventionsStore(configDirectory: config)
+        let changes = Changes()
+        #expect(await store.load() == nil)
+        _ = await wrapSave(engine: engine, store: store, changes: changes)("")
+        let change = try #require(await changes.recorded.first)
+
+        #expect(await BrandVoiceUndo.restore(
+            change.before, expecting: change.after, fields: change.fields, engine: engine, store: store, siteID: "s"))
+        let stored = try #require(await store.load())
+        #expect(BrandVoiceUndo.Fields(stored) == BrandVoiceUndo.Fields(.empty))
     }
 
     @Test("a save that changes nothing records no step")
@@ -78,12 +166,12 @@ struct BrandVoiceUndoTests {
         defer { try? FileManager.default.removeItem(at: config) }
         let engine = ProjectConventionsEngine()
         let store = ProjectConventionsStore(configDirectory: config)
-        let steps = Steps()
+        let changes = Changes()
         let apply = BrandVoiceUndo.wrap(
             { _ in false }, engine: engine, store: store, siteID: "s",
-            register: { before, after in await steps.add(before, after) })
+            register: { change in await changes.add(change) })
 
         #expect(await apply("") == false)
-        #expect(await steps.recorded.isEmpty)
+        #expect(await changes.recorded.isEmpty)
     }
 }
