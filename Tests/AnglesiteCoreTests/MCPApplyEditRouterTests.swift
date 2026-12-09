@@ -67,6 +67,8 @@ struct MCPApplyEditRouterTests {
         let reply = await router.apply(sampleMessage)
         #expect(reply.status == .failed)
         #expect(reply.message != nil)
+        // The router can't tell whether a thrown call landed: owner surfaces say so (#2292).
+        #expect(reply.failureKind == .previewUnreachable)
     }
 
     @Test("unsupportedOp maps to a clear message and machine-readable reason, not the raw error dump")
@@ -263,6 +265,8 @@ struct MCPApplyEditRouterTests {
         #expect(reply.status == .failed)
         #expect(reply.message?.contains("couldn't be saved to Source") == true)
         #expect(reply.message?.contains("canonical repo is dirty") == true)
+        #expect(reply.reason == "not-saved")
+        #expect(reply.failureKind == .notSaved)
         // Not persisted — a consumer keying off `commit != nil` instead of `status` must not
         // mistake this for a landed edit.
         #expect(reply.commit == nil)

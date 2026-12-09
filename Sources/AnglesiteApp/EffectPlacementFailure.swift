@@ -41,24 +41,28 @@ enum EffectPlacementFailure {
     /// then fail to save, so this makes no "unchanged" claim. `reply.message` can be a raw error
     /// (`"\(error)"` in the router's generic catch) and goes only in `detail`.
     static func refused(_ reply: EditReply) -> OwnerFacingCopy.Failure {
-        let detail = [reply.reason.map { "reason: \($0)" }, reply.message]
-            .compactMap { $0 }.joined(separator: "\n")
+        let detail = reply.technicalDetail
         let summary: String
-        switch (reply.status, reply.reason) {
-        case (_, "set-aside"):
+        switch reply.failureKind {
+        case .setAside:
             // Already written for the owner by the router (#2251): not saved, a copy kept, the
             // preview put back.
             summary = reply.message ?? String(localized: "Anglesite couldn't place the effect. Try again.")
-        case (_, "unsupported-op"):
+        case .previewOutOfDate:
             summary = OwnerPhrasing.compose(
                 happened: String(localized: "Anglesite couldn't place the effect because this site's preview needs an update."),
                 next: String(localized: "Update Anglesite, then try again."))
-        case (.ambiguous, _):
+        case .notSaved:
+            summary = OwnerPhrasing.compose(
+                happened: String(localized: "Anglesite placed the effect in the preview but couldn't save it."),
+                safe: String(localized: "Your saved site is unchanged."),
+                next: String(localized: "Try again."))
+        case .ambiguous:
             summary = ambiguousMatch
         default:
             summary = String(localized: "Anglesite couldn't place the effect. Try again.")
         }
-        return OwnerFacingCopy.Failure(summary: summary, detail: detail.isEmpty ? nil : detail)
+        return OwnerFacingCopy.Failure(summary: summary, detail: detail)
     }
 
     /// `PlacementMatcher` found no element for the click. Nothing was edited.

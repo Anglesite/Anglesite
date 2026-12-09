@@ -83,7 +83,7 @@ public struct MCPApplyEditRouter: EditRouter {
         // test seam, where a fake `toolCaller` with no cancellation awareness is injected; this
         // guard is then the single checkpoint that turns a pre-call cancel into a "canceled" reply.
         if Task.isCancelled {
-            return EditReply(id: message.id, status: .failed, message: "canceled")
+            return EditReply(id: message.id, status: .failed, message: "canceled", reason: EditReply.RouterReason.canceled)
         }
         let args = message.jsonValue
         do {
@@ -140,7 +140,7 @@ public struct MCPApplyEditRouter: EditRouter {
                         commit: nil,
                         result: reply.result,
                         model: reply.model,
-                        reason: setAside ? "set-aside" : nil,
+                        reason: setAside ? EditReply.RouterReason.setAside : EditReply.RouterReason.notSaved,
                         newFile: reply.newFile
                     )
                 }
@@ -153,7 +153,7 @@ public struct MCPApplyEditRouter: EditRouter {
             }
             return reply
         } catch is CancellationError {
-            return EditReply(id: message.id, status: .failed, message: "canceled")
+            return EditReply(id: message.id, status: .failed, message: "canceled", reason: EditReply.RouterReason.canceled)
         } catch MCPClient.MCPError.unsupportedOp(let op) {
             // The connected sidecar's own `tools/list` schema doesn't list `op` — almost always a
             // vendored container image older than a paired app/sidecar PR that added it (#1415),
@@ -166,10 +166,13 @@ public struct MCPApplyEditRouter: EditRouter {
                 message: "This site's preview server doesn't support the \"\(op)\" edit yet. "
                     + "If you're developing Anglesite, the vendored container image is probably "
                     + "older than a paired sidecar change — re-run scripts/vendor-container-image.sh.",
-                reason: "unsupported-op"
+                reason: EditReply.RouterReason.unsupportedOp
             )
         } catch {
-            return EditReply(id: message.id, status: .failed, message: "\(error)")
+            // Raw for Show Details and the Debug pane only: owner surfaces switch on
+            // `failureKind` (#2292). The call threw, so the router can't tell whether it landed.
+            return EditReply(id: message.id, status: .failed, message: "\(error)",
+                             reason: EditReply.RouterReason.unreachable)
         }
     }
 

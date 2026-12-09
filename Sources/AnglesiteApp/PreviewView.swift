@@ -163,7 +163,18 @@ struct PreviewView: NSViewRepresentable {
             // #1957 parity: a file dropped onto an `<img>` on the live page replaces it through the
             // same registered router (and so the same sidecar `replace-image-src` path, alt-text
             // post-processing, and chat edit row) the overlay's `anglesite:apply-edit` used.
-            imageReplace: { [router] message in await router.apply(message) },
+            // The page shows the reply's `message` in a toast, so a failure is rewritten into
+            // owner copy first; the technical text goes to the Debug pane (#2292).
+            imageReplace: { [router] message in
+                let reply = await router.apply(message)
+                guard reply.failureKind != nil else { return reply }
+                let failure = EditFailureCopy.failure(reply, subject: .page)
+                if let detail = failure.detail {
+                    await LogCenter.shared.append(
+                        source: "image-drop", stream: .stderr, text: "replacing the image failed: \(detail)")
+                }
+                return reply.replacingMessage(failure.summary)
+            },
             onVisibleElements: onVisibleElements,
             onPlacementPick: onPlacementPick,
             onGoalElementPick: onGoalElementPick

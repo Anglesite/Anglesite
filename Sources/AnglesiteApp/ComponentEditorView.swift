@@ -92,10 +92,11 @@ struct ComponentEditorView: View {
                 // `src/components/<name>.astro` path itself from `newName`.
                 let applied = await model.extractComponent(nodeId: target.id, newName: name)
                 // On success the sheet dismisses (nil). On failure, surface the plugin's refusal
-                // (invalid-input / already-exists / dynamic-expression / a transient error) captured
-                // in `writeError`; a stale refusal leaves `writeError` nil, so fall back to a generic
+                // (invalid-input / already-exists / dynamic-expression / a transient error) as owner
+                // copy in `writeError`; a stale refusal leaves `writeError` nil, so fall back to a generic
                 // message (the conflict banner explains the reload separately).
-                return applied ? nil : (model.writeError ?? "The component couldn't be extracted.")
+                return applied ? nil
+                    : (model.writeError?.summary ?? String(localized: "Anglesite couldn't make this change. Try again."))
             }
         }
     }

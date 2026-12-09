@@ -321,6 +321,9 @@
     "A WAF rule was added so Bot Fight Mode doesn't block the AI Search crawler." : {
 
     },
+    "A component with that name already exists, so Anglesite didn't make the change." : {
+
+    },
     "A custom token named “Anglesite” should be pre-filled with all permissions Anglesite uses. If it isn’t, add at least the “Edit Cloudflare Workers” template’s permissions plus **Account Settings: Read** (needed to identify your account) so deploying works — Anglesite will ask again when a feature needs more access. Click **Continue to summary**." : {
 
     },
@@ -705,6 +708,9 @@
     "Anglesite can't keep this site's add-ons up to date automatically." : {
 
     },
+    "Anglesite can't move this part into its own component because it uses values from the rest of the component." : {
+
+    },
     "Anglesite can't open “%@” because some of its files are missing. Nothing was deleted. Restore the missing files from a backup, or remove the site from Anglesite with its row menu." : {
 
     },
@@ -952,6 +958,15 @@
 
     },
     "Anglesite couldn't make a pairing code for this Mac." : {
+
+    },
+    "Anglesite couldn't make this change because this site's preview needs an update." : {
+
+    },
+    "Anglesite couldn't make this change." : {
+
+    },
+    "Anglesite couldn't make this change. Try again." : {
 
     },
     "Anglesite couldn't make website icons from that image." : {
@@ -1227,6 +1242,9 @@
     "Anglesite couldn't start this site's change history, so the preview might not start." : {
 
     },
+    "Anglesite couldn't tell which part to change." : {
+
+    },
     "Anglesite couldn't turn off Onion Routing for %@." : {
 
     },
@@ -1251,6 +1269,9 @@
     "Anglesite couldn't update your email protection records on Cloudflare. Try again." : {
 
     },
+    "Anglesite couldn't use that value." : {
+
+    },
     "Anglesite created the repository on GitHub, but couldn't send your site to it." : {
 
     },
@@ -1266,13 +1287,25 @@
     "Anglesite lost access to “%@”, likely after a restart. Locate it again to restore access." : {
 
     },
+    "Anglesite lost its connection to your site's preview, so it can't tell whether the change was made." : {
+
+    },
+    "Anglesite made the change in the preview but couldn't save it." : {
+
+    },
     "Anglesite manages named-bot blocking below. This site is also on Cloudflare — switch to Cloudflare if you'd rather its dashboard-managed Bot Preference Sync keep the blocklist current for you." : {
+
+    },
+    "Anglesite placed the effect in the preview but couldn't save it." : {
 
     },
     "Anglesite plugin" : {
 
     },
     "Anglesite saved your choices but couldn't update this site's files to match." : {
+
+    },
+    "Anglesite stopped before it finished this change." : {
 
     },
     "Anglesite stopped this publish, because your site has a private settings file that would go to GitHub." : {
@@ -1823,6 +1856,9 @@
     "Check the spelling. If the domain is in a different Cloudflare account, use an API token from that account." : {
 
     },
+    "Check the value, then try again." : {
+
+    },
     "Check whether Siri workflows are ready for this site" : {
 
     },
@@ -1978,6 +2014,9 @@
 
     },
     "Choose an image to insert into this page." : {
+
+    },
+    "Choose another name." : {
 
     },
     "Choose in the preview" : {
@@ -3785,6 +3824,9 @@
     "Mail domain" : {
 
     },
+    "Make the change again." : {
+
+    },
     "Manage UTM Codes…" : {
 
     },
@@ -5332,6 +5374,9 @@
     "Select a package to view its license." : {
 
     },
+    "Select a smaller part, then try again." : {
+
+    },
     "Select an element in the canvas" : {
 
     },
@@ -6060,6 +6105,9 @@
     "This can't be undone." : {
 
     },
+    "This changed in another app, so Anglesite didn't make the change." : {
+
+    },
     "This changes a setting on the GitHub repository. Anglesite never turns it back off." : {
 
     },
@@ -6286,6 +6334,9 @@
 
     },
     "Try again. Show Details has more information." : {
+
+    },
+    "Try the change again." : {
 
     },
     "Turn On" : {
@@ -6532,6 +6583,9 @@
     "Wait until the preview shows your site. If the preview stopped, choose Website ▸ Live Preview ▸ Start. Then try again." : {
 
     },
+    "Wait until the preview shows your site. Then check the change, and try again if it isn't there." : {
+
+    },
     "Waiting for connection" : {
 
     },
@@ -6766,6 +6820,9 @@
     "Your community was created, but something above needs attention before it can preview. You can open it anyway and fix it from the community window." : {
 
     },
+    "Your component is unchanged." : {
+
+    },
     "Your contacts list is unchanged." : {
 
     },
@@ -6848,6 +6905,9 @@
 
     },
     "Your saved agents are unchanged." : {
+
+    },
+    "Your saved site is unchanged." : {
 
     },
     "Your site can't take photos yet." : {

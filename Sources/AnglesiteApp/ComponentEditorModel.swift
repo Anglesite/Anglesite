@@ -80,8 +80,9 @@ final class ComponentEditorModel {
     /// `ContentUnavailableView` takeover, which would destroy the three-pane editor (outline/canvas/
     /// inspector) over a routine, retryable write failure and leave the user with no way to retry.
     /// `writeError` instead drives a small dismissible banner scoped to the Styles panel; `model`
-    /// and `loadError` are left untouched so the editor pane stays live.
-    var writeError: String?
+    /// and `loadError` are left untouched so the editor pane stays live. Owner copy from
+    /// `EditFailureCopy` (#2292): the router's raw message is only the `detail`.
+    var writeError: OwnerFacingCopy.Failure?
     /// Sibling project components for the palette — scanned once per `load()`, not per render.
     private(set) var projectComponents: [FileRef] = []
 
@@ -826,7 +827,9 @@ final class ComponentEditorModel {
             await load()
             return false
         default:
-            writeError = reply.message ?? "The edit couldn't be applied."
+            // A cancelled write means the owner moved on: nothing to tell them.
+            writeError = reply.failureKind == .canceled
+                ? nil : EditFailureCopy.failure(reply, subject: .component)
             return false
         }
     }
@@ -871,7 +874,9 @@ final class ComponentEditorModel {
             await load()
             return false
         default:
-            writeError = reply.message ?? "The component couldn't be extracted."
+            // A cancelled write means the owner moved on: nothing to tell them.
+            writeError = reply.failureKind == .canceled
+                ? nil : EditFailureCopy.failure(reply, subject: .component)
             return false
         }
     }
