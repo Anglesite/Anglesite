@@ -126,11 +126,14 @@ struct PostListModelTests {
         await box.fail()
         await model.refresh()
 
-        guard case .failed(_, let previous) = model.state else {
+        guard case .failed(let failure, let previous) = model.state else {
             Issue.record("expected .failed, got \(model.state)")
             return
         }
         #expect(previous.map(\.title) == ["Keep Me"])
+        // The screen words its copy from the kind; the transport text stays in detail (#2292).
+        #expect(failure.kind == .unreachable)
+        #expect(failure.detail != nil)
         let stillShowable = model.items
         #expect(stillShowable.map(\.title) == ["Keep Me"])
     }

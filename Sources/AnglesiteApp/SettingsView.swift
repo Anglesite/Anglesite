@@ -111,11 +111,16 @@ private struct ScreeningModelRow: View {
                 Spacer()
                 Button("Remove Screening Model") { Task { await model.remove() } }
             }
-        case .failed:
-            HStack {
-                Text("Couldn't download the screening model.").foregroundStyle(.secondary)
+        case .failed(let action, let failure):
+            HStack(alignment: .top) {
+                FailureNote(failure: failure)
                 Spacer()
-                Button("Try Again") { model.download() }
+                Button("Try Again") {
+                    switch action {
+                    case .download: model.download()
+                    case .remove: Task { await model.remove() }
+                    }
+                }
             }
         }
     }
@@ -130,7 +135,12 @@ private struct AgentsSettingsView: View {
     @State private var agents: [ACPAgentConnection] = []
     @State private var editingAgent: ACPAgentConnection?
     @State private var isPresentingEditor = false
-    @State private var loadError: String?
+    /// The ACP Agents section's failed load (#2292): owner copy, raw reason under Show Details.
+    /// Kept apart from `actionFailure` so a save or remove can't hide it, and a reload can't hide a
+    /// failed save or remove.
+    @State private var loadFailure: OwnerFacingCopy.Failure?
+    /// The ACP Agents section's last failed save or remove (#2292).
+    @State private var actionFailure: OwnerFacingCopy.Failure?
 
     private let store = ACPAgentStore()
 
@@ -178,7 +188,9 @@ private struct AgentsSettingsView: View {
             }
 
             Section("ACP Agents") {
-                if agents.isEmpty {
+                // After a failed load the list is empty but the saved agents are unchanged, so the
+                // failure note speaks instead of the empty-state text.
+                if agents.isEmpty, loadFailure == nil {
                     Text("No agents configured.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -201,8 +213,11 @@ private struct AgentsSettingsView: View {
                     editingAgent = nil
                     isPresentingEditor = true
                 }
-                if let loadError {
-                    StatusLabel(loadError, tone: .danger).font(.caption)
+                if let loadFailure {
+                    FailureNote(failure: loadFailure)
+                }
+                if let actionFailure {
+                    FailureNote(failure: actionFailure)
                 }
             }
         }
@@ -217,9 +232,10 @@ private struct AgentsSettingsView: View {
                     } else {
                         try store.add(saved)
                     }
-                    reload()
+                    actionFailure = nil
+                    reload(afterChange: true)
                 } catch {
-                    loadError = String(localized: "couldn't save: \(error.localizedDescription)")
+                    actionFailure = SettingsFailure.saveAgent(saved.name, error)
                 }
                 isPresentingEditor = false
             } onCancel: {
@@ -228,12 +244,14 @@ private struct AgentsSettingsView: View {
         }
     }
 
-    private func reload() {
+    /// `afterChange`: this reload follows a save or remove that succeeded (see
+    /// `SettingsFailure.loadAgents`).
+    private func reload(afterChange: Bool = false) {
         do {
             agents = try store.load()
-            loadError = nil
+            loadFailure = nil
         } catch {
-            loadError = String(localized: "couldn't load agents: \(error.localizedDescription)")
+            loadFailure = SettingsFailure.loadAgents(error, afterChange: afterChange)
         }
     }
 
@@ -251,9 +269,10 @@ private struct AgentsSettingsView: View {
             if activeAssistantBackend == "acp:\(agent.id.uuidString)" {
                 activeAssistantBackend = "foundationModels"
             }
-            reload()
+            actionFailure = nil
+            reload(afterChange: true)
         } catch {
-            loadError = String(localized: "couldn't remove agent: \(error.localizedDescription)")
+            actionFailure = SettingsFailure.removeAgent(agent.name, error)
         }
     }
 
@@ -273,9 +292,10 @@ private struct AgentsSettingsView: View {
     private static func verifyExternalLLMEndpoint(baseURLText: String, apiKey: String) async -> KeychainTokenRow.VerifyOutcome {
         switch await ExternalLLMVerifier().verify(baseURLText: baseURLText, apiKey: apiKey) {
         case .success(let detail):
-            AppSettings.shared.externalLLMVerifiedBaseURL = baseURLText.trimmingCharacters(in: .whitespaces)
-            AppSettings.shared.externalLLMVerifiedDetail = detail
-            return .success(.init(label: "Connected", detail: detail, avatarURL: nil))
+            return .success(.init(label: "Connected", detail: detail, avatarURL: nil), onSaved: {
+                AppSettings.shared.externalLLMVerifiedBaseURL = baseURLText.trimmingCharacters(in: .whitespaces)
+                AppSettings.shared.externalLLMVerifiedDetail = detail
+            })
         case .failure(let message):
             return .failure(message)
         }
@@ -520,10 +540,10 @@ private struct AdvancedSettingsView: View {
                     verify: { token in
                         switch await GitHubAPITokenVerifier().verify(token: token) {
                         case .success(let account):
-                            AppSettings.shared.gitHubAccount = account
-                            return .success(.init(label: account.login, detail: account.name, avatarURL: account.avatarURL))
+                            return .success(.init(label: account.login, detail: account.name, avatarURL: account.avatarURL),
+                                            onSaved: { AppSettings.shared.gitHubAccount = account })
                         case .failure(let error):
-                            return .failure(error.userMessage)
+                            return .failure(error.userMessage, detail: error.technicalDetail)
                         }
                     },
                     cachedIdentity: {
@@ -799,10 +819,10 @@ private struct CloudflareTokenRow: View {
                 // siteDirectory is vestigial on this protocol — verification is a pure API call.
                 switch await CloudflareAPITokenVerifier().verify(token: token, siteDirectory: FileManager.default.homeDirectoryForCurrentUser) {
                 case .success(let account):
-                    AppSettings.shared.cloudflareAccount = account
-                    return .success(.init(label: account.name ?? "Verified", detail: account.email, avatarURL: nil))
+                    return .success(.init(label: account.name ?? "Verified", detail: account.email, avatarURL: nil),
+                                    onSaved: { AppSettings.shared.cloudflareAccount = account })
                 case .failure(let error):
-                    return .failure(error.userMessage)
+                    return .failure(error.userMessage, detail: error.technicalDetail)
                 }
             },
             cachedIdentity: {
@@ -834,8 +854,12 @@ private struct KeychainTokenRow: View {
     }
 
     enum VerifyOutcome {
-        case success(Identity)
-        case failure(String)
+        /// `onSaved` runs only once the token is in the keychain, so a cached account (e.g.
+        /// `AppSettings.gitHubAccount`) never describes a token that failed to save (#2439 review).
+        case success(Identity, onSaved: () -> Void = {})
+        /// `detail` is the provider's technical text (an HTTP status, #2473 review) for Show
+        /// Details, `nil` when the message says everything.
+        case failure(String, detail: String? = nil)
     }
 
     let title: String
@@ -843,8 +867,9 @@ private struct KeychainTokenRow: View {
     let write: (String) throws -> Void
     let clear: () throws -> Void
     /// A plain `String` failure message, not `Error` — the verify closures wrap already-classified
-    /// provider errors (`GitHubTokenVerifyError.userMessage`, `TokenVerifyError.userMessage`) that
-    /// have nothing left to inspect, so there's no reason to make the row re-wrap a real `Error`.
+    /// provider errors (`GitHubTokenVerifyError.userMessage`, `TokenVerifyError.userMessage`, and
+    /// their `technicalDetail`) that have nothing left to inspect, so there's no reason to make
+    /// the row re-wrap a real `Error`.
     var verify: ((String) async -> VerifyOutcome)? = nil
     /// Reads back a previously verified identity (e.g. `AppSettings.shared.gitHubAccount`) so a
     /// stored token still shows "Signed in as …" on the next launch without re-verifying eagerly.
@@ -862,8 +887,14 @@ private struct KeychainTokenRow: View {
         case present
         case connected(Identity)
         case absent
-        case error(String)
     }
+
+    /// The last failed read, save, clear or verify (#2292): owner copy, with the keychain's raw
+    /// status under Show Details. A verify failure is the provider's already-classified message,
+    /// with its technical detail (such as an HTTP status) under Show Details. Kept apart from `status` (#2439 review): a failed save or clear leaves
+    /// the stored token where it was, so the row stays in its stored state — Clear stays enabled
+    /// and the prompt still says "(stored)" — while the note says what failed.
+    @State private var failure: OwnerFacingCopy.Failure?
 
     var body: some View {
         LabeledContent(title) {
@@ -877,7 +908,7 @@ private struct KeychainTokenRow: View {
                         .frame(minWidth: 240)
                         .disabled(isBusy)
                         .accessibilityLabel(title)
-                        .accessibilityValue(statusDescription)
+                        .accessibilityValue(failure?.summary ?? statusDescription)
                     Button("Save") { Task { await save() } }
                         .disabled(token.isEmpty || isBusy)
                     Button("Clear") { doClear() }
@@ -886,13 +917,12 @@ private struct KeychainTokenRow: View {
                 if isBusy {
                     ProgressView().controlSize(.small)
                         .frame(maxWidth: .infinity, alignment: .trailing)
+                } else if let failure {
+                    FailureNote(failure: failure)
                 } else if let savedMessage {
                     Text(savedMessage)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                } else if case .error(let message) = status {
-                    StatusLabel(message, tone: .danger)
-                        .font(.caption)
                 }
             }
         }
@@ -902,7 +932,7 @@ private struct KeychainTokenRow: View {
     private var isStored: Bool {
         switch status {
         case .present, .connected: return true
-        case .unknown, .absent, .error: return false
+        case .unknown, .absent: return false
         }
     }
 
@@ -940,7 +970,6 @@ private struct KeychainTokenRow: View {
         case .present, .connected: return "•••••••• (stored)"
         case .absent:  return "Required"
         case .unknown: return ""
-        case .error:   return "Required"
         }
     }
 
@@ -951,7 +980,6 @@ private struct KeychainTokenRow: View {
         case .connected(let identity):  return "Signed in as \(identity.label)"
         case .absent:                   return "No token stored"
         case .unknown:                  return "Checking…"
-        case .error(let message):       return "Error: \(message)"
         }
     }
 
@@ -960,7 +988,8 @@ private struct KeychainTokenRow: View {
         do {
             stored = try read()
         } catch {
-            status = .error("couldn't read keychain: \(error)")
+            // Whether a token is stored is unknown, so the row stays `.unknown`.
+            failure = SettingsFailure.readToken(error)
             return
         }
         guard let stored else {
@@ -978,14 +1007,20 @@ private struct KeychainTokenRow: View {
         // leaves the generic "stored" wording rather than surfacing a scary error for an ambient
         // background check the user didn't ask for.
         isBusy = true
-        if case .success(let identity) = await verify(stored) {
+        if case .success(let identity, let onSaved) = await verify(stored) {
             status = .connected(identity)
+            onSaved() // the token is already in the keychain
         }
         isBusy = false
     }
 
     private func save() async {
         let candidate = token
+        // Clear the last outcome first, so a stale "Saved." / "Cleared." can't hide a new failure
+        // (#2439 review). A failed save leaves `status` as it was: the token saved before is
+        // still in the keychain.
+        savedMessage = nil
+        failure = nil
         guard let verify else {
             do {
                 try write(candidate)
@@ -994,8 +1029,7 @@ private struct KeychainTokenRow: View {
                 savedMessage = "Saved."
                 onStoredChange()
             } catch {
-                status = .error("couldn't save: \(error)")
-                savedMessage = nil
+                failure = SettingsFailure.saveToken(error)
             }
             return
         }
@@ -1003,23 +1037,25 @@ private struct KeychainTokenRow: View {
         let outcome = await verify(candidate)
         isBusy = false
         switch outcome {
-        case .success(let identity):
+        case .success(let identity, let onSaved):
             do {
                 try write(candidate)
                 token = ""
                 status = .connected(identity)
                 savedMessage = nil
                 onStoredChange()
+                onSaved()
             } catch {
-                status = .error("couldn't save: \(error)")
+                failure = SettingsFailure.saveToken(error)
             }
-        case .failure(let message):
-            status = .error(message)
-            savedMessage = nil
+        case .failure(let message, let detail):
+            failure = OwnerFacingCopy.Failure(summary: message, detail: detail)
         }
     }
 
     private func doClear() {
+        savedMessage = nil
+        failure = nil
         do {
             try clear()
             token = ""
@@ -1027,8 +1063,9 @@ private struct KeychainTokenRow: View {
             savedMessage = "Cleared."
             onStoredChange()
         } catch {
-            status = .error("couldn't clear: \(error)")
-            savedMessage = nil
+            // The token is still stored, so `status` stays as it was and Clear stays enabled —
+            // the copy's "Click Clear to try again." names a button the owner can click.
+            failure = SettingsFailure.clearToken(error)
         }
     }
 }

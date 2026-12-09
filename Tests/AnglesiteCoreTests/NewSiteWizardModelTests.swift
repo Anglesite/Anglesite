@@ -152,7 +152,7 @@ struct NewSiteWizardModelTests {
     func freshModelHasNoWarningsAndIsNotCompletedCleanly() {
         let m = NewSiteWizardModel(catalog: catalog(), isNameTaken: { _ in false })
         #expect(!m.hasWarnings)
-        #expect(m.warnings.isEmpty)
+        #expect(m.warningDetails.isEmpty)
         #expect(!m.didCompleteCleanly)
     }
 
@@ -176,7 +176,7 @@ struct NewSiteWizardModelTests {
         #expect(m.hasWarnings)                    // …but with a non-fatal warning
         // Assert on the stable step identifier, not the (rephrasable) message text.
         #expect(m.progress.contains {
-            if case .warning(let step, _) = $0 { return step == "copyingTemplate" } else { return false }
+            if case .warning(let step, _, _) = $0 { return step == "copyingTemplate" } else { return false }
         })
         #expect(!m.didCompleteCleanly)             // so the wizard must NOT auto-open
     }

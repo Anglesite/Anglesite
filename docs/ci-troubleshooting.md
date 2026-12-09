@@ -52,11 +52,32 @@ start compiling and running those targets, and `build-test`'s last step
 on `main`. The fix is one line: empty the `app_only` list in the `changes`
 job, then delete the guard step.
 
-The `ci` job at the end is the single required-status-check: it fails loudly
-if `changes` itself errored (which would otherwise silently skip everything
-downstream) or if any of its `needs` jobs failed. If GitHub shows "CI" red
-but every individual lane looks green, re-read `ci`'s own step — it's telling
-you `changes` didn't succeed.
+The `ci` job at the end is the single required-status-check. It passes only
+when `changes` succeeded and every other job in its `needs` list either
+succeeded or was skipped; its step prints each job that did not. If GitHub
+shows "CI" red but every individual lane looks green, re-read `ci`'s own
+step — it's telling you `changes` didn't succeed (which would otherwise
+silently skip everything downstream).
+
+A *cancelled* lane fails the check, because the lane never ran to the end on
+this commit. Open the lane before deciding what to do:
+
+- **It never started** (no runner assigned, no step output). It waited for a
+  macOS runner until GitHub gave up on it — the org's plan allows five
+  concurrent macOS jobs (#1865). Nothing is wrong with the change:
+  `gh run rerun <run-id> --failed` runs it again once the run has finished.
+- **It started and was cut off.** Read its log first. A lane stopped at its
+  `timeout-minutes` may be a real hang caused by the change, and re-running
+  will not clear that.
+
+Two results still pass: a *skipped* lane, since `changes` skips lanes on
+purpose, and a cancelled `linux-flatpak-build`, which is non-blocking by
+design.
+
+**A red `ci` on a commit you have since pushed over is expected.** A new push
+to a PR cancels the previous run, `ci` still runs on it, and it reports the
+cancelled lanes. Only the check on the PR's current head counts toward
+merging.
 
 ## macOS toolchain selection, across every macOS lane
 
@@ -481,19 +502,19 @@ directly instead of `AnglesiteTestSupport`'s `TemporaryUserDefaults` /
 Testing.
 
 **Also in this lane:** `scripts/check-owner-error-text.sh` and its fixture
-test ([#2292](https://github.com/Anglesite/Anglesite/issues/2292)). It is a
-per-file ratchet on `localizedDescription` in `Sources/AnglesiteApp`, against
-`scripts/lib/owner-error-text-baseline.txt`. It matches only the word
-`localizedDescription`, so `"\(error)"` or `String(describing: error)` in owner
-text gets past it: green is not proof that no raw error reaches the owner. A
-red means one of these:
+test ([#2292](https://github.com/Anglesite/Anglesite/issues/2292)). It fails on
+any `localizedDescription` in `Sources/AnglesiteApp`. (It began as a per-file
+ratchet; #2292 cleared the baseline, so it is now a plain ban.) It matches only
+the word `localizedDescription`, so `"\(error)"` or `String(describing: error)`
+in owner text gets past it: green is not proof that no raw error reaches the
+owner. A red names each line. Fix it one of these ways:
 
-- A file has more uses than its limit. Write the message with
+- Owner text: write the message with
   `OwnerFacingCopy.failure(_:safe:next:error:)` and show the error with
-  `FailureDetailsView`. A Debug-pane log line can carry the marker
-  `owner-error-text: not shown` instead.
-- A file has fewer uses than its limit. Good: run
-  `scripts/check-owner-error-text.sh --update` and commit the lower number.
+  `FailureDetailsView` or `FailureNote`.
+- A Debug-pane (`LogCenter`) line: use `OwnerPhrasing.technicalDetail(for:)`.
+- An `os.Logger` line or a comparison that must keep `localizedDescription`:
+  add the marker `owner-error-text: not shown` on the same line.
 
 ## AppIntents schema conformance — `ios-build`'s last step (macos-26)
 

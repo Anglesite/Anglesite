@@ -72,12 +72,34 @@ public enum SetupIntegrationArguments {
     /// write files the card did not cover (#2356 review). Nothing was changed.
     public static let siteChangedReply = "The site changed after I suggested this setup, so I didn't apply it. Nothing was changed. Call this tool again to plan the setup for the site as it is now."
 
-    /// Map the terminal apply step to a short user-facing string.
+    /// Map the terminal apply step to a short user-facing string. A failure says what
+    /// happened, what is safe and the next step, and never quotes the step's technical
+    /// `detail` (#2292). English, like the rest of this tool's replies and the Siri dialogs that
+    /// reuse it; the wizard has its own localized copy (`IntegrationProblemCopy`).
     public static func applyReply(for step: IntegrationScaffolder.SetupStep) -> String {
         switch step {
         case .done(let id): return "Set up \(id)."
-        case .failed(_, let message): return "Setup failed: \(message)."
+        case .failed(_, let problem, _): return failureReply(for: problem)
         default: return "Setup finished."
+        }
+    }
+
+    /// Owner text for a setup that stopped. Earlier writes stay in place and every step is
+    /// idempotent, so running setup again is safe in every case.
+    public static func failureReply(for problem: IntegrationScaffolder.SetupProblem) -> String {
+        switch problem {
+        case .couldNotWriteFiles:
+            return "Anglesite couldn't save the files for this integration. Setting it up again is safe. Check that your Mac has free space, then try again."
+        case .placeNotFound:
+            // The scaffolder checks every place before it writes, so nothing changed. A plain
+            // retry fails the same way, so the next step is to undo the hand edit first.
+            return "Anglesite couldn't find the place for this integration in your site, so it didn't change anything. This can happen after a page was edited by hand. Undo that edit, then try again."
+        case .couldNotSaveSettings:
+            return "Anglesite added the integration but couldn't save your site's settings. Setting it up again is safe. Try again."
+        case .siteNotFound:
+            return "Anglesite couldn't find this site, so it didn't change anything. Open the site in Anglesite, then try again."
+        case .noResult:
+            return "Anglesite couldn't confirm that setup finished. Setting it up again is safe. Try again."
         }
     }
 }

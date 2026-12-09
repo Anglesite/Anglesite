@@ -318,7 +318,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [ControlWorker, anglesite-oauth-callback, issues-relay]
+        project: [ControlWorker, anglesite-oauth-callback, issues-relay, zoho-oauth-proxy]
     defaults:
       run:
         working-directory: Workers/${{ matrix.project }}
@@ -1403,8 +1403,8 @@ jobs:
       # #1990: no async closure parameter may default to a function/value reference (Swift 6.3.3
       # re-emits the synthesized thunk per client module with a different context size).
       - run: scripts/check-async-closure-default-args.sh
-      # #2292: no new `localizedDescription` in owner-facing app text — a per-file ratchet against
-      # scripts/lib/owner-error-text-baseline.txt. Its fixture tests need only bash and git.
+      # #2292: no `localizedDescription` in owner-facing app text (Sources/AnglesiteApp), unless the
+      # line carries the opt-out marker. Its fixture tests need only bash and git.
       - run: scripts/check-owner-error-text.sh
       - name: Test check-owner-error-text.sh
         run: scripts/check-owner-error-text.test.sh
@@ -1502,9 +1502,39 @@ jobs:
         # condition reads an empty output and quietly resolves to "skipped" rather than
         # "failed" — this job is `always()`, so it still runs and turns that into a loud
         # failure instead of a workflow that looks CI-clean with zero tests actually run.
-        # `contains(needs.*.result, 'failure')` catches ordinary job failures too, so this one
-        # job is a complete required-check signal on its own.
-        if: needs.changes.result != 'success' || contains(needs.*.result, 'failure')
+        # The test is an allow-list: `changes` must be "success", and every other needed job
+        # must be "success" or "skipped" ("skipped" passes because `changes` skips lanes on
+        # purpose). Anything else fails, including a result this step has never heard of and
+        # an empty `needs`, so this one job is a complete required-check signal on its own.
+        # "cancelled" is the result that matters most: the job never ran to the end. One that
+        # waited for a macOS runner until GitHub gave up on it reports that way while the rest
+        # of the run carries on, so when only "failure" was tested a PR looked green with
+        # build-test never run on its head commit (seen on #2404).
+        # One exemption: a cancelled linux-flatpak-build passes, because that lane is
+        # non-blocking by design (see its `continue-on-error` note).
+        # Known cost: a new push to a PR cancels the previous run (`cancel-in-progress`), this
+        # job still runs on it, and it now ends red on the superseded commit. That red cannot
+        # block the new head. Do not silence it with `!cancelled()` on the job's `if:` — a
+        # skipped required check counts as passing, which reopens the hole.
+        env:
+          NEEDS: ${{ toJSON(needs) }}
         run: |
-          echo "::error::One or more required jobs did not succeed, or path detection itself failed (which silently skips everything downstream instead of failing it)."
-          exit 1
+          set -euo pipefail
+          # jq prints nothing and exits 0 on empty input, which would read as "all passed".
+          if [ -z "${NEEDS//[[:space:]]/}" ]; then
+            echo "::error::The needs context is empty, so no job result could be checked."
+            exit 1
+          fi
+          bad=$(jq -r '
+            if (.changes.result // "") != "success"
+            then "changes: \(.changes.result // "missing")" else empty end,
+            (to_entries[]
+             | select(.key != "changes")
+             | select(.value.result != "success" and .value.result != "skipped")
+             | select((.key == "linux-flatpak-build" and .value.result == "cancelled") | not)
+             | "\(.key): \(.value.result // "missing")")' <<<"$NEEDS")
+          if [ -n "$bad" ]; then
+            printf '%s\n' "$bad"
+            echo "::error::A required job did not finish successfully (listed above), or path detection itself failed (which silently skips everything downstream instead of failing it). See docs/ci-troubleshooting.md, How the workflow is gated."
+            exit 1
+          fi

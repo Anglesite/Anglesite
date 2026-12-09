@@ -34,8 +34,8 @@ struct ExperimentConfigureView: View {
                         Button("Create the Variant Page") {
                             Task { await model.scaffoldVariant() }
                         }
-                        if let reason = model.scaffoldFailureReason {
-                            StatusLabel(reason, tone: .warning).font(.caption)
+                        if let failure = model.scaffoldFailureReason {
+                            FailureNote(failure: failure)
                         }
                     } else {
                         LabeledContent("Variant page", value: draft.variantPage ?? "")
@@ -85,8 +85,8 @@ struct ExperimentConfigureView: View {
                         model.start(unavailableReason: deployUnavailableReason(), deploy: deploySite)
                     }
                     .disabled(!model.canStart)
-                    if let reason = model.startFailureReason {
-                        StatusLabel(reason, tone: .warning).font(.caption)
+                    if let failure = model.startFailureReason {
+                        FailureNote(failure: failure)
                     }
                 }
             }

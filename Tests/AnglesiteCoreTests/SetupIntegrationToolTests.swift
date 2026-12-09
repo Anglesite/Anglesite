@@ -41,8 +41,30 @@ import Testing
         #expect(s == "Set up booking.")
     }
 
-    @Test func applyReplyMapsFailedToErrorString() {
-        let s = SetupIntegrationArguments.applyReply(for: .failed(step: "configuring", message: "disk full"))
-        #expect(s == "Setup failed: disk full.")
+    @Test func applyReplyMapsFailedToOwnerCopyWithoutTheDetail() {
+        let s = SetupIntegrationArguments.applyReply(
+            for: .failed(step: "configuring", problem: .couldNotSaveSettings, detail: ".site-config: disk full"))
+        #expect(s == SetupIntegrationArguments.failureReply(for: .couldNotSaveSettings))
+        #expect(!s.contains("disk full"))
+        #expect(!s.contains(".site-config"))
+    }
+
+    @Test(arguments: IntegrationScaffolder.SetupProblem.allCases)
+    func everyFailureReplyNamesNoFileOrTool(problem: IntegrationScaffolder.SetupProblem) {
+        let s = SetupIntegrationArguments.failureReply(for: problem)
+        #expect(!s.isEmpty)
+        for word in [".site-config", ".astro", "src/", "anchor", "marker", "Source"] {
+            #expect(!s.contains(word), "\(problem): \(s)")
+        }
+    }
+
+    @Test func aMissingPlaceSaysNothingChangedAndUndoComesBeforeARetry() {
+        // A plain retry fails the same way, so the retry must follow the undo step.
+        let s = SetupIntegrationArguments.failureReply(for: .placeNotFound)
+        #expect(s.contains("didn't change anything"))
+        let undo = s.range(of: "Undo that edit")
+        let retry = s.range(of: "try again", options: .caseInsensitive)
+        #expect(undo != nil && retry != nil && undo!.lowerBound < retry!.lowerBound)
+        #expect(s.components(separatedBy: "ry again").count == 2, "exactly one retry, after the undo: \(s)")
     }
 }

@@ -26,8 +26,13 @@ public enum EmailSetupPlanner {
     public enum AppleTier: Sendable, Equatable {
         /// A personal domain — iCloud+ custom domain covers it without a business account.
         case personal
-        /// A registered business — eligible for Apple Business Essentials (free ≤ 500 seats).
+        /// A registered business based in the United States — Apple Business email is offered
+        /// only there ([Apple Business: set up email](https://support.apple.com/guide/business/set-up-email-axm2bf06ed5a/web),
+        /// checked 2026-12-08, #2381).
         case registeredBusiness
+        /// A registered business based outside the United States: Apple Business has no email
+        /// there, so the Apple path falls back to iCloud+ Custom Email Domain.
+        case registeredBusinessOutsideUS
     }
 
     // MARK: - Providers
@@ -38,8 +43,9 @@ public enum EmailSetupPlanner {
     public enum Provider: String, Sendable, CaseIterable, Equatable, Hashable {
         /// iCloud+ Custom Email Domain — the Apple personal-tier pick.
         case icloudPlus = "icloud-plus"
-        /// Apple Business Essentials — the Apple registered-business pick. Same mail
-        /// infrastructure as iCloud+, so the two share MX/SPF records.
+        /// Apple Business (which replaced Apple Business Essentials, Manager and Connect in
+        /// April 2026) — the pick for a US-based registered business. Apple doesn't publish its
+        /// email DNS values, so the owner pastes them from the Apple Business setup screen (#2381).
         case appleBusiness = "apple-business"
         /// Fastmail — the primary cross-platform recommendation.
         case fastmail
@@ -54,7 +60,7 @@ public enum EmailSetupPlanner {
         public var displayName: String {
             switch self {
             case .icloudPlus: return "iCloud+ Custom Email Domain"
-            case .appleBusiness: return "Apple Business Essentials"
+            case .appleBusiness: return "Apple Business"
             case .fastmail: return "Fastmail"
             case .googleWorkspace: return "Google Workspace"
             case .protonMail: return "Proton Mail"
@@ -66,7 +72,7 @@ public enum EmailSetupPlanner {
         public var costSummary: String {
             switch self {
             case .icloudPlus: return "Included with iCloud+ (from $0.99/month for 50 GB)"
-            case .appleBusiness: return "Free for up to 500 employees"
+            case .appleBusiness: return "See Apple Business for pricing (businesses based in the United States only)"
             case .fastmail: return "$5/user/month (Standard) or $3/user/month (Basic)"
             case .googleWorkspace: return "$7/user/month (Business Starter)"
             case .protonMail: return "Free (1 user, 1 GB) or $4/user/month (Mail Plus)"
@@ -128,8 +134,19 @@ public enum EmailSetupPlanner {
             case .registeredBusiness:
                 return Recommendation(
                     provider: .appleBusiness,
-                    alternatives: [],
-                    reason: "Apple Business gives you email, calendar, and a company directory for free — up to 500 employees.")
+                    alternatives: [.icloudPlus],
+                    reason: "Apple Business gives your business email, calendar, and a company directory, with accounts your business manages.")
+            case .registeredBusinessOutsideUS:
+                // Apple Business email is US-only. iCloud+ is only an alternative: the iCloud
+                // terms say the service "is designed and intended for personal use on an
+                // individual basis" (https://www.apple.com/legal/internet-services/icloud/us-en/terms.html,
+                // section IV.A, checked 2026-12-08). Custom Email Domain shares a domain with up to
+                // five other people (https://support.apple.com/en-us/102540), but the terms don't
+                // say whether a business may use it.
+                return Recommendation(
+                    provider: .fastmail,
+                    alternatives: [.icloudPlus, .googleWorkspace, .zohoMail, .protonMail],
+                    reason: "Apple Business email is only for businesses based in the United States. Fastmail works the same on every Apple device and is made for business email.")
             }
         case .mixedOrOther:
             return Recommendation(
@@ -196,7 +213,7 @@ public enum EmailSetupPlanner {
         let dmarcNone = RecordTemplate(
             type: "TXT", name: "_dmarc", content: "v=DMARC1; p=none; rua=mailto:\(dmarcReportEmail)")
         switch provider {
-        case .icloudPlus, .appleBusiness:
+        case .icloudPlus:
             return DNSPlan(
                 provider: provider,
                 records: [
@@ -207,12 +224,20 @@ public enum EmailSetupPlanner {
                     // https://support.apple.com/en-us/102374
                     RecordTemplate(type: "CNAME", name: "sig1._domainkey", content: "sig1.dkim.\(domain).at.icloudmailadmin.com"),
                 ],
+                providerValues: [EmailProviderValue(id: "verification", kind: .verification(prefix: nil))])
+        case .appleBusiness:
+            // Apple lists five values (verification TXT, two MX, one CNAME, SPF TXT) but doesn't
+            // publish them, so each one is pasted from the Apple Business setup screen (#2381):
+            // https://support.apple.com/guide/business/set-up-email-axm2bf06ed5a/web
+            return DNSPlan(
+                provider: provider,
+                records: [],
                 providerValues: [
-                    provider == .icloudPlus
-                        ? EmailProviderValue(
-                            id: "verification", kind: .verification(prefix: nil))
-                        : EmailProviderValue(
-                            id: "verification", kind: .verification(prefix: "apple-domain-verification=")),
+                    EmailProviderValue(id: "verification", kind: .verification(prefix: "apple-domain-verification=")),
+                    EmailProviderValue(id: "mail-server-1", kind: .mailServer(priority: 10)),
+                    EmailProviderValue(id: "mail-server-2", kind: .mailServer(priority: 20)),
+                    EmailProviderValue(id: "signature", kind: .signatureHost(name: nil)),
+                    EmailProviderValue(id: "sender-policy", kind: .senderPolicy),
                 ])
         case .fastmail:
             return DNSPlan(
@@ -325,6 +350,44 @@ public enum EmailSetupPlanner {
         var records = plan.records
         records[index] = RecordTemplate(type: "TXT", name: "@", content: merged)
         return DNSPlan(provider: plan.provider, records: records, providerValues: plan.providerValues)
+    }
+
+    /// Merges a whole SPF policy the owner pasted (from a provider that doesn't publish one,
+    /// Apple Business) into the domain's existing SPF record. Two SPF records at one name make
+    /// SPF fail for every sender ([RFC 7208 §4.5](https://www.rfc-editor.org/rfc/rfc7208#section-4.5)).
+    /// The pasted mechanisms the existing record doesn't have go in before its `all`, which stays: the
+    /// owner chose it. With no existing record, the pasted policy is used as is.
+    public static func mergedSPF(existing: String?, policy: String) -> String {
+        guard let existing = existing?.replacingOccurrences(of: "\"", with: "").trimmingCharacters(in: .whitespaces),
+              existing.lowercased().hasPrefix("v=spf1")
+        else { return policy }
+        var terms = existing.split(separator: " ").map(String.init)
+        var have = Set(terms.map { $0.lowercased() })
+        for term in policy.split(separator: " ").dropFirst().map(String.init) {
+            let lower = term.lowercased()
+            let bare = lower.trimmingCharacters(in: CharacterSet(charactersIn: "+-~?"))
+            guard bare != "all", !lower.hasPrefix("redirect="), !lower.hasPrefix("exp="), !have.contains(lower)
+            else { continue }
+            terms.insert(term, at: terms.firstIndex { $0.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "+-~?")) == "all" } ?? terms.count)
+            have.insert(lower)
+        }
+        return terms.joined(separator: " ")
+    }
+
+    /// `records` with each apex SPF record merged into the zone's existing SPF record, for
+    /// records built from the owner's pastes after the plan's own SPF was reconciled.
+    public static func reconcilingPastedSPF(_ records: [RecordTemplate], existing: [DNSRecord], domain: String) -> [RecordTemplate] {
+        let apex = normalizedName(domain)
+        let existingSPF = existing.first {
+            $0.type.uppercased() == "TXT" && normalizedName($0.name) == apex
+                && $0.content.replacingOccurrences(of: "\"", with: "").lowercased().hasPrefix("v=spf1")
+        }?.content
+        return records.map { record in
+            guard record.type == "TXT", record.name == "@", record.content.lowercased().hasPrefix("v=spf1") else {
+                return record
+            }
+            return RecordTemplate(type: "TXT", name: "@", content: mergedSPF(existing: existingSPF, policy: record.content))
+        }
     }
 
     /// Drops what `existing` already holds, so running Email Setup again (to paste a value the

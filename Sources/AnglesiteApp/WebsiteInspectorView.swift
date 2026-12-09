@@ -42,13 +42,25 @@ struct WebsiteInspectorView: View {
         switch tab {
         case .metadata:
             Form {
+                // A failed load leaves the fields empty; say so, with a way to load again (#2292).
+                if let failure = model.loadFailure {
+                    VStack(alignment: .leading, spacing: 4) {
+                        FailureNote(failure: failure, font: .callout)
+                        Button("Try Again") { Task { await model.load() } }
+                            .disabled(model.isLoading)
+                    }
+                }
+                // Disabled until a load works: an edit typed into the empty fields after a failed
+                // load would be replaced by Try Again's successful load (#2391 review).
                 TextField("Title", text: $model.title)
                     .focused($titleFocused)
                     .onSubmit { Task { await model.saveTitle() } }
+                    .disabled(model.loadFailure != nil)
                 VStack(alignment: .leading, spacing: 2) {
                     TextField("Language", text: $model.lang)
                         .focused($languageFocused)
                         .onSubmit { Task { await model.saveLang() } }
+                        .disabled(model.loadFailure != nil)
                     Text("A BCP 47 language tag, e.g. \"en\", \"fr-CA\", \"es\". Screen readers and search engines use this to pronounce and index your content correctly.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -66,9 +78,8 @@ struct WebsiteInspectorView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                if let saveError = model.saveError {
-                    Label(saveError, systemImage: "exclamationmark.triangle.fill")
-                        .labelStyle(.status(.warning)).font(.callout)
+                ForEach(Array(model.saveFailures.enumerated()), id: \.offset) { _, failure in
+                    FailureNote(failure: failure, font: .callout)
                 }
                 Section {
                     Button("More Settings…") { openMoreSettings() }

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 #
-# Self-contained tests for scripts/check-owner-error-text.sh (#2292), the ratchet that keeps
-# `localizedDescription` out of new owner-facing app code. Every case runs the real script in a
-# throwaway git repo, so nothing here touches the repo's own baseline. Needs only bash, git, awk,
-# and coreutils.
+# Self-contained tests for scripts/check-owner-error-text.sh (#2292), the ban that keeps
+# `localizedDescription` out of owner-facing app code. Every case runs the real script in a
+# throwaway git repo, so nothing here touches the repo itself. Needs only bash, git, and
+# coreutils.
 
 set -euo pipefail
 
@@ -16,7 +16,7 @@ trap 'rm -rf "$tmp_root"' EXIT
 
 make_repo() {
   local repo="$tmp_root/$1"
-  mkdir -p "$repo/Sources/AnglesiteApp" "$repo/scripts/lib"
+  mkdir -p "$repo/Sources/AnglesiteApp"
   git -C "$repo" init -q
   echo "$repo"
 }
@@ -47,55 +47,49 @@ expect() {
 
 raw='errorText = "Save failed: \(error.localizedDescription)"'
 
-repo="$(make_repo at-limit)"
-write "$repo" Sources/AnglesiteApp/A.swift "$raw"
-write "$repo" scripts/lib/owner-error-text-baseline.txt "1 Sources/AnglesiteApp/A.swift"
-run_check "$repo"
-expect "a file at its limit passes" 0 "ok:"
-
-repo="$(make_repo over-limit)"
-write "$repo" Sources/AnglesiteApp/A.swift "$raw
-$raw"
-write "$repo" scripts/lib/owner-error-text-baseline.txt "1 Sources/AnglesiteApp/A.swift"
-run_check "$repo"
-expect "a file over its limit fails and names the lines" 1 "A.swift:2:"
-
-repo="$(make_repo new-file)"
-write "$repo" Sources/AnglesiteApp/B.swift "$raw"
-write "$repo" scripts/lib/owner-error-text-baseline.txt "# nothing yet"
-run_check "$repo"
-expect "a new file with a use fails" 1 "the limit is 0"
-
-repo="$(make_repo under-limit)"
-write "$repo" Sources/AnglesiteApp/A.swift "$raw"
-write "$repo" scripts/lib/owner-error-text-baseline.txt "2 Sources/AnglesiteApp/A.swift"
-run_check "$repo"
-expect "a file under its limit asks for the baseline to go down" 1 "lower its line"
-
-repo="$(make_repo cleared)"
+repo="$(make_repo clean)"
 write "$repo" Sources/AnglesiteApp/A.swift 'errorText = "Anglesite couldn'"'"'t save."'
-write "$repo" scripts/lib/owner-error-text-baseline.txt "1 Sources/AnglesiteApp/A.swift"
 run_check "$repo"
-expect "a file that no longer uses it asks for its line to go" 1 "remove its line"
+expect "app code without it passes" 0 "ok:"
+
+repo="$(make_repo use)"
+write "$repo" Sources/AnglesiteApp/A.swift "let ok = true
+$raw"
+run_check "$repo"
+expect "a use fails and names the line" 1 "A.swift:2:"
+
+repo="$(make_repo untracked)"
+printf '%s\n' "$raw" > "$repo/Sources/AnglesiteApp/New.swift"
+run_check "$repo"
+expect "an untracked new file is checked too" 1 "New.swift:1:"
+
+repo="$(make_repo subfolder)"
+mkdir -p "$repo/Sources/AnglesiteApp/Views"
+write "$repo" Sources/AnglesiteApp/Views/B.swift "$raw"
+run_check "$repo"
+expect "a use in a subfolder fails too" 1 "Views/B.swift:1:"
+
+repo="$(make_repo grep-error)"
+write "$repo" Sources/AnglesiteApp/A.swift 'let ok = true'
+# A `git` shim ahead of the real one: `git grep` fails with 128 (as on a real error); every
+# other subcommand runs the real git.
+shim="$tmp_root/shim-bin"
+mkdir -p "$shim"
+real_git="$(command -v git)"
+printf '#!/usr/bin/env bash\nif [[ "$1" == grep ]]; then echo "fatal: simulated" >&2; exit 128; fi\nexec "%s" "$@"\n' "$real_git" > "$shim/git"
+chmod +x "$shim/git"
+PATH="$shim:$PATH" run_check "$repo"
+expect "a git grep error fails closed" 1 "git grep failed (exit 128)"
 
 repo="$(make_repo marker)"
 write "$repo" Sources/AnglesiteApp/A.swift "log(\"\\(error.localizedDescription)\") // owner-error-text: not shown (Debug pane)"
-write "$repo" scripts/lib/owner-error-text-baseline.txt "# nothing"
 run_check "$repo"
-expect "a marked Debug-pane line is not counted" 0 "ok:"
+expect "a marked log line is not counted" 0 "ok:"
 
 repo="$(make_repo outside-app)"
 mkdir -p "$repo/Sources/AnglesiteCore"
 write "$repo" Sources/AnglesiteCore/C.swift "$raw"
-write "$repo" scripts/lib/owner-error-text-baseline.txt "# nothing"
 run_check "$repo"
 expect "code outside Sources/AnglesiteApp is not checked" 0 "ok:"
-
-repo="$(make_repo update)"
-write "$repo" Sources/AnglesiteApp/A.swift "$raw"
-write "$repo" scripts/lib/owner-error-text-baseline.txt "5 Sources/AnglesiteApp/A.swift"
-run_check "$repo" --update
-run_check "$repo"
-expect "--update writes a baseline the check accepts" 0 "ok:"
 
 exit "$overall_status"

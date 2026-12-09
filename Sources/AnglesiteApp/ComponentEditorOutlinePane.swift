@@ -18,7 +18,9 @@ struct ComponentEditorOutlinePane: View {
     var body: some View {
         VStack(spacing: 0) {
             if let outlineError = model.outlineError {
-                ComponentWriteErrorBanner(model: model, message: outlineError, dismiss: { model.outlineError = nil })
+                ComponentWriteErrorBanner(
+                    model: model, failure: OwnerFacingCopy.Failure(summary: outlineError, detail: nil),
+                    dismiss: { model.outlineError = nil })
                     .padding(.horizontal, 8)
                     .padding(.top, 6)
             }

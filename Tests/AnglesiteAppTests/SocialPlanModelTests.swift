@@ -77,7 +77,8 @@ import AnglesiteCore
         await model.generate()
         #expect(model.showsModelTierBadge)
         model.save()
-        #expect(model.errorMessage != nil)
+        #expect(model.errorMessage?.hasPrefix("Anglesite couldn't save your social media plan.") == true)
+        #expect(model.errorDetail != nil)
         #expect(model.showsModelTierBadge)
     }
 }

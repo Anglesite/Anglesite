@@ -89,6 +89,21 @@ extension AppIntentsTests {
             #expect(dialog.contains("Deleted"))
             #expect(fake.deletedRecordIDs == ["r1"])
         }
+
+        @Test("DNS failure dialogs never quote Cloudflare's status or message (#2292)")
+        func failureDialogs() {
+            let refused = DomainDialogs.failed(.cloudflare(.api(message: "record exists")), action: .add, domain: "example.com")
+            #expect(refused == "Cloudflare didn't add the record to example.com. Your other DNS records are unchanged. Cloudflare refused the request. Open Manage Domain in Anglesite to see why.")
+            #expect(!refused.contains("record exists"))
+            let busy = DomainDialogs.failed(.cloudflare(.http(status: 503)), action: .list, domain: "example.com")
+            #expect(busy == "Anglesite couldn't read the DNS records for example.com. Your DNS records are unchanged. Try again in a few minutes.")
+            #expect(!busy.contains("503"))
+            let offline = DomainDialogs.failed(.connection(detail: "URLError -1009"), action: .delete, domain: "example.com")
+            #expect(offline == "Anglesite couldn't reach Cloudflare. The record is still there. Check your internet connection, then try again.")
+            // An unconfirmed delete makes no promise that the record is still there (#2454 review).
+            let unconfirmed = DomainDialogs.failed(.writeUnconfirmed(detail: "HTTP 502"), action: .delete, domain: "example.com")
+            #expect(unconfirmed == "Anglesite couldn't confirm that Cloudflare deleted the record from example.com. List the records to check before you try again.")
+        }
     }
 }
 

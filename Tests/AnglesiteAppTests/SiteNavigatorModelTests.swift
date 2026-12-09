@@ -462,7 +462,35 @@ struct SiteNavigatorModelRedirectsTests {
 
         let saved = await model.saveRedirect(source: "/a", destination: "/a", code: .permanent)
         #expect(saved == false)
-        #expect(model.redirectSaveError != nil)
+        #expect(model.redirectSaveError?.summary
+            == "That destination would send visitors back to the page they started from. No redirect was added. Enter a different destination, then click Save.")
+        #expect(model.redirectSaveError?.detail != nil)
+    }
+
+    @Test("saveRedirect with an unreadable redirects.json says so, and offers Skip rather than a retry (#2292)")
+    func saveRedirectUnreadableFile() async throws {
+        let dir = try tempSourceDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try "{ not json".write(to: dir.appendingPathComponent("redirects.json"), atomically: true, encoding: .utf8)
+        let model = makeModel(sourceDirectory: dir)
+
+        let saved = await model.saveRedirect(source: "/old", destination: "/new", code: .permanent)
+        #expect(saved == false)
+        #expect(model.redirectSaveError?.summary
+            == "Anglesite couldn't read the redirects already saved for this site. No redirect was added. Click Skip.")
+        #expect(model.redirectSaveError?.detail != nil)
+    }
+
+    @Test("saveRedirect reports an existing redirect for the address before a problem with the destination (#2292)")
+    func saveRedirectDuplicateFirst() async throws {
+        let dir = try tempSourceDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try RedirectsStore(sourceDirectory: dir).save([.init(source: "/old", destination: "/elsewhere", code: .permanent)])
+        let model = makeModel(sourceDirectory: dir)
+
+        let saved = await model.saveRedirect(source: "/old", destination: "new page", code: .permanent)
+        #expect(saved == false)
+        #expect(model.redirectSaveError?.summary.hasPrefix("/old already has a redirect.") == true)
     }
 
     /// A saved redirect must land in git the same way the delete that prompted it did, rather than

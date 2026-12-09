@@ -21,6 +21,20 @@ enum AssistantProposalCopy {
         String(localized: "Couldn’t make this change. Try again, or dismiss it.")
     }
 
+    /// Added to a page edit's detail when the check before the card failed for a reason that
+    /// doesn't rule the change out (#2407).
+    static var mayNotApplyMessage: String {
+        String(localized: "Anglesite couldn’t check this change, so it may not work. Try it, or ask for a different change.")
+    }
+
+    /// The social-calendar card's first sentence: "the next week" for one week, "the next 4
+    /// weeks" for more (catalog plural variants, #2344). `bundle` and `locale` are for the
+    /// run-time test (#2372), which compiles the catalog into its own bundle and pins the plural
+    /// rules; the app reads `.main` in the owner's locale.
+    static func calendarSpan(weeks: Int, bundle: Bundle = .main, locale: Locale = .current) -> String {
+        String(localized: "A posting calendar for the next \(weeks) weeks.", bundle: bundle, locale: locale)
+    }
+
     static func card(for proposal: AssistantProposal) -> Card {
         switch proposal.kind {
         case .pageEdit(let change):
@@ -32,7 +46,11 @@ enum AssistantProposalCopy {
             case .instruction: detail = String(localized: "Makes this change to the page.")
             }
             return Card(
-                label: String(localized: "Suggested edit"), detail: detail, text: proposal.text,
+                label: String(localized: "Suggested edit"),
+                // One localized format ("%@ %@"), so a locale that joins sentences without a
+                // space can rejoin them.
+                detail: proposal.mayNotApply ? String(localized: "\(detail) \(mayNotApplyMessage)") : detail,
+                text: proposal.text,
                 fieldLabel: String(localized: "New text"), emptyExplanation: "")
 
         case .blockRewrite(let original):
@@ -57,7 +75,7 @@ enum AssistantProposalCopy {
         case .socialCalendar(let weeks, let pillars):
             // One number per string, so the catalog's plural variants ("next week" / "next 4
             // weeks") apply cleanly.
-            let span = String(localized: "A posting calendar for the next \(weeks) weeks.")
+            let span = calendarSpan(weeks: weeks)
             let topics = String(localized: "Topics: \(pillars.formatted(.list(type: .and))).")
             return Card(
                 label: String(localized: "Suggested social media plan"),

@@ -8,14 +8,45 @@ import AnglesiteCore
 /// in particular the MAS security-scoped-bookmark minting, which must live in exactly one place.
 @MainActor
 enum SiteActions {
-    /// Surfaced when registering a chosen package fails. Carries the package name so callers
-    /// get a readable, location-specific message via `localizedDescription` — the regression
-    /// that motivated this was a generic “couldn't add the chosen folder” that dropped the name.
-    struct ImportError: LocalizedError {
+    /// Surfaced when opening or importing a chosen package fails. Carries the package name so the
+    /// owner message names it — the regression that motivated this was a generic “couldn't add
+    /// the chosen folder” that dropped the name. The owner copy is ``failure`` (#2292): the
+    /// underlying error's own text goes only in its Show Details `detail`, never the summary.
+    struct ImportError: OwnerPresentableError {
+        enum Action { case open, importFolder }
+
         let folderName: String
         let underlying: Error
-        var errorDescription: String? {
-            String(localized: "Couldn't add “\(folderName)”: \(underlying.localizedDescription)")
+        var action: Action = .open
+
+        var title: String {
+            switch action {
+            case .open: String(localized: "Couldn't Open the Site")
+            case .importFolder: String(localized: "Couldn't Import the Site")
+            }
+        }
+
+        var failure: OwnerFacingCopy.Failure {
+            if underlying is ReauthorizationMismatchError {
+                return OwnerFacingCopy.failure(
+                    String(localized: "“\(folderName)” is a different site."),
+                    safe: String(localized: "Its files are unchanged."),
+                    next: String(localized: "Choose the original site instead."))
+            }
+            switch action {
+            case .open:
+                return OwnerFacingCopy.failure(
+                    String(localized: "Anglesite couldn't open “\(folderName)”."),
+                    safe: String(localized: "Its files are unchanged."),
+                    next: String(localized: "Check that it is an Anglesite site, then try again."),
+                    error: underlying)
+            case .importFolder:
+                return OwnerFacingCopy.failure(
+                    String(localized: "Anglesite couldn't import “\(folderName)”."),
+                    safe: String(localized: "The folder you chose is unchanged."),
+                    next: String(localized: "Check that it is an Anglesite site folder, then try again."),
+                    error: underlying)
+            }
         }
     }
 
@@ -283,7 +314,7 @@ enum SiteActions {
         do {
             return try await importDirectory(sourceDir, toPackageAt: dest, displayName: name)
         } catch {
-            throw ImportError(folderName: sourceDir.lastPathComponent, underlying: error)
+            throw ImportError(folderName: sourceDir.lastPathComponent, underlying: error, action: .importFolder)
         }
     }
 
@@ -361,22 +392,60 @@ enum SiteActions {
         }
     }
 
-    /// Surfaced when importing a WXR export fails at any stage — parse, scaffold, or write.
-    struct WXRImportError: LocalizedError {
+    /// Surfaced when importing a WXR export fails at any stage — parse, scaffold, or write. The
+    /// owner copy is ``failure`` (#2292); the underlying error goes only in its `detail`.
+    struct WXRImportError: OwnerPresentableError {
         let fileName: String
         let underlying: Error
-        var errorDescription: String? {
-            String(localized: "Couldn't import “\(fileName)”: \(underlying.localizedDescription)")
+        /// Copy that already describes the failure better than the generic import sentence — the
+        /// setup failure from `resolveScaffoldingContext`, which keeps its own Show Details text.
+        var setupFailure: OwnerFacingCopy.Failure?
+
+        var title: String { String(localized: "Couldn't Import the WordPress Export") }
+
+        var failure: OwnerFacingCopy.Failure {
+            if let setupFailure { return setupFailure }
+            // A scaffold failure already has the right owner sentence and next step: a registry
+            // failure, for one, must not say "Try again" — the package exists (#2463 review).
+            if let scaffold = underlying as? ScaffoldFailure, let problem = scaffold.problem {
+                return OwnerFacingCopy.Failure(
+                    summary: ScaffoldProblemCopy.text(for: problem), detail: scaffold.detail)
+            }
+            return OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't import “\(fileName)”."),
+                safe: String(localized: "The export file is unchanged."),
+                next: underlying is WXRParseError
+                    ? String(localized: "Check that the file is a WordPress export (WXR), then try again.")
+                    : String(localized: "Try again."),
+                error: underlying)
         }
     }
 
-    private struct ScaffoldFailure: LocalizedError {
+    struct ScaffoldFailure: LocalizedError {
         /// Kept for logging — not surfaced in `errorDescription`, since `SiteScaffolder`'s step
         /// names (`"creatingFolder"`, `"copyingTemplate"`, …) are internal identifiers, not
         /// owner-facing language.
         let step: String
+        /// What went wrong, for `WXRImportError.failure`'s owner copy. `nil` only for the setup
+        /// path, which carries its own `OwnerFacingCopy.Failure`.
+        var problem: SiteScaffolder.ScaffoldProblem?
+        /// The owner sentence for `errorDescription`.
         let message: String
-        var errorDescription: String? { String(localized: "\(message)") }
+        /// The step's technical text — logs and Show Details only (#2292).
+        var detail: String? = nil
+        var errorDescription: String? { message }
+
+        init(step: String, problem: SiteScaffolder.ScaffoldProblem, detail: String) {
+            self.step = step
+            self.problem = problem
+            self.message = ScaffoldProblemCopy.text(for: problem)
+            self.detail = detail
+        }
+
+        init(step: String, message: String) {
+            self.step = step
+            self.message = message
+        }
     }
 
     /// Parses a WXR (WordPress export) file, scaffolds a fresh site for its content, and writes
@@ -428,15 +497,17 @@ enum SiteActions {
 
             var completedSiteID: String?
             for await step in context.scaffolder.scaffold(draft) {
-                if case .failed(let stepName, let message) = step {
-                    throw ScaffoldFailure(step: stepName, message: message)
+                if case .failed(let stepName, let problem, let detail) = step {
+                    throw ScaffoldFailure(step: stepName, problem: problem, detail: detail)
                 }
                 if case .done(let id) = step { completedSiteID = id }
             }
             guard let siteID = completedSiteID,
                   let site = await siteStore.sites.first(where: { $0.id == siteID })
             else {
-                throw ScaffoldFailure(step: "registering", message: "Scaffolding finished with no site")
+                throw ScaffoldFailure(
+                    step: "registering", problem: .couldNotAddToList,
+                    detail: "The scaffold pipeline ended without a registered site.")
             }
 
             // From here on, a package has been scaffolded and registered — any further failure
@@ -511,15 +582,17 @@ enum SiteActions {
         // `onFailure` for the former. Without this, a broken install would make File ▸ Import
         // WordPress Export… silently do nothing, the same gap Task 6's review caught and fixed for
         // the New Site/New Community launcher flows.
-        var setupFailureMessage: String?
-        // Summary only: `WXRImportError` puts this text on the primary surface, so the technical
-        // detail must not ride along (#2292). Giving the import alert a Show Details disclosure is
-        // the follow-up that brings the detail back.
-        guard let context = await resolveScaffoldingContext(onFailure: { setupFailureMessage = $0.summary })
+        var setupFailure: OwnerFacingCopy.Failure?
+        // The whole failure rides along, so the import alert shows its summary and keeps its
+        // detail under Show Details (#2292).
+        guard let context = await resolveScaffoldingContext(onFailure: { setupFailure = $0 })
         else {
-            if let setupFailureMessage {
+            if let setupFailure {
+                // `underlying` is only for logs and `String(reflecting:)`: `failure` uses
+                // `setupFailure` whenever it is set.
                 throw WXRImportError(fileName: url.lastPathComponent,
-                                     underlying: ScaffoldFailure(step: "setup", message: setupFailureMessage))
+                                     underlying: ScaffoldFailure(step: "setup", message: setupFailure.summary),
+                                     setupFailure: setupFailure)
             }
             return nil
         }
@@ -543,18 +616,23 @@ enum SiteActions {
     }
 
     /// Shows the owner what a completed WXR import brought over — counts by content type, plus
-    /// any items that couldn't be brought over cleanly or were deliberately left behind — using
-    /// the same owner-language phrasing `ImportSummaryModel` already builds and tests.
+    /// any items that couldn't be brought over cleanly, were deliberately left behind, or failed
+    /// to save — in `ImportSummaryCopy`'s owner language. The problems themselves are under Show
+    /// Details (#2292).
     private static func presentImportSummaryAlert(for report: ImportReport) {
-        let summary = ImportSummaryModel(plan: report.plan)
-        var informativeLines = [summary.countLines.joined(separator: ", ")]
-        if let attentionLine = summary.attentionLine { informativeLines.append(attentionLine) }
-        if let skippedLine = summary.skippedLine { informativeLines.append(skippedLine) }
-
+        let copy = ImportSummaryCopy.alert(for: report)
         let alert = NSAlert()
-        alert.messageText = String(localized: "Import complete")
-        alert.informativeText = informativeLines.joined(separator: "\n")
-        alert.runModal()
+        alert.messageText = copy.title
+        alert.informativeText = copy.text
+        alert.addButton(withTitle: String(localized: "OK"))
+        guard let detail = copy.detail else {
+            alert.runModal()
+            return
+        }
+        alert.addButton(withTitle: String(localized: "Show Details"))
+        if alert.runModal() == .alertSecondButtonReturn {
+            FailureAlert.presentDetails(detail)
+        }
     }
 
     /// Run the package picker, register the chosen `.anglesite` package with `SiteStore`, and

@@ -11,8 +11,8 @@ enum CloudflareStandaloneSignIn {
     enum Outcome: Equatable {
         case signedIn
         case cancelled
-        /// Already logged; `message` is ready to show.
-        case failed(message: String)
+        /// Already logged; `message` is ready to show, `detail` goes behind Show Details (#2292).
+        case failed(message: String, detail: String? = nil)
     }
 
     /// - Parameter context: Names the calling flow in Debug-pane lines (e.g. `"New Site"`,
@@ -36,12 +36,14 @@ enum CloudflareStandaloneSignIn {
                 await logCenter.append(
                     source: "cloudflare-oauth-sign-in", stream: .stderr,
                     text: "Cloudflare sign-in from \(context) couldn't be saved: \(error)")
-                return .failed(message: String(localized: "Couldn't sign in to Cloudflare. Try again in a moment."))
+                return .failed(
+                    message: CloudflareSignInAttempt.signInFailedMessage,
+                    detail: OwnerPhrasing.technicalDetail(for: error))
             }
         case .cancelled:
             return .cancelled
-        case .failed(let message):
-            return .failed(message: message)
+        case .failed(let message, let detail):
+            return .failed(message: message, detail: detail)
         }
     }
 }

@@ -48,9 +48,9 @@ final class EmDashSignInModel {
                 await search.search()
             case .cancelled:
                 break
-            case .failed(let message):
+            case .failed(let message, let detail):
                 failureMessage = message
-                search.signInFailed()
+                search.signInFailed(detail: detail)
             }
         }
     }

@@ -117,4 +117,37 @@ struct EditContentIntentFlowTests {
         }
         #expect(await r.applies == 0, "a refused dry-run must not apply")
     }
+
+    @Test("a failed dry-run and a failed apply send the technical text to the Debug pane (#2471 review)")
+    func failuresAreLogged() async throws {
+        actor FailingRouter: EditRouter {
+            let failDryRun: Bool
+            init(failDryRun: Bool) { self.failDryRun = failDryRun }
+            func apply(_ m: EditMessage) async -> EditReply {
+                if m.dryRun {
+                    return failDryRun
+                        ? EditReply(id: m.id, status: .failed, message: "dry-run boom", reason: "no-match")
+                        : EditReply(id: m.id, status: .preview, message: nil, before: "old", after: "new", op: m.op)
+                }
+                return EditReply(id: m.id, status: .failed, message: "apply boom", reason: "unreachable")
+            }
+        }
+        for failDryRun in [true, false] {
+            let siteID = "log-\(UUID().uuidString)"
+            let intent = Self.fixtureIntent()
+            intent.element = ElementEntity(
+                id: "\(siteID):element:1", displayName: "h1 \u{2014} Hi", siteID: siteID,
+                selector: #"{"tag":"h1","classes":[],"nthChild":1,"textContent":"Hi"}"#, pagePath: "/about/")
+            try await IntentEditBridgeOverride.$scoped.withValue(Self.bridge(FailingRouter(failDryRun: failDryRun))) {
+                try await EditInterpreterOverride.$scoped.withValue(StubInterpreter(edit: Self.textEdit())) {
+                    try await ConfirmationOverride.$scoped.withValue(.confirm) {
+                        _ = try await intent.perform()
+                    }
+                }
+            }
+            let lines = await LogCenter.shared.snapshot().filter { $0.source == "shortcuts:\(siteID)" }
+            let expected = failDryRun ? "dry-run boom" : "apply boom"
+            #expect(lines.contains { $0.text.contains(expected) }, "no Debug-pane line for \(expected)")
+        }
+    }
 }

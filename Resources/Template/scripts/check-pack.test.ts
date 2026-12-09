@@ -10,8 +10,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { layoutParityErrors, validatePack, statusColorErrors, REQUIRED_ROOT_VARS } from "./check-pack";
-import type { ThemeRecord } from "./themes";
+import { layoutParityErrors, validatePack, statusColorErrors, decorationColorErrors, decorationBounds, schemedPalettes, clampLightness, resolveColor, REQUIRED_ROOT_VARS } from "./check-pack";
+import { THEME_RECORDS, type ThemeRecord } from "./themes";
+import { contrastRatio } from "./a11y-validate";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -251,4 +252,80 @@ test("the template's own global.css defines both status colours and passes the c
   const css = readFileSync(join(here, "..", "src", "styles", "global.css"), "utf8");
   for (const name of ["--color-success", "--color-danger"]) assert.ok(css.includes(`${name}:`), name);
   assert.deepEqual(statusColorErrors(css), []);
+});
+
+// --- Block decoration in the brand colours (#2432) ----------------------------------------------
+
+/** What ThemeApplier does to a global.css: each `--<key>:` declaration, in every palette, takes the
+ * theme's value (Sources/AnglesiteCore/Design/ThemeApplier.swift). */
+function applyTheme(css: string, theme: ThemeRecord): string {
+  let out = css;
+  for (const [key, value] of Object.entries(theme.vars)) {
+    out = out.replace(new RegExp(`(--${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}:)[^;\n]*;`, "g"), `$1 ${value};`);
+  }
+  return out;
+}
+
+test("the decoration bounds are read from src/lib/block-colors.css", () => {
+  const bounds = decorationBounds();
+  assert.deepEqual(bounds.light, [0, 0.55]);
+  assert.equal(bounds.dark, 0.72);
+  assert.throws(() => decorationBounds(":root { --color-primary-ui: var(--color-primary); }"), /can't find the decoration clamp/);
+});
+
+test("block decoration reaches 3:1 in every shipped pack's palettes, light and dark", () => {
+  const packs = THEME_RECORDS.filter((t) => t.pack);
+  assert.ok(packs.length >= 5, "fixture must include the shipped packs");
+  for (const theme of packs) {
+    const css = readFileSync(join(here, "..", "packs", theme.pack!, "src", "styles", "global.css"), "utf8");
+    assert.ok(schemedPalettes(css).some((p) => p.dark), `${theme.pack} has a dark palette`);
+    assert.deepEqual(decorationColorErrors(applyTheme(css, theme)), [], theme.pack);
+  }
+});
+
+test("a palette is dark where block-colors.css applies its dark rule", () => {
+  const css = `:root { --a: #fff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --a: #000; } }
+:root[data-theme="dark"] { --a: #111; }
+:root[data-theme="light"] { --a: #eee; }`;
+  assert.deepEqual(schemedPalettes(css).map((p) => [p.vars.get("--a"), p.dark]), [["#fff", false], ["#000", true], ["#111", true], ["#eee", false]]);
+});
+
+test("clampLightness keeps hue and chroma and moves only lightness", () => {
+  // #2563eb sits at OKLCH lightness ~0.55; widen the range so it is inside and must come back as is.
+  assert.deepEqual(clampLightness([37, 99, 235], 0, 0.6).map((rgb) => rgb.map(Math.round)), [[37, 99, 235], [37, 99, 235]]);
+  const [grey] = clampLightness([255, 255, 255], 0, 0.55);
+  assert.ok(Math.abs(grey[0] - grey[2]) < 1, "white stays achromatic");
+  assert.ok(contrastRatio(grey, [255, 255, 255]) > 4, "white held at 0.55 contrasts with white");
+  assert.ok(contrastRatio(clampLightness([17, 17, 17], 0.72, 1)[0], [17, 17, 17]) > 6, "near-black lifted to 0.72");
+  assert.deepEqual(resolveColor(new Map(), "var(--missing, #ff0000)"), [255, 0, 0]);
+  assert.equal(resolveColor(new Map(), "color-mix(in srgb, red, blue)"), undefined);
+});
+
+test("decoration that can't reach 3:1 after the clamp is reported, per palette", () => {
+  // A mid-grey page: no lightness in the light range clears 3:1 on it.
+  const grey = `:root { --color-primary: #2563eb; --color-accent: #2563eb; --color-background: #777777; --color-surface: #777777; }`;
+  assert.match(decorationColorErrors(grey)[0], /block decoration from --color-primary #2563eb \(lightness clamped to 0–0\.55\) has \d\.\d\d:1 against --color-background #777777/);
+  // A dark page in a palette block-colors.css treats as light: the light clamp pulls toward it…
+  const darkAsLight = `:root { --color-primary: #ff66ff; --color-accent: #ff66ff; --color-background: #2c232c; --color-surface: #2c232c; }`;
+  assert.ok(decorationColorErrors(darkAsLight).length > 0);
+  // …unless the palette sets the range DesignTokenWriter writes for a dark page.
+  assert.deepEqual(decorationColorErrors(darkAsLight.replace(" }", " --ui-lightness-min: 0.72; --ui-lightness-max: 1; }")), []);
+  // The same dark page under the dark selector gets the dark floor.
+  const media = `:root { --color-primary: #171717; --color-accent: #171717; --color-background: #ffffff; --color-surface: #f5f5f5; }
+@media (prefers-color-scheme: dark) { :root { --color-background: #111111; --color-surface: #1c1c1c; } }`;
+  assert.deepEqual(decorationColorErrors(media), []);
+});
+
+test("decoration is held to 3:1 however the browser maps an out-of-gamut colour", () => {
+  // Pure blue lifted to 0.72 leaves sRGB, and the two mappings land on different luminances. On a
+  // page between the two limits only one of them clears 3:1, so the pack must fail.
+  const [mapped, clipped] = clampLightness([0, 0, 255], 0.72, 1);
+  const grey = (n: number): [number, number, number] => [n, n, n];
+  const page = [...Array(256).keys()].find((n) =>
+    (contrastRatio(mapped, grey(n)) < 3) !== (contrastRatio(clipped, grey(n)) < 3));
+  assert.ok(page !== undefined, "a page where the two mappings disagree");
+  const hex = `#${page.toString(16).padStart(2, "0").repeat(3)}`;
+  const css = `:root { --color-primary: #0000ff; --color-accent: #0000ff; --color-background: ${hex}; --color-surface: ${hex}; --ui-lightness-min: 0.72; --ui-lightness-max: 1; }`;
+  assert.ok(decorationColorErrors(css).length > 0);
 });

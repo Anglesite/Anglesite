@@ -232,6 +232,7 @@ final class SiteWindowModel {
     weak var windowUndoManager: UndoManager? {
         didSet {
             contentUndoCoordinator.undoManager = windowUndoManager
+            stateUndoCoordinator.undoManager = windowUndoManager
             preview.wysiwygCanvas?.undoCoordinator.undoManager = windowUndoManager
             // Also stashed on the preview model itself (#1957): the canvas is mounted from a
             // navigation callback by default now, not only from the Edit Page toggle, and that
@@ -251,6 +252,11 @@ final class SiteWindowModel {
         return await self.applyContentUndo(mutation)
     }
 
+    /// Bridges app-state changes that are not site files into the window's `UndoManager`
+    /// (#2358): an accepted assistant brand-voice save. Sibling of `contentUndoCoordinator`.
+    @ObservationIgnored
+    private(set) lazy var stateUndoCoordinator = StateUndoCoordinator()
+
     /// Assistant proposals waiting for the owner (#2318): page edits the chat wants to make and
     /// descriptions for images dropped on the live page. Shown in the chat panel as
     /// `SuggestionCard`s; nothing runs until the owner accepts.
@@ -258,10 +264,38 @@ final class SiteWindowModel {
 
     /// The reviewer handed to the chat's edit tools and the live-page image description: shows
     /// each proposal in `assistantProposals`, and makes an accepted change that lands in a page
-    /// file one ⌘Z step through `contentUndoCoordinator`.
-    func makeEditReviewer(sourceDirectory: URL) -> AssistantProposalReviewer {
+    /// file one ⌘Z step through `contentUndoCoordinator`. An accepted brand voice, which is app
+    /// state rather than a site file, is one ⌘Z step through `stateUndoCoordinator` (#2358).
+    func makeEditReviewer(sourceDirectory: URL, configDirectory: URL, siteID: String) -> AssistantProposalReviewer {
         let inbox = assistantProposals
+        let engine = conventionsEngine
+        // Points at the same `conventions.json` as the chat's own store; see
+        // `AssistantSessionAssembler` for why a second instance is harmless.
+        let conventionsStore = ProjectConventionsStore(configDirectory: configDirectory)
         return { [weak self] proposal, apply in
+            var apply = apply
+            if case .brandVoice(let answers) = proposal.kind {
+                apply = BrandVoiceUndo.wrap(
+                    apply, engine: engine, store: conventionsStore, siteID: siteID,
+                    limitTo: BrandVoiceUndo.savedFields(answers),
+                    register: { change in
+                        // Puts the changed brand-voice fields back to one side (#2398), then
+                        // shows the result in an open Style Guide. A failed write re-arms ⌘Z.
+                        let restore: @Sendable (BrandVoiceUndo.Fields, BrandVoiceUndo.Fields) async -> Bool = {
+                            [weak self] side, expected in
+                            let landed = await BrandVoiceUndo.restore(
+                                side, expecting: expected, fields: change.fields, engine: engine, store: conventionsStore, siteID: siteID)
+                            await self?.styleGuide?.refresh()
+                            return landed
+                        }
+                        await MainActor.run {
+                            self?.stateUndoCoordinator.register(StateUndoCoordinator.Step(
+                                actionName: String(localized: "Assistant Suggestion"),
+                                undo: { await restore(change.before, change.after) },
+                                redo: { await restore(change.after, change.before) }))
+                        }
+                    })
+            }
             // Every file the change wrote becomes one ⌘Z step (#2330: a theme writes several).
             let undoable = AssistantEditSnapshot.wrap(
                 apply, relativePaths: proposal.filePaths, sourceDirectory: sourceDirectory,
@@ -410,8 +444,9 @@ final class SiteWindowModel {
     /// set from both the navigator's row context menu and the Edit ▸ Delete menu command.
     var deleteConfirmation: NavigatorItem?
     /// Surfaces a Delete/Duplicate failure — mirrors `cleanup.deleteError`, but for content
-    /// (page/post) delete/duplicate rather than Cleanup's dead-asset delete.
-    var contentActionError: String?
+    /// (page/post) delete/duplicate rather than Cleanup's dead-asset delete. Owner copy, with the
+    /// operation's own reason (paths, thrown errors) under Show Details (#2292).
+    var contentActionError: OwnerFacingCopy.Failure?
     /// Which content action `contentActionError` is about, so the alert's title can name it
     /// instead of a generic "Couldn't complete that action" (#2292). Set when each action starts.
     private(set) var contentActionKind: ContentActionKind = .other
@@ -1197,6 +1232,7 @@ final class SiteWindowModel {
         // site into this window makes every pending one meaningless, and applying one would write
         // into the new site (#675).
         contentUndoCoordinator.invalidateAll()
+        stateUndoCoordinator.invalidateAll()
         // Same for waiting assistant proposals (#2318): each one targets the old site's files.
         assistantProposals.dismissAll()
         closedSurfaces.removeAll()
@@ -1781,7 +1817,17 @@ final class SiteWindowModel {
         case .text(let model) where model.isDirty:
             let url = model.file.url
             let contents = model.text
-            return Task.detached(priority: .userInitiated) { _ = try? FileDocumentIO.save(contents, to: url) }
+            return Task.detached(priority: .userInitiated) {
+                do {
+                    _ = try FileDocumentIO.save(contents, to: url)
+                } catch {
+                    // No owner surface is left at teardown, so the Debug pane is the only record
+                    // that these edits were not written (#2292 review: logs are sacred).
+                    await LogCenter.shared.append(
+                        source: "editor", stream: .stderr,
+                        text: "couldn't save \(url.lastPathComponent) when its editor closed; the unsaved edits were not written: \(error.localizedDescription)") // owner-error-text: not shown (Debug pane)
+                }
+            }
         case .plist(let model):
             guard model.hasAnyUnsavedEdits else { return nil }
             return Task { await model.saveAllDirty() }
@@ -2695,7 +2741,7 @@ final class SiteWindowModel {
         } catch {
             await LogCenter.shared.append(
                 source: "editor", stream: .stderr,
-                text: "Saving website title failed: \(error.localizedDescription)"
+                text: "Saving website title failed: \(OwnerPhrasing.technicalDetail(for: error))"
             )
         }
     }
@@ -2919,14 +2965,14 @@ final class SiteWindowModel {
     /// Shared by every content-action failure path below whose `contentCreation` call resolves
     /// `.siteNotFound` (#987) — matches `NewContentSheets`' wording for the same case, so a user
     /// who hits this from a create flow and a content-action flow sees consistent text.
-    private static let siteNotFoundMessage = "This site is no longer available."
+    private static var siteNotFoundMessage: String { String(localized: "This site is no longer available.") }
 
     /// Reports a Navigator row that outlived its `SiteContentGraph` entry (#987) — a page/post
     /// deleted outside the app, or a rescan racing the action. Falls back to a generic phrase
     /// when `navigator` itself no longer has the row either (e.g. no `loadAndStart()` ran, as in
     /// most of this file's own tests).
     private func reportUnresolvedRow(id: String) {
-        contentActionError = String(localized: "\(navigator?.item(for: id)?.title ?? "This item") is no longer part of this site's content.")
+        contentActionError = ContentActionFailure.plain(String(localized: "\(navigator?.item(for: id)?.title ?? "This item") is no longer part of this site's content."))
     }
 
     /// The `ContentUndoCoordinator` applier: realize `mutation.before` at its path — write those
@@ -2956,13 +3002,13 @@ final class SiteWindowModel {
                     navigator?.selection = nil
                 }
                 return .applied
-            case .failed(let reason):
-                contentActionError = reason
+            case .failed(let reason, let kind):
+                contentActionError = ContentActionFailure.failure(.undo, reason: reason, kind: kind)
                 // The delete never touched the file, so put back what closing it took away.
                 reopenSurfaces(for: mutation.relativePath)
                 return .failed
             case .siteNotFound:
-                contentActionError = Self.siteNotFoundMessage
+                contentActionError = ContentActionFailure.plain(Self.siteNotFoundMessage)
                 reopenSurfaces(for: mutation.relativePath)
                 return .failed
             }
@@ -2974,8 +3020,8 @@ final class SiteWindowModel {
             await refreshAfterContentMutation()
             reopenSurfaces(for: mutation.relativePath)
             return .applied
-        case .failed(let reason):
-            contentActionError = reason
+        case .failed(let reason, let kind):
+            contentActionError = ContentActionFailure.failure(.undo, reason: reason, kind: kind)
             // `restoreContent` reports `.failed` both when the write itself failed and when only
             // its recommit did — reopen iff the file actually made it back to disk, matching the
             // check the retired one-shot undo affordance used.
@@ -2985,7 +3031,7 @@ final class SiteWindowModel {
             }
             return .failed
         case .siteNotFound:
-            contentActionError = Self.siteNotFoundMessage
+            contentActionError = ContentActionFailure.plain(Self.siteNotFoundMessage)
             return .failed
         }
     }
@@ -3022,7 +3068,7 @@ final class SiteWindowModel {
             // Reachable whenever the row outlived the graph entry behind it (a page deleted
             // outside the app, a rescan mid-dialog). Reported rather than returned silently:
             // an unexplained no-op here is exactly what #968 was raised about.
-            contentActionError = String(localized: "\(item.title) is no longer part of this site's content.")
+            contentActionError = ContentActionFailure.plain(String(localized: "\(item.title) is no longer part of this site's content."))
             return
         }
 
@@ -3047,12 +3093,12 @@ final class SiteWindowModel {
             if let deletedRoute {
                 pendingRedirectOfferRoute = deletedRoute
             }
-        case .failed(let reason):
-            contentActionError = reason
+        case .failed(let reason, let kind):
+            contentActionError = ContentActionFailure.failure(.delete, reason: reason, kind: kind)
             // A failed delete never touched the file, so put back what closing it took away.
             reopenSurfaces(for: relPath)
         case .siteNotFound:
-            contentActionError = Self.siteNotFoundMessage
+            contentActionError = ContentActionFailure.plain(Self.siteNotFoundMessage)
             reopenSurfaces(for: relPath)
         }
     }
@@ -3095,10 +3141,10 @@ final class SiteWindowModel {
             registerContentUndo(
                 actionName: ContentUndoCoordinator.duplicateActionName(sourceTitle),
                 relativePath: filePath, before: nil, after: createdContents(at: filePath))
-        case .failed(let reason):
-            contentActionError = reason
+        case .failed(let reason, let kind):
+            contentActionError = ContentActionFailure.failure(.duplicate, reason: reason, kind: kind)
         case .siteNotFound:
-            contentActionError = Self.siteNotFoundMessage
+            contentActionError = ContentActionFailure.plain(Self.siteNotFoundMessage)
         }
     }
 
@@ -3118,10 +3164,13 @@ final class SiteWindowModel {
         switch result {
         case .created:
             await refreshAfterContentMutation()
-        case .failed(let reason):
-            contentActionError = reason
+        case .failed(let reason, let kind):
+            contentActionError = ContentActionFailure.failure(.publish, reason: reason, kind: kind)
+            // The file changed on disk even though history missed it: refresh so the list
+            // matches the "saved" message (#2448 review).
+            if kind == .savedButNotCommitted { await refreshAfterContentMutation() }
         case .siteNotFound:
-            contentActionError = Self.siteNotFoundMessage
+            contentActionError = ContentActionFailure.plain(Self.siteNotFoundMessage)
         }
     }
 
@@ -3139,10 +3188,13 @@ final class SiteWindowModel {
         switch result {
         case .created:
             await refreshAfterContentMutation()
-        case .failed(let reason):
-            contentActionError = reason
+        case .failed(let reason, let kind):
+            contentActionError = ContentActionFailure.failure(.unpublish, reason: reason, kind: kind)
+            // The file changed on disk even though history missed it: refresh so the list
+            // matches the "saved" message (#2448 review).
+            if kind == .savedButNotCommitted { await refreshAfterContentMutation() }
         case .siteNotFound:
-            contentActionError = Self.siteNotFoundMessage
+            contentActionError = ContentActionFailure.plain(Self.siteNotFoundMessage)
         }
     }
 
@@ -3400,7 +3452,9 @@ final class SiteWindowModel {
             conventionsEngine: conventionsEngine,
             integrationService: integrationOps,
             proposals: assistantProposals,
-            editReviewer: makeEditReviewer(sourceDirectory: currentSite.sourceDirectory),
+            editReviewer: makeEditReviewer(
+                sourceDirectory: currentSite.sourceDirectory, configDirectory: currentSite.configDirectory,
+                siteID: currentSite.id),
             graphSnapshotProvider: { [weak self] in
                 guard let self else { return SiteGraphExplorerSnapshot(nodes: [], edges: []) }
                 return await MainActor.run { self.graphExplorer.snapshot }

@@ -132,8 +132,12 @@ public actor SyncConflictResolver {
         case stillConflicted
         /// A libgit2 call failed; the payload carries libgit2's own message for the debug pane.
         case libgit2(String)
+        /// The resolution was committed, but `Source/` couldn't be checked out to it. Unlike every
+        /// other case, history did change, so the owner copy can't say the site is unchanged.
+        case checkoutFailed
 
-        /// Human-readable summary of the failure, used directly in error surfaces.
+        /// Technical summary of the failure: Show Details and the Debug pane only. Owner surfaces
+        /// use their own copy (`SyncConflictFailure`, #2292).
         public var description: String {
             switch self {
             case .repositoryUnavailable: return "this site's git repository couldn't be opened."
@@ -141,6 +145,7 @@ public actor SyncConflictResolver {
             case .missingChoices(let paths): return "no choice was made for: \(paths.joined(separator: ", "))"
             case .stillConflicted: return "some paths are still conflicted after applying the chosen resolutions."
             case .libgit2(let message): return message
+            case .checkoutFailed: return "checkout failed after committing the resolution."
             }
         }
     }
@@ -235,17 +240,29 @@ public actor SyncConflictResolver {
         guard case .success(let oursCommit) = repo.commit(ourOID), case .success(let theirsCommit) = repo.commit(theirOID) else {
             return .failure(.libgit2("couldn't re-read this conflict's parent commits."))
         }
-        let signature = await GitIdentity.signature(for: repo)
-        let message = "Merge synced history into \(conflict.branch) (resolved conflict)"
-        switch repo.commit(tree: OID(mergedTreeOID), parents: [oursCommit, theirsCommit], message: message, signature: signature) {
-        case .failure(let error):
-            return .failure(.libgit2(error.localizedDescription))
-        case .success:
-            break
+        // Idempotent after `.checkoutFailed` (#2447 review): that attempt already committed this
+        // resolution and moved HEAD to it. Committing again with the same parents fails, because
+        // SwiftGit2 updates "HEAD" and libgit2 refuses when HEAD's tip isn't the first parent. So
+        // when HEAD already is this exact resolution, only the checkout below runs again.
+        let alreadyCommitted: Bool = {
+            guard case .success(let head) = repo.HEAD(), case .success(let headCommit) = repo.commit(head.oid) else {
+                return false
+            }
+            return headCommit.parents.map(\.oid) == [ourOID, theirOID] && headCommit.tree.oid == OID(mergedTreeOID)
+        }()
+        if !alreadyCommitted {
+            let signature = await GitIdentity.signature(for: repo)
+            let message = "Merge synced history into \(conflict.branch) (resolved conflict)"
+            switch repo.commit(tree: OID(mergedTreeOID), parents: [oursCommit, theirsCommit], message: message, signature: signature) {
+            case .failure(let error):
+                return .failure(.libgit2(error.localizedDescription))
+            case .success:
+                break
+            }
         }
 
         guard case .success = repo.checkout(strategy: [.force, .recreateMissing]) else {
-            return .failure(.libgit2("checkout failed after committing the resolution."))
+            return .failure(.checkoutFailed)
         }
         return .success(())
     }

@@ -91,6 +91,26 @@ struct GitHubTokenOnboardingTests {
             delay: {},
             isCancelled: { false }
         )
-        if case .stay = outcome {} else { Issue.record("expected .stay, got \(outcome)") }
+        guard case .stay(let message, let detail) = outcome else {
+            Issue.record("expected .stay, got \(outcome)"); return
+        }
+        // #2292: owner copy in the sentence, the error behind Show Details.
+        #expect(message == GitHubTokenOnboarding.notSavedMessage)
+        #expect(!message.contains("Keychain"))
+        #expect(detail?.contains("Boom") == true)
+    }
+
+    @Test("An unavailable verification keeps its technical detail for Show Details (#2292)")
+    func staysWithUnavailableDetail() async {
+        let error = GitHubTokenVerifyError.unavailable("GitHub is busy.", detail: "HTTP 503")
+        let onboarding = GitHubTokenOnboarding(verifier: StubVerifier(result: .failure(error)))
+        let outcome = await onboarding.run(
+            token: "tok",
+            persist: { _ in Issue.record("must not persist") },
+            onConnected: { _ in },
+            delay: {},
+            isCancelled: { false }
+        )
+        #expect(outcome == .stay(message: "GitHub is busy.", detail: "HTTP 503"))
     }
 }

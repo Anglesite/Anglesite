@@ -286,6 +286,7 @@ public struct AddPageIntent: AppIntent {
         if Task.isCancelled {
             return .result(value: nil, dialog: IntentDialog(stringLiteral: ContentDialogs.canceled(kind: .page, siteName: site.displayName)))
         }
+        ContentCreateFailurePhrase.logIfFailed(result, surface: "Shortcuts")
         return .result(
             value: Self.createdPage(result, siteID: site.id, name: name),
             dialog: IntentDialog(stringLiteral: ContentDialogs.created(result, kind: .page, siteName: site.displayName))
@@ -362,6 +363,7 @@ public struct AddPostIntent: AppIntent {
         if Task.isCancelled {
             return .result(value: nil, dialog: IntentDialog(stringLiteral: ContentDialogs.canceled(kind: .post, siteName: site.displayName)))
         }
+        ContentCreateFailurePhrase.logIfFailed(result, surface: "Shortcuts")
         return .result(
             value: Self.createdPost(result, siteID: site.id, title: title2, collection: collection),
             dialog: IntentDialog(stringLiteral: ContentDialogs.created(result, kind: .post, siteName: site.displayName))
@@ -472,8 +474,10 @@ public enum ContentDialogs {
             return "Added a \(kind.rawValue) at \(identifier) on \(siteName)."
         case .siteNotFound:
             return "Couldn’t find \(siteName)."
-        case .failed(let reason):
-            return "Couldn’t add the \(kind.rawValue): \(reason)"
+        case .failed(_, let failureKind):
+            // The reason can hold a path or a thrown error: `perform()` logs it, the dialog never
+            // speaks it (#2292).
+            return "Couldn’t add the \(kind.rawValue) to \(siteName). \(ContentCreateFailurePhrase.cause(failureKind))"
         }
     }
 

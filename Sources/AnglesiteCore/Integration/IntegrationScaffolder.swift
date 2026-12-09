@@ -17,10 +17,27 @@ public actor IntegrationScaffolder {
         /// Non-fatal degradation, e.g. an owner-edited file was left untouched instead of
         /// being overwritten. `step` names the phase the warning belongs to.
         case warning(step: String, message: String)
-        /// Terminal: the run stopped at `step` with a user-presentable `message`. Writes from
-        /// earlier steps are left in place — re-running the same plan is safe because every
-        /// step is idempotent.
-        case failed(step: String, message: String)
+        /// Terminal: the run stopped at `step`. `problem` is what the owner is told (#2292);
+        /// `detail` is the technical text (a file path, the system's error) for Show Details or
+        /// the Debug pane. Writes from earlier steps are left in place — re-running the same
+        /// plan is safe because every step is idempotent.
+        case failed(step: String, problem: SetupProblem, detail: String)
+    }
+
+    /// Why an integration setup stopped, in terms owner copy can phrase without quoting the
+    /// system's error text (#2292).
+    public enum SetupProblem: String, Sendable, Equatable, CaseIterable {
+        /// A file couldn't be written or read (disk full, no permission).
+        case couldNotWriteFiles
+        /// A page no longer has the marker where the integration goes — usually because the
+        /// owner edited that part of the layout.
+        case placeNotFound
+        /// The site's settings file couldn't be saved.
+        case couldNotSaveSettings
+        /// The site is no longer in Anglesite's list (removed or moved since the wizard opened).
+        case siteNotFound
+        /// The setup ended without reporting a result.
+        case noResult
     }
 
     private let fileManager: FileManager
@@ -50,6 +67,11 @@ public actor IntegrationScaffolder {
 
     private func run(_ plan: OperationPlan, in source: URL, emit: @Sendable (SetupStep) -> Void) async {
         for w in plan.warnings { emit(.warning(step: "plan", message: w.message)) }
+        // Check every injection before writing anything, so a missing place stops the setup
+        // with the site unchanged rather than half-written (#2465 review).
+        if let (rel, failure) = preflightInjections(plan, in: source) {
+            return emit(.failed(step: "writingFiles", problem: .placeNotFound, detail: "\(rel): \(failure)"))
+        }
         emit(.writingFiles)
         for step in plan.steps {
             switch step {
@@ -66,7 +88,7 @@ public actor IntegrationScaffolder {
                         try fileManager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
                     }
                     try contents.write(to: url, atomically: true, encoding: .utf8)
-                } catch { return emit(.failed(step: "writingFiles", message: humanize(error))) }
+                } catch { return emit(.failed(step: "writingFiles", problem: .couldNotWriteFiles, detail: "\(rel): \(humanize(error))")) }
 
             case .injectAnchor(let rel, let anchor, let id, let snippet, let style):
                 let url = source.appendingPathComponent(rel)
@@ -74,9 +96,9 @@ public actor IntegrationScaffolder {
                     let content = try String(contentsOf: url, encoding: .utf8)
                     switch MarkerInjector.inject(snippet: snippet, withID: id, atAnchor: anchor, into: content, style: style) {
                     case .success(let updated): try updated.write(to: url, atomically: true, encoding: .utf8)
-                    case .failure(let f): return emit(.failed(step: "writingFiles", message: "\(rel): \(f)"))
+                    case .failure(let f): return emit(.failed(step: "writingFiles", problem: .placeNotFound, detail: "\(rel): \(f)"))
                     }
-                } catch { return emit(.failed(step: "writingFiles", message: humanize(error))) }
+                } catch { return emit(.failed(step: "writingFiles", problem: .couldNotWriteFiles, detail: "\(rel): \(humanize(error))")) }
 
             case .appendLine(let rel, let line):
                 let url = source.appendingPathComponent(rel)
@@ -87,7 +109,7 @@ public actor IntegrationScaffolder {
                     if !current.hasSuffix("\n") { current += "\n" }
                     try fileManager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
                     try current.write(to: url, atomically: true, encoding: .utf8)
-                } catch { return emit(.failed(step: "writingFiles", message: humanize(error))) }
+                } catch { return emit(.failed(step: "writingFiles", problem: .couldNotWriteFiles, detail: "\(rel): \(humanize(error))")) }
 
             case .upsertConfig, .addCSP:
                 // Config mutations are batched below; nothing to do per-step here.
@@ -113,11 +135,38 @@ public actor IntegrationScaffolder {
                 }
             }
             do { try current.write(to: url, atomically: true, encoding: .utf8) }
-            catch { return emit(.failed(step: "configuring", message: humanize(error))) }
+            catch { return emit(.failed(step: "configuring", problem: .couldNotSaveSettings, detail: ".site-config: \(humanize(error))")) }
         }
 
         emit(.done(integrationID: plan.integrationID.rawValue))
     }
 
-    private func humanize(_ error: Error) -> String { (error as NSError).localizedDescription }
+    /// Runs every `.injectAnchor` step in memory, in plan order, against the files as they will
+    /// be when that step runs: the file on disk, or the plan's own `.createFile` contents when it
+    /// doesn't exist yet. Returns the first file and failure, or `nil` when every place exists.
+    /// A file it can't read is left to the real step, which reports the I/O error.
+    private func preflightInjections(_ plan: OperationPlan, in source: URL) -> (String, MarkerInjector.Failure)? {
+        var files: [String: String] = [:]
+        func current(_ rel: String) -> String? {
+            files[rel] ?? (try? String(contentsOf: source.appendingPathComponent(rel), encoding: .utf8))
+        }
+        for step in plan.steps {
+            switch step {
+            case .createFile(let rel, let contents):
+                // An existing file wins: the real step keeps the owner's copy.
+                files[rel] = current(rel) ?? contents
+            case .injectAnchor(let rel, let anchor, let id, let snippet, let style):
+                guard let content = current(rel) else { continue }
+                switch MarkerInjector.inject(snippet: snippet, withID: id, atAnchor: anchor, into: content, style: style) {
+                case .success(let updated): files[rel] = updated
+                case .failure(let failure): return (rel, failure)
+                }
+            case .appendLine, .upsertConfig, .addCSP:
+                continue
+            }
+        }
+        return nil
+    }
+
+    private func humanize(_ error: Error) -> String { OwnerPhrasing.technicalDetail(for: error) }
 }
