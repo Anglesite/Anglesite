@@ -645,3 +645,43 @@ test("checkSecrets: a secret finding gives the location, and never the secret", 
   assert.deepEqual(issue.location, { line: 2, column: 12, excerpt: "AK…OP" });
   assert.doesNotMatch(JSON.stringify(issue), new RegExp(key));
 });
+
+// #2306: the scan says which findings the app may repair by itself.
+
+test("checkPII: an email on a built page can be made a mailto link; elsewhere, or other PII, can't", () => {
+  const page = gate.checkPII("<p>jo@example.com</p>", "dist/contact/index.html");
+  assert.equal(page[0].fix, "mailto-link");
+  const script = gate.checkPII("var a = 'jo@example.com';", "dist/_astro/a.js");
+  assert.equal(script[0].fix, undefined);
+  const phone = gate.checkPII("<p>555-123-4567</p>", "dist/contact/index.html");
+  assert.equal(phone[0].fix, undefined);
+});
+
+test("checkPII: a mailto link that shows its own address passes, so the mailto-link repair clears the finding", () => {
+  const plain = gate.checkPII("<p>Write jo.smith@example.com</p>", "dist/index.html");
+  assert.equal(plain[0].fix, "mailto-link");
+  // What the repair makes, in the shapes a site build can emit.
+  for (const html of [
+    '<p>Write <a href="mailto:jo.smith@example.com">jo.smith@example.com</a></p>',
+    "<p><a class=\"c\" href='mailto:Jo.Smith@example.com?subject=Hi' rel=\"me\">\n  jo.smith@example.com </a></p>",
+  ]) {
+    assert.deepEqual(gate.checkPII(html, "dist/index.html"), [], html);
+  }
+});
+
+test("checkPII: a mailto link still flags a different address shown as its text, or an address beside it", () => {
+  const other = gate.checkPII('<a href="mailto:jo@example.com">someone.else@example.com</a>', "dist/index.html");
+  assert.equal(other[0].location?.excerpt, "so…om");
+  const beside = gate.checkPII('<a href="mailto:jo@example.com">jo@example.com</a> and al.ex@example.com', "dist/index.html");
+  assert.equal(beside[0].location?.excerpt, "al…om");
+});
+
+test("checkPII: the mailto self-link match stays linear on unclosed anchors", () => {
+  const start = Date.now();
+  gate.checkPII("<a ".repeat(200_000), "dist/index.html");
+  gate.checkPII('<a href="mailto:a@b.co">'.repeat(50_000), "dist/index.html");
+  // A long whitespace run after a mailto anchor that never closes as `</a>` (#2336 review).
+  gate.checkPII(`<a href="mailto:a@b.co">${" ".repeat(200_000)}x<b>`, "dist/index.html");
+  gate.checkPII(`<a href="mailto:a@b.co">${" \n\t".repeat(50_000)}</b>`, "dist/index.html");
+  assert.ok(Date.now() - start < 2000, `took ${Date.now() - start} ms`);
+});

@@ -136,6 +136,16 @@ final class ChatModel {
     /// don't double-post the same sticky note when the user revisits a site mid-session.
     private var surfacedAnnotationIDs: Set<String> = []
 
+    /// The window's assistant proposals (#2318) — page edits the chat wants to make, and image
+    /// descriptions for images dropped on the live page — shown in the chat as `SuggestionCard`s.
+    /// Owned by `SiteWindowModel` (window lifetime); `nil` in tests and previews.
+    var proposals: AssistantProposalInbox?
+
+    /// Settings ▸ General ▸ "Use the assistant" (#2318). Checked on every send, so the switch
+    /// covers every chat backend — on-device, an external LLM endpoint, or an ACP agent — not only
+    /// the on-device gate in `FoundationModelAssistant.makeSession`. Injectable for tests.
+    var isAssistantOn: () -> Bool = { AssistantSwitch.isOn() }
+
     /// Test/injecting initializer: supply the assistant (typically a stub or fixture conforming to `ConversationalAssistant`)
     /// and an optional history-store override.
     init(siteID: String, siteDirectory: URL, configDirectory: URL, assistant: any ConversationalAssistant, history: ChatHistoryStore? = nil, annotationFeed: AnnotationFeed? = nil, annotationResolver: AnnotationResolver? = nil, undoCommand: UndoCommand? = nil) {
@@ -261,6 +271,11 @@ final class ChatModel {
     func send(_ prompt: String, searchOptions: SiteKnowledgeIndex.SearchOptions = .init()) {
         let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !isStreaming else { return }
+        guard isAssistantOn() else {
+            // Nothing is sent to any backend while the owner has turned the assistant off.
+            lastError = AssistantSwitch.turnedOffMessage
+            return
+        }
 
         lastError = nil
         lastErrorDetail = nil

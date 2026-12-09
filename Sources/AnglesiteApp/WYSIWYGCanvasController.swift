@@ -45,6 +45,56 @@ final class WYSIWYGCanvasController {
         webView?.window?.makeFirstResponder(webView)
     }
 
+    /// Assistant suggestions waiting for the owner's decision (#2287) — today, image descriptions
+    /// the on-device model wrote for a dropped image. `WYSIWYGInspectorView` shows the one for the
+    /// selected block as a `SuggestionCard`; nothing reaches the page until `acceptSuggestion`.
+    private(set) var suggestions = AssistantSuggestionQueue()
+
+    /// The suggestion waiting for `blockId`, if it still applies to the current page.
+    func pendingSuggestion(for blockId: BlockId) -> AssistantSuggestion? {
+        suggestions.suggestion(for: blockId, in: model)
+    }
+
+    /// Whether the selected block has a suggestion waiting — drives the Inspector toolbar button's
+    /// dot (#2318), so an owner with the inspector closed still sees that a suggestion exists.
+    var selectedBlockHasPendingSuggestion: Bool {
+        guard let selectedBlockId else { return false }
+        return pendingSuggestion(for: selectedBlockId) != nil
+    }
+
+    /// Queues `suggestion` for the owner to review. Does not change the page.
+    func offerSuggestion(_ suggestion: AssistantSuggestion) {
+        guard suggestion.isCurrent(in: model) else { return }
+        suggestions.offer(suggestion)
+    }
+
+    /// Suggestions whose accept is in flight. A second click (or Return then a click) while the
+    /// first `submit` is out must not build a second op against the same version.
+    private(set) var acceptingSuggestionIds: Set<UUID> = []
+
+    /// Writes `text` (the suggestion, or the owner's edit of it) as one op, so the accept is one
+    /// ⌘Z step in the window's undo history (registered through `submit(_:)` like any other op).
+    /// Returns `false` if the page refused the change (the suggestion then stays for another try),
+    /// or if an accept for this suggestion is already in flight.
+    @discardableResult
+    func acceptSuggestion(_ suggestion: AssistantSuggestion, text: String) async -> Bool {
+        guard !acceptingSuggestionIds.contains(suggestion.id) else { return false }
+        acceptingSuggestionIds.insert(suggestion.id)
+        defer { acceptingSuggestionIds.remove(suggestion.id) }
+        guard let op = suggestion.acceptOp(text: text, in: model) else {
+            // Out of date, or nothing to change (a decorative image that is already empty).
+            suggestions.remove(id: suggestion.id)
+            return true
+        }
+        guard case .applied = await submit(op) else { return false }
+        suggestions.remove(id: suggestion.id)
+        return true
+    }
+
+    func dismissSuggestion(_ suggestion: AssistantSuggestion) {
+        suggestions.remove(id: suggestion.id)
+    }
+
     /// Whether the WYSIWYG find bar is showing (#1588 Task 19) — `EditMenuSkeletonCommands`'s
     /// Edit ▸ Find dispatch flips this on; `WYSIWYGFindBar` flips it off.
     var isFindBarPresented = false
@@ -258,10 +308,12 @@ final class WYSIWYGCanvasController {
         switch result {
         case .applied(let newModel):
             model = newModel
+            suggestions.prune(against: newModel)
             await runQualityGates(model: newModel)
         case .rejected(_, _, let freshModel):
             if let freshModel {
                 model = freshModel
+                suggestions.prune(against: freshModel)
                 await runQualityGates(model: freshModel)
             }
         }
@@ -301,6 +353,7 @@ final class WYSIWYGCanvasController {
 
     private func adoptOutsideModel(_ fresh: BlockModel, replacing previousVersion: String) async {
         model = fresh
+        suggestions.prune(against: fresh)
         if let selectedBlockId, fresh.blocks[selectedBlockId] == nil {
             self.selectedBlockId = nil
         }
@@ -328,12 +381,18 @@ final class WYSIWYGCanvasController {
     /// Task 3). Duplicates into the block's real parent/slot, immediately after it — `locate(_:)`
     /// is what makes that possible; PR1 could only insert at the page root because this lookup
     /// didn't exist yet.
+    ///
+    /// A block with child blocks is copied by id (`duplicateOf`, #2351), so the host copies the
+    /// whole subtree. A leaf block (no child blocks) keeps the plain insert, which already restores
+    /// its props and text, so it does not depend on a sidecar that has `duplicateBlock`.
     func duplicateSelectedBlock() async {
         guard let id = selectedBlockId, let node = model.blocks[id], let location = locate(id) else { return }
         let newId = UUID().uuidString
+        let hasChildBlocks = node.slots.values.contains { !$0.isEmpty }
         let content = BlockNodeContent(
             kind: node.kind, componentName: node.componentName, props: node.props,
-            slots: node.slots, sourceSpan: node.sourceSpan, richText: node.richText, manifestName: node.manifestName)
+            slots: node.slots, sourceSpan: node.sourceSpan, richText: node.richText, manifestName: node.manifestName,
+            duplicateOf: hasChildBlocks ? id : nil)
         await submit(.insertBlock(parentId: location.parentId, slot: location.slot, index: location.index + 1, newId: newId, block: content))
     }
 

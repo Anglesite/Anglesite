@@ -2,12 +2,13 @@ import SwiftUI
 import AppKit
 import AnglesiteCore
 
-/// The Review Copy sheet (#465): findings grouped by page, severity-badged, each with
-/// diff-confirmed Apply / Save as Annotation / Copy Rewrite. Never batch-applies.
+/// The Review Copy sheet (#465): findings grouped by page, severity-badged. Each pending finding
+/// is a `SuggestionCard` (#2318): Use Suggestion / Edit / Dismiss, then Save as Annotation and
+/// Copy Rewrite. Nothing changes until the owner accepts, an accept is one ⌘Z step in the
+/// window's undo history, and nothing is ever batch-applied.
 struct CopyEditReportView: View {
     @Bindable var model: CopyEditReportModel
     @Environment(\.dismiss) private var dismiss
-    @State private var confirming: CopyFinding?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -34,20 +35,15 @@ struct CopyEditReportView: View {
             set: { if !$0 { model.errorMessage = nil } })) {
             Button("OK") { model.errorMessage = nil }
         } message: { Text(model.errorMessage ?? "") }
-        .confirmationDialog(
-            "Apply this rewrite?",
-            isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
-            presenting: confirming
-        ) { finding in
-            Button("Replace") { model.apply(finding); confirming = nil }
-            Button("Cancel", role: .cancel) { confirming = nil }
-        } message: { finding in
-            Text("“\(finding.excerpt)”\n\nbecomes\n\n“\(finding.suggestedRewrite)”")
-        }
     }
 
     @ViewBuilder private var content: some View {
-        if model.unavailable {
+        if model.turnedOff {
+            ContentUnavailableView(
+                "Assistant Turned Off",
+                systemImage: "sparkles",
+                description: Text(AssistantSwitch.turnedOffMessage))
+        } else if model.unavailable {
             ContentUnavailableView(
                 "Apple Intelligence Required",
                 systemImage: "cpu",
@@ -99,22 +95,34 @@ struct CopyEditReportView: View {
                 Spacer()
                 if model.appliedFindingIDs.contains(finding.id) {
                     Label("Applied", systemImage: "checkmark.circle.fill").labelStyle(.status(.success)).font(.caption)
+                } else if model.dismissedFindingIDs.contains(finding.id) {
+                    Text("Dismissed").foregroundStyle(.secondary).font(.caption)
                 }
             }
-            Text(finding.issue)
-            Text("“\(finding.excerpt)” → “\(finding.suggestedRewrite)”")
-                .font(.callout).foregroundStyle(.secondary)
-            HStack {
-                Button("Apply…") { confirming = finding }
-                    .disabled(!model.canApply(finding))
-                Button("Save as Annotation") { model.saveAsAnnotation(finding) }
-                    .disabled(model.annotatedFindingIDs.contains(finding.id))
-                Button("Copy Rewrite") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(finding.suggestedRewrite, forType: .string)
-                }
+            if model.isPending(finding) {
+                SuggestionCard(
+                    label: String(localized: "Suggested rewrite"),
+                    source: SuggestionCard.onDeviceSource,
+                    detail: String(localized: "\(finding.issue) Replaces “\(finding.excerpt)”."),
+                    suggestion: finding.suggestedRewrite,
+                    fieldLabel: String(localized: "Rewrite"),
+                    canUse: model.canApply(finding),
+                    extraActions: [
+                        .init(
+                            title: String(localized: "Save as Annotation"),
+                            isDisabled: model.annotatedFindingIDs.contains(finding.id),
+                            perform: { model.saveAsAnnotation(finding) }),
+                        .init(title: String(localized: "Copy Rewrite"), perform: {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(finding.suggestedRewrite, forType: .string)
+                        }),
+                    ],
+                    onUse: { model.apply(finding, rewrite: $0) },
+                    onDismiss: { model.dismiss(finding) })
+            } else {
+                Text(finding.issue)
+                    .foregroundStyle(.secondary)
             }
-            .controlSize(.small)
         }
         .padding(.vertical, 4)
     }

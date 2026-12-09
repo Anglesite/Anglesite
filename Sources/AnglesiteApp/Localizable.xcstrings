@@ -53,6 +53,9 @@
         }
       }
     },
+    "%@ Replaces “%@”." : {
+
+    },
     "%@ already permits this use. Crawlers reading both your license and these signals will see them disagree." : {
 
     },
@@ -621,6 +624,9 @@
     "All types" : {
 
     },
+    "All your changes are saved." : {
+
+    },
     "Allow" : {
 
     },
@@ -780,6 +786,9 @@
     "Anglesite couldn't look up %@ on Cloudflare." : {
 
     },
+    "Anglesite couldn't make this email address a link. It's marked on the page: select it, then choose Format ▸ Add Link, or delete it." : {
+
+    },
     "Anglesite couldn't make website icons from that image." : {
 
     },
@@ -814,6 +823,9 @@
 
     },
     "Anglesite couldn't record the published URLs for this post." : {
+
+    },
+    "Anglesite couldn't remove it. Show Details says how to fix it by hand." : {
 
     },
     "Anglesite couldn't remove the moderator." : {
@@ -859,6 +871,9 @@
 
     },
     "Anglesite couldn't save your answer." : {
+
+    },
+    "Anglesite couldn't save your changes to this file." : {
 
     },
     "Anglesite couldn't save your changes to this page." : {
@@ -993,6 +1008,9 @@
     "Apple Intelligence Required" : {
 
     },
+    "Apple Intelligence · on this Mac" : {
+
+    },
     "Applied" : {
 
     },
@@ -1108,6 +1126,12 @@
     "Assistant" : {
 
     },
+    "Assistant Suggestion" : {
+
+    },
+    "Assistant Turned Off" : {
+
+    },
     "Association" : {
 
     },
@@ -1136,9 +1160,6 @@
 
     },
     "Auto-Align Table Cell" : {
-
-    },
-    "Auto-generate alt text for dropped images" : {
 
     },
     "Auto-scroll" : {
@@ -1614,6 +1635,9 @@
     "Closes this message and opens %@." : {
 
     },
+    "Closes this message, opens %@, and makes the email address a link visitors can use." : {
+
+    },
     "Cloudflare" : {
 
     },
@@ -1887,6 +1911,9 @@
     "Copy Style" : {
 
     },
+    "Copy Suggestion" : {
+
+    },
     "Copy URL" : {
 
     },
@@ -2130,6 +2157,9 @@
     "Couldn't run the check" : {
 
     },
+    "Couldn't save" : {
+
+    },
     "Couldn't save the Workers plan: %@" : {
 
     },
@@ -2146,6 +2176,9 @@
 
     },
     "Couldn't save your change" : {
+
+    },
+    "Couldn't save your changes" : {
 
     },
     "Couldn't scan Contacts" : {
@@ -2288,6 +2321,9 @@
     "Describe what you're going for…" : {
 
     },
+    "Describe…" : {
+
+    },
     "Description" : {
 
     },
@@ -2348,10 +2384,16 @@
     "Discard %@" : {
 
     },
+    "Discard Changes" : {
+
+    },
     "Dismiss" : {
 
     },
     "Dismiss suggestion" : {
+
+    },
+    "Dismissed" : {
 
     },
     "Distribute Objects" : {
@@ -2417,6 +2459,9 @@
     "ESI Fragments" : {
 
     },
+    "Edit" : {
+
+    },
     "Edit Contact" : {
 
     },
@@ -2433,6 +2478,9 @@
 
     },
     "Edit its content from the page editor, then choose what counts as a win below." : {
+
+    },
+    "Edited" : {
 
     },
     "Edited on Two Macs" : {
@@ -2702,6 +2750,9 @@
     "Fix each item below, then publish again." : {
 
     },
+    "Fixed. The file stays on this Mac, and Anglesite won't send it." : {
+
+    },
     "Flip Horizontally" : {
 
     },
@@ -2912,6 +2963,9 @@
     "Icons" : {
 
     },
+    "If you leave, the changes that couldn't be saved are lost. %@" : {
+
+    },
     "Ignore" : {
 
     },
@@ -2922,6 +2976,9 @@
 
     },
     "Image Playground…" : {
+
+    },
+    "Image description" : {
 
     },
     "Image edit failed" : {
@@ -3108,6 +3165,12 @@
     "Keep @%@" : {
 
     },
+    "Keep Editing" : {
+
+    },
+    "Keep Empty" : {
+
+    },
     "Keep It Hidden" : {
 
     },
@@ -3130,6 +3193,9 @@
 
     },
     "Keep which version of %@" : {
+
+    },
+    "Keeps this file on this Mac, and stops Anglesite from sending it anywhere." : {
 
     },
     "Key Props" : {
@@ -3342,6 +3408,9 @@
 
     },
     "Mail domain" : {
+
+    },
+    "Make It a Link" : {
 
     },
     "Manage UTM Codes…" : {
@@ -3767,6 +3836,9 @@
 
     },
     "Nothing is waiting to publish — close this and click Publish Site again." : {
+
+    },
+    "Nothing on your site changed. New changes wait until you choose Publish Site." : {
 
     },
     "Nothing to sync yet — this site has no saved changes." : {
@@ -4310,6 +4382,12 @@
     "Publishing needs a one-time sign-in to your Cloudflare account." : {
 
     },
+    "Publishing paused" : {
+
+    },
+    "Publishing stopped" : {
+
+    },
     "Publishing was interrupted. Your edits are saved. Try again in a few minutes." : {
 
     },
@@ -4455,6 +4533,9 @@
 
     },
     "Remove Highlights and Comments" : {
+
+    },
+    "Remove It" : {
 
     },
     "Remove Link" : {
@@ -4666,6 +4747,9 @@
     "Revoke" : {
 
     },
+    "Rewrite" : {
+
+    },
     "Rewriting…" : {
       "comment" : "Block editor: shown while a suggested rewrite of the selected text is being written."
     },
@@ -4735,6 +4819,9 @@
     "Save Props" : {
 
     },
+    "Save Status" : {
+
+    },
     "Save Voice" : {
 
     },
@@ -4748,6 +4835,9 @@
 
     },
     "Save failed: %@" : {
+
+    },
+    "Save status" : {
 
     },
     "Save the imported site package." : {
@@ -4772,6 +4862,9 @@
 
     },
     "Saving Cloudflare zone settings…" : {
+
+    },
+    "Saving…" : {
 
     },
     "Scan" : {
@@ -5014,6 +5107,9 @@
     "Show chat panel" : {
 
     },
+    "Show chat to review a suggestion" : {
+
+    },
     "Show developer tools" : {
 
     },
@@ -5044,6 +5140,9 @@
     "Show the comment from %@" : {
 
     },
+    "Show the inspector to review a suggestion" : {
+
+    },
     "Show this comment" : {
 
     },
@@ -5068,7 +5167,13 @@
     "Shows what the safety check found" : {
 
     },
+    "Shows what went wrong and Try Again" : {
+
+    },
     "Shows where your site is live and when it was last published" : {
+
+    },
+    "Shows whether your changes are saved" : {
 
     },
     "Sidebar" : {
@@ -5307,6 +5412,15 @@
     "Stop" : {
 
     },
+    "Stop Publishing" : {
+
+    },
+    "Stop before anything goes public. Your edits stay saved." : {
+
+    },
+    "Stopping…" : {
+
+    },
     "Stream" : {
 
     },
@@ -5331,13 +5445,31 @@
     "Styles…" : {
 
     },
+    "Suggest descriptions for dropped images" : {
+
+    },
     "Suggested Links" : {
 
     },
     "Suggested fix: %@" : {
 
     },
+    "Suggested image description" : {
+
+    },
+    "Suggested image description ready in the inspector." : {
+
+    },
+    "Suggested rewrite" : {
+
+    },
+    "Suggestion waiting" : {
+
+    },
     "Suggestions" : {
+
+    },
+    "Suggestions waiting for you" : {
 
     },
     "Summarizing…" : {
@@ -5428,6 +5560,9 @@
 
     },
     "The domain must be managed in Cloudflare. Your API token needs Zone DNS Read and Edit permissions." : {
+
+    },
+    "The email address is now a link." : {
 
     },
     "The feeds you already follow are unchanged." : {
@@ -5571,6 +5706,9 @@
     "This image isn't stored in the site, so its license can't be read or changed here." : {
 
     },
+    "This image looks decorative. Leave its description empty so screen readers skip it." : {
+
+    },
     "This image's file is missing from the site." : {
 
     },
@@ -5679,6 +5817,9 @@
     "This site's saved domain settings don't match what's live on Cloudflare. Review and reconcile before publishing again." : {
 
     },
+    "This text includes a button or a value that fills in by itself, so it can't be edited here." : {
+      "comment" : "Block editor notice, also read by VoiceOver: the owner pressed Return on text that also holds a part the editor can't keep, such as a button or a value the site fills in."
+    },
     "This will remove the file from your site. You can bring it back with Edit ▸ Undo." : {
 
     },
@@ -5707,6 +5848,9 @@
 
     },
     "Token verified" : {
+
+    },
+    "Too late to stop: your changes are already going online." : {
 
     },
     "Top" : {
@@ -5767,7 +5911,10 @@
     "Turn on the Fediverse in Settings ▸ Workers, then publish again." : {
 
     },
-    "Turn on “Auto-generate alt text for dropped images” in Settings, and Anglesite describes new images for people using screen readers." : {
+    "Turn on “Suggest descriptions for dropped images” in Settings, and Anglesite offers a description of each new image for people using screen readers." : {
+
+    },
+    "Turns every assistant feature on or off: chat, image descriptions, copy review, writing help, and suggested page descriptions. When off, Anglesite sends nothing to Apple Intelligence. The assistant only ever suggests; nothing changes on your site until you accept." : {
 
     },
     "Two files for the same special address" : {
@@ -5836,9 +5983,6 @@
     "Unrated" : {
 
     },
-    "Unsaved changes" : {
-
-    },
     "Unsaved changes in the editor and inspector will be discarded." : {
 
     },
@@ -5869,10 +6013,16 @@
     "Use %lld%% scrolled" : {
 
     },
+    "Use Description" : {
+
+    },
     "Use MX Records from DNS" : {
 
     },
     "Use Selection for Find" : {
+
+    },
+    "Use Suggestion" : {
 
     },
     "Use This Page" : {
@@ -5891,6 +6041,9 @@
 
     },
     "Use site license" : {
+
+    },
+    "Use the assistant" : {
 
     },
     "Use this domain as your Bluesky handle" : {
@@ -6070,7 +6223,7 @@
     "When you create a page or post, Anglesite uses Apple's on-device model to suggest a short SEO description. Runs locally; requires Apple Intelligence to be enabled. Falls back to a title-derived description when off or unavailable." : {
 
     },
-    "When you drop an image onto the preview, Anglesite uses Apple's on-device vision model to write descriptive alt text and applies it automatically. Runs locally; requires Apple Intelligence to be enabled. Purely decorative images get empty alt text and role=\"presentation\"." : {
+    "When you drop an image onto a page you're editing, Anglesite uses Apple's on-device vision model to suggest a description for screen readers. The suggestion waits in the inspector, and nothing changes until you choose Use Suggestion. Runs locally; requires Apple Intelligence to be enabled." : {
 
     },
     "When you have these values, open Set Up Business Email again. Anglesite adds only what is new." : {
@@ -6166,6 +6319,9 @@
     "You closed the sign-in page before finishing. Sign in when you're ready." : {
 
     },
+    "You stopped publishing. New changes wait until you choose Publish Site." : {
+
+    },
     "Your Cloudflare sign-in can't read your EmDash sites, so they can't be found. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here." : {
 
     },
@@ -6173,6 +6329,15 @@
 
     },
     "Your Cloudflare token can't manage KV namespaces — recreate it from Settings → Credentials." : {
+
+    },
+    "Your changes are being saved." : {
+
+    },
+    "Your changes are still here. Try again." : {
+
+    },
+    "Your changes save when you leave this page, choose Save, or close the window." : {
 
     },
     "Your changes weren't published" : {
@@ -6206,6 +6371,9 @@
 
     },
     "Your latest changes are going live." : {
+
+    },
+    "Your latest changes aren't saved yet. They stay here while you try again." : {
 
     },
     "Your latest changes will go live in a moment." : {
