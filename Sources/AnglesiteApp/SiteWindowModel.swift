@@ -149,6 +149,12 @@ final class SiteWindowModel {
     /// observation, and the conflict banner/resolution sheet. No-ops entirely for a package that
     /// doesn't live in iCloud Drive — see `SyncModel.start(package:)`.
     var sync = SyncModel()
+    /// Website ▸ Earlier Versions… (#2213).
+    var earlierVersions = EarlierVersionsModel()
+    /// When the version visitors see was published: the newest publish, or the one the newest
+    /// go-back copied (#2213). Refreshed when publishing pauses and after going back, so the
+    /// Publishing paused popover names the right version.
+    private(set) var liveVersionDate: Date?
     // Chat is now on both targets and backed by the on-device `FoundationModelAssistant`;
     // the panel UI is target-agnostic.
     /// `nil` until the site resolves in `loadAndStart`. The `didSet` hands a pending input-focus
@@ -3422,7 +3428,10 @@ final class SiteWindowModel {
                 return await self.performInvisiblePublish(siteID: site.id)
             },
             onStateChange: { [weak self] state in self?.invisiblePublishState = state },
-            onPausedChange: { [weak self] paused in self?.isPublishingPaused = paused }
+            onPausedChange: { [weak self] paused in
+                self?.isPublishingPaused = paused
+                if paused { Task { await self?.refreshLiveVersionDate() } }
+            }
         )
     }
 
@@ -3480,6 +3489,63 @@ final class SiteWindowModel {
     /// than on the normal schedule (Publish Site, which publishes itself).
     private func setPublishingPaused(_ paused: Bool, publishingNow: Bool = false) async {
         if let now = await invisiblePublish.setPaused(paused, publishingNow: publishingNow) { isPublishingPaused = now }
+    }
+
+    // MARK: - Earlier versions (#2213)
+
+    /// Whether Website ▸ Earlier Versions… applies: a site is open and has been published.
+    var canShowEarlierVersions: Bool {
+        site?.isValid == true && (deploy.lastPublished != nil || deploy.hasPublishedBefore)
+    }
+
+    /// Opens the Earlier Versions sheet.
+    func showEarlierVersions() {
+        guard let site, canShowEarlierVersions else { return }
+        earlierVersions.performGoBack = { [weak self] entry, leavingPaused in
+            guard let self else { return .failed }
+            return await self.goBack(to: entry, leavingPaused: leavingPaused)
+        }
+        earlierVersions.isPublishingPaused = { [weak self] in self?.isPublishingPaused ?? false }
+        Task { await earlierVersions.open(configDirectory: site.configDirectory) }
+    }
+
+    /// Goes back to `entry` (design doc §3–§4): pauses automatic publishing first, so no
+    /// publish lands in the middle or right after, and leaves it paused on success, so newer
+    /// changes don't replace the version the owner chose. On failure, publishing returns to how
+    /// it was. Returns `nil` on success.
+    ///
+    /// `leavingPaused: false` (Undo Go Back, when publishing wasn't paused before the go-back it
+    /// undoes) resumes publishing once it has gone back, so Undo puts things back as they were.
+    func goBack(to entry: PublishHistoryEntry, leavingPaused: Bool = true) async -> PublishGoBack.Failure? {
+        guard let site else { return .notRestorable }
+        let wasPaused = isPublishingPaused
+        await setPublishingPaused(true)
+        // §3 step 1: never go back unpaused, or a waiting edit would publish over the version.
+        guard isPublishingPaused else {
+            await LogCenter.shared.append(
+                source: "deploy:\(site.id)", stream: .stderr,
+                text: "couldn't go back: automatic publishing couldn't be paused first (it hasn't started yet)")
+            return .failed
+        }
+        let date = entry.publishedAt.formatted(.dateTime.weekday(.wide).month(.wide).day().hour().minute())
+        let result = await deploy.goBack(
+            to: entry, siteID: site.id, siteDirectory: site.sourceDirectory, configDirectory: site.configDirectory,
+            message: String(localized: "Went back to the version from \(date)"))
+        switch result {
+        case .success:
+            await refreshLiveVersionDate()
+            if !leavingPaused { await setPublishingPaused(false, publishingNow: true) }
+            return nil
+        case .failure(let failure):
+            if !wasPaused { await setPublishingPaused(false, publishingNow: true) }
+            return failure
+        }
+    }
+
+    private func refreshLiveVersionDate() async {
+        guard let site else { liveVersionDate = nil; return }
+        let entries = await PublishHistoryStore(configDirectory: site.configDirectory).entries()
+        liveVersionDate = EarlierVersions.liveVersion(in: entries)?.publishedAt
     }
 
     private func performInvisiblePublish(siteID: String) async -> InvisiblePublishQueue.Result {

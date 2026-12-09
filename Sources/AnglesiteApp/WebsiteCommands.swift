@@ -61,6 +61,8 @@ struct WebsiteCommands: Commands {
                 Button("Pause Automatic Publishing") { model?.pauseAutomaticPublishing() }
                     .disabled(model?.canPauseAutomaticPublishing != true)
             }
+            Button("Earlier Versions…") { model?.showEarlierVersions() }
+                .disabled(model?.canShowEarlierVersions != true)
 
             Button("Recheck Readiness") { model?.recheckHealth() }
                 .disabled(model?.canRecheckHealth != true)

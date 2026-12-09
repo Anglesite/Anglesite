@@ -194,7 +194,7 @@ struct OnionRoutingModelTests {
     /// and where to add one (#2332 review). The token is present for the load and gone for the
     /// save, so this covers the save path's message.
     @MainActor
-    @Test("turning on with no Cloudflare token says the setting is unchanged and where to add one")
+    @Test("turning on with no Cloudflare sign-in says the setting is unchanged and where to sign in")
     func toggleWithoutToken() async throws {
         let model = OnionRoutingModel(
             reader: StubCloudflareReader(zoneID: "z1"), writer: StubCloudflareWriter(),
@@ -213,7 +213,7 @@ struct OnionRoutingModelTests {
 
         #expect(model.phase == .error(
             title: "Couldn't Turn On Onion Routing",
-            message: "No Cloudflare API token found. The setting is unchanged. Add one in Settings → Credentials, then try again."))
+            message: "You aren't signed in to Cloudflare. The setting is unchanged. Open Settings to sign in, then try again."))
     }
 
     @MainActor

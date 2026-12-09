@@ -86,4 +86,43 @@ struct WorkerNameRenameTests {
             try WorkerNameRename.apply(newName: "new-name", siteDirectory: site.source, configDirectory: site.config)
         }
     }
+
+    @Test("repairingConfig regenerates a missing wrangler.toml under the new name (#2291)")
+    func repairsMissingToml() throws {
+        let site = makeSite(wranglerToml: nil, siteConfig: "CF_PROJECT_NAME=old-name\n")
+
+        try WorkerNameRename.apply(
+            newName: "new-name", siteDirectory: site.source, configDirectory: site.config, repairingConfig: true)
+
+        let toml = try #require(WranglerConfigFile.read(configDirectory: site.config))
+        #expect(toml.contains(#"name = "new-name""#))
+        let config = try String(contentsOf: site.source.appendingPathComponent(".site-config"), encoding: .utf8)
+        #expect(SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config) == "new-name")
+    }
+
+    @Test("repairingConfig prepends a name line when wrangler.toml has none (#2291)")
+    func repairsMissingNameLine() throws {
+        let site = makeSite(wranglerToml: "compatibility_date = \"2026-07-15\"\n", siteConfig: "CF_PROJECT_NAME=old-name\n")
+
+        try WorkerNameRename.apply(
+            newName: "new-name", siteDirectory: site.source, configDirectory: site.config, repairingConfig: true)
+
+        let toml = try #require(WranglerConfigFile.read(configDirectory: site.config))
+        #expect(toml.hasPrefix(#"name = "new-name""#))
+        #expect(toml.contains(#"compatibility_date = "2026-07-15""#))
+    }
+
+    @Test("A failed .site-config write restores wrangler.toml, so the two files never disagree (#2291)")
+    func rollsBackTomlWhenSiteConfigWriteFails() throws {
+        let toml = #"name = "old-name""# + "\n"
+        let site = makeSite(wranglerToml: toml)
+        // A directory where .site-config should be makes the write fail.
+        try FileManager.default.createDirectory(
+            at: site.source.appendingPathComponent(".site-config"), withIntermediateDirectories: true)
+
+        #expect(throws: (any Error).self) {
+            try WorkerNameRename.apply(newName: "new-name", siteDirectory: site.source, configDirectory: site.config)
+        }
+        #expect(WranglerConfigFile.read(configDirectory: site.config) == toml)
+    }
 }

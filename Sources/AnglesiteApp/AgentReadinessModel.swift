@@ -16,6 +16,22 @@ final class AgentReadinessModel {
     }
 
     private(set) var phase: Phase = .idle
+
+    /// The last owner-facing failure (#2291). Its `detail` shows behind the sheet's Details
+    /// disclosure only while `phase` still carries the same summary, so a later phase can never
+    /// show a stale detail.
+    private var lastFailure: OwnerFacingCopy.Failure?
+
+    /// Technical detail for the failure `phase` is showing, or `nil`.
+    var failureDetail: String? {
+        guard case .failed(let shown) = phase, let lastFailure, lastFailure.summary == shown else { return nil }
+        return lastFailure.detail
+    }
+
+    private func fail(_ failure: OwnerFacingCopy.Failure) {
+        lastFailure = failure
+        phase = .failed(reason: failure.summary)
+    }
     var sheetPresented: Bool = false
 
     private let scanner: any AgentReadinessScanning
@@ -102,7 +118,7 @@ final class AgentReadinessModel {
             guard !Task.isCancelled else { return }
             phase = .succeeded(report: report, scannedURL: url)
         } catch let error as CloudflareError {
-            phase = .failed(reason: Self.message(for: error))
+            fail(OwnerFacingCopy.cloudflare(error))
         } catch {
             if !Task.isCancelled {
                 phase = .failed(reason: "Couldn't check Agent Readiness: \(error.localizedDescription)")
@@ -125,16 +141,4 @@ final class AgentReadinessModel {
         return nil
     }
 
-    private static func message(for error: CloudflareError) -> String {
-        switch error {
-        case .unauthorized:
-            return "API token is unauthorized. Check that it has Account Settings Read permission."
-        case .http(let status):
-            return "Cloudflare API returned HTTP \(status)."
-        case .api(let message):
-            return "Cloudflare API error: \(message)"
-        case .malformedResponse:
-            return "Unexpected response from Cloudflare API."
-        }
-    }
 }
