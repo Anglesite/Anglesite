@@ -84,13 +84,15 @@ const alt = imageAlt?.trim();
     border-radius: inherit;
   }
 
-  /* The focus ring goes round the card, which is what the click target looks like. */
+  /* The focus ring goes round the card, which is what the click target looks like. It is drawn in
+     the text colour: every theme pack keeps `--color-primary` at its light value in dark mode, where
+     it can all but vanish (Starfolio's is 1.05:1), and the text colour always stands out. */
   .card-link:focus-visible {
     outline: none;
   }
 
   .card--link:has(.card-link:focus-visible) {
-    outline: 2px solid var(--color-primary);
+    outline: 2px solid var(--color-text);
     outline-offset: 2px;
   }
 

@@ -182,6 +182,175 @@ describe("every block can be added to a site made before it", () => {
   });
 });
 
+describe("every block follows the theme's colours, light and dark", () => {
+  // A block takes its colours from the theme's `--color-*` tokens, so a theme's dark palette
+  // reaches it with no dark-mode CSS of its own (#2348). Two limits shape what a block may do:
+  //
+  // - Only `--color-background`, `--color-surface`, `--color-text` and `--color-text-muted` change
+  //   in dark mode in every theme. The theme packs keep `--color-primary` and `--color-accent` at
+  //   their light values in dark mode (ThemeApplier rewrites those declarations file-wide) and switch
+  //   a pack-private link colour instead, so on a dark page they can drop to 1.05:1 (Starfolio). A
+  //   block may use them for decoration (a border, a circle, a bar) but never for something a
+  //   visitor must see: text (checked by `validateContrast`) or a focus ring (checked below).
+  // - A colour written into a block stays the same in dark mode. The one allowed form is the
+  //   fallback of an optional token (`--color-success`, `--color-danger`), which the template's
+  //   global.css sets and a pack may not; the block must then give a dark fallback too, for both the
+  //   system's dark scheme and an explicit `data-theme="dark"`, as Callout and Badge do.
+  //
+  // The scan reads a block's `<style>` only. A colour in a `style="…"` attribute, an SVG attribute
+  // or a script (`gallery-enhance.ts`, `mermaid-svg.ts`) is outside it; no block has one today, and
+  // `mermaid-svg.test.ts` checks the diagram's colours on its own.
+  //
+  // Why block styles are not in a low-priority `@layer` (#2348): every site's own global.css (the
+  // template's and each pack's) has an unlayered reset, `*, *::before, *::after { margin: 0;
+  // padding: 0 }`. Unlayered styles beat layered ones, whatever their specificity, so a layered
+  // block would lose all its margins and padding. Global.css is the site's own file, which the app
+  // does not update, and a new block reaches a site made before it (see above), so layering the
+  // blocks would break every existing site that receives one. The cost of staying unlayered: Astro
+  // scopes a block's `.card` to `.card[data-astro-cid-…]`, (0,2,0), so a site's own rule must be at
+  // least that specific (`.site .card`, say) to change a block. "The site's CSS always wins" is
+  // not a goal these blocks meet.
+
+  /** Optional theme tokens: a block may give these a written fallback. */
+  const OPTIONAL = new Set(["--color-success", "--color-danger"]);
+  /** Tokens that do not change in a theme pack's dark mode. */
+  const PINNED = ["--color-primary", "--color-accent"];
+  /** Whole values a block may write, each with the reason. */
+  const ALLOWED: Partial<Record<Block, string[]>> = {
+    // The dimmed page behind the enlarged picture: dark in both modes, as a backdrop should be.
+    Gallery: ["rgb(0 0 0 / 0.75)"],
+  };
+  /** Properties that can hold a colour; custom properties can hold anything. */
+  const COLOURED = /color|background|border|outline|shadow|fill|stroke|^--/;
+  /** Words a coloured value may hold besides tokens: styles, sizes and colour-free keywords. */
+  const KEYWORDS = new Set(["none", "solid", "dashed", "dotted", "double", "inset", "transparent", "currentcolor", "inherit", "initial", "unset", "revert", "auto", "calc", "min", "max", "clamp", "color-mix", "in", "srgb", "oklab", "oklch", "*", "/", "+", "-"]);
+  const NUMBER = /^[-+]?(?:\d*\.)?\d+(?:[a-z]+|%)?$/i;
+
+  interface Declaration { context: string[]; property: string; value: string }
+
+  /** Every declaration in a component's `<style>` elements, with the selectors and at-rules round it. */
+  function declarations(text: string): Declaration[] {
+    const css = [...text.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join("\n").replace(/\/\*[\s\S]*?\*\//g, "");
+    const found: Declaration[] = [];
+    const context: string[] = [];
+    let buffer = "";
+    const flush = () => {
+      const at = buffer.indexOf(":");
+      if (context.length > 0 && at > 0) found.push({ context: [...context], property: buffer.slice(0, at).trim().toLowerCase(), value: buffer.slice(at + 1).trim() });
+      buffer = "";
+    };
+    for (const char of css) {
+      if (char === "{") { context.push(buffer.trim()); buffer = ""; }
+      else if (char === "}") { flush(); context.pop(); }
+      else if (char === ";") flush();
+      else buffer += char;
+    }
+    return found;
+  }
+
+  /** `var(name, fallback)` groups in a value, found with their own parentheses balanced. */
+  function vars(value: string): { name: string; fallback?: string; start: number; end: number }[] {
+    const groups = [];
+    for (let at = value.indexOf("var("); at !== -1; at = value.indexOf("var(", at + 1)) {
+      let depth = 0;
+      let end = at + 3;
+      for (; end < value.length; end++) {
+        if (value[end] === "(") depth++;
+        else if (value[end] === ")" && --depth === 0) break;
+      }
+      const inner = value.slice(at + 4, end);
+      const comma = inner.indexOf(",");
+      groups.push({ name: (comma === -1 ? inner : inner.slice(0, comma)).trim(), fallback: comma === -1 ? undefined : inner.slice(comma + 1).trim(), start: at, end: end + 1 });
+      at = end;
+    }
+    return groups;
+  }
+
+  /** What is wrong with one coloured value: written colours outside an optional token's fallback. */
+  function problems(value: string): string[] {
+    const found: string[] = [];
+    let rest = "";
+    let from = 0;
+    for (const group of vars(value)) {
+      rest += value.slice(from, group.start) + " ";
+      from = group.end;
+      if (group.fallback === undefined) continue;
+      if (group.name.startsWith("--color-")) {
+        if (!OPTIONAL.has(group.name)) found.push(`a written fallback for ${group.name}, which every theme sets`);
+      } else {
+        found.push(...problems(group.fallback));
+      }
+    }
+    rest += value.slice(from);
+    for (const word of rest.toLowerCase().split(/[\s,()]+/).filter(Boolean)) {
+      if (!KEYWORDS.has(word) && !NUMBER.test(word)) found.push(word);
+    }
+    return found;
+  }
+
+  /** The problems in a component's coloured declarations, besides the values allowed for it. */
+  function colourProblems(text: string, allowed: string[] = []): string[] {
+    return declarations(text)
+      .filter((d) => COLOURED.test(d.property) && !allowed.includes(d.value))
+      .flatMap((d) => problems(d.value).map((problem) => `${d.property}: ${d.value} (${problem})`));
+  }
+
+  /** The optional tokens a component gives a fallback, and whether it does so for each dark rule. */
+  function darkFallbacks(text: string): Map<string, { system: boolean; chosen: boolean }> {
+    const tokens = new Map<string, { system: boolean; chosen: boolean }>();
+    for (const d of declarations(text)) {
+      for (const group of vars(d.value)) {
+        if (!OPTIONAL.has(group.name) || group.fallback === undefined) continue;
+        const entry = tokens.get(group.name) ?? { system: false, chosen: false };
+        if (d.context.some((c) => /prefers-color-scheme:\s*dark/.test(c))) entry.system = true;
+        else if (d.context.some((c) => c.includes('[data-theme="dark"]'))) entry.chosen = true;
+        tokens.set(group.name, entry);
+      }
+    }
+    return tokens;
+  }
+
+  for (const block of BLOCKS) {
+    it(`${block} writes no colour of its own`, () => {
+      expect(colourProblems(source(block), ALLOWED[block]), `${block} writes a colour that would not change in dark mode`).toEqual([]);
+    });
+
+    it(`${block} gives every optional token a dark fallback`, () => {
+      for (const [token, dark] of darkFallbacks(source(block))) {
+        expect(dark, `${block}'s fallback for ${token} needs a dark value for the system's dark scheme and for data-theme="dark"`).toEqual({ system: true, chosen: true });
+      }
+    });
+
+    it(`${block} draws no focus ring in a colour a theme keeps light in dark mode`, () => {
+      const rings = declarations(source(block)).filter((d) => d.property.startsWith("outline") && PINNED.some((token) => d.value.includes(token)));
+      expect(rings, `${block}'s focus ring would vanish on a theme pack's dark page`).toEqual([]);
+    });
+  }
+
+  it("finds the colours and dark fallbacks it checks", () => {
+    // Guards the scanner above: selectors, comments and `white-space` are not colours, but any
+    // written colour in a value is, named or not.
+    const sample = `<style>
+      /* #2348: white */
+      .red, #fade { color: crimson; background: var(--color-surface); white-space: nowrap; }
+      .a { border: 1px solid #fff; box-shadow: inset 0 3px 0 var(--color-primary); }
+      .b { color: var(--color-text, #333); --x: var(--color-success, rgb(0 128 0)); outline-color: whitesmoke; }
+      .c { border-inline-start: 2px solid color-mix(in srgb, var(--color-primary) 40%, transparent); }
+    </style>`;
+    expect(colourProblems(sample)).toEqual([
+      "color: crimson (crimson)",
+      "border: 1px solid #fff (#fff)",
+      "color: var(--color-text, #333) (a written fallback for --color-text, which every theme sets)",
+      "outline-color: whitesmoke (whitesmoke)",
+    ]);
+    expect(colourProblems(source("Gallery"))).not.toEqual([]);
+    expect(colourProblems(source("Gallery"), ALLOWED.Gallery)).toEqual([]);
+    expect(darkFallbacks(source("Callout"))).toEqual(new Map([["--color-success", { system: true, chosen: true }], ["--color-danger", { system: true, chosen: true }]]));
+    const lightOnly = source("Badge").replace(/@media \(prefers-color-scheme: dark\)/, "@media print");
+    expect(darkFallbacks(lightOnly).get("--color-success")).toEqual({ system: false, chosen: true });
+  });
+});
+
 describe("Callout", () => {
   it("is a note labelled with its variant, holding the slotted text", async () => {
     for (const [variant, label] of [["note", "Note"], ["tip", "Tip"], ["warning", "Warning"], ["danger", "Danger"]]) {

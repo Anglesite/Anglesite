@@ -11,8 +11,8 @@ import { DragReorderController, computeDropTarget } from "../drag-drop.js";
 import { renderHoverOutline } from "./hover-outline.js";
 import { wireImageDrop } from "./image-drop.js";
 import { bootPageBridge } from "./page-bridge.js";
-import { showToast } from "./toast.js";
-import { setStrings } from "../strings.js";
+import { ensureAnnouncer, showToast } from "./toast.js";
+import { setStrings, t } from "../strings.js";
 import { computeHandleRect, findBlockElement } from "../selection.js";
 import { BLOCK_ID_ATTR } from "../hit-test.js";
 import { ROOT_PARENT_ID } from "../types.js";
@@ -395,6 +395,8 @@ window.__anglesiteWysiwygMount = {
     // Idempotent: dispose any already-mounted engine/RichTextEditor/QualityGateChips first (#1225
     // final-review round 2, Finding B) — see the original comment on this behavior for why.
     disposeMounted();
+    // Before any notice can show, so VoiceOver reads the first one too.
+    ensureAnnouncer();
     const transport = new NativeHostTransport();
     // Only the ops path is wrapped: it tells the dev server which writes are the editor's own, so
     // a text edit no longer reloads the page and replaces this engine (#2214).
@@ -438,6 +440,7 @@ window.__anglesiteWysiwygMount = {
       // dispatched independently, so a fast select-then-Tab could otherwise land the focus
       // request against native's still-stale prior selection.
       (direction, blockId) => window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "focus-inspector", direction, blockId }),
+      () => showToast(t("keyboard.lockedText")),
     );
     window.__anglesiteWysiwygAccessibility = new AccessibilityAnnotator(engine, displayNames);
     // `wireSelection` below posts every `"selection-changed"` engine event to native regardless of

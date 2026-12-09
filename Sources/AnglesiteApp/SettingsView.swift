@@ -23,6 +23,7 @@ struct SettingsView: View {
 
 /// Everyday preferences: editing assists and accessibility (#529).
 private struct GeneralSettingsView: View {
+    @AppStorage(AppSettings.Key.assistantEnabled) private var assistantEnabled: Bool = true
     @AppStorage(AppSettings.Key.autoGenerateAltText) private var autoGenerateAltText: Bool = true
     @AppStorage(AppSettings.Key.autoGeneratePageCopy) private var autoGeneratePageCopy: Bool = true
     @AppStorage(AppSettings.Key.announcesLiveUpdates) private var announcesLiveUpdates: Bool = true
@@ -31,15 +32,22 @@ private struct GeneralSettingsView: View {
 
     var body: some View {
         Form {
-            Section("Editing") {
-                Toggle("Suggest descriptions for dropped images", isOn: $autoGenerateAltText)
-                Text("When you drop an image onto a page you're editing, Anglesite uses Apple's on-device vision model to suggest a description for screen readers. The suggestion waits in the inspector, and nothing changes until you choose Use Suggestion. Runs locally; requires Apple Intelligence to be enabled.")
+            Section("Assistant") {
+                Toggle("Use the assistant", isOn: $assistantEnabled)
+                Text("Turns every assistant feature on or off: chat, image descriptions, copy review, writing help, and suggested page descriptions. When off, Anglesite sends nothing to Apple Intelligence. The assistant only ever suggests; nothing changes on your site until you accept.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Toggle("Auto-suggest descriptions for new pages and posts", isOn: $autoGeneratePageCopy)
-                Text("When you create a page or post, Anglesite uses Apple's on-device model to suggest a short SEO description. Runs locally; requires Apple Intelligence to be enabled. Falls back to a title-derived description when off or unavailable.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Group {
+                    Toggle("Suggest descriptions for dropped images", isOn: $autoGenerateAltText)
+                    Text("When you drop an image onto a page you're editing, Anglesite uses Apple's on-device vision model to suggest a description for screen readers. The suggestion waits in the inspector, and nothing changes until you choose Use Suggestion. Runs locally; requires Apple Intelligence to be enabled.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Toggle("Auto-suggest descriptions for new pages and posts", isOn: $autoGeneratePageCopy)
+                    Text("When you create a page or post, Anglesite uses Apple's on-device model to suggest a short SEO description. Runs locally; requires Apple Intelligence to be enabled. Falls back to a title-derived description when off or unavailable.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .disabled(!assistantEnabled)
             }
 
             Section("Notifications") {
