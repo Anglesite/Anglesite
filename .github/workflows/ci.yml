@@ -47,6 +47,9 @@ jobs:
       pull-requests: read
     outputs:
       swift: ${{ steps.filter.outputs.swift }}
+      swiftMac: ${{ steps.filter.outputs.swiftMac }}
+      swiftMacTsan: ${{ steps.filter.outputs.swiftMacTsan }}
+      swiftMacTest: ${{ steps.filter.outputs.swiftMacTest }}
       wysiwyg: ${{ steps.filter.outputs.wysiwyg }}
       safariExt: ${{ steps.filter.outputs.safariExt }}
       emdashGate: ${{ steps.filter.outputs.emdashGate }}
@@ -113,8 +116,55 @@ jobs:
             return 1
           }
 
-          swift=false; wysiwyg=false; safariExt=false; emdashGate=false; template=false; helpBook=false; workers=false; docsIndex=false
+          swift=false; swiftMac=false; swiftMacTsan=false; swiftMacTest=false; wysiwyg=false; safariExt=false; emdashGate=false; template=false; helpBook=false; workers=false; docsIndex=false
+          # `swift` is the broad group: it gates the Linux and lint lanes, which start at once on
+          # ubuntu runners, so over-triggering them is cheap. The three groups below gate the four
+          # macOS lanes, which share five runner slots with every other PR, so they list only
+          # what those lanes read (audited 2026-12-08; scripts/check-ci-path-filters.py fails CI
+          # when a macOS job runs a script its group does not list):
+          #   swiftMac     — xcode27-compile, ios-build: anything that changes what compiles,
+          #                  plus the scripts those jobs and the AnglesiteMobile build phases run.
+          #   swiftMacTsan — concurrency-tsan: what compiles, plus its own scripts.
+          #   swiftMacTest — build-test: what compiles, plus what only it reads — the template
+          #                  and attribution manifests its tests and manifest checks load, and
+          #                  its own scripts. A template-only PR therefore runs build-test alone.
+          # `scripts/**` as a whole and `packaging/flatpak/**` are deliberately in none of them:
+          # a script no macOS job runs (and the Flatpak manifest) cannot change a macOS result.
+          # Only two files under scripts/lib/ are read by a macOS job, and only by build-test.
+          #
+          # swiftMacTsan and swiftMacTest also ignore `app_only` files. Those belong to the three
+          # targets Package.swift gates on `#if compiler(>=6.4)` (AnglesiteAppCore,
+          # AnglesiteAppTests, AnglesiteIntentsTests). build-test and concurrency-tsan run on the
+          # macos-26 image, whose newest Xcode is 26.x (Swift 6.3), so those targets are not in
+          # their package graph at all: a PR that changes nothing else used to spend ~30
+          # runner-minutes rebuilding and retesting code it had not touched (23 of the last 100
+          # PRs). xcode27-compile and ios-build still run for them. THIS IS ONLY TRUE WHILE THAT
+          # IMAGE HAS NO XCODE 27: once it does, both jobs compile and run those targets, and
+          # this exclusion would skip them. build-test's last step turns `main` red the day that
+          # happens; the fix is to empty `app_only` below.
+          app_only=('Sources/AnglesiteApp/**' 'Tests/AnglesiteAppTests/**' 'Tests/AnglesiteIntentsTests/**')
+          matches_outside_app() {
+            local f pattern app
+            for f in "${changed[@]}"; do
+              app=false
+              for pattern in ${app_only[@]+"${app_only[@]}"}; do
+                case "$f" in
+                  $pattern) app=true ;;
+                esac
+              done
+              if [ "$app" = true ]; then continue; fi
+              for pattern in "$@"; do
+                case "$f" in
+                  $pattern) return 0 ;;
+                esac
+              done
+            done
+            return 1
+          }
           matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Template/**' 'Resources/Attributions/**' 'scripts/**' 'container/install-sidecar-deps*' 'packaging/flatpak/**' '.github/workflows/ci.yml' && swift=true
+          matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/annotate-swift-log.sh' 'scripts/check-xcodeproj-sync.sh' 'scripts/build-wysiwyg-engine.sh' 'scripts/build-import-engine.sh' '.github/workflows/ci.yml' && swiftMac=true
+          matches_outside_app 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/annotate-swift-log.sh' 'scripts/test-concurrency-tsan.sh' 'scripts/check-test-userdefaults-leak.sh' '.github/workflows/ci.yml' && swiftMacTsan=true
+          matches_outside_app 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/annotate-swift-log.sh' 'scripts/check-test-userdefaults-leak.sh' 'Resources/Template/**' 'Resources/Attributions/**' 'scripts/node-version.txt' 'scripts/lib/timing-sensitive-tests.sh' 'scripts/generate-npm-attributions.mjs' 'scripts/generate-container-attributions.sh' 'scripts/attributions-overrides.json' 'scripts/generate-swift-attributions.sh' 'scripts/generate-swift-attributions.test.sh' 'scripts/test-timing-sensitive.sh' 'scripts/worker-catalog.lock.json' 'scripts/check-emdash-overlay.sh' 'container/install-sidecar-deps.sh' 'container/install-sidecar-deps.test.sh' '.github/workflows/ci.yml' && swiftMacTest=true
           matches 'JS/wysiwyg-engine/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/workflows/ci.yml' && wysiwyg=true
           matches 'JS/safari-extension/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/workflows/ci.yml' && safariExt=true
           matches 'JS/anglesite-gate/**' 'Resources/Template/scripts/gate-checks.ts' 'Resources/Template/scripts/emdash-gate/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/workflows/ci.yml' && emdashGate=true
@@ -126,6 +176,9 @@ jobs:
           matches 'docs/specs/**' 'docs/superpowers/**' 'scripts/generate-docs-index.py' 'scripts/test-generate-docs-index.py' '.github/workflows/ci.yml' && docsIndex=true
 
           echo "swift=$swift" >> "$GITHUB_OUTPUT"
+          echo "swiftMac=$swiftMac" >> "$GITHUB_OUTPUT"
+          echo "swiftMacTsan=$swiftMacTsan" >> "$GITHUB_OUTPUT"
+          echo "swiftMacTest=$swiftMacTest" >> "$GITHUB_OUTPUT"
           echo "wysiwyg=$wysiwyg" >> "$GITHUB_OUTPUT"
           echo "safariExt=$safariExt" >> "$GITHUB_OUTPUT"
           echo "emdashGate=$emdashGate" >> "$GITHUB_OUTPUT"
@@ -591,7 +644,7 @@ jobs:
     # it. macOS 26.4's runtime (Swift 6.3+) has the fix; verified by running #644's exact head
     # green on macos-26 (PR #646) while it failed 5/5 on macos-15.
     needs: changes
-    if: needs.changes.outputs.swift == 'true'
+    if: needs.changes.outputs.swiftMacTest == 'true'
     runs-on: macos-26
     # Bumped from 15: the debug build + full test suite + release build now routinely runs
     # 13-14m on its own, leaving no margin for the post-job SwiftPM cache save — several PRs
@@ -611,11 +664,6 @@ jobs:
       # and identically on `main`, whose run is what the cache is saved from.
       - name: Give source files content-derived modification times
         run: scripts/ci-stable-source-mtimes.sh
-
-      # Pure `git grep` over Tests/*.swift, no Xcode/build needed — runs first so a violation
-      # fails in seconds instead of after the ~13-14m build+test steps below (#1810).
-      - name: Check no unjustified Task.sleep/usleep in tests
-        run: scripts/check-test-sleep-marker.sh
 
       # The end-to-end tests spawn the real plugin's MCP server, so CI needs the sibling repo
       # present and `npm ci`-installed. Without these, the Swift Testing suites gated with
@@ -886,6 +934,17 @@ jobs:
           path: .build
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
+      # The `changes` job skips this job and concurrency-tsan for PRs that only touch the
+      # Swift-6.4-gated app targets, on the grounds that this image's Xcode cannot compile them
+      # (see `app_only` there). That stops being true the day the image ships Xcode 27. Last on
+      # purpose, after the cache save: it reports on every run but fails only on `main`, so a
+      # runner-image update is noticed without blocking open PRs.
+      - name: Guard the app-only path skip (needs an edit once this image has Xcode 27)
+        if: steps.xcode.outputs.has27 == 'true'
+        run: |
+          echo "::error title=app-only path skip is now wrong::This runner has Xcode 27, so build-test and concurrency-tsan now compile AnglesiteAppCore, AnglesiteAppTests and AnglesiteIntentsTests. Empty the app_only list in the changes job of .github/workflows/ci.yml so PRs touching only those targets run these jobs again, then delete this step."
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then exit 1; fi
+
   xcode27-compile:
     name: Swift 6.4 compile check (Xcode 27 preview, non-required)
     # #855: build-test's macos-26 image tops out at Xcode 26.6 / Swift 6.3.3, so the
@@ -921,7 +980,7 @@ jobs:
     # No sibling-plugin checkout here (same as concurrency-tsan): nothing executes, and the
     # gated targets have no plugin/Node dependency.
     needs: changes
-    if: needs.changes.outputs.swift == 'true'
+    if: needs.changes.outputs.swiftMac == 'true'
     runs-on: xcode-27
     # Longer than build-test's 15: the gated targets add the whole Sources/AnglesiteApp
     # tree (AnglesiteAppCore) to the compile, and a preview image's cache starts cold.
@@ -1048,7 +1107,7 @@ jobs:
     # packages under DerivedData, never `.build`, so the cache this lane used to declare saved
     # nothing (it logged "Cache not found" on every run and had no cache entries to its name).
     needs: changes
-    if: needs.changes.outputs.swift == 'true'
+    if: needs.changes.outputs.swiftMac == 'true'
     runs-on: macos-26
     timeout-minutes: 15
     env:
@@ -1142,7 +1201,7 @@ jobs:
     # suites against the host's libswift_Concurrency, so it has the same exposure to the
     # macos-15 image's Swift 6.2.x task-allocator bug.
     needs: changes
-    if: needs.changes.outputs.swift == 'true'
+    if: needs.changes.outputs.swiftMacTsan == 'true'
     runs-on: macos-26
     timeout-minutes: 15
     # The relay suites (TurnRelay/TextStreamRelay) and the ProcessSupervisor/InProcessBackend
@@ -1262,6 +1321,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: scripts/check-test-userdefaults-suite-literal.sh
+      # Pure `git grep` over Tests/*.swift (#1810). Lived in build-test until that job stopped
+      # running for PRs that only touch the Swift-6.4-gated app targets (see `app_only` in the
+      # `changes` job): it has to see Tests/AnglesiteAppTests too, and here it needs no macOS
+      # runner and reports in seconds.
+      - name: Check no unjustified Task.sleep/usleep in tests
+        run: scripts/check-test-sleep-marker.sh
       # #1990: no async closure parameter may default to a function/value reference (Swift 6.3.3
       # re-emits the synthesized thunk per client module with a different context size).
       - run: scripts/check-async-closure-default-args.sh
@@ -1323,6 +1388,13 @@ jobs:
         run: scripts/check-workflow-triggers.sh
       - name: Test check-workflow-triggers.sh
         run: scripts/check-workflow-triggers.test.sh
+      # The macOS lanes are gated on narrow path groups (see the `changes` job). This fails when
+      # one of them runs a script its group does not list, which would otherwise mean a change
+      # to that script silently skips the only job that exercises it.
+      - name: Check macOS path filters cover the scripts those jobs run
+        run: python3 scripts/check-ci-path-filters.py
+      - name: Test check-ci-path-filters.py
+        run: scripts/check-ci-path-filters.test.sh
 
   ci:
     name: CI required checks

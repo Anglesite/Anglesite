@@ -22,6 +22,36 @@ job you expected to run shows as *skipped* instead, check `changes`' own
 "Detect changed paths" step output first — a path you touched may not be in
 any group's match list (see the `matches` patterns in that step).
 
+**The macOS lanes have their own, narrower groups.** `swift` is broad
+(`scripts/**` included) and gates the Linux and lint lanes, which start at
+once on ubuntu runners. The four macOS lanes share five runner slots with
+every other PR, so they are gated on three groups that list only what those
+lanes read: `swiftMac` (`xcode27-compile`, `ios-build`), `swiftMacTsan`
+(`concurrency-tsan`) and `swiftMacTest` (`build-test`, which adds the
+template, the attribution manifests and its own scripts). So a PR that
+changes only a script no macOS job runs, or only the Flatpak manifest,
+skips all four; a template-only PR runs `build-test` alone. If you add a
+step to a macOS job that runs a script, add that script (and anything it
+sources) to the job's group: the `workflow-lint` lane runs
+`scripts/check-ci-path-filters.py`, which fails when a macOS job uses a
+path under `scripts/`, `container/`, `Resources/` or `.github/actions/`
+that its group does not list, or when a group drops one of the inputs every
+Swift build reads.
+
+**`build-test` and `concurrency-tsan` skip app-only PRs.** A PR whose only
+Swift-relevant changes are under `Sources/AnglesiteApp`,
+`Tests/AnglesiteAppTests` or `Tests/AnglesiteIntentsTests` does not run
+those two jobs. Those three targets are gated on `#if compiler(>=6.4)` in
+`Package.swift`, and the `macos-26` image's newest Xcode is 26.x (Swift
+6.3), so neither job has them in its package graph: there is nothing in
+the PR for them to build or test. `xcode27-compile` and `ios-build` still
+run. This is why `build-test` shows as *skipped* on such a PR, and it is
+correct only while that image has no Xcode 27. When it gets one, both jobs
+start compiling and running those targets, and `build-test`'s last step
+("Guard the app-only path skip") reports an error on every run and fails
+on `main`. The fix is one line: empty the `app_only` list in the `changes`
+job, then delete the guard step.
+
 The `ci` job at the end is the single required-status-check: it fails loudly
 if `changes` itself errored (which would otherwise silently skip everything
 downstream) or if any of its `needs` jobs failed. If GitHub shows "CI" red
