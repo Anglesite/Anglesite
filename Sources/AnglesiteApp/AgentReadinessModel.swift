@@ -12,7 +12,9 @@ final class AgentReadinessModel {
         case idle
         case scanning(url: URL)
         case succeeded(report: AgentReadinessReport, scannedURL: URL)
-        case failed(reason: String)
+        /// Owner copy (#2292): what happened, what is safe, the next step; the thrown error goes
+        /// only in `detail` (Show Details).
+        case failed(OwnerFacingCopy.Failure)
     }
 
     private(set) var phase: Phase = .idle
@@ -60,12 +62,12 @@ final class AgentReadinessModel {
     func runScan() {
         guard !isRunning else { return }
         guard let site = currentSite else {
-            phase = .failed(reason: "No site is open.")
+            phase = .failed(AgentReadinessFailure.noSite)
             return
         }
         guard let urlString = DeployCoordinator.resolveSiteURL(siteDirectory: site.sourceDirectory),
               let url = URL(string: urlString) else {
-            phase = .failed(reason: "This site hasn't been published yet. Publish it first, then check its Agent Readiness score.")
+            phase = .failed(AgentReadinessFailure.notPublished)
             return
         }
 
@@ -89,23 +91,21 @@ final class AgentReadinessModel {
     private func performScan(url: URL) async {
         do {
             guard let token = try await tokenSource() else {
-                phase = .failed(reason: CloudflareTokenMessage.notFoundWithHint)
+                phase = .failed(AgentReadinessFailure.noToken)
                 return
             }
             let scanID = try await scanner.submitAgentReadinessScan(url: url, apiToken: token)
             guard let report = try await poll(scanID: scanID, apiToken: token) else {
                 if !Task.isCancelled {
-                    phase = .failed(reason: "The scan didn't finish in time. Try again in a moment.")
+                    phase = .failed(AgentReadinessFailure.timedOut)
                 }
                 return
             }
             guard !Task.isCancelled else { return }
             phase = .succeeded(report: report, scannedURL: url)
-        } catch let error as CloudflareError {
-            phase = .failed(reason: Self.message(for: error))
         } catch {
             if !Task.isCancelled {
-                phase = .failed(reason: "Couldn't check Agent Readiness: \(error.localizedDescription)")
+                phase = .failed(AgentReadinessFailure.scan(error))
             }
         }
     }
@@ -124,17 +124,45 @@ final class AgentReadinessModel {
         }
         return nil
     }
+}
 
-    private static func message(for error: CloudflareError) -> String {
-        switch error {
-        case .unauthorized:
-            return "API token is unauthorized. Check that it has Account Settings Read permission."
-        case .http(let status):
-            return "Cloudflare API returned HTTP \(status)."
-        case .api(let message):
-            return "Cloudflare API error: \(message)"
-        case .malformedResponse:
-            return "Unexpected response from Cloudflare API."
-        }
+/// Owner-facing failure copy for the Agent Readiness sheet (#2292). The scan only reads the
+/// published site, so every failure leaves it unchanged. The sheet's header already says
+/// "Couldn't check Agent Readiness", and its Try Again button goes back to Check Score.
+enum AgentReadinessFailure {
+    private static var safe: String { String(localized: "Your site is unchanged.") }
+
+    static var noSite: OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "No site is open."),
+            next: String(localized: "Open a site, then try again."))
+    }
+
+    static var notPublished: OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "This site isn't published yet, so there is nothing for Cloudflare to check."),
+            next: String(localized: "Publish your site, then try again."))
+    }
+
+    static var noToken: OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(CloudflareTokenMessage.notFoundWithHint)
+    }
+
+    static var timedOut: OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Cloudflare didn't finish the scan in time."),
+            safe: safe,
+            next: String(localized: "Try again in a few minutes."))
+    }
+
+    /// A thrown failure. The next step depends on the cause (`CloudflareFailureCopy`).
+    static func scan(_ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't get your site's Agent Readiness score from Cloudflare."),
+            safe: safe,
+            next: CloudflareFailureCopy.nextStep(
+                for: error,
+                tokenStep: String(localized: "Check your Cloudflare API token in Settings → Credentials. It needs Account Settings Read permission. Then try again.")),
+            error: error)
     }
 }
