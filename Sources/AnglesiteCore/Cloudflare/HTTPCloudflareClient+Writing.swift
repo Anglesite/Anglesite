@@ -121,18 +121,22 @@ extension HTTPCloudflareClient: CloudflareWriting {
                          body: ["value": enabled ? "on" : "off"], apiToken: apiToken)
     }
 
-    /// Implements the attach as read-then-write: resolve the zone (short-circuiting to
+    /// Implements the attach as read-then-write: resolve the zone that holds `hostname` — the
+    /// hostname itself or, for a subdomain such as `mta-sts.example.com` (#2313), the closest
+    /// parent zone on the account (`resolveZoneID(containing:apiToken:)`) — short-circuiting to
     /// ``CustomDomainAttachResult/zoneNotFound`` for the common "nameservers not delegated yet"
-    /// case before any account round-trip), list existing attachments for the hostname, and only
+    /// case before any account round-trip, list existing attachments for the hostname, and only
     /// `PUT /accounts/{id}/workers/domains` when nothing owns it — an attachment held by a
     /// *different* script comes back as ``CustomDomainAttachResult/conflict(ownedBy:)`` instead
     /// of being silently repointed (#1077).
     public func attachWorkersCustomDomain(
         hostname: String, workerScriptName: String, apiToken: String
     ) async throws -> CustomDomainAttachResult {
+        // One spelling for the lookup, the ownership check and the attach body (#2327 review).
+        let hostname = Self.normalizedHostname(hostname)
         // Zone lookup first (cheap, account-agnostic) so the common "not delegated to Cloudflare
         // yet" case short-circuits without an extra account-id round trip.
-        guard let zoneID = try await resolveZoneID(domain: hostname, apiToken: apiToken) else {
+        guard let zoneID = try await resolveZoneID(containing: hostname, apiToken: apiToken) else {
             return .zoneNotFound
         }
         let accountID = try await core.resolveAccountID(apiToken: apiToken)
@@ -156,6 +160,76 @@ extension HTTPCloudflareClient: CloudflareWriting {
             apiToken: apiToken
         )
         return .attached
+    }
+
+    /// The id of the active zone that holds `hostname`: the hostname itself when it is a zone,
+    /// otherwise the closest parent that is (`mta-sts.example.com` → `example.com`). `nil` when no
+    /// level is a zone on this account. Exact-match lookups stay on
+    /// `resolveZoneID(domain:apiToken:)`; this is only for attaching a hostname, where Cloudflare
+    /// needs the zone that will hold its record.
+    ///
+    /// One request on a typical account (#2325): list the account's active zones once and pick
+    /// the longest zone name that is `hostname` or a parent of it. When the account has more
+    /// zones than one page holds, a page-1 match may not be the closest, so it asks by name for
+    /// only the levels closer than that match (`resolveZoneIDByWalking`) and falls back to it.
+    /// That never costs more than the walk alone did, plus the listing.
+    func resolveZoneID(containing hostname: String, apiToken: String) async throws -> String? {
+        let host = Self.normalizedHostname(hostname)
+        let page = try await core.getEnvelope(
+            "/zones?status=active&per_page=\(Self.zoneListPageSize)", apiToken: apiToken, as: [CFZone].self)
+        // Same as `core.get`: a success with no `result` is a bad answer, not "no zones" — read as
+        // "no zones", the owner would be told their domain isn't on Cloudflare.
+        guard let zones = page.result else {
+            throw CloudflareError.api(message: page.errors?.first?.message ?? "missing result")
+        }
+        let onFirstPage = Self.closestZone(containing: host, in: zones.map { ($0.id, $0.name) })
+        guard let info = page.result_info, info.total_pages > 1 else { return onFirstPage?.id }
+        if let onFirstPage, onFirstPage.name == host { return onFirstPage.id }
+        return try await resolveZoneIDByWalking(host, stoppingAt: onFirstPage?.name, apiToken: apiToken)
+            ?? onFirstPage?.id
+    }
+
+    /// Cloudflare's largest page for `GET /zones`.
+    static let zoneListPageSize = 50
+
+    /// `hostname` trimmed, lowercased, and without empty labels, so a fully qualified
+    /// `mta-sts.example.com.` or a stray space matches the same zones as `mta-sts.example.com`.
+    static func normalizedHostname(_ hostname: String) -> String {
+        hostname.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            .split(separator: ".").joined(separator: ".")
+    }
+
+    /// The longest zone in `zones` whose name equals `hostname` or is a parent of it, matched
+    /// case-insensitively on a label boundary (`example.com` never matches `notexample.com`).
+    /// Ignores single-label names, so a bare TLD never matches. The returned name is normalized.
+    static func closestZone(
+        containing hostname: String, in zones: [(id: String, name: String)]
+    ) -> (id: String, name: String)? {
+        let host = normalizedHostname(hostname)
+        return zones
+            .map { (id: $0.id, name: normalizedHostname($0.name)) }
+            .filter { $0.name.contains(".") && (host == $0.name || host.hasSuffix("." + $0.name)) }
+            .max { $0.name.count < $1.name.count }
+    }
+
+    /// The id of `closestZone(containing:in:)`.
+    static func closestZoneID(containing hostname: String, in zones: [(id: String, name: String)]) -> String? {
+        closestZone(containing: hostname, in: zones)?.id
+    }
+
+    /// One `resolveZoneID(domain:apiToken:)` per level, from the full hostname down to its last
+    /// two labels, or down to (not including) `stop` when given. Never asks about a bare TLD.
+    func resolveZoneIDByWalking(_ hostname: String, stoppingAt stop: String? = nil, apiToken: String) async throws -> String? {
+        var labels = Self.normalizedHostname(hostname).split(separator: ".").map(String.init)
+        while labels.count >= 2 {
+            let candidate = labels.joined(separator: ".")
+            if candidate == stop { return nil }
+            if let zoneID = try await resolveZoneID(domain: candidate, apiToken: apiToken) {
+                return zoneID
+            }
+            labels.removeFirst()
+        }
+        return nil
     }
 
     /// `PATCH /zones/{id}/settings/content_converter`, mapping `enabled` to `"on"/"off"` — same

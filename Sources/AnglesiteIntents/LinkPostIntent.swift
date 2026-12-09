@@ -109,7 +109,7 @@ public enum LinkPostDialogs {
         switch result {
         case .created:
             return published
-                ? "Published a link post to \(siteName) — it goes live with the site’s next deploy."
+                ? "Published a link post to \(siteName) — it goes live the next time the site publishes."
                 : "Saved a link post draft on \(siteName)."
         case .siteNotFound:
             return "\(siteName) isn’t available right now."

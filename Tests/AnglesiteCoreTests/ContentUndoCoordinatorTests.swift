@@ -310,4 +310,39 @@ struct ContentUndoCoordinatorTests {
         #expect(ContentUndoCoordinator.deleteActionName("") == "Delete Item")
         #expect(ContentUndoCoordinator.duplicateActionName("   ") == "Duplicate Item")
     }
+
+    // MARK: - Groups (#2330)
+
+    @Test func groupIsOneUndoStepAndOneRedoStep() async {
+        let undoManager = makeUndoManager()
+        let (coordinator, spy) = makeCoordinator(undoManager: undoManager)
+        let earlier = creation(path: "src/pages/earlier.astro")
+        coordinator.register(earlier)
+        let css = ContentUndoCoordinator.Mutation(
+            relativePath: "src/styles/global.css", before: "old css", after: "new css", actionName: "Assistant Suggestion")
+        let brand = ContentUndoCoordinator.Mutation(
+            relativePath: "docs/brand.md", before: nil, after: "# Brand", actionName: "Assistant Suggestion")
+        spy.disk = ["src/pages/earlier.astro": "created", "src/styles/global.css": "new css", "docs/brand.md": "# Brand"]
+
+        coordinator.register(group: [css, brand])
+        #expect(undoManager.undoActionName == "Assistant Suggestion")
+
+        undoManager.undo()
+        while spy.applied.count < 2 { await Task.yield() }
+        await coordinator.pendingApply?.value
+
+        #expect(Set(spy.applied.map(\.relativePath)) == ["src/styles/global.css", "docs/brand.md"])
+        #expect(spy.disk["src/styles/global.css"] == "old css")
+        #expect(spy.disk["docs/brand.md"] == nil)
+        // The earlier record is still the next undo step.
+        #expect(spy.disk["src/pages/earlier.astro"] == "created")
+        #expect(undoManager.canUndo)
+        #expect(undoManager.undoActionName == "New Page")
+
+        undoManager.redo()
+        while spy.applied.count < 4 { await Task.yield() }
+        await coordinator.pendingApply?.value
+        #expect(spy.disk["src/styles/global.css"] == "new css")
+        #expect(spy.disk["docs/brand.md"] == "# Brand")
+    }
 }

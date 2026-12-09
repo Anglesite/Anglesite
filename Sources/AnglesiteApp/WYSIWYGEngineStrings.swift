@@ -22,6 +22,7 @@ enum WYSIWYGEngineStrings {
             "imageDrop.notImage": String(localized: "Choose an image file to replace this image", comment: "Block editor notice: the file dropped on an image is not an image."),
             "imageDrop.timedOut": String(localized: "Image edit timed out", comment: "Block editor notice: replacing an image took too long, and the old image is back."),
             "imageDrop.failed": String(localized: "Image edit failed", comment: "Block editor notice: replacing an image failed, and the old image is back."),
+            "keyboard.lockedText": String(localized: "This text includes a button or a value that fills in by itself, so it can't be edited here.", comment: "Block editor notice, also read by VoiceOver: the owner pressed Return on text that also holds a part the editor can't keep, such as a button or a value the site fills in."),
             "selectionToolbar.rewriting": String(localized: "Rewriting…", comment: "Block editor: shown while a suggested rewrite of the selected text is being written."),
             "selectionToolbar.accept": String(localized: "wysiwyg.selectionToolbar.accept", defaultValue: "Accept", comment: "Block editor button: replace the selected text with the suggested rewrite."),
             "selectionToolbar.discard": String(localized: "wysiwyg.selectionToolbar.discard", defaultValue: "Discard", comment: "Block editor button: throw away the suggested rewrite and keep the text as it was."),

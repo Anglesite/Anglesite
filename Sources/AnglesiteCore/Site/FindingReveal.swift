@@ -60,7 +60,7 @@ public struct FindingReveal: Equatable, Sendable {
         }
     }
 
-    private static func jsonString(_ value: String) -> String {
+    fileprivate static func jsonString(_ value: String) -> String {
         // A top-level JSON string is valid input for JSONEncoder on every supported platform.
         guard let data = try? JSONEncoder().encode(value), let encoded = String(data: data, encoding: .utf8) else {
             return "\"\""
@@ -70,14 +70,85 @@ public struct FindingReveal: Equatable, Sendable {
 }
 
 /// A "Show the Page" request from the blocked-publish sheet: the page address, and what to mark
-/// on it when the finding is page text (#2306).
+/// on it when the finding is page text (#2306). With `makeLink` ("Make It a Link"), the page first
+/// makes the email a `mailto:` link, then marks it.
 public struct BlockedFindingTarget: Equatable, Sendable {
     public let page: String
     public let reveal: FindingReveal?
+    public let makeLink: Bool
 
-    public init(page: String, reveal: FindingReveal?) {
+    public init(page: String, reveal: FindingReveal?, makeLink: Bool = false) {
         self.page = page
         self.reveal = reveal
+        self.makeLink = makeLink && reveal?.kind == .email
+    }
+}
+
+extension FindingReveal {
+    /// The JavaScript for "Make It a Link" (#2306): `window.anglesite._linkFinding` in
+    /// `reveal-finding.ts` links the email whose mask equals ``excerpt`` through the block editor.
+    /// It returns a JSON string (or `"null"` without the page bridge), decoded with
+    /// ``LinkResult/decode(_:)``.
+    public var linkScript: String {
+        "JSON.stringify(window.anglesite?._linkFinding?.(\(Self.jsonString(excerpt))) ?? null)"
+    }
+
+    /// What the page reported for "Make It a Link". Never the address.
+    public struct LinkResult: Equatable, Sendable, Decodable {
+        public enum Reason: String, Sendable, Decodable {
+            /// No email on the page has the excerpt's mask.
+            case notFound = "not-found"
+            /// The address is already the text of a link (to another address, or the scan
+            /// wouldn't have reported it).
+            case alreadyLinked = "already-linked"
+            /// The address isn't in a block the editor can change (a layout or a component).
+            case notEditable = "not-editable"
+            /// The editor ran, but no `mailto:` link holds the address afterwards.
+            case notApplied = "not-applied"
+        }
+
+        public let linked: Bool
+        public let reason: Reason?
+        public let blockId: String?
+
+        public init(linked: Bool, reason: Reason? = nil, blockId: String?) {
+            self.linked = linked
+            self.reason = reason
+            self.blockId = blockId
+        }
+
+        public static func decode(_ json: String) -> LinkResult? {
+            guard let data = json.data(using: .utf8) else { return nil }
+            return try? JSONDecoder().decode(LinkResult.self, from: data)
+        }
+    }
+}
+
+/// A repair the blocked-publish sheet offers for a finding (#2306; owner decision 2026-12-08).
+/// Built only from what the scan said it may repair (`fix`), so the app never guesses.
+public enum FindingRepair: Equatable, Sendable {
+    /// "Remove It": keep the environment file at `path` (`Source/`-relative) out of git with
+    /// ``IgnoreFileRepair``. The file stays on this Mac.
+    case ignoreFile(path: String)
+    /// "Make It a Link": open the page and make the email a `mailto:` link.
+    case linkEmail(BlockedFindingTarget)
+    /// "Back Up Current Files Only" / "Publish Current Files Only": a snapshot, which sends the
+    /// current files as one new commit and none of the local history (#2350).
+    case snapshotBackup
+
+    public init?(fix: PreDeployCheck.Fix?, file: String?, page: String?, reveal: FindingReveal?) {
+        switch fix {
+        case .ignoreFile:
+            guard let path = file.flatMap(IgnoreFileRepair.validatedPath) else { return nil }
+            self = .ignoreFile(path: path)
+        case .mailtoLink:
+            guard let page, let reveal, reveal.kind == .email else { return nil }
+            self = .linkEmail(BlockedFindingTarget(page: page, reveal: reveal, makeLink: true))
+        case .snapshotBackup:
+            self = .snapshotBackup
+        case .unsupported, nil:
+            return nil
+        }
     }
 }
 

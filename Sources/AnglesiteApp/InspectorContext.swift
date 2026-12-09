@@ -14,6 +14,11 @@ protocol InspectorEditorModel: AnyObject {
     var loadError: String? { get }
     /// The technical text behind `loadError`, for Show Details (#2292). `nil` when there is none.
     var loadErrorDetail: String? { get }
+    /// The latest failed `save()`'s owner summary, or `nil`. A failed save leaves the edits dirty,
+    /// so a retry has something to write (#2289).
+    var saveError: String? { get }
+    /// The technical text behind `saveError`, for Show Details (#2292).
+    var saveErrorDetail: String? { get }
     var isLoading: Bool { get }
     var conflictDiskContents: String? { get set }
     func load() async

@@ -24,6 +24,18 @@ stage_dev_image_context "$CTX"
 # below to stamp vendor-manifest.json once the image itself is built.
 SIDECAR_VERSION="$(grep -m1 '"version"' "$CTX/mcp-sidecar/package.json" | sed -E 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/')"
 
+# Build from a copy of the context under /tmp, not from the checkout. Observed with container CLI
+# 1.1.0 (builder shim 0.12.0) and a checkout at ~/Developer/github.com/Anglesite/anglesite: the
+# build log showed "transferring context: 2B" and every COPY of a staged file failed with "not
+# found", also after a builder restart; a copy of the same staged context in /tmp got its COPY
+# steps through. The cause is not confirmed. The chmod makes the copy readable by every user
+# (mktemp -d creates it 0700), in case the builder cannot read files with restrictive modes.
+BUILD_CTX="$(mktemp -d /tmp/anglesite-dev-context.XXXXXX)"
+# Keep stage_dev_image_context's cleanup of the staged files, and add the removal of the copy.
+trap "$STAGE_DEV_IMAGE_CLEANUP; rm -rf '$BUILD_CTX'" EXIT
+cp -R "$CTX/." "$BUILD_CTX/"
+chmod -R a+rX "$BUILD_CTX"
+
 echo "Building anglesite-dev:latest (linux/arm64)…"
 
 echo "Exporting OCI layout → $OUT"
@@ -52,7 +64,7 @@ container build \
     --os linux --arch arm64 \
     --build-arg "BASE_IMAGE=$ARM64_BASE" \
     --tag anglesite-dev:latest \
-    "$CTX"
+    "$BUILD_CTX"
 container image save --platform linux/arm64 --output "$ARCHIVE" anglesite-dev:latest
 
 tar -xf "$ARCHIVE" -C "$OUT"

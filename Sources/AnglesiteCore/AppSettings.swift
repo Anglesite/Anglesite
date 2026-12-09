@@ -43,6 +43,8 @@ public final class AppSettings: @unchecked Sendable {
         public static let lastOpenedSiteID   = "anglesite.lastOpenedSiteID"
         /// Backs ``AppSettings/sitesRootBookmark``.
         public static let sitesRootBookmark  = "anglesite.sitesRootBookmark"
+        /// Backs ``AppSettings/assistantEnabled``.
+        public static let assistantEnabled = "anglesite.assistantEnabled"
         /// Backs ``AppSettings/autoGenerateAltText``.
         public static let autoGenerateAltText = "anglesite.autoGenerateAltText"
         /// Backs ``AppSettings/autoGeneratePageCopy``.
@@ -424,10 +426,14 @@ public final class AppSettings: @unchecked Sendable {
         }
     }
 
-    /// When on (the default), dropping an image onto the preview auto-generates alt text with the
-    /// on-device vision model and applies it to the `<img>` (C.7, #157). Both targets. No-ops
-    /// gracefully when Apple Intelligence is unavailable. Stored inverted-from-absent so an
-    /// untouched install defaults to `true`.
+    /// When on (the default), dropping a new image onto a page in the block editor asks the
+    /// on-device vision model for a description and offers it as a suggestion the owner accepts,
+    /// edits, or dismisses (#2287) — nothing is written until they accept. The key name predates
+    /// that change. It also still gates `AltTextGenerator` (C.7, #157), which describes an image
+    /// dropped onto an existing `<img>` on the live page and still applies its result directly;
+    /// moving that path to a suggestion is tracked as a follow-up to #2287. No-ops gracefully when
+    /// Apple Intelligence is unavailable. Stored inverted-from-absent so an untouched install
+    /// defaults to `true`.
     public var autoGenerateAltText: Bool {
         get {
             // Absent → on by default; an explicit stored value wins.
@@ -447,6 +453,21 @@ public final class AppSettings: @unchecked Sendable {
             return defaults.bool(forKey: Key.autoGeneratePageCopy)
         }
         set { defaults.set(newValue, forKey: Key.autoGeneratePageCopy) }
+    }
+
+    /// The one switch for every assistant feature (#2318, HAX G17): chat, image descriptions,
+    /// copy review, writing help, page-copy suggestions, Siri content help. Off means no request
+    /// reaches the model at all — `FoundationModelAssistant` checks this before it opens a session
+    /// (see ``AssistantSwitch``), so each feature shows its existing "not available" state with
+    /// ``AssistantSwitch/turnedOffMessage`` as the reason. The per-feature settings
+    /// (``autoGenerateAltText``, ``autoGeneratePageCopy``) only matter while this is on. Stored
+    /// inverted-from-absent so an untouched install defaults to `true`.
+    public var assistantEnabled: Bool {
+        get {
+            guard defaults.object(forKey: Key.assistantEnabled) != nil else { return true }
+            return defaults.bool(forKey: Key.assistantEnabled)
+        }
+        set { defaults.set(newValue, forKey: Key.assistantEnabled) }
     }
 
     /// Whether the app posts VoiceOver live-region announcements for streaming chat and deploy

@@ -139,6 +139,8 @@ enum OwnerFacingCopy {
         let detail: String?
         /// What "Show the Page" marks on the page, for a finding that is page text (#2306).
         var reveal: FindingReveal? = nil
+        /// The repair the sheet offers, when the scan says the app may make one (#2306).
+        var repair: FindingRepair? = nil
     }
 
     /// The owner-facing reading of a blocker the pre-deploy scan reported.
@@ -179,6 +181,11 @@ enum OwnerFacingCopy {
         case .restrictedContentInSource, .restrictedContentInDist:
             title = String(localized: "Content you limited to certain people")
             consequence = String(localized: "It would be visible to everyone, not just the people you chose.")
+        case .envFileInHistory:
+            // #2350: the file isn't in the current files any more, but earlier saved versions
+            // that a normal backup or publish would send still hold it.
+            title = String(localized: "Passwords or keys in earlier versions")
+            consequence = String(localized: "Earlier saved versions of your site hold a settings file that can contain passwords or keys. Sending your site the usual way would send those versions too.")
         case .appOwnedScriptRestored:
             // #1958: the scan's own message is already owner-phrased ("your safety check had been
             // changed; it's been restored"), so it leads; only the file paths stay in detail.
@@ -191,12 +198,15 @@ enum OwnerFacingCopy {
         let detail = failure.category == .appOwnedScriptRestored
             ? gateDetail(message: nil, detail: failure.detail, remediation: failure.remediation, file: nil)
             : gateDetail(message: failure.message, detail: failure.detail, remediation: failure.remediation, file: failure.file, location: failure.location)
+        let page = failure.file.flatMap(PreDeployCheck.pageAddress(forPublishedFile:))
+        let reveal = FindingReveal(category: failure.category, location: failure.location)
         return GateFinding(
             title: title,
             consequence: consequence,
-            page: failure.file.flatMap(PreDeployCheck.pageAddress(forPublishedFile:)),
+            page: page,
             detail: detail,
-            reveal: FindingReveal(category: failure.category, location: failure.location)
+            reveal: reveal,
+            repair: FindingRepair(fix: failure.fix, file: failure.file, page: page, reveal: reveal)
         )
     }
 
@@ -269,6 +279,56 @@ enum OwnerFacingCopy {
         var seen = Set<String>()
         let unique = lines.filter { seen.insert($0).inserted }
         return unique.isEmpty ? nil : unique.joined(separator: "\n")
+    }
+
+    // MARK: Site not yet published
+
+    /// The guard line for anything that needs the site's public address before the first
+    /// publish (moderation, communities, the reader). One sentence, so the sites can't drift.
+    static var noPublicAddressYet: String {
+        String(localized: "This site has no public address yet. Publish it once first.")
+    }
+
+    // MARK: Cloudflare account (domain tools)
+
+    /// "This address isn't on the owner's Cloudflare account" (#2291) — shared by every domain
+    /// tool (Domain, Harden, AI Search, Onion Routing, Domain Config Audit, email security) so
+    /// they no longer each carry their own "Zone not found… Zone Read permission" copy. The
+    /// technical reading goes in `detail`, for the sheet's Details disclosure (D1, #1963).
+    static func addressNotOnAccount(_ domain: String) -> Failure {
+        Failure(
+            summary: String(localized: "Anglesite can't find \(domain) in your Cloudflare account. Check the spelling. If the address is new, add it to Cloudflare first, or sign in again in Settings."),
+            detail: "No Cloudflare zone named \"\(domain)\" is visible to the stored API token (zone lookup returned nothing). The token needs Zone:Read on that zone.")
+    }
+
+    /// A `CloudflareError` from a domain or account tool (#2291), as the owner should see it.
+    /// The owner can't change token permissions by name, so an unauthorized reply asks for a
+    /// fresh sign-in, which requests the permissions Anglesite needs. Cloudflare's own wording
+    /// and the HTTP status stay in `detail`.
+    static func cloudflare(_ error: CloudflareError) -> Failure {
+        switch error {
+        case .unauthorized:
+            return Failure(
+                summary: String(localized: "Your Cloudflare sign-in doesn't allow this. Sign in again in Settings, then try again."),
+                detail: "Cloudflare API: 401/403 — the API token is invalid, expired, or missing a permission this action needs.")
+        case .http(let status):
+            return Failure(
+                summary: String(localized: "Cloudflare didn't answer as expected. Try again in a few minutes."),
+                detail: "Cloudflare API: HTTP \(status).")
+        case .api(let message):
+            return Failure(
+                summary: String(localized: "Cloudflare refused the request. Try again in a few minutes."),
+                detail: "Cloudflare API error: \(message)")
+        case .malformedResponse:
+            return Failure(
+                summary: String(localized: "Cloudflare sent a reply Anglesite couldn't read. Try again in a few minutes."),
+                detail: "Cloudflare API: the response couldn't be decoded.")
+        }
+    }
+
+    /// A summary with no technical detail — for a failure Anglesite already describes fully.
+    static func plain(_ summary: String) -> Failure {
+        Failure(summary: summary, detail: nil)
     }
 
     // MARK: Backup success
