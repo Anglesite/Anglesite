@@ -54,8 +54,10 @@ export interface BuildManifest {
 
 /**
  * EmDash's generated modules that hold only its admin UI's own code, never site content: the
- * registries of plugin admin pages and sign-in providers, and (EmDash 1.7+) the fixed loader and
- * entry stubs that lazy-load the plugin registry.
+ * registries of plugin admin pages and sign-in providers, and (EmDash 1.7+) the loader and entry
+ * stubs that lazy-load the plugin registry. Those stubs' bodies depend only on whether a plugin has
+ * admin pages (and on build vs dev), never on site config, seed or content. When bumping EmDash,
+ * re-check each module's `load()` body in `emdash/dist/astro/index.mjs` still holds to that.
  */
 export const VENDOR_VIRTUAL_MODULES = new Set([
   "\0virtual:emdash/admin-registry",
