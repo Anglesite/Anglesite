@@ -11,7 +11,6 @@
 1 Sources/AnglesiteApp/FocusedSite.swift
 4 Sources/AnglesiteApp/FollowersModel.swift
 1 Sources/AnglesiteApp/FollowersView.swift
-1 Sources/AnglesiteApp/HardenModel.swift
 1 Sources/AnglesiteApp/InvisiblePublishCoordinator.swift
 1 Sources/AnglesiteApp/RestrictedPostPublisher.swift
 1 Sources/AnglesiteApp/SafariVerificationModel.swift

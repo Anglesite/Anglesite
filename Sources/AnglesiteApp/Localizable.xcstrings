@@ -1427,7 +1427,7 @@
     "Check for domain config drift" : {
 
     },
-    "Check that the domain is in your Cloudflare account, then try again." : {
+    "Check that the domain is in the Cloudflare account connected in Settings → Credentials, then try again." : {
 
     },
     "Check that this site's domain settings match what's live on Cloudflare" : {
@@ -1439,7 +1439,7 @@
     "Check the address, then try again." : {
 
     },
-    "Check the spelling of the domain, then try again." : {
+    "Check the spelling of the domain, and check that it is in the Cloudflare account connected in Settings → Credentials. Then try again." : {
 
     },
     "Check whether Siri workflows are ready for this site" : {
@@ -1905,6 +1905,9 @@
     "Couldn't Apply Domain Changes" : {
 
     },
+    "Couldn't Apply Security Settings" : {
+
+    },
     "Couldn't Apply the Rewrite" : {
 
     },
@@ -1921,6 +1924,9 @@
 
     },
     "Couldn't Check Onion Routing" : {
+
+    },
+    "Couldn't Check Security Settings" : {
 
     },
     "Couldn't Delete the Item" : {

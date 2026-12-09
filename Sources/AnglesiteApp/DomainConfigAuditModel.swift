@@ -303,7 +303,7 @@ final class DomainConfigAuditModel {
             message: OwnerPhrasing.compose(
                 happened: String(localized: "Anglesite couldn't find \(domain) in your Cloudflare account."),
                 safe: Step.check.safe,
-                next: String(localized: "Check that the domain is in your Cloudflare account, then try again.")),
+                next: String(localized: "Check that the domain is in the Cloudflare account connected in Settings → Credentials, then try again.")),
             detail: "No Cloudflare zone matched \"\(domain)\". The API token needs Zone Read permission for it.")
     }
 
