@@ -251,12 +251,31 @@ struct PostComposerModelTests {
 
         await model.saveDraft()
 
-        guard case .failed = model.phase else {
+        guard case .failed(let failure) = model.phase else {
             Issue.record("expected .failed, got \(model.phase)")
             return
         }
+        // The screen words the copy from the kind; the HTTP status goes only to Show Details
+        // (#2292).
+        #expect(failure.kind == .micropub(.declined))
+        #expect(failure.detail?.contains("HTTP 422") == true)
         let queued = store.loadNewDraft(forSite: siteID, typeID: "note")
         #expect(queued == nil)
+    }
+
+    @Test("a 2xx create with no Location fails as unconfirmed, since the post may exist")
+    func unreadableCreateAnswerIsUnconfirmed() async {
+        let box = TransportBox { _ in (Data(), Self.response(201)) }
+        let model = Self.model(transport: box.transport, store: Self.scratchStore(), siteID: UUID())
+        model.values["body"] = .text("hi")
+
+        await model.saveDraft()
+
+        guard case .failed(let failure) = model.phase else {
+            Issue.record("expected .failed, got \(model.phase)")
+            return
+        }
+        #expect(failure.kind == .micropub(.unconfirmed))
     }
 
     @Test("a 5xx queues the draft locally with the explicit waiting-for-network state")
@@ -417,6 +436,52 @@ struct PostComposerModelTests {
         #expect(phase == .editing)
         let body = model.values["body"]
         #expect(body == .text("their newer edit"))
+    }
+
+    @Test("when the site's copy can't be read, sending again keeps the owner's version")
+    func unreadableTheirsThenSendKeepsMine() async throws {
+        // `photo` requires its image: a site copy with no `photo` can't be adopted into the form.
+        let postURL = URL(string: "https://owner.example/photos/p1")!
+        let mine: [String: Any] = ["photo": ["https://owner.example/a.jpg"], "summary": ["mine"]]
+        let theirs: [String: Any] = ["summary": ["a caption, no image"]]
+        let box = TransportBox { _ in (Self.sourceJSON(properties: mine), Self.response(200)) }
+        let model = try await PostComposerModel.openExisting(
+            url: postURL,
+            descriptor: ContentTypeRegistry.default.descriptor(id: "photo")!,
+            siteID: UUID(),
+            client: MicropubClient(
+                endpoint: Self.endpoint, accessToken: "tok", dpopKeyPair: DPoPKeyPair(),
+                transport: box.transport),
+            draftStore: Self.scratchStore())
+        box.handler = { _ in (Self.sourceJSON(properties: theirs), Self.response(200)) }
+        await model.saveDraft()
+        guard case .conflict = model.phase else {
+            Issue.record("expected .conflict, got \(model.phase)")
+            return
+        }
+
+        model.takeTheirs()
+        guard case .failed(let failure) = model.phase else {
+            Issue.record("expected .failed, got \(model.phase)")
+            return
+        }
+        #expect(failure.kind == .serverCopyUnreadable)
+
+        // The copy says "Send it again to keep it": the next send must update, not conflict.
+        nonisolated(unsafe) var sentUpdate = false
+        box.handler = { request in
+            if Self.isSourceFetch(request) {
+                return (Self.sourceJSON(properties: theirs), Self.response(200))
+            }
+            sentUpdate = true
+            return (Data(), Self.response(204))
+        }
+        model.resumeEditing()
+        await model.saveDraft()
+
+        let phase = model.phase
+        #expect(phase == .savedDraft(postURL))
+        #expect(sentUpdate)
     }
 
     @Test("keepMine re-sends over the site's version after re-baselining")
