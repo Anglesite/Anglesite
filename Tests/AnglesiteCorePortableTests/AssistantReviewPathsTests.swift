@@ -64,6 +64,14 @@ struct AssistantReviewPathsTests {
         #expect(!ApplyEditSnapshot.refuses(reply, op: EditMessage.Op.replaceText))
     }
 
+    @Test("an image edit is refused before it is sent; other edits go ahead (#2407)")
+    func refusalBeforeSending() {
+        #expect(ApplyEditSnapshot.refusalBeforeSending(op: EditMessage.Op.replaceImageSrc) != nil)
+        for op in [EditMessage.Op.replaceText, EditMessage.Op.replaceAttr, EditMessage.Op.applyInstruction] {
+            #expect(ApplyEditSnapshot.refusalBeforeSending(op: op) == nil)
+        }
+    }
+
     @Test("the sidecar can't preview an image edit or an instruction, so no dry run is sent (#2398)")
     func dryRunSupport() {
         #expect(ApplyEditSnapshot.canDryRun(op: EditMessage.Op.replaceText))

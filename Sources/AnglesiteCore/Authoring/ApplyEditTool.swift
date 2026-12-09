@@ -13,6 +13,18 @@ enum ApplyEditSnapshot {
 
     static func canDryRun(op: String) -> Bool { dryRunOps.contains(op) }
 
+    /// What the tool tells the model in place of an edit it can never apply, or `nil` when the
+    /// edit can go ahead (#2407). The sidecar's `replace-image-src` needs the image's bytes
+    /// (`{filename, mimeType, dataURL}`, anglesite-skills `server/apply-edit-dispatcher.mjs`
+    /// `processImageDrop`), and the model can only give a string, so the edit always failed with
+    /// `image-optimize-failed` — after the owner had accepted its card. Refusing here shows no
+    /// card and sends nothing. Dropping an image on the preview is the path that works.
+    static func refusalBeforeSending(op: String) -> String? {
+        guard op == EditMessage.Op.replaceImageSrc else { return nil }
+        return "I can't replace an image from chat, so the page is unchanged. "
+            + "Ask the owner to drag the new image onto the old one in the preview. Don't try this edit again."
+    }
+
     /// The sidecar's refusal reasons that the real edit would also give, for the same page and
     /// element (#2398, checked against anglesite-skills `server/`): no element matches, several
     /// match, the text comes from a dynamic expression, or the page source doesn't parse.
@@ -72,7 +84,7 @@ public struct ApplyEditTool: Tool, Sendable {
     public let name = ApplyEditTool.toolName
     /// `Tool` conformance: the prompt-visible description the on-device model reads to decide
     /// when (and how) to invoke this tool — instructions to the model, not UI copy.
-    public let description = "Apply a structured text, attribute, or image edit to a specific element in a page's source file. Provide the source file path, an element selector (or a simple tag like h1), the operation kind, and the replacement value."
+    public let description = "Apply a structured text or attribute edit to a specific element in a page's source file. Provide the source file path, an element selector (or a simple tag like h1), the operation kind, and the replacement value. Images can't be replaced this way."
 
     private let bridge: IntentEditBridge
     private let siteID: String
@@ -102,6 +114,10 @@ public struct ApplyEditTool: Tool, Sendable {
     /// to relay or act on, because a thrown error would end the model's turn instead of letting
     /// it recover (e.g. by asking the user to select an element).
     public func call(arguments: GeneratedEditCommand) async throws -> String {
+        // #2407: an edit the sidecar can never apply gets no card and no round trip.
+        if let refusal = ApplyEditSnapshot.refusalBeforeSending(op: Self.opString(for: arguments.operation)) {
+            return refusal
+        }
         guard let selector = resolveSelector(arguments.selector) else {
             return "Couldn't identify which element to edit — select one in the preview, or name a simple tag like h1."
         }
