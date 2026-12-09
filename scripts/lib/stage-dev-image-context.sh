@@ -86,9 +86,14 @@ stage_dev_image_context() {
     # only the MCP path silently breaks. Since this staged image is a gitignored local build
     # artifact (never rebuilt automatically), a checkout that predates this requirement would
     # otherwise bake that mismatch into the image with no signal until a `tools/call` fails at
-    # runtime. Matches the CI sidecar pin in .github/workflows/ci.yml — bump both together.
-    # v1.15.0 adds the `duplicateBlock` op (sidecar #476) that the canvas's Duplicate sends for a
-    # block with child blocks (#2351); an older image refuses it.
+    # runtime. v1.15.0 raises the floor again. It is the first release with the `duplicateBlock`
+    # op (sidecar #476) that the canvas's Duplicate sends for a block with child blocks (#2351),
+    # and with the editText fixes and editable text runs (sidecar #477-#480) that the block
+    # editor's in-canvas text editing (#2393) needs. An older sidecar boots and previews, but
+    # those edits fail.
+    # This is the oldest sidecar the app fully works with, not the CI sidecar pin in
+    # .github/workflows/ci.yml: CI can pin a newer release without a change here. Raise it
+    # only when an app feature stops working with an older sidecar.
     require_min_sidecar_version "$sidecar_src" "1.15.0"
 
     local sidecar_stage="$ctx/mcp-sidecar"

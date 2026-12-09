@@ -23,9 +23,9 @@ public struct AltTextGenerator: Sendable {
     /// Produces alt text for the image at `imageURL`. Production wraps
     /// `FoundationModelAssistant.generateStructured(prompt:imageURL:context:resultType:)`.
     public typealias Producer = @Sendable (_ imageURL: URL, _ context: AssistantContext) async throws -> GeneratedAltText
-    /// Applies a follow-up edit (the generated `alt`/`role`). Production routes it through the
-    /// per-site `apply_edit` MCP tool.
-    public typealias Applier = @Sendable (_ edit: EditMessage) async -> Void
+    /// Applies a follow-up edit (the generated `alt`/`role`) and returns whether it applied.
+    /// Production routes it through the per-site `apply_edit` MCP tool.
+    public typealias Applier = @Sendable (_ edit: EditMessage) async -> Bool
 
     private let siteID: String
     private let siteDirectory: URL
@@ -86,25 +86,22 @@ public struct AltTextGenerator: Sendable {
             // #2318: offer it; nothing is written until the owner accepts. One `alt` edit, so one
             // undo step: `alt=""` alone already tells screen readers to skip a decorative image.
             let proposal = AssistantProposal(
-                label: "Suggested image description",
-                detail: "For the image you just placed on this page.",
+                kind: .imageDescription,
                 text: alt.isDecorative ? "" : alt.altText,
-                fieldLabel: "Image description",
-                emptyExplanation: "This image looks decorative. Use Suggestion clears its description so screen readers skip it.",
-                filePath: reply.file)
+                filePaths: reply.file.map { [$0] } ?? [])
             let apply = self.apply
             _ = await reviewer(proposal) { chosen in
-                // `Applier` reports nothing back; a failed apply is logged by production's applier.
+                // #2330: report a failed edit, so the card says so instead of closing as if it
+                // worked.
                 await apply(Self.attrEdit(name: "alt", value: chosen, from: message))
-                return true
             }
             return
         }
 
         // Decorative ⇒ empty alt + role="presentation"; otherwise the descriptive alt.
-        await apply(Self.attrEdit(name: "alt", value: alt.isDecorative ? "" : alt.altText, from: message))
+        _ = await apply(Self.attrEdit(name: "alt", value: alt.isDecorative ? "" : alt.altText, from: message))
         if alt.isDecorative {
-            await apply(Self.attrEdit(name: "role", value: "presentation", from: message))
+            _ = await apply(Self.attrEdit(name: "role", value: "presentation", from: message))
         }
     }
 

@@ -588,18 +588,26 @@ private struct ProposalCardsView: View {
         // Not a ScrollView: the chat waits for each decision, so there is normally one card.
         VStack(alignment: .leading, spacing: 8) {
             ForEach(inbox.pending) { proposal in
+                let card = AssistantProposalCopy.card(for: proposal)
+                let editable = proposal.kind.isEditable
                 SuggestionCard(
-                    label: proposal.label,
+                    label: card.label,
                     source: SuggestionCard.onDeviceSource,
-                    detail: proposal.detail,
-                    suggestion: proposal.text,
-                    emptyExplanation: proposal.emptyExplanation,
-                    fieldLabel: proposal.fieldLabel,
+                    detail: card.detail,
+                    suggestion: card.text,
+                    emptyExplanation: card.emptyExplanation,
+                    fieldLabel: card.fieldLabel,
                     isBusy: inbox.applying.contains(proposal.id),
+                    canEdit: editable,
+                    failureMessage: inbox.failed.contains(proposal.id) ? AssistantProposalCopy.failedMessage : nil,
                     // An empty proposal here *clears* the value, so it gets the normal Use
                     // Suggestion button rather than the block inspector's Keep Empty.
                     emptyIsCurrent: false,
-                    onUse: { text in Task { await inbox.accept(proposal.id, text: text) } },
+                    // A summary-only card (a theme, a plan) shows the app's wording of the
+                    // change; what runs is the tool's own change, so it gets the raw text.
+                    onUse: { text in
+                        Task { await inbox.accept(proposal.id, text: editable ? text : proposal.text) }
+                    },
                     onDismiss: { inbox.dismiss(proposal.id) })
                 .id(proposal.id)
             }
