@@ -693,9 +693,6 @@
     "Anglesite couldn't accept the follow request from %@." : {
 
     },
-    "Anglesite couldn't add that site." : {
-
-    },
     "Anglesite couldn't add the image to this page." : {
 
     },
@@ -756,6 +753,15 @@
     "Anglesite couldn't get access to “%@” again." : {
 
     },
+    "Anglesite couldn't import that WordPress export." : {
+
+    },
+    "Anglesite couldn't import that site." : {
+
+    },
+    "Anglesite couldn't import “%@”." : {
+
+    },
     "Anglesite couldn't join %@." : {
 
     },
@@ -810,7 +816,13 @@
     "Anglesite couldn't open that image file." : {
 
     },
+    "Anglesite couldn't open that site." : {
+
+    },
     "Anglesite couldn't open this file." : {
+
+    },
+    "Anglesite couldn't open “%@”." : {
 
     },
     "Anglesite couldn't reach your site to load your followers." : {
@@ -1469,7 +1481,16 @@
     "Check for domain config drift" : {
 
     },
+    "Check that it is an Anglesite site folder, then try again." : {
+
+    },
+    "Check that it is an Anglesite site, then try again." : {
+
+    },
     "Check that the domain is in the Cloudflare account connected in Settings → Credentials, then try again." : {
+
+    },
+    "Check that the file is a WordPress export (WXR), then try again." : {
 
     },
     "Check that this site's domain settings match what's live on Cloudflare" : {
@@ -1618,6 +1639,9 @@
 
     },
     "Choose the image again, or pick a different file." : {
+
+    },
+    "Choose the original site instead." : {
 
     },
     "Choose where to save the local .anglesite file." : {
@@ -2022,6 +2046,12 @@
     "Couldn't Follow the Feed" : {
 
     },
+    "Couldn't Import the Site" : {
+
+    },
+    "Couldn't Import the WordPress Export" : {
+
+    },
     "Couldn't Insert the Image" : {
 
     },
@@ -2047,6 +2077,9 @@
 
     },
     "Couldn't Load the Timeline" : {
+
+    },
+    "Couldn't Open the Site" : {
 
     },
     "Couldn't Publish the Post" : {
@@ -2091,16 +2124,6 @@
     "Couldn't Update the Community List" : {
 
     },
-    "Couldn't add “%@”: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Couldn't add “%1$@”: %2$@"
-          }
-        }
-      }
-    },
     "Couldn't apply that design: %@" : {
 
     },
@@ -2138,16 +2161,6 @@
     "Couldn't finish setup" : {
 
     },
-    "Couldn't import “%@”: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Couldn't import “%1$@”: %2$@"
-          }
-        }
-      }
-    },
     "Couldn't load the effects catalog: %@" : {
 
     },
@@ -2158,9 +2171,6 @@
 
     },
     "Couldn't load your followers" : {
-
-    },
-    "Couldn't open that site" : {
 
     },
     "Couldn't publish" : {
@@ -5385,6 +5395,9 @@
     "The domain must be managed in Cloudflare. Your API token needs Zone DNS Read and Edit permissions." : {
 
     },
+    "The export file is unchanged." : {
+
+    },
     "The feeds you already follow are unchanged." : {
 
     },
@@ -5392,6 +5405,9 @@
 
     },
     "The file is unchanged." : {
+
+    },
+    "The folder you chose is unchanged." : {
 
     },
     "The followers shown here are unchanged." : {
@@ -5689,9 +5705,6 @@
 
     },
     "Try again later." : {
-
-    },
-    "Try again, or choose a different folder." : {
 
     },
     "Try again, or click Copy Rewrite and paste it in yourself." : {
@@ -6428,6 +6441,9 @@
       }
     },
     "“%@” already exists on your connected Cloudflare account. Choose a different name to publish this site under." : {
+
+    },
+    "“%@” is a different site." : {
 
     },
     "“%@” is already connected to another site (%@). The site is live at its workers.dev address, but won't use %@ until that's resolved in your Cloudflare dashboard." : {

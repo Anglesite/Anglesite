@@ -114,11 +114,13 @@ struct NewContentCommands: Commands {
             guard let site = try await SiteActions.pickAndRegisterSite() else { return }
             openWindow(value: site.id)
         } catch {
-            let alert = NSAlert()
-            alert.messageText = String(localized: "Couldn't open that site")
-            alert.informativeText = error.localizedDescription
-            alert.alertStyle = .warning
-            alert.runModal()
+            // `pickAndRegisterSite` throws `SiteActions.ImportError`, which carries its own owner
+            // copy; the raw reason is only under Show Details (#2292).
+            FailureAlert.present(error, fallbackTitle: String(localized: "Couldn't Open the Site")) {
+                OwnerFacingCopy.failure(
+                    String(localized: "Anglesite couldn't open that site."),
+                    next: String(localized: "Try again."), error: $0)
+            }
         }
     }
 }
