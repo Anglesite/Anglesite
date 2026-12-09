@@ -36,6 +36,10 @@ final class EmailSetupModel: Identifiable {
     /// What the owner pasted for each of the plan's `providerValues`, keyed by value `id` (#2311).
     /// Empty means "not yet": the owner can finish that value later.
     var providerInputs: [String: String] = [:]
+    /// Whether to stop mail going to the mail servers of another service the zone has now
+    /// (#2423). The review step asks only when the plan has some; on by default, because mail
+    /// that still goes to the old service is mail the owner doesn't see.
+    var removeOldMailServers = true
     /// The DKIM selector, for a provider where the owner chooses it (Zoho).
     var selectorInput: String = ""
     /// The values left blank at apply time: the result step lists them as not finished yet.
@@ -169,7 +173,8 @@ final class EmailSetupModel: Identifiable {
             }
         }
         // A pasted value whose record the zone already has is not added twice.
-        let fullPlan = EmailSetupPlanner.removingExisting(existingRecords, from: plan.adding(pasted), domain: domain)
+        let checked = EmailSetupPlanner.removingExisting(existingRecords, from: plan.adding(pasted), domain: domain)
+        let fullPlan = removeOldMailServers ? checked.replacingOldMailServers() : checked
         unfinishedValues = unfinished
         appliedSelectors = Self.unique(existingSelectors + DKIMLookup.selectors(in: plan.records + pasted))
         signatureCheck = nil
@@ -230,6 +235,7 @@ final class EmailSetupModel: Identifiable {
         let present = reconciled.records.filter { !plan.records.contains($0) }
         let setValues = reconciled.providerValues.filter { !plan.providerValues.contains($0) }
         existingSelectors = DKIMLookup.selectors(in: present) + setValues.compactMap(\.selector)
+        removeOldMailServers = true
         step = .review(plan: plan, spfWasMerged: reconciled != basePlan)
     }
 

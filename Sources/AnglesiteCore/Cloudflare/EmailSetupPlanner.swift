@@ -181,22 +181,59 @@ public enum EmailSetupPlanner {
         /// one after the adds, so the name keeps a single SPF record.
         /// ``EmailSetupPlanner/removingExisting(_:from:domain:)`` fills this in.
         public let staleRecords: [DNSRecord]
+        /// The zone's mail servers that belong to another service (#2423). While they stay,
+        /// senders can deliver to them instead of to this provider
+        /// ([RFC 5321 §5.1](https://www.rfc-editor.org/rfc/rfc5321#section-5.1)). Removing them
+        /// stops mail going to that service, so the owner decides:
+        /// ``replacingOldMailServers()`` moves them into ``staleRecords``.
+        /// ``EmailSetupPlanner/removingExisting(_:from:domain:)`` fills this in.
+        public let replacedMailServers: [DNSRecord]
+        /// Whether Cloudflare Email Routing receives mail for the domain now. Its mail servers
+        /// are locked while it is on, so Anglesite can't remove them
+        /// ([Cloudflare docs](https://developers.cloudflare.com/email-service/configuration/domains/#locked-dns-records));
+        /// the owner turns Email Routing off instead. They are not in ``replacedMailServers``.
+        public let usesEmailRouting: Bool
 
         public init(
             provider: Provider, records: [RecordTemplate], providerValues: [EmailProviderValue],
-            staleRecords: [DNSRecord] = []
+            staleRecords: [DNSRecord] = [], replacedMailServers: [DNSRecord] = [],
+            usesEmailRouting: Bool = false
         ) {
             self.provider = provider
             self.records = records
             self.providerValues = providerValues
             self.staleRecords = staleRecords
+            self.replacedMailServers = replacedMailServers
+            self.usesEmailRouting = usesEmailRouting
         }
 
         /// This plan with `extra` records appended (the records built from pasted values).
         public func adding(_ extra: [RecordTemplate]) -> DNSPlan {
             DNSPlan(
                 provider: provider, records: records + extra, providerValues: providerValues,
-                staleRecords: staleRecords)
+                staleRecords: staleRecords, replacedMailServers: replacedMailServers,
+                usesEmailRouting: usesEmailRouting)
+        }
+
+        /// This plan after the owner agrees to stop mail going to the old service: each of
+        /// ``replacedMailServers`` joins ``staleRecords``, so `EmailSetupExecutor` removes it
+        /// once this provider's mail servers are in.
+        public func replacingOldMailServers() -> DNSPlan {
+            DNSPlan(
+                provider: provider, records: records, providerValues: providerValues,
+                staleRecords: staleRecords + replacedMailServers.filter { !staleRecords.contains($0) },
+                usesEmailRouting: usesEmailRouting)
+        }
+
+        /// The names of the services that receive mail now through ``replacedMailServers``, each
+        /// once, in zone order. A mail server Anglesite doesn't know adds `nil` once.
+        public var replacedMailServices: [String?] {
+            var names: [String?] = []
+            for record in replacedMailServers {
+                let name = EmailSetupPlanner.mailServiceName(forMailServer: record.content)
+                if !names.contains(name) { names.append(name) }
+            }
+            return names
         }
     }
 
@@ -333,7 +370,8 @@ public enum EmailSetupPlanner {
         records[index] = RecordTemplate(type: "TXT", name: "@", content: merged)
         return DNSPlan(
             provider: plan.provider, records: records, providerValues: plan.providerValues,
-            staleRecords: plan.staleRecords)
+            staleRecords: plan.staleRecords, replacedMailServers: plan.replacedMailServers,
+            usesEmailRouting: plan.usesEmailRouting)
     }
 
     /// ``reconcilingExistingSPF(in:existingSPFRecordContent:)`` for a zone listing: finds the
@@ -393,6 +431,55 @@ public enum EmailSetupPlanner {
         }
     }
 
+    /// The MX records in `existing` at each name where `plan` puts mail servers, for another
+    /// service than `plan`'s (#2423). Empty when `plan` has no MX records: then the plan
+    /// doesn't change where mail goes. A server counts as the plan's own when it is one of the
+    /// plan's hosts or belongs to the same service (another region or an older host name, such
+    /// as `mx.zoho.eu` for Zoho Mail).
+    private static func mailServersOfOtherServices(in existing: [DNSRecord], by plan: DNSPlan, domain: String) -> [DNSRecord] {
+        var hosts: [String: Set<String>] = [:]
+        var services: Set<String> = []
+        for record in plan.records where record.type.uppercased() == "MX" {
+            let fqdn = record.name == "@" ? domain : "\(record.name.lowercased()).\(domain)"
+            hosts[fqdn, default: []].insert(normalizedName(record.content))
+            if let service = mailServiceName(forMailServer: record.content) { services.insert(service) }
+        }
+        return existing.filter {
+            guard $0.type.uppercased() == "MX", let planned = hosts[normalizedName($0.name)] else { return false }
+            if planned.contains(normalizedName($0.content)) { return false }
+            if let service = mailServiceName(forMailServer: $0.content), services.contains(service) { return false }
+            return true
+        }
+    }
+
+    /// Whether `host` is one of Cloudflare Email Routing's mail servers.
+    private static func isEmailRouting(_ host: String) -> Bool {
+        mailServiceName(forMailServer: host) == emailRoutingName
+    }
+
+    private static let emailRoutingName = "Cloudflare Email Routing"
+
+    /// The domains of Zoho Mail's regional data centers.
+    private static let zohoDomains = [
+        "zoho.com", "zoho.eu", "zoho.in", "zoho.com.au", "zoho.jp", "zoho.com.cn", "zoho.sa", "zohocloud.ca",
+    ]
+
+    /// The owner-facing name of the service a mail server host belongs to, or `nil` when
+    /// Anglesite doesn't know it (the caller then says "another mail service"). Matches on the
+    /// host's domain, so every server of one service gives the same name.
+    public static func mailServiceName(forMailServer host: String) -> String? {
+        let host = normalizedName(host)
+        func under(_ suffix: String) -> Bool { host == suffix || host.hasSuffix("." + suffix) }
+        if under("google.com") || under("googlemail.com") { return Provider.googleWorkspace.displayName }
+        if under("messagingengine.com") { return Provider.fastmail.displayName }
+        if under("icloud.com") { return "iCloud+" }
+        if under("protonmail.ch") { return Provider.protonMail.displayName }
+        if zohoDomains.contains(where: under) { return Provider.zohoMail.displayName }
+        if under("outlook.com") { return "Microsoft 365" }
+        if under("mx.cloudflare.net") { return emailRoutingName }
+        return nil
+    }
+
     /// Drops what `existing` already holds, so running Email Setup again (to paste a value the
     /// owner didn't have the first time, #2311) adds only what is new instead of failing on
     /// duplicates or doubling a record that must be unique. `existing` names are fully qualified.
@@ -410,6 +497,11 @@ public enum EmailSetupPlanner {
     /// The result also names, in ``DNSPlan/staleRecords``, each old apex SPF record the plan's
     /// SPF record replaces (#2422). That holds when the plan's SPF record is already in the
     /// zone too: an earlier run added it but could not remove the old one.
+    ///
+    /// It also names, in ``DNSPlan/replacedMailServers``, each mail server in the zone at a name
+    /// where the plan puts its own, for a host the plan doesn't use (#2423). Those stay until
+    /// the owner agrees, with ``DNSPlan/replacingOldMailServers()``. Cloudflare Email Routing's
+    /// servers are locked, so they set ``DNSPlan/usesEmailRouting`` instead.
     public static func removingExisting(_ existing: [DNSRecord], from plan: DNSPlan, domain: String) -> DNSPlan {
         let domain = normalizedName(domain)
         let have = Set(existing.map { key(type: $0.type, fqdn: $0.name, content: $0.content) })
@@ -434,11 +526,15 @@ public enum EmailSetupPlanner {
         }
         let purpose = DomainRecordPurpose.Email.provider(plan.provider)
         let stale = staleSPFRecords(in: existing, replacedBy: plan, domain: domain)
+        let others = mailServersOfOtherServices(in: existing, by: plan, domain: domain)
+        let oldServers = others.filter { !isEmailRouting($0.content) }
         return DNSPlan(
             provider: plan.provider,
             records: plan.records.filter { !isPresent($0) },
             providerValues: plan.providerValues.filter { !$0.isSet(in: existing, domain: domain, purpose: purpose) },
-            staleRecords: plan.staleRecords + stale.filter { !plan.staleRecords.contains($0) })
+            staleRecords: plan.staleRecords + stale.filter { !plan.staleRecords.contains($0) },
+            replacedMailServers: plan.replacedMailServers + oldServers.filter { !plan.replacedMailServers.contains($0) },
+            usesEmailRouting: plan.usesEmailRouting || others.contains { isEmailRouting($0.content) })
     }
 
     private static func normalizedName(_ name: String) -> String {
