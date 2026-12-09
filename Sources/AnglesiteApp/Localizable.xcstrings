@@ -882,6 +882,15 @@
     "Anglesite couldn't save the inbox capture setting." : {
 
     },
+    "Anglesite couldn't save the title because this site's information file is damaged." : {
+
+    },
+    "Anglesite couldn't save the title." : {
+
+    },
+    "Anglesite couldn't save the website language." : {
+
+    },
     "Anglesite couldn't save these settings." : {
 
     },
@@ -898,6 +907,9 @@
 
     },
     "Anglesite couldn't save your UTM campaigns." : {
+
+    },
+    "Anglesite couldn't save your Workers plan choice." : {
 
     },
     "Anglesite couldn't save your analytics settings." : {
@@ -1674,7 +1686,16 @@
     "Click Try Again." : {
 
     },
+    "Click in the Language field and press Return to try again." : {
+
+    },
+    "Click in the Title field and press Return to try again." : {
+
+    },
     "Click the element in the preview…" : {
+
+    },
+    "Click the switch again to try again." : {
 
     },
     "Click to select the nearest node" : {
@@ -2181,16 +2202,10 @@
     "Couldn't run the check" : {
 
     },
-    "Couldn't save the Workers plan: %@" : {
-
-    },
     "Couldn't save the plan: %@" : {
 
     },
     "Couldn't save the redirect: %@" : {
-
-    },
-    "Couldn't save website language: %@" : {
 
     },
     "Couldn't save your change" : {
@@ -5430,6 +5445,9 @@
     "The site's files are unchanged." : {
 
     },
+    "The switch shows the choice that is saved." : {
+
+    },
     "The traffic split looks off from what you'd expect — check your test setup before trusting these numbers." : {
 
     },
@@ -5605,9 +5623,6 @@
 
     },
     "This site's identity couldn't be read. Try reopening it and connecting again." : {
-
-    },
-    "This site's package is damaged — its identity file is missing." : {
 
     },
     "This site's publishing settings are missing its Worker name — try publishing again." : {
@@ -6173,6 +6188,12 @@
 
     },
     "Your membership is unchanged." : {
+
+    },
+    "Your new language is still in the Language field, and your published site is unchanged." : {
+
+    },
+    "Your new title is still in the Title field, and your published site is unchanged." : {
 
     },
     "Your other annotations are kept." : {
