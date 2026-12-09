@@ -247,8 +247,9 @@ owner decides what happens to that newer work.
   this makes a new version from that row (§3) rather than putting the old one live, and "Live now"
   moves back to that row. **Edit ▸ Undo
   Go Back** offers the same while the sheet is open, as Mac Undo conventions expect.
-- **Manual pause.** **Publish ▸ Pause Automatic Publishing** and **Resume Publishing** are
-  available at any time, not only after going back. This gives owners a way to hold publishing
+- **Manual pause.** **Website ▸ Pause Automatic Publishing** and **Resume Publishing** (one
+  item that names what it will do, after Publish Site…) are available at any time, not only
+  after going back. The pause is per site. This gives owners a way to hold publishing
   while they make a set of related changes.
 
 ### 5. Failures, in owner terms
@@ -268,8 +269,9 @@ owner decides what happens to that newer work.
 
 Going back is reversible from the same place it started, so SC 3.3.4 is met without a
 confirmation step. The sheet is fully keyboard-operable: a list with arrow keys, then Return on
-the action. Every state change ("Went back to Tuesday's version", "Publishing paused",
-"Publishing resumed") is announced through `PublishStatus`'s VoiceOver rules. Times are shown
+the action. Every state change ("Went back to Tuesday's version", "Publishing paused") is
+announced through `PublishStatus`'s VoiceOver rules, except "Publishing resumed", which is
+announced the moment the owner resumes rather than after the next publish. Times are shown
 relatively and spoken absolutely ("Tuesday, December 1 at 3:12 PM").
 
 ## Implementation slices
@@ -288,17 +290,34 @@ relatively and spoken absolutely ("Tuesday, December 1 at 3:12 PM").
    version is matched by the `Current Version ID` wrangler prints, so a stale read of the
    previous publish is never recorded as this one.
 2. **Pause.** Add the queue `paused` state, `PublishStatus.paused`, the menu items and the
-   popover actions. This also needs no Cloudflare work.
+   popover actions. This also needs no Cloudflare work. Until slice 3, the popover offers only
+   **Resume Publishing** (no ellipsis: with nothing gone back to, resuming never asks), and
+   "Waiting to publish" changes its Differentiate Without Color symbol to `hourglass`, so
+   `pause.circle` means paused only. A publish already running when the owner pauses finishes;
+   a success then settles on paused.
 3. **Go back.** Add the new-version upload and the deployments `POST` (§3), the Earlier Versions
    sheet, the error mapping and the Undo. On a Static Assets site, only versions published
    after slice 1 can be gone back to. The engine (`PublishGoBack`, `AnglesiteCore`) lands
    first, tested against the responses recorded in "Spike: going back on a configured site";
-   the sheet, menu item and Undo follow. Before deploying, the engine reads the new version
+   the sheet, menu item and Undo follow. In the sheet, the rows and "what going back changes"
+   come from `EarlierVersions` (`AnglesiteCore`); page names come from routes (`/our-menu/` →
+   "Our menu") until pages have titles to hand. Undo Go Back goes back to the row that was live
+   and is offered only while the sheet is open; it has no Redo, since going back again from
+   the list does the same. Offline shows the §5 message after the attempt rather than
+   disabling the button ahead of it. Before deploying, the engine reads the new version
    back and compares its code, runtime settings and bindings with the chosen one's (secrets
    and `last_deployed_from` aside). Anything the copy didn't carry stops it before it goes
    live, and the details go to the log.
 4. **Resume decision.** Add the resume question and "Keep … and edit from there", the new git
-   commit restoring `sourceCommit`.
+   commit restoring `sourceCommit`. `ResumeDecision` (`AnglesiteCore`) asks only when the newest
+   history entry is a go-back and the site's files differ from its `sourceCommit` (or that
+   couldn't be checked). A plain pause resumes as it paused. `SourceRestore` writes the earlier
+   commit's files over the current ones and commits them on top, in-process (the sandbox can't
+   run `git`). Uncommitted changes from another app (#2244) are committed first, on their own, so
+   they stay in the history too. The preview catches up with `syncFromHost`, and resuming then
+   publishes the site's files even if no edit was waiting. "Publish My Newer Changes" does the
+   same without restoring. The version is named by weekday within the last week and by date
+   before that.
 
 Each slice ships behind the previous one. Slices 1–2 carry no risk to a live site.
 
@@ -376,4 +395,5 @@ list never shows them: it is built from the app's own publish history (§1), not
    for those sites.
 3. **Retention wording.** Should the footnote name 30 days, or the owner-facing rule "about the
    last month, and at least your last 100 publishes"?
-4. **Manual pause scope.** Is a manual pause per site (proposed), or app-wide?
+4. **Manual pause scope.** *Resolved 2026-12-08 (owner): per site.* The pause lives in each
+   site's `Config/invisible-publish-queue.json`.

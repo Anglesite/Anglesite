@@ -54,7 +54,7 @@ run_guard_case() {
   # freshly exec'd `bash -c` with its own explicit `set -euo pipefail` decides errexit fresh,
   # matching how vendor-container-image.sh/build-podman-image.sh actually invoke this.
   local exit_code=0
-  bash -c "set -euo pipefail; source '$SCRIPT_DIR/stage-dev-image-context.sh'; require_min_sidecar_version '$tmp' '1.9.0'" \
+  bash -c "set -euo pipefail; source '$SCRIPT_DIR/stage-dev-image-context.sh'; require_min_sidecar_version '$tmp' '1.15.0'" \
     >"$tmp/out.log" 2>&1 || exit_code=$?
 
   local case_status="ok"
@@ -78,9 +78,9 @@ run_guard_case() {
   rm -rf "$tmp"
 }
 
-run_guard_case "at minimum version" '{"name": "anglesite-skills", "version": "1.9.0"}' 0
-run_guard_case "above minimum version" '{"name": "anglesite-skills", "version": "1.10.2"}' 0
-run_guard_case "below minimum version" '{"name": "anglesite-skills", "version": "1.8.0"}' 1 "requires >= v1.9.0"
+run_guard_case "at minimum version" '{"name": "anglesite-skills", "version": "1.15.0"}' 0
+run_guard_case "above minimum version" '{"name": "anglesite-skills", "version": "1.15.2"}' 0
+run_guard_case "below minimum version" '{"name": "anglesite-skills", "version": "1.14.0"}' 1 "requires >= v1.15.0"
 run_guard_case "missing version field" '{"name": "anglesite-skills"}' 1 "could not read"
 
 if [ "$overall_status" -ne 0 ]; then

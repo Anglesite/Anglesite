@@ -58,11 +58,18 @@ final class TypedEntryEditorModel: InspectorEditorModel {
     /// earlier save is still in flight (e.g. ⌘S mash, or a teardown flush racing a save). `private(set)`
     /// so `SiteWindowModel.editCommandInFlight` can read it (PR #532 review).
     private(set) var isSaving = false
-    /// The load or save failure `InspectorChrome` shows in place of the form: the owner summary
+    /// The load failure `InspectorChrome` shows in place of the form: the owner summary
     /// as `loadError` and the thrown error under Show Details as `loadErrorDetail` (#2292).
     private(set) var loadFailure: OwnerFacingCopy.Failure?
     var loadError: String? { loadFailure?.summary }
     var loadErrorDetail: String? { loadFailure?.detail }
+    /// The latest failed `save()`, or `nil`. Kept apart from `loadFailure` so a failed save keeps
+    /// the form open and the edits dirty: the inspector shows it beside Try Again, and the
+    /// toolbar's save status reads "Couldn't save" (#2289). Owner summary as `saveError`, the
+    /// thrown error under Show Details as `saveErrorDetail` (#2292).
+    private(set) var saveFailure: OwnerFacingCopy.Failure?
+    var saveError: String? { saveFailure?.summary }
+    var saveErrorDetail: String? { saveFailure?.detail }
     private(set) var isLoading = false
     /// The site's default language tag (from `.site-config`'s `LANG` key), shown as the "Use site
     /// default" label in `LanguagePicker` for `.language` fields. Defaults to `"en"` when the file
@@ -114,6 +121,7 @@ final class TypedEntryEditorModel: InspectorEditorModel {
             fileSession = session
             adopt(loaded)
             loadFailure = nil
+            saveFailure = nil
             warnIfNoModificationDate(after: "load")
         } catch {
             loadFailure = OwnerFacingCopy.failure(
@@ -182,7 +190,7 @@ final class TypedEntryEditorModel: InspectorEditorModel {
             if robotsChanged { await commitRobotsConfig() }
             return true
         } catch {
-            loadFailure = OwnerFacingCopy.failure(
+            saveFailure = OwnerFacingCopy.failure(
                 String(localized: "Anglesite couldn't save your changes to this page."),
                 safe: String(localized: "Your published site is unchanged."),
                 error: error)
@@ -235,10 +243,10 @@ final class TypedEntryEditorModel: InspectorEditorModel {
             if robotsChanged { await commitRobotsConfig() }
             return true
         } catch let error as MicropubError where error.requiresReauthorization {
-            loadFailure = OwnerFacingCopy.failure(String(localized: "Sign in again to save changes to this site's CMS."))
+            saveFailure = OwnerFacingCopy.failure(String(localized: "Sign in again to save changes to this site's CMS."))
             return false
         } catch {
-            loadFailure = OwnerFacingCopy.failure(
+            saveFailure = OwnerFacingCopy.failure(
                 String(localized: "Anglesite couldn't save your changes to this site's CMS."),
                 safe: String(localized: "Your published site is unchanged."),
                 next: String(localized: "Try again in a few minutes."),

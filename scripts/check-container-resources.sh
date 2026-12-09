@@ -60,16 +60,36 @@ check_digest() {
 
 # The saved OCI layout's index.json may be reformatted/repackaged relative to what the registry
 # served (see the matching comment in vendor-container-kernel.sh), so this doesn't hash the file —
-# it confirms the pinned manifest digest (a unique-enough hex string) is referenced somewhere
-# inside it, which is robust to exactly how `container image save` chose to shape the layout.
+# it confirms the pinned manifest digest (a unique-enough hex string) is reachable from it, which
+# is robust to exactly how `container image save` chose to shape the layout.
+#
+# Two shapes are accepted, the same two vendor-container-kernel.sh's
+# initfs_references_pinned_manifest accepts (#909, #2445):
+#   - index.json names the pinned arm64 manifest directly;
+#   - container CLI >= 1.1's nested layout: index.json names the multi-arch index blob, that blob
+#     is present under blobs/sha256/, its content hashes to the pinned index digest, and it names
+#     the pinned arm64 manifest.
 check_vminit_layout() {
     local index_json="$1" label="$2"
-    local expected
+    local expected index_expected
     expected="$(lock_get '.vminit.arm64_manifest_digest')"
     [[ "$expected" == "null" || -z "$expected" ]] && return 0
-    if ! grep -q "${expected#sha256:}" "$index_json" 2>/dev/null; then
-        missing+=("$label does not reference the pinned vminit manifest digest $expected (scripts/container-artifact-versions.lock.json). Re-vendor, or if this bump is intentional, re-run scripts/vendor-container-kernel.sh --update-lock.")
+    local manifest_hex="${expected#sha256:}"
+    grep -q "$manifest_hex" "$index_json" 2>/dev/null && return 0
+
+    index_expected="$(lock_get '.vminit.index_digest')"
+    if [[ "$index_expected" != "null" && -n "$index_expected" ]]; then
+        local index_hex="${index_expected#sha256:}"
+        local index_blob
+        index_blob="$(dirname "$index_json")/blobs/sha256/$index_hex"
+        if grep -q "$index_hex" "$index_json" 2>/dev/null \
+            && [[ -f "$index_blob" ]] \
+            && [[ "$(sha256_of "$index_blob")" == "$index_hex" ]] \
+            && grep -q "$manifest_hex" "$index_blob"; then
+            return 0
+        fi
     fi
+    missing+=("$label does not reference the pinned vminit manifest digest $expected, directly or via the pinned index blob (scripts/container-artifact-versions.lock.json). Re-vendor, or if this bump is intentional, re-run scripts/vendor-container-kernel.sh --update-lock.")
 }
 
 # Appends to `missing` iff the vendored image's protocol-version stamp (vendor-manifest.json,

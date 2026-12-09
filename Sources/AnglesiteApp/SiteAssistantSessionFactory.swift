@@ -29,6 +29,7 @@ enum SiteAssistantSessionFactory {
         _ themeCatalog: ThemeCatalog?,
         _ designInterviewFactory: FoundationModelAssistant.DesignInterviewModelFactory?,
         _ wysiwygBlockAccess: @escaping WYSIWYGBlockAccessProvider,
+        _ editReviewer: AssistantProposalReviewer?,
         _ graphSnapshotProvider: @escaping GraphSnapshotProvider
     ) -> any ConversationalAssistant
 
@@ -46,7 +47,8 @@ enum SiteAssistantSessionFactory {
             _ siteID: String,
             _ sourceDirectory: URL,
             _ mcpClient: @escaping MCPClientProvider,
-            _ conventionsEngine: ProjectConventionsEngine?
+            _ conventionsEngine: ProjectConventionsEngine?,
+            _ reviewer: AssistantProposalReviewer?
         ) -> AltTextGenerator
         #endif
 
@@ -63,7 +65,7 @@ enum SiteAssistantSessionFactory {
             let editRouterProvider: EditRouterProvider = { siteID in
                 await EditRouterRegistry.shared.router(for: siteID)
             }
-            let assistant: AssistantBuilder = { editBridge, contentGraph, knowledgeIndex, semanticRanker, integrationService, conventionsEngine, conventionsStore, themeCatalog, designInterviewFactory, wysiwygBlockAccess, graphSnapshotProvider in
+            let assistant: AssistantBuilder = { editBridge, contentGraph, knowledgeIndex, semanticRanker, integrationService, conventionsEngine, conventionsStore, themeCatalog, designInterviewFactory, wysiwygBlockAccess, editReviewer, graphSnapshotProvider in
                 CombinedAugmentedAssistant(
                     base: FoundationModelAssistant(
                         tier: .onDevice,
@@ -78,6 +80,7 @@ enum SiteAssistantSessionFactory {
                         socialMediaPlanner: SocialMediaPlannerFactory.makeDefault(),
                         postRepurposer: PostRepurposerFactory.makeDefault(),
                         wysiwygBlockAccessProvider: wysiwygBlockAccess,
+                        editReviewer: editReviewer,
                         themeCatalog: themeCatalog,
                         designInterviewFactory: designInterviewFactory
                     ),
@@ -92,11 +95,11 @@ enum SiteAssistantSessionFactory {
                 undoCommand: undoCommand,
                 editRouterProvider: editRouterProvider,
                 assistant: assistant,
-                altTextGenerator: { siteID, sourceDirectory, _, conventionsEngine in
+                altTextGenerator: { siteID, sourceDirectory, _, conventionsEngine, reviewer in
                     AltTextGenerator(
                         siteID: siteID,
                         siteDirectory: sourceDirectory,
-                        isEnabled: { AppSettings.shared.autoGenerateAltText },
+                        isEnabled: { AssistantSwitch.isOn() && AppSettings.shared.autoGenerateAltText },
                         produce: { imageURL, context in
                             let conventions = await conventionsEngine?.conventions(siteID: siteID)
                             let prompt = AltTextPromptBuilder.build(
@@ -126,7 +129,9 @@ enum SiteAssistantSessionFactory {
                                     text: "applying generated alt text failed: \(reply.message ?? "unknown error")"
                                 )
                             }
+                            return reply.status == .applied
                         },
+                        reviewer: reviewer,
                         log: { message in
                             await LogCenter.shared.append(
                                 source: "alt-text:\(siteID)", stream: .stderr, text: message)
@@ -160,6 +165,8 @@ enum SiteAssistantSessionFactory {
         integrationService: any IntegrationOperationsService,
         themeCatalog: ThemeCatalog? = nil,
         wysiwygBlockAccess: @escaping WYSIWYGBlockAccessProvider,
+        proposals: AssistantProposalInbox? = nil,
+        editReviewer: AssistantProposalReviewer? = nil,
         dependencies: Dependencies = .live,
         graphSnapshotProvider: @escaping GraphSnapshotProvider
     ) -> SiteAssistantSession {
@@ -208,6 +215,7 @@ enum SiteAssistantSessionFactory {
             themeCatalog,
             designInterviewFactory,
             wysiwygBlockAccess,
+            editReviewer,
             graphSnapshotProvider
         )
         let chat = ChatModel(
@@ -221,9 +229,10 @@ enum SiteAssistantSessionFactory {
             },
             undoCommand: dependencies.undoCommand(mcpClient)
         )
+        chat.proposals = proposals
 
         #if compiler(>=6.4)
-        let altTextGenerator = dependencies.altTextGenerator(siteID, sourceDirectory, mcpClient, conventionsEngine)
+        let altTextGenerator = dependencies.altTextGenerator(siteID, sourceDirectory, mcpClient, conventionsEngine, editReviewer)
         let postProcessor: MCPApplyEditRouter.PostProcessor? = { reply, message in
             await altTextGenerator.postProcess(reply: reply, message: message)
         }
