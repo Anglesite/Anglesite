@@ -22,16 +22,27 @@ import Foundation
         func createAndPush(name: String, isPrivate: Bool, source: URL) async throws -> RemoteRepo {
             try result.get()
         }
+        func create(name: String, isPrivate: Bool, source: URL) async throws -> RemoteRepo {
+            try result.get()
+        }
     }
 
     /// Provider that records the `name` passed to `createAndPush` so tests can assert it was slugified.
     actor CapturingProvider: RepoProvider {
         var capturedName: String?
+        /// `create` (no push, #2350) or `createAndPush`.
+        var capturedCall: String?
         let result: Result<RemoteRepo, RepoBootstrapError>
         init(result: Result<RemoteRepo, RepoBootstrapError>) { self.result = result }
         func isAuthenticated() async -> Bool { true }
         func createAndPush(name: String, isPrivate: Bool, source: URL) async throws -> RemoteRepo {
             capturedName = name
+            capturedCall = "createAndPush"
+            return try result.get()
+        }
+        func create(name: String, isPrivate: Bool, source: URL) async throws -> RemoteRepo {
+            capturedName = name
+            capturedCall = "create"
             return try result.get()
         }
     }
@@ -337,5 +348,56 @@ import Foundation
             gate: .canned(.blocked(failures: [failure], warnings: [])))
         let events = await collect(b.publish(siteID: "site", source: source, repoName: "site", isPrivate: true))
         #expect(events.last == .blocked(failures: [failure], warnings: []))
+    }
+
+    // MARK: #2350 — environment file in history
+
+    /// A gate whose history check finds `.env` and whose scan passes.
+    private func historyGate() -> SourcePublishGate {
+        SourcePublishGate(
+            templateDirectory: { nil },
+            runtime: { _ in .init(scriptsCopy: nil, scan: { _ in .passed(warnings: []) }) },
+            logCenter: LogCenter(), gitCommitBatch: { _, _, _ in nil }, history: { _ in [".env"] })
+    }
+
+    @Test func publishIsBlockedByAnEnvFileInHistory() async throws {
+        let source = try await makeSourceDir(initialized: true, commit: true)
+        let capturing = CapturingProvider(result: .success(repo()))
+        let b = RepoBootstrap(provider: capturing, run: unusedRunner(), gate: historyGate(), snapshots: .unused)
+        let events = await collect(b.publish(siteID: "site", source: source, repoName: "site", isPrivate: true))
+        guard case .blocked(let failures, _) = events.last else { Issue.record("expected .blocked"); return }
+        #expect(failures.map(\.fix) == [.snapshotBackup])
+        #expect(await capturing.capturedCall == nil)
+    }
+
+    @Test func aSnapshotPublishCreatesTheRepoThenSendsTheCurrentFilesOnly() async throws {
+        let source = try await makeSourceDir(initialized: true, commit: true)
+        let capturing = CapturingProvider(result: .success(repo()))
+        let steps = BackupCommandSnapshotTests.Calls()
+        let snapshots = SnapshotBackup.Operations(
+            detect: { _, _, _ in false },
+            prepare: { _, branch, _ in steps.add("prepare:\(branch)"); return .ready },
+            push: { _, branch, _, _ in steps.add("push:\(branch)"); return .pushed(sha: "snap") },
+            currentBranch: { _ in "main" })
+        let b = RepoBootstrap(provider: capturing, run: unusedRunner(), gate: historyGate(), snapshots: snapshots)
+        let events = await collect(b.publish(siteID: "site", source: source, repoName: "site", isPrivate: true, snapshot: true))
+        #expect(events.last == .published(repo()))
+        #expect(await capturing.capturedCall == "create")
+        #expect(steps.all == ["prepare:main", "push:main"])
+    }
+
+    @Test func aFailedSnapshotPublishSaysHowToSendTheSite() async throws {
+        let source = try await makeSourceDir(initialized: true, commit: true)
+        let snapshots = SnapshotBackup.Operations(
+            detect: { _, _, _ in false },
+            prepare: { _, _, _ in .failed(reason: "offline") },
+            push: { _, _, _, _ in .failed(reason: "unexpected") },
+            currentBranch: { _ in "draft" })
+        let b = RepoBootstrap(
+            provider: StubProvider(authed: true, result: .success(repo())), run: unusedRunner(),
+            gate: historyGate(), snapshots: snapshots)
+        let events = await collect(b.publish(siteID: "site", source: source, repoName: "site", isPrivate: true, snapshot: true))
+        #expect(events.last == .failed(
+            reason: "Created https://github.com/acme/site, but couldn't send the site: offline. Back Up sends it there."))
     }
 }

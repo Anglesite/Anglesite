@@ -1516,7 +1516,8 @@ struct SiteWindow: View {
                         model.pendingBlockedFinding = target
                         model.publish.dismissBlocked()
                     },
-                    onRemoveFile: { await model.removeFindingFile($0) }
+                    onRemoveFile: { await model.removeFindingFile($0) },
+                    onSnapshot: { model.publish.publishCurrentFilesOnly() }
                 ) {
                     model.publish.dismissBlocked()
                 }
@@ -1531,7 +1532,8 @@ struct SiteWindow: View {
                         model.pendingBlockedFinding = target
                         model.backup.dismissBlocked()
                     },
-                    onRemoveFile: { await model.removeFindingFile($0) }
+                    onRemoveFile: { await model.removeFindingFile($0) },
+                    onSnapshot: { model.backup.backupCurrentFilesOnly() }
                 ) {
                     model.backup.dismissBlocked()
                 }

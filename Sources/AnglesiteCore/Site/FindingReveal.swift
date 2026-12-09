@@ -132,6 +132,9 @@ public enum FindingRepair: Equatable, Sendable {
     case ignoreFile(path: String)
     /// "Make It a Link": open the page and make the email a `mailto:` link.
     case linkEmail(BlockedFindingTarget)
+    /// "Back Up Current Files Only" / "Publish Current Files Only": a snapshot, which sends the
+    /// current files as one new commit and none of the local history (#2350).
+    case snapshotBackup
 
     public init?(fix: PreDeployCheck.Fix?, file: String?, page: String?, reveal: FindingReveal?) {
         switch fix {
@@ -141,6 +144,8 @@ public enum FindingRepair: Equatable, Sendable {
         case .mailtoLink:
             guard let page, let reveal, reveal.kind == .email else { return nil }
             self = .linkEmail(BlockedFindingTarget(page: page, reveal: reveal, makeLink: true))
+        case .snapshotBackup:
+            self = .snapshotBackup
         case .unsupported, nil:
             return nil
         }
