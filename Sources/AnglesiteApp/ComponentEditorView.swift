@@ -199,7 +199,20 @@ struct ComponentEditorView: View {
                 // "Preview Starting…" placeholder rather than an error page.
                 ContentUnavailableView("Preview Starting…", systemImage: "hourglass")
             } else {
-                ContentUnavailableView("Can't Open Component", systemImage: "exclamationmark.triangle", description: Text(error))
+                ContentUnavailableView {
+                    Label("Can't Open Component", systemImage: "exclamationmark.triangle")
+                } description: {
+                    // Same layout as MainPaneEditorView's and PageInspectorView's failure panes.
+                    Text(error)
+                    if let detail = model.loadErrorDetail { FailureDetailsView(detail: detail) }
+                } actions: {
+                    // `load()` keeps `loadError` set while it runs, so show the retry happening.
+                    if model.isLoading {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Button("Try Again") { Task { await model.load() } }
+                    }
+                }
             }
         } else if model.isLoading || model.model == nil {
             ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -684,6 +684,9 @@
     "Anglesite can't preview this page's share card until the site preview is running." : {
 
     },
+    "Anglesite can't show its effects because part of the app is missing." : {
+
+    },
     "Anglesite can't tell where this EmDash site keeps its images, so it can't connect it." : {
 
     },
@@ -774,6 +777,9 @@
     "Anglesite couldn't leave %@." : {
 
     },
+    "Anglesite couldn't load its list of effects." : {
+
+    },
     "Anglesite couldn't load its site designs." : {
 
     },
@@ -832,6 +838,9 @@
 
     },
     "Anglesite couldn't open that site." : {
+
+    },
+    "Anglesite couldn't open this component." : {
 
     },
     "Anglesite couldn't open this file." : {
@@ -2212,13 +2221,7 @@
     "Couldn't finish setup" : {
 
     },
-    "Couldn't load the effects catalog: %@" : {
-
-    },
     "Couldn't load the post \"%@\"." : {
-
-    },
-    "Couldn't load this component: %@" : {
 
     },
     "Couldn't load your followers" : {
@@ -5443,6 +5446,9 @@
     "The build produced no output." : {
 
     },
+    "The component's file may have been moved or deleted. Open it again from Components in the sidebar." : {
+
+    },
     "The contacts file may be damaged and couldn't be read. The rest of your site is unaffected." : {
 
     },
@@ -5534,9 +5540,6 @@
 
     },
     "The traffic split looks off from what you'd expect — check your test setup before trusting these numbers." : {
-
-    },
-    "The website template isn't available (%@)." : {
 
     },
     "The website will switch to the design you chose here. Its articles, writers and settings stay in EmDash." : {
@@ -5895,6 +5898,9 @@
 
     },
     "Update" : {
+
+    },
+    "Update Anglesite, then try again." : {
 
     },
     "Update Available" : {
