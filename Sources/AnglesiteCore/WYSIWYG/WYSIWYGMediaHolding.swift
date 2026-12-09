@@ -14,7 +14,7 @@ public enum WYSIWYGMediaHolding {
     /// The folder under `Config/` that holds files no page uses.
     static let holdingFolderName = "media-holding"
 
-    /// What ``reconcile(paths:siteDirectory:alsoReferenced:fileManager:)`` did to one path.
+    /// What ``WYSIWYGMediaHolding/reconcile(paths:siteDirectory:alsoReferenced:fileManager:logCenter:)`` did to one path.
     public enum Change: Equatable, Sendable {
         /// No page uses it: moved out of `public/` into holding.
         case heldBack(path: String)
