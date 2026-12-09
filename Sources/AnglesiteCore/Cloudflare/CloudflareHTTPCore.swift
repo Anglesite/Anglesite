@@ -203,10 +203,16 @@ struct CloudflareHTTPCore: Sendable {
     /// Resolves the token's first visible account id — every account-scoped Cloudflare v4
     /// endpoint (Registrar, URL Scanner, AI Search, Workers) needs this.
     func resolveAccountID(apiToken: String) async throws -> String {
-        let accounts = try await get("/accounts?per_page=1", apiToken: apiToken, as: [CFAccount].self)
-        guard let accountID = accounts.first?.id else {
+        guard let accountID = try await firstAccountID(apiToken: apiToken) else {
             throw CloudflareError.api(message: "no Cloudflare account visible to this token")
         }
         return accountID
+    }
+
+    /// The token's first account, or `nil` when the token sees no account. A failed request
+    /// throws (``CloudflareError/unauthorized`` for 401/403), so a caller can tell "no account"
+    /// apart from "couldn't ask" (#2481 review).
+    func firstAccountID(apiToken: String) async throws -> String? {
+        try await get("/accounts?per_page=1", apiToken: apiToken, as: [CFAccount].self).first?.id
     }
 }

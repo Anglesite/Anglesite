@@ -79,6 +79,27 @@ struct EmDashConnectWizardTests {
         #expect(signIn.state == .failed(.signInFailed))
     }
 
+    @Test("an account lookup that fails is not 'no account': it is refused or unavailable, with detail (#2481 review)")
+    func accountLookupFailures() async {
+        let cases: [(any Error, EmDashInstallSearch.State)] = [
+            (CloudflareError.unauthorized, .failed(.signInRefused)),
+            (CloudflareError.http(status: 503), .failed(.unavailable)),
+            (URLError(.notConnectedToInternet), .failed(.unavailable)),
+            (CancellationError(), .idle),
+        ]
+        for (error, expected) in cases {
+            let search = EmDashInstallSearch(
+                tokenSource: { "tok" }, accountIDSource: { _ in throw error }, installsSource: { _, _ in [] })
+            await search.search()
+            #expect(search.state == expected, "\(error)")
+            if case .failed = expected {
+                #expect(search.failureDetail == OwnerPhrasing.technicalDetail(for: error), "\(error)")
+            } else {
+                #expect(search.failureDetail == nil, "\(error)")
+            }
+        }
+    }
+
     @Test("a failed search keeps the error's technical text for Show Details, and a new search clears it (#2292)")
     func failureDetail() async {
         // One instance, three searches: it fails with an error, then succeeds, then fails again

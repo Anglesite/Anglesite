@@ -32,7 +32,9 @@ public final class EmDashInstallSearch {
     }
 
     public typealias TokenSource = @Sendable () async throws -> String?
-    public typealias AccountIDSource = @Sendable (_ token: String) async -> String?
+    /// `nil` means the token sees no Cloudflare account; a failed request throws, so it is
+    /// reported as ``Failure/unavailable`` or ``Failure/signInRefused`` instead (#2481 review).
+    public typealias AccountIDSource = @Sendable (_ token: String) async throws -> String?
     public typealias InstallsSource = @Sendable (_ accountID: String, _ token: String) async throws -> [EmDashInstall]
 
     public private(set) var state: State = .idle
@@ -53,8 +55,8 @@ public final class EmDashInstallSearch {
         try await CloudflareAPICredentials.resolve(secretStore: PlatformSecretStore.make())
     }
     public static let defaultAccountIDSource: AccountIDSource = {
-        await CloudflareAccountLookup.resolveAccountID(
-            apiToken: $0, baseURL: HTTPCloudflareClient.base, transport: HTTPCloudflareClient.defaultTransport)
+        try await CloudflareHTTPCore(baseURL: HTTPCloudflareClient.base, transport: HTTPCloudflareClient.defaultTransport)
+            .firstAccountID(apiToken: $0)
     }
     public static let defaultInstallsSource: InstallsSource = {
         try await EmDashInstallFinder(accountID: $0, apiToken: $1).installs()
@@ -107,7 +109,14 @@ public final class EmDashInstallSearch {
         }
         guard isCurrent() else { return finish(current, cancelled: .idle, otherwise: .idle) }
         guard let token, !token.isEmpty else { return finish(current, cancelled: .idle, otherwise: .needsSignIn) }
-        let accountID = await accountIDSource(token)
+        let accountID: String?
+        do {
+            accountID = try await accountIDSource(token)
+        } catch {
+            finish(current, cancelled: .idle, otherwise: Self.state(forLookupError: error),
+                   detail: OwnerPhrasing.technicalDetail(for: error))
+            return
+        }
         guard isCurrent() else { return finish(current, cancelled: .idle, otherwise: .idle) }
         guard let accountID else { return finish(current, cancelled: .idle, otherwise: .failed(.noAccount)) }
         do {
@@ -130,6 +139,14 @@ public final class EmDashInstallSearch {
             finish(current, cancelled: .idle, otherwise: .failed(.unavailable),
                    detail: OwnerPhrasing.technicalDetail(for: error))
         }
+    }
+
+    /// The state for an account lookup that threw: a refused sign-in, a cancel, or Cloudflare
+    /// being unreachable or answering unexpectedly.
+    private static func state(forLookupError error: any Error) -> State {
+        if error is CancellationError { return .idle }
+        if (error as? CloudflareError) == .unauthorized { return .failed(.signInRefused) }
+        return .failed(.unavailable)
     }
 
     /// Ends search `current` with `otherwise`, or `cancelled` when the task was cancelled. A
