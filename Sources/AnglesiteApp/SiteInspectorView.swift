@@ -22,6 +22,8 @@ struct SiteInspectorView: View {
     var canvasWebView: WKWebView?
     /// Dev-server origin for the collection form's feed preview links; nil until the server is up.
     var previewBaseURL: URL?
+    /// The page inspector's "Couldn't save" Try Again (#2289); see `PageInspectorView.onRetrySave`.
+    var onRetrySave: () -> Void = {}
     /// Hoisted to `SiteWindow` (#1699 slice 1): `@SceneStorage` does not resolve inside an
     /// `NSHostingController`, so the shell-hosted inspector must receive the persisted tab
     /// from the scene-owning window instead of reading scene storage itself.
@@ -52,7 +54,7 @@ struct SiteInspectorView: View {
     @ViewBuilder private var content: some View {
         switch (selection, tab) {
         case (.page(let context), .metadata):
-            PageInspectorView(context: context, previewBaseURL: previewBaseURL)
+            PageInspectorView(context: context, previewBaseURL: previewBaseURL, onRetrySave: onRetrySave)
         case (.component(let model), .metadata):
             if developerTools.showsCodeEditors {
                 ComponentMetadataInspectorPane(model: model)

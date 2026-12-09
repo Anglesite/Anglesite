@@ -240,6 +240,31 @@ final class SiteWindowModel {
         guard let self else { return .failed }
         return await self.applyContentUndo(mutation)
     }
+
+    /// Assistant proposals waiting for the owner (#2318): page edits the chat wants to make and
+    /// descriptions for images dropped on the live page. Shown in the chat panel as
+    /// `SuggestionCard`s; nothing runs until the owner accepts.
+    let assistantProposals = AssistantProposalInbox()
+
+    /// The reviewer handed to the chat's edit tools and the live-page image description: shows
+    /// each proposal in `assistantProposals`, and makes an accepted change that lands in a page
+    /// file one ⌘Z step through `contentUndoCoordinator`.
+    func makeEditReviewer(sourceDirectory: URL) -> AssistantProposalReviewer {
+        let inbox = assistantProposals
+        return { [weak self] proposal, apply in
+            let undoable = AssistantEditSnapshot.wrap(
+                apply, relativePath: proposal.filePath, sourceDirectory: sourceDirectory,
+                register: { path, before, after in
+                    await MainActor.run {
+                        self?.contentUndoCoordinator.register(ContentUndoCoordinator.Mutation(
+                            relativePath: path, before: before, after: after,
+                            actionName: String(localized: "Assistant Suggestion")))
+                    }
+                })
+            return await inbox.review(proposal, apply: undoable)
+        }
+    }
+
     var relatedPages: RelatedPagesModel
     var relatedPagesPresented = false
     /// Drives the toolbar search field and its suggestions (#520).
@@ -1012,7 +1037,8 @@ final class SiteWindowModel {
         copyEditModel = CopyEditReportModel(
             siteID: site.id,
             sourceDirectory: site.sourceDirectory,
-            conventionsStore: ProjectConventionsStore(configDirectory: site.configDirectory)
+            conventionsStore: ProjectConventionsStore(configDirectory: site.configDirectory),
+            registerUndo: { [weak self] mutation in self?.contentUndoCoordinator.register(mutation) }
         )
     }
 
@@ -1154,6 +1180,8 @@ final class SiteWindowModel {
         // site into this window makes every pending one meaningless, and applying one would write
         // into the new site (#675).
         contentUndoCoordinator.invalidateAll()
+        // Same for waiting assistant proposals (#2318): each one targets the old site's files.
+        assistantProposals.dismissAll()
         closedSurfaces.removeAll()
         // Persist any unsaved edits before dropping the old site's editor on replay (#188 reuse).
         persistEditorBufferBestEffort()
@@ -1189,6 +1217,9 @@ final class SiteWindowModel {
     }
 
     func close(suddenTerminationLease: SuddenTerminationController.Lease? = nil) {
+        // A waiting "Couldn't save" choice can't be shown any more: answer Keep Editing, so the
+        // navigation that asked doesn't wait forever.
+        resolveFailedSaveLeave(discard: false)
         stopInvisiblePublishing()
         followers.stopPendingPolling()
         sync.stop()
@@ -1541,8 +1572,29 @@ final class SiteWindowModel {
     /// True while any save/revert IO is in flight on either editing surface. File ▸ Save / Revert
     /// disable during it: none of the editor models guard `load()` against a concurrent in-flight
     /// `save()`, so a revert racing a slow save could desync the buffer from disk (PR #532 review).
-    var editCommandInFlight: Bool {
-        if menuEditCommandRunning { return true }
+    var editCommandInFlight: Bool { menuEditCommandRunning || isSavingAnyEdit }
+
+    /// Serializes File ▸ Save / Revert themselves (the per-model `isSaving` flags only cover each
+    /// model's own write).
+    private var menuEditCommandRunning = false
+
+    /// True while `saveAllEdits()` runs. Unlike `menuEditCommandRunning`, a revert doesn't set it,
+    /// so Revert to Saved never reads as "Saving…".
+    private var isSavingAllEdits = false
+
+    /// Whether the owner's work is saved, for the toolbar's save status (#2289). Separate from
+    /// ``publishStatus``, which describes the live site.
+    var saveStatus: SaveStatus {
+        SaveStatus(
+            hasUnsavedEdits: hasUnsavedEdits,
+            isSaving: isSavingAnyEdit,
+            failure: saveFailure)
+    }
+
+    /// True while any editing surface writes, from File ▸ Save or from an autosave when the
+    /// owner leaves an editor.
+    private var isSavingAnyEdit: Bool {
+        if isSavingAllEdits { return true }
         switch activeEditor {
         case .text(let model): if model.isSaving { return true }
         case .plist(let model): if model.isAnySaving { return true }
@@ -1552,9 +1604,52 @@ final class SiteWindowModel {
         return (websiteInspector?.isSavingTitle ?? false) || (websiteInspector?.isSavingLang ?? false)
     }
 
-    /// Serializes File ▸ Save / Revert themselves (the per-model `isSaving` flags only cover each
-    /// model's own write).
-    private var menuEditCommandRunning = false
+    /// The text behind a save that failed and left its edits unsaved, or `nil`, for the save
+    /// status's Details disclosure: the technical detail (#2292) when there is one, else the owner
+    /// summary. Each editing surface keeps its own failure; this reads the first one while that
+    /// surface still holds edits.
+    ///
+    /// It reads only the surfaces open now. A failure on a surface that was replaced (a site
+    /// replay, or a teardown that saves directly) is gone with it. The settings panes show their
+    /// own save errors beside their fields and are not read here.
+    private var saveFailure: String? {
+        if case .text(let model) = activeEditor, model.isDirty, let error = model.saveError {
+            return model.saveErrorDetail ?? error
+        }
+        if let model = inspectorContext?.model, model.isDirty, let error = model.saveError {
+            return model.saveErrorDetail ?? error
+        }
+        if let websiteInspector, websiteInspector.isDirty { return websiteInspector.saveError }
+        return nil
+    }
+
+    /// The "Couldn't save" choice shown when the owner leaves an editor whose save failed (#2289):
+    /// Keep Editing stays, Discard Changes re-reads the file and goes on. `SiteWindow` presents it
+    /// as an alert. `nil` when no choice is waiting.
+    private(set) var failedSaveLeavePrompt: FailedSaveLeavePrompt?
+
+    struct FailedSaveLeavePrompt: Identifiable {
+        let id = UUID()
+        /// The failed save's message, for the alert.
+        let message: String
+        fileprivate let continuation: CheckedContinuation<Bool, Never>
+    }
+
+    /// Asks the owner whether to discard edits that couldn't be saved. Returns `true` for Discard
+    /// Changes. A prompt already waiting answers Keep Editing first, so no caller waits forever.
+    private func confirmDiscardAfterFailedSave(_ message: String) async -> Bool {
+        resolveFailedSaveLeave(discard: false)
+        return await withCheckedContinuation { continuation in
+            failedSaveLeavePrompt = FailedSaveLeavePrompt(message: message, continuation: continuation)
+        }
+    }
+
+    /// Answers ``failedSaveLeavePrompt``. A no-op when nothing is waiting.
+    func resolveFailedSaveLeave(discard: Bool) {
+        guard let prompt = failedSaveLeavePrompt else { return }
+        failedSaveLeavePrompt = nil
+        prompt.continuation.resume(returning: discard)
+    }
 
     /// File ▸ Save. Writes every dirty editing surface: a page's content (main-pane editor) and its
     /// metadata (inspector) are one document to the user, so Save covers both. Each model's `save()`
@@ -1562,7 +1657,11 @@ final class SiteWindowModel {
     func saveAllEdits() async {
         guard !menuEditCommandRunning else { return }
         menuEditCommandRunning = true
-        defer { menuEditCommandRunning = false }
+        isSavingAllEdits = true
+        defer {
+            menuEditCommandRunning = false
+            isSavingAllEdits = false
+        }
         switch activeEditor {
         case .text(let model):
             await model.save()
@@ -1618,7 +1717,13 @@ final class SiteWindowModel {
         guard case .editor = mainPaneMode else { return true }
         switch activeEditor {
         case .text(let model):
-            return await model.flushBeforeLeaving()
+            if await model.flushBeforeLeaving() { return true }
+            // A conflict raises its own alert. A failed save would otherwise veto every
+            // navigation with no word why, so ask (#2289).
+            guard model.conflictDiskContents == nil, let error = model.saveError,
+                  await confirmDiscardAfterFailedSave(error) else { return false }
+            await model.load()
+            return true
         case .plist(let model):
             return await model.flushBeforeLeaving()
         case nil:
@@ -1639,7 +1744,12 @@ final class SiteWindowModel {
         let wasDirty = model.isDirty
         let flushed = await model.flushBeforeLeaving()
         if wasDirty && flushed { await preview.syncContentFromHost() }
-        return flushed
+        if flushed { return true }
+        // Same as `leaveCurrentEditor()`: a failed save asks instead of silently vetoing (#2289).
+        guard model.conflictDiskContents == nil, let error = model.saveError,
+              await confirmDiscardAfterFailedSave(error) else { return false }
+        await model.load()
+        return true
     }
 
     /// Best-effort off-main save of the open editor's buffer when the editor is torn down (window
@@ -3272,6 +3382,8 @@ final class SiteWindowModel {
             semanticRanker: semanticRanker,
             conventionsEngine: conventionsEngine,
             integrationService: integrationOps,
+            proposals: assistantProposals,
+            editReviewer: makeEditReviewer(sourceDirectory: currentSite.sourceDirectory),
             graphSnapshotProvider: { [weak self] in
                 guard let self else { return SiteGraphExplorerSnapshot(nodes: [], edges: []) }
                 return await MainActor.run { self.graphExplorer.snapshot }
