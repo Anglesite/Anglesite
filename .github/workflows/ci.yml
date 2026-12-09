@@ -895,7 +895,7 @@ jobs:
       # (`timing-sensitive-tests`) until #1865 — one that spent ~250s rebuilding the package
       # this job had just built, ran its suites in under 4s, and waited up to an hour in the
       # macOS runner queue to do it. As a step here it keeps its own process, reuses this job's
-      # .build, and costs seconds. ANGLESITE_PLUGIN_PATH is set (#2466) so the sidecar e2e
+      # .build, and costs well under a minute. ANGLESITE_PLUGIN_PATH is set (#2466) so the sidecar e2e
       # suites moved here (MCPClientHTTPEndToEndTests, AppliesEditEndToEndTests) still run
       # instead of skipping; no other suite in the filter is gated on it.
       - name: Test (timing-sensitive suites, isolated process)
