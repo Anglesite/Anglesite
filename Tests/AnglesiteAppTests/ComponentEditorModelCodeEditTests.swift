@@ -70,6 +70,17 @@ struct ComponentEditorModelCodeEditTests {
         let applied = await model.setScriptZone(zone: "frontmatter", source: "const x = 1;")
         #expect(!applied)
         #expect(!model.conflict)
-        #expect(model.writeError == "invalid prop")
+        #expect(model.writeError == EditFailureCopy.failure(
+            EditReply(id: "x", status: .failed, message: "invalid prop", reason: "invalid-input"), subject: .component))
+        #expect(model.writeError?.summary.contains("invalid prop") == false)
+    }
+
+    @Test("a cancelled write shows no banner")
+    func canceledShowsNothing() async {
+        let router = RecordingRouter(reply: EditReply(id: "x", status: .failed, message: "canceled", reason: "canceled"))
+        let model = makeModel(router: router)
+        let applied = await model.setScriptZone(zone: "frontmatter", source: "const x = 1;")
+        #expect(!applied)
+        #expect(model.writeError == nil)
     }
 }
