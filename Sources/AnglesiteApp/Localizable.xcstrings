@@ -321,9 +321,6 @@
     "A Social Security number" : {
 
     },
-    "A TXT record already exists for %@ with different content. Update it in Website → Manage Domain, then try again." : {
-
-    },
     "A WAF rule was added so Bot Fight Mode doesn't block the AI Search crawler." : {
 
     },
@@ -362,6 +359,28 @@
     },
     "A phone number" : {
 
+    },
+    "A posting calendar for the next %lld weeks." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "A posting calendar for the next week."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "A posting calendar for the next %lld weeks."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "A safety check stopped your latest changes from going live. Visitors still see the version before them." : {
 
@@ -582,6 +601,9 @@
     "Adds robots.txt rules refusing known AI-training crawlers (GPTBot, ClaudeBot, and others). This reduces your site's visibility to AI assistants and AI-generated search summaries — it does not affect traditional search engines." : {
 
     },
+    "Adds these links to “%@”, so readers can find where you shared it." : {
+
+    },
     "Adopt as Generated" : {
 
     },
@@ -675,6 +697,9 @@
     "Anglesite Website" : {
 
     },
+    "Anglesite added the new setting at %@ but couldn't remove the old one. Mail servers ignore this setting while both are there. Click Publish DNS Records to try again." : {
+
+    },
     "Anglesite already has this content saved, so discarding the copy doesn't lose anything" : {
 
     },
@@ -687,6 +712,9 @@
     "Anglesite can't check your site safely until its settings can be read." : {
 
     },
+    "Anglesite can't connect %@ because the mail domain isn't in your Cloudflare account. Check the mail domain above." : {
+
+    },
     "Anglesite can't create a site because part of the app is missing." : {
 
     },
@@ -697,6 +725,9 @@
 
     },
     "Anglesite can't tell where this EmDash site keeps its images, so it can't connect it." : {
+
+    },
+    "Anglesite connected %@ to your site. It can take a few minutes to start working. If it still doesn't work later, publish your site, then click Publish DNS Records again." : {
 
     },
     "Anglesite couldn't add that site." : {
@@ -736,6 +767,9 @@
 
     },
     "Anglesite couldn't confirm this publish went through — it may have already succeeded. Check again in a few minutes before trying once more." : {
+
+    },
+    "Anglesite couldn't connect %@. Try again in a moment. The Debug pane has details." : {
 
     },
     "Anglesite couldn't dismiss this report." : {
@@ -948,6 +982,9 @@
     "Anglesite couldn't update your email protection records on Cloudflare. Try again." : {
 
     },
+    "Anglesite didn't change your mail security settings. The policy only works after these records are published." : {
+
+    },
     "Anglesite is open source. The complete source code for this version, including the libgit2 and LibXDiff code built into it, is published on GitHub with instructions for rebuilding it." : {
 
     },
@@ -1006,6 +1043,9 @@
 
     },
     "Another tool edited this file while you had unsaved changes." : {
+
+    },
+    "Another website in your Cloudflare account already uses %@. Anglesite didn't change it, so mail servers can't read this site's policy yet." : {
 
     },
     "Answer a couple of questions and we'll pick the right commerce integration." : {
@@ -1201,6 +1241,9 @@
     "Auto-suggest descriptions for new pages and posts" : {
 
     },
+    "Automatic publishing paused" : {
+
+    },
     "Available once both AI Answers and AI Training are set to Disallow. Refusing a crawler while still permitting what it does would contradict itself." : {
 
     },
@@ -1208,6 +1251,9 @@
 
     },
     "Back" : {
+
+    },
+    "Back Up Current Files Only" : {
 
     },
     "Back up ${site}" : {
@@ -1472,13 +1518,22 @@
     "Changed on both Macs" : {
 
     },
+    "Changes a setting on this page." : {
+
+    },
     "Changes made on another Mac couldn't be combined with this one automatically." : {
 
     },
     "Changes made on another Mac couldn't be combined with this one automatically. Your edits on this Mac are unchanged." : {
 
     },
+    "Changes some text on this page." : {
+
+    },
     "Changes waiting" : {
+
+    },
+    "Changes your site’s colors and fonts to the %@ theme." : {
 
     },
     "Changing your Fediverse handle" : {
@@ -1686,7 +1741,13 @@
     "Close" : {
 
     },
+    "Closes this message and backs up your site as it is now, without the earlier versions." : {
+
+    },
     "Closes this message and opens %@." : {
+
+    },
+    "Closes this message and publishes your site as it is now, without the earlier versions." : {
 
     },
     "Closes this message, opens %@, and makes the email address a link visitors can use." : {
@@ -2405,6 +2466,9 @@
     "Couldn't update this file — see the debug log for details." : {
 
     },
+    "Couldn’t make this change. Try again, or dismiss it." : {
+
+    },
     "Create" : {
 
     },
@@ -2621,6 +2685,9 @@
     "Done" : {
 
     },
+    "Done. Mail servers can now read your mail security policy at %@." : {
+
+    },
     "Double-click the site and find it again." : {
 
     },
@@ -2655,6 +2722,9 @@
 
     },
     "ESI Fragments" : {
+
+    },
+    "Earlier saved versions of your site hold a settings file that can contain passwords or keys. Sending your site the usual way would send those versions too." : {
 
     },
     "Edit" : {
@@ -2960,7 +3030,7 @@
     "Fix each item below, then publish again." : {
 
     },
-    "Fixed. The file stays on this Mac, and Anglesite won't send it." : {
+    "Fixed. The file stays on this Mac, and Anglesite won't send it. If it holds passwords or keys that were backed up or published before, change them." : {
 
     },
     "Flip Horizontally" : {
@@ -2982,6 +3052,9 @@
 
     },
     "Font" : {
+
+    },
+    "For the image you just placed on this page." : {
 
     },
     "Form" : {
@@ -3015,6 +3088,9 @@
 
     },
     "Frontmatter (read from content.config.ts)" : {
+
+    },
+    "Future writing suggestions will follow it." : {
 
     },
     "General" : {
@@ -3554,7 +3630,13 @@
     "Links to other sites need a safety setting" : {
 
     },
+    "Links to your shared posts" : {
+
+    },
     "Links will be hard to read" : {
+
+    },
+    "Links, one per line" : {
 
     },
     "List" : {
@@ -3636,6 +3718,9 @@
 
     },
     "Make It a Link" : {
+
+    },
+    "Makes this change to the page." : {
 
     },
     "Manage UTM Codes…" : {
@@ -3760,6 +3845,9 @@
     "Name Your Community" : {
 
     },
+    "Names to spell exactly: %@" : {
+
+    },
     "Naming" : {
 
     },
@@ -3770,6 +3858,9 @@
 
     },
     "Needs re-authorization" : {
+
+    },
+    "Never use: %@" : {
 
     },
     "New" : {
@@ -3833,6 +3924,9 @@
 
     },
     "New selector, e.g. .card-footer" : {
+
+    },
+    "New text" : {
 
     },
     "Next Tip" : {
@@ -4330,6 +4424,9 @@
     "Part of a page loads over an unprotected connection, so browsers may block it or warn visitors." : {
 
     },
+    "Passwords or keys in earlier versions" : {
+
+    },
     "Paste" : {
 
     },
@@ -4362,6 +4459,9 @@
 
     },
     "Pause" : {
+
+    },
+    "Pause Automatic Publishing" : {
 
     },
     "Paused — submissions namespace kept, not receiving new ones." : {
@@ -4410,9 +4510,6 @@
 
     },
     "Point at a checkout of the plugin (e.g. `../anglesite`) to iterate without rebuilding the app." : {
-
-    },
-    "Point mta-sts.%@ at this published site and ensure it has a valid HTTPS certificate. Publish DNS Records adds these TXT records for you. The MTA-STS ID changes automatically when this policy changes." : {
 
     },
     "Polar" : {
@@ -4547,7 +4644,13 @@
     "Publish Again…" : {
 
     },
+    "Publish Current Files Only" : {
+
+    },
     "Publish DNS Records" : {
+
+    },
+    "Publish DNS Records adds these TXT records and connects mta-sts.%@ to this site, so mail servers can read the policy. The MTA-STS ID changes automatically when this policy changes." : {
 
     },
     "Publish Post" : {
@@ -4595,6 +4698,9 @@
     "Publish where security researchers should report problems with this site. Anglesite writes an RFC 9116 security.txt from these settings; the first contact is the one researchers should try first." : {
 
     },
+    "Publish your site first, then click Publish DNS Records again. Mail servers read the policy from your published site." : {
+
+    },
     "Publish “%@” to GitHub" : {
 
     },
@@ -4626,6 +4732,9 @@
 
     },
     "Publishing paused" : {
+
+    },
+    "Publishing resumed" : {
 
     },
     "Publishing stopped" : {
@@ -4847,7 +4956,16 @@
     "Replace With" : {
 
     },
+    "Replace the existing mail settings?" : {
+
+    },
     "Replace the workers.dev address with your own." : {
+
+    },
+    "Replaces an image on this page." : {
+
+    },
+    "Replaces “%@”." : {
 
     },
     "Replies" : {
@@ -4939,6 +5057,9 @@
 
     },
     "Results" : {
+
+    },
+    "Resume Publishing" : {
 
     },
     "Retrieved context from %lld file%@" : {
@@ -5099,6 +5220,9 @@
 
     },
     "Save to docs/social-calendar.md" : {
+
+    },
+    "Save your brand voice" : {
 
     },
     "Save your website" : {
@@ -5288,6 +5412,9 @@
 
     },
     "Sets a display name just for Anglesite. Leave blank to use the site's built-in name." : {
+
+    },
+    "Sets up %@ on your site." : {
 
     },
     "Setting" : {
@@ -5614,6 +5741,9 @@
     "Speaks streaming chat responses (start, and the reply when it finishes) and publishing progress (start, errors, and the final result) as VoiceOver announcements. Turn off if you prefer to read these surfaces by navigating to them yourself." : {
 
     },
+    "Speaks to: %@" : {
+
+    },
     "Standard error" : {
 
     },
@@ -5721,6 +5851,9 @@
     "Suggested Links" : {
 
     },
+    "Suggested edit" : {
+
+    },
     "Suggested fix: %@" : {
 
     },
@@ -5731,6 +5864,15 @@
 
     },
     "Suggested rewrite" : {
+
+    },
+    "Suggested setup" : {
+
+    },
+    "Suggested social media plan" : {
+
+    },
+    "Suggested theme" : {
 
     },
     "Suggestion waiting" : {
@@ -5985,6 +6127,9 @@
     "This image looks decorative. Leave its description empty so screen readers skip it." : {
 
     },
+    "This image looks decorative. Use Suggestion clears its description so screen readers skip it." : {
+
+    },
     "This image's file is missing from the site." : {
 
     },
@@ -6135,10 +6280,16 @@
     "Token verified" : {
 
     },
+    "Tone: %@" : {
+
+    },
     "Too late to stop: your changes are already going online." : {
 
     },
     "Top" : {
+
+    },
+    "Topics: %@." : {
 
     },
     "Track errors in your site's Workers" : {
@@ -6310,6 +6461,12 @@
     "Use Suggestion" : {
 
     },
+    "Use Suggestion saves the calendar with your site." : {
+
+    },
+    "Use Suggestion sets it up now." : {
+
+    },
     "Use This Page" : {
 
     },
@@ -6398,6 +6555,9 @@
 
     },
     "Visitors can only reach it if they already know its address." : {
+
+    },
+    "Visitors see the last version you published. New changes won't be published until you resume." : {
 
     },
     "Visitors see your latest changes." : {
@@ -6517,6 +6677,9 @@
     "When your Bluesky account is connected, Anglesite also publishes each post as a Standard.site record in your own account. That gives your posts richer preview cards on Bluesky and makes them discoverable by independent Atmosphere search tools, without changing where your site is hosted." : {
 
     },
+    "Where to post: %@" : {
+
+    },
     "Whether this Mac can run Siri-driven Anglesite workflows. Per-site readiness is in each site window (Site ▸ Siri AI Readiness)." : {
 
     },
@@ -6604,9 +6767,6 @@
     "You closed the sign-in page before finishing. Sign in when you're ready." : {
 
     },
-    "You stopped publishing. New changes wait until you choose Publish Site." : {
-
-    },
     "Your Cloudflare sign-in can't read your EmDash sites, so they can't be found. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here." : {
 
     },
@@ -6644,6 +6804,9 @@
 
     },
     "Your current icons are unchanged." : {
+
+    },
+    "Your domain already has a different setting at %@. Mail servers need only this site's policy there. If another service added the old setting, that service can stop working." : {
 
     },
     "Your domain already has every record this provider needs." : {
@@ -6692,6 +6855,9 @@
 
     },
     "Your site is live. Connect a domain?" : {
+
+    },
+    "Your site is showing the version from %@. New changes won't be published until you resume." : {
 
     },
     "Your site is unchanged." : {

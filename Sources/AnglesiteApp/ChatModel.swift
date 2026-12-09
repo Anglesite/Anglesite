@@ -286,8 +286,10 @@ final class ChatModel {
         persist(userMessage)
 
         isStreaming = true
+        // Suggestions this turn's tools make belong to it, so Stop can withdraw them (#2330).
+        let chatTurn = proposals?.beginChatTurn()
         streamTask = Task { @MainActor [weak self] in
-            await self?.consumeAssistantStream(prompt: trimmed, searchOptions: searchOptions)
+            await self?.consumeAssistantStream(prompt: trimmed, searchOptions: searchOptions, chatTurn: chatTurn)
         }
     }
 
@@ -381,6 +383,9 @@ final class ChatModel {
     /// Stops the in-flight turn. The current assistant message is marked finished as-is.
     func cancel() {
         wasCancelledMidTurn = true
+        // The model's stream can't be cancelled (it keeps draining in the background), so its
+        // waiting tool would keep its card up. Withdraw the turn's cards, and refuse later ones.
+        proposals?.stopChatTurn()
         streamTask?.cancel()
         Task { await assistant.cancel() }
     }
@@ -401,10 +406,13 @@ final class ChatModel {
 
     // MARK: Event consumption
 
-    private func consumeAssistantStream(prompt: String, searchOptions: SiteKnowledgeIndex.SearchOptions = .init()) async {
+    private func consumeAssistantStream(
+        prompt: String, searchOptions: SiteKnowledgeIndex.SearchOptions = .init(), chatTurn: UUID? = nil
+    ) async {
         let stream: AsyncStream<AssistantEvent>
         do {
-            let context = AssistantContext(siteID: siteID, siteDirectory: siteDirectory, searchOptions: searchOptions)
+            let context = AssistantContext(
+                siteID: siteID, siteDirectory: siteDirectory, searchOptions: searchOptions, chatTurn: chatTurn)
             stream = try await assistant.converse(prompt: prompt, context: context)
         } catch {
             transcript.endTurn()

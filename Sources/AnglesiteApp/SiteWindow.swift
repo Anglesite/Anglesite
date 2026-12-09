@@ -586,7 +586,8 @@ struct SiteWindow: View {
                 status: model.publishStatus,
                 lastPublished: model.deploy.lastPublished,
                 canShowBlockedDetails: model.deploy.hasBlockedDetails,
-                onShowBlockedDetails: { model.deploy.presentBlocked() }
+                onShowBlockedDetails: { model.deploy.presentBlocked() },
+                onResume: { model.resumePublishing() }
             )
             .accessibilityIdentifier(AXID.toolbar(.publishStatus))
 
@@ -1519,7 +1520,8 @@ struct SiteWindow: View {
                         model.pendingBlockedFinding = target
                         model.publish.dismissBlocked()
                     },
-                    onRemoveFile: { await model.removeFindingFile($0) }
+                    onRemoveFile: { await model.removeFindingFile($0) },
+                    onSnapshot: { model.publish.publishCurrentFilesOnly() }
                 ) {
                     model.publish.dismissBlocked()
                 }
@@ -1534,7 +1536,8 @@ struct SiteWindow: View {
                         model.pendingBlockedFinding = target
                         model.backup.dismissBlocked()
                     },
-                    onRemoveFile: { await model.removeFindingFile($0) }
+                    onRemoveFile: { await model.removeFindingFile($0) },
+                    onSnapshot: { model.backup.backupCurrentFilesOnly() }
                 ) {
                     model.backup.dismissBlocked()
                 }
