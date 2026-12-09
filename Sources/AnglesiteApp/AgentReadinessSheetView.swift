@@ -87,15 +87,15 @@ struct AgentReadinessSheetView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .succeeded(let report, _):
             reportView(report)
-        case .failed(let reason):
+        case .failed(let failure):
             VStack(spacing: 12) {
                 Image(systemName: "xmark.seal.fill")
                     .foregroundStyle(.red).font(.largeTitle)
-                Text(reason)
+                Text(failure.summary)
                     .font(.callout).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 420)
-                if let detail = model.failureDetail {
+                if let detail = failure.detail {
                     FailureDetailsView(detail: detail).frame(maxWidth: 420)
                 }
             }

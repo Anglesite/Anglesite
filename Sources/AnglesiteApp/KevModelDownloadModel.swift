@@ -7,8 +7,8 @@ import AnglesiteCore
 /// (`shared`) because Settings ▸ General and every site window's one-time offer act on the same
 /// per-Mac directory (`KevModelLocator.defaultDirectory`), not on a site.
 ///
-/// Owner vocabulary only on the surface (decision D1): "Downloading…", "Ready", "Couldn't
-/// download". Byte counts, digests and paths go to the Debug pane via `KevModelDownloader`'s
+/// Owner vocabulary only on the surface (decision D1): "Downloading…", "Ready", and a
+/// `KevModelFailure` note. Byte counts, digests and paths go to the Debug pane via `KevModelDownloader`'s
 /// own logging and the lines this model adds.
 @MainActor
 @Observable
@@ -20,8 +20,15 @@ final class KevModelDownloadModel {
         case notInstalled
         case downloading(KevModelDownloadProgress)
         case installed
-        /// The last download failed; the message is for the Debug pane, the surface says "try again".
-        case failed(String)
+        /// The last download or removal failed (`action`, which Try Again repeats). `failure` is
+        /// the owner copy, with the raw reason under Show Details (#2292); the Debug pane gets the
+        /// same reason from this model's log lines.
+        case failed(FailedAction, OwnerFacingCopy.Failure)
+    }
+
+    enum FailedAction: Equatable {
+        case download
+        case remove
     }
 
     private(set) var status: Status = .notInstalled
@@ -58,7 +65,7 @@ final class KevModelDownloadModel {
         guard downloadTask == nil else { return }
         guard let downloader = KevModelDownloader.makeDefault() else {
             // No Application Support directory: nowhere to install. Visible, not silent.
-            status = .failed("no Application Support directory")
+            status = .failed(.download, KevModelFailure.noInstallLocation)
             Task {
                 await LogCenter.shared.append(source: "KevModelDownload", stream: .stderr,
                                               text: "Screening model download failed: no Application Support directory")
@@ -77,7 +84,7 @@ final class KevModelDownloadModel {
                 // The owner stopped it (``cancel()``); the downloader already removed its staging.
                 self?.status = .notInstalled
             } catch {
-                self?.status = .failed("\(error)")
+                self?.status = .failed(.download, KevModelFailure.download(error))
                 await LogCenter.shared.append(source: "KevModelDownload", stream: .stderr,
                                               text: "Screening model download failed: \(error)")
             }
@@ -99,9 +106,58 @@ final class KevModelDownloadModel {
             await LogCenter.shared.append(source: "KevModelDownload", stream: .stdout,
                                           text: "Screening model removed from \(directory.path)")
         } catch {
-            status = .failed("\(error)")
+            status = .failed(.remove, KevModelFailure.remove(error))
             await LogCenter.shared.append(source: "KevModelDownload", stream: .stderr,
                                           text: "Screening model removal failed: \(error)")
         }
+    }
+}
+
+/// Owner-facing copy for a failed screening-model download or removal (#2068, #2292): what
+/// happened, what is safe, and the next step. Byte counts, digests, URLs and paths stay in
+/// `detail` (Show Details) and the Debug pane.
+enum KevModelFailure {
+    /// There is no Application Support directory, so there is nowhere to install. Nothing was
+    /// thrown; the detail names the missing directory for Show Details.
+    static var noInstallLocation: OwnerFacingCopy.Failure {
+        OwnerFacingCopy.Failure(
+            summary: OwnerPhrasing.compose(
+                happened: String(localized: "Anglesite couldn't download the screening model."),
+                safe: String(localized: "Nothing was installed."),
+                next: nil),
+            detail: "No Application Support directory")
+    }
+
+    /// The downloader removes its staging directory on failure, so nothing is left behind. The
+    /// next step depends on the cause (#2443 review): only a failed fetch is about the owner's
+    /// connection; a full disk needs space freed first; anything else (a digest or size
+    /// mismatch, a bad manifest, a failed move) gets a plain retry rather than a guess.
+    static func download(_ error: any Error) -> OwnerFacingCopy.Failure {
+        let happened = String(localized: "Anglesite couldn't download the screening model.")
+        let next: String
+        switch error as? KevModelDownloadError {
+        case .insufficientDiskSpace(let required, _):
+            let size = ByteCountFormatter.string(fromByteCount: required, countStyle: .file)
+            return OwnerFacingCopy.failure(
+                String(localized: "Your Mac doesn't have enough free space for the screening model (\(size))."),
+                safe: String(localized: "Nothing was installed."),
+                next: String(localized: "Free up some space, then click Try Again."),
+                error: error)
+        case .fetchFailed, nil:
+            next = String(localized: "Check your internet connection, then click Try Again.")
+        case .notConfigured, .manifestDigestMismatch, .invalidManifest, .fileSizeMismatch,
+             .fileExceedsManifestSize, .fileDigestMismatch, .installFailed:
+            next = String(localized: "Click Try Again.")
+        }
+        return OwnerFacingCopy.failure(
+            happened, safe: String(localized: "Nothing was installed."), next: next, error: error)
+    }
+
+    /// Part of the model can be gone, so the copy makes no claim about what is left.
+    static func remove(_ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't remove the screening model."),
+            next: String(localized: "Click Try Again."),
+            error: error)
     }
 }

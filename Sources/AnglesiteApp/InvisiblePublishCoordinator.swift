@@ -72,7 +72,7 @@ final class InvisiblePublishCoordinator {
             Task {
                 await LogCenter.shared.append(
                     source: "publish:\(site.id)", stream: .stderr,
-                    text: "invisible publish: couldn't watch source edits: \(error.localizedDescription)"
+                    text: "invisible publish: couldn't watch source edits: \(OwnerPhrasing.technicalDetail(for: error))"
                 )
             }
         }

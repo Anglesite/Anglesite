@@ -61,8 +61,8 @@ struct HardenSheetView: View {
                 return "\(result.appliedCount) change\(result.appliedCount == 1 ? "" : "s") applied"
             }
             return "\(result.appliedCount) applied, \(result.failedItems.count) failed"
-        case .failed:
-            return "Hardening failed"
+        case .failed(let title, _, _):
+            return title
         }
     }
 
@@ -109,17 +109,16 @@ struct HardenSheetView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .succeeded(let result):
             resultView(result)
-        case .failed(let reason):
+        case .failed(_, let message, let detail):
             VStack(spacing: 12) {
                 Image(systemName: "xmark.shield.fill")
                     .foregroundStyle(.red).font(.largeTitle)
-                Text(reason)
+                Text(message)
                     .font(.callout).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 420)
-                if let detail = model.failureDetail {
-                    FailureDetailsView(detail: detail).frame(maxWidth: 420)
-                }
+                // The raw error stays under Show Details, never in the message (#2292).
+                if let detail { FailureDetailsView(detail: detail).frame(maxWidth: 420) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

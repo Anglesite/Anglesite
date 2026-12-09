@@ -231,7 +231,7 @@ final class SiteGraphExplorerModel {
                 guard !Task.isCancelled, let self else { return }
                 // The site owner, not a developer, reads this — a raw NSError/Foundation
                 // description isn't actionable for them. Keep it in the debug log only.
-                self.logger.error("Site graph explanation failed: \(error.localizedDescription, privacy: .public)")
+                self.logger.error("Site graph explanation failed: \(error.localizedDescription, privacy: .public)") // owner-error-text: not shown (log)
                 self.explainState = .failed("Something went wrong generating this explanation. Please try again.")
             }
         }

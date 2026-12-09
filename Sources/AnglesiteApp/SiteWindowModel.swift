@@ -2705,7 +2705,7 @@ final class SiteWindowModel {
         } catch {
             await LogCenter.shared.append(
                 source: "editor", stream: .stderr,
-                text: "Saving website title failed: \(error.localizedDescription)"
+                text: "Saving website title failed: \(OwnerPhrasing.technicalDetail(for: error))"
             )
         }
     }
