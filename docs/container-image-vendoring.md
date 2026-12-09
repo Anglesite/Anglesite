@@ -78,6 +78,18 @@ the template's dependency manifests into `Containers/anglesite-dev/` via
 then cleans the staged copies up on exit — they're gitignored build-time
 inputs, not tracked content.
 
+The build itself runs from a world-readable copy of that context under
+`/tmp/anglesite-dev-context.*`, not from the checkout, and the copy is removed
+on exit. This is a workaround for an observed failure, not a known cause: with
+`container` CLI 1.1.0 (builder shim 0.12.0) and a checkout at
+`~/Developer/github.com/Anglesite/anglesite`, the build log showed
+`transferring context: 2B` and every `COPY` of a staged file failed with
+`not found`, also after `container builder stop` / `delete`. A copy of the same
+staged context in `/tmp` got its `COPY` steps through. If you see
+`transferring context: 2B` again, note where your checkout is.
+`scripts/vendor-container-image.test.sh` checks the copy, its permissions and
+its cleanup with a stubbed `container` CLI.
+
 ### 2. Vendor the kernel + initfs
 
 ```sh
@@ -214,12 +226,14 @@ outside the parent repo entirely. Set it explicitly:
 export ANGLESITE_SIDECAR_SRC=/path/to/github.com/Anglesite/anglesite-skills
 ```
 
-Staging also enforces a minimum sidecar version (currently 1.9.0, matching the
-CI sidecar pin in `.github/workflows/ci.yml`) — a too-old checkout still
-builds and boots but silently breaks the MCP path (`tools/call` 400s), so
-`stage_dev_image_context` fails loudly instead of baking that mismatch into
-the image. Bump both pins together when the sidecar's minimum requirement
-changes.
+Staging also enforces a minimum sidecar version (currently 1.15.0) — a
+too-old checkout still builds and boots but silently breaks part of the app:
+before 1.9.0 the whole MCP path (`tools/call` 400s), before 1.15.0 the block
+editor's Duplicate and in-canvas text editing. So `stage_dev_image_context` fails loudly
+instead of baking that mismatch into the image. This minimum is the oldest
+sidecar the app fully works with. It is not the CI sidecar pin in
+`.github/workflows/ci.yml`, which can be newer. Raise the minimum only when an
+app feature stops working with an older sidecar.
 
 ## See also
 

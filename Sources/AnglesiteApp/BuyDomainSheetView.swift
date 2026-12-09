@@ -24,6 +24,7 @@ struct BuyDomainSheetView: View {
             CloudflareOAuthSignInView(
                 reason: String(localized: "Buying a domain needs a one-time sign-in to your Cloudflare account."),
                 tokenVerification: model.tokenVerification,
+                signInHint: model.signInHint,
                 onSignIn: { model.beginSignIn() },
                 onCancel: { model.cancelSignIn() })
         }

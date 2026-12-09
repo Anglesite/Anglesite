@@ -1,0 +1,48 @@
+/* Decoration colours for content blocks (#2432): the brand primary and accent, with their
+   lightness clamped so the marks they draw (Steps' circles and line, Callout's and Badge's
+   variant borders, Tabs' selected bar) keep at least 3:1 against the page (WCAG 1.4.11).
+
+   Theme packs, and the built-in themes on the template's own palette, keep --color-primary and
+   --color-accent at one value in both schemes (ThemeApplier rewrites them file-wide), so the raw
+   tokens can vanish on a dark page, and a pale accent can vanish on a light one. These keep the
+   hue and chroma and move only OKLCH lightness: down to 0.55 at most on a light page, up to 0.72
+   at least on a dark one, in either scheme (see the light rule below). Over the whole sRGB
+   cube, either bound holds 3.4:1 or better against every background and surface the template, its
+   packs and the design interview can produce, whichever way the browser brings an out-of-gamut
+   result back into sRGB. A colour already inside the bound is unchanged.
+
+   This file lives in src/lib/ so it reaches every site with the blocks that import it: the app
+   keeps src/lib/ current on every open, while a block added to an older site arrives alone.
+   src/lib/content-blocks.spec.ts works the clamp out and checks it on every palette. */
+
+:root {
+  --color-primary-ui: var(--color-primary);
+  --color-accent-ui: var(--color-accent);
+}
+
+/* A browser without relative colours keeps the raw tokens above. */
+@supports (color: oklch(from red min(l, 0.5) c h)) {
+  /* The light scheme usually paints a light page, but not always: the design interview can
+     generate a dark palette into the same top-level :root. DesignTokenWriter writes the range
+     with every design (the dark one below for a dark page, this fallback for a light one), so
+     the clamp always moves toward contrast with the page it is on. */
+  :root {
+    --color-primary-ui: oklch(from var(--color-primary) clamp(var(--ui-lightness-min, 0), l, var(--ui-lightness-max, 0.55)) c h);
+    --color-accent-ui: oklch(from var(--color-accent) clamp(var(--ui-lightness-min, 0), l, var(--ui-lightness-max, 0.55)) c h);
+  }
+
+  /* The same two selectors Callout and Badge use for their dark borders, which match a pack's
+     light/dark toggle (packs/cactus): the system's dark scheme unless the visitor picked light,
+     and an explicit dark pick whatever the system says. */
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --color-primary-ui: oklch(from var(--color-primary) max(l, 0.72) c h);
+      --color-accent-ui: oklch(from var(--color-accent) max(l, 0.72) c h);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --color-primary-ui: oklch(from var(--color-primary) max(l, 0.72) c h);
+    --color-accent-ui: oklch(from var(--color-accent) max(l, 0.72) c h);
+  }
+}

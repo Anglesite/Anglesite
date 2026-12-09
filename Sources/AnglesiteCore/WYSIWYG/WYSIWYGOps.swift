@@ -129,6 +129,20 @@ public struct BlockNodeContent: Codable, Equatable, Sendable {
     /// See `BlockNode.manifestName`'s doc comment — identical purpose, `BlockNodeContent` is
     /// `BlockNode` minus `id`.
     public var manifestName: String?
+    /// The id of the existing block this insert copies, with its whole subtree (#2351). Set only
+    /// by Duplicate. A host that has the page source copies that block's markup itself
+    /// (`SidecarWYSIWYGHostTransport` sends the sidecar's `duplicateBlock` op), because the other
+    /// fields here describe only the block's own tag, props, and text: `slots` names the
+    /// original's children, and copying those ids would make the two blocks share children.
+    /// `StubWYSIWYGHostTransport` deep-copies the subtree with fresh ids.
+    ///
+    /// When this is set, the op's `parentId`/`slot`/`index` are ignored on the sidecar: the copy
+    /// always lands as the original's next sibling. Set it only for an insert at that position.
+    ///
+    /// Swift-only addition to TS's `Omit<BlockNode, "id">`: the synthesized `Codable` encodes it
+    /// when set, but the JS engine never sets it, and it ignores the key if it ever sees it.
+    public var duplicateOf: BlockId?
+
     /// The block's whole source markup, children and text included, when the app has it — set
     /// only by block Paste (#2316), from the markup the sidecar returned when the block was cut.
     /// When present, `WYSIWYGOpTranslator` inserts it verbatim as a `raw` node and
@@ -139,7 +153,7 @@ public struct BlockNodeContent: Codable, Equatable, Sendable {
     /// adds any the destination page lacks. Ignored when `markup` is `nil`.
     public var imports: [ComponentStructureEditBuilder.RawImport]?
 
-    public init(kind: BlockKind, componentName: String, props: [String: PropValue], slots: [String: [BlockId]], sourceSpan: [Int], richText: [RichTextRun]? = nil, manifestName: String? = nil, markup: String? = nil, imports: [ComponentStructureEditBuilder.RawImport]? = nil) {
+    public init(kind: BlockKind, componentName: String, props: [String: PropValue], slots: [String: [BlockId]], sourceSpan: [Int], richText: [RichTextRun]? = nil, manifestName: String? = nil, markup: String? = nil, imports: [ComponentStructureEditBuilder.RawImport]? = nil, duplicateOf: BlockId? = nil) {
         self.kind = kind
         self.componentName = componentName
         self.props = props
@@ -149,6 +163,7 @@ public struct BlockNodeContent: Codable, Equatable, Sendable {
         self.manifestName = manifestName
         self.markup = markup
         self.imports = imports
+        self.duplicateOf = duplicateOf
     }
 }
 

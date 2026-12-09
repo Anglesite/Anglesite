@@ -160,4 +160,20 @@ struct WYSIWYGOpTranslatorTests {
         #expect(node["kind"] == .string("component"))
         #expect(component["manifestBlock"] == nil)
     }
+
+    // #2351: a duplicate names the original by id, so the sidecar copies its whole subtree from
+    // the source. A plain insertBlock would name only the tag and lose the children.
+    @Test func translatesDuplicateInsertToDuplicateBlockByOriginalId() {
+        let content = BlockNodeContent(
+            kind: .element, componentName: "section", props: ["class": .string("hero")],
+            slots: ["default": ["n6", "n7"]], sourceSpan: [10, 90], duplicateOf: "n5")
+        let op = Op.insertBlock(parentId: rootParentID, slot: "default", index: 3, newId: "app-uuid", block: content)
+        let message = WYSIWYGOpTranslator.translate(op, requestId: "req-9", path: "src/pages/index.astro", baseVersion: "sha256:abc", rootId: "n0")
+        #expect(message.op == EditMessage.Op.duplicateBlock)
+        #expect(message.component == .object([
+            "path": .string("src/pages/index.astro"),
+            "baseVersion": .string("sha256:abc"),
+            "nodeId": .string("n5"),
+        ]))
+    }
 }

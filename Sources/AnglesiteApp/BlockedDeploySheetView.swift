@@ -9,7 +9,10 @@ import AnglesiteCore
 /// page gets a "Show the Page" button that closes the sheet and opens that page (#2288) — or
 /// repair it where the scan says the app may (#2306): "Remove It" keeps an environment file out
 /// of what Anglesite sends, and "Make It a Link" opens the page and makes an email a link. A
-/// repair never retries the publish or backup; the owner does that when ready. Because
+/// repair never retries the publish or backup; the owner does that when ready. The one
+/// exception is the snapshot (#2350): an environment file in earlier saved versions has no
+/// repair that keeps history, so its button *is* the retry — it backs up or publishes again,
+/// sending the current files only. Because
 /// the owner can't override it, the sheet has to say more than a bypassable warning would
 /// (#2211): what was found and what publishing it would do, in the owner's terms; where it is,
 /// as a page address; and — always — that nothing left the Mac. The scan's own wording and file
@@ -60,6 +63,10 @@ struct BlockedDeploySheetView: View {
     var onShowPage: ((BlockedFindingTarget) -> Void)? = nil
     /// "Remove It" on an environment-file finding (#2306). `nil` hides the button.
     var onRemoveFile: ((String) async -> IgnoreFileRepair.Outcome)? = nil
+    /// "Back Up Current Files Only" / "Publish Current Files Only" on an environment file in
+    /// earlier versions (#2350): closes the sheet and runs the backup or publish again as a
+    /// snapshot. `nil` hides the button (a deploy sends no saved versions).
+    var onSnapshot: (() -> Void)? = nil
     let onDismiss: () -> Void
 
     var body: some View {
@@ -72,8 +79,8 @@ struct BlockedDeploySheetView: View {
                         .font(.subheadline).fontWeight(.semibold)
                     ForEach(Array(failures.enumerated()), id: \.offset) { _, failure in
                         FindingCard(
-                            finding: OwnerFacingCopy.gate(failure), severity: .blocker,
-                            onShowPage: onShowPage, onRemoveFile: onRemoveFile)
+                            finding: OwnerFacingCopy.gate(failure), severity: .blocker, context: context,
+                            onShowPage: onShowPage, onRemoveFile: onRemoveFile, onSnapshot: onSnapshot)
                     }
                     if !warnings.isEmpty {
                         Divider().padding(.vertical, 4)
@@ -83,7 +90,9 @@ struct BlockedDeploySheetView: View {
                         Text("These don't stop publishing.")
                             .font(.caption).foregroundStyle(.secondary)
                         ForEach(Array(warnings.enumerated()), id: \.offset) { _, warning in
-                            FindingCard(finding: OwnerFacingCopy.gate(warning), severity: .advisory, onShowPage: onShowPage, onRemoveFile: nil)
+                            FindingCard(
+                                finding: OwnerFacingCopy.gate(warning), severity: .advisory, context: context,
+                                onShowPage: onShowPage, onRemoveFile: nil, onSnapshot: nil)
                         }
                     }
                 }
@@ -136,8 +145,10 @@ private struct FindingCard: View {
 
     let finding: OwnerFacingCopy.GateFinding
     let severity: Severity
+    let context: BlockedDeploySheetView.Context
     let onShowPage: ((BlockedFindingTarget) -> Void)?
     let onRemoveFile: ((String) async -> IgnoreFileRepair.Outcome)?
+    let onSnapshot: (() -> Void)?
 
     /// Where "Remove It" is (#2306). Kept per card: the sheet's findings don't change while it's
     /// open, and the next publish or backup scans again.
@@ -200,6 +211,17 @@ extension FindingCard {
                 }
             case .ignoreFile(let path)?:
                 if let onRemoveFile { removeControl(path: path, onRemoveFile: onRemoveFile) }
+            case .snapshotBackup?:
+                if let onSnapshot {
+                    switch context {
+                    case .backup:
+                        Button("Back Up Current Files Only", action: onSnapshot)
+                            .accessibilityHint(Text("Closes this message and backs up your site as it is now, without the earlier versions."))
+                    case .shipping:
+                        Button("Publish Current Files Only", action: onSnapshot)
+                            .accessibilityHint(Text("Closes this message and publishes your site as it is now, without the earlier versions."))
+                    }
+                }
             case nil:
                 EmptyView()
             }
@@ -238,7 +260,7 @@ extension FindingCard {
     }
 
     private static var removedText: String {
-        String(localized: "Fixed. The file stays on this Mac, and Anglesite won't send it.")
+        String(localized: "Fixed. The file stays on this Mac, and Anglesite won't send it. If it holds passwords or keys that were backed up or published before, change them.")
     }
 
     private static var removeFailedText: String {

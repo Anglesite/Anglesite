@@ -40,6 +40,16 @@ public struct HTTPRepoProvider: RepoProvider {
     /// succeeds deliberately name the repository URL in their message: the remote now exists and
     /// the user owns it, so a bare "couldn't push" would misleadingly suggest nothing happened.
     public func createAndPush(name: String, isPrivate: Bool, source: URL) async throws -> RemoteRepo {
+        try await create(name: name, isPrivate: isPrivate, source: source, push: true)
+    }
+
+    /// Creates the remote repository and wires `origin`, without pushing (#2350): the caller
+    /// sends a snapshot of the current files instead.
+    public func create(name: String, isPrivate: Bool, source: URL) async throws -> RemoteRepo {
+        try await create(name: name, isPrivate: isPrivate, source: source, push: false)
+    }
+
+    private func create(name: String, isPrivate: Bool, source: URL, push: Bool) async throws -> RemoteRepo {
         let token = try readToken()
 
         let created: RemoteRepo
@@ -61,6 +71,7 @@ public struct HTTPRepoProvider: RepoProvider {
         if case .failure(let error) = repo.addRemote(named: "origin", url: url) {
             throw RepoBootstrapError(reason: "Created \(created.url.absoluteString), but couldn't set its origin remote: \(error.localizedDescription)")
         }
+        guard push else { return created }
 
         // `ensureCommittable` (RepoBootstrap's preflight) has already run by the time
         // `createAndPush` is called, so HEAD always resolves; "main" only guards a detached HEAD,

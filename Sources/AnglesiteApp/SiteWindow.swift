@@ -573,12 +573,21 @@ struct SiteWindow: View {
             SyncStatusView(model: model.sync)
                 .accessibilityIdentifier(AXID.toolbar(.sync))
 
+        case .saveStatus:
+            SaveStatusView(status: model.saveStatus) {
+                Task { await model.saveAllEdits() }
+            }
+            .accessibilityIdentifier(AXID.toolbar(.saveStatus))
+
         case .publishStatus:
             PublishStatusView(
                 status: model.publishStatus,
                 lastPublished: model.deploy.lastPublished,
                 canShowBlockedDetails: model.deploy.hasBlockedDetails,
-                onShowBlockedDetails: { model.deploy.presentBlocked() }
+                onShowBlockedDetails: { model.deploy.presentBlocked() },
+                onResume: { model.resumePublishing() },
+                liveVersionDate: model.liveVersionDate,
+                onShowEarlierVersions: model.canShowEarlierVersions ? { model.showEarlierVersions() } : nil
             )
             .accessibilityIdentifier(AXID.toolbar(.publishStatus))
 
@@ -811,14 +820,31 @@ struct SiteWindow: View {
             }
 
         case .chat:
+            // #2318: a dot while assistant proposals wait and the chat panel (where their cards
+            // live) is hidden — e.g. a description for an image dropped on the live page.
+            let proposalsWaiting = !model.chatPresented && !model.assistantProposals.pending.isEmpty
             Button {
                 model.toggleChat()
             } label: {
-                Label("Chat", systemImage: model.chatPresented
-                    ? "bubble.left.and.bubble.right.fill"
-                    : "bubble.left.and.bubble.right")
+                Label {
+                    Text("Chat")
+                } icon: {
+                    Image(systemName: model.chatPresented
+                        ? "bubble.left.and.bubble.right.fill"
+                        : "bubble.left.and.bubble.right")
+                        .overlay(alignment: .topTrailing) {
+                            if proposalsWaiting {
+                                Circle()
+                                    .fill(Color.accentColor)
+                                    .frame(width: 6, height: 6)
+                                    .offset(x: 3, y: -3)
+                            }
+                        }
+                }
             }
-            .help(model.chatPresented ? "Hide chat panel" : "Show chat panel")
+            .help(proposalsWaiting ? Text("Show chat to review a suggestion")
+                  : (model.chatPresented ? Text("Hide chat panel") : Text("Show chat panel")))
+            .accessibilityValue(proposalsWaiting ? Text("Suggestion waiting") : Text(""))
             .accessibilityIdentifier(AXID.toolbar(.chat))
 
         case .wysiwygPalette:
@@ -841,13 +867,31 @@ struct SiteWindow: View {
             .accessibilityIdentifier(AXID.toolbar(.websiteInspector))
 
         case .inspector:
+            // #2318: a dot on the icon while an assistant suggestion waits for the selected block
+            // and the selection inspector is closed — the card lives in the inspector, so without
+            // this a sighted owner with the panel hidden would never learn it exists.
+            let suggestionWaiting = model.preview.wysiwygCanvas?.selectedBlockHasPendingSuggestion == true
+                && !(inspectorShown && activeInspector == .selection)
             Button {
                 toggleSelectionInspector()
             } label: {
-                Label("Inspector", systemImage: "sidebar.right")
+                Label {
+                    Text("Inspector")
+                } icon: {
+                    Image(systemName: "sidebar.right")
+                        .overlay(alignment: .topTrailing) {
+                            if suggestionWaiting {
+                                Circle()
+                                    .fill(Color.accentColor)
+                                    .frame(width: 6, height: 6)
+                                    .offset(x: 3, y: -3)
+                            }
+                        }
+                }
             }
             .disabled(model.inspectorSelection == nil)
-            .help("Show or hide the inspector")
+            .help(suggestionWaiting ? Text("Show the inspector to review a suggestion") : Text("Show or hide the inspector"))
+            .accessibilityValue(suggestionWaiting ? Text("Suggestion waiting") : Text(""))
             .accessibilityIdentifier(AXID.toolbar(.inspector))
         }
     }
@@ -1182,6 +1226,12 @@ struct SiteWindow: View {
                         toolbarItemContent(.sync, site: site)
                     }
 
+                    // Whether the owner's work is saved (#2289): Saved / Edited / Saving… /
+                    // Couldn't save. Kept beside, and separate from, the publish status.
+                    ToolbarItem(id: SiteToolbarItemID.saveStatus.rawValue, placement: .primaryAction) {
+                        toolbarItemContent(.saveStatus, site: site)
+                    }
+
                     // What visitors see right now (#2212): Live / Changes waiting / Publishing… /
                     // Waiting for connection / Not published / Couldn't publish.
                     ToolbarItem(id: SiteToolbarItemID.publishStatus.rawValue, placement: .primaryAction) {
@@ -1407,6 +1457,13 @@ struct SiteWindow: View {
         .sheet(isPresented: $bindableModel.aiSearch.sheetPresented) {
             AISearchSheetView(model: model.aiSearch, sourceDirectory: site.sourceDirectory)
         }
+        .sheet(isPresented: $bindableModel.earlierVersions.sheetPresented, onDismiss: { model.earlierVersions.close() }) {
+            EarlierVersionsSheetView(
+                model: model.earlierVersions,
+                siteURL: model.deploy.lastPublished?.url,
+                isEmDashSite: model.showsOpenEmDash,
+                onSignIn: { model.deploy.beginSignInWithCloudflare() })
+        }
         .sheet(isPresented: $bindableModel.agentReadiness.sheetPresented) {
             AgentReadinessSheetView(model: model.agentReadiness)
         }
@@ -1468,7 +1525,8 @@ struct SiteWindow: View {
                         model.pendingBlockedFinding = target
                         model.publish.dismissBlocked()
                     },
-                    onRemoveFile: { await model.removeFindingFile($0) }
+                    onRemoveFile: { await model.removeFindingFile($0) },
+                    onSnapshot: { model.publish.publishCurrentFilesOnly() }
                 ) {
                     model.publish.dismissBlocked()
                 }
@@ -1483,7 +1541,8 @@ struct SiteWindow: View {
                         model.pendingBlockedFinding = target
                         model.backup.dismissBlocked()
                     },
-                    onRemoveFile: { await model.removeFindingFile($0) }
+                    onRemoveFile: { await model.removeFindingFile($0) },
+                    onSnapshot: { model.backup.backupCurrentFilesOnly() }
                 ) {
                     model.backup.dismissBlocked()
                 }
@@ -1678,6 +1737,23 @@ struct SiteWindow: View {
                     }
             }
         }
+        // Leaving an editor whose save failed (#2289). Unlike Revert below, Keep Editing is the
+        // Return-key default: the owner didn't ask to discard anything, and the lost edits have no
+        // in-app recovery — the Ban dialog's exception, with the dead Esc that comes with it. The
+        // setter has no side effect; each button answers the prompt itself, the same rule as the
+        // delete confirmation below.
+        .alert(
+            "Couldn't save your changes",
+            isPresented: Binding(get: { model.failedSaveLeavePrompt != nil }, set: { _ in })
+        ) {
+            Button("Keep Editing", role: .cancel) { model.resolveFailedSaveLeave(discard: false) }
+                .keyboardShortcut(.defaultAction)
+            Button("Discard Changes", role: .destructive) { model.resolveFailedSaveLeave(discard: true) }
+        } message: {
+            if let prompt = model.failedSaveLeavePrompt {
+                Text("If you leave, the changes that couldn't be saved are lost. \(prompt.message)")
+            }
+        }
         // Revert is the Return-key default (#1736), the same shape as the delete sheet below (#1733):
         // SwiftUI gives a `.destructive` button no key equivalent, so without it the alert had no
         // default button at all — Return did nothing and only Esc worked. An NSAlert button holds a
@@ -1860,6 +1936,7 @@ struct SiteWindow: View {
                     selection: selection,
                     canvasWebView: componentCanvasWebView,
                     previewBaseURL: model.preview.readyURL,
+                    onRetrySave: { Task { await model.saveAllEdits() } },
                     tab: $siteInspectorTab
                 )
             }
@@ -2185,7 +2262,7 @@ struct SiteWindow: View {
                     // The model right after the insert is the suggestion's baseline: if the owner
                     // writes their own description while the model works, `offerSuggestion` sees
                     // the change and drops the suggestion instead of offering to overwrite it.
-                    guard case .applied(let insertedModel) = inserted, AppSettings.shared.autoGenerateAltText else { return }
+                    guard case .applied(let insertedModel) = inserted, AssistantSwitch.isOn(), AppSettings.shared.autoGenerateAltText else { return }
                     let proposer = WYSIWYGAltTextProposer(
                         produce: { imageURL, context in
                             let conventions = await model.currentProjectConventions()

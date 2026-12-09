@@ -110,10 +110,9 @@ struct PlistEditorView: View {
         MainPaneTakeoverHeader(systemImage: "gearshape", onDone: onDone) {
             Text("Settings")
         } accessory: {
-            if model.hasAnyUnsavedEdits {
-                Circle().fill(.secondary).frame(width: 7, height: 7)
-                    .help("Unsaved changes")
-            }
+            // Whether the edits are saved shows in the toolbar's save status (#2289), not a
+            // color-only dot here.
+            EmptyView()
         }
     }
 
@@ -686,7 +685,7 @@ struct PlistEditorView: View {
             if model.mtaStsSettings.mode != .disabled {
                 SettingsBox(title: "Required DNS Records") {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Point mta-sts.\(displayDomain) at this published site and ensure it has a valid HTTPS certificate. Publish DNS Records adds these TXT records for you. The MTA-STS ID changes automatically when this policy changes.")
+                        Text("Publish DNS Records adds these TXT records and connects mta-sts.\(displayDomain) to this site, so mail servers can read the policy. The MTA-STS ID changes automatically when this policy changes.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                         if mtaStsDNSRecords.isEmpty {
@@ -710,6 +709,24 @@ struct PlistEditorView: View {
             if model.isSavingMtaSts || model.isPublishingMtaStsDNS {
                 ProgressView().controlSize(.small)
             }
+            // This tab's own result. The list above the tabs shows `mtaStsError` only while
+            // another tab is selected, so without this a failed publish here said nothing.
+            if let mtaStsError = model.mtaStsError {
+                Label(mtaStsError, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .font(.callout)
+            } else if let outcome = model.mtaStsHostOutcome {
+                let message = PlistEditorModel.mtaStsHostMessage(outcome)
+                Label(message.text, systemImage: message.symbol)
+                    .foregroundStyle(message.isProblem ? AnyShapeStyle(Color.orange) : AnyShapeStyle(HierarchicalShapeStyle.secondary))
+                    .font(.callout)
+            }
+        }
+        .alert("Replace the existing mail settings?", isPresented: $model.mtaStsReplaceConfirmationPresented) {
+            Button("Replace", role: .destructive) { Task { await model.confirmMtaStsReplacement() } }
+            Button("Cancel", role: .cancel) { model.cancelMtaStsReplacement() }
+        } message: {
+            Text("Your domain already has a different setting at \(model.mtaStsReplacementNames.formatted(.list(type: .and))). Mail servers need only this site's policy there. If another service added the old setting, that service can stop working.")
         }
     }
 
