@@ -262,13 +262,17 @@ final class SiteWindowModel {
     func makeEditReviewer(sourceDirectory: URL) -> AssistantProposalReviewer {
         let inbox = assistantProposals
         return { [weak self] proposal, apply in
+            // Every file the change wrote becomes one ⌘Z step (#2330: a theme writes several).
             let undoable = AssistantEditSnapshot.wrap(
-                apply, relativePath: proposal.filePath, sourceDirectory: sourceDirectory,
-                register: { path, before, after in
+                apply, relativePaths: proposal.filePaths, sourceDirectory: sourceDirectory,
+                register: { changes in
                     await MainActor.run {
-                        self?.contentUndoCoordinator.register(ContentUndoCoordinator.Mutation(
-                            relativePath: path, before: before, after: after,
-                            actionName: String(localized: "Assistant Suggestion")))
+                        let actionName = String(localized: "Assistant Suggestion")
+                        self?.contentUndoCoordinator.register(group: changes.map {
+                            ContentUndoCoordinator.Mutation(
+                                relativePath: $0.relativePath, before: $0.before, after: $0.after,
+                                actionName: actionName)
+                        })
                     }
                 })
             return await inbox.review(proposal, apply: undoable)
