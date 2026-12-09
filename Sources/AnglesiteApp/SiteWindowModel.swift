@@ -2531,7 +2531,7 @@ final class SiteWindowModel {
                     ])
             }
         } else {
-            contentActionError = String(localized: "Anglesite couldn't make this email address a link. It's marked on the page: select it, then choose Format ▸ Add Link, or delete it.")
+            contentActionError = ContentActionFailure.plain(String(localized: "Anglesite couldn't make this email address a link. It's marked on the page: select it, then choose Format ▸ Add Link, or delete it."))
         }
     }
 
@@ -2585,7 +2585,7 @@ final class SiteWindowModel {
         // (it can be in a link address or hidden data), say so rather than leave the owner
         // looking for a mark that isn't there.
         if !result.exact {
-            contentActionError = String(localized: "Anglesite opened the page, but couldn't find the exact place on it. The item may be in a link or in hidden page data.")
+            contentActionError = ContentActionFailure.plain(String(localized: "Anglesite opened the page, but couldn't find the exact place on it. The item may be in a link or in hidden page data."))
         }
     }
 
