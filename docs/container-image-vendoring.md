@@ -78,6 +78,18 @@ the template's dependency manifests into `Containers/anglesite-dev/` via
 then cleans the staged copies up on exit — they're gitignored build-time
 inputs, not tracked content.
 
+The build itself runs from a world-readable copy of that context under
+`/tmp/anglesite-dev-context.*`, not from the checkout, and the copy is removed
+on exit. This is a workaround for an observed failure, not a known cause: with
+`container` CLI 1.1.0 (builder shim 0.12.0) and a checkout at
+`~/Developer/github.com/Anglesite/anglesite`, the build log showed
+`transferring context: 2B` and every `COPY` of a staged file failed with
+`not found`, also after `container builder stop` / `delete`. A copy of the same
+staged context in `/tmp` got its `COPY` steps through. If you see
+`transferring context: 2B` again, note where your checkout is.
+`scripts/vendor-container-image.test.sh` checks the copy, its permissions and
+its cleanup with a stubbed `container` CLI.
+
 ### 2. Vendor the kernel + initfs
 
 ```sh
