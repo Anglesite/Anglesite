@@ -678,6 +678,12 @@
     "Anglesite already supports this — redeploy the site to pick it up." : {
 
     },
+    "Anglesite applied only part of the design, then stopped." : {
+
+    },
+    "Anglesite applied only part of the theme, then stopped." : {
+
+    },
     "Anglesite can check new comments on this Mac before they appear on your site and hold anything that looks like spam for you to review. The screening model stays on your Mac and never sends your comments anywhere. Progress shows in Settings › General, where you can also download or remove it later." : {
 
     },
@@ -691,6 +697,9 @@
 
     },
     "Anglesite can't open “%@” because some of its files are missing. Nothing was deleted. Restore the missing files from a backup, or remove the site from Anglesite with its row menu." : {
+
+    },
+    "Anglesite can't place effects on this page." : {
 
     },
     "Anglesite can't preview this page's share card until the site preview is running." : {
@@ -762,6 +771,12 @@
     "Anglesite couldn't find a channel to follow this feed in. Click Try Again." : {
 
     },
+    "Anglesite couldn't find where your site keeps its colors and fonts, so it didn't apply the design." : {
+
+    },
+    "Anglesite couldn't find where your site keeps its colors and fonts, so it didn't apply the theme." : {
+
+    },
     "Anglesite couldn't finish signing in to your site." : {
 
     },
@@ -796,6 +811,9 @@
 
     },
     "Anglesite couldn't load more followers." : {
+
+    },
+    "Anglesite couldn't load the designs from freedesignmd.com." : {
 
     },
     "Anglesite couldn't load the posts from %@." : {
@@ -861,7 +879,16 @@
     "Anglesite couldn't open “%@”." : {
 
     },
+    "Anglesite couldn't place the effect because this site's preview needs an update." : {
+
+    },
+    "Anglesite couldn't place the effect. Try again." : {
+
+    },
     "Anglesite couldn't reach your site to load your followers." : {
+
+    },
+    "Anglesite couldn't reach your site's preview, so it didn't place the effect." : {
 
     },
     "Anglesite couldn't read the redirects already saved for this site." : {
@@ -873,7 +900,13 @@
     "Anglesite couldn't read this component's layout, so it can't be edited visually. It may use code Anglesite doesn't understand yet, or an edit made outside Anglesite may have left it incomplete. Your other pages and components aren't affected." : {
 
     },
+    "Anglesite couldn't read this page because part of it isn't written in a way Anglesite understands, so it didn't place the effect." : {
+
+    },
     "Anglesite couldn't read this page's file." : {
+
+    },
+    "Anglesite couldn't read this page, so it didn't place the effect." : {
 
     },
     "Anglesite couldn't read this site's AI usage settings." : {
@@ -939,10 +972,16 @@
     "Anglesite couldn't save the annotation." : {
 
     },
+    "Anglesite couldn't save the design." : {
+
+    },
     "Anglesite couldn't save the inbox capture setting." : {
 
     },
     "Anglesite couldn't save the redirect." : {
+
+    },
+    "Anglesite couldn't save the theme." : {
 
     },
     "Anglesite couldn't save the title because this site's information file is damaged." : {
@@ -1154,6 +1193,9 @@
 
     },
     "Apply a Theme…" : {
+
+    },
+    "Apply the theme again to finish: click Cancel, then choose Website ▸ Apply a Theme…." : {
 
     },
     "Apply this rewrite?" : {
@@ -1559,6 +1601,9 @@
     "Check that this site's domain settings match what's live on Cloudflare" : {
 
     },
+    "Check that your Mac is online, then click Back and Continue to try again. You can also pick a built-in theme instead." : {
+
+    },
     "Check the AI usage settings in the Website inspector, then try again." : {
 
     },
@@ -1749,7 +1794,16 @@
     "Click Add Agent… or Edit… to try again." : {
 
     },
+    "Click Apply This Design again to finish." : {
+
+    },
+    "Click Apply This Design to try again." : {
+
+    },
     "Click Cancel, then choose Sign In… again." : {
+
+    },
+    "Click Cancel, then choose Website ▸ Apply a Theme… to try again." : {
 
     },
     "Click Copy Rewrite and paste it in yourself, or click Done and choose Website ▸ Assistant ▸ Review Copy… for a new review." : {
@@ -2217,12 +2271,6 @@
     "Couldn't Update the Community List" : {
 
     },
-    "Couldn't apply that design: %@" : {
-
-    },
-    "Couldn't apply that theme: %@" : {
-
-    },
     "Couldn't clear the stored credential." : {
 
     },
@@ -2246,6 +2294,9 @@
 
     },
     "Couldn't fetch the page's info — you can still add your own title." : {
+
+    },
+    "Couldn't find that spot on the page — try clicking a different element." : {
 
     },
     "Couldn't find this site's publishing settings — try publishing again." : {
@@ -3057,6 +3108,12 @@
 
     },
     "If the community still shows after you restart Anglesite, leave it again." : {
+
+    },
+    "If your site was edited outside Anglesite, undo that change. Then click Apply This Design to try again." : {
+
+    },
+    "If your site was edited outside Anglesite, undo that change. Then click Cancel and choose Website ▸ Apply a Theme… to try again." : {
 
     },
     "Ignore" : {
@@ -5471,6 +5528,9 @@
 
     },
     "That doesn't look like a web address. Copy the whole address from your browser's address bar, then paste it again." : {
+
+    },
+    "That spot matched more than one place on the page — try a more specific element." : {
 
     },
     "That's a different site — choose the original package folder instead." : {
