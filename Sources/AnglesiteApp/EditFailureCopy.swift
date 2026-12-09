@@ -46,6 +46,12 @@ enum EditFailureCopy {
                 happened: String(localized: "Anglesite couldn't make this change because this site's preview needs an update."),
                 safe: unchanged,
                 next: String(localized: "Update Anglesite, then try again."))
+        case .previewNotRunning:
+            // Nothing was sent, so the page is unchanged (#2464 review).
+            summary = OwnerPhrasing.compose(
+                happened: String(localized: "Your site's preview isn't running yet, so Anglesite didn't make the change."),
+                safe: unchanged,
+                next: String(localized: "Wait until the preview shows your site, then try again."))
         case .previewUnreachable:
             // The call threw, so the router can't tell whether the edit landed.
             summary = OwnerPhrasing.compose(

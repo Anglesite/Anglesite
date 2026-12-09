@@ -164,7 +164,9 @@ struct PreviewView: NSViewRepresentable {
             // same registered router (and so the same sidecar `replace-image-src` path, alt-text
             // post-processing, and chat edit row) the overlay's `anglesite:apply-edit` used.
             // The page shows the reply's `message` in a toast, so a failure is rewritten into
-            // owner copy first; the technical text goes to the Debug pane (#2292).
+            // owner copy first; the technical text goes to the Debug pane (#2292). Unlike the
+            // Component Editor, a cancel is not silent here: the page has already put the old
+            // image back, and the toast is the only sign of why.
             imageReplace: { [router] message in
                 let reply = await router.apply(message)
                 guard reply.failureKind != nil else { return reply }

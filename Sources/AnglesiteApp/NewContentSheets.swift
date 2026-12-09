@@ -463,16 +463,25 @@ struct NewPostSheet: View {
 /// Form/toolbar shape, but prompts for a bare component name passed straight through as the op's
 /// `newName` (the plugin derives the full `src/components/<Name>.astro` path itself). Validates
 /// client-side that the name starts with an uppercase letter — a UX guard, not a substitute for
-/// the plugin's own `invalid-input`/`already-exists` refusals, which surface via `errorMessage`.
+/// the plugin's own `invalid-input`/`already-exists` refusals, which surface as owner copy via `failure`.
 struct ExtractComponentSheet: View {
-    /// Called with the client-side-validated name. Returns an error message to show in-sheet, or
-    /// `nil` on success (which dismisses).
-    let onExtract: (_ name: String) async -> String?
+    /// What an extract attempt came to.
+    enum Outcome {
+        /// The component was extracted; the sheet dismisses.
+        case extracted
+        /// It failed; the sheet shows the owner copy and Show Details (#2292).
+        case failed(OwnerFacingCopy.Failure)
+        /// It was cancelled because the owner moved on; the sheet shows nothing.
+        case canceled
+    }
+
+    /// Called with the client-side-validated name.
+    let onExtract: (_ name: String) async -> Outcome
 
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var isExtracting = false
-    @State private var errorMessage: String?
+    @State private var failure: OwnerFacingCopy.Failure?
 
     var body: some View {
         NavigationStack {
@@ -485,10 +494,11 @@ struct ExtractComponentSheet: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
-                if let errorMessage {
-                    Text(errorMessage)
+                if let failure {
+                    Text(failure.summary)
                         .font(.callout)
                         .foregroundStyle(.red)
+                    if let detail = failure.detail { FailureDetailsView(detail: detail) }
                 }
             }
             .formStyle(.grouped)
@@ -521,15 +531,15 @@ struct ExtractComponentSheet: View {
 
     private func extract() {
         isExtracting = true
-        errorMessage = nil
+        failure = nil
         Task {
-            let error = await onExtract(trimmedName)
+            let outcome = await onExtract(trimmedName)
             await MainActor.run {
                 isExtracting = false
-                if let error {
-                    errorMessage = error
-                } else {
-                    dismiss()
+                switch outcome {
+                case .extracted: dismiss()
+                case .failed(let failure): self.failure = failure
+                case .canceled: break
                 }
             }
         }
