@@ -6092,6 +6092,9 @@
     "Settings to add to your address" : {
 
     },
+    "Setup Tasks" : {
+
+    },
     "Setup didn't finish, and trying again is safe." : {
 
     },
@@ -6168,6 +6171,9 @@
 
     },
     "Show or hide %@" : {
+
+    },
+    "Show or hide setup tasks" : {
 
     },
     "Show or hide the block palette" : {
