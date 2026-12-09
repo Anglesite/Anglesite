@@ -170,6 +170,9 @@ import AnglesiteTestSupport
         func createAndPush(name: String, isPrivate: Bool, source: URL) async throws -> RemoteRepo {
             throw RepoBootstrapError(reason: "not reached")
         }
+        func create(name: String, isPrivate: Bool, source: URL) async throws -> RemoteRepo {
+            throw RepoBootstrapError(reason: "not reached")
+        }
     }
 
     @Test func publishWithARegisteredAppShowsSignInAndRetriesAfterConnecting() async throws {
