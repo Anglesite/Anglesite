@@ -483,6 +483,11 @@ jobs:
       - name: Test stage-dev-image-context.sh sidecar version guard
         run: scripts/lib/stage-dev-image-context.test.sh
 
+      # Stubs the Apple `container` CLI (and rsync), so vendor-container-image.sh's build-context
+      # copy under /tmp, its permissions and its cleanup are checked without a Mac.
+      - name: Test vendor-container-image.sh build context
+        run: scripts/vendor-container-image.test.sh
+
       # Stubs `swift` on PATH and uses a throwaway lock dir, so it never touches the real
       # /tmp/anglesite-swift-test.lock or compiles anything (#1594). No model contention here
       # (this lane never calls the live-model suites), but the lock/retry logic under test is
