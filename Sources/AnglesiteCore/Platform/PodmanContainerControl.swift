@@ -117,6 +117,19 @@ public struct PodmanContainerControl: LocalContainerControl {
         self.flatpakSpawnExecutable = flatpakSpawnExecutable
     }
 
+    /// Sorts a failed `podman run` into the error the owner copy needs (#2461): the tool missing
+    /// (exit 127 — `flatpak-spawn --host` reports a missing host `podman` this way), the image
+    /// missing (exit 125 with podman's "not known"/"no such image" text), or any other boot
+    /// failure. The first two can't be fixed by retrying, so they get their own next steps.
+    static func runFailure(exitCode: Int32, output: String) -> LocalContainerError {
+        let detail = "podman run failed (exit \(exitCode)): \(output)"
+        if exitCode == 127 { return .runtimeMissing(detail) }
+        let lowered = output.lowercased()
+        let imageMissingMarkers = ["image not known", "no such image", "manifest unknown", "unable to find image"]
+        if imageMissingMarkers.contains(where: lowered.contains) { return .imageUnavailable(detail) }
+        return .bootFailed(detail)
+    }
+
     /// Resolves the actual executable + argv for a podman invocation. Outside a Flatpak sandbox
     /// this is a transparent passthrough. Inside one, `podmanExecutable` itself is unreachable —
     /// bubblewrap's sandbox doesn't let the app exec arbitrary host binaries — so every call is
@@ -190,13 +203,16 @@ public struct PodmanContainerControl: LocalContainerControl {
                 source: Self.logSource, executable: invocation.executable,
                 arguments: invocation.arguments, logCenter: logCenter)
             guard result.exitCode == 0 else {
-                throw LocalContainerError.bootFailed(
-                    "podman run failed (exit \(result.exitCode)): \(result.stderr.isEmpty ? result.stdout : result.stderr)")
+                throw Self.runFailure(
+                    exitCode: result.exitCode,
+                    output: result.stderr.isEmpty ? result.stdout : result.stderr)
             }
         } catch let error as LocalContainerError {
             throw error
         } catch {
-            throw LocalContainerError.bootFailed("podman run failed: \(error)")
+            // The process never started: podman (or `flatpak-spawn`) isn't installed or can't be
+            // run. Retrying won't help, so say so rather than reporting a boot failure (#2461).
+            throw LocalContainerError.runtimeMissing("podman run failed: \(error)")
         }
 
         // 2. Guest /etc/hosts: the image ships none, and without it even `localhost` becomes a

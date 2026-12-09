@@ -804,6 +804,9 @@
     "Anglesite couldn't connect to Safari." : {
 
     },
+    "Anglesite couldn't connect to the preview." : {
+
+    },
     "Anglesite couldn't create the component." : {
 
     },
@@ -903,6 +906,9 @@
     "Anglesite couldn't load the posts in this channel." : {
 
     },
+    "Anglesite couldn't load this site into the preview." : {
+
+    },
     "Anglesite couldn't load this site's annotations." : {
 
     },
@@ -973,6 +979,9 @@
 
     },
     "Anglesite couldn't publish your site to GitHub." : {
+
+    },
+    "Anglesite couldn't reach Cloudflare to start the preview." : {
 
     },
     "Anglesite couldn't reach Cloudflare." : {
@@ -1186,6 +1195,15 @@
 
     },
     "Anglesite couldn't start signing in to your site." : {
+
+    },
+    "Anglesite couldn't start the preview, because part of Anglesite is missing." : {
+
+    },
+    "Anglesite couldn't start the preview, because this Mac's preview networking is stuck." : {
+
+    },
+    "Anglesite couldn't start the preview." : {
 
     },
     "Anglesite couldn't turn off Onion Routing for %@." : {
@@ -1884,6 +1902,9 @@
     "Choose Logo" : {
 
     },
+    "Choose Restart Networking & Retry. If that doesn't help, quit other apps that run virtual machines, or restart your Mac." : {
+
+    },
     "Choose Try Again to reload the records, and check whether the change is there before you make it again." : {
 
     },
@@ -2097,6 +2118,9 @@
     "Cloudflare didn't accept this publish. Your site online is unchanged, and your edits are saved." : {
 
     },
+    "Cloudflare didn't accept your sign-in, so the preview can't start." : {
+
+    },
     "Cloudflare didn't add the record to %@." : {
 
     },
@@ -2236,6 +2260,9 @@
 
     },
     "Connect a Bluesky account for POSSE syndication to turn this on." : {
+
+    },
+    "Connect a Cloudflare account to preview this site." : {
 
     },
     "Connect a Domain" : {
@@ -5485,6 +5512,9 @@
     "Sign Out" : {
 
     },
+    "Sign in again in Settings." : {
+
+    },
     "Sign in again to publish restricted posts on this site." : {
 
     },
@@ -5904,6 +5934,9 @@
     "The pre-deploy scan found issues that need fixing before this site can ship." : {
 
     },
+    "The preview can't start, because parts of this site need different versions of the same add-on." : {
+
+    },
     "The preview is paused for %@. Start it again to resume." : {
 
     },
@@ -5977,6 +6010,12 @@
 
     },
     "This Mac" : {
+
+    },
+    "This Mac can't run a local preview." : {
+
+    },
+    "This Mac can't run the preview." : {
 
     },
     "This Mac couldn't sign the request, so nothing was sent to your site." : {
