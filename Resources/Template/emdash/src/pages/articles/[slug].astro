@@ -5,6 +5,7 @@
 // stays in EmDash's R2 and is referenced by URL (ADR decision 3).
 import { getEmDashEntry, decodeSlug } from "emdash";
 import { PortableText } from "emdash/ui";
+import type { ComponentProps } from "astro/types";
 import { Schema } from "astro-seo-schema";
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import LicenseLink from "../../components/LicenseLink.astro";
@@ -15,6 +16,9 @@ import { entrySchema } from "../../lib/schema.ts";
 import { ownerName } from "../../lib/profile.ts";
 import { licenseFor } from "../../lib/licensing-data.ts";
 import { tagSlug } from "../../lib/tags.ts";
+
+// EmDash stores the body as Portable Text; give it the type EmDash's own component accepts.
+type PortableTextValue = ComponentProps<typeof PortableText>["value"];
 
 export const prerender = false;
 
@@ -67,7 +71,7 @@ const human = view.publishDate?.toLocaleDateString("en-US", {
     )}
     {view.image && <img class="u-photo" src={view.image} alt={view.imageAlt} />}
     {view.summary && <p class="p-summary">{view.summary}</p>}
-    <div class="e-content"><PortableText value={(entry.data as { content?: unknown }).content ?? []} /></div>
+    <div class="e-content"><PortableText value={(entry.data as { content?: PortableTextValue }).content ?? []} /></div>
     <a class="u-url" href={permalink}>
       {iso && <time class="dt-published" datetime={iso}>{human}</time>}
     </a>

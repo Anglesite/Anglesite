@@ -86,6 +86,18 @@ public enum DesignApplyService {
     static let designContextRelativePath = "DESIGN.md"
     static let productContextRelativePath = "PRODUCT.md"
 
+    /// The `Source/`-relative files ``apply(_:to:fileManager:)-(_,URL,_)`` may write for `input`, so a
+    /// caller can snapshot them first (an accepted assistant theme is one ⌘Z step, #2330).
+    public static func relativePaths(writtenBy input: DesignApplyInput) -> [String] {
+        var paths: [String] = []
+        if !input.cssVars.isEmpty { paths.append(globalCSSRelativePath) }
+        if input.rationaleMarkdown != nil { paths.append(rationaleRelativePath) }
+        paths.append(brandRelativePath)
+        if input.designContextMarkdown != nil { paths.append(designContextRelativePath) }
+        if input.productContextMarkdown != nil { paths.append(productContextRelativePath) }
+        return paths
+    }
+
     /// Applies `input` to a site's `Source/` directory: upserts the CSS vars into `global.css`
     /// (skipped when `cssVars` is empty — see the inline note), overwrites `docs/DESIGN.md` with
     /// the rationale, appends the brand summary to `docs/brand.md`, and (re)generates the
@@ -139,7 +151,11 @@ public enum DesignApplyService {
             try fileManager.createDirectory(at: brandURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             let existingBrand = (try? String(contentsOf: brandURL, encoding: .utf8)) ?? ""
             let entry = "\n## \(input.sourceLabel)\n\n\(input.brandSummary)\n"
-            try (existingBrand + entry).write(to: brandURL, atomically: true, encoding: .utf8)
+            // Skip a repeat of the last entry, so applying the same design again (e.g. Try Again
+            // after a later write failed) doesn't stack a duplicate.
+            if !existingBrand.hasSuffix(entry) {
+                try (existingBrand + entry).write(to: brandURL, atomically: true, encoding: .utf8)
+            }
             written.append(brandRelativePath)
 
             if let designContextMarkdown = input.designContextMarkdown {

@@ -64,15 +64,22 @@ public struct SaveBrandVoiceTool: Tool, Sendable {
     private let engine: ProjectConventionsEngine
     private let store: ProjectConventionsStore
     private let siteID: String
+    /// With a reviewer (production, #2330), the answers wait as a suggestion card and are saved
+    /// only on Use Suggestion. `nil` saves at once.
+    private let reviewer: AssistantProposalReviewer?
 
     /// Binds the tool to one site's conventions engine and store. Pass the *shared* engine —
     /// the same instance `ProjectConventionsModel`'s Style Guide sheet uses — or a chat-driven
     /// save can be silently reverted by a later GUI write persisting a stale engine snapshot
     /// (see the type doc).
-    public init(engine: ProjectConventionsEngine, store: ProjectConventionsStore, siteID: String) {
+    public init(
+        engine: ProjectConventionsEngine, store: ProjectConventionsStore, siteID: String,
+        reviewer: AssistantProposalReviewer? = nil
+    ) {
         self.engine = engine
         self.store = store
         self.siteID = siteID
+        self.reviewer = reviewer
     }
 
     /// Saves the collected answers (only when at least one field has content) and returns the
@@ -86,10 +93,21 @@ public struct SaveBrandVoiceTool: Tool, Sendable {
             avoidPhrases: BrandVoiceInterview.list(arguments.avoidPhrases)
         )
         let reply = SaveBrandVoiceReply.confirmation(for: answers)
-        if BrandVoiceWriter.hasContent(answers) {
+        guard BrandVoiceWriter.hasContent(answers) else { return reply }
+        guard let reviewer else {
+            await BrandVoiceWriter.save(answers, engine: engine, store: store, siteID: siteID)
+            return reply
+        }
+        // The answers are app settings, not site files, so there is no file snapshot.
+        let proposal = AssistantProposal(kind: .brandVoice(answers), text: "")
+        let outcome = await reviewer(proposal) { [engine, store, siteID] _ in
             await BrandVoiceWriter.save(answers, engine: engine, store: store, siteID: siteID)
         }
-        return reply
+        switch outcome {
+        case .applied: return reply
+        case .failed: return "I couldn't save the brand voice. Nothing changed."
+        case .dismissed: return AssistantProposalReply.brandVoiceDismissed
+        }
     }
 }
 #endif

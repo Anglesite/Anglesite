@@ -66,13 +66,16 @@ public enum SocialCalendarMarkdown {
         return out.joined(separator: "\n")
     }
 
+    /// Where ``write(markdown:sourceDirectory:fileManager:)`` saves the calendar, relative to
+    /// `Source/`.
+    public static let relativePath = "docs/social-calendar.md"
+
     /// Writes (or replaces) `docs/social-calendar.md` under the site's `Source/` tree.
     @discardableResult
     public static func write(markdown: String, sourceDirectory: URL,
                              fileManager: FileManager = .default) throws -> URL {
-        let docs = sourceDirectory.appendingPathComponent("docs")
-        try fileManager.createDirectory(at: docs, withIntermediateDirectories: true)
-        let url = docs.appendingPathComponent("social-calendar.md")
+        let url = sourceDirectory.appendingPathComponent(relativePath)
+        try fileManager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try markdown.write(to: url, atomically: true, encoding: .utf8)
         return url
     }
