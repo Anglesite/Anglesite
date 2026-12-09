@@ -14,11 +14,42 @@ public struct ImportSummaryModel: Sendable, Equatable {
     /// e.g. `"12 archive pages were left behind (tags, categories)"` — nil when skippedURLs is empty.
     public var skippedLine: String?
 
-    /// e.g. `"2 parts of the import couldn't be saved"` — nil when nothing failed to write. Only
-    /// ``init(report:)`` sets it: a plan alone has written nothing (#2292).
-    public var notSavedLine: String?
+    /// What failed to write, counted by what it costs the new site (#2292, #2475 review). The
+    /// app builds the owner's sentences from it, so this model adds no English of its own. Empty
+    /// unless ``init(report:)`` was given write problems: a plan alone has written nothing.
+    public var notSaved = NotSaved()
 
-    /// Every problem behind ``attentionLine`` and ``notSavedLine``, one per line, for Show
+    /// Counts of ``ImportReport/writeProblems`` by ``ImportProblem/Kind``.
+    public struct NotSaved: Sendable, Equatable {
+        /// Distinct posts or pages whose file wasn't written. A write problem with no kind (from
+        /// a report saved before kinds existed) counts here too.
+        public var posts = 0
+        /// Distinct images that weren't copied into the site.
+        public var images = 0
+        /// Whether the redirects for old links weren't saved.
+        public var redirects = false
+        /// Whether the imported site name and settings weren't saved.
+        public var settings = false
+
+        /// Whether nothing failed to write.
+        public var isEmpty: Bool { posts == 0 && images == 0 && !redirects && !settings }
+
+        /// Creates empty counts.
+        public init() {}
+
+        /// Counts `problems` by kind, each post or image once however many problems it has.
+        public init(_ problems: [ImportProblem]) {
+            func distinct(_ kinds: Set<ImportProblem.Kind?>) -> Int {
+                Set(problems.filter { kinds.contains($0.kind) }.map(\.sourceURL)).count
+            }
+            posts = distinct([.postNotSaved, nil])
+            images = distinct([.imageNotCopied])
+            redirects = problems.contains { $0.kind == .redirectsNotSaved }
+            settings = problems.contains { $0.kind == .settingsNotSaved }
+        }
+    }
+
+    /// Every problem behind ``attentionLine`` and ``notSaved``, one per line, for Show
     /// Details (#2292) — nil when there are none. The messages can hold paths and raw error
     /// text, so they belong here and never in the summary lines.
     public var problemDetail: String?
@@ -29,12 +60,7 @@ public struct ImportSummaryModel: Sendable, Equatable {
     ///   - report: The report ``ImportTransform`` returned.
     public init(report: ImportReport) {
         self.init(plan: report.plan)
-        let failed = report.writeProblems.count
-        if failed > 0 {
-            self.notSavedLine = failed == 1
-                ? "1 part of the import couldn't be saved"
-                : "\(failed) parts of the import couldn't be saved"
-        }
+        self.notSaved = NotSaved(report.writeProblems)
         let lines = (report.plan.problems + report.writeProblems).map { "\($0.sourceURL): \($0.message)" }
         self.problemDetail = lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
@@ -81,7 +107,6 @@ public struct ImportSummaryModel: Sendable, Equatable {
             self.skippedLine = nil
         }
 
-        self.notSavedLine = nil
         let problemLines = plan.problems.map { "\($0.sourceURL): \($0.message)" }
         self.problemDetail = problemLines.isEmpty ? nil : problemLines.joined(separator: "\n")
     }

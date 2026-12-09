@@ -3782,6 +3782,9 @@
     "Links to other sites need a safety setting" : {
 
     },
+    "Links to your old posts may not reach the new pages." : {
+
+    },
     "Links will be hard to read" : {
 
     },
@@ -5527,9 +5530,6 @@
     "Show Details" : {
 
     },
-    "Show Details lists what wasn't saved, so you can add it by hand." : {
-
-    },
     "Show Details names the campaign. Fix it, then save again." : {
 
     },
@@ -6333,6 +6333,9 @@
     "Title, description, and body can't be edited for this page type yet." : {
 
     },
+    "To try again, import the same export again. That makes another new site, so this one stays as it is. Show Details lists what went wrong." : {
+
+    },
     "Token" : {
 
     },
@@ -7003,6 +7006,9 @@
     "Your site's existing search (Pagefind) keeps working for free either way — AI Search's conversational answers are an opt-in upgrade above it, not a replacement." : {
 
     },
+    "Your site's name and settings from the export weren't saved." : {
+
+    },
     "Your site's preview isn't running yet, so Anglesite didn't make the change." : {
 
     },
@@ -7071,6 +7077,12 @@
       }
     },
     "^[%lld contact](inflect: true)" : {
+
+    },
+    "^[%lld image](inflect: true) couldn't be copied, so some posts still show images from your old site." : {
+
+    },
+    "^[%lld post](inflect: true) couldn't be saved." : {
 
     },
     "claude-code-acp" : {

@@ -3,9 +3,14 @@ import AnglesiteCore
 
 /// The alert after File ▸ Import WordPress Export… (#2292). Before, the alert always said
 /// "Import complete", even when some parts failed to write: `ImportReport.writeProblems` was never
-/// shown. Now a failed write changes the title and adds what happened, what is safe and the next
-/// step. Each problem's message (which can hold paths and raw error text) goes only under Show
-/// Details.
+/// shown. Now a failed write changes the title and adds what each kind of problem means for the
+/// new site, what is safe and the next step. Each problem's message (which can hold paths and raw
+/// error text) goes only under Show Details.
+///
+/// The sentences are built here, localized, from `ImportSummaryModel.notSaved`'s counts — not
+/// from English in Core (#2475 review). The next step never asks the owner to edit an app-owned
+/// file (`redirects.json`, `.site-config`): an import always makes a new site, so importing again
+/// is always safe and leaves this one as it is.
 enum ImportSummaryCopy {
     struct Alert: Equatable {
         let title: String
@@ -17,20 +22,45 @@ enum ImportSummaryCopy {
     static func alert(for report: ImportReport) -> Alert {
         let summary = ImportSummaryModel(report: report)
         var lines: [String] = []
+        // No count line at all, rather than an empty first line, when nothing was counted.
         let counts = summary.countLines.joined(separator: ", ")
         if !counts.isEmpty { lines.append(counts) }
         if let attentionLine = summary.attentionLine { lines.append(attentionLine) }
         if let skippedLine = summary.skippedLine { lines.append(skippedLine) }
 
-        guard let notSavedLine = summary.notSavedLine else {
+        let notSaved = summary.notSaved
+        guard !notSaved.isEmpty else {
             return Alert(title: String(localized: "Import complete"),
                          text: lines.joined(separator: "\n"), detail: summary.problemDetail)
         }
         lines.append(OwnerPhrasing.compose(
-            happened: notSavedLine + ".",
+            happened: happened(notSaved),
             safe: String(localized: "Everything else is in your new site."),
-            next: String(localized: "Show Details lists what wasn't saved, so you can add it by hand.")))
+            next: String(localized: "To try again, import the same export again. That makes another new site, so this one stays as it is. Show Details lists what went wrong.")))
         return Alert(title: String(localized: "Import finished with problems"),
                      text: lines.joined(separator: "\n"), detail: summary.problemDetail)
+    }
+
+    /// One sentence per kind of problem, each saying what it means for the new site.
+    static func happened(_ notSaved: ImportSummaryModel.NotSaved) -> String {
+        var sentences: [String] = []
+        if notSaved.posts > 0 {
+            sentences.append(inflected(AttributedString(localized: "^[\(notSaved.posts) post](inflect: true) couldn't be saved.")))
+        }
+        if notSaved.images > 0 {
+            sentences.append(inflected(AttributedString(localized: "^[\(notSaved.images) image](inflect: true) couldn't be copied, so some posts still show images from your old site.")))
+        }
+        if notSaved.redirects {
+            sentences.append(String(localized: "Links to your old posts may not reach the new pages."))
+        }
+        if notSaved.settings {
+            sentences.append(String(localized: "Your site's name and settings from the export weren't saved."))
+        }
+        return sentences.joined(separator: " ")
+    }
+
+    /// The plain text of an inflected (`^[…](inflect: true)`) localized string.
+    private static func inflected(_ string: AttributedString) -> String {
+        String(string.characters)
     }
 }
