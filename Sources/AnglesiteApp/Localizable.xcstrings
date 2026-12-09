@@ -1032,7 +1032,7 @@
     "Anglesite couldn't reach Cloudflare. Your email protection records are unchanged. Check your internet connection, then try again." : {
 
     },
-    "Anglesite couldn't reach this site. Your site is unchanged. Check your internet connection, then try again." : {
+    "Anglesite couldn't reach this site. Your site is unchanged. Check your internet connection and that your site is published, then try again." : {
 
     },
     "Anglesite couldn't reach your site to load your followers." : {

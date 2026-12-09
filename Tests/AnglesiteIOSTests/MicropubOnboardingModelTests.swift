@@ -175,10 +175,27 @@ struct MicropubOnboardingModelTests {
         let model = makeModel(webAuthenticator: FailingWebAuthenticator())
         await model.configure(site: try makePackage(siteURL: Self.siteOrigin))
         await model.signIn()
-        guard case .failed(.signInFailed) = model.state else {
+        guard case .failed(.signInFailed(let detail)) = model.state else {
             Issue.record("expected .failed(.signInFailed), got \(model.state)")
             return
         }
+        // The payload is the Show Details text (#2292): it names the real error.
+        #expect(detail == OwnerPhrasing.technicalDetail(for: FailingWebAuthenticator.Boom()))
+        #expect(detail.contains("Boom"))
+    }
+
+    @Test("a homepage that answers with an HTTP error is unreachable, with the status as detail")
+    func homepageHTTPErrorIsUnreachableWithStatus() async throws {
+        // The shown copy for this case must not blame the connection alone: the site can be
+        // up and answering 404/500 (#2292 review).
+        let model = makeModel(transport: { request in
+            (Data(), HTTPURLResponse(
+                url: request.url!, statusCode: 404, httpVersion: nil, headerFields: nil)!)
+        })
+        await model.configure(site: try makePackage(siteURL: Self.siteOrigin))
+        await model.signIn()
+        let state = model.state
+        #expect(state == .failed(.siteUnreachable("HTTP 404")))
     }
 
     @Test("a homepage with no rel=micropub fails by naming the missing capability")

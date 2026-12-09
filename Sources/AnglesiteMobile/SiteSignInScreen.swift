@@ -160,11 +160,13 @@ struct SiteSignInScreen: View {
             }
         // Three-part copy with the technical text under Show Details (#2292). Signing in only
         // reads the site and stores a token on this device, so the site is unchanged either way.
+        // `.siteUnreachable` also covers a homepage that answers with an HTTP error, so the next
+        // step names both causes, not only the connection.
         case .siteUnreachable(let detail):
             ContentUnavailableView {
                 Label("Site Unreachable", systemImage: "wifi.slash")
             } description: {
-                Text("Anglesite couldn't reach your site. Your site is unchanged. Check your internet connection, then try again.")
+                Text("Anglesite couldn't reach your site. Your site is unchanged. Check your internet connection and that your site is published, then try again.")
                 details(detail)
             } actions: {
                 retryButton

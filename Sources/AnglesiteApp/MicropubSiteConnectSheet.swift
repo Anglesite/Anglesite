@@ -383,12 +383,14 @@ struct MicropubSiteConnectSheet: View {
             }
         // Three-part copy with the technical text under Show Details (#2292). Signing in only
         // reads the site and stores a token on this Mac, so the site is unchanged either way.
+        // `.siteUnreachable` also covers a homepage that answers with an HTTP error, so the next
+        // step names both causes, not only the connection.
         case .siteUnreachable(let detail):
             ContentUnavailableView {
                 Label("Site Unreachable", systemImage: "wifi.slash")
             } description: {
-                Text("Anglesite couldn't reach this site. Your site is unchanged. Check your internet connection, then try again.")
-                FailureDetailsView(detail: detail)
+                Text("Anglesite couldn't reach this site. Your site is unchanged. Check your internet connection and that your site is published, then try again.")
+                if !detail.isEmpty { FailureDetailsView(detail: detail) }
             } actions: {
                 retryButton
             }
@@ -397,7 +399,7 @@ struct MicropubSiteConnectSheet: View {
                 Label("Sign-In Failed", systemImage: "exclamationmark.triangle")
             } description: {
                 Text("Anglesite couldn't finish signing in to this site. Your site is unchanged. Try again.")
-                FailureDetailsView(detail: detail)
+                if !detail.isEmpty { FailureDetailsView(detail: detail) }
             } actions: {
                 retryButton
             }
