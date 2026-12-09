@@ -48,6 +48,15 @@ struct ShareComposeView: View {
                 Text(errorMessage)
                     .font(.callout)
                     .foregroundStyle(.red)
+                if let errorDetail = model.errorDetail {
+                    DisclosureGroup("Show Details") {
+                        Text(errorDetail)
+                            .font(.caption.monospaced())
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .font(.caption)
+                }
             }
 
             Spacer()
