@@ -360,6 +360,28 @@
     "A phone number" : {
 
     },
+    "A posting calendar for the next %lld weeks." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "A posting calendar for the next week."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "A posting calendar for the next %lld weeks."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "A safety check stopped your latest changes from going live. Visitors still see the version before them." : {
 
     },
@@ -574,6 +596,9 @@
 
     },
     "Adds robots.txt rules refusing known AI-training crawlers (GPTBot, ClaudeBot, and others). This reduces your site's visibility to AI assistants and AI-generated search summaries — it does not affect traditional search engines." : {
+
+    },
+    "Adds these links to “%@”, so readers can find where you shared it." : {
 
     },
     "Adopt as Generated" : {
@@ -1511,13 +1536,22 @@
     "Changed on both Macs" : {
 
     },
+    "Changes a setting on this page." : {
+
+    },
     "Changes made on another Mac couldn't be combined with this one automatically." : {
 
     },
     "Changes made on another Mac couldn't be combined with this one automatically. Your edits on this Mac are unchanged." : {
 
     },
+    "Changes some text on this page." : {
+
+    },
     "Changes waiting" : {
+
+    },
+    "Changes your site’s colors and fonts to the %@ theme." : {
 
     },
     "Changing your Fediverse handle" : {
@@ -2450,6 +2484,9 @@
     "Couldn't update this file — see the debug log for details." : {
 
     },
+    "Couldn’t make this change. Try again, or dismiss it." : {
+
+    },
     "Create" : {
 
     },
@@ -3026,6 +3063,9 @@
     "Font" : {
 
     },
+    "For the image you just placed on this page." : {
+
+    },
     "Form" : {
 
     },
@@ -3057,6 +3097,9 @@
 
     },
     "Frontmatter (read from content.config.ts)" : {
+
+    },
+    "Future writing suggestions will follow it." : {
 
     },
     "General" : {
@@ -3581,7 +3624,13 @@
     "Links to other sites need a safety setting" : {
 
     },
+    "Links to your shared posts" : {
+
+    },
     "Links will be hard to read" : {
+
+    },
+    "Links, one per line" : {
 
     },
     "List" : {
@@ -3663,6 +3712,9 @@
 
     },
     "Make It a Link" : {
+
+    },
+    "Makes this change to the page." : {
 
     },
     "Manage UTM Codes…" : {
@@ -3787,6 +3839,9 @@
     "Name Your Community" : {
 
     },
+    "Names to spell exactly: %@" : {
+
+    },
     "Naming" : {
 
     },
@@ -3794,6 +3849,9 @@
 
     },
     "Needs re-authorization" : {
+
+    },
+    "Never use: %@" : {
 
     },
     "New" : {
@@ -3860,6 +3918,9 @@
 
     },
     "New selector, e.g. .card-footer" : {
+
+    },
+    "New text" : {
 
     },
     "Next Tip" : {
@@ -4865,6 +4926,12 @@
     "Replace the existing mail settings?" : {
 
     },
+    "Replaces an image on this page." : {
+
+    },
+    "Replaces “%@”." : {
+
+    },
     "Replies" : {
 
     },
@@ -5113,6 +5180,9 @@
     "Save to docs/social-calendar.md" : {
 
     },
+    "Save your brand voice" : {
+
+    },
     "Save your website" : {
 
     },
@@ -5294,6 +5364,9 @@
 
     },
     "Sets a display name just for Anglesite. Leave blank to use the site's built-in name." : {
+
+    },
+    "Sets up %@ on your site." : {
 
     },
     "Setting" : {
@@ -5617,6 +5690,9 @@
     "Speaks streaming chat responses (start, and the reply when it finishes) and publishing progress (start, errors, and the final result) as VoiceOver announcements. Turn off if you prefer to read these surfaces by navigating to them yourself." : {
 
     },
+    "Speaks to: %@" : {
+
+    },
     "Standard error" : {
 
     },
@@ -5724,6 +5800,9 @@
     "Suggested Links" : {
 
     },
+    "Suggested edit" : {
+
+    },
     "Suggested fix: %@" : {
 
     },
@@ -5734,6 +5813,15 @@
 
     },
     "Suggested rewrite" : {
+
+    },
+    "Suggested setup" : {
+
+    },
+    "Suggested social media plan" : {
+
+    },
+    "Suggested theme" : {
 
     },
     "Suggestion waiting" : {
@@ -5991,6 +6079,9 @@
     "This image looks decorative. Leave its description empty so screen readers skip it." : {
 
     },
+    "This image looks decorative. Use Suggestion clears its description so screen readers skip it." : {
+
+    },
     "This image's file is missing from the site." : {
 
     },
@@ -6135,10 +6226,16 @@
     "Token verified" : {
 
     },
+    "Tone: %@" : {
+
+    },
     "Too late to stop: your changes are already going online." : {
 
     },
     "Top" : {
+
+    },
+    "Topics: %@." : {
 
     },
     "Track errors in your site's Workers" : {
@@ -6305,6 +6402,12 @@
 
     },
     "Use Suggestion" : {
+
+    },
+    "Use Suggestion saves the calendar with your site." : {
+
+    },
+    "Use Suggestion sets it up now." : {
 
     },
     "Use This Page" : {
@@ -6509,6 +6612,9 @@
 
     },
     "When your Bluesky account is connected, Anglesite also publishes each post as a Standard.site record in your own account. That gives your posts richer preview cards on Bluesky and makes them discoverable by independent Atmosphere search tools, without changing where your site is hosted." : {
+
+    },
+    "Where to post: %@" : {
 
     },
     "Whether this Mac can run Siri-driven Anglesite workflows. Per-site readiness is in each site window (Site ▸ Siri AI Readiness)." : {

@@ -36,6 +36,7 @@ struct AltTextGeneratorTests {
 
     private func makeGenerator(
         enabled: Bool = true,
+        landed: Bool = true,
         recorder: Recorder,
         produce: @escaping AltTextGenerator.Producer
     ) -> AltTextGenerator {
@@ -44,7 +45,7 @@ struct AltTextGeneratorTests {
             siteDirectory: siteDir,
             isEnabled: { enabled },
             produce: produce,
-            apply: { await recorder.record($0) },
+            apply: { await recorder.record($0); return landed },
             log: { _ in }
         )
     }
@@ -152,11 +153,12 @@ struct AltTextGeneratorTests {
     }
 
     private func makeReviewedGenerator(
-        recorder: Recorder, review: HeldReview, produce: @escaping AltTextGenerator.Producer
+        recorder: Recorder, review: HeldReview, landed: Bool = true,
+        produce: @escaping AltTextGenerator.Producer
     ) -> AltTextGenerator {
         AltTextGenerator(
             siteID: "site-1", siteDirectory: siteDir, isEnabled: { true }, produce: produce,
-            apply: { await recorder.record($0) },
+            apply: { await recorder.record($0); return landed },
             reviewer: { proposal, apply in
                 await review.hold(proposal, apply)
                 return .dismissed
@@ -177,7 +179,7 @@ struct AltTextGeneratorTests {
         let shown = await review.shown
         #expect(shown.count == 1)
         #expect(shown.first?.text == "A white circle on a blue square")
-        #expect(shown.first?.filePath == "src/pages/index.md")
+        #expect(shown.first?.filePaths == ["src/pages/index.md"])
 
         #expect(await review.accept("A circle logo"))
         let edits = await recorder.edits
@@ -199,6 +201,19 @@ struct AltTextGeneratorTests {
         let edits = await recorder.edits
         #expect(edits.count == 1)
         #expect(edits.first?.value == .object(["name": .string("alt"), "value": .string("")]))
+    }
+
+    @Test("with a reviewer, an edit that fails is reported as failed (#2330)")
+    func reviewerReportsFailedApply() async {
+        let recorder = Recorder()
+        let review = HeldReview()
+        let gen = makeReviewedGenerator(recorder: recorder, review: review, landed: false) { _, _ in
+            GeneratedAltText(altText: "A red door", isDecorative: false)
+        }
+        await gen.postProcess(reply: imageDropReply(), message: imageDropMessage())
+
+        #expect(await !review.accept("A red door"))
+        #expect(await recorder.edits.count == 1)
     }
 }
 #endif
