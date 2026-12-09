@@ -23,6 +23,16 @@ public enum ContentHelpDialogs {
         "\(feature) needs Apple Intelligence, which isn't available on this Mac right now."
     }
 
+    /// The site's package folder couldn't be resolved, so the intent read nothing (#2292).
+    public static func siteFolderUnavailable(siteName: String) -> String {
+        "Anglesite couldn't find the files for \(siteName), so it didn't change anything. Open the site in Anglesite, then try again."
+    }
+
+    /// No post with the asked-for name exists. Nothing was read or written.
+    public static func postNotFound(slug: String, siteName: String) -> String {
+        "\(siteName) has no post named \u{201C}\(slug)\u{201D}. Check the post's name, then try again."
+    }
+
     /// Confirmation for a saved social-media plan. Names the on-disk destination
     /// (`docs/social-calendar.md`) so the owner can find the file outside the app — git is the
     /// source of truth, and the plan is theirs to edit anywhere.

@@ -41,8 +41,24 @@ import Testing
         #expect(s == "Set up booking.")
     }
 
-    @Test func applyReplyMapsFailedToErrorString() {
-        let s = SetupIntegrationArguments.applyReply(for: .failed(step: "configuring", message: "disk full"))
-        #expect(s == "Setup failed: disk full.")
+    @Test func applyReplyMapsFailedToOwnerCopyWithoutTheDetail() {
+        let s = SetupIntegrationArguments.applyReply(
+            for: .failed(step: "configuring", problem: .couldNotSaveSettings, detail: ".site-config: disk full"))
+        #expect(s == SetupIntegrationArguments.failureReply(for: .couldNotSaveSettings))
+        #expect(!s.contains("disk full"))
+        #expect(!s.contains(".site-config"))
+    }
+
+    @Test(arguments: IntegrationScaffolder.SetupProblem.allCases)
+    func everyFailureReplyNamesNoFileOrTool(problem: IntegrationScaffolder.SetupProblem) {
+        let s = SetupIntegrationArguments.failureReply(for: problem)
+        #expect(!s.isEmpty)
+        for word in [".site-config", ".astro", "src/", "anchor", "marker", "Source"] {
+            #expect(!s.contains(word), "\(problem): \(s)")
+        }
+    }
+
+    @Test func aMissingPlaceOffersNoRetry() {
+        #expect(!SetupIntegrationArguments.failureReply(for: .placeNotFound).contains("try again"))
     }
 }

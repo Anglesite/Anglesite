@@ -681,6 +681,9 @@
     "Anglesite Website" : {
 
     },
+    "Anglesite added the integration but couldn't save your site's settings. Setting it up again is safe. Try again." : {
+
+    },
     "Anglesite already has this content saved, so discarding the copy doesn't lose anything" : {
 
     },
@@ -798,6 +801,9 @@
     "Anglesite couldn't confirm that GitHub created the repository." : {
 
     },
+    "Anglesite couldn't confirm that setup finished. Setting it up again is safe. Try again." : {
+
+    },
     "Anglesite couldn't confirm that your site published this post." : {
 
     },
@@ -861,7 +867,13 @@
     "Anglesite couldn't find a channel to follow this feed in. Click Try Again." : {
 
     },
+    "Anglesite couldn't find the place for this integration in your site's layout. This can happen after the layout was edited. Your layout is unchanged." : {
+
+    },
     "Anglesite couldn't find this site's files." : {
+
+    },
+    "Anglesite couldn't find this site, so it didn't change anything. Open the site in Anglesite, then try again." : {
 
     },
     "Anglesite couldn't find where your site keeps its colors and fonts, so it didn't apply the design." : {
@@ -1114,6 +1126,9 @@
 
     },
     "Anglesite couldn't save the design." : {
+
+    },
+    "Anglesite couldn't save the files for this integration. Setting it up again is safe. Check that your Mac has free space, then try again." : {
 
     },
     "Anglesite couldn't save the first version of this site, so the preview might not start." : {

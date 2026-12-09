@@ -11,10 +11,16 @@ public enum IntegrationDialogs {
     public static func applied(integration: String, siteName: String) -> String {
         "Set up \(integration) on \(siteName)."
     }
-    /// Failure dialog for both a plan-stage error and an apply-stage `.failed` terminal state;
-    /// `reason` carries whichever message the service surfaced.
-    public static func failed(reason: String, siteName: String) -> String {
-        "Couldn't finish that on \(siteName): \(reason)."
+    /// Failure dialog for a plan-stage error (#2292). It reuses the chat tool's owner phrasing
+    /// ("I need the Booking URL to continue.") and never quotes the error value itself.
+    public static func planFailed(_ error: IntegrationError, descriptor: IntegrationDescriptor?) -> String {
+        guard let descriptor else { return "Anglesite couldn't prepare this setup, so it didn't change anything. Try again." }
+        return SetupIntegrationArguments.reply(for: .failure(error), descriptor: descriptor)
+    }
+    /// Failure dialog for an apply-stage `.failed` terminal step (#2292): what happened, what is
+    /// safe, and the next step. The step's technical detail goes to the Debug pane instead.
+    public static func applyFailed(_ problem: IntegrationScaffolder.SetupProblem) -> String {
+        SetupIntegrationArguments.failureReply(for: problem)
     }
     /// Frames a plan summary as a review prompt, for flows that read the plan back before
     /// applying (the shipped intents confirm with a shorter fixed sentence instead).
@@ -36,16 +42,20 @@ private func applyIntegration(
 ) async -> String {
     switch await ops.plan(integrationID: id, answers: answers, siteID: site.id) {
     case .failure(let e):
-        return IntegrationDialogs.failed(reason: "\(e)", siteName: site.displayName)
+        let descriptor = ops.descriptors().first { $0.id == id }
+        return IntegrationDialogs.planFailed(e, descriptor: descriptor)
     case .success(let plan):
         let terminal = await ops.apply(plan, siteID: site.id)
         switch terminal {
         case .done(let integrationID):
             return IntegrationDialogs.applied(integration: integrationID, siteName: site.displayName)
-        case .failed(_, let message):
-            return IntegrationDialogs.failed(reason: message, siteName: site.displayName)
+        case .failed(let step, let problem, let detail):
+            await LogCenter.shared.append(
+                source: "shortcuts:\(site.id)", stream: .stderr,
+                text: "\(id.rawValue) setup stopped at \(step): \(detail)")
+            return IntegrationDialogs.applyFailed(problem)
         default:
-            return IntegrationDialogs.failed(reason: "incomplete", siteName: site.displayName)
+            return IntegrationDialogs.applyFailed(.noResult)
         }
     }
 }

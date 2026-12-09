@@ -57,12 +57,33 @@ public enum SetupIntegrationArguments {
         }
     }
 
-    /// Map the terminal apply step to a short user-facing string.
+    /// Map the terminal apply step to a short user-facing string. A failure says what
+    /// happened, what is safe and the next step, and never quotes the step's technical
+    /// `detail` (#2292). English, like the rest of this tool's replies and the Siri dialogs that
+    /// reuse it; the wizard has its own localized copy (`IntegrationProblemCopy`).
     public static func applyReply(for step: IntegrationScaffolder.SetupStep) -> String {
         switch step {
         case .done(let id): return "Set up \(id)."
-        case .failed(_, let message): return "Setup failed: \(message)."
+        case .failed(_, let problem, _): return failureReply(for: problem)
         default: return "Setup finished."
+        }
+    }
+
+    /// Owner text for a setup that stopped. Earlier writes stay in place and every step is
+    /// idempotent, so running setup again is safe in every case.
+    public static func failureReply(for problem: IntegrationScaffolder.SetupProblem) -> String {
+        switch problem {
+        case .couldNotWriteFiles:
+            return "Anglesite couldn't save the files for this integration. Setting it up again is safe. Check that your Mac has free space, then try again."
+        case .placeNotFound:
+            // Retrying fails the same way until the layout changes, so no retry is offered.
+            return "Anglesite couldn't find the place for this integration in your site's layout. This can happen after the layout was edited. Your layout is unchanged."
+        case .couldNotSaveSettings:
+            return "Anglesite added the integration but couldn't save your site's settings. Setting it up again is safe. Try again."
+        case .siteNotFound:
+            return "Anglesite couldn't find this site, so it didn't change anything. Open the site in Anglesite, then try again."
+        case .noResult:
+            return "Anglesite couldn't confirm that setup finished. Setting it up again is safe. Try again."
         }
     }
 }

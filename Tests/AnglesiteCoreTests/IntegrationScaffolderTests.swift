@@ -55,6 +55,12 @@ import Foundation
         ], warnings: [])
         let steps = await collect(IntegrationScaffolder().apply(plan, in: src))
         #expect(steps.contains { if case .failed = $0 { return true }; return false })
+        // The owner is told the place is missing; the file and anchor are only the detail (#2292).
+        guard case .failed(_, let problem, let detail)? = steps.last else {
+            Issue.record("expected a failed terminal step"); return
+        }
+        #expect(problem == .placeNotFound)
+        #expect(detail.contains("src/layouts/BaseLayout.astro"))
     }
 
     @Test func warnsRatherThanClobberingHandEditedFile() async {
