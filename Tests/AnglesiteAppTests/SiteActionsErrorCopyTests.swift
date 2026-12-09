@@ -58,4 +58,15 @@ struct SiteActionsErrorCopyTests {
         let error = SiteActions.WXRImportError(fileName: "export.xml", underlying: Boom(), setupFailure: setup)
         #expect(error.failure == setup)
     }
+
+    @Test("a WXR scaffold failure uses the problem's copy: a registry failure says the site exists")
+    func wxrScaffoldCopy() {
+        let error = SiteActions.WXRImportError(
+            fileName: "export.xml",
+            underlying: SiteActions.ScaffoldFailure(step: "registering", problem: .couldNotAddToList, detail: "x"))
+        #expect(error.failure.summary == ScaffoldProblemCopy.text(for: .couldNotAddToList))
+        #expect(error.failure.summary.contains("File ▸ Open Site"))
+        #expect(!error.failure.summary.contains("Try again"))
+        #expect(error.failure.detail == "x")
+    }
 }

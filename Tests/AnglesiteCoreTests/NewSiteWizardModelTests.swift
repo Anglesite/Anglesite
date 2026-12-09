@@ -152,7 +152,7 @@ struct NewSiteWizardModelTests {
     func freshModelHasNoWarningsAndIsNotCompletedCleanly() {
         let m = NewSiteWizardModel(catalog: catalog(), isNameTaken: { _ in false })
         #expect(!m.hasWarnings)
-        #expect(m.warnings.isEmpty)
+        #expect(m.warningDetails.isEmpty)
         #expect(!m.didCompleteCleanly)
     }
 

@@ -46,11 +46,14 @@ struct NewCommunityWizard: View {
     private var buildingStep: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Building your community\u{2026}").font(.title2.bold())
-            ForEach(Array(model.progress.enumerated()), id: \.offset) { index, s in
-                ScaffoldStepRow(step: s, text: label(for: s, isLatest: index == model.progress.count - 1),
-                                isLatest: index == model.progress.count - 1)
+            // One row per problem: a repeated warning adds only to Show Details (#2463 review).
+            let rows = ScaffoldProblemCopy.visibleRows(model.progress)
+            ForEach(Array(rows.enumerated()), id: \.offset) { index, s in
+                ScaffoldStepRow(step: s, text: label(for: s, isLatest: index == rows.count - 1),
+                                isLatest: index == rows.count - 1)
             }
-            if case .failed(_, let msg) = model.fatal {
+            if case .failed(_, let problem, _) = model.fatal {
+                let msg = ScaffoldProblemCopy.text(for: problem)
                 Text(msg).font(.caption).foregroundStyle(.red).textSelection(.enabled)
                     .accessibilityLabel("Build failed")
                     .accessibilityValue(msg)
@@ -59,6 +62,10 @@ struct NewCommunityWizard: View {
                 Text("Your community was created, but something above needs attention before it can preview. You can open it anyway and fix it from the community window.")
                     .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                     .accessibilityLabel("Your community was created with warnings. You can open it anyway and fix it from the community window.")
+            }
+            // The raw text behind each warning or failure row (#2292).
+            if let detail = ScaffoldProblemCopy.details(of: model.progress) {
+                FailureDetailsView(detail: detail)
             }
         }.padding(24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
@@ -76,8 +83,8 @@ struct NewCommunityWizard: View {
         case .registering:       return isLatest
             ? String(localized: "Adding the community to your list…")
             : String(localized: "Added the community to your list")
-        case .warning(_, let m): return m
-        case .failed(_, let m):  return m
+        case .warning(_, let problem, _): return ScaffoldProblemCopy.text(for: problem)
+        case .failed(_, let problem, _):  return ScaffoldProblemCopy.text(for: problem)
         case .done:              return String(localized: "Done")
         }
     }

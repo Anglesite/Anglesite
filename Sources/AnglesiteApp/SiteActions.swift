@@ -405,6 +405,12 @@ enum SiteActions {
 
         var failure: OwnerFacingCopy.Failure {
             if let setupFailure { return setupFailure }
+            // A scaffold failure already has the right owner sentence and next step: a registry
+            // failure, for one, must not say "Try again" — the package exists (#2463 review).
+            if let scaffold = underlying as? ScaffoldFailure, let problem = scaffold.problem {
+                return OwnerFacingCopy.Failure(
+                    summary: ScaffoldProblemCopy.text(for: problem), detail: scaffold.detail)
+            }
             return OwnerFacingCopy.failure(
                 String(localized: "Anglesite couldn't import “\(fileName)”."),
                 safe: String(localized: "The export file is unchanged."),
@@ -415,13 +421,31 @@ enum SiteActions {
         }
     }
 
-    private struct ScaffoldFailure: LocalizedError {
+    struct ScaffoldFailure: LocalizedError {
         /// Kept for logging — not surfaced in `errorDescription`, since `SiteScaffolder`'s step
         /// names (`"creatingFolder"`, `"copyingTemplate"`, …) are internal identifiers, not
         /// owner-facing language.
         let step: String
+        /// What went wrong, for `WXRImportError.failure`'s owner copy. `nil` only for the setup
+        /// path, which carries its own `OwnerFacingCopy.Failure`.
+        var problem: SiteScaffolder.ScaffoldProblem?
+        /// The owner sentence for `errorDescription`.
         let message: String
-        var errorDescription: String? { String(localized: "\(message)") }
+        /// The step's technical text — logs and Show Details only (#2292).
+        var detail: String? = nil
+        var errorDescription: String? { message }
+
+        init(step: String, problem: SiteScaffolder.ScaffoldProblem, detail: String) {
+            self.step = step
+            self.problem = problem
+            self.message = ScaffoldProblemCopy.text(for: problem)
+            self.detail = detail
+        }
+
+        init(step: String, message: String) {
+            self.step = step
+            self.message = message
+        }
     }
 
     /// Parses a WXR (WordPress export) file, scaffolds a fresh site for its content, and writes
@@ -473,15 +497,17 @@ enum SiteActions {
 
             var completedSiteID: String?
             for await step in context.scaffolder.scaffold(draft) {
-                if case .failed(let stepName, let message) = step {
-                    throw ScaffoldFailure(step: stepName, message: message)
+                if case .failed(let stepName, let problem, let detail) = step {
+                    throw ScaffoldFailure(step: stepName, problem: problem, detail: detail)
                 }
                 if case .done(let id) = step { completedSiteID = id }
             }
             guard let siteID = completedSiteID,
                   let site = await siteStore.sites.first(where: { $0.id == siteID })
             else {
-                throw ScaffoldFailure(step: "registering", message: "Scaffolding finished with no site")
+                throw ScaffoldFailure(
+                    step: "registering", problem: .couldNotAddToList,
+                    detail: "The scaffold pipeline ended without a registered site.")
             }
 
             // From here on, a package has been scaffolded and registered — any further failure

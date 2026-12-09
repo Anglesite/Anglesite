@@ -702,6 +702,9 @@
     "Anglesite can't create a site because part of the app is missing." : {
 
     },
+    "Anglesite can't keep this site's add-ons up to date automatically." : {
+
+    },
     "Anglesite can't open “%@” because some of its files are missing. Nothing was deleted. Restore the missing files from a backup, or remove the site from Anglesite with its row menu." : {
 
     },
@@ -801,10 +804,16 @@
     "Anglesite couldn't confirm this publish went through — it may have already succeeded. Check again in a few minutes before trying once more." : {
 
     },
+    "Anglesite couldn't connect the site to your EmDash install. Nothing was added to your list of sites. Try again." : {
+
+    },
     "Anglesite couldn't connect to Safari." : {
 
     },
     "Anglesite couldn't connect to the preview." : {
+
+    },
+    "Anglesite couldn't copy the starter files into the site. Nothing was added to your list of sites. Try again." : {
 
     },
     "Anglesite couldn't create the component." : {
@@ -1092,6 +1101,9 @@
     "Anglesite couldn't save the design." : {
 
     },
+    "Anglesite couldn't save the first version of this site, so the preview might not start." : {
+
+    },
     "Anglesite couldn't save the inbox capture setting." : {
 
     },
@@ -1194,6 +1206,12 @@
     "Anglesite couldn't set up AI Search." : {
 
     },
+    "Anglesite couldn't set up the site for EmDash. Nothing was added to your list of sites. Try again." : {
+
+    },
+    "Anglesite couldn't start creating the site. Nothing was added to your list of sites. Try again." : {
+
+    },
     "Anglesite couldn't start signing in to your site." : {
 
     },
@@ -1204,6 +1222,9 @@
 
     },
     "Anglesite couldn't start the preview." : {
+
+    },
+    "Anglesite couldn't start this site's change history, so the preview might not start." : {
 
     },
     "Anglesite couldn't turn off Onion Routing for %@." : {
@@ -4097,6 +4118,9 @@
     "No themes in this category yet" : {
 
     },
+    "No themes were available, so the site uses the default look." : {
+
+    },
     "No traffic recorded in the last 7 days." : {
 
     },
@@ -5907,6 +5931,9 @@
     "The license offered for your content. Anglesite never picks one for you — until you choose, your site says all rights reserved." : {
 
     },
+    "The list of open-source credits wasn't added to this site." : {
+
+    },
     "The live Cloudflare zone matches everything in this site's domain settings." : {
 
     },
@@ -5965,6 +5992,9 @@
 
     },
     "The site is unchanged." : {
+
+    },
+    "The site was created, but Anglesite couldn't add it to your list of sites. Open it with File ▸ Open Site." : {
 
     },
     "The site's files are unchanged." : {
@@ -6168,7 +6198,13 @@
     "This site's identity couldn't be read. Try reopening it and connecting again." : {
 
     },
+    "This site's name and description weren't saved." : {
+
+    },
     "This site's publishing settings are missing its Worker name — try publishing again." : {
+
+    },
+    "This site's publishing settings weren't saved, so publishing might not work." : {
 
     },
     "This site's saved domain settings don't match what's live on Cloudflare. Review and reconcile before publishing again." : {
@@ -6748,6 +6784,12 @@
     "Your followers are unchanged." : {
 
     },
+    "Your homepage image wasn't added." : {
+
+    },
+    "Your homepage text wasn't added. You can add it after the site opens." : {
+
+    },
     "Your latest changes are going live." : {
 
     },
@@ -6761,6 +6803,9 @@
 
     },
     "Your list of moderators is unchanged." : {
+
+    },
+    "Your logo wasn't added. You can add it after the site opens." : {
 
     },
     "Your membership is active." : {
@@ -6863,6 +6908,9 @@
 
     },
     "Your test is saved as a draft." : {
+
+    },
+    "Your theme wasn't fully applied, so parts of the site use the default look." : {
 
     },
     "Your website belongs to you. It’s stored on your Mac, and you can take it anywhere." : {
