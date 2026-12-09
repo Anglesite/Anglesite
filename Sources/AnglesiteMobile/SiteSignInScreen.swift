@@ -158,22 +158,42 @@ struct SiteSignInScreen: View {
             } description: {
                 Text("This site doesn't offer IndieAuth sign-in yet. Update and redeploy it from Anglesite on your Mac.")
             }
-        case .siteUnreachable:
+        // Three-part copy with the technical text under Show Details (#2292). Signing in only
+        // reads the site and stores a token on this device, so the site is unchanged either way.
+        // `.siteUnreachable` also covers a homepage that answers with an HTTP error, so the next
+        // step names both causes, not only the connection.
+        case .siteUnreachable(let detail):
             ContentUnavailableView {
                 Label("Site Unreachable", systemImage: "wifi.slash")
             } description: {
-                Text("Couldn't reach your site. Check your connection and try again.")
+                Text("Anglesite couldn't reach your site. Your site is unchanged. Check your internet connection and that your site is published, then try again.")
+                details(detail)
             } actions: {
                 retryButton
             }
-        case .signInFailed:
+        case .signInFailed(let detail):
             ContentUnavailableView {
                 Label("Sign-In Failed", systemImage: "exclamationmark.triangle")
             } description: {
-                Text("Something went wrong while signing in. Try again.")
+                Text("Anglesite couldn't finish signing in to your site. Your site is unchanged. Try again.")
+                details(detail)
             } actions: {
                 retryButton
             }
+        }
+    }
+
+    /// The technical text under a closed Show Details, like `ComposeScreen`'s failure banner.
+    @ViewBuilder
+    private func details(_ detail: String) -> some View {
+        if !detail.isEmpty {
+            DisclosureGroup("Show Details") {
+                Text(verbatim: detail)
+                    .font(.caption.monospaced())
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .font(.caption)
         }
     }
 

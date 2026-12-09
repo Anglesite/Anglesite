@@ -381,19 +381,25 @@ struct MicropubSiteConnectSheet: View {
             } description: {
                 Text("This site doesn't offer IndieAuth sign-in yet. Redeploy it with a current Anglesite build.")
             }
-        case .siteUnreachable:
+        // Three-part copy with the technical text under Show Details (#2292). Signing in only
+        // reads the site and stores a token on this Mac, so the site is unchanged either way.
+        // `.siteUnreachable` also covers a homepage that answers with an HTTP error, so the next
+        // step names both causes, not only the connection.
+        case .siteUnreachable(let detail):
             ContentUnavailableView {
                 Label("Site Unreachable", systemImage: "wifi.slash")
             } description: {
-                Text("Couldn't reach this site. Check your connection and try again.")
+                Text("Anglesite couldn't reach this site. Your site is unchanged. Check your internet connection and that your site is published, then try again.")
+                if !detail.isEmpty { FailureDetailsView(detail: detail) }
             } actions: {
                 retryButton
             }
-        case .signInFailed:
+        case .signInFailed(let detail):
             ContentUnavailableView {
                 Label("Sign-In Failed", systemImage: "exclamationmark.triangle")
             } description: {
-                Text("Something went wrong while signing in. Try again.")
+                Text("Anglesite couldn't finish signing in to this site. Your site is unchanged. Try again.")
+                if !detail.isEmpty { FailureDetailsView(detail: detail) }
             } actions: {
                 retryButton
             }

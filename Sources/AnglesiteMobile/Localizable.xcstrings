@@ -22,10 +22,16 @@
     "Anglesite couldn't confirm that your site saved this post. Your text is still here. Check your site's posts before you send it again." : {
 
     },
+    "Anglesite couldn't finish signing in to your site. Your site is unchanged. Try again." : {
+
+    },
     "Anglesite couldn't load your posts. Try again." : {
 
     },
     "Anglesite couldn't reach your site. Check your connection, then try again." : {
+
+    },
+    "Anglesite couldn't reach your site. Your site is unchanged. Check your internet connection and that your site is published, then try again." : {
 
     },
     "Anglesite couldn't reach your site. Your text is still here. Check your connection, then try again." : {
@@ -77,9 +83,6 @@
 
     },
     "Couldn't Reach Your Site" : {
-
-    },
-    "Couldn't reach your site. Check your connection and try again." : {
 
     },
     "Current site: %@" : {
@@ -242,9 +245,6 @@
 
     },
     "Sites" : {
-
-    },
-    "Something went wrong while signing in. Try again." : {
 
     },
     "Starting your site…" : {
