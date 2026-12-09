@@ -1006,6 +1006,9 @@
     "Anglesite couldn't update your email protection records on Cloudflare. Try again." : {
 
     },
+    "Anglesite couldn’t check this change, so it may not work. Try it, or ask for a different change." : {
+
+    },
     "Anglesite didn't change your mail security settings. The policy only works after these records are published." : {
 
     },

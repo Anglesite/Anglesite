@@ -1,7 +1,62 @@
 import Foundation
 
-/// Which files a reviewed assistant edit snapshots for ⌘Z (#2344). Not gated, so CI tests it.
+/// What a reviewed assistant edit's dry run decides: which files it snapshots for ⌘Z (#2344),
+/// and whether the card shows at all (#2358). Not gated, so CI tests it.
 enum ApplyEditSnapshot {
+    /// Whether the sidecar can preview `op` (anglesite-skills `server/apply-edit-dispatcher.mjs`,
+    /// #2398). It refuses a dry run of an image edit (`not-implemented`: the preview would have
+    /// to write optimized images), and it refuses `apply-instruction` at all (`needs-agent`).
+    /// For those the tool skips the dry run: it could only fail, and costs a round trip.
+    /// An allow-list (#2403 review): a new op gets no dry run, and its card shows, until the
+    /// sidecar is checked to preview it.
+    static let dryRunOps: Set<String> = [EditMessage.Op.replaceText, EditMessage.Op.replaceAttr]
+
+    static func canDryRun(op: String) -> Bool { dryRunOps.contains(op) }
+
+    /// What the tool tells the model in place of an edit it can never apply, or `nil` when the
+    /// edit can go ahead (#2407). The sidecar's `replace-image-src` needs the image's bytes
+    /// (`{filename, mimeType, dataURL}`, anglesite-skills `server/apply-edit-dispatcher.mjs`
+    /// `processImageDrop`), and the model can only give a string, so the edit always failed with
+    /// `image-optimize-failed` — after the owner had accepted its card. Refusing here shows no
+    /// card and sends nothing. Dropping an image on the preview is the path that works.
+    static func refusalBeforeSending(op: String) -> String? {
+        guard op == EditMessage.Op.replaceImageSrc else { return nil }
+        return "I can't replace an image from chat, so the page is unchanged. "
+            + "Ask the owner to drag the new image onto the old one in the preview. Don't try this edit again."
+    }
+
+    /// The sidecar's refusal reasons that the real edit would also give, for the same page and
+    /// element (#2398, checked against anglesite-skills `server/`): no element matches, several
+    /// match, the text comes from a dynamic expression, or the page source doesn't parse.
+    /// Others — `not-implemented`, `needs-agent`, `write-failed`, `internal-error`, and
+    /// `invalid-input`, which can depend on the text the owner may still edit — keep the card,
+    /// with a warning (``mayNotApply(_:op:)``).
+    static let refusingReasons: Set<String> = ["no-match", "ambiguous", "dynamic-expression", "parse-failed"]
+
+    /// True when the dry run says the site can't apply the edit, so the owner gets no card for
+    /// it and the model gets the refusal instead (#2358): a refusal with one of the
+    /// ``refusingReasons``, or an `.ambiguous` reply. Anything else — a transport error, an
+    /// unparsable reply, a reason not in the list — still shows the card: the dry run is only a
+    /// check, and the real edit reports its own error.
+    static func refuses(_ preview: EditReply, op: String) -> Bool {
+        guard canDryRun(op: op) else { return false }
+        switch preview.status {
+        case .ambiguous: return true
+        case .failed: return preview.reason.map(refusingReasons.contains) ?? false
+        case .applied, .preview: return false
+        }
+    }
+
+    /// True when the card shows but should warn that the change may fail as written (#2407): the
+    /// dry run failed with a reason that isn't one of the ``refusingReasons``. A failure with no
+    /// reason (a transport error, an unparsable reply) gets no warning: the dry run couldn't
+    /// check, which says nothing about the edit. See
+    /// `docs/specs/2026-12-09-assistant-dry-run-warning-decision.md`.
+    static func mayNotApply(_ preview: EditReply, op: String) -> Bool {
+        guard canDryRun(op: op), preview.status == .failed, let reason = preview.reason else { return false }
+        return !refusingReasons.contains(reason)
+    }
+
     /// The files to snapshot around a reviewed edit (#2344): the file the model named, plus the
     /// file a dry run says the edit lands in when that differs. A dry run that fails or names no
     /// file adds nothing — the edit itself then reports what went wrong. A target that is not a
@@ -40,7 +95,7 @@ public struct ApplyEditTool: Tool, Sendable {
     public let name = ApplyEditTool.toolName
     /// `Tool` conformance: the prompt-visible description the on-device model reads to decide
     /// when (and how) to invoke this tool — instructions to the model, not UI copy.
-    public let description = "Apply a structured text, attribute, or image edit to a specific element in a page's source file. Provide the source file path, an element selector (or a simple tag like h1), the operation kind, and the replacement value."
+    public let description = "Apply a structured text or attribute edit to a specific element in a page's source file. Provide the source file path, an element selector (or a simple tag like h1), the operation kind, and the replacement value. Images can't be replaced this way."
 
     private let bridge: IntentEditBridge
     private let siteID: String
@@ -70,6 +125,10 @@ public struct ApplyEditTool: Tool, Sendable {
     /// to relay or act on, because a thrown error would end the model's turn instead of letting
     /// it recover (e.g. by asking the user to select an element).
     public func call(arguments: GeneratedEditCommand) async throws -> String {
+        // #2407: an edit the sidecar can never apply gets no card and no round trip.
+        if let refusal = ApplyEditSnapshot.refusalBeforeSending(op: Self.opString(for: arguments.operation)) {
+            return refusal
+        }
         guard let selector = resolveSelector(arguments.selector) else {
             return "Couldn't identify which element to edit — select one in the preview, or name a simple tag like h1."
         }
@@ -90,14 +149,30 @@ public struct ApplyEditTool: Tool, Sendable {
             let op = Self.opString(for: arguments.operation)
             // #2344: the site can apply the edit in another file than the one the model named
             // (e.g. a component). A dry run says which, so that file is snapshotted too.
-            let preview = await bridge.applyEdit(
-                siteID: siteID, filePath: filePath, selector: selector, op: op,
-                value: .string(arguments.value), dryRun: true)
-            let snapshotPaths = ApplyEditSnapshot.paths(named: filePath, preview: preview)
+            // Skipped for an op the sidecar can't preview (#2398).
+            let preview: EditReply? = ApplyEditSnapshot.canDryRun(op: op)
+                ? await bridge.applyEdit(
+                    siteID: siteID, filePath: filePath, selector: selector, op: op,
+                    value: .string(arguments.value), dryRun: true)
+                : nil
+            if let preview, ApplyEditSnapshot.refuses(preview, op: op) {
+                // #2358: the site can't apply it, so show no card; tell the model why instead.
+                return Self.replyText(for: preview, filePath: filePath)
+            }
+            let mayNotApply = preview.map { ApplyEditSnapshot.mayNotApply($0, op: op) } ?? false
+            if mayNotApply, let preview {
+                // #2407: the card only warns, so the reason goes to the Debug pane.
+                await LogCenter.shared.append(
+                    source: "assistant:\(siteID)", stream: .stderr,
+                    text: "Assistant edit check failed (\(preview.reason ?? "?")): \(preview.message ?? "no message"). "
+                        + "The suggestion shows with a warning.")
+            }
+            let snapshotPaths = preview.map { ApplyEditSnapshot.paths(named: filePath, preview: $0) } ?? [filePath]
             let proposal = AssistantProposal(
                 kind: .pageEdit(Self.pageChange(for: arguments.operation)),
                 text: arguments.value,
-                filePaths: snapshotPaths)
+                filePaths: snapshotPaths,
+                mayNotApply: mayNotApply)
             let outcome = await reviewer(proposal) { [bridge, siteID] chosen in
                 let reply = await bridge.applyEdit(
                     siteID: siteID, filePath: filePath, selector: selector, op: op, value: .string(chosen))
@@ -127,9 +202,14 @@ public struct ApplyEditTool: Tool, Sendable {
                 value: .string(arguments.value)
             )
         }
+        return Self.replyText(for: reply, filePath: arguments.filePath)
+    }
+
+    /// The model-facing sentence for an edit reply.
+    private static func replyText(for reply: EditReply, filePath: String) -> String {
         switch reply.status {
         case .applied:
-            return "Applied edit to \(arguments.filePath)." + (reply.message.map { " \($0)" } ?? "")
+            return "Applied edit to \(filePath)." + (reply.message.map { " \($0)" } ?? "")
         case .ambiguous:
             return "Edit not applied — the selector matched more than one element. "
                 + (reply.message.map { "\($0) " } ?? "")
@@ -137,7 +217,8 @@ public struct ApplyEditTool: Tool, Sendable {
         case .failed:
             return "Edit failed: \(reply.message ?? "unknown error")."
         case .preview:
-            // ApplyEditTool never sets dryRun — a .preview reply is unexpected here.
+            // Only the reviewed path's check is a dry run, and a preview never refuses — so a
+            // .preview reply reaching here is unexpected.
             return "Edit not applied (unexpected preview response)."
         }
     }

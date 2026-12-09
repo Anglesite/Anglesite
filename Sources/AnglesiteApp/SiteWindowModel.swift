@@ -232,6 +232,7 @@ final class SiteWindowModel {
     weak var windowUndoManager: UndoManager? {
         didSet {
             contentUndoCoordinator.undoManager = windowUndoManager
+            stateUndoCoordinator.undoManager = windowUndoManager
             preview.wysiwygCanvas?.undoCoordinator.undoManager = windowUndoManager
             // Also stashed on the preview model itself (#1957): the canvas is mounted from a
             // navigation callback by default now, not only from the Edit Page toggle, and that
@@ -251,6 +252,11 @@ final class SiteWindowModel {
         return await self.applyContentUndo(mutation)
     }
 
+    /// Bridges app-state changes that are not site files into the window's `UndoManager`
+    /// (#2358): an accepted assistant brand-voice save. Sibling of `contentUndoCoordinator`.
+    @ObservationIgnored
+    private(set) lazy var stateUndoCoordinator = StateUndoCoordinator()
+
     /// Assistant proposals waiting for the owner (#2318): page edits the chat wants to make and
     /// descriptions for images dropped on the live page. Shown in the chat panel as
     /// `SuggestionCard`s; nothing runs until the owner accepts.
@@ -258,10 +264,38 @@ final class SiteWindowModel {
 
     /// The reviewer handed to the chat's edit tools and the live-page image description: shows
     /// each proposal in `assistantProposals`, and makes an accepted change that lands in a page
-    /// file one ⌘Z step through `contentUndoCoordinator`.
-    func makeEditReviewer(sourceDirectory: URL) -> AssistantProposalReviewer {
+    /// file one ⌘Z step through `contentUndoCoordinator`. An accepted brand voice, which is app
+    /// state rather than a site file, is one ⌘Z step through `stateUndoCoordinator` (#2358).
+    func makeEditReviewer(sourceDirectory: URL, configDirectory: URL, siteID: String) -> AssistantProposalReviewer {
         let inbox = assistantProposals
+        let engine = conventionsEngine
+        // Points at the same `conventions.json` as the chat's own store; see
+        // `AssistantSessionAssembler` for why a second instance is harmless.
+        let conventionsStore = ProjectConventionsStore(configDirectory: configDirectory)
         return { [weak self] proposal, apply in
+            var apply = apply
+            if case .brandVoice(let answers) = proposal.kind {
+                apply = BrandVoiceUndo.wrap(
+                    apply, engine: engine, store: conventionsStore, siteID: siteID,
+                    limitTo: BrandVoiceUndo.savedFields(answers),
+                    register: { change in
+                        // Puts the changed brand-voice fields back to one side (#2398), then
+                        // shows the result in an open Style Guide. A failed write re-arms ⌘Z.
+                        let restore: @Sendable (BrandVoiceUndo.Fields, BrandVoiceUndo.Fields) async -> Bool = {
+                            [weak self] side, expected in
+                            let landed = await BrandVoiceUndo.restore(
+                                side, expecting: expected, fields: change.fields, engine: engine, store: conventionsStore, siteID: siteID)
+                            await self?.styleGuide?.refresh()
+                            return landed
+                        }
+                        await MainActor.run {
+                            self?.stateUndoCoordinator.register(StateUndoCoordinator.Step(
+                                actionName: String(localized: "Assistant Suggestion"),
+                                undo: { await restore(change.before, change.after) },
+                                redo: { await restore(change.after, change.before) }))
+                        }
+                    })
+            }
             // Every file the change wrote becomes one ⌘Z step (#2330: a theme writes several).
             let undoable = AssistantEditSnapshot.wrap(
                 apply, relativePaths: proposal.filePaths, sourceDirectory: sourceDirectory,
@@ -1197,6 +1231,7 @@ final class SiteWindowModel {
         // site into this window makes every pending one meaningless, and applying one would write
         // into the new site (#675).
         contentUndoCoordinator.invalidateAll()
+        stateUndoCoordinator.invalidateAll()
         // Same for waiting assistant proposals (#2318): each one targets the old site's files.
         assistantProposals.dismissAll()
         closedSurfaces.removeAll()
@@ -3400,7 +3435,9 @@ final class SiteWindowModel {
             conventionsEngine: conventionsEngine,
             integrationService: integrationOps,
             proposals: assistantProposals,
-            editReviewer: makeEditReviewer(sourceDirectory: currentSite.sourceDirectory),
+            editReviewer: makeEditReviewer(
+                sourceDirectory: currentSite.sourceDirectory, configDirectory: currentSite.configDirectory,
+                siteID: currentSite.id),
             graphSnapshotProvider: { [weak self] in
                 guard let self else { return SiteGraphExplorerSnapshot(nodes: [], edges: []) }
                 return await MainActor.run { self.graphExplorer.snapshot }

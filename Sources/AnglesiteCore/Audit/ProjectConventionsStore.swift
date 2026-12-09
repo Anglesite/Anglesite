@@ -34,4 +34,10 @@ public actor ProjectConventionsStore {
     public func save(_ conventions: ProjectConventions) {
         try? store.save(conventions)
     }
+
+    /// Like ``save(_:)``, but says whether the write landed. For Undo of an assistant
+    /// brand-voice save (#2398): a failed write must re-arm ⌘Z rather than report success.
+    public func write(_ conventions: ProjectConventions) -> Bool {
+        (try? store.save(conventions)) != nil
+    }
 }
