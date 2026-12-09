@@ -1231,12 +1231,14 @@ final class PlistEditorModel {
         mtaStsHostOutcome = hostOutcome
     }
 
+    /// The owner sentence for the email-security error line. The caller keeps the technical
+    /// detail for Show Details (#2292).
     private func mtaStsDNSMessage(for error: DomainOperationError) -> String {
         switch error {
         case .noToken:
             return CloudflareTokenMessage.notFoundWithHint
         case .zoneNotFound(let domain):
-            return String(localized: "Zone not found for \(domain). Check that the mail domain is managed in Cloudflare.")
+            return OwnerFacingCopy.addressNotOnAccount(domain).summary
         case .cloudflare:
             // The caller keeps the Cloudflare error for Show Details (#2292).
             return String(localized: "Anglesite couldn't update your email protection records on Cloudflare. Try again.")
@@ -1397,7 +1399,7 @@ final class PlistEditorModel {
     /// `.githubPages` is the only non-Cloudflare kind today — revisit this wording (and probably
     /// make it a function of ``DeployTargetKind``) when a third one lands.
     static let workersUnavailableExplanation = String(
-        localized: "Worker features aren't available for this site — it publishes to GitHub Pages, which doesn't run Cloudflare Workers. Switch its publishing destination back to Cloudflare to use them.")
+        localized: "These features aren't available for this site, because it publishes to GitHub Pages. Publish it with Cloudflare to use them.")
 
     /// Where this site publishes, read straight from `Source/anglesite.json` at each access —
     /// the same one-off-read pattern `ExperimentStatsModel`/`ConnectDomainModel`/
@@ -1429,7 +1431,7 @@ final class PlistEditorModel {
         guard let configDirectory else {
             workerGroups = []
             workersFailure = OwnerFacingCopy.failure(String(
-                localized: "Workers are unavailable for this site — its package configuration folder couldn't be found."))
+                localized: "These features aren't available right now, because Anglesite can't find this site's settings. Close the site and open it again."))
             return
         }
         isLoadingWorkers = true
@@ -1601,7 +1603,7 @@ final class PlistEditorModel {
         }
         let capabilities = await capabilityProber.probe(token: token, zoneID: nil)
         guard capabilities.contains(.kv) else {
-            inboxCaptureFailure = OwnerFacingCopy.failure(String(localized: "Your Cloudflare token can't manage KV namespaces — recreate it from Settings → Credentials."))
+            inboxCaptureFailure = OwnerFacingCopy.failure(String(localized: "Your Cloudflare sign-in doesn't allow Anglesite to store messages. Sign in again in Settings, then try again."))
             return
         }
         var settings = (try? await store.load()) ?? workerSettings

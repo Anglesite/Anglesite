@@ -58,6 +58,22 @@ final class DomainModel {
     }
 
     private(set) var phase: Phase = .idle
+
+    /// The last owner-facing failure (#2291). Its `detail` shows behind the sheet's Details
+    /// disclosure only while `phase` still carries the same summary, so a later phase can never
+    /// show a stale detail.
+    private var lastFailure: OwnerFacingCopy.Failure?
+
+    /// Technical detail for the failure `phase` is showing, or `nil`.
+    var failureDetail: String? {
+        guard case .failed(let shown) = phase, let lastFailure, lastFailure.summary == shown else { return nil }
+        return lastFailure.detail
+    }
+
+    private func fail(_ failure: OwnerFacingCopy.Failure) {
+        lastFailure = failure
+        phase = .failed(reason: failure.summary)
+    }
     private(set) var blueskyHandlePhase: BlueskyHandlePhase = .idle
     var sheetPresented: Bool = false
     var domainInput: String = ""
@@ -295,7 +311,7 @@ final class DomainModel {
         case .success(let records):
             phase = .loaded(records: records, domain: domain)
         case .failure(let error):
-            phase = .failed(reason: message(for: error, domain: domain))
+            fail(failure(for: error))
         }
     }
 
@@ -309,7 +325,7 @@ final class DomainModel {
         case .success:
             await runLoad(domain: domain)
         case .failure(let error):
-            phase = .failed(reason: message(for: error, domain: domain))
+            fail(failure(for: error))
         }
     }
 
@@ -322,27 +338,18 @@ final class DomainModel {
         case .success:
             await runLoad(domain: domain)
         case .failure(let error):
-            phase = .failed(reason: message(for: error, domain: domain))
+            fail(failure(for: error))
         }
     }
 
-    private func message(for error: DomainOperationError, domain: String) -> String {
+    private func failure(for error: DomainOperationError) -> OwnerFacingCopy.Failure {
         switch error {
         case .noToken:
-            return CloudflareTokenMessage.notFoundWithHint
+            return OwnerFacingCopy.plain(CloudflareTokenMessage.notFoundWithHint)
         case .zoneNotFound(let d):
-            return "Zone not found for \"\(d)\". Check the domain and ensure your API token has Zone Read permission."
+            return OwnerFacingCopy.addressNotOnAccount(d)
         case .cloudflare(let cfError):
-            switch cfError {
-            case .unauthorized:
-                return "API token is unauthorized. Check that it has Zone Read and DNS Edit permissions."
-            case .http(let status):
-                return "Cloudflare API returned HTTP \(status)."
-            case .api(let msg):
-                return "Cloudflare API error: \(msg)"
-            case .malformedResponse:
-                return "Unexpected response from Cloudflare API."
-            }
+            return OwnerFacingCopy.cloudflare(cfError)
         }
     }
 }
