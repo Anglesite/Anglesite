@@ -356,7 +356,7 @@ func resolveWYSIWYGDropTarget(
     } catch {
         await logCenter.append(
             source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
-            text: "dropTargetAt evaluation failed at (\(location.x), \(location.y)): \(error.localizedDescription)")
+            text: "dropTargetAt evaluation failed at (\(location.x), \(location.y)): \(error.localizedDescription)") // owner-error-text: not shown (Debug pane)
         return nil
     }
     // `?? null` above means a page with no mounted engine stringifies to the literal "null" —
@@ -372,7 +372,7 @@ func resolveWYSIWYGDropTarget(
     } catch {
         await logCenter.append(
             source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
-            text: "could not decode dropTargetAt payload \(json): \(error.localizedDescription)")
+            text: "could not decode dropTargetAt payload \(json): \(error.localizedDescription)") // owner-error-text: not shown (Debug pane)
         return nil
     }
 }
