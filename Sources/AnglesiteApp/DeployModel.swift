@@ -28,9 +28,26 @@ final class DeployModel {
         case workerNameConflict(name: String)
         case webmentionPaidPlanConfirmationNeeded
         case domainConfigDrift(findings: [DomainConfigAudit.Finding])
+        /// The owner stopped the publish while the site was being built or checked (#2315).
+        /// Nothing went public; the drawer says so, and no completion notice is posted.
+        case canceled
     }
 
     private(set) var phase: Phase = .idle
+    /// True while the running publish is one the owner started and can still stop (#2315): bound
+    /// to a `PublishCancellation` gate that hasn't committed to the upload yet. Cleared the moment
+    /// the gate commits (its `onCommit`), not when the upload milestone arrives, which can follow
+    /// a network round trip (#2322 review). Background publishes are never cancellable.
+    private(set) var runIsCancellable = false
+    /// True when the owner pressed Stop Publishing just after the upload started, so the press
+    /// couldn't take effect. The drawer says so instead of silently ignoring the press.
+    private(set) var stopCameTooLate = false
+    /// True once the owner has pressed Cancel and it took effect, until the run ends — drives the
+    /// drawer's "Stopping…" state.
+    private(set) var cancelRequested = false
+    /// The running foreground publish's gate. `DeployCommand` opens it when the build starts and
+    /// commits it just before the upload; `cancelPublish()` succeeds only in between.
+    @ObservationIgnored private var publishGate: PublishCancellation?
     /// Captured deploy + build log lines for the current/most-recent run.
     private(set) var logLines: [LogCenter.LogLine] = []
     /// The latest milestone label from the running deploy (drives `DeployDrawerView`'s header
@@ -183,6 +200,10 @@ final class DeployModel {
     /// outcome. `SiteWindowModel` wires this to the completion notifier and Dock progress
     /// (#526); the model stays UserNotifications- and AppKit-free.
     @ObservationIgnored var onPhaseTransition: ((_ siteID: String, _ phase: Phase) -> Void)?
+    /// Fires when the owner starts a publish (Publish Site, or a test that publishes) and it begins
+    /// to run, not when it parks behind a sign-in or license sheet. The site window resumes
+    /// background publishing here, after a Stop Publishing paused it (#2315).
+    @ObservationIgnored var onOwnerStartedPublish: (() -> Void)?
     /// Fires (on the main actor) for each structured milestone of the identified run, after
     /// `currentMilestone` updates. Drives the determinate Dock-tile progress bar (#526).
     @ObservationIgnored var onMilestone: ((_ siteID: String, _ progress: OperationProgress) -> Void)?
@@ -383,15 +404,26 @@ final class DeployModel {
         // on the same actor hop (e.g. a rapid re-invocation before this Task starts running)
         // sees `isRunning == true` and bails via the guard above instead of racing runDeploy.
         phase = .running(siteID: siteID, since: Date())
+        onOwnerStartedPublish?()
         let suddenTerminationLease = suddenTerminationController.acquire()
+        // #2315: the owner can stop a publish they started, between the build starting and the
+        // upload starting. The gate travels to `DeployCommand` as a task-local.
+        // `onCommit` fires inside DeployCommand as the upload begins; hop to the main actor and
+        // stop offering Cancel for this run (a later run has its own gate).
+        let gate = PublishCancellation(onCommit: { [weak self] in
+            Task { @MainActor [weak self] in self?.gateDidCommit() }
+        })
+        publishGate = gate
         inFlight = Task { @MainActor [weak self, suddenTerminationLease] in
-            _ = await self?.runDeploy(
-                siteID: siteID, siteDirectory: siteDirectory,
-                configDirectory: configDirectory, currentRoutes: currentRoutes,
-                containerControlProvider: containerControlProvider,
-                suddenTerminationLease: suddenTerminationLease,
-                presentation: .foreground,
-                siteName: siteName)
+            await PublishCancellation.$current.withValue(gate) {
+                _ = await self?.runDeploy(
+                    siteID: siteID, siteDirectory: siteDirectory,
+                    configDirectory: configDirectory, currentRoutes: currentRoutes,
+                    containerControlProvider: containerControlProvider,
+                    suddenTerminationLease: suddenTerminationLease,
+                    presentation: .foreground,
+                    siteName: siteName)
+            }
         }
     }
 
@@ -464,6 +496,35 @@ final class DeployModel {
         case .failed(let reason, _):
             return .failed(reason: reason)
         }
+    }
+
+    /// The drawer's Cancel (#2315). Takes effect only while the site is being built or checked:
+    /// the gate refuses it before the build and once the upload has started, and then this is a
+    /// no-op. On success the build or check process is stopped, and the run ends as `.canceled`.
+    ///
+    /// Returns whether the stop took effect. A press that loses the race with the upload hides
+    /// the button at once and sets `stopCameTooLate`, so the drawer can say why nothing stopped.
+    @discardableResult
+    func cancelPublish() -> Bool {
+        guard isRunning, let gate = publishGate else { return false }
+        guard gate.requestCancel() else {
+            // Lost the race with the upload: hide the button now and say why. (Before the build,
+            // the drawer doesn't show the button, so a refusal there changes nothing.)
+            if gate.state == .committed {
+                runIsCancellable = false
+                stopCameTooLate = true
+            }
+            return false
+        }
+        cancelRequested = true
+        inFlight?.cancel()
+        return true
+    }
+
+    /// The running publish's gate committed to the upload: Cancel no longer applies.
+    private func gateDidCommit() {
+        guard publishGate?.state == .committed else { return }
+        runIsCancellable = false
     }
 
     /// Called by the sign-in sheet's "Sign in with Cloudflare" button: runs
@@ -1110,6 +1171,17 @@ final class DeployModel {
         siteName: String? = nil
     ) async -> DeployCommand.Result {
         defer { suddenTerminationLease.release() }
+        // #2315: only a run bound to a gate (a foreground publish) offers Cancel.
+        let gate = PublishCancellation.current
+        runIsCancellable = gate != nil
+        cancelRequested = false
+        stopCameTooLate = false
+        defer {
+            if publishGate === gate { publishGate = nil }
+            runIsCancellable = false
+            cancelRequested = false
+            stopCameTooLate = false
+        }
         transition(siteID: siteID, to: .running(siteID: siteID, since: Date()))
         wasFirstDeploy = await !CloudflareDeployTarget.hasDeployedBefore(configDirectory: configDirectory)
         logLines = []
@@ -1534,6 +1606,19 @@ final class DeployModel {
         _ = await logTask.value
 
         currentMilestone = nil
+        // #2315: the owner stopped this publish before the upload. Whatever the stopped build or
+        // check reported is not an outcome: no failure summary, no blocked sheet, no notice.
+        if gate?.isCanceled == true {
+            currentMilestonePhase = nil
+            workerNameConflictPresented = false
+            webmentionPaidPlanConfirmationPresented = false
+            activityPubHandleRenameConfirmationPresented = false
+            // A stopped publish also ends any automatic-rename chain (#2291).
+            automaticallyRenamedTo = nil
+            resetAutomaticRename()
+            transition(siteID: siteID, to: .canceled)
+            return result
+        }
         // The automatic-rename chain (#2291) lives only across consecutive name clashes.
         // The note about a picked name survives only a successful publish.
         if case .workerNameConflict = result {} else {

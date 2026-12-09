@@ -1,0 +1,137 @@
+name: macOS self-hosted nightly
+
+# The suites hosted CI cannot execute (#1822, owner decision 2026-09-04): the Swift 6.4-only
+# targets (AnglesiteAppTests, AnglesiteIntentsTests), which hosted runners only compile because
+# their host OS predates macOS 27, and the container suites gated on ANGLESITE_CONTAINER_TESTS /
+# ANGLESITE_CONTAINER_E2E, which no hosted lane sets. It runs the whole package's tests on the
+# owner's self-hosted Apple-silicon Mac, against `main`, once a night.
+#
+# Non-blocking by design: it is not part of ci.yml, so it can never be in the `ci` job's
+# `needs`, and a failure opens or updates one tracking issue instead of failing a PR — the same
+# shape as the Flatpak drift canary (linux-flatpak-canary.yml, #1762).
+#
+# Not covered here: the ANGLESITE_P2P_E2E and ANGLESITE_CK_TESTS suites. The runner's account
+# has no iCloud sign-in and no second device.
+#
+# Runner setup, security notes and what to do when the Mac is away:
+# docs/ci-troubleshooting.md ▸ "Self-hosted Mac runner".
+
+on:
+  schedule:
+    - cron: '17 10 * * *'   # 10:17 UTC, the small hours in the Americas; off the hour on purpose
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+jobs:
+  full-suite:
+    name: Full Swift test suite (Xcode 27, container suites)
+    # A fork's copy of this schedule must not sit queued for a runner the fork does not have.
+    if: github.repository == 'Anglesite/Anglesite'
+    runs-on: [self-hosted, macOS, ARM64, anglesite-ci]
+    # Generous: scripts/swift-test.sh waits for the machine-wide test lock when someone else
+    # on the Mac is mid-run (#1594), and the container end-to-end cases boot real VMs.
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      issues: write
+    env:
+      TRACKING_TITLE: 'CI: macOS self-hosted nightly failing (Xcode 27 + container suites)'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+
+      # Same sidecar pin as ci.yml's build-test job; bump them together.
+      - name: Checkout sibling Anglesite plugin
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Anglesite/anglesite-skills
+          ref: v1.14.0
+          path: anglesite-plugin
+
+      - name: Set up Node (for plugin MCP server tests)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: scripts/node-version.txt
+          package-manager-cache: false
+
+      - name: Install plugin dependencies
+        run: container/install-sidecar-deps.sh anglesite-plugin
+
+      - name: Require Swift 6.4 or later
+        run: |
+          set -euo pipefail
+          xcode-select -p
+          swift --version
+          if ! swift --version 2>&1 | grep -Eq 'Swift version (6\.([4-9]|[1-9][0-9])|[7-9]\.|[1-9][0-9]+\.)'; then
+            echo "::error title=Wrong toolchain::This lane exists to run the Swift 6.4-only targets. Select Xcode 27 or later on the runner (xcode-select -s)."
+            exit 1
+          fi
+
+      - name: Test (full suite, container suites enabled)
+        id: swift-test
+        env:
+          ANGLESITE_PLUGIN_PATH: ${{ github.workspace }}/anglesite-plugin
+          ANGLESITE_CONTAINER_TESTS: '1'
+          ANGLESITE_CONTAINER_E2E: '1'
+        run: |
+          set -o pipefail
+          scripts/swift-test.sh --package-path . 2>&1 | tee "$RUNNER_TEMP/nightly-swift-test.log"
+
+      - name: Surface Swift errors (annotations + job summary)
+        if: failure() && steps.swift-test.outcome == 'failure'
+        run: scripts/annotate-swift-log.sh "$RUNNER_TEMP/nightly-swift-test.log" "macOS self-hosted nightly ▸ Test"
+
+      - name: Collect failure lines
+        if: failure()
+        id: diag
+        run: |
+          set -uo pipefail
+          lines=""
+          if [ -f "$RUNNER_TEMP/nightly-swift-test.log" ]; then
+            lines=$(grep -E 'error:|✘|failed' "$RUNNER_TEMP/nightly-swift-test.log" | tail -n 40)
+            [ -n "$lines" ] || lines=$(tail -n 40 "$RUNNER_TEMP/nightly-swift-test.log")
+          fi
+          [ -n "$lines" ] || lines="(no test log: a step before the tests failed; see the run)"
+          {
+            echo "lines<<NIGHTLY_LOG_EOF"
+            echo "$lines"
+            echo "NIGHTLY_LOG_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Open or update tracking issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          FAILURE_LINES: ${{ steps.diag.outputs.lines }}
+        run: |
+          set -euo pipefail
+          body=$(cat <<BODY_EOF
+          The scheduled [macOS self-hosted nightly]($RUN_URL) (\`macos-selfhosted-nightly.yml\`) failed against \`main\` at \`${GITHUB_SHA:0:9}\`.
+
+          This lane is the only place the Swift 6.4-only targets (\`AnglesiteAppTests\`, \`AnglesiteIntentsTests\`) and the container suites execute (#1822), so a failure here is not visible on any pull request.
+
+          **Last failure lines:**
+          \`\`\`
+          $FAILURE_LINES
+          \`\`\`
+
+          **To reproduce:** on a Mac with Xcode 27, \`ANGLESITE_CONTAINER_TESTS=1 ANGLESITE_CONTAINER_E2E=1 scripts/swift-test.sh\`. If the run never reached the tests, the runner itself needs attention: see \`docs/ci-troubleshooting.md\` ▸ "Self-hosted Mac runner".
+
+          This issue is filed and updated automatically. Close it once the nightly is green again; a later regression opens a new one.
+          BODY_EOF
+          )
+
+          existing=$(gh issue list --search "\"$TRACKING_TITLE\" in:title" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "$TRACKING_TITLE" --body "$body" --label "🧪 CI & Tests"
+          fi

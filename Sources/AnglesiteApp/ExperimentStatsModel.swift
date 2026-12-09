@@ -399,6 +399,10 @@ final class ExperimentStatsModel: Identifiable {
             // (#1518 review, I4).
             revertToConfigureAfterFailedStart(
                 reason: "Publishing paused and needs an answer from you. Close this and choose Publish to finish, then start your test.")
+        case .canceled:
+            // #2315: the owner stopped the publish before the upload, so the test never went live.
+            revertToConfigureAfterFailedStart(
+                reason: "Publishing stopped before your test went live. Start it again when you're ready.")
         case .idle, .running:
             return
         }
