@@ -611,13 +611,15 @@ final class ComponentEditorModel {
     /// markup comes from the sidecar's own reversal of the delete. Plain text gets the markup
     /// too. Nothing goes on the pasteboard if the delete is refused. An undo step named "Cut".
     @discardableResult
-    func cutNode(_ nodeID: String, pasteboard: NSPasteboard = .general) async -> Bool {
+    func cutNode(_ nodeID: String, pasteboard: NSPasteboard = .general, snapshot: PasteboardSnapshot? = nil) async -> Bool {
         guard canCutNode(nodeID), let node = selectedOrOutlineNode(nodeID) else { return false }
         isTransferringNode = true
         defer { isTransferringNode = false }
         guard let reply = await removeNodeReportingReply(nodeId: nodeID, undoActionName: String(localized: "Cut")) else {
+            snapshot?.restore(to: pasteboard)
             return false
         }
+        outlineError = nil
         // Ids are positional and the sidecar renumbers them, so after any Cut the old selected id
         // can name a different node (the next sibling moves into its place). Clear it, so a
         // later Paste goes at the end rather than after the wrong node.
@@ -629,12 +631,13 @@ final class ComponentEditorModel {
                 deleteInverse: inverse, siteID: context.site?.id),
               writePasteboard(payload, to: pasteboard)
         else {
+            snapshot?.restore(to: pasteboard)
             // Applied, but the reply had no markup to keep. With a reversal, `applyUndoable`
             // registered an undo step, so Undo brings the node back; without one there is no
             // undo step, so don't promise one.
-            writeError = inverse == nil
+            reportOutlineError(inverse == nil
                 ? String(localized: "The item was removed but couldn't be copied.")
-                : String(localized: "The item was removed but couldn't be copied. Choose Edit ▸ Undo to put it back.")
+                : String(localized: "The item was removed but couldn't be copied. Choose Edit ▸ Undo to put it back."))
             return true
         }
         return true
@@ -650,9 +653,10 @@ final class ComponentEditorModel {
     /// (`get_node_source`, which changes nothing) and puts them on the pasteboard in the same
     /// payload a Cut writes, so Paste treats a copy and a cut the same — here, in another
     /// component, or on a page. No undo step: nothing changed. If the read fails, the pasteboard
-    /// keeps what it had.
+    /// keeps what it had: `snapshot` (taken by the Edit ▸ Copy handler before SwiftUI touches the
+    /// pasteboard) is put back if the pasteboard was cleared meanwhile.
     @discardableResult
-    func copyNode(_ nodeID: String, pasteboard: NSPasteboard = .general) async -> Bool {
+    func copyNode(_ nodeID: String, pasteboard: NSPasteboard = .general, snapshot: PasteboardSnapshot? = nil) async -> Bool {
         guard canCopyNode(nodeID), let client = context.modelClient, let version = model?.version,
               let node = selectedOrOutlineNode(nodeID) else { return false }
         isTransferringNode = true
@@ -663,22 +667,39 @@ final class ComponentEditorModel {
         } catch ComponentModelClient.ModelError.toolFailed(reason: "stale", _) {
             // The file changed outside this editor, so the id may name another node. Reload and
             // let the owner copy again from the fresh outline.
+            snapshot?.restore(to: pasteboard)
             conflict = true
             undoCoordinator.invalidateAll()
             await load()
             return false
         } catch {
-            writeError = String(localized: "The item couldn't be copied.")
+            snapshot?.restore(to: pasteboard)
+            reportOutlineError(String(localized: "The item couldn't be copied."))
             return false
         }
         let payload = WYSIWYGBlockClipboardPayload.copied(
             kind: node.kind == .component ? .astro : .element, componentName: node.tag ?? "",
             source: source, siteID: context.site?.id)
         guard writePasteboard(payload, to: pasteboard) else {
-            writeError = String(localized: "The item couldn't be copied.")
+            snapshot?.restore(to: pasteboard)
+            reportOutlineError(String(localized: "The item couldn't be copied."))
             return false
         }
+        outlineError = nil
         return true
+    }
+
+    /// A Cut or Copy problem the outline pane shows itself (#2316): `writeError` is drawn only by
+    /// the inspector panes, which can be hidden while the outline has focus. `nil` after the next
+    /// Cut or Copy that works.
+    var outlineError: String?
+
+    /// Shows `message` in the outline, beeps, and reads it out, so a failed Edit-menu command
+    /// is never silent.
+    private func reportOutlineError(_ message: String) {
+        outlineError = message
+        NSSound.beep()
+        BlockMoveAnnouncement.postProblem(message)
     }
 
     /// Puts a cut or copied node on `pasteboard`: its markup as plain text, for other apps, and

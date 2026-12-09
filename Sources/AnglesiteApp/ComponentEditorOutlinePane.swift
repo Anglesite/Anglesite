@@ -17,6 +17,11 @@ struct ComponentEditorOutlinePane: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if let outlineError = model.outlineError {
+                ComponentWriteErrorBanner(model: model, message: outlineError, dismiss: { model.outlineError = nil })
+                    .padding(.horizontal, 8)
+                    .padding(.top, 6)
+            }
             List(model.outlineRows, selection: $model.selectedNodeID) { row in
                 outlineRow(row: row)
                     .tag(row.node.id)
@@ -30,11 +35,15 @@ struct ComponentEditorOutlinePane: View {
             // and Copy write the pasteboard themselves once the sidecar answers, so they hand
             // SwiftUI no item providers.
             .onCutCommand(perform: model.canCutNode(model.selectedNodeID) ? {
-                if let id = model.selectedNodeID { Task { await model.cutNode(id) } }
+                let snapshot = PasteboardSnapshot(.general)
+                if let id = model.selectedNodeID { Task { await model.cutNode(id, snapshot: snapshot) } }
                 return []
             } : nil)
             .onCopyCommand(perform: model.canCopyNode(model.selectedNodeID) ? {
-                if let id = model.selectedNodeID { Task { await model.copyNode(id) } }
+                // Snapshot first: SwiftUI may clear the pasteboard before writing the zero
+                // providers returned here; see `PasteboardSnapshot`.
+                let snapshot = PasteboardSnapshot(.general)
+                if let id = model.selectedNodeID { Task { await model.copyNode(id, snapshot: snapshot) } }
                 return []
             } : nil)
             .onPasteCommand(

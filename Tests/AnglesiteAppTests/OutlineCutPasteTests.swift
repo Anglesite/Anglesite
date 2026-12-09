@@ -124,7 +124,7 @@ struct OutlineCutPasteTests {
 
         #expect(cut)
         // No reversal in the reply means no undo step, so the message must not promise one.
-        #expect(model.writeError == "The item was removed but couldn't be copied.")
+        #expect(model.outlineError == "The item was removed but couldn't be copied.")
         #expect(pasteboard.string(forType: .string) == "before")
     }
 
@@ -313,7 +313,8 @@ struct OutlineCutPasteTests {
         let copied = await model.copyNode("n5", pasteboard: pasteboard)
 
         #expect(!copied)
-        #expect(model.writeError == "The item couldn't be copied.")
+        #expect(model.outlineError == "The item couldn't be copied.")
+        #expect(model.writeError == nil)
         #expect(pasteboard.string(forType: .string) == "before")
     }
 
@@ -323,10 +324,61 @@ struct OutlineCutPasteTests {
             MCPClient.ToolCallResult(content: [.init(type: "text", text: #"{"type":"anglesite:node-source-failed","reason":"stale","detail":"changed"}"#)], isError: true)
         })
 
-        let copied = await model.copyNode("n5", pasteboard: NSPasteboard.withUniqueName())
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        pasteboard.setString("before", forType: .string)
+
+        let copied = await model.copyNode("n5", pasteboard: pasteboard)
 
         #expect(!copied)
         #expect(model.conflict)
+        #expect(model.outlineError == nil)
+        #expect(model.writeError == nil)
+        #expect(pasteboard.string(forType: .string) == "before")
+    }
+
+    /// Lets one test switch `get_node_source` from failing to working.
+    final class Switch: @unchecked Sendable { var works = false }
+
+    @Test("a Copy that works after one that failed clears the outline's error")
+    func copyClearsEarlierError() async {
+        let toggle = Switch()
+        let model = await loadedModel(router: ScriptedRouter { _ in EditReply(id: "x", status: .applied, message: nil) }, nodeSource: { _ in
+            toggle.works ? Self.nodeSourceReply("<aside></aside>")
+                : MCPClient.ToolCallResult(content: [.init(type: "text", text: "Unknown tool")], isError: true)
+        })
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+
+        #expect(!(await model.copyNode("n4", pasteboard: pasteboard)))
+        #expect(model.outlineError != nil)
+        toggle.works = true
+        #expect(await model.copyNode("n4", pasteboard: pasteboard))
+
+        #expect(model.outlineError == nil)
+    }
+
+    @Test("a failed menu Copy puts back a clipboard that was cleared, but never over new content")
+    func copyRestoresSnapshot() async {
+        let model = await loadedModel(router: ScriptedRouter { _ in EditReply(id: "x", status: .applied, message: nil) })
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        pasteboard.setString("before", forType: .string)
+
+        // As if SwiftUI cleared the pasteboard after the handler took its snapshot.
+        var snapshot = PasteboardSnapshot(pasteboard)
+        pasteboard.clearContents()
+        await model.copyNode("n5", pasteboard: pasteboard, snapshot: snapshot)
+        #expect(pasteboard.string(forType: .string) == "before")
+
+        // Another app wrote meanwhile: keep its content.
+        snapshot = PasteboardSnapshot(pasteboard)
+        pasteboard.clearContents()
+        pasteboard.setString("other app", forType: .string)
+        await model.copyNode("n5", pasteboard: pasteboard, snapshot: snapshot)
+        #expect(pasteboard.string(forType: .string) == "other app")
     }
 
     @Test("the template root can't be copied")

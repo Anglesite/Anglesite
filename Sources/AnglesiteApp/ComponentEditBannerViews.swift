@@ -38,6 +38,8 @@ struct ComponentConflictBanner: View {
 struct ComponentWriteErrorBanner: View {
     @Bindable var model: ComponentEditorModel
     let message: String
+    /// What the close button does. `nil` clears `model.writeError`.
+    var dismiss: (() -> Void)? = nil
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
@@ -45,7 +47,7 @@ struct ComponentWriteErrorBanner: View {
             Text(message).font(.caption)
             Spacer()
             Button {
-                model.writeError = nil
+                if let dismiss { dismiss() } else { model.writeError = nil }
             } label: {
                 Image(systemName: "xmark.circle.fill")
             }
