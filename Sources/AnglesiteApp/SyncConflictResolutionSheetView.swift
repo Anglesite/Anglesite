@@ -44,11 +44,9 @@ struct SyncConflictResolutionSheetView: View {
                         Text("iCloud set these aside while the two Macs were syncing. Anglesite already has their content, so discarding them doesn't lose anything.")
                     }
                 }
-                if let error = model.resolutionError {
+                if let failure = model.resolutionError {
                     Section {
-                        Label(error, systemImage: "exclamationmark.triangle.fill")
-                            .labelStyle(.status(.danger))
-                            .accessibilityLabel("Error: \(error)")
+                        FailureNote(failure: failure, font: .callout)
                     }
                 }
             }

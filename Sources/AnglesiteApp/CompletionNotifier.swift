@@ -67,7 +67,7 @@ final class CompletionNotifier: NSObject, UNUserNotificationCenterDelegate {
             Task {
                 await LogCenter.shared.append(
                     source: "notifications", stream: .stderr,
-                    text: "Posting completion notification failed: \(error.localizedDescription)"
+                    text: "Posting completion notification failed: \(OwnerPhrasing.technicalDetail(for: error))"
                 )
             }
         }

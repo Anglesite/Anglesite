@@ -108,10 +108,13 @@ struct CloudflareOAuthSignInView: View {
             )
             .font(.footnote)
             .labelStyle(.status(.success))
-        case .failed(let message):
-            StatusLabel(message, tone: .danger)
-                .font(.footnote)
-                .fixedSize(horizontal: false, vertical: true)
+        case .failed(let message, let detail):
+            VStack(alignment: .leading, spacing: 4) {
+                StatusLabel(message, tone: .danger)
+                    .font(.footnote)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let detail { FailureDetailsView(detail: detail) }
+            }
         }
     }
 }

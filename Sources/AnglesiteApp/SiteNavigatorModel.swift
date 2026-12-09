@@ -33,8 +33,8 @@ final class SiteNavigatorModel {
     /// even though the desired end state — "focus the list" — is the same both times.
     private(set) var focusRequestToken = 0
     /// Error surface for `saveRedirect` (#530) — distinct from `renameError` since it's a
-    /// different action, not a rename failure.
-    var redirectSaveError: String?
+    /// different action, not a rename failure. Owner copy (#2292); the raw reason is in `detail`.
+    var redirectSaveError: OwnerFacingCopy.Failure?
 
     private var sourceDirectory: URL?
     private var siteID: String?
@@ -372,16 +372,88 @@ final class SiteNavigatorModel {
     @discardableResult
     func saveRedirect(source: String, destination: String, code: RedirectsStore.RedirectEntry.Code) async -> Bool {
         guard let sourceDirectory else { return false }
+        redirectSaveError = nil
         let store = RedirectsStore(sourceDirectory: sourceDirectory)
+        // A read failure (e.g. a `redirects.json` edited outside Anglesite that no longer
+        // decodes) fails the same way on every retry, so it gets its own copy (#2424 review).
+        var entries: [RedirectsStore.RedirectEntry]
         do {
-            var entries = try store.load()
+            entries = try store.load()
+        } catch {
+            redirectSaveError = RedirectSaveFailure.readFailure(error)
+            return false
+        }
+        // Checked before `validate`, which tests the destination rules first: an owner who typed a
+        // bad destination for an address that already has a redirect would otherwise fix the
+        // destination only to be told to click Skip.
+        if entries.contains(where: { $0.source == source }) {
+            redirectSaveError = RedirectSaveFailure.failure(
+                RedirectsStore.ValidationError.duplicateSource(source), source: source, destination: destination)
+            return false
+        }
+        do {
             entries.append(RedirectsStore.RedirectEntry(source: source, destination: destination, code: code))
             try store.save(entries)
             _ = await gitCommit(sourceDirectory, "redirects.json", "anglesite: add redirect \(source) → \(destination)")
             return true
         } catch {
-            redirectSaveError = String(localized: "Couldn't save the redirect: \(error.localizedDescription)")
+            redirectSaveError = RedirectSaveFailure.failure(error, source: source, destination: destination)
             return false
         }
+    }
+}
+
+/// Owner-facing copy for the "Add Redirect" sheet's save (#2292). Most validation failures are
+/// about the destination the owner just typed, so the next step is to change it. A failure that
+/// names a different redirect comes from one already saved for the site (e.g. an edit outside
+/// Anglesite), which is fixed in Website Settings. Nothing is written when a save fails.
+enum RedirectSaveFailure {
+    private static var safe: String { String(localized: "No redirect was added.") }
+    private static var fixExisting: String {
+        String(localized: "Fix it in Website ▸ Website Settings… ▸ Redirects, then try again.")
+    }
+
+    /// The redirects already saved for the site couldn't be read: a retry fails the same way.
+    static func readFailure(_ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't read the redirects already saved for this site."),
+            safe: safe,
+            next: String(localized: "Click Skip."),
+            error: error)
+    }
+
+    static func failure(_ error: any Error, source: String, destination: String) -> OwnerFacingCopy.Failure {
+        guard let validation = error as? RedirectsStore.ValidationError else {
+            return OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save the redirect."),
+                safe: safe,
+                next: String(localized: "Click Save to try again."),
+                error: error)
+        }
+        let happened: String
+        let next: String
+        switch validation {
+        case .destinationContainsWhitespace(let value) where value == destination:
+            happened = String(localized: "A destination can't contain spaces.")
+            next = String(localized: "Remove the spaces, then click Save.")
+        case .destinationMustBeAbsolutePathOrURL(let value) where value == destination:
+            happened = String(localized: "A destination must start with / for a page on your site, or with https:// for another site.")
+            next = String(localized: "Change the destination, then click Save.")
+        case .cycle(let a, let b) where [a, b].contains(source):
+            happened = String(localized: "That destination would send visitors back to the page they started from.")
+            next = String(localized: "Enter a different destination, then click Save.")
+        case .duplicateSource(let value) where value == source:
+            happened = String(localized: "\(source) already has a redirect.")
+            next = String(localized: "Click Skip. To change that redirect, choose Website ▸ Website Settings… ▸ Redirects.")
+        case .sourceMustStartWithSlash(let value) where value == source,
+             .sourceContainsWhitespace(let value) where value == source:
+            // The source is the deleted page's own address, which Anglesite filled in.
+            happened = String(localized: "Anglesite can't add a redirect for this address.")
+            next = String(localized: "Click Skip.")
+        default:
+            happened = String(localized: "One of the redirects already saved for this site isn't valid, so Anglesite can't add another.")
+            next = fixExisting
+        }
+        return OwnerFacingCopy.failure(happened, safe: safe, next: next, error: error)
     }
 }

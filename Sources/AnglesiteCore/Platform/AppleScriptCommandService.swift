@@ -21,6 +21,8 @@ public struct AppleScriptCommandService: Sendable {
         /// `deploy` was called without `with allowing unattended` (see
         /// ``AppleScriptCommandService/deploySite(_:allowingUnattended:)``).
         case deployRequiresUnattendedOptIn(String)
+        /// A required command parameter (e.g. `name` on `add page`) was missing or blank.
+        case missingParameter(String)
 
         /// The AppleScript-facing message for each case — phrased as instructions to the script
         /// author, since this is what the `osascript` error surface shows.
@@ -29,13 +31,62 @@ public struct AppleScriptCommandService: Sendable {
             case .emptySiteSpecifier:
                 return "Specify a site by UUID, exact name, or registered package path."
             case .siteNotFound(let specifier):
-                return "Could not find a registered Anglesite site matching \(specifier)."
+                return "Could not find a registered Anglesite site matching \(specifier). Open the site in Anglesite once, then run the script again."
             case .ambiguousSite(let specifier, let matches):
-                return "More than one site matches \(specifier): \(matches.joined(separator: ", "))."
+                return "More than one site matches \(specifier): \(matches.joined(separator: ", ")). Specify the site by its UUID or package path instead."
             case .deployRequiresUnattendedOptIn(let name):
                 return "Deploying \(name) from AppleScript requires `with allowing unattended`."
+            case .missingParameter(let name):
+                return "The command needs a \(name) parameter. Add it, then run the script again."
             }
         }
+    }
+
+    /// ``resolveSite(_:)`` could not read the list of registered sites. Thrown before any site
+    /// is resolved, so nothing was changed. `underlying` keeps the original error for the log;
+    /// it never reaches the script (#2292).
+    public struct SiteListUnreadable: LocalizedError {
+        public let underlying: any Error
+
+        public init(underlying: any Error) {
+            self.underlying = underlying
+        }
+
+        public var errorDescription: String? {
+            OwnerPhrasing.compose(
+                happened: "Anglesite could not read its list of sites.",
+                safe: "No site was changed.",
+                next: "Quit Anglesite and open it again, then run the script again."
+            )
+        }
+    }
+
+    /// The text a failed command hands to `osascript` / Script Editor (#2292). A
+    /// ``CommandError`` keeps its own message — each is already phrased as an instruction to the
+    /// script author — and so does ``SiteListUnreadable``. Any other error gets a fixed sentence
+    /// instead of its `localizedDescription`, which can hold file paths. That sentence says only
+    /// what happened: for an unknown error, Anglesite can't say whether a site was changed.
+    /// The caller logs ``loggedError(for:)`` for the raw detail.
+    public static func scriptErrorMessage(for error: any Error) -> String {
+        if let commandError = error as? CommandError, let message = commandError.errorDescription {
+            return message
+        }
+        if let unreadable = error as? SiteListUnreadable, let message = unreadable.errorDescription {
+            return message
+        }
+        return OwnerPhrasing.compose(
+            happened: "Anglesite could not finish the command.",
+            next: "Run the script again."
+        )
+    }
+
+    /// The error whose raw detail belongs in the log, or `nil` when the script error already
+    /// says everything (a ``CommandError`` is about the script's own input). A
+    /// ``SiteListUnreadable`` gives its `underlying` error.
+    public static func loggedError(for error: any Error) -> (any Error)? {
+        if error is CommandError { return nil }
+        if let unreadable = error as? SiteListUnreadable { return unreadable.underlying }
+        return error
     }
 
     private let store: SiteStore
@@ -73,7 +124,11 @@ public struct AppleScriptCommandService: Sendable {
         let needle = specifier.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !needle.isEmpty else { throw CommandError.emptySiteSpecifier }
 
-        try await loadSites()
+        do {
+            try await loadSites()
+        } catch {
+            throw SiteListUnreadable(underlying: error)
+        }
         let sites = await store.sites
 
         if let site = sites.first(where: { $0.id.caseInsensitiveCompare(needle) == .orderedSame }) {
@@ -152,6 +207,7 @@ public struct AppleScriptCommandService: Sendable {
         let site = try await resolveSite(specifier)
         let cleanRoute = Self.nilIfBlank(route)
         let result = await content.createPage(siteID: site.id, name: name, route: cleanRoute)
+        ContentCreateFailurePhrase.logIfFailed(result, surface: "AppleScript")
         return Self.createdDialog(result, kind: "page", siteName: site.name)
     }
 
@@ -160,13 +216,16 @@ public struct AppleScriptCommandService: Sendable {
     /// dialog text rather than thrown errors.
     public func addPost(_ specifier: String, title: String, collection: String?, slug: String?) async throws -> String {
         let site = try await resolveSite(specifier)
+        let cleanSlug = Self.nilIfBlank(slug)
         let result = await content.createPost(
             siteID: site.id,
             title: title,
             collection: Self.nilIfBlank(collection),
-            slug: Self.nilIfBlank(slug)
+            slug: cleanSlug
         )
-        return Self.createdDialog(result, kind: "post", siteName: site.name)
+        ContentCreateFailurePhrase.logIfFailed(result, surface: "AppleScript")
+        return Self.createdDialog(
+            result, kind: "post", siteName: site.name, collidingField: cleanSlug == nil ? "name" : "slug")
     }
 
     private func singleMatch(_ matches: [SiteStore.Site], specifier: String) throws -> SiteStore.Site? {
@@ -180,14 +239,20 @@ public struct AppleScriptCommandService: Sendable {
         }
     }
 
-    private static func createdDialog(_ result: ContentCreateResult, kind: String, siteName: String) -> String {
+    /// - Parameter collidingField: what the scripter changes on a name collision: "name", or
+    ///   "slug" when `add post` was given one.
+    private static func createdDialog(
+        _ result: ContentCreateResult, kind: String, siteName: String, collidingField: String = "name"
+    ) -> String {
         switch result {
         case .created(_, let identifier):
             return "Added a \(kind) at \(identifier) on \(siteName)."
         case .siteNotFound:
             return "Could not find \(siteName)."
-        case .failed(let reason):
-            return "Could not add the \(kind): \(reason)"
+        case .failed(_, let failureKind):
+            // The reason can hold a path or a thrown error, so it is logged, never shown (#2292).
+            let cause = ContentCreateFailurePhrase.cause(failureKind, field: collidingField)
+            return "Could not add the \(kind) to \(siteName). \(cause)"
         }
     }
 

@@ -77,6 +77,7 @@ public struct AddLinkPostIntent: AppIntent {
                 siteID: site.id, typeID: "bookmark", title: resolvedTitle,
                 slug: nil, fieldValues: fieldValues)
         }
+        ContentCreateFailurePhrase.logIfFailed(result, surface: "Shortcuts")
         return .result(
             value: Self.createdLinkPost(result, siteID: site.id, title: resolvedTitle, published: publish),
             dialog: IntentDialog(stringLiteral: LinkPostDialogs.created(
@@ -113,8 +114,10 @@ public enum LinkPostDialogs {
                 : "Saved a link post draft on \(siteName)."
         case .siteNotFound:
             return "\(siteName) isn’t available right now."
-        case .failed(let reason):
-            return "Couldn’t add that link post to \(siteName): \(reason)"
+        case .failed(_, let kind):
+            // The reason can hold a path or a thrown error: `perform()` logs it, the dialog never
+            // speaks it (#2292).
+            return "Couldn’t add that link post to \(siteName). \(ContentCreateFailurePhrase.cause(kind))"
         }
     }
 }

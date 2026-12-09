@@ -104,7 +104,9 @@ public struct AISearchExecutor: Sendable {
         return ProvisionedResult(instance: instance, wafSkipRuleAdded: wafAdded, wafSkipRuleWarning: wafWarning, dashboardURL: dashboardURL)
     }
 
-    static func namespaceID(for domain: String) -> String {
+    /// The AI Search instance id Anglesite derives from `domain`. Public so the app can name it
+    /// in Show Details when the id is taken by another site (#2292).
+    public static func namespaceID(for domain: String) -> String {
         domain.lowercased().replacingOccurrences(of: ".", with: "-")
     }
 }

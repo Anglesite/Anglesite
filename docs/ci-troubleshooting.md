@@ -502,19 +502,19 @@ directly instead of `AnglesiteTestSupport`'s `TemporaryUserDefaults` /
 Testing.
 
 **Also in this lane:** `scripts/check-owner-error-text.sh` and its fixture
-test ([#2292](https://github.com/Anglesite/Anglesite/issues/2292)). It is a
-per-file ratchet on `localizedDescription` in `Sources/AnglesiteApp`, against
-`scripts/lib/owner-error-text-baseline.txt`. It matches only the word
-`localizedDescription`, so `"\(error)"` or `String(describing: error)` in owner
-text gets past it: green is not proof that no raw error reaches the owner. A
-red means one of these:
+test ([#2292](https://github.com/Anglesite/Anglesite/issues/2292)). It fails on
+any `localizedDescription` in `Sources/AnglesiteApp`. (It began as a per-file
+ratchet; #2292 cleared the baseline, so it is now a plain ban.) It matches only
+the word `localizedDescription`, so `"\(error)"` or `String(describing: error)`
+in owner text gets past it: green is not proof that no raw error reaches the
+owner. A red names each line. Fix it one of these ways:
 
-- A file has more uses than its limit. Write the message with
+- Owner text: write the message with
   `OwnerFacingCopy.failure(_:safe:next:error:)` and show the error with
-  `FailureDetailsView`. A Debug-pane log line can carry the marker
-  `owner-error-text: not shown` instead.
-- A file has fewer uses than its limit. Good: run
-  `scripts/check-owner-error-text.sh --update` and commit the lower number.
+  `FailureDetailsView` or `FailureNote`.
+- A Debug-pane (`LogCenter`) line: use `OwnerPhrasing.technicalDetail(for:)`.
+- An `os.Logger` line or a comparison that must keep `localizedDescription`:
+  add the marker `owner-error-text: not shown` on the same line.
 
 ## AppIntents schema conformance — `ios-build`'s last step (macos-26)
 

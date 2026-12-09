@@ -370,6 +370,10 @@ import AnglesiteTestSupport
 
         guard case .configure(let reverted) = model.step else { Issue.record("expected .configure, got \(model.step)"); return }
         #expect(reverted.variantPage == "/x/hero-headline/b/")
+        // The deploy's reason is Show Details only; the summary is owner text (#2292).
+        #expect(model.startFailureReason?.summary.contains("Network error") == false)
+        #expect(model.startFailureReason?.summary.hasPrefix("Your test didn't start") == true)
+        #expect(model.startFailureReason?.detail?.contains("Network error") == true)
         let saved = try DomainConfigStore(sourceDirectory: tmp).load()
         #expect(saved.experiments?.active?.first?.status == "draft")
     }
@@ -480,7 +484,9 @@ import AnglesiteTestSupport
         model.proposeCustom(name: "Hero headline")
         await model.scaffoldVariant()
 
-        #expect(model.scaffoldFailureReason?.contains("src/pages/index.astro") == true)
+        // The path stays out of the owner text and in Show Details (#2292).
+        #expect(model.scaffoldFailureReason?.summary == "Anglesite couldn't create the variant page. The page to copy is no longer in your site.")
+        #expect(model.scaffoldFailureReason?.detail?.contains("src/pages/index.astro") == true)
         guard case .configure(let draft) = model.step else {
             Issue.record("expected .configure, got \(model.step)")
             return
@@ -510,7 +516,8 @@ import AnglesiteTestSupport
 
         #expect(!deployCalled)
         guard case .configure = model.step else { Issue.record("expected .configure, got \(model.step)"); return }
-        #expect(model.startFailureReason == "Sign in to Cloudflare first.")
+        #expect(model.startFailureReason == OwnerFacingCopy.Failure(
+            summary: "Your test didn't start. Your test is saved as a draft. Sign in to Cloudflare first.", detail: nil))
         // Nothing may claim the test is live when no deploy was even attempted.
         let saved = try DomainConfigStore(sourceDirectory: tmp).load()
         #expect(saved.experiments?.active?.first?.status == "draft")

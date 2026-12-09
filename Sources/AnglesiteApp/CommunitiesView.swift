@@ -8,6 +8,8 @@ import AnglesiteCore
 /// wiring shape — a dedicated pane with its own model, no in-content pane picker.
 struct CommunitiesView: View {
     @Bindable var communities: CommunitiesModel
+    /// The Show Details sheet for the error alert (#2292).
+    @State private var shownErrorDetail: FailureDetailsItem?
 
     var body: some View {
         Group {
@@ -26,16 +28,31 @@ struct CommunitiesView: View {
             }
         }
         .navigationSubtitle("Communities")
+        // An alert can't hold a disclosure, so its Show Details button opens the thrown error's
+        // text in a sheet instead (#2292). The summary never quotes that text.
         .alert(
-            "Communities error",
+            communities.errorTitle,
             isPresented: Binding(
                 get: { communities.errorMessage != nil },
-                set: { if !$0 { communities.errorMessage = nil } }),
-            presenting: communities.errorMessage
-        ) { _ in
-            Button("OK", role: .cancel) { communities.errorMessage = nil }
-        } message: { message in
-            Text(message)
+                set: { if !$0 { communities.dismissError() } })
+        ) {
+            if let detail = communities.errorMessageDetail {
+                Button("Show Details") {
+                    communities.dismissError()
+                    // Present on the next main-actor turn, after the alert has started closing:
+                    // some macOS releases drop a sheet presented in the same action (#2324 review).
+                    Task { @MainActor in shownErrorDetail = FailureDetailsItem(detail: detail) }
+                }
+            }
+            if communities.canRetryError {
+                Button("Try Again") { Task { await communities.retryAfterError() } }
+            }
+            Button("OK", role: .cancel) { communities.dismissError() }
+        } message: {
+            Text(communities.errorMessage ?? "")
+        }
+        .sheet(item: $shownErrorDetail) { item in
+            FailureDetailsSheet(detail: item.detail)
         }
         // The setter has NO side effect, and each button is solely responsible for clearing
         // `leaveConfirmation` — matching `SiteWindow`'s `deleteConfirmation` dialog (#968/#969).
@@ -247,10 +264,8 @@ private struct CommunityDiscoverySheet: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
-            if let discoveryErrorMessage = communities.discoveryErrorMessage {
-                Label(discoveryErrorMessage, systemImage: "exclamationmark.triangle.fill")
-                    .labelStyle(.status(.warning))
-                    .font(.callout)
+            if let failure = communities.discoveryFailure {
+                FailureNote(failure: failure, font: .callout)
             }
 
             Group {

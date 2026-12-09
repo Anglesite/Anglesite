@@ -21,7 +21,7 @@ extension AppIntentsTests {
 
             let dialog = try await intent.performForTesting()
 
-            #expect(dialog.contains("site folder unavailable"))
+            #expect(dialog == ContentHelpDialogs.siteFolderUnavailable(siteName: "Portfolio"))
             #expect(dialog.contains("Portfolio"))
         }
 
@@ -33,7 +33,7 @@ extension AppIntentsTests {
 
             let dialog = try await intent.performForTesting()
 
-            #expect(dialog.contains("site folder unavailable"))
+            #expect(dialog == ContentHelpDialogs.siteFolderUnavailable(siteName: "Portfolio"))
             #expect(dialog.contains("Portfolio"))
         }
 
@@ -46,7 +46,7 @@ extension AppIntentsTests {
             let (value, dialog) = try await intent.performForTesting()
 
             #expect(value.isEmpty)
-            #expect(dialog.contains("site folder unavailable"))
+            #expect(dialog == ContentHelpDialogs.siteFolderUnavailable(siteName: "Portfolio"))
             #expect(dialog.contains("Portfolio"))
         }
     }

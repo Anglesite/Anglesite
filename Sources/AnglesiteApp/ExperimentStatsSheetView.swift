@@ -76,7 +76,7 @@ struct ExperimentStatsSheetView: View {
             // `experimentAnnouncement` already dedupes on `old != new`.
             if let announcement = LiveRegionAnnouncer.experimentAnnouncement(
                 from: activity(for: oldStep, failureReason: nil),
-                to: activity(for: newStep, failureReason: model.startFailureReason)) {
+                to: activity(for: newStep, failureReason: model.startFailureReason?.summary)) {
                 AccessibilityNotification.Announcement(announcement).post()
             }
         }

@@ -85,13 +85,14 @@ struct ComponentEditorModelStructureEditTests {
         #expect(obj["nodeId"] == .string("n3"))
     }
 
-    @Test("extractComponent surfaces a plugin already-exists refusal via writeError")
+    @Test("extractComponent surfaces a plugin already-exists refusal as owner copy, the message as detail")
     func extractComponentRefusalSurfacesWriteError() async {
         let router = RecordingRouter(reply: EditReply(id: "x", status: .failed, message: "That component already exists.", reason: "already-exists"))
         let model = makeModel(router: router)
         let applied = await model.extractComponent(nodeId: "n3", newName: "Hero")
         #expect(!applied)
-        #expect(model.writeError == "That component already exists.")
+        #expect(model.writeError?.summary.contains("already exists") == true)
+        #expect(model.writeError?.detail?.contains("That component already exists.") == true)
         #expect(!model.conflict)
     }
 
@@ -103,7 +104,8 @@ struct ComponentEditorModelStructureEditTests {
         let model = makeModel(router: router)
         let applied = await model.extractComponent(nodeId: "n3", newName: "Hero")
         #expect(!applied)
-        #expect(model.writeError == "Can't extract a subtree with dynamic content.")
+        #expect(model.writeError?.summary.contains("uses values from the rest of the component") == true)
+        #expect(model.writeError?.detail?.contains("dynamic content") == true)
         #expect(!model.conflict)
     }
 

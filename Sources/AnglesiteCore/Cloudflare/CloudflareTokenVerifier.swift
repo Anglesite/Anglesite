@@ -25,8 +25,10 @@ public enum TokenVerifyError: Error, Equatable, Sendable {
     case invalidToken
     /// We couldn't reach Cloudflare (DNS/connection failure).
     case network
-    /// We couldn't check the token at all (unexpected response, etc.).
-    case unavailable(String)
+    /// We couldn't check the token at all (unexpected response, etc.). `reason` is the owner
+    /// sentence; `detail` is the technical text (an HTTP status, an unreadable reply) for Show
+    /// Details, never for the sentence (#2292).
+    case unavailable(String, detail: String? = nil)
 
     /// The exact copy the token prompt shows for this failure. Kept on the error itself so every
     /// entry point renders the same wording instead of re-translating cases ad hoc.
@@ -36,9 +38,15 @@ public enum TokenVerifyError: Error, Equatable, Sendable {
             return "That token didn’t work. Use the “Create token” link (it pre-fills the “Anglesite” token) and copy the whole token."
         case .network:
             return "Couldn’t reach Cloudflare. Check your connection and try again."
-        case .unavailable(let reason):
+        case .unavailable(let reason, _):
             return reason
         }
+    }
+
+    /// The technical text for Show Details, or `nil` when the message says everything.
+    public var technicalDetail: String? {
+        if case .unavailable(_, let detail) = self { return detail }
+        return nil
     }
 }
 

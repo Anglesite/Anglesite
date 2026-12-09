@@ -359,10 +359,11 @@ final class ChatModel {
             // cancels; if they confirm, the forced retry's success invalidates by commit.
             return .retryable
         case .failed(let reason, let detail):
-            let errorContent = String(localized: "Couldn't undo: \(detail) (\(reason))")
-            transcript.append(Message(role: .error, content: errorContent))
-            lastErrorDetail = nil
-            lastError = errorContent
+            // `reason` is a code ("mcp-error", "malformed-reply") and `detail` a thrown error or
+            // the raw reply: Show Details only (#2292).
+            let failure = Self.undoFailure(reason: reason, detail: detail)
+            transcript.append(Message(role: .error, content: failure.summary))
+            recordFailure(failure)
             return .retryable
         }
     }
@@ -442,6 +443,16 @@ final class ChatModel {
         isStreaming = false
     }
 
+    /// Owner copy for a failed undo (#2292). The edit stays in the site, so that is what is safe.
+    nonisolated static func undoFailure(reason: String, detail: String) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.Failure(
+            summary: OwnerPhrasing.compose(
+                happened: String(localized: "Anglesite couldn't undo the edit."),
+                safe: String(localized: "The edit is still in your site."),
+                next: String(localized: "Try again.")),
+            detail: "\(detail) (\(reason))")
+    }
+
     /// Shows an owner-facing failure inline in the chat (#2292): the summary as `lastError`, the
     /// thrown error under Show Details as `lastErrorDetail`.
     private func recordFailure(_ failure: OwnerFacingCopy.Failure) {
@@ -452,7 +463,7 @@ final class ChatModel {
     /// Mirrors the transcript's error + usage telemetry into the `@Observable` properties bound by
     /// `ChatView`. Called after each applied event; the transcript is the source of truth during a
     /// turn. Out-of-band failures (load, clear, annotation, assistant start) go through
-    /// `recordFailure(_:)` instead; the undo paths set `lastError` directly.
+    /// `recordFailure(_:)` instead, the failed undo included; only the "editor not started" undo path sets `lastError` directly.
     private func syncObservedTelemetry() {
         if lastError != transcript.lastError { lastErrorDetail = nil }
         lastError = transcript.lastError

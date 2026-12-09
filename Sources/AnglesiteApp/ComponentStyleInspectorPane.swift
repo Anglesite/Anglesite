@@ -23,7 +23,7 @@ struct ComponentStyleInspectorPane: View {
                     ComponentConflictBanner(model: model)
                 }
                 if let writeError = model.writeError {
-                    ComponentWriteErrorBanner(model: model, message: writeError)
+                    ComponentWriteErrorBanner(model: model, failure: writeError)
                 }
                 stylesGroup
                 computedGroup

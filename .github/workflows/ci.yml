@@ -1402,8 +1402,8 @@ jobs:
       # #1990: no async closure parameter may default to a function/value reference (Swift 6.3.3
       # re-emits the synthesized thunk per client module with a different context size).
       - run: scripts/check-async-closure-default-args.sh
-      # #2292: no new `localizedDescription` in owner-facing app text — a per-file ratchet against
-      # scripts/lib/owner-error-text-baseline.txt. Its fixture tests need only bash and git.
+      # #2292: no `localizedDescription` in owner-facing app text (Sources/AnglesiteApp), unless the
+      # line carries the opt-out marker. Its fixture tests need only bash and git.
       - run: scripts/check-owner-error-text.sh
       - name: Test check-owner-error-text.sh
         run: scripts/check-owner-error-text.test.sh

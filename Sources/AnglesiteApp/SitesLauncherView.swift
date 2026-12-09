@@ -269,9 +269,8 @@ struct SitesLauncherView: View {
                         let site = try await SiteActions.registerPackage(at: url)
                         openWindow(value: site.id)
                     } catch {
-                        NSAlert(error: SiteActions.ImportError(
-                            folderName: url.lastPathComponent, underlying: error
-                        )).runModal()
+                        FailureAlert.present(SiteActions.ImportError(
+                            folderName: url.lastPathComponent, underlying: error))
                     }
                 }
             }
@@ -500,12 +499,16 @@ struct SitesLauncherView: View {
             guard let healed = try await SiteActions.reauthorize(site) else { return }
             openWindow(value: healed.id)
             dismissWindow()
+        } catch let error as SiteActions.ImportError where error.underlying is SiteActions.ReauthorizationMismatchError {
+            // The owner picked a different package: say so, rather than "try again" (#2399 review).
+            loadError = error.failure
         } catch {
+            // Show Details gets the underlying reason, not the wrapper's owner summary.
             loadError = OwnerFacingCopy.failure(
                 String(localized: "Anglesite couldn't get access to “\(site.name)” again."),
                 safe: String(localized: "Its files are unchanged."),
                 next: String(localized: "Double-click the site and find it again."),
-                error: error)
+                error: (error as? SiteActions.ImportError)?.underlying ?? error)
         }
     }
 
@@ -572,11 +575,11 @@ struct SitesLauncherView: View {
                 await refreshSites()
                 open(site: site)
             } catch {
-                // `SiteActions.ImportError`'s description names the package and the
-                // reason — technical detail, so it goes under Show Details (#2292).
-                loadError = OwnerFacingCopy.failure(
-                    String(localized: "Anglesite couldn't add that site."),
-                    next: String(localized: "Try again, or choose a different folder."),
+                // `pickAndRegisterSite` throws `SiteActions.ImportError`, which carries its own
+                // owner copy — the same copy File ▸ Open Site… shows (#2292, #2399 review).
+                loadError = (error as? any OwnerPresentableError)?.failure ?? OwnerFacingCopy.failure(
+                    String(localized: "Anglesite couldn't open that site."),
+                    next: String(localized: "Try again."),
                     error: error)
             }
         }

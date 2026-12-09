@@ -94,10 +94,23 @@ struct ComposeScreen: View {
                 Image(systemName: "person.badge.key")
                 Text("Your site needs you to sign in again.")
             }
-        case .failed(let message):
+        case .failed(let failure):
             banner(role: .error) {
                 Image(systemName: "exclamationmark.triangle")
-                Text(verbatim: message)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: Self.summary(for: failure.kind))
+                    // The HTTP status and the site's own answer stay behind Show Details
+                    // (#2292); the owner reads only the sentence above.
+                    if let detail = failure.detail {
+                        DisclosureGroup("Show Details") {
+                            Text(verbatim: detail)
+                                .font(.caption.monospaced())
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .font(.caption)
+                    }
+                }
                 Spacer()
                 Button("Dismiss") { model.resumeEditing() }
             }
@@ -118,6 +131,33 @@ struct ComposeScreen: View {
             }
         case .conflict:
             EmptyView()   // rendered by the confirmation dialog above
+        }
+    }
+
+    /// The owner sentence for a terminal send failure: what happened, what is safe (the form
+    /// still holds the owner's text), and the next step (#2292). The literals stay in this target
+    /// for String Catalog extraction; the classification is `MicropubError.failureKind`
+    /// (AnglesiteCore), tested there.
+    private static func summary(for kind: PostComposerModel.Failure.Kind) -> String {
+        switch kind {
+        case .micropub(.declined):
+            return String(localized: "Your site didn't accept this post. Your text is still here. Check the post, then try again. If this happens again, update and redeploy your site from Anglesite on your Mac.")
+        case .micropub(.unconfirmed):
+            return String(localized: "Anglesite couldn't confirm that your site saved this post. Your text is still here. Check your site's posts before you send it again.")
+        case .micropub(.noMediaEndpoint):
+            return String(localized: "Your site can't take photos yet. Your text is still here. Update and redeploy your site from Anglesite on your Mac.")
+        case .micropub(.signingUnavailable):
+            return String(localized: "This device couldn't sign the request, so nothing was sent to your site. Your text is still here. Sign out of this site and sign in again, then try again.")
+        case .micropub(.serverTrouble):
+            return String(localized: "Your site's server had a problem. Your text is still here. Try again in a few minutes.")
+        case .micropub(.unreachable):
+            return String(localized: "Anglesite couldn't reach your site. Your text is still here. Check your connection, then try again.")
+        case .micropub(.signInRequired):
+            return String(localized: "Your site needs you to sign in again. Your text is still here.")
+        case .serverCopyUnreadable:
+            return String(localized: "Anglesite couldn't read your site's copy of this post. Your version is still here. Send it again to keep it.")
+        case .other:
+            return String(localized: "Anglesite couldn't send this post. Your text is still here. Try again.")
         }
     }
 
@@ -232,6 +272,9 @@ private struct ImageFieldControl: View {
     @State private var importerPresented = false
     @State private var uploading = false
     @State private var uploadError: String?
+    /// Technical text for an upload failure that isn't a `MediaUploadError` — under Show Details
+    /// only, so the failure stays diagnosable (#2292).
+    @State private var uploadErrorDetail: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -260,6 +303,15 @@ private struct ImageFieldControl: View {
                     Image(systemName: "xmark.octagon.fill").foregroundStyle(.red)
                 }
                 .font(.caption)
+                if let uploadErrorDetail {
+                    DisclosureGroup("Show Details") {
+                        Text(verbatim: uploadErrorDetail)
+                            .font(.caption.monospaced())
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .font(.caption)
+                }
             }
         }
         .onChange(of: pickerItem) { _, item in
@@ -276,6 +328,7 @@ private struct ImageFieldControl: View {
     private func uploadPicked(_ item: PhotosPickerItem) async {
         guard let data = try? await item.loadTransferable(type: Data.self) else {
             uploadError = String(localized: "That photo couldn't be read.")
+            uploadErrorDetail = nil
             return
         }
         // Photos exports are commonly HEIC, which browsers don't render — transcode to JPEG
@@ -284,6 +337,7 @@ private struct ImageFieldControl: View {
               let jpeg = image.jpegData(compressionQuality: 0.9)
         else {
             uploadError = String(localized: "That photo couldn't be converted for the web.")
+            uploadErrorDetail = nil
             return
         }
         await upload(data: jpeg, filename: "photo.jpg", mimeType: "image/jpeg")
@@ -294,6 +348,7 @@ private struct ImageFieldControl: View {
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         guard let data = try? Data(contentsOf: url) else {
             uploadError = String(localized: "That file couldn't be read.")
+            uploadErrorDetail = nil
             return
         }
         await upload(
@@ -304,6 +359,7 @@ private struct ImageFieldControl: View {
     private func upload(data: Data, filename: String, mimeType: String) async {
         uploading = true
         uploadError = nil
+        uploadErrorDetail = nil
         defer { uploading = false }
         do {
             let url = try await model.uploadImage(
@@ -312,7 +368,10 @@ private struct ImageFieldControl: View {
         } catch let error as PostComposerModel.MediaUploadError {
             uploadError = Self.describe(error)
         } catch {
-            uploadError = error.localizedDescription
+            // Not a `MediaUploadError`: the raw error can name a path or an error type, so the
+            // owner gets the same sentence as any other failed upload (#2292).
+            uploadError = String(localized: "The upload didn't go through — try again.")
+            uploadErrorDetail = OwnerPhrasing.technicalDetail(for: error)
         }
     }
 

@@ -44,7 +44,8 @@ final class DomainModel {
         case addingRecord(draft: Draft, records: [DNSRecord], domain: String)
         case confirmingDelete(record: DNSRecord, records: [DNSRecord], domain: String)
         case applying(domain: String)
-        case failed(reason: String)
+        /// Owner copy; the Cloudflare error, if any, is the Show Details text (#2292).
+        case failed(OwnerFacingCopy.Failure)
     }
 
     /// One attempt to use the loaded domain as a Bluesky handle via the atproto HTTPS method
@@ -58,22 +59,6 @@ final class DomainModel {
     }
 
     private(set) var phase: Phase = .idle
-
-    /// The last owner-facing failure (#2291). Its `detail` shows behind the sheet's Details
-    /// disclosure only while `phase` still carries the same summary, so a later phase can never
-    /// show a stale detail.
-    private var lastFailure: OwnerFacingCopy.Failure?
-
-    /// Technical detail for the failure `phase` is showing, or `nil`.
-    var failureDetail: String? {
-        guard case .failed(let shown) = phase, let lastFailure, lastFailure.summary == shown else { return nil }
-        return lastFailure.detail
-    }
-
-    private func fail(_ failure: OwnerFacingCopy.Failure) {
-        lastFailure = failure
-        phase = .failed(reason: failure.summary)
-    }
     private(set) var blueskyHandlePhase: BlueskyHandlePhase = .idle
     var sheetPresented: Bool = false
     var domainInput: String = ""
@@ -311,7 +296,7 @@ final class DomainModel {
         case .success(let records):
             phase = .loaded(records: records, domain: domain)
         case .failure(let error):
-            fail(failure(for: error))
+            phase = .failed(DomainFailureCopy.dns(error, action: .read, domain: domain))
         }
     }
 
@@ -325,7 +310,7 @@ final class DomainModel {
         case .success:
             await runLoad(domain: domain)
         case .failure(let error):
-            fail(failure(for: error))
+            phase = .failed(DomainFailureCopy.dns(error, action: .add, domain: domain))
         }
     }
 
@@ -338,18 +323,7 @@ final class DomainModel {
         case .success:
             await runLoad(domain: domain)
         case .failure(let error):
-            fail(failure(for: error))
-        }
-    }
-
-    private func failure(for error: DomainOperationError) -> OwnerFacingCopy.Failure {
-        switch error {
-        case .noToken:
-            return OwnerFacingCopy.plain(CloudflareTokenMessage.notFoundWithHint)
-        case .zoneNotFound(let d):
-            return OwnerFacingCopy.addressNotOnAccount(d)
-        case .cloudflare(let cfError):
-            return OwnerFacingCopy.cloudflare(cfError)
+            phase = .failed(DomainFailureCopy.dns(error, action: .delete, domain: domain))
         }
     }
 }
