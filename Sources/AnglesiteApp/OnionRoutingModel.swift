@@ -180,7 +180,7 @@ final class OnionRoutingModel {
             message: OwnerPhrasing.compose(
                 happened: String(localized: "Anglesite couldn't find \(domain) in your Cloudflare account."),
                 safe: step.safe,
-                next: String(localized: "Check the spelling of the domain, and check that it is in the Cloudflare account connected in Settings → Credentials. Then try again.")),
+                next: String(localized: "Check the spelling of the domain, and check that it is in the Cloudflare account connected in Settings ▸ Advanced ▸ Credentials. Then try again.")),
             detail: "No Cloudflare zone matched \"\(domain)\". The API token needs Zone Read permission for it.")
     }
 
@@ -189,7 +189,7 @@ final class OnionRoutingModel {
     private static func failure(_ step: Step, _ happened: String, error: any Error) -> Phase {
         let next = CloudflareFailureCopy.nextStep(
             for: error,
-            tokenStep: String(localized: "Check your Cloudflare API token in Settings → Credentials. It needs permission to read and change zone settings. Then try again."))
+            tokenStep: String(localized: "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs permission to read and change zone settings. Then try again."))
         let failure = OwnerFacingCopy.failure(happened, safe: step.safe, next: next, error: error)
         return .error(title: step.title, message: failure.summary, detail: failure.detail)
     }

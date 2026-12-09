@@ -189,7 +189,7 @@ struct AgentReadinessModelTests {
             return
         }
         #expect(failure.summary
-            == "Anglesite couldn't get your site's Agent Readiness score from Cloudflare. Your site is unchanged. Check your Cloudflare API token in Settings → Credentials. It needs Account Settings Read permission. Then try again.")
+            == "Anglesite couldn't get your site's Agent Readiness score from Cloudflare. Your site is unchanged. Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs Account Settings Read permission. Then try again.")
         #expect(failure.detail != nil)
     }
 

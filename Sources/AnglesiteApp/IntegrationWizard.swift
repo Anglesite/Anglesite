@@ -134,10 +134,13 @@ struct IntegrationWizard: View {
 
     private var applying: some View {
         VStack(spacing: 12) {
-            if case .failed(_, let message) = model.progress.last {
+            if case .failed(_, let problem, let detail) = model.progress.last {
                 Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
                 Text("Couldn't finish setup").font(.headline)
-                Text(message).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                // Owner copy; the file path and the system's error go under Show Details (#2292).
+                Text(IntegrationProblemCopy.text(for: problem))
+                    .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                FailureDetailsView(detail: detail).frame(maxWidth: 420)
                 Button("Back") { model.back() }
             } else {
                 ProgressView()

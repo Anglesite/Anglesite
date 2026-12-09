@@ -39,8 +39,8 @@ struct ExperimentRunningStatusView: View {
                 Button("Promote the Variant") { model.requestConclude(.promote) }
                 Button("Keep the Original") { model.requestConclude(.keep) }
                 Button("End Test Early", role: .destructive) { model.requestConclude(.discard) }
-                if let reason = model.concludeFailureReason {
-                    StatusLabel(reason, tone: .warning).font(.caption)
+                if let failure = model.concludeFailureReason {
+                    FailureNote(failure: failure)
                 }
             }
         }

@@ -54,7 +54,9 @@ enum FailureAlert {
         }
     }
 
-    private static func presentDetails(_ detail: String) {
+    /// The second alert behind a Show Details button. Internal so an alert that isn't a failure
+    /// (the import summary, `ImportSummaryCopy`) can offer the same details.
+    static func presentDetails(_ detail: String) {
         let alert = NSAlert()
         alert.alertStyle = .informational
         alert.messageText = String(localized: "Details")

@@ -34,7 +34,9 @@ final class SyncModel {
     /// (design doc §3, "Working-tree conflict copies"), quarantined by `SyncEngine.pull()` into
     /// `Config/conflicts/` — listed here so the resolution sheet can surface them too (#881 scope).
     private(set) var quarantinedFiles: [URL] = []
-    var resolutionError: String?
+    /// The last failed Apply in the resolution sheet (#2292): owner copy, with the resolver's
+    /// technical reason under Show Details.
+    var resolutionError: OwnerFacingCopy.Failure?
     private(set) var isResolving = false
 
     private var package: AnglesitePackage?
@@ -190,7 +192,7 @@ final class SyncModel {
                 self?.conflictedFiles = []
                 _ = await scheduler.conflictResolved()
             case .failure(let error):
-                self?.resolutionError = error.description
+                self?.resolutionError = SyncConflictFailure.resolve(error)
             case .none:
                 break
             }

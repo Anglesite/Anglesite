@@ -234,4 +234,42 @@ struct OwnerFacingCopyTests {
         #expect(OwnerFacingCopy.cloudflare(.api(message: "Invalid zone identifier")).detail?.contains("Invalid zone identifier") == true)
         #expect(OwnerFacingCopy.cloudflare(.http(status: 503)).detail?.contains("503") == true)
     }
+
+    // MARK: Preview (#2292)
+
+    private static let previewMessages = [
+        "\(PreviewFailureText.imageUnavailable): ghcr.io/anglesite/dev:latest not found",
+        "\(PreviewFailureText.localStartFailed): guest process launch failed: timed out",
+        "\(PreviewFailureText.cloneFailed): fatal: not a git repository",
+        "\(PreviewFailureText.handshakeFailed) (protocol 3). If you're developing this app, the bundled container image may be out of date for this build's MCP protocol — run scripts/vendor-container-image.sh to rebuild it.",
+        "\(PreviewFailureText.localStartFailed): The macOS vmnet service reported \(PreviewFailureText.networkingMarker) (1002).",
+        "\(PreviewFailureText.dependencyConflict): @astrojs/mdx needs a different version of astro than the site now has.",
+        "\(PreviewFailureText.cloudflareUnreachable): The Internet connection appears to be offline.",
+        "\(PreviewFailureText.remoteStartFailed): HTTP 500",
+        "\(PreviewFailureText.signInRejected) Reconnect your account.",
+        "\(PreviewFailureText.runtimeUnavailable), but it is not available yet (no host runtime fallback; local container unavailable: image missing).",
+    ]
+
+    @Test("preview summaries hide the runtime's message and keep it as detail", arguments: previewMessages)
+    func previewSummaryIsOwnerPhrased(message: String) {
+        let failure = OwnerFacingCopy.preview(message: message)
+        #expect(OwnerPhrasing.previewKind(for: message) != .unknown)
+        #expect(!Self.usesForbiddenVocabulary(failure.summary), "summary leaked vocabulary: \(failure.summary)")
+        #expect(!failure.summary.contains(":"), "summary quoted the message: \(failure.summary)")
+        #expect(failure.summary.contains("Your site is unchanged."))
+        #expect(failure.detail == message)
+    }
+
+    @Test("an unrecognized preview message is shown as-is, with no detail")
+    func previewUnknownPassesThrough() {
+        let message = "Editing from this device isn't available yet."
+        #expect(OwnerFacingCopy.preview(message: message) == .init(summary: message, detail: nil))
+    }
+
+    @Test("a stuck-networking failure names the Restart Networking button the pane shows")
+    func previewNetworkingNamesTheButton() {
+        let message = "\(PreviewFailureText.localStartFailed): reported \(PreviewFailureText.networkingMarker) (1002)."
+        #expect(VmnetFailureRecovery.isRecoverable(failureMessage: message))
+        #expect(OwnerFacingCopy.preview(message: message).summary.contains("Restart Networking & Retry"))
+    }
 }

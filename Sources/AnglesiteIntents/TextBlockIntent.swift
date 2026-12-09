@@ -14,18 +14,14 @@ public enum TextBlockDialogs {
     public static func siteNotOpen(siteName: String) -> String {
         "Open \(siteName) in Anglesite first, then try adding this text again."
     }
-    /// `get_page_model` failed; `reason` is `PageModelClient.ModelError.friendlyMessage`.
-    public static func modelLoadFailed(siteName: String, reason: String) -> String {
-        "Couldn't load \(siteName)'s home page: \(reason)"
-    }
     /// Success dialog once the op transport reports `.applied`.
     public static func applied(siteName: String) -> String {
         "Added a paragraph to \(siteName)."
     }
-    /// Failure dialog for a `.rejected` op result; `reason` carries whichever message the
-    /// transport surfaced.
-    public static func failed(siteName: String, reason: String) -> String {
-        "Couldn't add a paragraph to \(siteName): \(reason)"
+    /// The change as a verb phrase for `EditIntentDialogs` ("add a paragraph to Acme"). Failure
+    /// dialogs come from there and never quote the transport's message (#2292).
+    public static func change(siteName: String) -> String {
+        "add a paragraph to \(siteName)"
     }
 }
 
@@ -94,8 +90,15 @@ public struct AddTextBlockIntent: AppIntent {
         let model: PageModel
         do {
             model = try await pageModelClient.fetch(path: path)
-        } catch let error as PageModelClient.ModelError {
-            return TextBlockDialogs.modelLoadFailed(siteName: site.displayName, reason: error.friendlyMessage)
+        } catch is CancellationError {
+            // Siri or the owner cancelled: stop quietly, no failure dialog (#2471 review).
+            throw CancellationError()
+        } catch {
+            // Any thrown error, not only `ModelError`: a stopped preview throws
+            // `MCPError.notInitialized` from the tool call itself (#2292).
+            await EditIntentDialogs.logFailure(
+                "reading the home page failed: \(OwnerPhrasing.technicalDetail(for: error))", siteID: site.id)
+            return EditIntentDialogs.pageUnreadable(error, change: TextBlockDialogs.change(siteName: site.displayName))
         }
 
         if !underTest {
@@ -116,8 +119,10 @@ public struct AddTextBlockIntent: AppIntent {
         switch result {
         case .applied:
             return TextBlockDialogs.applied(siteName: site.displayName)
-        case .rejected(_, let message, _):
-            return TextBlockDialogs.failed(siteName: site.displayName, reason: message ?? "the edit was refused.")
+        case .rejected(let reason, let message, _):
+            await EditIntentDialogs.logFailure(
+                "adding a paragraph failed (\(reason.rawValue)): \(message ?? "no message")", siteID: site.id)
+            return EditIntentDialogs.opRejected(reason, message: message, change: TextBlockDialogs.change(siteName: site.displayName))
         }
     }
 

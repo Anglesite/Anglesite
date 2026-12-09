@@ -35,14 +35,37 @@ public final class PostComposerModel {
         /// The token was rejected (401/403) — route to IndieAuth re-auth (#868), distinct from
         /// any network failure.
         case authRequired
-        /// A terminal failure (a 4xx the same payload can't fix, or a malformed response);
-        /// carries a short description.
-        case failed(String)
+        /// A terminal failure (a 4xx the same payload can't fix, or a malformed response).
+        /// Carries what kind it is, for the screen's owner copy, and the technical detail for
+        /// Show Details (#2292) — never a sentence to show as-is.
+        case failed(Failure)
         /// The post is saved server-side as a draft; carries its canonical URL.
         case savedDraft(URL)
         /// `post-status` flipped to published — the Worker-side bake is running. The screen shows
         /// "Published — site rebuilding" and never fakes a live preview (§6).
         case publishedRebuilding(URL)
+    }
+
+    /// A terminal send failure: what kind it is, plus the technical text for Show Details.
+    public struct Failure: Equatable, Sendable {
+        public enum Kind: Equatable, Sendable {
+            /// The site's answer to a Micropub request — see ``MicropubFailureKind``.
+            case micropub(MicropubFailureKind)
+            /// The site's current copy of this post (after a conflict) doesn't fit this type's
+            /// fields, so it couldn't replace the form.
+            case serverCopyUnreadable
+            /// Anything else that stopped the send.
+            case other
+        }
+
+        public let kind: Kind
+        /// Technical text (HTTP status, server answer, error type) — Show Details only.
+        public let detail: String?
+
+        public init(kind: Kind, detail: String?) {
+            self.kind = kind
+            self.detail = detail
+        }
     }
 
     /// The content type being composed.
@@ -213,7 +236,11 @@ public final class PostComposerModel {
     public func takeTheirs() {
         guard case .conflict(let theirs) = phase, let url = postURL else { return }
         guard adopt(post: theirs, url: url) else {
-            phase = .failed("The site's copy of this post couldn't be read.")
+            // The owner's version stays in the form. Re-baseline on the server's copy (as
+            // `keepMine()` does) so that sending again keeps the owner's version, as the failure
+            // copy says, rather than raising the same conflict again (#2459 review).
+            baseline = theirs
+            phase = .failed(Failure(kind: .serverCopyUnreadable, detail: nil))
             return
         }
         clearQueuedDraft()
@@ -262,11 +289,11 @@ public final class PostComposerModel {
                 // earlier retryable failure must not resurrect it as "waiting for network"
                 // on the next launch (#1370 review).
                 clearQueuedDraft()
-                phase = .failed(Self.describe(error))
+                phase = .failed(Failure(kind: .micropub(error.failureKind), detail: error.technicalDetail))
             }
         } catch {
             clearQueuedDraft()
-            phase = .failed(error.localizedDescription)
+            phase = .failed(Failure(kind: .other, detail: OwnerPhrasing.technicalDetail(for: error)))
         }
     }
 
@@ -394,22 +421,6 @@ public final class PostComposerModel {
         draftStore.clear(forSite: siteID, postURL: nil, typeID: descriptor.id)
         if let postURL {
             draftStore.clear(forSite: siteID, postURL: postURL, typeID: descriptor.id)
-        }
-    }
-
-    private static func describe(_ error: MicropubError) -> String {
-        switch error {
-        case .requestFailed(let status, _):
-            return "The site declined the request (HTTP \(status))."
-        case .decodingFailed:
-            return "The site's response wasn't understood."
-        case .mediaEndpointNotConfigured:
-            return "This site has no media endpoint configured."
-        case .dpopUnavailable:
-            return "Secure signing is unavailable on this device."
-        case .unauthorized, .serverError, .unreachable:
-            // Routed to dedicated phases before reaching here; text kept for completeness.
-            return "The request failed."
         }
     }
 

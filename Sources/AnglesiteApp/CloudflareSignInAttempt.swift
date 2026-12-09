@@ -14,8 +14,9 @@ final class CloudflareSignInAttempt {
         case signedIn(CloudflareOAuthSignIn.Result)
         /// The owner closed the window, declined on Cloudflare's page, or clicked Cancel.
         case cancelled
-        /// Already logged; `message` is ready to show.
-        case failed(message: String)
+        /// Already logged; `message` is ready to show. `detail` is the technical reason for
+        /// Show Details (#2292), or `nil` when the Debug pane has it all.
+        case failed(message: String, detail: String? = nil)
     }
 
     /// Shown under the sign-in spinner once a pending sign-in has been silent for
@@ -134,19 +135,23 @@ final class CloudflareSignInAttempt {
             // Declined on Cloudflare's own consent screen — same as closing the window.
             return .cancelled
         } catch CloudflareOAuthError.callbackError(let errorCode, let description) {
-            // A real OAuth configuration problem (e.g. `invalid_scope`). `error_description` is
-            // meant to be end-user-readable per the OAuth spec, so it's shown directly (#1856).
+            // A real OAuth configuration problem (e.g. `invalid_scope`), not a cancel. The owner
+            // can't fix the request, so the message gives the pasted-token workaround; Cloudflare's
+            // code and `error_description` (#1856) go behind Show Details (#2292).
             await logCenter.append(
                 source: source, stream: .stderr,
                 text: "Cloudflare sign-in from \(context) was rejected (\(errorCode)): \(description)")
-            return .failed(message: String(localized: "Cloudflare rejected the sign-in request: \(description)"))
+            return .failed(
+                message: Self.signInRefusedMessage,
+                detail: "Cloudflare refused the sign-in (\(errorCode)): \(description)")
         } catch {
             // Includes `.stateMismatch`. The raw error can carry a Cloudflare API response body
-            // that isn't fit to show a site owner, so only a plain message reaches the UI.
+            // that isn't fit to show a site owner, so the message is plain and the error goes
+            // behind Show Details (#2292).
             await logCenter.append(
                 source: source, stream: .stderr,
                 text: "Cloudflare sign-in from \(context) failed: \(error)")
-            return .failed(message: String(localized: "Couldn't sign in to Cloudflare. Try again in a moment."))
+            return .failed(message: Self.signInFailedMessage, detail: OwnerPhrasing.technicalDetail(for: error))
         }
     }
 
@@ -174,6 +179,24 @@ final class CloudflareSignInAttempt {
         String(localized: """
             Cloudflare sign-in didn't open. Nothing was published, and your edits are saved. Try \
             again, or paste a Cloudflare API token in Settings ▸ Advanced ▸ Credentials.
+            """)
+    }
+
+    /// Cloudflare answered the sign-in with an OAuth error (`CloudflareOAuthError.callbackError`).
+    /// A retry sends the same request, so the next step offers the pasted-token workaround too.
+    nonisolated static var signInRefusedMessage: String {
+        String(localized: """
+            Cloudflare didn't accept the sign-in. Nothing was published, and your edits are saved. \
+            Try again, or paste a Cloudflare API token in Settings ▸ Advanced ▸ Credentials.
+            """)
+    }
+
+    /// Any other sign-in failure, such as a token exchange that failed or a state mismatch. The
+    /// error goes behind Show Details.
+    nonisolated static var signInFailedMessage: String {
+        String(localized: """
+            Anglesite couldn't sign in to Cloudflare. Nothing was published, and your edits are \
+            saved. Try again in a moment.
             """)
     }
 

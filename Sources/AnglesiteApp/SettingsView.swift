@@ -543,7 +543,7 @@ private struct AdvancedSettingsView: View {
                             return .success(.init(label: account.login, detail: account.name, avatarURL: account.avatarURL),
                                             onSaved: { AppSettings.shared.gitHubAccount = account })
                         case .failure(let error):
-                            return .failure(error.userMessage)
+                            return .failure(error.userMessage, detail: error.technicalDetail)
                         }
                     },
                     cachedIdentity: {
@@ -822,7 +822,7 @@ private struct CloudflareTokenRow: View {
                     return .success(.init(label: account.name ?? "Verified", detail: account.email, avatarURL: nil),
                                     onSaved: { AppSettings.shared.cloudflareAccount = account })
                 case .failure(let error):
-                    return .failure(error.userMessage)
+                    return .failure(error.userMessage, detail: error.technicalDetail)
                 }
             },
             cachedIdentity: {
@@ -857,7 +857,9 @@ private struct KeychainTokenRow: View {
         /// `onSaved` runs only once the token is in the keychain, so a cached account (e.g.
         /// `AppSettings.gitHubAccount`) never describes a token that failed to save (#2439 review).
         case success(Identity, onSaved: () -> Void = {})
-        case failure(String)
+        /// `detail` is the provider's technical text (an HTTP status, #2473 review) for Show
+        /// Details, `nil` when the message says everything.
+        case failure(String, detail: String? = nil)
     }
 
     let title: String
@@ -865,8 +867,9 @@ private struct KeychainTokenRow: View {
     let write: (String) throws -> Void
     let clear: () throws -> Void
     /// A plain `String` failure message, not `Error` — the verify closures wrap already-classified
-    /// provider errors (`GitHubTokenVerifyError.userMessage`, `TokenVerifyError.userMessage`) that
-    /// have nothing left to inspect, so there's no reason to make the row re-wrap a real `Error`.
+    /// provider errors (`GitHubTokenVerifyError.userMessage`, `TokenVerifyError.userMessage`, and
+    /// their `technicalDetail`) that have nothing left to inspect, so there's no reason to make
+    /// the row re-wrap a real `Error`.
     var verify: ((String) async -> VerifyOutcome)? = nil
     /// Reads back a previously verified identity (e.g. `AppSettings.shared.gitHubAccount`) so a
     /// stored token still shows "Signed in as …" on the next launch without re-verifying eagerly.
@@ -887,8 +890,8 @@ private struct KeychainTokenRow: View {
     }
 
     /// The last failed read, save, clear or verify (#2292): owner copy, with the keychain's raw
-    /// status under Show Details. A verify failure is the provider's already-classified message
-    /// and has no detail. Kept apart from `status` (#2439 review): a failed save or clear leaves
+    /// status under Show Details. A verify failure is the provider's already-classified message,
+    /// with its technical detail (such as an HTTP status) under Show Details. Kept apart from `status` (#2439 review): a failed save or clear leaves
     /// the stored token where it was, so the row stays in its stored state — Clear stays enabled
     /// and the prompt still says "(stored)" — while the note says what failed.
     @State private var failure: OwnerFacingCopy.Failure?
@@ -1045,8 +1048,8 @@ private struct KeychainTokenRow: View {
             } catch {
                 failure = SettingsFailure.saveToken(error)
             }
-        case .failure(let message):
-            failure = OwnerFacingCopy.Failure(summary: message, detail: nil)
+        case .failure(let message, let detail):
+            failure = OwnerFacingCopy.Failure(summary: message, detail: detail)
         }
     }
 

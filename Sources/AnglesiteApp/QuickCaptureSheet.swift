@@ -29,6 +29,8 @@ struct QuickCaptureSheet: View {
     @State private var fetchedImageURL: String?
     @State private var isCreating = false
     @State private var errorMessage: String?
+    /// The failed operation's own reason, under Show Details (#2292).
+    @State private var errorDetail: String?
 
     init(
         pickerSites: [SiteStore.Site]?,
@@ -77,6 +79,9 @@ struct QuickCaptureSheet: View {
                 if let errorMessage {
                     StatusLabel(errorMessage, tone: .danger)
                         .font(.callout)
+                }
+                if let errorDetail {
+                    FailureDetailsView(detail: errorDetail)
                 }
             }
             .formStyle(.grouped)
@@ -154,6 +159,7 @@ struct QuickCaptureSheet: View {
         let cleanCommentary = commentary.trimmingCharacters(in: .whitespacesAndNewlines)
         isCreating = true
         errorMessage = nil
+        errorDetail = nil
         Task {
             let result = await onCreate(
                 selectedSiteID, cleanTitle, cleanURL, cleanCommentary, fetchedImageURL, draft)
@@ -164,8 +170,10 @@ struct QuickCaptureSheet: View {
                     dismiss()
                 case .siteNotFound:
                     errorMessage = String(localized: "This site is no longer available.")
-                case .failed(let reason):
-                    errorMessage = reason
+                case .failed(let reason, let kind):
+                    let failure = ContentActionFailure.failure(.saveLinkPost, reason: reason, kind: kind)
+                    errorMessage = failure.summary
+                    errorDetail = failure.detail
                 }
             }
         }

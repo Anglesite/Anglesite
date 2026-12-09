@@ -207,6 +207,7 @@ public struct AppleScriptCommandService: Sendable {
         let site = try await resolveSite(specifier)
         let cleanRoute = Self.nilIfBlank(route)
         let result = await content.createPage(siteID: site.id, name: name, route: cleanRoute)
+        ContentCreateFailurePhrase.logIfFailed(result, surface: "AppleScript")
         return Self.createdDialog(result, kind: "page", siteName: site.name)
     }
 
@@ -215,13 +216,16 @@ public struct AppleScriptCommandService: Sendable {
     /// dialog text rather than thrown errors.
     public func addPost(_ specifier: String, title: String, collection: String?, slug: String?) async throws -> String {
         let site = try await resolveSite(specifier)
+        let cleanSlug = Self.nilIfBlank(slug)
         let result = await content.createPost(
             siteID: site.id,
             title: title,
             collection: Self.nilIfBlank(collection),
-            slug: Self.nilIfBlank(slug)
+            slug: cleanSlug
         )
-        return Self.createdDialog(result, kind: "post", siteName: site.name)
+        ContentCreateFailurePhrase.logIfFailed(result, surface: "AppleScript")
+        return Self.createdDialog(
+            result, kind: "post", siteName: site.name, collidingField: cleanSlug == nil ? "name" : "slug")
     }
 
     private func singleMatch(_ matches: [SiteStore.Site], specifier: String) throws -> SiteStore.Site? {
@@ -235,14 +239,20 @@ public struct AppleScriptCommandService: Sendable {
         }
     }
 
-    private static func createdDialog(_ result: ContentCreateResult, kind: String, siteName: String) -> String {
+    /// - Parameter collidingField: what the scripter changes on a name collision: "name", or
+    ///   "slug" when `add post` was given one.
+    private static func createdDialog(
+        _ result: ContentCreateResult, kind: String, siteName: String, collidingField: String = "name"
+    ) -> String {
         switch result {
         case .created(_, let identifier):
             return "Added a \(kind) at \(identifier) on \(siteName)."
         case .siteNotFound:
             return "Could not find \(siteName)."
-        case .failed(let reason):
-            return "Could not add the \(kind): \(reason)"
+        case .failed(_, let failureKind):
+            // The reason can hold a path or a thrown error, so it is logged, never shown (#2292).
+            let cause = ContentCreateFailurePhrase.cause(failureKind, field: collidingField)
+            return "Could not add the \(kind) to \(siteName). \(cause)"
         }
     }
 

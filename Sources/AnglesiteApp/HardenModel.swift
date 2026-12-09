@@ -19,11 +19,13 @@ final class HardenModel {
         let appliedCount: Int
         let failedItems: [FailedItem]
         let postAuditFindings: [AuditReport.Finding]
-        let auditError: String?
+        /// The re-check after Apply failed (#2292): owner copy, raw reason under Show Details.
+        let auditFailure: OwnerFacingCopy.Failure?
 
         struct FailedItem: Equatable {
             let description: String
-            let error: String
+            /// Owner copy for this item (#2292); the raw error is its `detail`.
+            let failure: OwnerFacingCopy.Failure
         }
     }
 
@@ -163,9 +165,15 @@ final class HardenModel {
 
         setPhase(.succeeded(result: HardenResult(
             appliedCount: result.appliedCount,
-            failedItems: result.failedItems.map { .init(description: $0.item.description, error: $0.error) },
+            failedItems: result.failedItems.map {
+                .init(description: $0.item.description,
+                      failure: CloudflareApplyFailure.item(error: $0.error, cause: $0.cloudflareError))
+            },
             postAuditFindings: result.postAuditFindings,
-            auditError: result.auditError
+            auditFailure: result.auditError.map {
+                CloudflareApplyFailure.recheck(
+                    error: $0, cause: result.auditCloudflareError, appliedCount: result.appliedCount)
+            }
         )))
     }
 
@@ -219,7 +227,7 @@ final class HardenModel {
     private static func checkFailure(domain: String, error: any Error) -> Phase {
         let next = CloudflareFailureCopy.nextStep(
             for: error,
-            tokenStep: String(localized: "Check your Cloudflare API token in Settings → Credentials. It needs permission to read zone settings and DNS. Then try again."))
+            tokenStep: CloudflareApplyFailure.readTokenStep)
         let failure = OwnerFacingCopy.failure(
             String(localized: "Anglesite couldn't read the settings for \(domain) from Cloudflare."),
             safe: Step.check.safe, next: next, error: error)

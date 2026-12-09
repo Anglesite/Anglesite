@@ -13,7 +13,8 @@ enum SiteGraphExplainState: Equatable {
     case generating(String)
     case complete(String)
     case unavailable(String)
-    case failed(String)
+    /// The owner sentence plus the error's technical text for Show Details (#2292).
+    case failed(OwnerFacingCopy.Failure)
 }
 
 @MainActor
@@ -230,11 +231,22 @@ final class SiteGraphExplorerModel {
             } catch {
                 guard !Task.isCancelled, let self else { return }
                 // The site owner, not a developer, reads this — a raw NSError/Foundation
-                // description isn't actionable for them. Keep it in the debug log only.
+                // description isn't actionable for them. It goes to the debug log and under a
+                // closed Show Details (#2292). Explaining only reads the graph, so nothing changed.
                 self.logger.error("Site graph explanation failed: \(error.localizedDescription, privacy: .public)") // owner-error-text: not shown (log)
-                self.explainState = .failed("Something went wrong generating this explanation. Please try again.")
+                self.explainState = .failed(Self.explainFailure(error))
             }
         }
+    }
+
+    /// The owner copy for an explanation that failed for a reason other than the on-device
+    /// model being off (#2292).
+    static func explainFailure(_ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't write this explanation."),
+            safe: String(localized: "Your site is unchanged."),
+            next: String(localized: "Try again."),
+            error: error)
     }
 
     /// Cancels delivery of an in-flight explanation and clears the state. Only consumption stops —

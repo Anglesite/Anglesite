@@ -6,8 +6,22 @@ public enum RegistrarOperationError: Error, Equatable, Sendable {
     /// No Cloudflare API token was available from the token provider — the operation never
     /// reached the network.
     case noToken
-    /// Any Cloudflare API failure, wrapping the underlying ``CloudflareError``.
+    /// A Cloudflare API failure that changed nothing, wrapping the underlying ``CloudflareError``.
     case cloudflare(CloudflareError)
+    /// The connection failed before the request reached Cloudflare, so nothing was bought
+    /// (#2454 review). `detail` is for Show Details.
+    case connection(detail: String)
+    /// A registration was sent and no clear answer came back, so it may have gone through
+    /// (#2454 review). `detail` is for Show Details.
+    case writeUnconfirmed(detail: String)
+
+    init(_ failure: CloudflareFailureKind) {
+        switch failure {
+        case .cloudflare(let error): self = .cloudflare(error)
+        case .connection(let detail): self = .connection(detail: detail)
+        case .writeUnconfirmed(let detail): self = .writeUnconfirmed(detail: detail)
+        }
+    }
 }
 
 /// Domain search/check/register operations, centralizing token lookup so `BuyDomainModel`
@@ -41,10 +55,8 @@ public struct RegistrarOperations: RegistrarOperationsService {
         guard let token = await tokenProvider() else { return .failure(.noToken) }
         do {
             return .success(try await reader.searchDomains(query: query, apiToken: token))
-        } catch let error as CloudflareError {
-            return .failure(.cloudflare(error))
         } catch {
-            return .failure(.cloudflare(.malformedResponse))
+            return .failure(RegistrarOperationError(CloudflareFailureKind.classify(error, isWrite: false)))
         }
     }
 
@@ -52,10 +64,8 @@ public struct RegistrarOperations: RegistrarOperationsService {
         guard let token = await tokenProvider() else { return .failure(.noToken) }
         do {
             return .success(try await reader.checkDomainAvailability(domains: domains, apiToken: token))
-        } catch let error as CloudflareError {
-            return .failure(.cloudflare(error))
         } catch {
-            return .failure(.cloudflare(.malformedResponse))
+            return .failure(RegistrarOperationError(CloudflareFailureKind.classify(error, isWrite: false)))
         }
     }
 
@@ -63,10 +73,8 @@ public struct RegistrarOperations: RegistrarOperationsService {
         guard let token = await tokenProvider() else { return .failure(.noToken) }
         do {
             return .success(try await writer.registerDomain(name: name, apiToken: token))
-        } catch let error as CloudflareError {
-            return .failure(.cloudflare(error))
         } catch {
-            return .failure(.cloudflare(.malformedResponse))
+            return .failure(RegistrarOperationError(CloudflareFailureKind.classify(error, isWrite: true)))
         }
     }
 }

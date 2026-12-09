@@ -76,9 +76,9 @@ struct DomainConfigAuditSheetView: View {
         case .results:
             return "Review the drift below. Auto-fixable changes can be applied with one click."
         case .succeeded(let result):
-            if let err = result.auditError {
-                return "Post-apply audit failed: \(err)"
-            }
+            // A failed re-check shows as a FailureNote above the lists (#2292); the header
+            // makes no claim about what is left.
+            if result.auditFailure != nil { return nil }
             let findings = result.postAuditFindings.count
             if findings == 0 { return "Post-apply audit: no remaining drift." }
             return "Post-apply audit: \(findings) remaining finding\(findings == 1 ? "" : "s")."
@@ -204,6 +204,9 @@ struct DomainConfigAuditSheetView: View {
     private func succeededView(_ result: DomainConfigAuditModel.ReconcileResult) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
+                if let auditFailure = result.auditFailure {
+                    FailureNote(failure: auditFailure, font: .callout)
+                }
                 if result.appliedCount > 0 {
                     Label("\(result.appliedCount) change\(result.appliedCount == 1 ? "" : "s") applied successfully.", systemImage: "checkmark.circle.fill")
                         .labelStyle(.status(.success))
@@ -216,7 +219,7 @@ struct DomainConfigAuditSheetView: View {
                         ForEach(Array(result.failedItems.enumerated()), id: \.offset) { _, item in
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.description).font(.callout.weight(.medium))
-                                StatusLabel(item.error, tone: .danger).font(.caption)
+                                FailureNote(failure: item.failure)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(10)
@@ -256,6 +259,10 @@ struct DomainConfigAuditSheetView: View {
                 Button("Try Again") {
                     model.retryFromFailed()
                 }
+            case .succeeded(let result) where result.auditFailure != nil || !result.failedItems.isEmpty:
+                // The failure copy's "try again" needs something to click on this screen
+                // (#2447 review): a fresh check brings back what is left as a new plan.
+                Button("Check Again") { model.runAudit() }
             default:
                 EmptyView()
             }

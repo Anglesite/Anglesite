@@ -13,7 +13,8 @@ final class PublishModel {
         case running(milestone: String)
         case needsAuth
         case published(RemoteRepo)
-        case failed(reason: String)
+        /// Owner copy; the pipeline's own reason is the Show Details text (#2292).
+        case failed(OwnerFacingCopy.Failure)
         /// The source push gate refused the publish (#1959). Rendered by the same
         /// `BlockedDeploySheetView` the deploy uses, with no override.
         case blocked(failures: [PreDeployCheck.ScanFailure], warnings: [PreDeployCheck.ScanWarning])
@@ -27,7 +28,9 @@ final class PublishModel {
         case idle
         case checking
         case connected(accountName: String?)
-        case failed(message: String)
+        /// `detail` is the technical text for Show Details (#2292), `nil` when `message` says
+        /// everything.
+        case failed(message: String, detail: String? = nil)
     }
 
     private(set) var phase: Phase = .idle
@@ -150,8 +153,8 @@ final class PublishModel {
             tokenPromptPresented = false
             tokenVerification = .idle
             start(siteID: pending.siteID, source: pending.source, repoName: pending.repoName, snapshot: pending.snapshot)
-        case .stay(let message):
-            tokenVerification = .failed(message: message)
+        case .stay(let message, let detail):
+            tokenVerification = .failed(message: message, detail: detail)
         case .abort:
             // `cancelTokenPrompt` already clears `pendingPublish`, but clearing it again here too
             // makes this branch self-contained rather than relying on that ordering — a future
@@ -247,8 +250,8 @@ final class PublishModel {
             case .published(let repo):
                 phase = .published(repo)
                 existingRemote = repo
-            case .failed(let reason):
-                phase = .failed(reason: reason)
+            case .failed(let reason, let kind):
+                phase = .failed(GitHubPublishFailure.failure(reason: reason, kind: kind))
             case .blocked(let failures, let warnings):
                 // The modal blocked sheet carries the actionable findings; the progress sheet
                 // would just be noise behind it (mirrors `DeployModel`'s `.blocked` handling).

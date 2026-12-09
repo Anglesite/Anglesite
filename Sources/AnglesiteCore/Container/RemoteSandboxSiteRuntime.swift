@@ -112,11 +112,13 @@ public actor RemoteSandboxSiteRuntime: SiteRuntime {
 
     static func friendlyMessage(for error: Error) -> String {
         switch error {
-        case SandboxControlError.notProvisioned: return "Connect a Cloudflare account to preview this site."
-        case SandboxControlError.unauthorized:   return "Cloudflare rejected the session. Reconnect your account."
-        case SandboxControlError.unreachable(let m): return "Couldn't reach Cloudflare: \(m)"
-        case SandboxControlError.startFailed(let m): return "Couldn't start the remote preview: \(m)"
-        default: return "Couldn't start the remote preview: \(error)"
+        // Openers are `PreviewFailureText` constants: the shells classify this message with
+        // `OwnerPhrasing.previewKind(for:)` and show it only under Show Details (#2292).
+        case SandboxControlError.notProvisioned: return PreviewFailureText.notConnected
+        case SandboxControlError.unauthorized:   return "\(PreviewFailureText.signInRejected) Reconnect your account."
+        case SandboxControlError.unreachable(let m): return "\(PreviewFailureText.cloudflareUnreachable): \(m)"
+        case SandboxControlError.startFailed(let m): return "\(PreviewFailureText.remoteStartFailed): \(m)"
+        default: return "\(PreviewFailureText.remoteStartFailed): \(error)"
         }
     }
 }

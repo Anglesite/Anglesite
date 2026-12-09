@@ -171,10 +171,11 @@ import Foundation
     @Test func publishSurfacesProviderError() async throws {
         let source = try await makeSourceDir(initialized: true, commit: true)   // clean, has commits
         let b = RepoBootstrap(
-            provider: StubProvider(authed: true, result: .failure(RepoBootstrapError(reason: "Name already exists"))),
+            provider: StubProvider(authed: true, result: .failure(RepoBootstrapError(reason: "Name already exists", kind: .nameTaken))),
             run: unusedRunner(), gate: .passing)
         let events = await collect(b.publish(siteID: "site", source: source, repoName: "site", isPrivate: true))
-        #expect(events.last == .failed(reason: "Name already exists"))
+        // The provider's kind reaches the event, for the owner copy (#2292).
+        #expect(events.last == .failed(reason: "Name already exists", kind: .nameTaken))
     }
 
     @Test func remoteReturnsParsedRepoWhenOriginSet() async throws {
@@ -212,8 +213,9 @@ import Foundation
         let capturing = CapturingProvider(result: .success(repo()))
         let b = RepoBootstrap(provider: capturing, run: unusedRunner(), gate: .passing)
         let events = await collect(b.publish(siteID: "site", source: source, repoName: "site", isPrivate: true))
-        if case .failed(let reason) = events.last {
+        if case .failed(let reason, let kind) = events.last {
             #expect(reason.contains(".env"))
+            #expect(kind == .secretFiles)
         } else {
             Issue.record("expected .failed, got \(String(describing: events.last))")
         }
@@ -236,8 +238,9 @@ import Foundation
         let b = RepoBootstrap(
             provider: StubProvider(authed: true, result: .success(repo())), run: unusedRunner(), gate: .passing)
         let events = await collect(b.publish(siteID: "site", source: source, repoName: "site", isPrivate: true))
-        if case .failed(let reason) = events.last {
+        if case .failed(let reason, let kind) = events.last {
             #expect(reason.contains(".env.local"))
+            #expect(kind == .secretFiles)
         } else {
             Issue.record("expected .failed, got \(String(describing: events.last))")
         }
@@ -293,8 +296,9 @@ import Foundation
         let b = RepoBootstrap(
             provider: StubProvider(authed: true, result: .success(repo())), run: unusedRunner(), gate: .passing)
         let events = await collect(b.publish(siteID: "site", source: source, repoName: "site", isPrivate: true))
-        if case .failed(let reason) = events.last {
+        if case .failed(let reason, let kind) = events.last {
             #expect(reason.contains("Nothing to commit"))
+            #expect(kind == .emptySite)
         } else {
             Issue.record("expected .failed, got \(String(describing: events.last))")
         }
@@ -323,6 +327,20 @@ import Foundation
         #expect(status.stdout.isEmpty)
     }
 
+    @Test func publishSaysOpenTheSiteWhenItIsNotRunning() async throws {
+        // The gate's no-runtime case has its own kind, so the owner copy can say "open your site"
+        // instead of a bare "try again" (#2456 review).
+        let source = try await makeSourceDir(initialized: true, commit: true)
+        try "hello".write(to: source.appendingPathComponent("index.md"), atomically: true, encoding: .utf8)
+        let capturing = CapturingProvider(result: .success(repo()))
+        let b = RepoBootstrap(provider: capturing, run: unusedRunner(), gate: .siteClosed)
+
+        let events = await collect(b.publish(siteID: "site", source: source, repoName: "site", isPrivate: true))
+
+        #expect(events.last == .failed(reason: SourcePublishGate.siteNotRunningReason, kind: .siteNotRunning))
+        #expect(await capturing.capturedName == nil)
+    }
+
     @Test func publishFailsClosedWhenTheGateCannotRun() async throws {
         let source = try await makeSourceDir(initialized: true, commit: true)
         try "hello".write(to: source.appendingPathComponent("index.md"), atomically: true, encoding: .utf8)
@@ -331,8 +349,9 @@ import Foundation
 
         let events = await collect(b.publish(siteID: "site", source: source, repoName: "site", isPrivate: true))
 
-        if case .failed(let reason) = events.last {
+        if case .failed(let reason, let kind) = events.last {
             #expect(reason.contains("couldn't run its safety check"))
+            #expect(kind == .safetyCheckUnavailable)
         } else {
             Issue.record("expected .failed, got \(String(describing: events.last))")
         }

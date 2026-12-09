@@ -44,9 +44,11 @@ public final class MicropubOnboardingModel {
         case micropubNotSupported
         /// The site's homepage advertises no `rel="indieauth-metadata"`.
         case indieAuthNotSupported
-        /// The site couldn't be reached at all (offline, DNS, non-2xx homepage).
+        /// The site couldn't be reached at all (offline, DNS, non-2xx homepage). The string is
+        /// technical text for Show Details only (#2292).
         case siteUnreachable(String)
         /// Everything else: a bad callback, a rejected token exchange, a Keychain write error.
+        /// The string is technical text for Show Details only, never the shown sentence (#2292).
         case signInFailed(String)
     }
 
@@ -190,7 +192,7 @@ public final class MicropubOnboardingModel {
             // for a reachable-but-broken metadata document — is a sign-in failure, not a
             // connectivity problem: "check your connection" would be wrong guidance when the
             // fix is server-side.
-            state = .failed(.signInFailed(String(describing: error)))
+            state = .failed(.signInFailed(OwnerPhrasing.technicalDetail(for: error)))
             return
         }
 
@@ -205,7 +207,7 @@ public final class MicropubOnboardingModel {
             state = .cancelled
             return
         } catch {
-            state = .failed(.signInFailed(String(describing: error)))
+            state = .failed(.signInFailed(OwnerPhrasing.technicalDetail(for: error)))
             return
         }
 
@@ -224,7 +226,7 @@ public final class MicropubOnboardingModel {
             )
             state = .signedIn(me: token.me)
         } catch {
-            state = .failed(.signInFailed(String(describing: error)))
+            state = .failed(.signInFailed(OwnerPhrasing.technicalDetail(for: error)))
         }
     }
 

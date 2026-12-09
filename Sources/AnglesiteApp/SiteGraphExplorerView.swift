@@ -470,10 +470,13 @@ private struct SiteGraphExplainSection: View {
                 // The message names a remedy (enable Apple Intelligence); once the user has
                 // applied it they must be able to retry without changing the selection.
                 retryButton("Try Again")
-            case .failed(let message):
-                Label(message, systemImage: "exclamationmark.triangle")
+            case .failed(let failure):
+                Label(failure.summary, systemImage: "exclamationmark.triangle")
                     .font(.callout)
                     .foregroundStyle(.secondary)
+                if let detail = failure.detail, !detail.isEmpty {
+                    FailureDetailsView(detail: detail)
+                }
                 retryButton("Try Again")
             }
         }

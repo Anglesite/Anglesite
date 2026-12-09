@@ -28,13 +28,14 @@ struct SetAsideReplyTests {
         #expect(reply.message == SiteRuntimePersistenceError.setAside(paths: ["src/pages/about.md"], reason: .outsideEdits).localizedDescription)
     }
 
-    @Test("other save failures keep the old wording and no set-aside tag")
+    @Test("other save failures keep the old wording and get the not-saved tag, not set-aside")
     func routerLeavesOtherFailures() async {
         let router = MCPApplyEditRouter(
             toolCaller: { _, _ in MCPClient.ToolCallResult(content: [.init(type: "text", text: "{}")], isError: false) },
             persistEdit: { _ in throw SiteRuntimePersistenceError.syncFailed("boom") })
         let reply = await router.apply(EditMessage(id: "e1", path: "src/pages/about.md", op: "editText", value: nil))
-        #expect(reply.reason == nil)
+        // #2292: the owner sees the not-saved copy; the raw text stays in `message` for details.
+        #expect(reply.reason == EditReply.RouterReason.notSaved)
         #expect(reply.message?.contains("boom") == true)
     }
 

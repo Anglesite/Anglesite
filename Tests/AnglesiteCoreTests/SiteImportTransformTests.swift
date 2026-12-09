@@ -178,7 +178,7 @@ import Testing
             now: Date(timeIntervalSince1970: 1_700_000_000), onStep: { _ in })
 
         #expect(report.installedImagePaths.isEmpty)
-        #expect(report.writeProblems.contains { $0.sourceURL == imageURL })
+        #expect(report.writeProblems.contains { $0.sourceURL == imageURL && $0.kind == ImportProblem.Kind.imageNotCopied })
         let written = try String(
             contentsOf: source.appendingPathComponent("src/content/photos/gone.md"), encoding: .utf8)
         #expect(written.contains("image: \"\(imageURL)\""))
@@ -209,7 +209,9 @@ import Testing
             now: Date(timeIntervalSince1970: 1_700_000_000), onStep: { _ in })
 
         #expect(try Data(contentsOf: redirectsURL) == undecodable)
-        #expect(report.writeProblems.contains { $0.message.contains("Could not read redirects.json") })
+        #expect(report.writeProblems.contains {
+            $0.message.contains("Could not read redirects.json") && $0.kind == ImportProblem.Kind.redirectsNotSaved
+        })
         // The rest of the import still landed.
         #expect(report.writtenPaths.contains("src/content/blog/hello-wordpress.md"))
     }

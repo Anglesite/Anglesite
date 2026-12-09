@@ -154,14 +154,19 @@ struct AppleScriptCommandServiceTests {
         let fixture = try await Fixture()
         let content = FakeContentOperations(
             pageResult: .created(filePath: "src/pages/about.md", identifier: "/about"),
-            postResult: .failed(reason: "slug already exists")
+            postResult: .failed(reason: "A post entry already exists at src/content/posts/hello.md", kind: .alreadyExists)
         )
         let service = fixture.service(content: content)
 
         #expect(try await service.addPage("Alpha", name: "About", route: " /about ") == "Added a page at /about on Alpha.")
         #expect(
             try await service.addPost("Alpha", title: "Hello", collection: nil, slug: nil)
-                == "Could not add the post: slug already exists"
+                == "Could not add the post to Alpha. Something with that name already exists. Give it a different name, then try again."
+        )
+        // With an explicit slug, the slug is what collides, so that is what to change (#2451 review).
+        #expect(
+            try await service.addPost("Alpha", title: "Hello", collection: nil, slug: "hello")
+                == "Could not add the post to Alpha. Something with that slug already exists. Give it a different slug, then try again."
         )
     }
 
