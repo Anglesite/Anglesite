@@ -360,12 +360,12 @@
       "export": "AudioPlayer",
       "kind": "astro",
       "name": "Audio Player",
-      "description": "A sound file you have added to this site, such as /audio/episode-1.mp3, that visitors can play. Write a transcript inside it.",
+      "description": "A sound file that visitors can play, such as a podcast episode. Choose the file, then write a transcript inside it.",
       "icon": null,
       "propEditors": [
         {
           "prop": "src",
-          "editor": "text"
+          "editor": "audio"
         },
         {
           "prop": "title",
@@ -388,12 +388,12 @@
       "export": "VideoPlayer",
       "kind": "astro",
       "name": "Video Player",
-      "description": "A video you have added to this site, such as /video/tour.mp4, that visitors can play. It never plays by itself. Add captions, and write a transcript inside it.",
+      "description": "A video that visitors can play. It never plays by itself. Choose the video and its captions, then write a transcript inside it.",
       "icon": null,
       "propEditors": [
         {
           "prop": "src",
-          "editor": "text"
+          "editor": "video"
         },
         {
           "prop": "title",
@@ -405,7 +405,7 @@
         },
         {
           "prop": "captions",
-          "editor": "text"
+          "editor": "captions"
         },
         {
           "prop": "captionsLanguage",

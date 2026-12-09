@@ -85,8 +85,11 @@ stage_dev_image_context() {
     # only the MCP path silently breaks. Since this staged image is a gitignored local build
     # artifact (never rebuilt automatically), a checkout that predates this requirement would
     # otherwise bake that mismatch into the image with no signal until a `tools/call` fails at
-    # runtime. Matches the CI sidecar pin in .github/workflows/ci.yml — bump both together.
-    require_min_sidecar_version "$sidecar_src" "1.9.0"
+    # runtime. v1.15.2 (sidecar #484) is the first to accept the `audio`/`video`/`captions` prop
+    # editors the template's blocks.manifest.json declares (#2366); an older sidecar rejects the
+    # whole manifest, so the block editor would offer no blocks at all. Matches the CI sidecar pin
+    # in .github/workflows/ci.yml — bump both together.
+    require_min_sidecar_version "$sidecar_src" "1.15.2"
 
     local sidecar_stage="$ctx/mcp-sidecar"
     echo "Staging MCP sidecar from $sidecar_src → $sidecar_stage"
