@@ -71,9 +71,9 @@ struct HardenSheetView: View {
         case .preview(_, _, _):
             return "Review the changes below, then click Apply to proceed."
         case .succeeded(let result):
-            if let err = result.auditError {
-                return "Post-apply audit failed: \(err)"
-            }
+            // A failed re-check shows as a FailureNote above the lists (#2292); the header
+            // makes no claim about what is left.
+            if result.auditFailure != nil { return nil }
             let findings = result.postAuditFindings.count
             if findings == 0 { return "Post-apply audit: no remaining issues." }
             return "Post-apply audit: \(findings) remaining finding\(findings == 1 ? "" : "s")."
@@ -212,6 +212,9 @@ struct HardenSheetView: View {
     private func resultView(_ result: HardenModel.HardenResult) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
+                if let auditFailure = result.auditFailure {
+                    FailureNote(failure: auditFailure, font: .callout)
+                }
                 if result.appliedCount > 0 {
                     Section {
                         Label("\(result.appliedCount) change\(result.appliedCount == 1 ? "" : "s") applied successfully.", systemImage: "checkmark.circle.fill")
@@ -226,7 +229,7 @@ struct HardenSheetView: View {
                         ForEach(Array(result.failedItems.enumerated()), id: \.element.description) { _, item in
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.description).font(.callout.weight(.medium))
-                                Text(item.error).font(.caption).foregroundStyle(.red)
+                                FailureNote(failure: item.failure)
                             }
                             .padding(10)
                             .background(Color.red.opacity(0.06))
@@ -295,6 +298,10 @@ struct HardenSheetView: View {
                 Button("Try Again") {
                     model.retryFromFailed()
                 }
+            case .succeeded(let result) where result.auditFailure != nil || !result.failedItems.isEmpty:
+                // The failure copy's "try again" needs something to click on this screen
+                // (#2447 review): a fresh scan brings back what is left as a new plan.
+                Button("Check Again") { model.resolveAndPlan() }
             default:
                 EmptyView()
             }

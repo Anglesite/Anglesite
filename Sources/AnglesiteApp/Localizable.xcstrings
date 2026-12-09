@@ -732,6 +732,9 @@
     "Anglesite couldn't apply this rewrite." : {
 
     },
+    "Anglesite couldn't apply your choices." : {
+
+    },
     "Anglesite couldn't approve the join request from %@." : {
 
     },
@@ -754,6 +757,9 @@
 
     },
     "Anglesite couldn't check this site's security contact setup on GitHub. Try again." : {
+
+    },
+    "Anglesite couldn't check your domain again after the changes." : {
 
     },
     "Anglesite couldn't clear this site's chat history." : {
@@ -1117,6 +1123,9 @@
 
     },
     "Anglesite plugin" : {
+
+    },
+    "Anglesite saved your choices but couldn't update this site's files to match." : {
 
     },
     "Anglesite's safety check couldn't run, so nothing was published. Your edits are saved." : {
@@ -1661,6 +1670,9 @@
     "Check your Cloudflare API token in Settings → Credentials. It needs Account Settings Read permission. Then try again." : {
 
     },
+    "Check your Cloudflare API token in Settings → Credentials. It needs permission to edit zone settings and DNS. Then try again." : {
+
+    },
     "Check your Cloudflare API token in Settings → Credentials. It needs permission to read and change zone settings. Then try again." : {
 
     },
@@ -1776,6 +1788,9 @@
     "Choose a provider" : {
 
     },
+    "Choose a version for every file, then click Apply." : {
+
+    },
     "Choose an Anglesite site package." : {
 
     },
@@ -1840,6 +1855,9 @@
 
     },
     "Click Apply This Design to try again." : {
+
+    },
+    "Click Apply to try again." : {
 
     },
     "Click Cancel, then choose Sign In… again." : {
@@ -1941,10 +1959,16 @@
     "Cloudflare didn't finish the scan in time." : {
 
     },
+    "Cloudflare didn't make this change." : {
+
+    },
     "Cloudflare periodically updates this zone's robots.txt with named-bot rules for the categories you choose there (Search, Agent, Training). Anglesite's own \"AI Answers\"/\"AI Training\" signals above still apply either way." : {
 
     },
     "Cloudflare refused the request. Show Details has Cloudflare's reason." : {
+
+    },
+    "Cloudflare removed the old record but didn't add the new one." : {
 
     },
     "Cloudflare sign-in didn't open. Nothing was published, and your edits are saved. Try again, or paste a Cloudflare API token in Settings ▸ Advanced ▸ Credentials." : {
@@ -5603,6 +5627,9 @@
 
     },
     "The build produced no output." : {
+
+    },
+    "The changes listed as applied are in place." : {
 
     },
     "The component's file may have been moved or deleted. Open it again from Components in the sidebar." : {
