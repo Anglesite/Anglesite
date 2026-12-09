@@ -5,7 +5,8 @@ import Foundation
 /// record in the plan through `DomainOperationsService`, tagging each with a
 /// `"email:<provider>"` purpose (so the live Cloudflare record gets the matching `comment`, and
 /// `dns.managedRecords` gets the entry), removes the records the plan replaces (the old SPF
-/// record, #2422), then declares the provider choice itself.
+/// record, #2422, and the old mail servers the owner agreed to stop, #2423), then declares the
+/// provider choice itself.
 public struct EmailSetupExecutor: Sendable {
     private let ops: any DomainOperationsService
 
@@ -59,9 +60,10 @@ public struct EmailSetupExecutor: Sendable {
     /// not confirmation — investigation doc §5.2).
     ///
     /// After the adds, removes each of `plan.staleRecords` (the old SPF record a merged one
-    /// replaces, #2422). Add first, then remove: a failure leaves the old record working instead
-    /// of leaving the domain with none. The stale records stay when the add of the plan's own
-    /// SPF record failed, because then nothing replaced them.
+    /// replaces, #2422, and old mail servers, #2423). Add first, then remove: a failure leaves
+    /// the old record working instead of leaving the domain with none. A stale SPF record stays
+    /// when the add of the plan's own SPF record failed, and a stale mail server stays when the
+    /// add of any of the plan's mail servers failed, because then nothing replaced them.
     ///
     /// Folding each added record into `dns.managedRecords` is `ops.addRecord`'s own documented
     /// responsibility (see `DomainOperationsService.addRecord`'s doc comment), not this type's —
@@ -88,14 +90,17 @@ public struct EmailSetupExecutor: Sendable {
         var removalFailures: [RemovalFailure] = []
         // The plan's SPF record is what replaces a stale one. Only its own failed add keeps the
         // old record; a failed add of another record at the same name (a verification value) doesn't.
-        if !failures.contains(where: { EmailSetupPlanner.isApexSPF($0.record) }) {
-            for stale in plan.staleRecords {
-                let result = await ops.deleteRecord(
-                    domain: domain, recordID: stale.id, type: stale.type, name: stale.name, content: stale.content,
-                    sourceDirectory: sourceDirectory)
-                if case .failure(let error) = result {
-                    removalFailures.append(.init(record: stale, error: error))
-                }
+        let spfAdded = !failures.contains(where: { EmailSetupPlanner.isApexSPF($0.record) })
+        // Mail must always have somewhere to go: old mail servers stay unless every new one is in.
+        let mailServersAdded = !failures.contains(where: { $0.record.type.uppercased() == "MX" })
+        for stale in plan.staleRecords {
+            let replaced = stale.type.uppercased() == "MX" ? mailServersAdded : spfAdded
+            guard replaced else { continue }
+            let result = await ops.deleteRecord(
+                domain: domain, recordID: stale.id, type: stale.type, name: stale.name, content: stale.content,
+                sourceDirectory: sourceDirectory)
+            if case .failure(let error) = result {
+                removalFailures.append(.init(record: stale, error: error))
             }
         }
 

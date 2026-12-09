@@ -203,6 +203,9 @@ struct EmailSetupSheetView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
                 }
+                if !plan.replacedMailServers.isEmpty {
+                    oldMailServiceSection(plan)
+                }
                 if !plan.providerValues.isEmpty {
                     providerValuesSection(plan)
                 }
@@ -222,9 +225,14 @@ struct EmailSetupSheetView: View {
                         }
                     }
                 }
-                if !result.removalFailures.isEmpty {
+                if result.removalFailures.contains(where: { $0.record.type.uppercased() != "MX" }) {
                     // The zone holds two SPF records until the old one is gone (#2422).
                     Text("Your old SPF record couldn't be removed, so mail from your domain may go to spam. Open Set Up Business Email again to finish.")
+                        .font(.callout)
+                }
+                if result.removalFailures.contains(where: { $0.record.type.uppercased() == "MX" }) {
+                    // Senders can still pick the old service's mail servers (#2423).
+                    Text("Some mail can still go to your old email service. Open Set Up Business Email again to finish.")
                         .font(.callout)
                 }
                 if !model.unfinishedValues.isEmpty {
@@ -254,6 +262,29 @@ struct EmailSetupSheetView: View {
                     .font(.callout).foregroundStyle(.secondary)
             }
             .padding(16)
+        }
+    }
+
+    // MARK: - Old mail service (#2423)
+
+    /// Asks before mail stops going to the service that receives it now. Removing its mail
+    /// servers is the owner's decision, so the question names the consequence, not the records.
+    private func oldMailServiceSection(_ plan: EmailSetupPlanner.DNSPlan) -> some View {
+        let oldServices = plan.replacedMailServices
+            .map { $0 ?? String(localized: "another mail service") }
+            .formatted(.list(type: .and))
+        let newService = plan.provider.displayName
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("Mail that goes somewhere else now").font(.subheadline.weight(.semibold))
+            Toggle("Stop sending mail to \(oldServices)", isOn: $model.removeOldMailServers)
+            // Two literals, not a ternary: a ternary makes a `String`, which isn't localized.
+            if model.removeOldMailServers {
+                Text("Mail to your addresses at \(model.domain) will stop going to \(oldServices) and go only to \(newService).")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text("Some mail to \(model.domain) can still go to \(oldServices), so you may not see it in \(newService).")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
 
