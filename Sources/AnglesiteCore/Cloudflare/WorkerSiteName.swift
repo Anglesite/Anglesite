@@ -51,6 +51,26 @@ public enum WorkerSiteName {
         return slug.isEmpty ? "untitled-site" : slug
     }
 
+    /// The first name of the form `<base>-2`, `<base>-3`, … that is not in `taken` — the name
+    /// Anglesite picks for the owner when a site's Worker name is already in use on their
+    /// Cloudflare account at first publish (#2291). The owner is never asked to choose a
+    /// Worker name: it is machinery, not the address visitors use once a domain is connected.
+    ///
+    /// `base` is trimmed so every candidate stays within ``maxLength`` and never has a doubled
+    /// or trailing hyphen. Returns `nil` only if no candidate up to `limit` is free.
+    public static func firstFreeName(after base: String, taken: Set<String>, limit: Int = 99) -> String? {
+        guard limit >= 2 else { return nil }
+        for n in 2...limit {
+            let suffix = "-\(n)"
+            var stem = String(base.prefix(max(0, maxLength - suffix.count)))
+            while stem.hasSuffix("-") { stem.removeLast() }
+            if stem.isEmpty { stem = "site" }
+            let candidate = stem + suffix
+            if !taken.contains(candidate), isValidWorkerName(candidate) { return candidate }
+        }
+        return nil
+    }
+
     /// Whether `name` satisfies wrangler's rule for the top-level `name` field — "alphanumeric
     /// and lowercase with dashes only": `^[a-z0-9_][a-z0-9_-]*$` (wrangler's own regex minus the
     /// space it tolerates, which would poison every derived resource name).

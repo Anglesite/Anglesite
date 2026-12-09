@@ -117,6 +117,14 @@ public enum SecretAccounts {
         cloudflareOAuthAccessToken, cloudflareOAuthRefreshToken, cloudflareOAuthExpiresAt, cloudflareOAuthTokenEndpoint,
     ]
 
+    /// GitHub App sign-in slots (#2310) — three keys stored/cleared as one unit via
+    /// ``SecretStore/readGitHubOAuthCredential()``/``SecretStore/writeGitHubOAuthCredential(_:)``/
+    /// ``SecretStore/clearGitHubOAuthCredential()``. Distinct from `gitHubToken` (the pasted
+    /// personal access token, kept as a fallback for owners who connected before the sign-in).
+    public static let gitHubOAuthAccessToken = "github-oauth-access-token"
+    public static let gitHubOAuthRefreshToken = "github-oauth-refresh-token"
+    public static let gitHubOAuthExpiresAt = "github-oauth-expires-at"
+
     /// The pepper `@dwk/webdav` mixes into its app-password hashing (`WEBDAV_PEPPER`). App-
     /// generated random bytes; unlike the signing key above, rotating this only invalidates
     /// existing app passwords (the user re-mints them), not a federation-trust relationship, but
@@ -227,6 +235,20 @@ public struct CloudflareOAuthCredential: Sendable, Equatable {
     }
 }
 
+/// A stored GitHub App user access token (#2310): the bearer token for git pushes and the GitHub
+/// REST API, its refresh token and expiry when the App's tokens expire.
+public struct GitHubOAuthCredential: Sendable, Equatable {
+    public let accessToken: String
+    public let refreshToken: String?
+    public let expiresAt: Date?
+
+    public init(accessToken: String, refreshToken: String?, expiresAt: Date?) {
+        self.accessToken = accessToken
+        self.refreshToken = refreshToken
+        self.expiresAt = expiresAt
+    }
+}
+
 public extension SecretStore {
     /// Read the Cloudflare API token under the shared account key.
     func readCloudflareToken() throws -> String? {
@@ -243,9 +265,56 @@ public extension SecretStore {
         try delete(account: SecretAccounts.cloudflareToken)
     }
 
-    /// Read the GitHub personal access token under the shared account key.
+    /// The GitHub token every GitHub caller uses (git pushes, repository creation, security
+    /// alerts): the signed-in App token when there is one (#2310), else the pasted personal access
+    /// token. Synchronous, so it can't refresh an expired App token; ``GitHubOAuthTokenSource``
+    /// refreshes it before a publish.
     func readGitHubToken() throws -> String? {
+        if let credential = try readGitHubOAuthCredential() { return credential.accessToken }
+        return try readGitHubPersonalAccessToken()
+    }
+
+    /// Read only the pasted GitHub personal access token — what Settings ▸ Advanced ▸ Credentials
+    /// shows and edits.
+    func readGitHubPersonalAccessToken() throws -> String? {
         try read(account: SecretAccounts.gitHubToken)
+    }
+
+    /// Read the stored GitHub App sign-in, or `nil` when there is none.
+    func readGitHubOAuthCredential() throws -> GitHubOAuthCredential? {
+        guard let accessToken = try read(account: SecretAccounts.gitHubOAuthAccessToken), !accessToken.isEmpty
+        else { return nil }
+        let refreshToken = try read(account: SecretAccounts.gitHubOAuthRefreshToken).flatMap { $0.isEmpty ? nil : $0 }
+        let expiresAt = try read(account: SecretAccounts.gitHubOAuthExpiresAt)
+            .flatMap(Double.init)
+            .map(Date.init(timeIntervalSince1970:))
+        return GitHubOAuthCredential(accessToken: accessToken, refreshToken: refreshToken, expiresAt: expiresAt)
+    }
+
+    /// Store a GitHub App sign-in, replacing any existing one. The access token is written last:
+    /// it is the slot ``readGitHubOAuthCredential()`` keys on, so a write that fails part-way
+    /// leaves no access token paired with another sign-in's refresh token.
+    func writeGitHubOAuthCredential(_ credential: GitHubOAuthCredential) throws {
+        try delete(account: SecretAccounts.gitHubOAuthAccessToken)
+        try write(credential.refreshToken ?? "", account: SecretAccounts.gitHubOAuthRefreshToken)
+        try write(
+            credential.expiresAt.map { String($0.timeIntervalSince1970) } ?? "",
+            account: SecretAccounts.gitHubOAuthExpiresAt)
+        try write(credential.accessToken, account: SecretAccounts.gitHubOAuthAccessToken)
+    }
+
+    /// Clear the GitHub App sign-in's three slots together. Tries every slot, then throws the
+    /// first error.
+    func clearGitHubOAuthCredential() throws {
+        var firstError: (any Error)?
+        for account in [
+            SecretAccounts.gitHubOAuthAccessToken,
+            SecretAccounts.gitHubOAuthRefreshToken,
+            SecretAccounts.gitHubOAuthExpiresAt,
+        ] {
+            do { try delete(account: account) } catch { firstError = firstError ?? error }
+        }
+        if let firstError { throw firstError }
     }
 
     /// Store the GitHub personal access token under the shared account key. Empty string clears.

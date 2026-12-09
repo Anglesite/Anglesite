@@ -233,6 +233,7 @@ final class PreviewModel {
         canvas.siteID = openSiteID
         // Block Copy's source read (#2316), over the same live MCP connection as the page model.
         canvas.nodeSourceClient = ComponentModelClient(mcpClient: { [weak self] in await self?.runtime.mcpClient })
+        canvas.mediaSiteDirectory = openSiteDirectory
         if let openSiteDirectory {
             // `GateContext.build` walks the whole `src/pages/**` tree and reads `global.css`
             // synchronously — real I/O this main-actor-isolated model shouldn't block on. Off-actor

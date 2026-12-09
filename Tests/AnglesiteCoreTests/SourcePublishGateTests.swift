@@ -8,7 +8,7 @@ extension SourcePublishGate {
     static let passing = SourcePublishGate(
         templateDirectory: { nil },
         runtime: { _ in Runtime(scriptsCopy: nil, scan: { _ in .passed(warnings: []) }) },
-        logCenter: LogCenter(), gitCommitBatch: { _, _, _ in nil }, history: { _ in [] })
+        logCenter: LogCenter(), gitCommitBatch: { _, _, _ in nil }, history: { _ in .found([]) })
 
     /// A gate whose scan is canned; integrity still runs against `template` (or is unverifiable
     /// when `nil`).
@@ -16,7 +16,7 @@ extension SourcePublishGate {
         SourcePublishGate(
             templateDirectory: { template },
             runtime: { _ in Runtime(scriptsCopy: nil, scan: { _ in outcome }) },
-            logCenter: LogCenter(), gitCommitBatch: { _, _, _ in "sha" }, history: { _ in [] })
+            logCenter: LogCenter(), gitCommitBatch: { _, _, _ in "sha" }, history: { _ in .found([]) })
     }
 }
 
@@ -72,7 +72,7 @@ extension SourcePublishGate {
         let gate = SourcePublishGate(
             templateDirectory: { template },
             runtime: { _ in .init(scriptsCopy: nil, scan: { _ in .error(reason: "no tsx") }) },
-            logCenter: logCenter, gitCommitBatch: { _, _, _ in "sha" }, history: { _ in [] })
+            logCenter: logCenter, gitCommitBatch: { _, _, _ in "sha" }, history: { _ in .found([]) })
         let outcome = await gate.check(siteID: "s", sourceDirectory: source, configDirectory: nil, source: "test")
         guard case .error(let reason) = outcome else { Issue.record("expected .error, got \(outcome)"); return }
         #expect(reason.contains("couldn't run its safety check"))
@@ -89,7 +89,7 @@ extension SourcePublishGate {
         let gate = SourcePublishGate(
             templateDirectory: { template },
             runtime: { _ in .init(scriptsCopy: nil, scan: { _ in scans.hit(); return .passed(warnings: []) }) },
-            logCenter: LogCenter(), gitCommitBatch: { _, _, _ in "sha" }, history: { _ in [] })
+            logCenter: LogCenter(), gitCommitBatch: { _, _, _ in "sha" }, history: { _ in .found([]) })
 
         let outcome = await gate.check(siteID: "s", sourceDirectory: source, configDirectory: nil, source: "test")
 
@@ -111,7 +111,7 @@ extension SourcePublishGate {
         let gate = SourcePublishGate(
             templateDirectory: { template },
             runtime: { _ in .init(scriptsCopy: runtimeCopy, scan: { _ in scans.hit(); return .passed(warnings: []) }) },
-            logCenter: LogCenter(), gitCommitBatch: { _, _, _ in "sha" }, history: { _ in [] })
+            logCenter: LogCenter(), gitCommitBatch: { _, _, _ in "sha" }, history: { _ in .found([]) })
 
         let outcome = await gate.check(siteID: "s", sourceDirectory: source, configDirectory: nil, source: "test")
 
@@ -128,7 +128,7 @@ extension SourcePublishGate {
         let gate = SourcePublishGate(
             templateDirectory: { template },
             runtime: { _ in .init(scriptsCopy: runtimeCopy, scan: { _ in .passed(warnings: []) }) },
-            logCenter: LogCenter(), gitCommitBatch: { _, _, _ in "sha" }, history: { _ in [] })
+            logCenter: LogCenter(), gitCommitBatch: { _, _, _ in "sha" }, history: { _ in .found([]) })
         let outcome = await gate.check(siteID: "s", sourceDirectory: source, configDirectory: nil, source: "test")
         guard case .error(let reason) = outcome else { Issue.record("expected .error, got \(outcome)"); return }
         #expect(reason.contains("couldn't confirm this site's safety check"))
@@ -139,7 +139,7 @@ extension SourcePublishGate {
         let registry = SourcePublishGateRegistry()
         let gate = SourcePublishGate(
             templateDirectory: { template }, runtime: SourcePublishGate.registryProvider(registry),
-            logCenter: LogCenter(), gitCommitBatch: { _, _, _ in "sha" }, history: { _ in [] })
+            logCenter: LogCenter(), gitCommitBatch: { _, _, _ in "sha" }, history: { _ in .found([]) })
         let outcome = await gate.check(siteID: "unopened", sourceDirectory: source, configDirectory: nil, source: "test")
         guard case .error(let reason) = outcome else { Issue.record("expected .error, got \(outcome)"); return }
         #expect(reason.contains("open the site in Anglesite"))
@@ -154,7 +154,7 @@ extension SourcePublishGate {
         }, for: "opened")
         let gate = SourcePublishGate(
             templateDirectory: { template }, runtime: SourcePublishGate.registryProvider(registry),
-            logCenter: LogCenter(), gitCommitBatch: { _, _, _ in "sha" }, history: { _ in [] })
+            logCenter: LogCenter(), gitCommitBatch: { _, _, _ in "sha" }, history: { _ in .found([]) })
 
         #expect(await gate.check(siteID: "opened", sourceDirectory: source, configDirectory: nil, source: "test") == .passed(warnings: []))
         #expect(scans.calls == 1)
@@ -184,7 +184,7 @@ extension SourcePublishGate {
 
         let gate = SourcePublishGate(
             templateDirectory: { template }, runtime: SourcePublishGate.registryProvider(registry),
-            logCenter: LogCenter(), gitCommitBatch: { _, _, _ in "sha" }, history: { _ in [] })
+            logCenter: LogCenter(), gitCommitBatch: { _, _, _ in "sha" }, history: { _ in .found([]) })
         #expect(await gate.check(siteID: "reopened", sourceDirectory: source, configDirectory: nil, source: "test") == .passed(warnings: []))
         #expect(scans.calls == 1)
     }
@@ -195,7 +195,7 @@ extension SourcePublishGate {
         registry.register({ nil }, for: "booting")
         let gate = SourcePublishGate(
             templateDirectory: { template }, runtime: SourcePublishGate.registryProvider(registry),
-            logCenter: LogCenter(), gitCommitBatch: { _, _, _ in "sha" }, history: { _ in [] })
+            logCenter: LogCenter(), gitCommitBatch: { _, _, _ in "sha" }, history: { _ in .found([]) })
         guard case .error(let reason) = await gate.check(siteID: "booting", sourceDirectory: source, configDirectory: nil, source: "test") else {
             Issue.record("a runtime that isn't up yet must refuse"); return
         }
@@ -215,7 +215,7 @@ extension SourcePublishGate {
 
     @Test func anEnvFileInHistoryBlocksAPassingScanWithASnapshotFix() async throws {
         let (source, template) = try intactFixture()
-        let gate = historyGate(template: template, scan: .passed(warnings: []), history: { _ in [".env"] })
+        let gate = historyGate(template: template, scan: .passed(warnings: []), history: { _ in .found([".env"]) })
         let outcome = await gate.check(siteID: "s", sourceDirectory: source, configDirectory: nil, source: "test")
         guard case .blocked(let failures, _) = outcome else { Issue.record("expected .blocked, got \(outcome)"); return }
         #expect(failures.count == 1)
@@ -230,7 +230,7 @@ extension SourcePublishGate {
         let warning = PreDeployCheck.ScanWarning(category: .other, message: "fyi")
         let gate = historyGate(
             template: template, scan: .blocked(failures: [scanFailure], warnings: [warning]),
-            history: { _ in [".env.local"] })
+            history: { _ in .found([".env.local"]) })
         let outcome = await gate.check(siteID: "s", sourceDirectory: source, configDirectory: nil, source: "test")
         #expect(outcome == .blocked(
             failures: [scanFailure, SourcePublishGate.historyFailure(path: ".env.local")], warnings: [warning]))
@@ -239,10 +239,21 @@ extension SourcePublishGate {
     @Test func historyThatCannotBeReadRefusesWithoutScanning() async throws {
         let (source, template) = try intactFixture()
         let scans = Counter()
-        let gate = historyGate(template: template, scan: .passed(warnings: []), history: { _ in nil }, scans: scans)
+        let gate = historyGate(template: template, scan: .passed(warnings: []), history: { _ in .unreadable }, scans: scans)
         let outcome = await gate.check(siteID: "s", sourceDirectory: source, configDirectory: nil, source: "test")
         guard case .error(let reason) = outcome else { Issue.record("expected .error, got \(outcome)"); return }
         #expect(reason.contains("earlier saved versions"))
+        #expect(scans.calls == 0)
+    }
+
+    @Test func anOriginThatCannotBeReachedRefusesWithoutScanning() async throws {
+        let (source, template) = try intactFixture()
+        let scans = Counter()
+        let gate = historyGate(
+            template: template, scan: .passed(warnings: []), history: { _ in .unreachable(reason: "offline") }, scans: scans)
+        let outcome = await gate.check(siteID: "s", sourceDirectory: source, configDirectory: nil, source: "test")
+        guard case .error(let reason) = outcome else { Issue.record("expected .error, got \(outcome)"); return }
+        #expect(reason.contains("couldn't reach your backup copy"))
         #expect(scans.calls == 0)
     }
 
@@ -250,7 +261,7 @@ extension SourcePublishGate {
         let (source, template) = try intactFixture()
         let reads = Counter()
         let gate = historyGate(
-            template: template, scan: .passed(warnings: []), history: { _ in reads.hit(); return [".env"] })
+            template: template, scan: .passed(warnings: []), history: { _ in reads.hit(); return .found([".env"]) })
         let outcome = await gate.check(
             siteID: "s", sourceDirectory: source, configDirectory: nil, source: "test", includeHistory: false)
         #expect(outcome == .passed(warnings: []))

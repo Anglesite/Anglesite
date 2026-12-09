@@ -1118,7 +1118,7 @@ struct PlistEditorView: View {
 
     private var workersUnavailableTab: some View {
         ContentUnavailableView {
-            Label("Workers Unavailable", systemImage: "bolt.slash")
+            Label("Features Unavailable", systemImage: "bolt.slash")
         } description: {
             // Already localized by `String(localized:)`, so this takes `Text`'s verbatim
             // `StringProtocol` overload rather than the `LocalizedStringKey` one.

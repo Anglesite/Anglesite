@@ -263,6 +263,11 @@ const CONTRAST_PAIRS: ReadonlyArray<{ fg: string; bg: string; kind: "text" | "li
   { fg: "--color-primary", bg: "--color-background", kind: "link" },
   { fg: "--color-primary", bg: "--color-surface", kind: "link" },
   { fg: "--color-background", bg: "--color-primary", kind: "link" }, // button label on fill
+  // Text links, the embed play glyph and the skip link (#2457). Held to the body-text ratio: a
+  // link is running text at body size, so 3:1 is not enough for it.
+  { fg: "--color-link", bg: "--color-background", kind: "text" },
+  { fg: "--color-link", bg: "--color-surface", kind: "text" },
+  { fg: "--color-background", bg: "--color-link", kind: "text" }, // skip link label on fill
 ];
 
 /** One `:root` declaration block: `media` is `undefined` for a top-level block. */

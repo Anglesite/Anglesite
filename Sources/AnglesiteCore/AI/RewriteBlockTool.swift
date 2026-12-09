@@ -120,12 +120,8 @@ public struct RewriteBlockTool: Tool, Sendable {
                 return RewriteBlockReply.confirmation(for: applied ? .success : .submitFailed)
             }
             // #2318: the rewrite waits as a suggestion. The canvas submit registers its own ⌘Z
-            // step, so no file snapshot is needed (`filePath` nil).
-            let proposal = AssistantProposal(
-                label: "Suggested rewrite",
-                detail: "Replaces “\(text)”.",
-                text: newText,
-                fieldLabel: "Block text")
+            // step, so no file snapshot is needed (no `filePaths`).
+            let proposal = AssistantProposal(kind: .blockRewrite(original: text), text: newText)
             switch await reviewer(proposal, { chosen in await access.submitRewrite(blockId: blockId, newText: chosen) }) {
             case .applied: return RewriteBlockReply.confirmation(for: .success)
             case .failed: return RewriteBlockReply.confirmation(for: .submitFailed)

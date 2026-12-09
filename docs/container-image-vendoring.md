@@ -133,7 +133,10 @@ app. It checks, for each of the three resource directories:
 - **Digest** (kernel + initfs only — the locally built image is excluded from
   digest-pinning since it's non-deterministic, #616) — the on-disk artifact's
   hash matches the lock file, when the lock has a pin recorded. An entry with
-  no pin yet (`null`) never fails here.
+  no pin yet (`null`) never fails here. For the initfs, the layout's
+  `index.json` must reach the pinned arm64 manifest, either directly or (the
+  nested layout `container` CLI ≥ 1.1 saves) through the pinned multi-arch
+  index blob under `blobs/sha256/` (#2445).
 - **MCP protocol stamp** (image only) — `vendor-container-image.sh`'s
   `vendor-manifest.json` stamp matches this build's current
   `MCPClient.protocolVersion`.
@@ -223,12 +226,14 @@ outside the parent repo entirely. Set it explicitly:
 export ANGLESITE_SIDECAR_SRC=/path/to/github.com/Anglesite/anglesite-skills
 ```
 
-Staging also enforces a minimum sidecar version (currently 1.9.0, matching the
-CI sidecar pin in `.github/workflows/ci.yml`) — a too-old checkout still
-builds and boots but silently breaks the MCP path (`tools/call` 400s), so
-`stage_dev_image_context` fails loudly instead of baking that mismatch into
-the image. Bump both pins together when the sidecar's minimum requirement
-changes.
+Staging also enforces a minimum sidecar version (currently 1.15.0) — a
+too-old checkout still builds and boots but silently breaks part of the app:
+before 1.9.0 the whole MCP path (`tools/call` 400s), before 1.15.0 the block
+editor's Duplicate and in-canvas text editing. So `stage_dev_image_context` fails loudly
+instead of baking that mismatch into the image. This minimum is the oldest
+sidecar the app fully works with. It is not the CI sidecar pin in
+`.github/workflows/ci.yml`, which can be newer. Raise the minimum only when an
+app feature stops working with an older sidecar.
 
 ## See also
 

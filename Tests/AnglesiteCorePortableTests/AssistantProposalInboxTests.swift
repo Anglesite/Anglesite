@@ -10,8 +10,10 @@ struct AssistantProposalInboxTests {
         func record(_ text: String) { applied.append(text) }
     }
 
-    private func proposal(_ text: String = "We're open every day.") -> AssistantProposal {
-        AssistantProposal(label: "Suggested edit", text: text, fieldLabel: "Text", filePath: "src/pages/index.astro")
+    private func proposal(
+        _ text: String = "We're open every day.", kind: AssistantProposal.Kind = .pageEdit(.text)
+    ) -> AssistantProposal {
+        AssistantProposal(kind: kind, text: text, filePaths: ["src/pages/index.astro"])
     }
 
     /// Starts a review and waits until the inbox shows it.
@@ -61,8 +63,8 @@ struct AssistantProposalInboxTests {
         #expect(inbox.applying.isEmpty)
     }
 
-    @Test("a change that does not land reports failed")
-    func failedApply() async {
+    @Test("a change that does not land keeps the card, marked failed, until the owner retries or dismisses")
+    func failedApplyStaysForRetry() async {
         let inbox = AssistantProposalInbox()
         let recorder = Recorder()
         let p = proposal()
@@ -70,7 +72,34 @@ struct AssistantProposalInboxTests {
 
         await inbox.accept(p.id, text: p.text)
 
+        #expect(inbox.pending == [p])
+        #expect(inbox.failed == [p.id])
+
+        inbox.dismiss(p.id)
         #expect(await task.value == .failed)
+        #expect(inbox.failed.isEmpty)
+        #expect(await recorder.applied == [p.text])
+    }
+
+    @Test("trying again after a failure can still succeed")
+    func retryAfterFailure() async {
+        let inbox = AssistantProposalInbox()
+        let attempts = Recorder()
+        let p = proposal()
+        let task = Task { @MainActor in
+            await inbox.review(p) { text in
+                await attempts.record(text)
+                return await attempts.applied.count > 1
+            }
+        }
+        while inbox.pending.isEmpty { await Task.yield() }
+
+        await inbox.accept(p.id, text: "first")
+        #expect(inbox.failed == [p.id])
+        await inbox.accept(p.id, text: "second")
+
+        #expect(await task.value == .applied("second"))
+        #expect(inbox.failed.isEmpty)
     }
 
     @Test("cancelling the asking task withdraws the proposal")
@@ -100,4 +129,99 @@ struct AssistantProposalInboxTests {
         #expect(await second.value == .dismissed)
         #expect(inbox.pending.isEmpty)
     }
+
+    // MARK: - Chat turns (#2330)
+
+    @Test("stopping a chat turn withdraws its cards but not an image description")
+    func stopWithdrawsTurnCards() async {
+        let inbox = AssistantProposalInbox()
+        let recorder = Recorder()
+        inbox.beginChatTurn()
+        let edit = proposal("edit")
+        let image = proposal("A red door", kind: .imageDescription)
+        let editTask = await startReview(inbox, edit, recorder: recorder)
+        let imageTask = await startReview(inbox, image, recorder: recorder)
+
+        inbox.stopChatTurn()
+
+        #expect(await editTask.value == .dismissed)
+        #expect(inbox.pending == [image])
+        inbox.dismiss(image.id)
+        #expect(await imageTask.value == .dismissed)
+        #expect(await recorder.applied.isEmpty)
+    }
+
+    @Test("a stopped turn's later proposals are refused, and the next turn's are shown")
+    func stoppedTurnRefusesLaterProposals() async {
+        let inbox = AssistantProposalInbox()
+        let recorder = Recorder()
+        inbox.beginChatTurn()
+        inbox.stopChatTurn()
+
+        let late = await inbox.review(proposal("late")) { _ in true }
+        #expect(late == .dismissed)
+        #expect(inbox.pending.isEmpty)
+
+        inbox.beginChatTurn()
+        let next = proposal("next")
+        let task = await startReview(inbox, next, recorder: recorder)
+        #expect(inbox.pending == [next])
+        await inbox.accept(next.id, text: next.text)
+        #expect(await task.value == .applied("next"))
+    }
+
+    // MARK: - Turn tags (#2344)
+
+    @Test("a stopped turn's card that arrives during the next turn is refused")
+    func lateCardFromStoppedTurnRefused() async {
+        let inbox = AssistantProposalInbox()
+        let recorder = Recorder()
+        let stopped = inbox.beginChatTurn()
+        inbox.stopChatTurn()
+        let current = inbox.beginChatTurn()
+
+        let late = await inbox.review(proposal("late").tagged(chatTurn: stopped)) { _ in true }
+        #expect(late == .dismissed)
+        #expect(inbox.pending.isEmpty)
+
+        let next = proposal("next").tagged(chatTurn: current)
+        let task = await startReview(inbox, next, recorder: recorder)
+        #expect(inbox.pending.map(\.id) == [next.id])
+        await inbox.accept(next.id, text: next.text)
+        #expect(await task.value == .applied("next"))
+    }
+
+    @Test("a finished turn's late card is refused too")
+    func lateCardFromFinishedTurnRefused() async {
+        let inbox = AssistantProposalInbox()
+        let earlier = inbox.beginChatTurn()
+        inbox.beginChatTurn()
+
+        let late = await inbox.review(proposal("late").tagged(chatTurn: earlier)) { _ in true }
+        #expect(late == .dismissed)
+        #expect(inbox.pending.isEmpty)
+    }
+
+    @Test("the turn stamp tags each card with the turn it holds when the tool asks")
+    func stampTagsProposals() async {
+        let stamp = AssistantChatTurnStamp()
+        let seen = SeenTurns()
+        let tagging = stamp.tagging { proposal, _ in
+            await seen.add(proposal.chatTurn)
+            return .dismissed
+        }
+        let first = UUID(), second = UUID()
+        stamp.set(first)
+        _ = await tagging?(proposal("a")) { _ in true }
+        stamp.set(second)
+        _ = await tagging?(proposal("b")) { _ in true }
+
+        #expect(await seen.turns == [first, second])
+        #expect(stamp.tagging(nil) == nil)
+    }
+}
+
+private actor SeenTurns {
+    private(set) var turns: [UUID?] = []
+    func add(_ turn: UUID?) { turns.append(turn) }
 }

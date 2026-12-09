@@ -483,6 +483,11 @@ jobs:
       - name: Test stage-dev-image-context.sh sidecar version guard
         run: scripts/lib/stage-dev-image-context.test.sh
 
+      # Pure-bash, jq stubbed on PATH (this image has none): the build-time initfs guard accepts
+      # container CLI >= 1.1's nested OCI layout, as vendor-container-kernel.sh does (#2445).
+      - name: Test check-container-resources.sh initfs layout check
+        run: scripts/check-container-resources.test.sh
+
       # Stubs the Apple `container` CLI (and rsync), so vendor-container-image.sh's build-context
       # copy under /tmp, its permissions and its cleanup are checked without a Mac.
       - name: Test vendor-container-image.sh build context
@@ -706,9 +711,12 @@ jobs:
           # server rejects with 400. v1.14.0 is the first pnpm-locked release, so this lane
           # also exercises install-sidecar-deps.sh's pnpm path and packageManager integrity
           # check. v1.15.0 adds the `duplicateBlock` op the canvas's Duplicate sends (#2351).
-          # v1.16.0 adds the `get_node_source` read tool that block and outline Copy use (#2316).
-          # Bump this pin again the next time a newer sidecar feature becomes load-bearing
-          # for CI.
+          # v1.15.2 adds the editText fixes and editable text runs (sidecar #477-#480) that the
+          # block editor's in-canvas text editing (#2393) relies on, and the `audio`/`video`/
+          # `captions` prop editors (sidecar #484) that the template's blocks.manifest.json now
+          # declares (#2366) — an older sidecar rejects the whole manifest. v1.16.0 adds the
+          # `get_node_source` read tool that block and outline Copy use (#2316). Bump this pin
+          # again the next time a newer sidecar feature becomes load-bearing for CI.
           ref: v1.16.0
           path: anglesite-plugin
 
@@ -896,10 +904,13 @@ jobs:
       # (`timing-sensitive-tests`) until #1865 — one that spent ~250s rebuilding the package
       # this job had just built, ran its suites in under 4s, and waited up to an hour in the
       # macOS runner queue to do it. As a step here it keeps its own process, reuses this job's
-      # .build, and costs seconds. Deliberately no ANGLESITE_PLUGIN_PATH: the old lane never set
-      # it either, so the e2e-gated variants inside these suites stay skipped exactly as before.
+      # .build, and costs well under a minute. ANGLESITE_PLUGIN_PATH is set (#2466) so the sidecar e2e
+      # suites moved here (MCPClientHTTPEndToEndTests, AppliesEditEndToEndTests) still run
+      # instead of skipping; no other suite in the filter is gated on it.
       - name: Test (timing-sensitive suites, isolated process)
         id: swift-test-timing-sensitive
+        env:
+          ANGLESITE_PLUGIN_PATH: ${{ github.workspace }}/anglesite-plugin
         run: |
           set -o pipefail
           scripts/test-timing-sensitive.sh 2>&1 | tee "$RUNNER_TEMP/swift-timing-sensitive-test.log"

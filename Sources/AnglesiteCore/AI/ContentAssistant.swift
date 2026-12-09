@@ -71,6 +71,10 @@ public struct AssistantContext: Sendable {
     /// Optional kind filter for RAG retrieval. When non-nil, only documents matching these kinds
     /// are considered during the pre-prompt enrichment search.
     public let searchOptions: SiteKnowledgeIndex.SearchOptions
+    /// The chat turn this request runs for (``AssistantProposalInbox/beginChatTurn()``, #2344).
+    /// The assistant tags each suggestion card a tool makes with it, so a card that a stopped
+    /// turn makes late can't pass as the next turn's. `nil` outside chat.
+    public let chatTurn: UUID?
 
     /// Memberwise initializer. Everything beyond the site identity defaults to empty/absent, so
     /// one-shot feature calls (alt text, summaries) stay terse while conversational callers layer
@@ -82,7 +86,8 @@ public struct AssistantContext: Sendable {
         currentPageContent: String? = nil,
         selectedElementSelector: JSONValue? = nil,
         conversationHistory: [AssistantMessage] = [],
-        searchOptions: SiteKnowledgeIndex.SearchOptions = .init()
+        searchOptions: SiteKnowledgeIndex.SearchOptions = .init(),
+        chatTurn: UUID? = nil
     ) {
         self.siteID = siteID
         self.siteDirectory = siteDirectory
@@ -91,6 +96,7 @@ public struct AssistantContext: Sendable {
         self.selectedElementSelector = selectedElementSelector
         self.conversationHistory = conversationHistory
         self.searchOptions = searchOptions
+        self.chatTurn = chatTurn
     }
 }
 

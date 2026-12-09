@@ -130,4 +130,26 @@ struct WorkerSiteNameTests {
         #expect(!WorkerSiteName.isValidR2BucketName("my_site-media"))
         #expect(!WorkerSiteName.isValidR2BucketName(""))
     }
+
+    @Test("firstFreeName picks the lowest free -N suffix (#2291)")
+    func firstFreeNameSkipsTaken() {
+        #expect(WorkerSiteName.firstFreeName(after: "my-site", taken: ["my-site"]) == "my-site-2")
+        #expect(WorkerSiteName.firstFreeName(after: "my-site", taken: ["my-site", "my-site-2", "my-site-3"]) == "my-site-4")
+    }
+
+    @Test("firstFreeName keeps every candidate within maxLength and valid (#2291)")
+    func firstFreeNameRespectsLength() throws {
+        let base = String(repeating: "a", count: WorkerSiteName.maxLength - 1) + "-"
+        let name = try #require(WorkerSiteName.firstFreeName(after: base, taken: [base]))
+        #expect(name.count <= WorkerSiteName.maxLength)
+        #expect(WorkerSiteName.isValidWorkerName(name))
+        #expect(!name.contains("--"))
+        #expect(name.hasSuffix("-2"))
+    }
+
+    @Test("firstFreeName returns nil when every candidate up to the limit is taken (#2291)")
+    func firstFreeNameExhausted() {
+        let taken: Set<String> = ["s", "s-2", "s-3"]
+        #expect(WorkerSiteName.firstFreeName(after: "s", taken: taken, limit: 3) == nil)
+    }
 }

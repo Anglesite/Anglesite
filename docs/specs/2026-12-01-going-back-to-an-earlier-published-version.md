@@ -299,12 +299,25 @@ relatively and spoken absolutely ("Tuesday, December 1 at 3:12 PM").
    sheet, the error mapping and the Undo. On a Static Assets site, only versions published
    after slice 1 can be gone back to. The engine (`PublishGoBack`, `AnglesiteCore`) lands
    first, tested against the responses recorded in "Spike: going back on a configured site";
-   the sheet, menu item and Undo follow. Before deploying, the engine reads the new version
+   the sheet, menu item and Undo follow. In the sheet, the rows and "what going back changes"
+   come from `EarlierVersions` (`AnglesiteCore`); page names come from routes (`/our-menu/` →
+   "Our menu") until pages have titles to hand. Undo Go Back goes back to the row that was live
+   and is offered only while the sheet is open; it has no Redo, since going back again from
+   the list does the same. Offline shows the §5 message after the attempt rather than
+   disabling the button ahead of it. Before deploying, the engine reads the new version
    back and compares its code, runtime settings and bindings with the chosen one's (secrets
    and `last_deployed_from` aside). Anything the copy didn't carry stops it before it goes
    live, and the details go to the log.
 4. **Resume decision.** Add the resume question and "Keep … and edit from there", the new git
-   commit restoring `sourceCommit`.
+   commit restoring `sourceCommit`. `ResumeDecision` (`AnglesiteCore`) asks only when the newest
+   history entry is a go-back and the site's files differ from its `sourceCommit` (or that
+   couldn't be checked). A plain pause resumes as it paused. `SourceRestore` writes the earlier
+   commit's files over the current ones and commits them on top, in-process (the sandbox can't
+   run `git`). Uncommitted changes from another app (#2244) are committed first, on their own, so
+   they stay in the history too. The preview catches up with `syncFromHost`, and resuming then
+   publishes the site's files even if no edit was waiting. "Publish My Newer Changes" does the
+   same without restoring. The version is named by weekday within the last week and by date
+   before that.
 
 Each slice ships behind the previous one. Slices 1–2 carry no risk to a live site.
 

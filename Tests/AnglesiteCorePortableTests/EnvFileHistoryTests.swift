@@ -21,7 +21,7 @@ struct EnvFileHistoryTests {
         try repo.commitAll("add settings")
         try repo.git("rm", "--cached", "--quiet", ".env", "apps/web/.env.local")
         try repo.git("commit", "--quiet", "-m", "keep settings out")
-        #expect(await EnvFileHistory.live(repo.url) == [".env", "apps/web/.env.local"])
+        #expect(await EnvFileHistory.live(repo.url) == .found([".env", "apps/web/.env.local"]))
     }
 
     @Test("history the remote already has is left out")
@@ -33,7 +33,7 @@ struct EnvFileHistoryTests {
         try repo.pushToBareRemote()
         try repo.git("rm", "--cached", "--quiet", ".env")
         try repo.git("commit", "--quiet", "-m", "keep settings out")
-        #expect(await EnvFileHistory.live(repo.url) == [])
+        #expect(await EnvFileHistory.live(repo.url) == .found([]))
     }
 
     @Test("a change after the last push is found, even if an older version was pushed")
@@ -47,7 +47,7 @@ struct EnvFileHistoryTests {
         try repo.commitAll("new key")
         try repo.git("rm", "--cached", "--quiet", ".env")
         try repo.git("commit", "--quiet", "-m", "keep settings out")
-        #expect(await EnvFileHistory.live(repo.url) == [".env"])
+        #expect(await EnvFileHistory.live(repo.url) == .found([".env"]))
     }
 
     @Test("a file still in the current version is left to the source scan")
@@ -56,7 +56,7 @@ struct EnvFileHistoryTests {
         defer { repo.remove() }
         try repo.write(".env", "API_KEY=value\n")
         try repo.commitAll("add settings")
-        #expect(await EnvFileHistory.live(repo.url) == [])
+        #expect(await EnvFileHistory.live(repo.url) == .found([]))
     }
 
     @Test("a non-ASCII path still in the current version is left to the source scan (#2350 review)")
@@ -65,10 +65,10 @@ struct EnvFileHistoryTests {
         defer { repo.remove() }
         try repo.write("café/.env", "API_KEY=value\n")
         try repo.commitAll("add settings")
-        #expect(await EnvFileHistory.live(repo.url) == [])
+        #expect(await EnvFileHistory.live(repo.url) == .found([]))
         try repo.git("rm", "--cached", "--quiet", "café/.env")
         try repo.git("commit", "--quiet", "-m", "keep settings out")
-        #expect(await EnvFileHistory.live(repo.url) == ["café/.env"])
+        #expect(await EnvFileHistory.live(repo.url) == .found(["café/.env"]))
     }
 
     @Test("only origin counts as sent; another remote does not (#2350 review)")
@@ -84,18 +84,134 @@ struct EnvFileHistoryTests {
         try repo.git("fetch", "--quiet", "upstream")
         try repo.git("rm", "--cached", "--quiet", ".env")
         try repo.git("commit", "--quiet", "-m", "keep settings out")
-        #expect(await EnvFileHistory.live(repo.url) == [".env"])
+        #expect(await EnvFileHistory.live(repo.url) == .found([".env"]))
     }
+
+    /// A site whose `.env` was pushed to `origin`, then removed from the current version.
+    private func pushedThenRemoved() throws -> Repo {
+        let repo = try Repo()
+        try repo.write(".env", "API_KEY=value\n")
+        try repo.commitAll("add settings")
+        try repo.pushToBareRemote()
+        try repo.git("rm", "--cached", "--quiet", ".env")
+        try repo.git("commit", "--quiet", "-m", "keep settings out")
+        return repo
+    }
+
+    @Test("origin pointed at a new, empty repository is asked, not the old view (#2389)")
+    func originMovedToAnEmptyRepository() async throws {
+        let repo = try pushedThenRemoved()
+        defer { repo.remove() }
+        #expect(await EnvFileHistory.live(repo.url) == .found([]))
+        let fresh = repo.root.appendingPathComponent("fresh.git")
+        try Repo.run(repo.root, "/usr/bin/git", ["init", "--quiet", "--bare", fresh.path])
+        try repo.git("remote", "set-url", "origin", fresh.path)
+        // refs/remotes/origin/draft still names the old push; the new repository has nothing.
+        #expect(await EnvFileHistory.live(repo.url) == .found([".env"]))
+    }
+
+    @Test("a remote that was deleted and made again is asked, not the old view (#2389)")
+    func originRecreated() async throws {
+        let repo = try pushedThenRemoved()
+        defer { repo.remove() }
+        try FileManager.default.removeItem(at: repo.bare)
+        try Repo.run(repo.root, "/usr/bin/git", ["init", "--quiet", "--bare", repo.bare.path])
+        #expect(await EnvFileHistory.live(repo.url) == .found([".env"]))
+    }
+
+    @Test("a tip only the remote has does not hide anything (#2389)")
+    func unknownRemoteTip() async throws {
+        let repo = try pushedThenRemoved()
+        defer { repo.remove() }
+        // Another clone pushes a commit this Mac never fetched, to a second branch.
+        let other = repo.root.appendingPathComponent("other")
+        try Repo.run(repo.root, "/usr/bin/git", ["clone", "--quiet", repo.bare.path, other.path])
+        try "x\n".write(to: other.appendingPathComponent("x.md"), atomically: true, encoding: .utf8)
+        for args in [["checkout", "--quiet", "-b", "elsewhere"], ["add", "-A"],
+                     ["-c", "user.name=O", "-c", "user.email=o@example.invalid", "commit", "--quiet", "-m", "x"],
+                     ["push", "--quiet", "origin", "elsewhere"]] {
+            try Repo.run(other, "/usr/bin/git", args)
+        }
+        #expect(await EnvFileHistory.live(repo.url) == .found([]))
+    }
+
+    @Test("when origin advertises only commits this Mac lacks, nothing is hidden (#2389 review)")
+    func onlyUnknownTips() async throws {
+        let repo = try pushedThenRemoved()
+        defer { repo.remove() }
+        let other = repo.root.appendingPathComponent("other")
+        try Repo.run(repo.root, "/usr/bin/git", ["clone", "--quiet", repo.bare.path, other.path])
+        try "x\n".write(to: other.appendingPathComponent("x.md"), atomically: true, encoding: .utf8)
+        for args in [["checkout", "--quiet", "-b", "elsewhere"], ["add", "-A"],
+                     ["-c", "user.name=O", "-c", "user.email=o@example.invalid", "commit", "--quiet", "-m", "x"],
+                     ["push", "--quiet", "origin", "elsewhere"], ["push", "--quiet", "origin", "--delete", "draft"]] {
+            try Repo.run(other, "/usr/bin/git", args)
+        }
+        // `elsewhere` sits on the pushed `.env` commit, but this Mac never fetched it.
+        #expect(await EnvFileHistory.live(repo.url) == .found([".env"]))
+    }
+
+    @Test("an origin that can't be reached stops the check (#2389)")
+    func unreachableOrigin() async throws {
+        let repo = try pushedThenRemoved()
+        defer { repo.remove() }
+        try repo.git("remote", "set-url", "origin", repo.root.appendingPathComponent("missing.git").path)
+        guard case .unreachable = await EnvFileHistory.live(repo.url) else {
+            Issue.record("expected .unreachable"); return
+        }
+    }
+
+    @Test("a site with no origin has sent nothing (#2389)")
+    func noOrigin() async throws {
+        let repo = try Repo()
+        defer { repo.remove() }
+        try repo.write(".env", "API_KEY=value\n")
+        try repo.commitAll("add settings")
+        try repo.git("rm", "--cached", "--quiet", ".env")
+        try repo.git("commit", "--quiet", "-m", "keep settings out")
+        #expect(await EnvFileHistory.live(repo.url) == .found([".env"]))
+    }
+
+    @Test("listing origin that takes too long stops the check (#2389 review)")
+    func deadline() async {
+        let late = await EnvFileHistory.withDeadline(.milliseconds(50), fallback: "late") {
+            try? await Task.sleep(for: .seconds(5)); return "listed"  // sleep-is-subject: slow work the deadline must cut off
+        }
+        #expect(late == "late")
+        let quick = await EnvFileHistory.withDeadline(.seconds(5), fallback: "late") { "listed" }
+        #expect(quick == "listed")
+    }
+
+    @Test("cancelling a backup stops waiting for origin (#2389 review)")
+    func deadlineCancelled() async {
+        let task = Task {
+            await EnvFileHistory.withDeadline(.seconds(30), fallback: "cancelled") {
+                try? await Task.sleep(for: .seconds(5)); return "listed"  // sleep-is-subject: slow work the deadline must cut off
+            }
+        }
+        task.cancel()
+        #expect(await task.value == "cancelled")
+    }
+
+    #if !canImport(Darwin)
+    @Test("git never asks for a password while listing origin (#2389 review)")
+    func noPrompt() {
+        let environment = EnvFileHistory.noPromptEnvironment
+        #expect(environment["GIT_TERMINAL_PROMPT"] == "0")
+        #expect(environment["GIT_ASKPASS"] == "")
+        #expect(environment["PATH"] == ProcessInfo.processInfo.environment["PATH"])
+    }
+    #endif
 
     @Test("no commit yet is nothing to find; no repository can't be checked")
     func edges() async throws {
         let repo = try Repo()
         defer { repo.remove() }
-        #expect(await EnvFileHistory.live(repo.url) == [])
+        #expect(await EnvFileHistory.live(repo.url) == .found([]))
         let plain = FileManager.default.temporaryDirectory.appendingPathComponent("env-history-plain-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: plain, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: plain) }
-        #expect(await EnvFileHistory.live(plain) == nil)
+        #expect(await EnvFileHistory.live(plain) == .unreadable)
     }
 }
 
