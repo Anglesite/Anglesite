@@ -67,4 +67,48 @@ struct SettingsFailureTests {
                 == "Anglesite couldn't make a pairing code for this Mac. Devices that are already paired are unchanged. Close Settings and open it again. If macOS asks to use your keychain, click Allow.")
         }
     }
+
+    @Test("keychain token rows: read, save and clear copy, with the raw status only in details")
+    func tokenCopy() {
+        let raw = KeychainStore.Error.unhandled(errSecDuplicateItem)
+
+        let read = SettingsFailure.readToken(raw)
+        #expect(read.summary
+            == "Anglesite couldn't check for a saved token. Any token you saved is still in your keychain. Close Settings and open it again.")
+
+        let save = SettingsFailure.saveToken(raw)
+        #expect(save.summary
+            == "Anglesite couldn't save the token. Any token you saved before is unchanged. Click Save to try again.")
+
+        let clear = SettingsFailure.clearToken(raw)
+        #expect(clear.summary
+            == "Anglesite couldn't remove the token. It is still saved. Click Clear to try again.")
+
+        for failure in [read, save, clear] {
+            #expect(!failure.summary.contains("unhandled"))
+            #expect(!failure.summary.contains("-25299"))
+            // The raw status (errSecDuplicateItem) is kept for Show Details.
+            #expect(failure.detail?.contains("-25299") == true)
+        }
+    }
+
+    @Test("a keychain error that doesn't need the owner gets the plain retry")
+    func tokenCopyInvalidUTF8() {
+        let error = KeychainStore.Error.invalidUTF8
+        #expect(SettingsFailure.readToken(error).summary.hasSuffix("Close Settings and open it again."))
+        #expect(SettingsFailure.saveToken(error).summary.hasSuffix("Click Save to try again."))
+        #expect(SettingsFailure.clearToken(error).summary.hasSuffix("Click Clear to try again."))
+        #expect(SettingsFailure.readToken(error).detail?.contains("invalidUTF8") == true)
+    }
+
+    @Test("keychain token rows ask the owner to allow access when macOS needs them")
+    func tokenCopyNeedsUser() {
+        let denied = KeychainStore.Error.unhandled(errSecUserCanceled)
+        #expect(SettingsFailure.readToken(denied).summary.hasSuffix(
+            "Close Settings and open it again. If macOS asks to use your keychain, click Allow."))
+        #expect(SettingsFailure.saveToken(denied).summary.hasSuffix(
+            "Click Save again. If macOS asks to use your keychain, click Allow."))
+        #expect(SettingsFailure.clearToken(denied).summary.hasSuffix(
+            "Click Clear again. If macOS asks to use your keychain, click Allow."))
+    }
 }
