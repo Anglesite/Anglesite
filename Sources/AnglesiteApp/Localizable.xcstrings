@@ -1177,6 +1177,9 @@
     "Anglesite couldn't read your GitHub sign-in." : {
 
     },
+    "Anglesite couldn't read your domain's current settings. Check your internet connection and try again." : {
+
+    },
     "Anglesite couldn't record the published URLs for this post." : {
 
     },
@@ -2433,6 +2436,16 @@
     },
     "Cloudflare (OAuth)" : {
 
+    },
+    "Cloudflare Email Routing still receives some mail to %@. Turn it off in your Cloudflare account so all mail goes to %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Cloudflare Email Routing still receives some mail to %1$@. Turn it off in your Cloudflare account so all mail goes to %2$@."
+          }
+        }
+      }
     },
     "Cloudflare couldn't register %@." : {
 
@@ -4331,6 +4344,19 @@
     },
     "Mail server %lld of 2" : {
 
+    },
+    "Mail that goes somewhere else now" : {
+
+    },
+    "Mail to your addresses at %@ will stop going to %@ and go only to %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Mail to your addresses at %1$@ will stop going to %2$@ and go only to %3$@."
+          }
+        }
+      }
     },
     "Make It a Link" : {
 
@@ -6449,6 +6475,19 @@
     "Some email settings weren't added. Open Email Setup to add them again." : {
 
     },
+    "Some mail can still go to your old email service. Open Set Up Business Email again to finish." : {
+
+    },
+    "Some mail to %@ can still go to %@, so you may not see it in %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Some mail to %1$@ can still go to %2$@, so you may not see it in %3$@."
+          }
+        }
+      }
+    },
     "Some of this site's files are missing. Double-click for what to do." : {
 
     },
@@ -6566,6 +6605,9 @@
 
     },
     "Stop before anything goes public. Your edits stay saved." : {
+
+    },
+    "Stop receiving mail at %@" : {
 
     },
     "Stopping…" : {
@@ -7823,6 +7865,9 @@
     "Your list of moderators is unchanged." : {
 
     },
+    "Your old SPF record couldn't be removed, so mail from your domain may go to spam. Open Set Up Business Email again to finish." : {
+
+    },
     "Your logo wasn't added. You can add it after the site opens." : {
 
     },
@@ -8032,6 +8077,9 @@
       }
     },
     "^[%lld contact](inflect: true)" : {
+
+    },
+    "another mail service" : {
 
     },
     "^[%lld image](inflect: true) couldn't be copied, so some posts still show images from your old site." : {

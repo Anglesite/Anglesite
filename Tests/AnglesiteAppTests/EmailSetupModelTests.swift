@@ -14,13 +14,18 @@ import AnglesiteTestSupport
         var existingRecords: [DNSRecord]
         var addedTypes: [String] = []
         var addedPurposes: [String?] = []
+        var deletedIDs: [String] = []
+        var listFails: Bool
 
-        init(existingRecords: [DNSRecord] = []) {
+        init(existingRecords: [DNSRecord] = [], listFails: Bool = false) {
             self.existingRecords = existingRecords
+            self.listFails = listFails
         }
 
+        func setListFails(_ fails: Bool) { listFails = fails }
+
         func listRecords(domain: String) async -> Result<[DNSRecord], DomainOperationError> {
-            .success(existingRecords)
+            listFails ? .failure(.noToken) : .success(existingRecords)
         }
         func addRecord(
             domain: String, type: String, name: String, content: String, ttl: Int, priority: Int?,
@@ -33,7 +38,10 @@ import AnglesiteTestSupport
         func deleteRecord(
             domain: String, recordID: String, type: String?, name: String?, content: String?,
             sourceDirectory: URL?
-        ) async -> Result<Void, DomainOperationError> { .success(()) }
+        ) async -> Result<Void, DomainOperationError> {
+            deletedIDs.append(recordID)
+            return .success(())
+        }
     }
 
     /// Answers every DKIM question with `status` and no records, so no test asks real DNS.
@@ -95,6 +103,93 @@ import AnglesiteTestSupport
         #expect(spfWasMerged)
         let spf = plan.records.first { $0.type == "TXT" && $0.name == "@" }
         #expect(spf?.content == "v=spf1 include:icloud.com include:_spf.mx.cloudflare.net ~all")
+    }
+
+    @Test func applyRemovesTheOldSPFRecordItMergedFrom() async throws {
+        // #2422: the merged record replaces the old one. Cloudflare can return TXT content in quotes.
+        let existing = DNSRecord(
+            id: "r1", type: "TXT", name: "example.com",
+            content: "\"v=spf1 include:_spf.mx.cloudflare.net ~all\"", ttl: 1, proxied: false)
+        let ops = FakeOps(existingRecords: [existing])
+        let model = EmailSetupModel(
+            siteID: "s1", sourceDirectory: try tempDirectory(), domain: "example.com", ops: ops,
+            dkimLookup: Self.lookup())
+        model.choose(ecosystem: .apple)
+        model.choose(appleTier: .personal)
+        model.dmarcReportEmail = "owner@example.com"
+        model.buildPlan()
+        repeat { await Task.yield() } while model.isRunning
+        let plan = try #require(model.reviewPlan)
+        let spf = plan.records.first { $0.type == "TXT" && $0.name == "@" }
+        #expect(spf?.content == "v=spf1 include:icloud.com include:_spf.mx.cloudflare.net ~all")
+
+        model.apply()
+        repeat { await Task.yield() } while model.isRunning
+        #expect(await ops.deletedIDs == ["r1"])
+    }
+
+    /// Apple Business mail servers are pasted, so the reviewed plan has none of its own. The
+    /// question about the old servers comes once they are pasted, and apply removes the old
+    /// servers only when the owner leaves the answer on (#2423).
+    private func appleBusinessModel(_ ops: FakeOps) throws -> EmailSetupModel {
+        let model = EmailSetupModel(
+            siteID: "s1", sourceDirectory: try tempDirectory(), domain: "example.com", ops: ops,
+            dkimLookup: Self.lookup())
+        model.choose(ecosystem: .apple)
+        model.choose(appleTier: .registeredBusiness)
+        model.selectProvider(.appleBusiness)
+        model.dmarcReportEmail = "owner@example.com"
+        return model
+    }
+
+    private static let googleMX = DNSRecord(
+        id: "g1", type: "MX", name: "example.com", content: "aspmx.l.google.com", ttl: 1, proxied: false)
+
+    @Test func pastedMailServersBringTheOldServerQuestion() async throws {
+        let model = try appleBusinessModel(FakeOps(existingRecords: [Self.googleMX]))
+        model.buildPlan()
+        repeat { await Task.yield() } while model.isRunning
+        #expect(model.reviewPlanWithPastes?.replacedMailServers.isEmpty == true)
+
+        model.providerInputs["mail-server-1"] = "10 mx01.mail.icloud.com"
+        #expect(model.reviewPlanWithPastes?.replacedMailServers == [Self.googleMX])
+    }
+
+    @Test func pastedMailServersReplaceTheOldOnesOnlyWhenTheOwnerAgrees() async throws {
+        for agrees in [true, false] {
+            let ops = FakeOps(existingRecords: [Self.googleMX])
+            let model = try appleBusinessModel(ops)
+            model.buildPlan()
+            repeat { await Task.yield() } while model.isRunning
+            model.providerInputs["mail-server-1"] = "10 mx01.mail.icloud.com"
+            model.providerInputs["mail-server-2"] = "20 mx02.mail.icloud.com"
+            model.removeOldMailServers = agrees
+            model.apply()
+            repeat { await Task.yield() } while model.isRunning
+            #expect(await ops.deletedIDs == (agrees ? ["g1"] : []))
+        }
+    }
+
+    @Test func buildPlanStopsWhenTheDomainCannotBeRead() async throws {
+        // Without the zone's records the plan can't merge the SPF record, so it would add a second one.
+        let ops = FakeOps(listFails: true)
+        let model = EmailSetupModel(siteID: "s1", sourceDirectory: try tempDirectory(), domain: "example.com", ops: ops)
+        model.choose(ecosystem: .mixedOrOther)
+        model.dmarcReportEmail = "owner@example.com"
+        model.buildPlan()
+        repeat { await Task.yield() } while model.isRunning
+        guard case .details = model.step else {
+            Issue.record("expected .details, got \(model.step)")
+            return
+        }
+        #expect(model.couldNotReadDomain)
+        #expect(model.reviewPlan == nil)
+
+        await ops.setListFails(false)
+        model.buildPlan()
+        repeat { await Task.yield() } while model.isRunning
+        #expect(!model.couldNotReadDomain)
+        #expect(model.reviewPlan != nil)
     }
 
     @Test func buildPlanLeavesPlanAloneWhenNoExistingSPF() async throws {

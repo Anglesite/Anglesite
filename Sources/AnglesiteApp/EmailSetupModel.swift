@@ -36,6 +36,10 @@ final class EmailSetupModel: Identifiable {
     /// What the owner pasted for each of the plan's `providerValues`, keyed by value `id` (#2311).
     /// Empty means "not yet": the owner can finish that value later.
     var providerInputs: [String: String] = [:]
+    /// Whether to stop mail going to the mail servers of another service the zone has now
+    /// (#2423). The review step asks only when the plan has some; on by default, because mail
+    /// that still goes to the old service is mail the owner doesn't see.
+    var removeOldMailServers = true
     /// The DKIM selector, for a provider where the owner chooses it (Zoho).
     var selectorInput: String = ""
     /// The values left blank at apply time: the result step lists them as not finished yet.
@@ -45,6 +49,10 @@ final class EmailSetupModel: Identifiable {
     private(set) var isCheckingSignature = false
     /// The selectors the applied records sign with; empty when the plan has none.
     private(set) var appliedSelectors: [String] = []
+
+    /// The last try to read the domain's records failed, so no plan was built. The details step
+    /// says so and the owner can try again.
+    private(set) var couldNotReadDomain = false
 
     /// Getting the Zoho signature key through Zoho's API (#2380).
     enum ZohoKeyStep: Equatable {
@@ -147,6 +155,7 @@ final class EmailSetupModel: Identifiable {
         let trimmedEmail = dmarcReportEmail.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedDomain.isEmpty, !trimmedEmail.isEmpty else { return }
         inFlight?.cancel()
+        couldNotReadDomain = false
         domain = trimmedDomain
         dmarcReportEmail = trimmedEmail
         inFlight = Task { @MainActor [weak self] in
@@ -174,8 +183,13 @@ final class EmailSetupModel: Identifiable {
         return plan.providerValues.allSatisfy { problem(for: $0) == nil }
     }
 
-    func apply() {
-        guard case .review(let plan, _) = step, !isRunning, canApply else { return }
+    /// The reviewed plan with the owner's pastes so far, as apply would send it (before the
+    /// owner's answer about old mail servers), and the values still blank. Apple Business mail
+    /// servers are pasted, so the review step asks about the old ones from this, not from the
+    /// reviewed plan alone (#2423).
+    private func planWithPastes(_ plan: EmailSetupPlanner.DNSPlan)
+        -> (plan: EmailSetupPlanner.DNSPlan, pasted: [EmailSetupPlanner.RecordTemplate], unfinished: [EmailProviderValue])
+    {
         var pasted: [EmailSetupPlanner.RecordTemplate] = []
         var unfinished: [EmailProviderValue] = []
         for value in plan.providerValues {
@@ -189,7 +203,20 @@ final class EmailSetupModel: Identifiable {
         // A pasted SPF policy joins the zone's SPF record instead of becoming a second one, and a
         // pasted value whose record the zone already has is not added twice.
         pasted = EmailSetupPlanner.reconcilingPastedSPF(pasted, existing: existingRecords, domain: domain)
-        let fullPlan = EmailSetupPlanner.removingExisting(existingRecords, from: plan.adding(pasted), domain: domain)
+        let checked = EmailSetupPlanner.removingExisting(existingRecords, from: plan.adding(pasted), domain: domain)
+        return (checked, pasted, unfinished)
+    }
+
+    /// The plan under review with the owner's pastes so far. The review step asks about old mail
+    /// servers and Email Routing from this, so the question matches what apply removes.
+    var reviewPlanWithPastes: EmailSetupPlanner.DNSPlan? {
+        reviewPlan.map { planWithPastes($0).plan }
+    }
+
+    func apply() {
+        guard case .review(let plan, _) = step, !isRunning, canApply else { return }
+        let (checked, pasted, unfinished) = planWithPastes(plan)
+        let fullPlan = removeOldMailServers ? checked.replacingOldMailServers() : checked
         unfinishedValues = unfinished
         appliedSelectors = Self.unique(existingSelectors + DKIMLookup.selectors(in: plan.records + pasted))
         signatureCheck = nil
@@ -277,22 +304,22 @@ final class EmailSetupModel: Identifiable {
     private func runBuildPlan(provider: EmailSetupPlanner.Provider, domain: String, dmarcReportEmail: String) async {
         step = .buildingPlan
         let basePlan = EmailSetupPlanner.dnsPlan(for: provider, domain: domain, dmarcReportEmail: dmarcReportEmail)
-        var existingSPF: String?
-        var existing: [DNSRecord] = []
-        if case .success(let records) = await ops.listRecords(domain: domain) {
-            existing = records
-            existingSPF = records.first {
-                $0.type == "TXT" && $0.name.caseInsensitiveCompare(domain) == .orderedSame
-                    && $0.content.lowercased().hasPrefix("v=spf1")
-            }?.content
+        // The merge and the removal of the old SPF record both depend on this listing. Without it
+        // the plan would add a second SPF record (#2422), so stop here and let the owner try again.
+        guard case .success(let existing) = await ops.listRecords(domain: domain) else {
+            couldNotReadDomain = true
+            step = .details
+            return
         }
-        let reconciled = EmailSetupPlanner.reconcilingExistingSPF(in: basePlan, existingSPFRecordContent: existingSPF)
+        let reconciled = EmailSetupPlanner.reconcilingExistingSPF(in: basePlan, existing: existing, domain: domain)
         // A second run (to paste a value the owner didn't have the first time) adds only what's new.
+        // This also names the old SPF record the merged one replaces (#2422).
         let plan = EmailSetupPlanner.removingExisting(existing, from: reconciled, domain: domain)
         existingRecords = existing
         let present = reconciled.records.filter { !plan.records.contains($0) }
         let setValues = reconciled.providerValues.filter { !plan.providerValues.contains($0) }
         existingSelectors = DKIMLookup.selectors(in: present) + setValues.compactMap(\.selector)
+        removeOldMailServers = true
         step = .review(plan: plan, spfWasMerged: reconciled != basePlan)
     }
 

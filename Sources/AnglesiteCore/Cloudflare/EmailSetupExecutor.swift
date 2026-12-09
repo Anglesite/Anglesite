@@ -4,7 +4,9 @@ import Foundation
 /// (#1170; the planner itself has no GUI front door yet, tracked separately by #769). Adds every
 /// record in the plan through `DomainOperationsService`, tagging each with a
 /// `"email:<provider>"` purpose (so the live Cloudflare record gets the matching `comment`, and
-/// `dns.managedRecords` gets the entry), then declares the provider choice itself.
+/// `dns.managedRecords` gets the entry), removes the records the plan replaces (the old SPF
+/// record, #2422, and the old mail servers the owner agreed to stop, #2423), then declares the
+/// provider choice itself.
 public struct EmailSetupExecutor: Sendable {
     private let ops: any DomainOperationsService
 
@@ -24,15 +26,29 @@ public struct EmailSetupExecutor: Sendable {
         }
     }
 
+    /// One record the plan replaced that could not be removed, paired with why. The zone still
+    /// holds it beside its replacement; the next run removes it.
+    public struct RemovalFailure: Sendable {
+        public let record: DNSRecord
+        public let error: DomainOperationError
+        public init(record: DNSRecord, error: DomainOperationError) {
+            self.record = record
+            self.error = error
+        }
+    }
+
     /// The outcome of one ``apply(plan:domain:dmarcReportEmail:sourceDirectory:)`` run. Always
     /// returned, never thrown — a per-record Cloudflare failure doesn't abort the rest, mirroring
     /// `HardenExecutor.Result`.
     public struct Result: Sendable {
         public let addedCount: Int
         public let failures: [RecordFailure]
-        public init(addedCount: Int, failures: [RecordFailure]) {
+        /// The replaced records still in the zone because their removal failed.
+        public let removalFailures: [RemovalFailure]
+        public init(addedCount: Int, failures: [RecordFailure], removalFailures: [RemovalFailure] = []) {
             self.addedCount = addedCount
             self.failures = failures
+            self.removalFailures = removalFailures
         }
     }
 
@@ -42,6 +58,12 @@ public struct EmailSetupExecutor: Sendable {
     /// the provider/report-address choice is the owner's declared intent, independent of whether
     /// this particular apply run's DNS writes all landed (mirrors `domain.attach` being intent,
     /// not confirmation — investigation doc §5.2).
+    ///
+    /// After the adds, removes each of `plan.staleRecords` (the old SPF record a merged one
+    /// replaces, #2422, and old mail servers, #2423). Add first, then remove: a failure leaves
+    /// the old record working instead of leaving the domain with none. A stale SPF record stays
+    /// when the add of the plan's own SPF record failed, and a stale mail server stays when the
+    /// add of any of the plan's mail servers failed, because then nothing replaced them.
     ///
     /// Folding each added record into `dns.managedRecords` is `ops.addRecord`'s own documented
     /// responsibility (see `DomainOperationsService.addRecord`'s doc comment), not this type's —
@@ -65,12 +87,29 @@ public struct EmailSetupExecutor: Sendable {
             }
         }
 
+        var removalFailures: [RemovalFailure] = []
+        // The plan's SPF record is what replaces a stale one. Only its own failed add keeps the
+        // old record; a failed add of another record at the same name (a verification value) doesn't.
+        let spfAdded = !failures.contains(where: { EmailSetupPlanner.isApexSPF($0.record) })
+        // Mail must always have somewhere to go: old mail servers stay unless every new one is in.
+        let mailServersAdded = !failures.contains(where: { $0.record.type.uppercased() == "MX" })
+        for stale in plan.staleRecords {
+            let replaced = stale.type.uppercased() == "MX" ? mailServersAdded : spfAdded
+            guard replaced else { continue }
+            let result = await ops.deleteRecord(
+                domain: domain, recordID: stale.id, type: stale.type, name: stale.name, content: stale.content,
+                sourceDirectory: sourceDirectory)
+            if case .failure(let error) = result {
+                removalFailures.append(.init(record: stale, error: error))
+            }
+        }
+
         if let sourceDirectory {
             DomainConfigStore.update(sourceDirectory: sourceDirectory) { config in
                 config.email = DomainConfig.Email(provider: plan.provider.rawValue, dmarcReportEmail: dmarcReportEmail)
             }
         }
 
-        return Result(addedCount: added, failures: failures)
+        return Result(addedCount: added, failures: failures, removalFailures: removalFailures)
     }
 }
