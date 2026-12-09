@@ -170,9 +170,29 @@ public struct MCPApplyEditRouter: EditRouter {
             )
         } catch {
             // Raw for Show Details and the Debug pane only: owner surfaces switch on
-            // `failureKind` (#2292). The call threw, so the router can't tell whether it landed.
+            // `failureKind` (#2292), which `failureReason(for:)` sets from the error.
             return EditReply(id: message.id, status: .failed, message: "\(error)",
-                             reason: EditReply.RouterReason.unreachable)
+                             reason: Self.failureReason(for: error))
+        }
+    }
+
+    /// The reason code for an error the tool call threw (#2464 review). Only an error after
+    /// which the edit may have landed is `unreachable`; the others say why it was never sent or
+    /// was refused, so owner copy can truthfully say the page is unchanged.
+    static func failureReason(for error: any Error) -> String? {
+        switch error as? MCPClient.MCPError {
+        case .notInitialized?:
+            // No transport: the preview isn't running yet, so nothing was sent.
+            return EditReply.RouterReason.previewNotRunning
+        case .staleSidecarProtocol?, .unsupportedOp?:
+            // A container image older than this app: the same cause as `unsupportedOp`.
+            return EditReply.RouterReason.unsupportedOp
+        case .rpcError?:
+            // The server answered and refused the call: a refusal, not a lost edit.
+            return nil
+        case .timeout?, .reconnecting?, .exitedBeforeReady?, .invalidResponse?, .alreadyRunning?, nil:
+            // No answer, or one the client can't read: the edit may have landed.
+            return EditReply.RouterReason.unreachable
         }
     }
 

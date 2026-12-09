@@ -67,8 +67,35 @@ struct MCPApplyEditRouterTests {
         let reply = await router.apply(sampleMessage)
         #expect(reply.status == .failed)
         #expect(reply.message != nil)
-        // The router can't tell whether a thrown call landed: owner surfaces say so (#2292).
-        #expect(reply.failureKind == .previewUnreachable)
+        // No transport: nothing was sent, so owner copy can say the page is unchanged.
+        #expect(reply.failureKind == .previewNotRunning)
+    }
+
+    struct NotAnMCPError: Error {}
+
+    @Test("each thrown MCPError maps to the reason its owner copy needs", arguments: [
+        (MCPClient.MCPError.notInitialized, "preview-not-running" as String?),
+        (.staleSidecarProtocol(detail: "old"), "unsupported-op"),
+        (.unsupportedOp(op: "x"), "unsupported-op"),
+        (.rpcError(code: -32602, message: "Invalid params"), nil),
+        (.timeout, "unreachable"),
+        (.reconnecting, "unreachable"),
+        (.invalidResponse("no result"), "unreachable"),
+    ])
+    func thrownErrorReason(error: MCPClient.MCPError, reason: String?) {
+        #expect(MCPApplyEditRouter.failureReason(for: error) == reason)
+    }
+
+    @Test("a non-MCP thrown error may have landed: unreachable")
+    func nonMCPErrorIsUnreachable() {
+        #expect(MCPApplyEditRouter.failureReason(for: NotAnMCPError()) == "unreachable")
+    }
+
+    @Test("a refused JSON-RPC call is a refusal, not a lost edit") func rpcErrorIsRefused() async {
+        let recorder = ToolCallRecorder(result: .failure(MCPClient.MCPError.rpcError(code: -32602, message: "Invalid params")))
+        let router = MCPApplyEditRouter(toolCaller: { try await recorder.call(name: $0, arguments: $1) })
+        let reply = await router.apply(sampleMessage)
+        #expect(reply.failureKind == .refused)
     }
 
     @Test("unsupportedOp maps to a clear message and machine-readable reason, not the raw error dump")

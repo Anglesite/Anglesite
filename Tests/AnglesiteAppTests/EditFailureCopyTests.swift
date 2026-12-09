@@ -14,7 +14,7 @@ struct EditFailureCopyTests {
     }
 
     @Test("no summary quotes the raw message; it goes in detail", arguments: [
-        "canceled", "stale", "not-saved", "unsupported-op", "unreachable",
+        "canceled", "stale", "not-saved", "unsupported-op", "unreachable", "preview-not-running",
         "already-exists", "dynamic-expression", "invalid-input", "no-match",
     ])
     func rawMessageOnlyInDetail(reason: String) {
@@ -38,6 +38,13 @@ struct EditFailureCopyTests {
         let summary = copy("unreachable").summary
         #expect(summary.contains("can't tell whether the change was made"))
         #expect(!summary.contains("unchanged"))
+    }
+
+    @Test("a preview that isn't running says the page is unchanged: nothing was sent")
+    func notRunningSaysUnchanged() {
+        let summary = copy("preview-not-running", subject: .page).summary
+        #expect(summary.contains("isn't running yet"))
+        #expect(summary.contains("Your page is unchanged."))
     }
 
     @Test("the subject picks the safe sentence")

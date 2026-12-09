@@ -37,9 +37,11 @@ enum EffectPlacementFailure {
         return OwnerFacingCopy.failure(happened, safe: unchanged, next: next, error: error)
     }
 
-    /// The edit router didn't apply the `insertBlock` edit. The router can change the preview and
-    /// then fail to save, so this makes no "unchanged" claim. `reply.message` can be a raw error
-    /// (`"\(error)"` in the router's generic catch) and goes only in `detail`.
+    /// The edit router didn't apply the `insertBlock` edit. Most branches make no "unchanged"
+    /// claim, because a thrown call may have landed. A save failure (`.notSaved`) is the one
+    /// exception: the preview shows the effect but the saved site doesn't have it, so it says
+    /// "Your saved site is unchanged." `reply.message` can be a raw error (`"\(error)"` in the
+    /// router's generic catch) and goes only in `detail`.
     static func refused(_ reply: EditReply) -> OwnerFacingCopy.Failure {
         let detail = reply.technicalDetail
         let summary: String

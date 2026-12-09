@@ -6580,6 +6580,9 @@
     "Wait a few minutes, then click Try Again." : {
 
     },
+    "Wait until the preview shows your site, then try again." : {
+
+    },
     "Wait until the preview shows your site. If the preview stopped, choose Website ▸ Live Preview ▸ Start. Then try again." : {
 
     },
@@ -6944,6 +6947,9 @@
 
     },
     "Your site's existing search (Pagefind) keeps working for free either way — AI Search's conversational answers are an opt-in upgrade above it, not a replacement." : {
+
+    },
+    "Your site's preview isn't running yet, so Anglesite didn't make the change." : {
 
     },
     "Your site's server had a problem." : {

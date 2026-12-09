@@ -17,6 +17,8 @@ public enum EditFailureKind: Sendable, Equatable {
     /// The site's preview server is older than this app and doesn't know the edit
     /// (`unsupported-op`).
     case previewOutOfDate
+    /// The site's preview isn't running yet (`preview-not-running`), so nothing was sent.
+    case previewNotRunning
     /// The router lost its connection to the preview server (`unreachable`), so it can't tell
     /// whether the edit landed.
     case previewUnreachable
@@ -40,6 +42,7 @@ extension EditReply {
         public static let canceled = "canceled"
         public static let notSaved = "not-saved"
         public static let unreachable = "unreachable"
+        public static let previewNotRunning = "preview-not-running"
         public static let unsupportedOp = "unsupported-op"
         public static let setAside = "set-aside"
     }
@@ -58,6 +61,7 @@ extension EditReply {
         case RouterReason.notSaved: return .notSaved
         case RouterReason.unsupportedOp: return .previewOutOfDate
         case RouterReason.unreachable: return .previewUnreachable
+        case RouterReason.previewNotRunning: return .previewNotRunning
         case "already-exists": return .nameTaken
         case "dynamic-expression": return .usesOuterValues
         case "invalid-input": return .invalidValue

@@ -16,6 +16,7 @@ struct EditFailureKindTests {
         ("not-saved", .notSaved),
         ("unsupported-op", .previewOutOfDate),
         ("unreachable", .previewUnreachable),
+        ("preview-not-running", .previewNotRunning),
         ("already-exists", .nameTaken),
         ("dynamic-expression", .usesOuterValues),
         ("invalid-input", .invalidValue),
