@@ -15,7 +15,7 @@
  *   carries the `anglesite-gate` descriptor. A bundled but unregistered plugin module doesn't.
  * - **Which public scripts are entirely a dependency's code.** EmDash's admin UI ships as chunks
  *   under `_astro/` carrying placeholder addresses and numeric constants. A chunk whose every
- *   module comes from `node_modules/`, or is one of the two admin-UI registries EmDash generates
+ *   module comes from `node_modules/`, or is one of the admin-UI modules EmDash generates
  *   (`VENDOR_VIRTUAL_MODULES`), is listed, so the deploy scan treats it like Pagefind's vendored
  *   files. EmDash's other generated modules are built from the site's own config and seed, so a
  *   chunk containing one is never vendored.
@@ -53,10 +53,18 @@ export interface BuildManifest {
 }
 
 /**
- * EmDash's generated modules that hold only its admin UI's own registries (plugin admin pages and
- * sign-in providers), never site content.
+ * EmDash's generated modules that hold only its admin UI's own code, never site content: the
+ * registries of plugin admin pages and sign-in providers, and (EmDash 1.7+) the loader and entry
+ * stubs that lazy-load the plugin registry. Those stubs' bodies depend only on whether a plugin has
+ * admin pages (and on build vs dev), never on site config, seed or content. When bumping EmDash,
+ * re-check each module's `load()` body in `emdash/dist/astro/index.mjs` still holds to that.
  */
-export const VENDOR_VIRTUAL_MODULES = new Set(["\0virtual:emdash/admin-registry", "\0virtual:emdash/auth-providers"]);
+export const VENDOR_VIRTUAL_MODULES = new Set([
+  "\0virtual:emdash/admin-registry",
+  "\0virtual:emdash/auth-providers",
+  "\0virtual:emdash/admin-loader",
+  "\0virtual:emdash/admin-entry",
+]);
 
 /** The generated module EmDash compiles the site's `plugins: []` into. */
 export const EMDASH_PLUGINS_MODULE = "\0virtual:emdash/plugins";
