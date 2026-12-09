@@ -88,8 +88,10 @@ stage_dev_image_context() {
     # otherwise bake that mismatch into the image with no signal until a `tools/call` fails at
     # runtime. Matches the CI sidecar pin in .github/workflows/ci.yml — bump both together.
     # v1.15.0 adds the `duplicateBlock` op (sidecar #476) that the canvas's Duplicate sends for a
-    # block with child blocks (#2351); an older image refuses it.
-    require_min_sidecar_version "$sidecar_src" "1.15.0"
+    # block with child blocks (#2351); an older image refuses it. v1.16.0 adds the
+    # `get_node_source` read tool (sidecar #487) that block and outline Copy use (#2316); with an
+    # older image, Copy can't give block Paste anything.
+    require_min_sidecar_version "$sidecar_src" "1.16.0"
 
     local sidecar_stage="$ctx/mcp-sidecar"
     echo "Staging MCP sidecar from $sidecar_src → $sidecar_stage"
