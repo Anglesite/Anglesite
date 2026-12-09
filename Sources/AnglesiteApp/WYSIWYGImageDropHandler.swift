@@ -28,7 +28,7 @@ enum WYSIWYGImageDropHandler {
             } catch {
                 await logCenter.append(
                     source: logSource, stream: .stderr,
-                    text: "failed to read \(UTType.image.identifier) representation: \(error.localizedDescription)")
+                    text: "failed to read \(UTType.image.identifier) representation: \(error.localizedDescription)") // owner-error-text: not shown (Debug pane)
             }
         }
         if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
@@ -43,7 +43,7 @@ enum WYSIWYGImageDropHandler {
             } catch {
                 await logCenter.append(
                     source: logSource, stream: .stderr,
-                    text: "failed to read dropped file contents: \(error.localizedDescription)")
+                    text: "failed to read dropped file contents: \(error.localizedDescription)") // owner-error-text: not shown (Debug pane)
                 return nil
             }
         }

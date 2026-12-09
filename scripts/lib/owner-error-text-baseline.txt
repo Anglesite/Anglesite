@@ -24,6 +24,5 @@
 1 Sources/AnglesiteApp/SiteNavigatorModel.swift
 1 Sources/AnglesiteApp/SiteWindowModel.swift
 1 Sources/AnglesiteApp/SocialPlanModel.swift
-2 Sources/AnglesiteApp/WYSIWYGImageDropHandler.swift
 1 Sources/AnglesiteApp/WYSIWYGLinkPopover.swift
 4 Sources/AnglesiteApp/WebsiteInspectorModel.swift
