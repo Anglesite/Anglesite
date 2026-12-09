@@ -146,7 +146,7 @@ public final class NewSiteWizardModel {
 
     /// Non-fatal build warnings (e.g. a failed install), surfaced so a failure isn't hidden behind a dead-end preview (#229).
     public var warnings: [String] {
-        progress.compactMap { if case .warning(_, let message) = $0 { return message } else { return nil } }
+        progress.compactMap { if case .warning(_, _, let detail) = $0 { return detail } else { return nil } }
     }
 
     /// Convenience over ``warnings`` for the chooser's "finished with warnings" branch.

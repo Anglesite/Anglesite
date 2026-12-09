@@ -134,7 +134,8 @@ struct NewSiteWizard: View {
                 ScaffoldStepRow(step: s, text: label(for: s, isLatest: index == model.progress.count - 1),
                                 isLatest: index == model.progress.count - 1)
             }
-            if case .failed(_, let msg) = model.fatal {
+            if case .failed(_, let problem, _) = model.fatal {
+                let msg = ScaffoldProblemCopy.text(for: problem)
                 Text(msg).font(.caption).foregroundStyle(.red).textSelection(.enabled)
                     .accessibilityLabel("Build failed")
                     .accessibilityValue(msg)
@@ -143,6 +144,10 @@ struct NewSiteWizard: View {
                 Text("Your website was created, but something above needs attention before it can preview. You can open it anyway and fix it from the website window.")
                     .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                     .accessibilityLabel("Your website was created with warnings. You can open it anyway and fix it from the website window.")
+            }
+            // The raw text behind each warning or failure row (#2292).
+            if let detail = ScaffoldProblemCopy.details(of: model.progress) {
+                FailureDetailsView(detail: detail)
             }
         }.padding(24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
@@ -160,8 +165,8 @@ struct NewSiteWizard: View {
         case .registering:       return isLatest
             ? String(localized: "Adding the website to your list…")
             : String(localized: "Added the website to your list")
-        case .warning(_, let m): return m
-        case .failed(_, let m):  return m
+        case .warning(_, let problem, _): return ScaffoldProblemCopy.text(for: problem)
+        case .failed(_, let problem, _):  return ScaffoldProblemCopy.text(for: problem)
         case .done:              return String(localized: "Done")
         }
     }

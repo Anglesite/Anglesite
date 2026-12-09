@@ -420,8 +420,12 @@ enum SiteActions {
         /// names (`"creatingFolder"`, `"copyingTemplate"`, …) are internal identifiers, not
         /// owner-facing language.
         let step: String
+        /// The owner sentence (`ScaffoldProblemCopy`), or a fixed one for a pipeline that ended
+        /// with no site.
         let message: String
-        var errorDescription: String? { String(localized: "\(message)") }
+        /// The step's technical text — logs and Show Details only (#2292).
+        var detail: String? = nil
+        var errorDescription: String? { message }
     }
 
     /// Parses a WXR (WordPress export) file, scaffolds a fresh site for its content, and writes
@@ -473,8 +477,9 @@ enum SiteActions {
 
             var completedSiteID: String?
             for await step in context.scaffolder.scaffold(draft) {
-                if case .failed(let stepName, let message) = step {
-                    throw ScaffoldFailure(step: stepName, message: message)
+                if case .failed(let stepName, let problem, let detail) = step {
+                    throw ScaffoldFailure(
+                        step: stepName, message: ScaffoldProblemCopy.text(for: problem), detail: detail)
                 }
                 if case .done(let id) = step { completedSiteID = id }
             }
