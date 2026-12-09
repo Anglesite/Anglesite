@@ -112,6 +112,10 @@ public enum SecretAccounts {
     public static let cloudflareOAuthRefreshToken = "cloudflare-oauth-refresh-token"
     public static let cloudflareOAuthExpiresAt = "cloudflare-oauth-expires-at"
     public static let cloudflareOAuthTokenEndpoint = "cloudflare-oauth-token-endpoint"
+    /// All four OAuth slots, in the order they are cleared.
+    public static let cloudflareOAuthSlots = [
+        cloudflareOAuthAccessToken, cloudflareOAuthRefreshToken, cloudflareOAuthExpiresAt, cloudflareOAuthTokenEndpoint,
+    ]
 
     /// GitHub App sign-in slots (#2310) — three keys stored/cleared as one unit via
     /// ``SecretStore/readGitHubOAuthCredential()``/``SecretStore/writeGitHubOAuthCredential(_:)``/
@@ -510,12 +514,14 @@ public extension SecretStore {
 
     /// Clear the stored Cloudflare OAuth credential's four slots together — a partial credential
     /// (e.g. an access token with no matching endpoint) can never be resolved, so they're always
-    /// cleared as one unit, mirroring ``clearIndieAuthSession(siteID:)``.
+    /// cleared as one unit, mirroring ``clearIndieAuthSession(siteID:)``. Tries all four even when
+    /// one fails, then throws the first error, so one bad slot never leaves a refresh token behind.
     func clearCloudflareOAuthCredential() throws {
-        try delete(account: SecretAccounts.cloudflareOAuthAccessToken)
-        try delete(account: SecretAccounts.cloudflareOAuthRefreshToken)
-        try delete(account: SecretAccounts.cloudflareOAuthExpiresAt)
-        try delete(account: SecretAccounts.cloudflareOAuthTokenEndpoint)
+        var firstError: (any Error)?
+        for account in SecretAccounts.cloudflareOAuthSlots {
+            do { try delete(account: account) } catch { firstError = firstError ?? error }
+        }
+        if let firstError { throw firstError }
     }
 
     // #1208 P2 — these two slots are the ones that must become shared between `Anglesite.app` and

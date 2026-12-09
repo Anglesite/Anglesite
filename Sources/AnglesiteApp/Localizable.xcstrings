@@ -53,6 +53,9 @@
         }
       }
     },
+    "%@ Replaces “%@”." : {
+
+    },
     "%@ already permits this use. Crawlers reading both your license and these signals will see them disagree." : {
 
     },
@@ -316,9 +319,6 @@
 
     },
     "A Social Security number" : {
-
-    },
-    "A TXT record already exists for %@ with different content. Update it in Website → Manage Domain, then try again." : {
 
     },
     "A WAF rule was added so Bot Fight Mode doesn't block the AI Search crawler." : {
@@ -621,6 +621,9 @@
     "All types" : {
 
     },
+    "All your changes are saved." : {
+
+    },
     "Allow" : {
 
     },
@@ -669,6 +672,9 @@
     "Anglesite Website" : {
 
     },
+    "Anglesite added the new setting at %@ but couldn't remove the old one. Mail servers ignore this setting while both are there. Click Publish DNS Records to try again." : {
+
+    },
     "Anglesite already has this content saved, so discarding the copy doesn't lose anything" : {
 
     },
@@ -679,6 +685,9 @@
 
     },
     "Anglesite can't check your site safely until its settings can be read." : {
+
+    },
+    "Anglesite can't connect %@ because the mail domain isn't in your Cloudflare account. Check the mail domain above." : {
 
     },
     "Anglesite can't create a site because part of the app is missing." : {
@@ -694,6 +703,9 @@
 
     },
     "Anglesite can't tell where this EmDash site keeps its images, so it can't connect it." : {
+
+    },
+    "Anglesite connected %@ to your site. It can take a few minutes to start working. If it still doesn't work later, publish your site, then click Publish DNS Records again." : {
 
     },
     "Anglesite couldn't add that site." : {
@@ -723,6 +735,9 @@
     "Anglesite couldn't check this site's security contact setup on GitHub. Try again." : {
 
     },
+    "Anglesite couldn't check your Cloudflare sign-in" : {
+
+    },
     "Anglesite couldn't check your signature. Check your internet connection." : {
 
     },
@@ -730,6 +745,9 @@
 
     },
     "Anglesite couldn't confirm this publish went through — it may have already succeeded. Check again in a few minutes before trying once more." : {
+
+    },
+    "Anglesite couldn't connect %@. Try again in a moment. The Debug pane has details." : {
 
     },
     "Anglesite couldn't dismiss this report." : {
@@ -834,6 +852,9 @@
     "Anglesite couldn't read your GitHub sign-in." : {
 
     },
+    "Anglesite couldn't record the published URLs for this post." : {
+
+    },
     "Anglesite couldn't remove it. Show Details says how to fix it by hand." : {
 
     },
@@ -891,6 +912,9 @@
     "Anglesite couldn't save your answer." : {
 
     },
+    "Anglesite couldn't save your changes to this file." : {
+
+    },
     "Anglesite couldn't save your changes to this page." : {
 
     },
@@ -942,6 +966,9 @@
     "Anglesite couldn't update your email protection records on Cloudflare. Try again." : {
 
     },
+    "Anglesite didn't change your mail security settings. The policy only works after these records are published." : {
+
+    },
     "Anglesite is open source. The complete source code for this version, including the libgit2 and LibXDiff code built into it, is published on GitHub with instructions for rebuilding it." : {
 
     },
@@ -967,6 +994,12 @@
 
     },
     "Anglesite uses this access to put your website online, connect its address and email, protect it, and show its visitor numbers. Anglesite buys nothing unless you approve the price first. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ Advanced ▸ Credentials." : {
+
+    },
+    "Anglesite will no longer be able to publish your sites or manage their addresses and email until you sign in to Cloudflare again." : {
+
+    },
+    "Anglesite will remove the Cloudflare sign-in saved on this Mac. Publishing still works while CLOUDFLARE_API_TOKEN is set in the environment Anglesite was opened from." : {
 
     },
     "Anglesite's safety check couldn't run, so nothing was published." : {
@@ -997,6 +1030,9 @@
 
     },
     "Another tool edited this file while you had unsaved changes." : {
+
+    },
+    "Another website in your Cloudflare account already uses %@. Anglesite didn't change it, so mail servers can't read this site's policy yet." : {
 
     },
     "Answer a couple of questions and we'll pick the right commerce integration." : {
@@ -1148,6 +1184,12 @@
 
     },
     "Assistant" : {
+
+    },
+    "Assistant Suggestion" : {
+
+    },
+    "Assistant Turned Off" : {
 
     },
     "Association" : {
@@ -1647,6 +1689,9 @@
     "Click Recheck to run the pre-deploy scan against this site." : {
 
     },
+    "Click Record Published URLs to try again." : {
+
+    },
     "Click Retry." : {
 
     },
@@ -1692,6 +1737,9 @@
     "Cloudflare refused the request. Show Details has Cloudflare's reason." : {
 
     },
+    "Cloudflare rejected the sign-in request: %@" : {
+
+    },
     "Cloudflare sign-in didn't open. Nothing was published, and your edits are saved. Try again, or paste a Cloudflare API token in Settings ▸ Advanced ▸ Credentials." : {
 
     },
@@ -1708,9 +1756,6 @@
 
     },
     "Cloudflare's Onion Routing lets Tor Browser users reach your site over the Tor network without exiting through a third-party relay. No changes to your site or URLs." : {
-
-    },
-    "Cloudflare's sign-in never finished. If no sign-in window appeared, macOS hasn't verified this build's Associated Domains — the Debug pane has the fix — or paste a legacy Cloudflare API token in Settings ▸ Advanced ▸ Credentials." : {
 
     },
     "Code" : {
@@ -1860,6 +1905,9 @@
     "Connected to %@" : {
 
     },
+    "Connected with an older API token" : {
+
+    },
     "Connection" : {
 
     },
@@ -1948,6 +1996,9 @@
 
     },
     "Copy Style" : {
+
+    },
+    "Copy Suggestion" : {
 
     },
     "Copy URL" : {
@@ -2235,9 +2286,6 @@
     "Couldn't read your contacts" : {
 
     },
-    "Couldn't record the syndication URLs: %@" : {
-
-    },
     "Couldn't remove %@. Make sure this site isn't being edited elsewhere, then try again." : {
 
     },
@@ -2277,6 +2325,9 @@
 
     },
     "Couldn't run the check" : {
+
+    },
+    "Couldn't save" : {
 
     },
     "Couldn't save MTA-STS policy: %@" : {
@@ -2328,6 +2379,9 @@
 
     },
     "Couldn't save your change" : {
+
+    },
+    "Couldn't save your changes" : {
 
     },
     "Couldn't save your license choice: %@" : {
@@ -2549,10 +2603,16 @@
     "Discard %@" : {
 
     },
+    "Discard Changes" : {
+
+    },
     "Dismiss" : {
 
     },
     "Dismiss suggestion" : {
+
+    },
+    "Dismissed" : {
 
     },
     "Distribute Objects" : {
@@ -2580,6 +2640,9 @@
 
     },
     "Done" : {
+
+    },
+    "Done. Mail servers can now read your mail security policy at %@." : {
 
     },
     "Double-click the site and find it again." : {
@@ -2637,6 +2700,9 @@
 
     },
     "Edit its content from the page editor, then choose what counts as a win below." : {
+
+    },
+    "Edited" : {
 
     },
     "Edited on Two Macs" : {
@@ -3131,6 +3197,9 @@
     "Icons" : {
 
     },
+    "If you leave, the changes that couldn't be saved are lost. %@" : {
+
+    },
     "Ignore" : {
 
     },
@@ -3328,6 +3397,9 @@
 
     },
     "Keep @%@" : {
+
+    },
+    "Keep Editing" : {
 
     },
     "Keep Empty" : {
@@ -4003,6 +4075,9 @@
     "Nothing is waiting to publish — close this and click Publish Site again." : {
 
     },
+    "Nothing on your site changed. New changes wait until you choose Publish Site." : {
+
+    },
     "Nothing to sync yet — this site has no saved changes." : {
 
     },
@@ -4346,9 +4421,6 @@
     "Point at a checkout of the plugin (e.g. `../anglesite`) to iterate without rebuilding the app." : {
 
     },
-    "Point mta-sts.%@ at this published site and ensure it has a valid HTTPS certificate. Publish DNS Records adds these TXT records for you. The MTA-STS ID changes automatically when this policy changes." : {
-
-    },
     "Polar" : {
 
     },
@@ -4481,6 +4553,9 @@
     "Publish DNS Records" : {
 
     },
+    "Publish DNS Records adds these TXT records and connects mta-sts.%@ to this site, so mail servers can read the policy. The MTA-STS ID changes automatically when this policy changes." : {
+
+    },
     "Publish Post" : {
 
     },
@@ -4526,10 +4601,16 @@
     "Publish where security researchers should report problems with this site. Anglesite writes an RFC 9116 security.txt from these settings; the first contact is the one researchers should try first." : {
 
     },
+    "Publish your site first, then click Publish DNS Records again. Mail servers read the policy from your published site." : {
+
+    },
     "Publish “%@” to GitHub" : {
 
     },
     "Published URL (paste after posting)" : {
+
+    },
+    "Published URLs recorded" : {
 
     },
     "Published to GitHub" : {
@@ -4548,6 +4629,12 @@
 
     },
     "Publishing needs a one-time sign-in to your Cloudflare account." : {
+
+    },
+    "Publishing paused" : {
+
+    },
+    "Publishing stopped" : {
 
     },
     "Publishing was interrupted." : {
@@ -4763,6 +4850,9 @@
     "Replace With" : {
 
     },
+    "Replace the existing mail settings?" : {
+
+    },
     "Replace the workers.dev address with your own." : {
 
     },
@@ -4915,6 +5005,9 @@
     "Revoke" : {
 
     },
+    "Rewrite" : {
+
+    },
     "Rewriting…" : {
       "comment" : "Block editor: shown while a suggested rewrite of the selected text is being written."
     },
@@ -4984,6 +5077,9 @@
     "Save Props" : {
 
     },
+    "Save Status" : {
+
+    },
     "Save Voice" : {
 
     },
@@ -4997,6 +5093,9 @@
 
     },
     "Save failed: %@" : {
+
+    },
+    "Save status" : {
 
     },
     "Save the imported site package." : {
@@ -5021,6 +5120,9 @@
 
     },
     "Saving Cloudflare zone settings…" : {
+
+    },
+    "Saving…" : {
 
     },
     "Scan" : {
@@ -5263,6 +5365,9 @@
     "Show chat panel" : {
 
     },
+    "Show chat to review a suggestion" : {
+
+    },
     "Show developer tools" : {
 
     },
@@ -5293,6 +5398,9 @@
     "Show the comment from %@" : {
 
     },
+    "Show the inspector to review a suggestion" : {
+
+    },
     "Show this comment" : {
 
     },
@@ -5317,7 +5425,13 @@
     "Shows what the safety check found" : {
 
     },
+    "Shows what went wrong and Try Again" : {
+
+    },
     "Shows where your site is live and when it was last published" : {
+
+    },
+    "Shows whether your changes are saved" : {
 
     },
     "Sidebar" : {
@@ -5356,6 +5470,9 @@
     "Sign in with this site's own IndieAuth server to enable editing it as a CMS from other devices." : {
 
     },
+    "Sign out of Cloudflare?" : {
+
+    },
     "Sign out of GitHub?" : {
 
     },
@@ -5386,7 +5503,7 @@
     "Signed in as %@. One more step: let Anglesite reach the repositories in your GitHub account. On GitHub's page, choose your account and All repositories, then choose Install." : {
 
     },
-    "Signing in to Cloudflare from a Publish sheet stores this credential; it's what every Cloudflare-backed feature (publishing, Harden, Domain Config Audit, Onion Routing, Analytics, domain buy/transfer, and inbound Webmention/Micropub sync) uses first. Refreshed automatically when it expires." : {
+    "Signing in to Cloudflare from a Publish sheet stores this credential; it's what every Cloudflare-backed feature (publishing, Harden, Domain Config Audit, Onion Routing, Analytics, domain buy/transfer, and inbound Webmention/Micropub sync) uses first. Refreshed automatically when it expires. Sign Out also removes the older API token below, so Anglesite keeps no Cloudflare access on this Mac." : {
 
     },
     "Signing in…" : {
@@ -5562,13 +5679,19 @@
         }
       }
     },
-    "Still waiting for Cloudflare. If no sign-in window appeared, click Cancel and try again — the Debug pane has details." : {
-
-    },
     "Still waiting for Cloudflare. If no sign-in window appeared, click Cancel and try again." : {
 
     },
     "Stop" : {
+
+    },
+    "Stop Publishing" : {
+
+    },
+    "Stop before anything goes public. Your edits stay saved." : {
+
+    },
+    "Stopping…" : {
 
     },
     "Stream" : {
@@ -5610,7 +5733,16 @@
     "Suggested image description ready in the inspector." : {
 
     },
+    "Suggested rewrite" : {
+
+    },
+    "Suggestion waiting" : {
+
+    },
     "Suggestions" : {
+
+    },
+    "Suggestions waiting for you" : {
 
     },
     "Summarizing…" : {
@@ -5623,9 +5755,6 @@
 
     },
     "Sync will resume once this site's latest edits are saved into its history." : {
-
-    },
-    "Syndication recorded" : {
 
     },
     "TLS report mailbox" : {
@@ -5740,6 +5869,9 @@
 
     },
     "The post is still in your community." : {
+
+    },
+    "The post is unchanged." : {
 
     },
     "The pre-deploy scan found issues that need fixing before this site can ship." : {
@@ -6009,6 +6141,9 @@
     "Token verified" : {
 
     },
+    "Too late to stop: your changes are already going online." : {
+
+    },
     "Top" : {
 
     },
@@ -6068,6 +6203,9 @@
 
     },
     "Turn on “Suggest descriptions for dropped images” in Settings, and Anglesite offers a description of each new image for people using screen readers." : {
+
+    },
+    "Turns every assistant feature on or off: chat, image descriptions, copy review, writing help, and suggested page descriptions. When off, Anglesite sends nothing to Apple Intelligence. The assistant only ever suggests; nothing changes on your site until you accept." : {
 
     },
     "Two files for the same special address" : {
@@ -6136,9 +6274,6 @@
     "Unrated" : {
 
     },
-    "Unsaved changes" : {
-
-    },
     "Unsaved changes in the editor and inspector will be discarded." : {
 
     },
@@ -6197,6 +6332,9 @@
 
     },
     "Use site license" : {
+
+    },
+    "Use the assistant" : {
 
     },
     "Use this domain as your Bluesky handle" : {
@@ -6478,6 +6616,9 @@
     "You closed the sign-in page before finishing. Sign in when you're ready." : {
 
     },
+    "You stopped publishing. New changes wait until you choose Publish Site." : {
+
+    },
     "Your Cloudflare sign-in can't read your EmDash sites, so they can't be found. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here." : {
 
     },
@@ -6488,6 +6629,15 @@
 
     },
     "Your Cloudflare token can't manage KV namespaces — recreate it from Settings → Tokens." : {
+
+    },
+    "Your changes are being saved." : {
+
+    },
+    "Your changes are still here. Try again." : {
+
+    },
+    "Your changes save when you leave this page, choose Save, or close the window." : {
 
     },
     "Your changes weren't published" : {
@@ -6503,6 +6653,9 @@
 
     },
     "Your current icons are unchanged." : {
+
+    },
+    "Your domain already has a different setting at %@. Mail servers need only this site's policy there. If another service added the old setting, that service can stop working." : {
 
     },
     "Your domain already has every record this provider needs." : {
@@ -6521,6 +6674,9 @@
 
     },
     "Your latest changes are going live." : {
+
+    },
+    "Your latest changes aren't saved yet. They stay here while you try again." : {
 
     },
     "Your latest changes will go live in a moment." : {
@@ -6734,9 +6890,6 @@
 
     },
     "mac-studio.local" : {
-
-    },
-    "macOS wouldn't open the Cloudflare sign-in window: this build's Associated Domains aren't verified on this Mac. The Debug pane has the fix, or paste a legacy Cloudflare API token in Settings ▸ Advanced ▸ Credentials." : {
 
     },
     "name" : {

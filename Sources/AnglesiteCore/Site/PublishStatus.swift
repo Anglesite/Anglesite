@@ -27,6 +27,8 @@ public enum PublishStatus: Equatable, Sendable {
     case blocked(failureCount: Int)
     /// The latest publish failed. `reason` is the raw reason, for owner phrasing and Details.
     case failed(reason: String)
+    /// The owner stopped a publish (#2315), so changes wait until they choose Publish Site.
+    case paused
 
     /// - Parameters:
     ///   - queueState: The background publish queue's current state.
@@ -66,6 +68,8 @@ public enum PublishStatus: Equatable, Sendable {
             self = publishedSince ? .live : .failed(reason: reason)
         case .deferred(let reason):
             self = publishedSince ? .live : .waitingToPublish(reason: reason)
+        case .paused:
+            self = .paused
         }
     }
 
@@ -88,7 +92,7 @@ public enum PublishStatus: Equatable, Sendable {
         switch self {
         case .live: .good
         case .notPublishedYet, .changesWaiting, .publishing: .neutral
-        case .waitingToPublish, .waitingForConnection: .waiting
+        case .waitingToPublish, .waitingForConnection, .paused: .waiting
         case .blocked: .attention
         case .failed: .problem
         }
@@ -105,6 +109,7 @@ public enum PublishStatus: Equatable, Sendable {
         case .waitingForConnection: "wifi.slash"
         case .blocked: "exclamationmark.shield.fill"
         case .failed: "exclamationmark.triangle.fill"
+        case .paused: "stop.circle"
         }
     }
 
@@ -129,6 +134,9 @@ public enum PublishStatus: Equatable, Sendable {
             }
         case .notPublishedYet, .changesWaiting, .waitingToPublish, .publishing:
             return false
+        case .paused:
+            // The drawer already announced "Publishing stopped" when the owner pressed Stop.
+            return false
         }
     }
 
@@ -152,6 +160,7 @@ public enum PublishStatus: Equatable, Sendable {
         case .waitingForConnection: 5
         case .blocked: 6
         case .failed: 7
+        case .paused: 8
         }
     }
 
