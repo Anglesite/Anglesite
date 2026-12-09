@@ -687,6 +687,12 @@
     "Anglesite can't tell where this EmDash site keeps its images, so it can't connect it." : {
 
     },
+    "Anglesite checks again in a few minutes." : {
+
+    },
+    "Anglesite couldn't accept the follow request from %@." : {
+
+    },
     "Anglesite couldn't add that site." : {
 
     },
@@ -712,6 +718,9 @@
 
     },
     "Anglesite couldn't change the Worker name." : {
+
+    },
+    "Anglesite couldn't check for new follow requests." : {
 
     },
     "Anglesite couldn't check the Onion Routing setting for %@ on Cloudflare." : {
@@ -748,6 +757,9 @@
 
     },
     "Anglesite couldn't load its site designs." : {
+
+    },
+    "Anglesite couldn't load more followers." : {
 
     },
     "Anglesite couldn't load the posts in this channel." : {
@@ -792,6 +804,9 @@
     "Anglesite couldn't open this file." : {
 
     },
+    "Anglesite couldn't reach your site to load your followers." : {
+
+    },
     "Anglesite couldn't read the settings for %@ from Cloudflare." : {
 
     },
@@ -826,6 +841,9 @@
 
     },
     "Anglesite couldn't record the published URLs for this post." : {
+
+    },
+    "Anglesite couldn't reject the follow request from %@." : {
 
     },
     "Anglesite couldn't remove the moderator." : {
@@ -1457,7 +1475,19 @@
     "Check your connection, then try again." : {
 
     },
+    "Check your internet connection, then click Accept to try again." : {
+
+    },
+    "Check your internet connection, then click Reject to try again." : {
+
+    },
+    "Check your internet connection, then click Try Again." : {
+
+    },
     "Check your internet connection, then try again." : {
+
+    },
+    "Check your internet connection. Anglesite checks again in a few minutes." : {
 
     },
     "Checking Agent Readiness…" : {
@@ -1590,16 +1620,25 @@
     "Click **Create Token**, then copy it and paste it below." : {
 
     },
+    "Click Accept to try again." : {
+
+    },
     "Click Cancel, then choose Sign In… again." : {
 
     },
     "Click Copy Rewrite and paste it in yourself, or click Done and choose Website ▸ Assistant ▸ Review Copy… for a new review." : {
 
     },
+    "Click Load More to try again." : {
+
+    },
     "Click Recheck to run the pre-deploy scan against this site." : {
 
     },
     "Click Record Published URLs to try again." : {
+
+    },
+    "Click Reject to try again." : {
 
     },
     "Click Resolve on some of them in the chat, then try again." : {
@@ -2085,9 +2124,6 @@
         }
       }
     },
-    "Couldn't load more followers" : {
-
-    },
     "Couldn't load the effects catalog: %@" : {
 
     },
@@ -2095,6 +2131,9 @@
 
     },
     "Couldn't load this component: %@" : {
+
+    },
+    "Couldn't load your followers" : {
 
     },
     "Couldn't open that site" : {
@@ -2107,9 +2146,6 @@
 
     },
     "Couldn't reach Cloudflare. Try again in a moment." : {
-
-    },
-    "Couldn't reach this site" : {
 
     },
     "Couldn't reach this site. Check your connection and try again." : {
@@ -3611,6 +3647,9 @@
     "No request or report was changed." : {
 
     },
+    "No request was accepted or rejected." : {
+
+    },
     "No request was approved or turned away." : {
 
     },
@@ -4197,6 +4236,18 @@
 
     },
     "Publish where security researchers should report problems with this site. Anglesite writes an RFC 9116 security.txt from these settings; the first contact is the one researchers should try first." : {
+
+    },
+    "Publish your site again to reconnect Anglesite to it, then click Accept." : {
+
+    },
+    "Publish your site again to reconnect Anglesite to it, then click Reject." : {
+
+    },
+    "Publish your site again to reconnect Anglesite to it." : {
+
+    },
+    "Publish your site again, then click Try Again." : {
 
     },
     "Publish “%@” to GitHub" : {
@@ -5343,6 +5394,9 @@
     "The file is unchanged." : {
 
     },
+    "The followers shown here are unchanged." : {
+
+    },
     "The host your next publish goes to. Whatever you published before stays online until you publish again. GitHub Pages publishes with the GitHub token in Settings → Advanced → Credentials." : {
 
     },
@@ -5875,6 +5929,9 @@
     "Vulnerability reports" : {
 
     },
+    "Wait a few minutes, then click Try Again." : {
+
+    },
     "Waiting for connection" : {
 
     },
@@ -6097,6 +6154,9 @@
     "Your existing sites are unchanged." : {
 
     },
+    "Your followers are unchanged." : {
+
+    },
     "Your latest changes are going live." : {
 
     },
@@ -6122,6 +6182,12 @@
 
     },
     "Your published site is unchanged." : {
+
+    },
+    "Your site couldn't send your followers list." : {
+
+    },
+    "Your site doesn't have a followers list online yet." : {
 
     },
     "Your site is live. Connect a domain?" : {
