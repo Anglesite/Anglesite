@@ -2129,11 +2129,16 @@ struct SiteWindow: View {
                     // #2366: a dropped sound or video file starts an Audio Player or Video Player
                     // block with the file already copied into the site and set — the same
                     // one-gesture shape as a dropped picture below.
-                    if let media = await WYSIWYGImageDropHandler.mediaFile(from: providers) {
+                    switch await WYSIWYGImageDropHandler.classify(providers, logCenter: logCenter) {
+                    case .media(let url, let kind):
                         await insertDroppedMedia(
-                            media.url, kind: media.kind, canvas: canvas, siteDirectory: siteDirectory, logCenter: logCenter
+                            url, kind: kind, canvas: canvas, siteDirectory: siteDirectory, logCenter: logCenter
                         ) { await resolveWYSIWYGDropTarget(at: location, webView: webView) }
                         return
+                    case .unsupported:
+                        return
+                    case .image:
+                        break
                     }
                     guard var bytes = await WYSIWYGImageDropHandler.loadImageBytes(from: providers) else { return }
 

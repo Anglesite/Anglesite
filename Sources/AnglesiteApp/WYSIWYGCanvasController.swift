@@ -126,10 +126,45 @@ final class WYSIWYGCanvasController {
         let (result, freshInverse) = await self.apply(step)
         switch result {
         case .applied:
+            // #2366: an undone Choose… or drop leaves its file unused (moved out of the published
+            // site); a redo uses it again (moved back). Part of the same undo step, not a new one.
+            await self.reconcileMedia()
             return .applied(freshInverse: freshInverse)
         case .rejected:
             return .rejected
         }
+    }
+
+    // MARK: - Media files (#2366)
+
+    /// The open site's `Source/` directory, for ``reconcileMedia()``. Set by `PreviewModel`;
+    /// `nil` (no site, or a test that doesn't need it) makes reconciling a no-op.
+    @ObservationIgnored var mediaSiteDirectory: URL?
+
+    /// Site paths this canvas's **Choose…** and drops added, and sound or video files a
+    /// **Choose…** replaced — the only files ``reconcileMedia()`` will ever move.
+    @ObservationIgnored private(set) var trackedMediaPaths: Set<String> = []
+
+    func trackMedia(_ paths: [String]) {
+        trackedMediaPaths.formUnion(paths)
+    }
+
+    /// Moves each tracked file out of the published site when no page uses it any more, and back
+    /// when one does (`WYSIWYGMediaHolding`). The open page's live model counts as a use, since
+    /// it can be ahead of the page file on disk.
+    func reconcileMedia() async {
+        guard let siteDirectory = mediaSiteDirectory, !trackedMediaPaths.isEmpty else { return }
+        let paths = trackedMediaPaths
+        var live = Set<String>()
+        for node in model.blocks.values {
+            for value in node.props.values {
+                if case .string(let string) = value { live.insert(string) }
+            }
+        }
+        let inUse = live
+        await Task.detached(priority: .utility) {
+            WYSIWYGMediaHolding.reconcile(paths: paths, siteDirectory: siteDirectory, alsoReferenced: inUse)
+        }.value
     }
 
     /// Fires after every **newly submitted** op, with its inverse — deliberately *not* after an

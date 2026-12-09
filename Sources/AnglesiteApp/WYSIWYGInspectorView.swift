@@ -12,8 +12,12 @@ struct WYSIWYGInspectorView: View {
     /// stable `@FocusState` identity without a separate index.
     @FocusState private var focusedField: String?
 
-    /// The file prop whose **Choose…** panel is open (#2366); `nil` when none is.
-    @State private var choosingFileFor: WYSIWYGPropDescriptor?
+    /// Whether a file prop's **Choose…** panel is open (#2366).
+    @State private var isChoosingFile = false
+    /// The file prop the open (or just-closed) panel is for. Kept apart from `isChoosingFile` and
+    /// cleared only by the completion handler: `fileImporter` may set `isPresented` to `false`
+    /// before it calls the handler, and the handler still needs to know which prop it was for.
+    @State private var pendingFileDescriptor: WYSIWYGPropDescriptor?
 
     var body: some View {
         Form {
@@ -29,13 +33,11 @@ struct WYSIWYGInspectorView: View {
         }
         .formStyle(.grouped)
         .fileImporter(
-            isPresented: Binding(
-                get: { choosingFileFor != nil },
-                set: { if !$0 { choosingFileFor = nil } }),
-            allowedContentTypes: choosingFileFor?.fileKind?.contentTypes ?? []
+            isPresented: $isChoosingFile,
+            allowedContentTypes: pendingFileDescriptor?.fileKind?.contentTypes ?? []
         ) { result in
-            guard let descriptor = choosingFileFor else { return }
-            choosingFileFor = nil
+            guard let descriptor = pendingFileDescriptor else { return }
+            pendingFileDescriptor = nil
             guard case .success(let url) = result else { return }
             Task { await model.chooseFile(at: url, for: descriptor) }
         }
@@ -116,7 +118,10 @@ struct WYSIWYGInspectorView: View {
                         Text("None")
                             .foregroundStyle(.secondary)
                     }
-                    Button("Choose…") { choosingFileFor = descriptor }
+                    Button("Choose…") {
+                        pendingFileDescriptor = descriptor
+                        isChoosingFile = true
+                    }
                         .focused($focusedField, equals: descriptor.name)
                         .accessibilityLabel(Text("Choose \(descriptor.label)"))
                 }

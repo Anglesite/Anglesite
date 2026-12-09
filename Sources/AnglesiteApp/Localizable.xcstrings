@@ -5655,6 +5655,9 @@
     "That doesn't look like a web address. Copy the whole address from your browser's address bar, then paste it again." : {
 
     },
+    "That item isn't a file. Choose a file." : {
+
+    },
     "That's a different site — choose the original package folder instead." : {
 
     },
@@ -5832,6 +5835,9 @@
     "This file is part of how your site is built, and Anglesite takes care of it for you. Editing it by hand is a developer tool — turn on Show Developer Tools in Settings ▸ Advanced to open it." : {
 
     },
+    "This file is too big to publish. Choose a file smaller than 25 MB." : {
+
+    },
     "This image isn't stored in the site, so its license can't be read or changed here." : {
 
     },
@@ -5962,6 +5968,9 @@
 
     },
     "This sound file isn't on your site yet. Choose a file." : {
+
+    },
+    "This video can't be used on your site. Try a different one." : {
 
     },
     "This video isn't on your site yet. Choose a file." : {

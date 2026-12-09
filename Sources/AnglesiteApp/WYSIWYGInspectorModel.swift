@@ -96,11 +96,11 @@ final class WYSIWYGInspectorModel {
     }
 
     /// Copies the file at `url` into the site and points the prop at the copy, as one undo step
-    /// ("Undo Choose File"). The copy is off the main actor: a video can be large.
+    /// ("Undo Choose File"). The copy is off the main actor: a video is converted, and can be large.
     ///
-    /// Undo puts the prop back and leaves the copied file in the site. Removing it would break
-    /// any other block that uses the same file (choosing one file twice makes one copy), and Redo
-    /// would need it back; what the owner sees, the block, is fully undone either way.
+    /// The file this replaces, if it was a sound or video file, and the new copy are both tracked
+    /// by the canvas: whichever no page uses any more is moved out of the published site, and back
+    /// again on Undo/Redo (`WYSIWYGCanvasController.reconcileMedia()`).
     @discardableResult
     func chooseFile(at url: URL, for descriptor: WYSIWYGPropDescriptor) async -> Bool {
         guard let kind = descriptor.fileKind else { return false }
@@ -113,7 +113,7 @@ final class WYSIWYGInspectorModel {
             path = try await Task.detached(priority: .userInitiated) {
                 let didAccess = url.startAccessingSecurityScopedResource()
                 defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
-                return try WYSIWYGMediaAssetImporter.importFile(at: url, kind: kind, siteDirectory: sourceDirectory)
+                return try await WYSIWYGMediaAssetImporter.importFile(at: url, kind: kind, siteDirectory: sourceDirectory)
             }.value
         } catch {
             if !(error is WYSIWYGMediaAssetImporter.ImportError) {
@@ -123,9 +123,15 @@ final class WYSIWYGInspectorModel {
             return false
         }
         let previous = node?.props[descriptor.name] ?? .null
+        var tracked = [path]
+        if case .string(let replaced) = previous, replaced.hasPrefix("/audio/") || replaced.hasPrefix("/video/") {
+            tracked.append(replaced)
+        }
+        controller.trackMedia(tracked)
         let result = await controller.submit(
             .setProp(blockId: blockId, propName: descriptor.name, value: .string(path), previousValue: previous),
             undoActionName: String(localized: "Choose File"))
+        await controller.reconcileMedia()
         guard case .applied = result else {
             fileChoiceProblems[descriptor.name] = String(localized: "The file couldn't be added. Try again.")
             return false
@@ -145,6 +151,12 @@ final class WYSIWYGInspectorModel {
             }
         case .imageRefused:
             String(localized: "This picture can't be used on your site. Try a different one.")
+        case .notAFile:
+            String(localized: "That item isn't a file. Choose a file.")
+        case .tooLarge:
+            String(localized: "This file is too big to publish. Choose a file smaller than 25 MB.")
+        case .videoNotConverted:
+            String(localized: "This video can't be used on your site. Try a different one.")
         case nil:
             String(localized: "The file couldn't be added. Try again.")
         }

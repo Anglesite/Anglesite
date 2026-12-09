@@ -7,12 +7,15 @@ import Testing
 @Suite("WYSIWYG media files")
 @MainActor
 struct WYSIWYGMediaFileTests {
+    /// `Site.anglesite/Source` (a real package, so unused files have a `Config/` to go to), plus
+    /// a folder outside it for the owner's own files.
     struct Fixture {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        var site: URL { root.appendingPathComponent("Source", isDirectory: true) }
+        var site: URL { root.appendingPathComponent("Site.anglesite/Source", isDirectory: true) }
+        var holding: URL { root.appendingPathComponent("Site.anglesite/Config/media-holding", isDirectory: true) }
 
         init() throws {
-            try FileManager.default.createDirectory(at: site, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: site.appendingPathComponent("src/pages"), withIntermediateDirectories: true)
         }
 
         func ownerFile(_ name: String, contents: String = "bytes") throws -> URL {
@@ -43,26 +46,54 @@ struct WYSIWYGMediaFileTests {
         #expect(files.map(\.fileKind) == [.video, .image, .captions])
     }
 
-    @Test("choosing a file copies it into the site and sets the prop, as one undo step")
+    @Test("choosing a file copies it into the site and sets the prop; Undo takes both back, Redo restores both")
     func chooseFileCopiesSetsAndUndoes() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
         let (controller, undoManager) = Self.makeController(componentName: "AudioPlayer")
+        controller.mediaSiteDirectory = fixture.site
         let model = WYSIWYGInspectorModel(controller: controller, blockId: "b1", sourceDirectory: fixture.site)
         let descriptor = try #require(model.descriptors.first { $0.name == "src" })
+        let published = fixture.site.appendingPathComponent("public/audio/episode-1.mp3")
+        let held = fixture.holding.appendingPathComponent("audio/episode-1.mp3")
 
         let chose = await model.chooseFile(at: try fixture.ownerFile("Episode 1.mp3"), for: descriptor)
 
         #expect(chose)
         #expect(model.stringValue(for: "src") == "/audio/episode-1.mp3")
         #expect(model.fileStatus(for: "src") == .onSite(fileName: "episode-1.mp3"))
-        #expect(FileManager.default.fileExists(atPath: fixture.site.appendingPathComponent("public/audio/episode-1.mp3").path))
+        #expect(FileManager.default.fileExists(atPath: published.path), "the live page model uses it, so it stays")
         #expect(undoManager.undoActionName == "Choose File")
 
         undoManager.undo()
         await controller.undoCoordinator.pendingPerform?.value
         #expect(controller.model.blocks["b1"]?.props["src"] == nil || controller.model.blocks["b1"]?.props["src"] == .null)
-        #expect(!undoManager.canUndo)
+        #expect(!undoManager.canUndo, "one step covers the prop change and the copy")
+        #expect(!FileManager.default.fileExists(atPath: published.path), "an unused copy isn't published")
+        #expect(FileManager.default.fileExists(atPath: held.path))
+
+        undoManager.redo()
+        await controller.undoCoordinator.pendingPerform?.value
+        #expect(model.stringValue(for: "src") == "/audio/episode-1.mp3")
+        #expect(FileManager.default.fileExists(atPath: published.path), "Redo puts the file back")
+    }
+
+    @Test("choosing a different file takes the replaced sound file out of the published site")
+    func replacingHoldsBackTheOldFile() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let old = fixture.site.appendingPathComponent("public/audio/old.mp3")
+        try FileManager.default.createDirectory(at: old.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("old".utf8).write(to: old)
+        let (controller, _) = Self.makeController(componentName: "AudioPlayer", props: ["src": .string("/audio/old.mp3")])
+        controller.mediaSiteDirectory = fixture.site
+        let model = WYSIWYGInspectorModel(controller: controller, blockId: "b1", sourceDirectory: fixture.site)
+        let descriptor = try #require(model.descriptors.first { $0.name == "src" })
+
+        #expect(await model.chooseFile(at: try fixture.ownerFile("new.mp3", contents: "new"), for: descriptor))
+
+        #expect(!FileManager.default.fileExists(atPath: old.path))
+        #expect(FileManager.default.fileExists(atPath: fixture.holding.appendingPathComponent("audio/old.mp3").path))
     }
 
     @Test("choosing the wrong kind of file leaves the prop alone and says what to choose")
@@ -108,18 +139,18 @@ struct WYSIWYGMediaFileTests {
         controller.undoCoordinator.undoManager = undoManager
 
         await insertDroppedMedia(
-            try fixture.ownerFile("Shop Tour.mov"), kind: .video, canvas: controller, siteDirectory: fixture.site
+            try fixture.ownerFile("Shop Tour.webm"), kind: .video, canvas: controller, siteDirectory: fixture.site
         ) { WYSIWYGDropTargetPayload(parentId: rootParentID, slot: "main", index: 0) }
 
         let newId = try #require(controller.model.rootIds.first)
         let block = try #require(controller.model.blocks[newId])
         #expect(block.componentName == "VideoPlayer")
-        #expect(block.props["src"] == .string("/video/shop-tour.mov"))
+        #expect(block.props["src"] == .string("/video/shop-tour.webm"))
         #expect(controller.selectedBlockId == newId)
         #expect(undoManager.undoActionName == "Add Video")
     }
 
-    @Test("a drop with no place to land copies nothing into the page")
+    @Test("a drop with no place to land inserts nothing and copies nothing into the site")
     func dropWithoutTargetInsertsNothing() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
@@ -131,5 +162,6 @@ struct WYSIWYGMediaFileTests {
         ) { nil }
 
         #expect(controller.model.rootIds.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: fixture.site.appendingPathComponent("public").path))
     }
 }

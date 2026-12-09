@@ -2,6 +2,9 @@ import Foundation
 #if canImport(UniformTypeIdentifiers)
 import UniformTypeIdentifiers
 #endif
+#if canImport(AVFoundation)
+@preconcurrency import AVFoundation
+#endif
 
 /// The kind of file a media block prop holds (#2366): the Audio Player's sound file, the Video
 /// Player's video, its captions, and its poster picture. It decides which files the inspector's
@@ -98,6 +101,15 @@ public enum WYSIWYGMediaFileStatus: Equatable, Sendable {
 ///   address is safe on every host and in the template's `sitePath` check.
 /// - A name already in use by the **same** file is reused (choosing the same file twice makes one
 ///   copy); one in use by a **different** file gets `-2`, `-3`, … and is never overwritten.
+/// - Only a regular file is accepted: an alias or symlink is followed to the file it names, and a
+///   folder is refused, so nothing in `public/` ever points outside the site.
+/// - Nothing over ``maximumFileSize`` is added: Cloudflare refuses to publish a larger file, and
+///   the copy also lands in the site's git history.
+/// - A QuickTime-family video (`.mov`, `.mp4`, `.m4v`) is re-exported as H.264/AAC `.mp4` with
+///   location and other personal metadata removed (`AVMetadataItemFilter.forSharing()`). An
+///   iPhone recording is HEVC `.mov` with GPS coordinates in it: as is, it plays in Safari only
+///   and publishes where it was filmed. Where AVFoundation isn't available, those videos are
+///   refused rather than copied with their location.
 /// - A picture (the Video Player's poster) goes through ``WYSIWYGImageAssetIngestor`` instead, so
 ///   it gets the same conversion, size cap and location removal as a dropped picture.
 public enum WYSIWYGMediaAssetImporter {
@@ -105,9 +117,24 @@ public enum WYSIWYGMediaAssetImporter {
     /// in the debug pane.
     public static let logSource = WYSIWYGImageAssetIngestor.logSource
 
+    /// Cloudflare's per-file limit for a published asset (25 MiB) — the same number the template's
+    /// pre-deploy check enforces (`MAX_ASSET_SIZE` in `scripts/asset-manifest.ts`).
+    public static let maximumFileSize = 26_214_400
+
+    /// Video extensions re-exported through AVFoundation; the others (`.webm`, `.ogv`) are copied
+    /// as they are, since AVFoundation can't read them and they rarely carry location.
+    static let reexportedVideoExtensions: Set<String> = ["mov", "mp4", "m4v"]
+
     public enum ImportError: Error, Equatable {
         /// The file's type isn't one `kind` accepts.
         case unsupportedFile(kind: WYSIWYGMediaFileKind, fileName: String)
+        /// The item isn't a regular file (a folder, or an alias whose file is gone).
+        case notAFile(fileName: String)
+        /// The file (after conversion, for a video) is larger than ``maximumFileSize``.
+        case tooLarge(fileName: String, byteCount: Int)
+        /// The video couldn't be read or converted (or, off Apple platforms, can't have its
+        /// location removed). Already logged.
+        case videoNotConverted(fileName: String)
         /// The picture was refused by the image pipeline (a format browsers can't show that
         /// couldn't be converted, or location data that couldn't be removed). Already logged.
         case imageRefused(fileName: String)
@@ -118,50 +145,115 @@ public enum WYSIWYGMediaAssetImporter {
 
     /// Copies `sourceURL` into the site and returns its root-relative path.
     ///
-    /// - Important: Synchronous and potentially slow (a video can be gigabytes, a picture is
-    ///   re-encoded). Call it off the main actor.
-    /// - Throws: ``ImportError`` for a file `kind` doesn't accept or a refused picture, and
-    ///   whatever `FileManager` throws when the copy fails.
+    /// - Important: Potentially slow (a video is re-encoded, a picture re-compressed). Call it off
+    ///   the main actor.
+    /// - Throws: ``ImportError`` for a file this block can't use, and whatever `FileManager`
+    ///   throws when the copy fails.
     public static func importFile(
         at sourceURL: URL, kind: WYSIWYGMediaFileKind, siteDirectory: URL,
+        maximumFileSize: Int = maximumFileSize,
         fileManager: FileManager = .default, logCenter: LogCenter = .shared
-    ) throws -> String {
+    ) async throws -> String {
         let originalName = sourceURL.lastPathComponent
-        guard kind.accepts(fileNamed: originalName) else {
+        let resolved = sourceURL.resolvingSymlinksInPath()
+        guard kind.accepts(fileNamed: originalName) || kind.accepts(fileNamed: resolved.lastPathComponent) else {
             log("\(originalName) isn't a \(kind.rawValue) file this block can use — not added", to: logCenter)
             throw ImportError.unsupportedFile(kind: kind, fileName: originalName)
         }
+        let values = try? resolved.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard values?.isRegularFile == true else {
+            log("\(originalName) isn't a regular file (a folder, or an alias to a missing file) — not added", to: logCenter)
+            throw ImportError.notAFile(fileName: originalName)
+        }
         if kind == .image {
-            let bytes = try Data(contentsOf: sourceURL)
+            let bytes = try Data(contentsOf: resolved)
             guard let path = try WYSIWYGImageAssetIngestor.ingest(
                 bytes: bytes, siteDirectory: siteDirectory, fileManager: fileManager, logCenter: logCenter)
             else { throw ImportError.imageRefused(fileName: originalName) }
             return path
         }
 
+        let (base, sourceExtension) = tidiedName(originalName, fallback: kind.rawValue)
+        if kind == .video, reexportedVideoExtensions.contains(sourceExtension) {
+            let exported = try await reexportVideo(resolved, originalName: originalName, fileManager: fileManager, logCenter: logCenter)
+            defer { try? fileManager.removeItem(at: exported.deletingLastPathComponent()) }
+            try checkSize(of: exported, originalName: originalName, limit: maximumFileSize, logCenter: logCenter)
+            return try place(exported, base: base, fileExtension: "mp4", kind: kind, originalName: originalName,
+                             siteDirectory: siteDirectory, fileManager: fileManager, logCenter: logCenter)
+        }
+        try checkSize(of: resolved, originalName: originalName, limit: maximumFileSize, logCenter: logCenter)
+        return try place(resolved, base: base, fileExtension: sourceExtension, kind: kind, originalName: originalName,
+                         siteDirectory: siteDirectory, fileManager: fileManager, logCenter: logCenter)
+    }
+
+    private static func checkSize(of url: URL, originalName: String, limit: Int, logCenter: LogCenter) throws {
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        guard size <= limit else {
+            log("\(originalName) is \(size) bytes, over the \(limit)-byte limit for a published file — not added", to: logCenter)
+            throw ImportError.tooLarge(fileName: originalName, byteCount: size)
+        }
+    }
+
+    /// Copies `file` to `public/<folder>/<base>.<ext>`, reusing an identical file already there
+    /// and numbering past a different one.
+    private static func place(
+        _ file: URL, base: String, fileExtension: String, kind: WYSIWYGMediaFileKind, originalName: String,
+        siteDirectory: URL, fileManager: FileManager, logCenter: LogCenter
+    ) throws -> String {
         let directory = siteDirectory
             .appendingPathComponent("public", isDirectory: true)
             .appendingPathComponent(kind.publicSubdirectory, isDirectory: true)
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-
-        let (base, fileExtension) = tidiedName(originalName, fallback: kind.rawValue)
         var counter = 1
         while true {
             let name = counter == 1 ? "\(base).\(fileExtension)" : "\(base)-\(counter).\(fileExtension)"
             let destination = directory.appendingPathComponent(name)
             let path = "/\(kind.publicSubdirectory)/\(name)"
             if fileManager.fileExists(atPath: destination.path) {
-                if fileManager.contentsEqual(atPath: destination.path, andPath: sourceURL.path) {
+                if fileManager.contentsEqual(atPath: destination.path, andPath: file.path) {
                     log("\(originalName) is already on the site as \(path) — reusing it", stream: .stdout, to: logCenter)
                     return path
                 }
                 counter += 1
                 continue
             }
-            try fileManager.copyItem(at: sourceURL, to: destination)
+            try fileManager.copyItem(at: file, to: destination)
             log("added \(originalName) to the site as \(path)", stream: .stdout, to: logCenter)
             return path
         }
+    }
+
+    /// Re-exports `source` as H.264/AAC `.mp4` with personal metadata (location, device, owner)
+    /// removed, into a fresh temporary directory the caller deletes. Throws
+    /// ``ImportError/videoNotConverted(fileName:)`` (logged) when that can't be done.
+    private static func reexportVideo(
+        _ source: URL, originalName: String, fileManager: FileManager, logCenter: LogCenter
+    ) async throws -> URL {
+        #if canImport(AVFoundation)
+        let directory = fileManager.temporaryDirectory.appendingPathComponent("anglesite-media-\(UUID().uuidString)", isDirectory: true)
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+        let output = directory.appendingPathComponent("video.mp4")
+        let asset = AVURLAsset(url: source)
+        guard let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetHighestQuality) else {
+            try? fileManager.removeItem(at: directory)
+            log("couldn't start converting \(originalName) — not added", to: logCenter)
+            throw ImportError.videoNotConverted(fileName: originalName)
+        }
+        session.metadataItemFilter = .forSharing()
+        session.shouldOptimizeForNetworkUse = true
+        do {
+            try await session.export(to: output, as: .mp4)
+        } catch {
+            try? fileManager.removeItem(at: directory)
+            log("couldn't convert \(originalName) to a web video: \(error.localizedDescription) — not added", to: logCenter)
+            throw ImportError.videoNotConverted(fileName: originalName)
+        }
+        log("converted \(originalName) to a web video with location data removed", stream: .stdout, to: logCenter)
+        return output
+        #else
+        log("\(originalName) can't have its location data removed on this platform — not added", to: logCenter)
+        throw ImportError.videoNotConverted(fileName: originalName)
+        #endif
     }
 
     /// `"My Episode #1.MP3"` → `("my-episode-1", "mp3")`. A name with nothing left after tidying
