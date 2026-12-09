@@ -3076,6 +3076,9 @@
     "Events" : {
 
     },
+    "Everything else is in your new site." : {
+
+    },
     "Experiment" : {
 
     },
@@ -3500,6 +3503,9 @@
 
     },
     "Import complete" : {
+
+    },
+    "Import finished with problems" : {
 
     },
     "Import from Phone" : {
@@ -5519,6 +5525,9 @@
 
     },
     "Show Details" : {
+
+    },
+    "Show Details lists what wasn't saved, so you can add it by hand." : {
 
     },
     "Show Details names the campaign. Fix it, then save again." : {

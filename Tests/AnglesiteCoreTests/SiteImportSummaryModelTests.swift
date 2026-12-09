@@ -217,4 +217,54 @@ import Testing
             _ = model
         }.value
     }
+
+    // MARK: - Write problems (#2292)
+
+    private static func plan(problems: [ImportProblem] = []) -> ImportPlan {
+        ImportPlan(counts: ["blog": 2], imageCount: 0, problems: problems, skippedURLs: [],
+                   rungBreakdown: [:], seeds: SiteConfigSeeds(siteName: "Site"))
+    }
+
+    @Test("a report with no write problems has no not-saved line")
+    func reportWithoutWriteProblems() {
+        let report = ImportReport(plan: Self.plan(), writtenPaths: ["src/content/blog/a.md"],
+                                  installedImagePaths: [], redirects: [], writeProblems: [])
+        let model = ImportSummaryModel(report: report)
+        #expect(model.notSavedLine == nil)
+        #expect(model.problemDetail == nil)
+        #expect(model.countLines == ["2 blog posts"])
+    }
+
+    @Test("write problems get a counted not-saved line, and their messages go only to problemDetail")
+    func reportWithWriteProblems() {
+        let problems = [
+            ImportProblem(sourceURL: "https://old.example/a", message: "Could not write src/content/blog/a.md: disk full"),
+            ImportProblem(sourceURL: "/tmp/x/redirects.json", message: "Could not update redirects.json: denied"),
+        ]
+        let report = ImportReport(plan: Self.plan(), writtenPaths: [], installedImagePaths: [],
+                                  redirects: [], writeProblems: problems)
+        let model = ImportSummaryModel(report: report)
+        #expect(model.notSavedLine == "2 parts of the import couldn't be saved")
+        #expect(model.notSavedLine?.contains("disk full") == false)
+        #expect(model.problemDetail == """
+            https://old.example/a: Could not write src/content/blog/a.md: disk full
+            /tmp/x/redirects.json: Could not update redirects.json: denied
+            """)
+    }
+
+    @Test("one write problem reads in the singular")
+    func reportWithOneWriteProblem() {
+        let report = ImportReport(plan: Self.plan(), writtenPaths: [], installedImagePaths: [], redirects: [],
+                                  writeProblems: [ImportProblem(sourceURL: "u", message: "m")])
+        #expect(ImportSummaryModel(report: report).notSavedLine == "1 part of the import couldn't be saved")
+    }
+
+    @Test("problemDetail lists extraction problems before write problems")
+    func detailOrder() {
+        let report = ImportReport(plan: Self.plan(problems: [ImportProblem(sourceURL: "p", message: "parse")]),
+                                  writtenPaths: [], installedImagePaths: [], redirects: [],
+                                  writeProblems: [ImportProblem(sourceURL: "w", message: "write")])
+        #expect(ImportSummaryModel(report: report).problemDetail == "p: parse\nw: write")
+        #expect(ImportSummaryModel(plan: report.plan).problemDetail == "p: parse")
+    }
 }
