@@ -136,6 +136,18 @@ final class DeployModel {
     /// Set when a rename attempt itself fails (invalid name, or no parked deploy). Cleared on
     /// every fresh presentation and on a successful rename-and-retry.
     private(set) var workerNameConflictError: OwnerFacingCopy.Failure?
+    /// The name Anglesite picked for the owner after a first-publish name clash (#2291), shown
+    /// with the published result so a changed address isn't a surprise. Cleared when the next
+    /// owner-started publish begins, or when the rename chain ends without publishing.
+    private(set) var automaticallyRenamedTo: String?
+    /// The automatic-rename chain's original (taken) name and every name that clashed so far.
+    private var automaticRenameBase: String?
+    private var automaticRenameTried: Set<String> = []
+    /// Clashes after which the app stops picking names and asks with the sheet.
+    private static let maxAutomaticRenames = 5
+    /// Whether a foreground name clash picks a free name by itself (#2291). Always on in the app;
+    /// tests of the fallback sheet turn it off.
+    private let automaticWorkerRename: Bool
     /// Bound to a `.sheet` in `SiteWindow` for the `.webmentionPaidPlanConfirmationNeeded`
     /// outcome — inbound Webmention needs a Cloudflare Queue, which requires the Workers Paid
     /// plan. Reuses `pendingDeploy` to park and retry, same as the token-prompt and
@@ -263,7 +275,8 @@ final class DeployModel {
         suddenTerminationController: SuddenTerminationController = .shared,
         tokenAvailabilityOverride: (() -> Bool)? = nil,
         contentGraph: SiteContentGraph = SiteContentGraph(),
-        workerCatalog: @escaping @Sendable () async -> [WorkerDescriptor] = { [] }
+        workerCatalog: @escaping @Sendable () async -> [WorkerDescriptor] = { [] },
+        automaticWorkerRename: Bool = true
     ) {
         self.command = command
         self.webmentionCommand = webmentionCommand
@@ -283,6 +296,7 @@ final class DeployModel {
         self.tokenAvailabilityOverride = tokenAvailabilityOverride
         self.contentGraph = contentGraph
         self.workerCatalog = workerCatalog
+        self.automaticWorkerRename = automaticWorkerRename
     }
 
     var isRunning: Bool {
@@ -308,6 +322,10 @@ final class DeployModel {
     private var awaitingUserAction: Bool {
         workerNameConflictPresented || webmentionPaidPlanConfirmationPresented || blockedPresented
             || domainConfigDriftPresented || activityPubHandleRenameConfirmationPresented
+            // #2291: an automatic Worker rename answers the name clash for the owner. Between the
+            // clash and the retried publish no sheet is up and `phase` isn't `.running`, so without
+            // this a go-back or background publish could start, and the retry would then replace it.
+            || automaticRenameBase != nil
     }
 
     /// Why calling `deploy(...)` right now would *not* run a deploy through to a terminal phase —
@@ -364,6 +382,7 @@ final class DeployModel {
         siteName: String? = nil
     ) {
         guard !isRunning else { return }
+        if automaticRenameBase == nil { automaticallyRenamedTo = nil }
         if !hasUsableToken() {
             pendingDeploy = (siteID, siteDirectory, configDirectory, currentRoutes, containerControlProvider, siteName)
             tokenVerification = .idle
@@ -470,9 +489,9 @@ final class DeployModel {
         case .blocked(let failures, _):
             return .blocked(failureCount: failures.count)
         case .workerNameConflict(let name):
-            return .failed(reason: "Worker name \"\(name)\" is already in use on your Cloudflare account — rename it in the app and publish again.")
+            return .failed(reason: String(localized: "Another site on your Cloudflare account already uses the name “\(name)”. Publish this site from Anglesite, and Anglesite will choose a free name."))
         case .domainConfigDrift(let findings):
-            return .failed(reason: "\(findings.count) declared domain configuration item(s) don't match your live Cloudflare setup — review the Domain Config Audit in the app and deploy again.")
+            return .failed(reason: String(localized: "Some of your address's settings on Cloudflare don't match what this site expects. Open the site in Anglesite to review them, then publish again."))
         case .webmentionPaidPlanConfirmationNeeded:
             return .failed(reason: "unexpected: paid-plan confirmation needed outside worker provisioning")
         case .failed(let reason, _):
@@ -738,36 +757,52 @@ final class DeployModel {
         workersPlanQuestionError = nil
     }
 
-    /// Called by the worker-name-conflict sheet's "Rename & Retry" button. Applies the rename to
-    /// `wrangler.toml`/`.site-config` via `WorkerNameRename.apply`, then retries the parked
-    /// deploy — which re-runs the collision check against the new name and loops back to this
-    /// same sheet if it's also taken.
-    func renameWorkerAndRetry(_ newName: String) async {
+    /// Applies a new Worker name to `wrangler.toml`/`.site-config` via `WorkerNameRename.apply`
+    /// (repairing a missing file or name line, #2291), then retries the parked deploy — which
+    /// re-runs the collision check against the new name.
+    ///
+    /// Two callers: `runDeploy`'s `.workerNameConflict` case with `automatic: true`, which picks a
+    /// free name for the owner without asking (#2291), and the fallback sheet's "Rename & Publish"
+    /// button. The retry goes through `deploy`, so every target (static, social, EmDash) is built
+    /// with the new name — renaming inside `authorize` instead would leave the social and EmDash
+    /// targets holding the old, taken name they were created with.
+    func renameWorkerAndRetry(_ newName: String, automatic: Bool = false) async {
         guard let pending = pendingDeploy else {
+            // An automatic rename with nothing parked (cancelled in between) just ends the chain,
+            // so `awaitingUserAction` doesn't stay true with no sheet to answer.
+            if automatic { resetAutomaticRename(); return }
             workerNameConflictError = OwnerFacingCopy.failure(String(localized: "Nothing is waiting to publish — close this and click Publish Site again."))
             return
         }
         do {
             try WorkerNameRename.apply(
-                newName: newName, siteDirectory: pending.siteDirectory, configDirectory: pending.configDirectory)
+                newName: newName, siteDirectory: pending.siteDirectory, configDirectory: pending.configDirectory,
+                repairingConfig: true)
         } catch let error as WorkerNameRename.RenameError {
+            // `repairingConfig: true` rebuilds a missing settings file or name line, so in practice
+            // only `.invalidName` reaches here; the other cases stay for exhaustiveness.
             switch error {
             case .invalidName:
-                workerNameConflictError = OwnerFacingCopy.failure(String(localized: "Worker names can only contain lowercase letters, numbers, hyphens, and underscores."))
-            case .wranglerConfigMissing:
-                workerNameConflictError = OwnerFacingCopy.failure(String(localized: "Couldn't find this site's publishing settings — try publishing again."))
-            case .nameLineNotFound:
-                workerNameConflictError = OwnerFacingCopy.failure(String(localized: "This site's publishing settings are missing its Worker name — try publishing again."))
+                workerNameConflictError = OwnerFacingCopy.failure(String(localized: "Use only lowercase letters, numbers, hyphens, and underscores."))
+            case .wranglerConfigMissing, .nameLineNotFound:
+                workerNameConflictError = OwnerFacingCopy.failure(
+                    String(localized: "Anglesite couldn't rename your site."),
+                    safe: String(localized: "Nothing was published."),
+                    next: String(localized: "Try again."),
+                    error: error)
             }
+            showConflictSheetAfterAutomaticRenameFailed(automatic)
             return
         } catch {
             workerNameConflictError = OwnerFacingCopy.failure(
-                String(localized: "Anglesite couldn't change the Worker name."),
+                String(localized: "Anglesite couldn't rename your site."),
                 safe: String(localized: "Nothing was published."),
                 next: String(localized: "Try again."),
                 error: error)
+            showConflictSheetAfterAutomaticRenameFailed(automatic)
             return
         }
+        if automatic { automaticallyRenamedTo = newName }
         pendingDeploy = nil
         workerNameConflictError = nil
         // Deliberately NOT clearing `workerNameConflictPresented` here — the sheet stays open
@@ -792,7 +827,32 @@ final class DeployModel {
         licenseGateError = nil
     }
 
+    /// An automatic rename that couldn't be written falls back to asking the owner, with the
+    /// error already in `workerNameConflictError`.
+    private func showConflictSheetAfterAutomaticRenameFailed(_ automatic: Bool) {
+        guard automatic else { return }
+        resetAutomaticRename()
+        workerNameConflictPresented = true
+    }
+
+    /// The next name to try for the owner after `takenName` clashed, or `nil` once
+    /// `maxAutomaticRenames` names have clashed (then the sheet asks). Each try re-runs only the
+    /// pre-build collision check, so a clash costs one Cloudflare request, not a build.
+    private func nextAutomaticWorkerName(after takenName: String) -> String? {
+        let base = automaticRenameBase ?? takenName
+        automaticRenameBase = base
+        automaticRenameTried.insert(takenName)
+        guard automaticRenameTried.count <= Self.maxAutomaticRenames else { return nil }
+        return WorkerSiteName.firstFreeName(after: base, taken: automaticRenameTried)
+    }
+
+    private func resetAutomaticRename() {
+        automaticRenameBase = nil
+        automaticRenameTried = []
+    }
+
     func cancelWorkerNameConflictPrompt() {
+        resetAutomaticRename()
         pendingDeploy = nil
         workerNameConflictPresented = false
         workerNameConflictError = nil
@@ -1461,8 +1521,17 @@ final class DeployModel {
             workerNameConflictPresented = false
             webmentionPaidPlanConfirmationPresented = false
             activityPubHandleRenameConfirmationPresented = false
+            // A stopped publish also ends any automatic-rename chain (#2291).
+            automaticallyRenamedTo = nil
+            resetAutomaticRename()
             transition(siteID: siteID, to: .canceled)
             return result
+        }
+        // The automatic-rename chain (#2291) lives only across consecutive name clashes.
+        // The note about a picked name survives only a successful publish.
+        if case .workerNameConflict = result {} else {
+            if case .succeeded = result {} else { automaticallyRenamedTo = nil }
+            resetAutomaticRename()
         }
         switch result {
         case .succeeded(let url, let duration):
@@ -1598,7 +1667,20 @@ final class DeployModel {
             transition(siteID: siteID, to: .workerNameConflict(name: name))
             drawerPresented = false
             workerNameConflictError = nil
-            workerNameConflictPresented = presentation == .foreground
+            // #2291: decide for the owner. Never publish over the existing Worker (#740), and
+            // don't ask the owner to name machinery either — pick a free name and publish again.
+            // The sheet appears only if that fails or keeps clashing. A background publish never
+            // renames; the next owner-started publish does.
+            if presentation == .foreground, automaticWorkerRename, let next = nextAutomaticWorkerName(after: name) {
+                workerNameConflictPresented = false
+                Task { @MainActor [weak self] in await self?.renameWorkerAndRetry(next, automatic: true) }
+            } else {
+                if presentation == .foreground {
+                    resetAutomaticRename()
+                    automaticallyRenamedTo = nil
+                }
+                workerNameConflictPresented = presentation == .foreground
+            }
             webmentionPaidPlanConfirmationPresented = false
             activityPubHandleRenameConfirmationPresented = false
         case .domainConfigDrift(let findings):

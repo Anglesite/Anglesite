@@ -9,7 +9,8 @@ enum SiteInspectorTab: String {
 
 /// Which inspector occupies the window's trailing panel (Pages: Format vs Document). `String` raw
 /// value for `@SceneStorage` persistence.
-enum ActiveSiteInspector: String { case selection, website }
+/// `setup` is the setup task list (#2312): Hosting, Address and Email with their statuses.
+enum ActiveSiteInspector: String { case selection, website, setup }
 
 /// The window's one inspector (#714 slice 3): a Pages-style Metadata | Style tab pair over the
 /// current selection — the routed page, the open component, or the selected collection. Content

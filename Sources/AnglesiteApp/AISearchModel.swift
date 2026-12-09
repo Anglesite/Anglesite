@@ -3,7 +3,7 @@ import AnglesiteCore
 
 /// Drives the AI Search onboarding sheet: policy preflight → zone resolution → cost
 /// confirmation → provisioning. Mirrors `HardenModel` exactly — same `@MainActor @Observable`
-/// shape, same `apiToken()`/`cloudflareErrorMessage(_:)` helpers, same
+/// shape, same `apiToken()` helper and `OwnerFacingCopy` failures, same
 /// `inFlight: Task<Void, Never>?` cancellation pattern, and the same #1289-review fix of
 /// flipping `phase` out of its resting state synchronously (before the `Task` — and its
 /// `await apiToken()` hop — starts) so `isRunning` can never under-report while a token
@@ -151,7 +151,7 @@ final class AISearchModel {
         async let sitemapReachability = preflight.checkSitemap(domain: domain)
         do {
             guard let zoneID = try await reader.resolveZoneID(domain: domain, apiToken: token) else {
-                setPhase(.failed(reason: "Zone not found for \"\(domain)\". Check the domain and ensure your API token has Zone Read permission."))
+                setPhase(Self.failedPhase(OwnerFacingCopy.addressNotOnAccount(domain)))
                 return
             }
             let reachability = await sitemapReachability
@@ -166,7 +166,7 @@ final class AISearchModel {
             }
             setPhase(.awaitingCostConfirmation(domain: domain, zoneID: zoneID))
         } catch let error as CloudflareError {
-            setPhase(.failed(reason: cloudflareErrorMessage(error)))
+            setPhase(Self.failedPhase(OwnerFacingCopy.cloudflare(error)))
         } catch {
             setPhase(Self.failedPhase(
                 String(localized: "Anglesite couldn't look up \(domain) on Cloudflare."),
@@ -197,7 +197,7 @@ final class AISearchModel {
             // success against someone else's instance.
             setPhase(.failed(reason: "An AI Search instance name conflict was found for this domain. This is unusual — contact support if it persists."))
         } catch let error as CloudflareError {
-            setPhase(.failed(reason: cloudflareErrorMessage(error)))
+            setPhase(Self.failedPhase(OwnerFacingCopy.cloudflare(error)))
         } catch {
             setPhase(Self.failedPhase(
                 String(localized: "Anglesite couldn't set up AI Search."),
@@ -214,16 +214,8 @@ final class AISearchModel {
         return .failed(reason: failure.summary, detail: failure.detail)
     }
 
-    private func cloudflareErrorMessage(_ error: CloudflareError) -> String {
-        switch error {
-        case .unauthorized:
-            return "API token is unauthorized. Check that it has AI Search Edit permission for this account."
-        case .http(let status):
-            return "Cloudflare API returned HTTP \(status)."
-        case .api(let message):
-            return "Cloudflare API error: \(message)"
-        case .malformedResponse:
-            return "Unexpected response from Cloudflare API."
-        }
+    /// A `.failed` phase from a ready-made owner failure, its detail kept for Show Details.
+    private static func failedPhase(_ failure: OwnerFacingCopy.Failure) -> Phase {
+        .failed(reason: failure.summary, detail: failure.detail)
     }
 }

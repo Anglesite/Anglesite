@@ -230,6 +230,56 @@ import Foundation
         #expect(updated.contains("\n:root {\n  --color-primary: #ff0000;"))
     }
 
+    @Test func routesDarkSchemeKeysIntoTheDarkMediaRootBlock() throws {
+        let css = """
+        :root {
+          --color-primary: #2563eb;
+        }
+
+        @media (min-width: 40rem) {
+          :root { --spacing-unit: 0.3rem; }
+        }
+
+        @media (prefers-color-scheme: dark) {
+          :root {
+            --color-primary: #60a5fa;
+            --color-link-dark: #60a5fa;
+          }
+        }
+        """
+        let updated = try #require(DesignApplyService.upsertRootVars(
+            ["color-primary": "#1e3a5f", "color-link-dark": "#7f9fcb"], in: css))
+        // Light :root gets primary only; the dark block's link colour is replaced in place.
+        #expect(updated.contains(":root {\n  --color-primary: #1e3a5f;\n}"))
+        #expect(updated.contains("--color-primary: #60a5fa;\n    --color-link-dark: #7f9fcb;"))
+        #expect(updated.components(separatedBy: "--color-link-dark").count == 2)
+        #expect(updated.contains(":root { --spacing-unit: 0.3rem; }"))
+    }
+
+    @Test func appendsDarkSchemeKeyToTheDarkBlockWhenItIsMissingThere() throws {
+        let css = """
+        :root {
+          --color-primary: #2563eb;
+        }
+        @media (prefers-color-scheme: dark) {
+          :root {
+            --color-primary: #60a5fa;
+          }
+        }
+        """
+        let updated = try #require(DesignApplyService.upsertRootVars(["color-link-dark": "#7f9fcb"], in: css))
+        let dark = try #require(DesignApplyService.darkRootBlockRange(in: updated))
+        #expect(updated[dark.open..<dark.close].contains("--color-link-dark: #7f9fcb;"))
+        #expect(updated.components(separatedBy: "--color-link-dark").count == 2)
+    }
+
+    @Test func dropsDarkSchemeKeysWhenTheStylesheetHasNoDarkBlock() throws {
+        let css = ":root {\n  --color-primary: #2563eb;\n}\n"
+        let updated = try #require(DesignApplyService.upsertRootVars(
+            ["color-primary": "#1e3a5f", "color-link-dark": "#7f9fcb"], in: css))
+        #expect(updated == ":root {\n  --color-primary: #1e3a5f;\n}\n")
+    }
+
     @Test func updatesEveryDuplicateDeclarationOfTheSameProperty() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let stylesDir = dir.appendingPathComponent("src/styles")

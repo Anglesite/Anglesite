@@ -30,6 +30,22 @@ final class BuyDomainModel {
     }
 
     private(set) var phase: Phase = .searching(query: "")
+
+    /// The last owner-facing failure (#2291). Its `detail` shows behind the sheet's Details
+    /// disclosure only while `phase` still carries the same summary, so a later phase can never
+    /// show a stale detail.
+    private var lastFailure: OwnerFacingCopy.Failure?
+
+    /// Technical detail for the failure `phase` is showing, or `nil`.
+    var failureDetail: String? {
+        guard case .failed(let shown) = phase, let lastFailure, lastFailure.summary == shown else { return nil }
+        return lastFailure.detail
+    }
+
+    private func fail(_ failure: OwnerFacingCopy.Failure) {
+        lastFailure = failure
+        phase = .failed(reason: failure.summary)
+    }
     var sheetPresented: Bool = false
     var queryInput: String = ""
 
@@ -221,7 +237,7 @@ final class BuyDomainModel {
         case .failure(let error) where shouldOfferSignIn(for: error):
             parkForSignIn(query: query)
         case .failure(let error):
-            phase = .failed(reason: message(for: error))
+            fail(failure(for: error))
         case .success(let names):
             guard !names.isEmpty else {
                 phase = .results(query: query, candidates: [])
@@ -231,7 +247,7 @@ final class BuyDomainModel {
             case .failure(let error) where shouldOfferSignIn(for: error):
                 parkForSignIn(query: query)
             case .failure(let error):
-                phase = .failed(reason: message(for: error))
+                fail(failure(for: error))
             case .success(let checks):
                 let unsorted = checks.map {
                     DomainCandidate(
@@ -283,7 +299,7 @@ final class BuyDomainModel {
         }
         switch await ops.registerDomain(name: candidate.name) {
         case .failure(let error):
-            phase = .failed(reason: message(for: error))
+            fail(failure(for: error))
         case .success(.succeeded):
             ConnectDomainCommand.recordTransfer(hostname: candidate.name, siteDirectory: site.sourceDirectory)
             phase = .purchased(hostname: candidate.name)
@@ -296,25 +312,19 @@ final class BuyDomainModel {
         }
     }
 
-    private func message(for error: RegistrarOperationError) -> String {
+    private func failure(for error: RegistrarOperationError) -> OwnerFacingCopy.Failure {
         switch error {
         case .noToken:
             // Reached only if the sign-in ends between a search and a check or purchase — a new
             // search asks the owner to sign in again.
-            return String(localized: "Your Cloudflare sign-in has ended. Search again to sign in.")
+            return OwnerFacingCopy.plain(String(localized: "Your Cloudflare sign-in has ended. Search again to sign in."))
         case .cloudflare(let cfError):
-            switch cfError {
-            case .unauthorized:
+            if case .unauthorized = cfError {
                 // Reached with an OAuth sign-in stored (otherwise search offers sign-in instead —
                 // see `shouldOfferSignIn(for:)`), or on a purchase.
-                return String(localized: "Cloudflare didn't let Anglesite buy domains. Remove the Cloudflare sign-in or saved token in Settings ▸ Advanced ▸ Credentials, then search again.")
-            case .http(let status):
-                return "Cloudflare API returned HTTP \(status)."
-            case .api(let msg):
-                return "Cloudflare API error: \(msg)"
-            case .malformedResponse:
-                return "Unexpected response from Cloudflare API."
+                return OwnerFacingCopy.plain(String(localized: "Cloudflare didn't let Anglesite buy domains. Remove the Cloudflare sign-in or saved token in Settings ▸ Advanced ▸ Credentials, then search again."))
             }
+            return OwnerFacingCopy.cloudflare(cfError)
         }
     }
 

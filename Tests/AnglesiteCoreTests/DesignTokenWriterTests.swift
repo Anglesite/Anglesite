@@ -1,15 +1,49 @@
 import Testing
+import Foundation
+import AnglesiteTestSupport
 @testable import AnglesiteCore
 
 @Suite struct DesignTokenWriterTests {
-    @Test func mapsConfigToExactlyTheTemplateTwelveVars() {
+    @Test func mapsConfigToTheTemplateVarsAndTheDecorationRange() {
         let config = DesignConfigGenerator.config(axes: DesignAxesCatalog.balanced, siteType: "bakery", brandColor: nil)
         let vars = DesignTokenWriter.templateCSSVars(for: config)
         #expect(Set(vars.keys) == Set([
             "color-primary", "color-accent", "color-background", "color-surface",
             "color-text", "color-text-muted", "font-heading", "font-body",
             "spacing-unit", "radius-sm", "radius-md", "radius-lg",
+            "ui-lightness-min", "ui-lightness-max",
         ]))
+    }
+
+    /// The `[lowest, highest]` lightness ranges `src/lib/block-colors.css` clamps block decoration
+    /// into (#2432): the light rule's `var()` fallbacks, and the dark rule's `max(l, …)` floor.
+    private func blockColorRanges() throws -> (light: [String], dark: [String]) {
+        let css = try String(contentsOf: templateRoot().appendingPathComponent("src/lib/block-colors.css"), encoding: .utf8)
+        let light = try #require(css.firstMatch(of: #/clamp\(var\(--ui-lightness-min, ([\d.]+)\), l, var\(--ui-lightness-max, ([\d.]+)\)\)/#))
+        let dark = try #require(css.firstMatch(of: #/max\(l, ([\d.]+)\)/#))
+        return ([String(light.1), String(light.2)], [String(dark.1), "1"])
+    }
+
+    @Test func darkDesignClampsBlockDecorationTowardItsDarkPage() throws {
+        // weight > 0.75 && voice > 0.7 generates a near-black page, which lands in the light
+        // scheme's :root, so the light rule must clamp the way the dark rule does (#2432 review).
+        let config = DesignConfigGenerator.config(
+            axes: DesignAxes(temperature: 1.0, weight: 0.9, register: 0.5, time: 0.5, voice: 0.9),
+            siteType: "bakery", brandColor: "#ff66ff")
+        #expect(WCAGContrast.contrastRatio(config.palette.bg, "#ffffff") > WCAGContrast.contrastRatio(config.palette.bg, "#000000"))
+        let vars = DesignTokenWriter.templateCSSVars(for: config)
+        let range = try blockColorRanges().dark
+        #expect(vars["ui-lightness-min"] == range[0])
+        #expect(vars["ui-lightness-max"] == range[1])
+    }
+
+    @Test func lightDesignWritesTheLightRangeSoADarkOneDoesNotLinger() throws {
+        // Always written, so applying a light design after a dark one resets the range.
+        let config = DesignConfigGenerator.config(axes: DesignAxesCatalog.balanced, siteType: "bakery", brandColor: nil)
+        let vars = DesignTokenWriter.templateCSSVars(for: config)
+        let range = try blockColorRanges().light
+        #expect(vars["ui-lightness-min"] == range[0])
+        #expect(vars["ui-lightness-max"] == range[1])
     }
 
     @Test func configColorPrimaryComesFromPaletteBrand() {
