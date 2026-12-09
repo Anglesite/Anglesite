@@ -62,6 +62,10 @@ final class BuyDomainModel {
     /// tears down the system sign-in window too (see `CloudflareOAuthSignIn.defaultPresenter`).
     /// Exposed read-only so tests can await its completion.
     @ObservationIgnored private(set) var signInTask: Task<Void, Never>?
+    /// The sign-in's timeout and stall hint, shared with Publish Site and New Site (#2308).
+    let signInAttempt: CloudflareSignInAttempt
+    /// Shown under the nested sheet's spinner while a sign-in stays silent (#1951).
+    var signInHint: String? { signInAttempt.hint }
 
     static let cloudflareDomainsURL = ConnectDomainModel.cloudflareDomainsURL
     /// The Cloudflare dashboard root — used specifically by `.needsAccountSetup`'s "finish setting
@@ -79,16 +83,21 @@ final class BuyDomainModel {
     /// - Parameter signIn: Runs the Cloudflare sign-in and stores the credential. `nil` means the
     ///   production OAuth flow (`CloudflareStandaloneSignIn`); tests inject a fake. Optional rather
     ///   than a closure default per #1990 (scripts/check-async-closure-default-args.sh).
+    /// - Parameter signInAttempt: Runs the OAuth flow and owns `signInHint`. `nil` means a
+    ///   production attempt; the default `signIn` uses it.
     /// - Parameter hasOAuthCredential: Whether a Cloudflare OAuth sign-in is stored. `nil` means
     ///   read the Keychain. When Cloudflare refuses a search and there is no sign-in, the refused
     ///   credential is an old pasted token (or the env var) — see `parkForSignIn(query:)`.
     init(
         ops: any RegistrarOperationsService = RegistrarOperations(),
         signIn: (@MainActor () async -> CloudflareStandaloneSignIn.Outcome)? = nil,
+        signInAttempt: CloudflareSignInAttempt? = nil,
         hasOAuthCredential: (@MainActor () -> Bool)? = nil
     ) {
         self.ops = ops
-        self.signIn = signIn ?? { await CloudflareStandaloneSignIn.signIn(context: "Buy a Domain") }
+        let attempt = signInAttempt ?? CloudflareSignInAttempt()
+        self.signInAttempt = attempt
+        self.signIn = signIn ?? { await CloudflareStandaloneSignIn.signIn(context: "Buy a Domain", attempt: attempt) }
         self.hasOAuthCredential = hasOAuthCredential
             ?? { (try? KeychainStore().readCloudflareOAuthCredential()) != nil }
     }
@@ -205,8 +214,8 @@ final class BuyDomainModel {
                 }
             case .cancelled:
                 tokenVerification = .idle
-            case .failed:
-                tokenVerification = .failed(message: String(localized: "Couldn't sign in to Cloudflare. Try again in a moment."))
+            case .failed(let message):
+                tokenVerification = .failed(message: message)
             }
         }
     }

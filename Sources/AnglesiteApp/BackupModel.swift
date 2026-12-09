@@ -41,6 +41,8 @@ final class BackupModel {
     private let command: BackupCommand
     private let logCenter: LogCenter
     private var inFlight: Task<Void, Never>?
+    /// The site of the most recent run, for "Back Up Current Files Only" (#2350).
+    private var lastSite: (siteID: String, siteDirectory: URL)?
 
     init(
         command: BackupCommand = BackupCommand(),
@@ -59,12 +61,22 @@ final class BackupModel {
         logLines.map(\.text).joined(separator: "\n")
     }
 
-    /// Kicks off a backup. No-op if one is already running.
-    func backup(siteID: String, siteDirectory: URL) {
+    /// Kicks off a backup. No-op if one is already running. `snapshot: true` sends the current
+    /// files only (#2350).
+    func backup(siteID: String, siteDirectory: URL, snapshot: Bool = false) {
         guard !isRunning else { return }
+        lastSite = (siteID, siteDirectory)
         inFlight = Task { @MainActor [weak self] in
-            await self?.runBackup(siteID: siteID, siteDirectory: siteDirectory)
+            await self?.runBackup(siteID: siteID, siteDirectory: siteDirectory, snapshot: snapshot)
         }
+    }
+
+    /// The blocked sheet's "Back Up Current Files Only" (#2350): closes the sheet and backs up
+    /// the blocked site again, sending its current files without the earlier versions.
+    func backupCurrentFilesOnly() {
+        blockedPresented = false
+        guard let lastSite else { return }
+        backup(siteID: lastSite.siteID, siteDirectory: lastSite.siteDirectory, snapshot: true)
     }
 
     /// Awaits this model's current backup, if one is running — used by `SiteWindowModel.close()`
@@ -80,7 +92,7 @@ final class BackupModel {
         drawerPresented = false
     }
 
-    /// The blocked sheet's only action (#1959).
+    /// The blocked sheet's "Later" (#1959).
     func dismissBlocked() {
         blockedPresented = false
     }
@@ -91,7 +103,7 @@ final class BackupModel {
         onPhaseTransition?(siteID, newPhase)
     }
 
-    private func runBackup(siteID: String, siteDirectory: URL) async {
+    private func runBackup(siteID: String, siteDirectory: URL, snapshot: Bool) async {
         let started = Date()
         transition(siteID: siteID, to: .running(siteID: siteID, since: started))
         logLines = []
@@ -110,6 +122,7 @@ final class BackupModel {
         let result = await command.backup(
             siteID: siteID,
             siteDirectory: siteDirectory,
+            snapshot: snapshot,
             onProgress: { [weak self] progress in
                 // The callback fires inside BackupCommand's actor isolation; hop to
                 // MainActor before touching our @Observable state.
