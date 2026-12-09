@@ -78,6 +78,32 @@ struct EmDashConnectWizardTests {
         #expect(signIn.state == .failed(.signInFailed))
     }
 
+    @Test("a failed search keeps the error's technical text for Show Details, and a new search clears it (#2292)")
+    func failureDetail() async {
+        let error = CloudflareError.http(status: 500)
+        let search = Self.search(installs: { throw error })
+        await search.search()
+        #expect(search.state == .failed(.unavailable))
+        #expect(search.failureDetail == OwnerPhrasing.technicalDetail(for: error))
+        #expect(search.failureDetail?.contains("500") == true)
+
+        let recovered = Self.search()
+        await recovered.search()
+        #expect(recovered.failureDetail == nil)
+
+        // No underlying error: no detail.
+        let noAccount = Self.search(account: nil)
+        await noAccount.search()
+        #expect(noAccount.failureDetail == nil)
+
+        // The app's sign-in hands its own detail over; a reset drops it.
+        let signIn = Self.search()
+        signIn.signInFailed(detail: "callback denied")
+        #expect(signIn.failureDetail == "callback denied")
+        signIn.reset()
+        #expect(signIn.failureDetail == nil)
+    }
+
     /// Runs `search` until it's waiting on a source, cancels it, and returns the state it leaves.
     private static func cancelMidSearch(_ search: EmDashInstallSearch) async -> EmDashInstallSearch.State {
         let task = Task { await search.search() }

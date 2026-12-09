@@ -36,6 +36,10 @@ public final class EmDashInstallSearch {
     public typealias InstallsSource = @Sendable (_ accountID: String, _ token: String) async throws -> [EmDashInstall]
 
     public private(set) var state: State = .idle
+    /// The technical text behind a ``State/failed(_:)`` state, for a closed Show Details only,
+    /// never the shown sentence (#2292). `nil` in every other state, or when there is no
+    /// underlying error (e.g. ``Failure/noAccount``).
+    public private(set) var failureDetail: String?
     /// The Worker name of the install the owner picked, if any.
     public var selectedWorkerName: String?
 
@@ -91,12 +95,14 @@ public final class EmDashInstallSearch {
         generation += 1
         let current = generation
         state = .searching
+        failureDetail = nil
         let isCurrent = { [weak self] in self?.generation == current && !Task.isCancelled }
         let token: String?
         do {
             token = try await tokenSource()
         } catch {
-            finish(current, cancelled: .idle, otherwise: error is CancellationError ? .idle : .failed(.signInRefused))
+            finish(current, cancelled: .idle, otherwise: error is CancellationError ? .idle : .failed(.signInRefused),
+                   detail: OwnerPhrasing.technicalDetail(for: error))
             return
         }
         guard isCurrent() else { return finish(current, cancelled: .idle, otherwise: .idle) }
@@ -114,20 +120,24 @@ public final class EmDashInstallSearch {
             }
         } catch is CancellationError {
             finish(current, cancelled: .idle, otherwise: .idle)
-        } catch EmDashInstallFinder.FindError.cannotReadDatabases {
-            finish(current, cancelled: .idle, otherwise: .failed(.cannotReadDatabases))
-        } catch CloudflareError.unauthorized {
-            finish(current, cancelled: .idle, otherwise: .failed(.signInRefused))
+        } catch let error as EmDashInstallFinder.FindError where error == .cannotReadDatabases {
+            finish(current, cancelled: .idle, otherwise: .failed(.cannotReadDatabases),
+                   detail: OwnerPhrasing.technicalDetail(for: error))
+        } catch let error as CloudflareError where error == .unauthorized {
+            finish(current, cancelled: .idle, otherwise: .failed(.signInRefused),
+                   detail: OwnerPhrasing.technicalDetail(for: error))
         } catch {
-            finish(current, cancelled: .idle, otherwise: .failed(.unavailable))
+            finish(current, cancelled: .idle, otherwise: .failed(.unavailable),
+                   detail: OwnerPhrasing.technicalDetail(for: error))
         }
     }
 
     /// Ends search `current` with `otherwise`, or `cancelled` when the task was cancelled. A
-    /// superseded search writes nothing.
-    private func finish(_ current: Int, cancelled: State, otherwise: State) {
+    /// superseded search writes nothing. `detail` is kept only when the search ends failed.
+    private func finish(_ current: Int, cancelled: State, otherwise: State, detail: String? = nil) {
         guard generation == current else { return }
         state = Task.isCancelled ? cancelled : otherwise
+        if case .failed = state { failureDetail = detail } else { failureDetail = nil }
     }
 
     /// Back to ``State/idle``, superseding any search in flight, so the next look starts fresh:
@@ -135,10 +145,13 @@ public final class EmDashInstallSearch {
     public func reset() {
         generation += 1
         state = .idle
+        failureDetail = nil
     }
 
-    /// Records that the app's Cloudflare sign-in didn't finish (not a cancel).
-    public func signInFailed() {
+    /// Records that the app's Cloudflare sign-in didn't finish (not a cancel). `detail` is the
+    /// technical text for Show Details (#2292).
+    public func signInFailed(detail: String? = nil) {
         state = .failed(.signInFailed)
+        failureDetail = detail
     }
 }

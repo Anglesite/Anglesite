@@ -864,7 +864,7 @@
     "Anglesite couldn't find %@ in your Cloudflare account." : {
 
     },
-    "Anglesite couldn't find a Cloudflare account for this sign-in." : {
+    "Anglesite couldn't find a Cloudflare account for this sign-in. Your EmDash sites are unchanged. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again with the account that has your EmDash site." : {
 
     },
     "Anglesite couldn't find a channel to follow this feed in. Click Try Again." : {
@@ -889,6 +889,9 @@
 
     },
     "Anglesite couldn't finish ending the experiment." : {
+
+    },
+    "Anglesite couldn't finish signing in to Cloudflare. Your EmDash sites are unchanged. Try again in a moment." : {
 
     },
     "Anglesite couldn't finish signing in to this site. Your site is unchanged. Try again." : {
@@ -1023,6 +1026,9 @@
     "Anglesite couldn't publish your site to GitHub." : {
 
     },
+    "Anglesite couldn't reach Cloudflare to look for your EmDash sites. Your EmDash sites are unchanged. Try again in a moment." : {
+
+    },
     "Anglesite couldn't reach Cloudflare to start the preview." : {
 
     },
@@ -1084,6 +1090,9 @@
 
     },
     "Anglesite couldn't read your Cloudflare sign-in. Your edits are saved. Sign in again in Settings." : {
+
+    },
+    "Anglesite couldn't read your EmDash sites with this Cloudflare sign-in. Your EmDash sites are unchanged. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here." : {
 
     },
     "Anglesite couldn't read your GitHub sign-in." : {
@@ -1297,6 +1306,9 @@
 
     },
     "Anglesite couldn't use that value." : {
+
+    },
+    "Anglesite couldn't write this explanation." : {
 
     },
     "Anglesite created the repository on GitHub, but couldn't send your site to it." : {
@@ -2205,7 +2217,7 @@
     "Cloudflare couldn't register %@." : {
 
     },
-    "Cloudflare didn't accept the saved sign-in. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here." : {
+    "Cloudflare didn't accept the saved sign-in. Your EmDash sites are unchanged. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here." : {
 
     },
     "Cloudflare didn't accept the sign-in. Nothing was published, and your edits are saved. Try again, or paste a Cloudflare API token in Settings ▸ Advanced ▸ Credentials." : {
@@ -2668,9 +2680,6 @@
     "Couldn't publish this comment right now. It will be published the next time this site syncs." : {
 
     },
-    "Couldn't reach Cloudflare. Try again in a moment." : {
-
-    },
     "Couldn't reach your inbox." : {
 
     },
@@ -2696,9 +2705,6 @@
 
     },
     "Couldn't run the check" : {
-
-    },
-    "Couldn't sign in to Cloudflare. Try again in a moment." : {
 
     },
     "Couldn't update this file — see the debug log for details." : {
@@ -6848,9 +6854,6 @@
 
     },
     "Your Cloudflare account already has an AI Search setup for another site under the name Anglesite uses for %@." : {
-
-    },
-    "Your Cloudflare sign-in can't read your EmDash sites, so they can't be found. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here." : {
 
     },
     "Your Cloudflare token can't manage KV namespaces — recreate it from Settings ▸ Advanced ▸ Credentials." : {
