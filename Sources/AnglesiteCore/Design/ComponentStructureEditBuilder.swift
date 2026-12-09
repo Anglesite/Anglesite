@@ -4,8 +4,43 @@ import Foundation
 /// ops (`insert-node`, `move-node`, `remove-node`, `set-attr`). Pure and testable — no MCP/router
 /// dependency, mirrors `ComponentStyleEditBuilder`'s shape exactly.
 public enum ComponentStructureEditBuilder {
+    /// One component import a raw insert needs — mirrors the sidecar's `component.node.imports`
+    /// entry (`anglesite-skills#475`). Exactly one of `componentPath` (project-relative `.astro`;
+    /// the sidecar computes the specifier for the edited file) or `specifier` (verbatim, e.g. an
+    /// `@/` alias or a package) is set. The sidecar validates both; the app only carries them.
+    public struct RawImport: Equatable, Codable, Sendable {
+        public var localName: String
+        public var componentPath: String?
+        public var specifier: String?
+
+        public init(localName: String, componentPath: String? = nil, specifier: String? = nil) {
+            self.localName = localName
+            self.componentPath = componentPath
+            self.specifier = specifier
+        }
+
+        /// Reads one entry from a sidecar reply (the delete inverse's `node.imports`). `nil` when
+        /// the entry has no string `localName` or neither source field.
+        public init?(json: JSONValue) {
+            guard case .object(let obj) = json, case .string(let name)? = obj["localName"] else { return nil }
+            var path: String?
+            var spec: String?
+            if case .string(let p)? = obj["componentPath"] { path = p }
+            if case .string(let s)? = obj["specifier"] { spec = s }
+            guard path != nil || spec != nil else { return nil }
+            self.init(localName: name, componentPath: path, specifier: spec)
+        }
+
+        var jsonValue: JSONValue {
+            var obj: [String: JSONValue] = ["localName": .string(localName)]
+            if let componentPath { obj["componentPath"] = .string(componentPath) }
+            if let specifier { obj["specifier"] = .string(specifier) }
+            return .object(obj)
+        }
+    }
+
     /// New-node spec for `insertNode` — mirrors the plugin's `component.node` schema.
-    public enum NodeSpec: Equatable, Codable {
+    public enum NodeSpec: Equatable, Codable, Sendable {
         /// A plain HTML element, inserted by tag name — the plugin owns what the new element's
         /// markup looks like, so the app only names the tag.
         case element(tag: String)
@@ -18,9 +53,11 @@ public enum ComponentStructureEditBuilder {
         /// entirely (not sent as null) for the default slot.
         case slot(name: String? = nil)
         /// Pre-serialized markup, inserted verbatim — used when reinstating a block whose
-        /// content the app already has (e.g. undo of a delete), not when creating a brand-new
-        /// empty node.
-        case raw(markup: String)
+        /// content the app already has (e.g. undo of a delete, or block Paste #2316), not when
+        /// creating a brand-new empty node. `imports` are the component imports the markup needs;
+        /// the sidecar adds each one the edited file lacks (`anglesite-skills#475`). Empty is
+        /// omitted from the wire, so a plain raw insert keeps its `{kind, markup}` shape.
+        case raw(markup: String, imports: [RawImport] = [])
 
         var jsonValue: JSONValue {
             switch self {
@@ -32,8 +69,10 @@ public enum ComponentStructureEditBuilder {
                 var obj: [String: JSONValue] = ["kind": .string("slot")]
                 if let name { obj["slotName"] = .string(name) }
                 return .object(obj)
-            case .raw(let markup):
-                return .object(["kind": .string("raw"), "markup": .string(markup)])
+            case .raw(let markup, let imports):
+                var obj: [String: JSONValue] = ["kind": .string("raw"), "markup": .string(markup)]
+                if !imports.isEmpty { obj["imports"] = .array(imports.map(\.jsonValue)) }
+                return .object(obj)
             }
         }
     }
@@ -247,6 +286,29 @@ public enum ComponentStructureEditBuilder {
         )
     }
 
+    /// Builds the `duplicateBlock` message (#2351): the sidecar copies `nodeId`'s exact source
+    /// markup, children included, in again right after it, as its next sibling. The reply's
+    /// `inverse` is a `deleteBlock` of the copy, so the reply's `inverseNodeId` is the copy's id.
+    public static func duplicateBlock(
+        id: String,
+        path: String,
+        baseVersion: String,
+        nodeId: String
+    ) -> EditMessage {
+        EditMessage(
+            id: id,
+            path: path,
+            selector: nil,
+            op: EditMessage.Op.duplicateBlock,
+            component: .object([
+                "path": .string(path),
+                "baseVersion": .string(baseVersion),
+                "nodeId": .string(nodeId),
+            ]),
+            value: nil
+        )
+    }
+
     /// Builds the `editText` message: replace `textNodeId`'s rich-text runs. `runs` encodes to
     /// the sidecar's ACTUAL wire shape — `{text, marks: ("strong"|"em"|"code")[], href?}`
     /// (`apply-edit-schema.mjs`'s `runs` field, consumed by `text-run-edit.mjs`'s
@@ -269,37 +331,35 @@ public enum ComponentStructureEditBuilder {
                 "path": .string(path),
                 "baseVersion": .string(baseVersion),
                 "textNodeId": .string(textNodeId),
-                "runs": .array(runs.map(wireRun)),
+                "runs": .array(runs.flatMap { wireRuns($0) }),
             ]),
             value: nil
         )
     }
 
-    /// Maps one `RichTextRun` to the sidecar's flat `{text, marks, href?}` wire shape.
+    /// Flattens one `RichTextRun` into the sidecar's flat `{text, marks, href?}` wire runs.
     /// `.link` carries no mark of its own on the wire — the sidecar's `serializeRuns` wraps in
-    /// `<a href="...">` purely from `href`'s presence — so `.link` contributes `href` and an
-    /// empty `marks` array. `.children` (nested runs) has NO wire equivalent (the sidecar's
-    /// schema/serializer is a flat list, one level, no nesting) — deliberately dropped here
-    /// rather than mis-encoded; a run with non-empty `children` loses that nested content on the
-    /// wire, which is an honest, documented gap, not silent corruption.
-    private static func wireRun(_ run: RichTextRun) -> JSONValue {
-        var obj: [String: JSONValue] = ["text": .string(run.text)]
+    /// `<a href="...">` from `href` alone. A run with `children` (formatting inside formatting,
+    /// e.g. italic inside bold) becomes one wire run per innermost child, each with every mark
+    /// and link around it. Dropping the children instead, as this did before #2393, saved the
+    /// text with only the outer format and lost the inner one.
+    static func wireRuns(_ run: RichTextRun, marks: [String] = [], href: String? = nil) -> [JSONValue] {
+        var marks = marks
+        var href = href
         switch run.kind {
-        case .text:
-            obj["marks"] = .array([])
-        case .strong:
-            obj["marks"] = .array([.string("strong")])
-        case .em:
-            obj["marks"] = .array([.string("em")])
-        case .code:
-            obj["marks"] = .array([.string("code")])
+        case .text: break
+        case .strong, .em, .code:
+            if !marks.contains(run.kind.rawValue) { marks.append(run.kind.rawValue) }
         case .link:
-            obj["marks"] = .array([])
-            if let href = run.href {
-                obj["href"] = .string(href)
-            }
+            href = run.href ?? href
         }
-        return .object(obj)
+        if let children = run.children, !children.isEmpty {
+            return children.flatMap { wireRuns($0, marks: marks, href: href) }
+        }
+        let canonical = ["strong", "em", "code"].filter(marks.contains)
+        var obj: [String: JSONValue] = ["text": .string(run.text), "marks": .array(canonical.map(JSONValue.string))]
+        if let href { obj["href"] = .string(href) }
+        return [.object(obj)]
     }
 
     /// Builds the `setDesignToken` message: patch `token`'s value in `global.css`'s light

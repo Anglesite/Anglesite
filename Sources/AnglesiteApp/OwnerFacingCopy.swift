@@ -137,6 +137,10 @@ enum OwnerFacingCopy {
         let consequence: String
         let page: String?
         let detail: String?
+        /// What "Show the Page" marks on the page, for a finding that is page text (#2306).
+        var reveal: FindingReveal? = nil
+        /// The repair the sheet offers, when the scan says the app may make one (#2306).
+        var repair: FindingRepair? = nil
     }
 
     /// The owner-facing reading of a blocker the pre-deploy scan reported.
@@ -188,12 +192,16 @@ enum OwnerFacingCopy {
         }
         let detail = failure.category == .appOwnedScriptRestored
             ? gateDetail(message: nil, detail: failure.detail, remediation: failure.remediation, file: nil)
-            : gateDetail(message: failure.message, detail: failure.detail, remediation: failure.remediation, file: failure.file)
+            : gateDetail(message: failure.message, detail: failure.detail, remediation: failure.remediation, file: failure.file, location: failure.location)
+        let page = failure.file.flatMap(PreDeployCheck.pageAddress(forPublishedFile:))
+        let reveal = FindingReveal(category: failure.category, location: failure.location)
         return GateFinding(
             title: title,
             consequence: consequence,
-            page: failure.file.flatMap(PreDeployCheck.pageAddress(forPublishedFile:)),
-            detail: detail
+            page: page,
+            detail: detail,
+            reveal: reveal,
+            repair: FindingRepair(fix: failure.fix, file: failure.file, page: page, reveal: reveal)
         )
     }
 
@@ -247,14 +255,20 @@ enum OwnerFacingCopy {
             title: title,
             consequence: consequence,
             page: warning.file.flatMap(PreDeployCheck.pageAddress(forPublishedFile:)),
-            detail: gateDetail(message: warning.message, detail: warning.detail, remediation: warning.remediation, file: warning.file)
+            detail: gateDetail(message: warning.message, detail: warning.detail, remediation: warning.remediation, file: warning.file, location: warning.location)
         )
     }
 
     /// The scan's technical wording, one line per field, for the Show Details disclosure. `nil` when
     /// the scan gave nothing beyond the category.
-    private static func gateDetail(message: String?, detail: String?, remediation: String?, file: String?) -> String? {
-        let lines = [message, detail, remediation, file]
+    /// With a `location` (#2306), the file line also says where in the file, with the scan's
+    /// masked excerpt.
+    private static func gateDetail(
+        message: String?, detail: String?, remediation: String?, file: String?,
+        location: PreDeployCheck.Location? = nil
+    ) -> String? {
+        let place = location.map { $0.detailLine(file: file) } ?? file
+        let lines = [message, detail, remediation, place]
             .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
         var seen = Set<String>()

@@ -349,6 +349,10 @@ export interface RichTextEditorOptions {
   /** How long a blur waits before ending the session, so focus churn around native UI or a
    *  breakpoint frame doesn't end an edit that never really lost focus (#2216). */
   blurExitDelayMs?: number;
+  /** Called with `true` when a text session starts and `false` when it ends, so the host knows
+   *  when Cut/Paste belong to the text rather than to the selected block (#2316). Switching
+   *  straight from one block to another reports `false` then `true`. */
+  onEditingChange?: (editing: boolean) => void;
 }
 
 const DEFAULT_DEBOUNCE_MS = 400;
@@ -371,6 +375,7 @@ export class RichTextEditor {
   #unsubscribeEngine: (() => void) | null = null;
   #blurExitDelayMs: number;
   #blurTimer: ReturnType<typeof setTimeout> | null = null;
+  #onEditingChange: ((editing: boolean) => void) | undefined;
   /** The selection saved by `beginLinkEdit`, while the native link popover holds the session. */
   #held: HeldLinkSelection | null = null;
   #onInput = () => this.#committer.notifyChange();
@@ -402,6 +407,7 @@ export class RichTextEditor {
     this.#engine = engine;
     this.#committer = new DebouncedCommitter(() => this.#commit(), options.debounceMs ?? DEFAULT_DEBOUNCE_MS);
     this.#blurExitDelayMs = options.blurExitDelayMs ?? DEFAULT_BLUR_EXIT_DELAY_MS;
+    this.#onEditingChange = options.onEditingChange;
   }
 
   /** Whether a link edit currently holds the session open (`beginLinkEdit` → commit/cancel). */
@@ -487,6 +493,7 @@ export class RichTextEditor {
     el.contentEditable = "true";
     this.#attach(el);
     el.focus();
+    this.#onEditingChange?.(true);
 
     // Design doc §7a's known limitation: any applied op makes the host re-render the whole block
     // subtree (BreakpointCanvas#render), which can replace `el` with a fresh node carrying the same
@@ -505,6 +512,7 @@ export class RichTextEditor {
     this.#unsubscribeEngine?.();
     this.#unsubscribeEngine = null;
     this.#committer.flush();
+    const wasEditing = this.#activeElement !== null;
     if (this.#activeElement) {
       this.#activeElement.removeEventListener("input", this.#onInput);
       this.#activeElement.removeEventListener("blur", this.#onBlur);
@@ -514,6 +522,7 @@ export class RichTextEditor {
     this.#activeBlockId = null;
     this.#activeElement = null;
     this.#baselineRuns = [];
+    if (wasEditing) this.#onEditingChange?.(false);
   }
 
   // The three format commands all derive their Document from the active element rather than letting

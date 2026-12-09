@@ -3,13 +3,9 @@ import Testing
 
 @Suite("WYSIWYGOpTranslator")
 struct WYSIWYGOpTranslatorTests {
-    // NOTE: the plan/brief named this test "...ToRawNodeInsert" and originally asserted
-    // node["kind"] == "raw", but that's unreachable: `BlockNodeContent` (kind/componentName/
-    // props/slots/sourceSpan/richText) carries no pre-serialized markup, and `nodeSpec(for:)`
-    // (as literally specified by the brief) never constructs `.raw(markup:)` — only
-    // `.component(...)`/`.element(...)`. Asserting "raw" here is a stale artifact from an
-    // earlier design iteration; fixed to assert the actual, implementable-from-available-data
-    // behavior. Flagged as a concern in the task report rather than silently reinterpreted.
+    // A fresh insert (no `markup`) still becomes a component/element node — see
+    // `translatesPastedBlockMarkupToRawInsert` in `AnglesiteCorePortableTests` for the `raw`
+    // path a pasted block takes (#2316).
     @Test func translatesInsertBlockToComponentNodeInsert() {
         let content = BlockNodeContent(
             kind: .astro, componentName: "p", props: [:], slots: [:], sourceSpan: [0, 0], richText: nil)
@@ -163,5 +159,21 @@ struct WYSIWYGOpTranslatorTests {
         }
         #expect(node["kind"] == .string("component"))
         #expect(component["manifestBlock"] == nil)
+    }
+
+    // #2351: a duplicate names the original by id, so the sidecar copies its whole subtree from
+    // the source. A plain insertBlock would name only the tag and lose the children.
+    @Test func translatesDuplicateInsertToDuplicateBlockByOriginalId() {
+        let content = BlockNodeContent(
+            kind: .element, componentName: "section", props: ["class": .string("hero")],
+            slots: ["default": ["n6", "n7"]], sourceSpan: [10, 90], duplicateOf: "n5")
+        let op = Op.insertBlock(parentId: rootParentID, slot: "default", index: 3, newId: "app-uuid", block: content)
+        let message = WYSIWYGOpTranslator.translate(op, requestId: "req-9", path: "src/pages/index.astro", baseVersion: "sha256:abc", rootId: "n0")
+        #expect(message.op == EditMessage.Op.duplicateBlock)
+        #expect(message.component == .object([
+            "path": .string("src/pages/index.astro"),
+            "baseVersion": .string("sha256:abc"),
+            "nodeId": .string("n5"),
+        ]))
     }
 }

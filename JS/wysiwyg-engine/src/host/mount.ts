@@ -11,7 +11,8 @@ import { DragReorderController, computeDropTarget } from "../drag-drop.js";
 import { renderHoverOutline } from "./hover-outline.js";
 import { wireImageDrop } from "./image-drop.js";
 import { bootPageBridge } from "./page-bridge.js";
-import { showToast } from "./toast.js";
+import { ensureAnnouncer, showToast } from "./toast.js";
+import { setStrings, t } from "../strings.js";
 import { computeHandleRect, findBlockElement } from "../selection.js";
 import { BLOCK_ID_ATTR } from "../hit-test.js";
 import { ROOT_PARENT_ID } from "../types.js";
@@ -35,7 +36,7 @@ declare global {
     __anglesiteWysiwygKeyboardNav?: KeyboardNavigation;
     __anglesiteWysiwygAccessibility?: AccessibilityAnnotator;
     __anglesiteWysiwygMount?: {
-      mount: (initialModel: BlockModel, displayNames?: Record<string, string>, selectedBlockId?: BlockId | null) => WysiwygEngine;
+      mount: (initialModel: BlockModel, displayNames?: Record<string, string>, selectedBlockId?: BlockId | null, strings?: Record<string, string>) => WysiwygEngine;
       unmount: () => void;
       dropTargetAt: (x: number, y: number) => { parentId: string; slot: string; index: number };
     };
@@ -382,10 +383,20 @@ snapshotSourceAnnotations(document);
 // WysiwygEngine needs an initialModel, which is only known once the native host has fetched one —
 // so this just exposes a `mount()` entry point the Swift host calls via `evaluateJavaScript`.
 window.__anglesiteWysiwygMount = {
-  mount(initialModel: BlockModel, displayNames: Record<string, string> = {}, selectedBlockId: BlockId | null = null): WysiwygEngine {
+  mount(
+    initialModel: BlockModel,
+    displayNames: Record<string, string> = {},
+    selectedBlockId: BlockId | null = null,
+    strings: Record<string, string> = {},
+  ): WysiwygEngine {
+    // The app's translations of the engine's own text (#2408), installed before anything below
+    // can render a label or a notice.
+    setStrings(strings);
     // Idempotent: dispose any already-mounted engine/RichTextEditor/QualityGateChips first (#1225
     // final-review round 2, Finding B) — see the original comment on this behavior for why.
     disposeMounted();
+    // Before any notice can show, so VoiceOver reads the first one too.
+    ensureAnnouncer();
     const transport = new NativeHostTransport();
     // Only the ops path is wrapped: it tells the dev server which writes are the editor's own, so
     // a text edit no longer reloads the page and replaces this engine (#2214).
@@ -403,7 +414,12 @@ window.__anglesiteWysiwygMount = {
     disposeStamping = wireBlockStamping(engine);
     disposeSetAside = wireSetAsideNotice(engine);
     window.__anglesiteWysiwygEngine = engine;
-    window.__anglesiteWysiwygRichTextEditor = new RichTextEditor(engine);
+    // The host gates its block Cut/Paste on this (#2316): while a text session is open, Edit ▸
+    // Cut/Paste act on the text, as the owner expects, not on the whole block.
+    window.__anglesiteWysiwygRichTextEditor = new RichTextEditor(engine, {
+      onEditingChange: (editing) =>
+        window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "text-editing-changed", editing }),
+    });
     // Same `transport` instance passed to both — `NativeHostTransport` implements both
     // `HostTransport` and `QualityGateTransport` (#1226 Task 12), so one object owns the whole
     // `window.__anglesiteWysiwygHost` bridge.
@@ -424,6 +440,7 @@ window.__anglesiteWysiwygMount = {
       // dispatched independently, so a fast select-then-Tab could otherwise land the focus
       // request against native's still-stale prior selection.
       (direction, blockId) => window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "focus-inspector", direction, blockId }),
+      () => showToast(t("keyboard.lockedText")),
     );
     window.__anglesiteWysiwygAccessibility = new AccessibilityAnnotator(engine, displayNames);
     // `wireSelection` below posts every `"selection-changed"` engine event to native regardless of

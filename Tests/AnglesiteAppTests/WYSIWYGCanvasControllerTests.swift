@@ -95,6 +95,49 @@ struct WYSIWYGCanvasControllerTests {
         #expect(parent?.slots["main"]?.first == "b2")
     }
 
+    @Test("duplicateSelectedBlock names the original and gives the copy its own children (#2351)")
+    func duplicateSelectedBlockCopiesChildrenWithoutSharingThem() async {
+        let heading = BlockNode(id: "h", kind: .text, componentName: "h2", props: [:], slots: [:], sourceSpan: [10, 20])
+        let section = BlockNode(id: "s", kind: .element, componentName: "section", props: [:], slots: ["default": ["h"]], sourceSpan: [0, 30])
+        let initial = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: ["s"], blocks: ["s": section, "h": heading])
+        let controller = WYSIWYGCanvasController(initialModel: initial, transport: StubWYSIWYGHostTransport(model: initial))
+        var submitted: Op?
+        controller.addOpAppliedListener { op, _, _ in submitted = op }
+        controller.selectedBlockId = "s"
+
+        await controller.duplicateSelectedBlock()
+
+        guard case .insertBlock(_, _, _, let newId, let content)? = submitted else {
+            Issue.record("expected an insertBlock, got \(String(describing: submitted))")
+            return
+        }
+        #expect(content.duplicateOf == "s")
+        #expect(controller.model.rootIds == ["s", newId])
+        let copyChildren = controller.model.blocks[newId]?.slots["default"] ?? []
+        #expect(copyChildren.count == 1)
+        #expect(copyChildren.first != "h")
+        #expect(controller.model.blocks["s"]?.slots["default"] == ["h"])
+    }
+
+    @Test("duplicateSelectedBlock keeps the plain insert for a leaf block (#2351)")
+    func duplicateSelectedLeafBlockDoesNotNameTheOriginal() async {
+        let paragraph = BlockNode(id: "p", kind: .text, componentName: "p", props: [:], slots: [:], sourceSpan: [0, 10])
+        let initial = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: ["p"], blocks: ["p": paragraph])
+        let controller = WYSIWYGCanvasController(initialModel: initial, transport: StubWYSIWYGHostTransport(model: initial))
+        var submitted: Op?
+        controller.addOpAppliedListener { op, _, _ in submitted = op }
+        controller.selectedBlockId = "p"
+
+        await controller.duplicateSelectedBlock()
+
+        guard case .insertBlock(_, _, _, _, let content)? = submitted else {
+            Issue.record("expected an insertBlock, got \(String(describing: submitted))")
+            return
+        }
+        #expect(content.duplicateOf == nil)
+        #expect(controller.model.rootIds.count == 2)
+    }
+
     @Test("locate finds a root block's parent/slot/index")
     func locateFindsRootBlock() {
         let existing = BlockNode(id: "b1", kind: .text, componentName: "p", props: [:], slots: [:], sourceSpan: [0, 0])
@@ -232,6 +275,26 @@ struct WYSIWYGCanvasControllerTests {
         let script = WYSIWYGCanvasController.mountScript(for: model, displayNames: [:], selectedBlockId: "b1")
 
         #expect(script.hasSuffix(", \"b1\")"))
+    }
+
+    @Test("mountScript passes the engine's translated text as a fourth argument (#2408)")
+    func mountScriptPassesStrings() throws {
+        let model = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: [], blocks: [:])
+        let strings = ["selectionToolbar.accept": "Accepter", "imageDrop.failed": "Échec, réessayez"]
+
+        let script = WYSIWYGCanvasController.mountScript(for: model, displayNames: [:], selectedBlockId: "b1", strings: strings)
+
+        let marker = ", \"b1\", "
+        let range = try #require(script.range(of: marker))
+        let stringsJSON = String(script[range.upperBound...].dropLast())
+        #expect(try JSONDecoder().decode([String: String].self, from: Data(stringsJSON.utf8)) == strings)
+    }
+
+    @Test("WYSIWYGEngineStrings has text for every entry (#2408)")
+    func engineStringsTableIsComplete() {
+        // The key set itself is checked against the engine by `strings.test.ts`; here, only that
+        // every entry resolves to text (a missing catalog entry still yields its default).
+        #expect(WYSIWYGEngineStrings.table.values.allSatisfy { !$0.isEmpty })
     }
 
     @Test("unmountScript is the literal unmount() call")

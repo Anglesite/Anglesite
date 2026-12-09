@@ -10,16 +10,13 @@
 3 Sources/AnglesiteApp/DevicePairingSettingsView.swift
 2 Sources/AnglesiteApp/DomainConfigAuditModel.swift
 1 Sources/AnglesiteApp/EffectsGalleryView.swift
-2 Sources/AnglesiteApp/FileEditorModel.swift
+1 Sources/AnglesiteApp/FileEditorModel.swift
 1 Sources/AnglesiteApp/FocusedSite.swift
 4 Sources/AnglesiteApp/FollowersModel.swift
 1 Sources/AnglesiteApp/FollowersView.swift
 1 Sources/AnglesiteApp/HardenModel.swift
 2 Sources/AnglesiteApp/InsertCommands.swift
 1 Sources/AnglesiteApp/InvisiblePublishCoordinator.swift
-2 Sources/AnglesiteApp/OnionRoutingModel.swift
-2 Sources/AnglesiteApp/PreviewView.swift
-1 Sources/AnglesiteApp/RepurposeModel.swift
 1 Sources/AnglesiteApp/RestrictedPostPublisher.swift
 1 Sources/AnglesiteApp/SafariVerificationModel.swift
 3 Sources/AnglesiteApp/SettingsView.swift

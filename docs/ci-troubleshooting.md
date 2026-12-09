@@ -16,11 +16,41 @@ diagnosing a *red CI run*, not about how to run the suites yourself.
 The `changes` job (first in the workflow) diffs the push/PR against its base
 and sets one boolean output per path group (`swift`, `js`, `wysiwyg`,
 `safariExt`, `template`, `helpBook`, `workers`). Every other job except
-`reuse-lint` and the final `ci` aggregator is conditional on one of those
+`reuse-lint`, `workflow-lint` and the final `ci` aggregator is conditional on one of those
 outputs, so most red runs are scoped to the area you actually touched. If a
 job you expected to run shows as *skipped* instead, check `changes`' own
 "Detect changed paths" step output first — a path you touched may not be in
 any group's match list (see the `matches` patterns in that step).
+
+**The macOS lanes have their own, narrower groups.** `swift` is broad
+(`scripts/**` included) and gates the Linux and lint lanes, which start at
+once on ubuntu runners. The four macOS lanes share five runner slots with
+every other PR, so they are gated on three groups that list only what those
+lanes read: `swiftMac` (`xcode27-compile`, `ios-build`), `swiftMacTsan`
+(`concurrency-tsan`) and `swiftMacTest` (`build-test`, which adds the
+template, the attribution manifests and its own scripts). So a PR that
+changes only a script no macOS job runs, or only the Flatpak manifest,
+skips all four; a template-only PR runs `build-test` alone. If you add a
+step to a macOS job that runs a script, add that script (and anything it
+sources) to the job's group: the `workflow-lint` lane runs
+`scripts/check-ci-path-filters.py`, which fails when a macOS job uses a
+path under `scripts/`, `container/`, `Resources/` or `.github/actions/`
+that its group does not list, or when a group drops one of the inputs every
+Swift build reads.
+
+**`build-test` and `concurrency-tsan` skip app-only PRs.** A PR whose only
+Swift-relevant changes are under `Sources/AnglesiteApp`,
+`Tests/AnglesiteAppTests` or `Tests/AnglesiteIntentsTests` does not run
+those two jobs. Those three targets are gated on `#if compiler(>=6.4)` in
+`Package.swift`, and the `macos-26` image's newest Xcode is 26.x (Swift
+6.3), so neither job has them in its package graph: there is nothing in
+the PR for them to build or test. `xcode27-compile` and `ios-build` still
+run. This is why `build-test` shows as *skipped* on such a PR, and it is
+correct only while that image has no Xcode 27. When it gets one, both jobs
+start compiling and running those targets, and `build-test`'s last step
+("Guard the app-only path skip") reports an error on every run and fails
+on `main`. The fix is one line: empty the `app_only` list in the `changes`
+job, then delete the guard step.
 
 The `ci` job at the end is the single required-status-check: it fails loudly
 if `changes` itself errored (which would otherwise silently skip everything
@@ -47,14 +77,15 @@ in this repo's Swift code.
 ## `build-test` — main macOS build/test (macos-26)
 
 **What it runs:** checks out the sibling `anglesite-skills` plugin (pinned to
-a specific tag — see `ref: v1.9.0` in the job), installs its deps, verifies
+a specific tag — see `ref: v1.15.0` in the job), installs its deps, verifies
 the `container-image.json`, `website-template.json` and `emdash-site.json`
 attributions manifests, builds the package in debug, runs the full `swift test --parallel`
 (skipping the timing-sensitive filter), then runs the timing-sensitive
 suites in their own isolated `swift test` process (see below), checks for
 leaked test `UserDefaults` suites, builds the DocC documentation for the
-library targets (see below), builds in release, and — only on `main` —
-saves the SwiftPM `.build` cache. The timing-sensitive and DocC steps were
+library targets (see below), and — only on `main` — saves the SwiftPM
+`.build` cache. Last, except on pull requests, it builds the package in
+release (see "Release build" below). The timing-sensitive and DocC steps were
 separate macOS jobs until [#1865](https://github.com/Anglesite/Anglesite/issues/1865):
 each rebuilt the same package for minutes to run seconds of checks, and each
 queued up to an hour for one of the org's five concurrent macOS runner
@@ -86,8 +117,12 @@ See [#644](https://github.com/Anglesite/Anglesite/issues/644) /
   manifest":** you added/removed/upgraded an npm dependency in the sidecar's
   `node_modules`, `Resources/Template/` or the EmDash overlay
   (`Resources/Template/emdash/package-lock.json`, #2088) without regenerating
-  the committed manifest. Run `scripts/generate-npm-attributions.mjs` locally
-  against the same input and commit the diff. The website-template and
+  the committed manifest. Run `scripts/generate-attributions.sh` (or
+  `scripts/generate-npm-attributions.mjs` against the same input) locally and
+  commit the diff. The container-image manifest comes from a separate
+  Linux-targeted install of the sidecar (linux arm64 + x64, via
+  `scripts/generate-container-attributions.sh`), so it matches what the images
+  ship and regenerates the same on any host. The website-template and
   emdash-site manifests are arm64-only (`npm ci` pulls `@esbuild/darwin-arm64`
   and friends), which is why these checks live here (macos-26) and not in the
   Linux `template-worker` lane; on another platform,
@@ -108,7 +143,14 @@ See [#644](https://github.com/Anglesite/Anglesite/issues/644) /
   `error: fatalError` sentinel at the tail otherwise (misdiagnosed as a
   toolchain crash four times before this annotation step existed — see
   [#1335](https://github.com/Anglesite/Anglesite/issues/1335)). Check the job
-  summary/annotations, not just the raw log tail.
+  summary/annotations, not just the raw log tail. `linux-build-test` has the
+  same steps (see its paragraph below).
+- **Fails at "Test" with a failing test:** the same step annotates each issue
+  that Swift Testing records (`✘ Test "…" recorded an issue at File.swift:L:C: …`,
+  or `✘ Test name() …` for a test with no display name) on its source line,
+  and lists them in the job summary above the log tail (#2405). Swift Testing
+  prints a bare file name, so the annotation has no file location when two
+  files in the repo share that name.
 - **Fails at "Check no test UserDefaults suites leaked":** a test used a
   hand-rolled `UserDefaults(suiteName:)` instead of
   `AnglesiteTestSupport`'s `TemporaryUserDefaults` and left a plist behind.
@@ -496,6 +538,28 @@ expected only until [#1467](https://github.com/Anglesite/Anglesite/issues/1467)
 lands; if you see the skip warning after that PR merged, something removed
 `REUSE.toml`.
 
+## `workflow-lint` — no `pull_request_target` / `workflow_run` (ubuntu-latest)
+
+**What it runs:** `scripts/check-workflow-triggers.sh` over every `*.yml` /
+`*.yaml` under `.github/workflows/` and `.github/actions/`, then its own test,
+`scripts/check-workflow-triggers.test.sh`. Not gated on the `changes` path
+filter: a new workflow file matches no path group, so a gated lane would skip
+the very PR that adds one
+([#2363](https://github.com/Anglesite/Anglesite/issues/2363)).
+
+**What a red usually means:** a file uses the `pull_request_target` trigger,
+uses the `workflow_run` trigger, or reads `github.event.workflow_run.head_*` /
+`workflow_run.pull_requests` (dot or bracket notation). All of these can run
+fork-controlled code or artifacts with this repo's secrets
+([GitHub Security Lab: "pwn requests"](https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/)).
+Switch to plain `pull_request`. If the workflow truly needs the trigger and
+never runs the pull request's code or artifacts, add
+`# workflow-trigger-check: allow <pull_request_target|workflow_run> -- <reason>`
+to the file and get it reviewed. The check ignores full-line comments only: a
+trailing `# … pull_request_target` comment on a code line also fails, so move
+that comment to its own line. A red in the test step means the check script
+itself changed behaviour.
+
 ## The JS/Node lanes (`wysiwyg-engine`, `safari-extension`, `template-worker`, `workers-tests`, `help-book-links`)
 
 These are the straightforward `ubuntu-latest` lanes: `npm ci` +
@@ -531,6 +595,94 @@ only built by the non-required Flatpak lane. A red here is either a
 genuine cross-platform-purity regression, or a change that needs the
 target's Linux compatibility explicitly extended in `Package.swift`.
 
+Like `build-test`, this lane runs its tests in two `swift test` processes:
+the main `Test` step skips `TIMING_SENSITIVE_TEST_FILTER`
+(`scripts/lib/timing-sensitive-tests.sh`), and
+`Test (timing-sensitive suites, isolated process)` runs
+`scripts/test-timing-sensitive.sh` with only those suites, away from the
+parallel load. On Linux only the portable suites in that list exist (for
+example `ProcessSupervisorRunLoggingPortableTests`); the Darwin-only names
+match nothing. A red in the isolated step is a real failure of a suite with
+a wall-clock bound, not cross-suite contention: reproduce it with
+`scripts/test-timing-sensitive.sh` in the `swift:6.3.3-noble` container.
+Both Linux test steps also tee their output and, on failure, run
+`scripts/annotate-swift-log.sh` (#2394), as `build-test` does: a test-target
+compile error shows as an annotation with a repo-relative path, and the job
+summary has the error digest. A failing *test* is annotated on its source
+line too, and listed in the summary above the log tail (#2405; see the
+`build-test` "failing test" bullet above).
+
+## Release build (`main` and manual runs only)
+
+`build-test`'s `swift build -c release` step does not run on pull requests.
+It cost about 5.5 of the job's 22 minutes on every push, to catch a rare
+kind of error: code that compiles in debug but not with optimization (a
+declaration that only exists under `#if DEBUG` used outside it, or an
+optimizer crash). It runs on every push to `main` that runs `build-test`,
+and on manual runs. So if `build-test` is red on `main` at "Build (release,
+not on pull requests)" while the PR that introduced the change was green,
+that is this trade-off, not a flake: the fix goes in a follow-up PR, and
+`swift build -c release` reproduces it locally. Two things to know when
+reading `main`'s history: a `main` run that was superseded while still
+pending never ran the step, so the first red run may cover several merges;
+and the step runs after the cache save, so a release failure does not cost
+later PRs their build cache. To check a risky branch before merging, start
+the workflow on it by hand (Actions ▸ CI ▸ Run workflow).
+
+## Self-hosted Mac runner
+
+One Apple-silicon Mac, registered to this repository with the label
+`anglesite-ci`, runs two things:
+
+- **`macos-selfhosted-nightly.yml`**: the full `scripts/swift-test.sh` run
+  under Xcode 27 with the container suites enabled, against `main`, every
+  night and on manual runs. It is the only place `AnglesiteAppTests`,
+  `AnglesiteIntentsTests` and the `ANGLESITE_CONTAINER_TESTS` /
+  `ANGLESITE_CONTAINER_E2E` suites execute
+  ([#1822](https://github.com/Anglesite/Anglesite/issues/1822)). It never
+  blocks a PR; a failure opens or updates the issue titled "CI: macOS
+  self-hosted nightly failing (Xcode 27 + container suites)".
+- **Any of `ci.yml`'s four macOS jobs that the `SELFHOSTED_MAC_JOBS`
+  repository variable names**, for pull requests from branches in this
+  repository. `gh variable set SELFHOSTED_MAC_JOBS --body "ios-build"` moves
+  one job; the value is a comma-separated list of job ids (`build-test`,
+  `concurrency-tsan`, `xcode27-compile`, `ios-build`). Fork PRs, Dependabot PRs
+  and pushes to `main` always use hosted runners.
+
+**If macOS jobs sit "Queued" with no runner picking them up,** the Mac is
+off, asleep or the runner is stopped, and the variable still points jobs at
+it. A queued job waits up to 24 hours. Send the jobs back to hosted runners
+with `gh variable delete SELFHOSTED_MAC_JOBS`, then re-run them. Check the
+runner with `gh api repos/Anglesite/Anglesite/actions/runners`.
+
+**What differs from a hosted runner.** The Mac has Xcode 27, so a job moved
+there builds and tests the Swift 6.4-only targets that `macos-26` leaves
+out: a job can fail there on code hosted CI never ran. It runs one job at a
+time. It is not wiped between jobs: `actions/checkout` cleans the workspace,
+but anything a job leaves elsewhere in the account's home (a leaked test
+`UserDefaults` suite, say) is still there for the next one. The account has
+no `sudo`, which is why the "Select latest available Xcode" steps use the
+Xcode the machine already has selected. Its tests share the machine-wide
+`scripts/swift-test.sh` lock with anyone else testing on that Mac.
+
+**Security.** A workflow on any branch of this repository can target the
+runner, so anyone who can push a branch can run code on that Mac. That is
+why it runs as a dedicated standard account (jobs cannot read the owner's
+files or keychain, and cannot become admin), why the repository requires
+approval before any fork PR's workflows run (Settings ▸ Actions ▸ General),
+and why the routing in `ci.yml` checks that the PR's branch is in this
+repository. The account still has the Mac's network access. The runner is
+also persistent, and its own files belong to that account: a malicious job
+could alter the runner and so affect later jobs, including the nightly,
+whose token can write issues (and nothing else). Moving to a fresh VM per
+job would close that; until then, treat push access to this repository as
+access to that account. Do not put
+secrets in that account, and do not relax the fork-approval setting while
+the runner is registered.
+
+**Setup and removal:** `scripts/setup-selfhosted-mac-runner.sh` (usage at the
+top of the file).
+
 ## Cache-key troubleshooting (all lanes)
 
 Every SwiftPM-caching lane (`linux-build-test`, `build-test`,
@@ -559,6 +711,32 @@ since the last `Package.resolved` or toolchain change; check
 `gh cache list` for entries on `refs/heads/main`. Because a cancelled `main`
 run never reaches its save step, `main` runs are no longer cancelled by the
 next push (GitHub keeps one running + one pending per concurrency group).
+
+**The npm download caches follow the same rule.** The JS lanes install
+through the local `.github/actions/npm-ci` action instead of setup-node's
+`cache: npm`, which saved from every ref: each PR left about 950 MB of npm
+caches that only that PR could read, and four of them were enough to push
+the repo to its cap and evict a SwiftPM cache (measured 2026-12-08, when
+the ThreadSanitizer lane's cache disappeared that way). Entries are named
+`npm-<os>-<arch>-<project dir>-<lockfile hash>`. If `gh cache list` shows
+`node-cache-…` entries on `refs/pull/…` again, some lane has gone back to
+setup-node's built-in caching.
+
+**A restored cache only helps if file times match.** SwiftPM decides what
+to recompile from each source file's modification time, and a fresh
+checkout stamps every file with the current time. Until
+`scripts/ci-stable-source-mtimes.sh` was added, a cache hit skipped the
+dependencies but recompiled every module in this repo. The four caching
+lanes run that script straight after checkout; it gives each tracked file
+a time derived from its git blob hash, so unchanged files match the cache
+and changed ones do not. To check it is working, count the first-party
+`Compiling` lines in a PR's `Build (debug)` log: a PR that touches one
+file should rebuild that file's module and whatever depends on it, not all
+of `AnglesiteCore`. The benefit starts with the first `main` run that
+saves a cache *after* the script landed; a cache built before it has
+checkout-time stamps and matches nothing. If a lane ever reuses a stale
+object for a changed file, bump the cache key's version segment and look
+here first.
 
 ## Related tracking issues
 

@@ -33,10 +33,19 @@ public actor SidecarWYSIWYGHostTransport: WYSIWYGServerInvertibleTransport {
         let message = WYSIWYGOpTranslator.translate(
             envelope.op, requestId: envelope.id, path: path, baseVersion: envelope.targetVersion, rootId: rootId)
         var insertBlockContent: BlockNodeContent?
+        var isDuplicate = false
         if case .insertBlock(_, _, _, _, let block) = envelope.op {
-            insertBlockContent = block
+            // A duplicate (#2351) is a copy of the original's source markup, and a pasted block's
+            // markup (#2316) is the block's whole source: both already carry their props and text,
+            // so neither gets `applyInsertFollowUp` calls.
+            if block.duplicateOf != nil {
+                isDuplicate = true
+            } else if block.markup == nil {
+                insertBlockContent = block
+            }
         }
-        return await applyMessageAndAdapt(message, insertBlockContent: insertBlockContent, requestId: envelope.id)
+        return await applyMessageAndAdapt(
+            message, insertBlockContent: insertBlockContent, requiresServerInverse: isDuplicate, requestId: envelope.id)
     }
 
     public func applyServerInverse(_ inverse: WireInverse, requestId: String) async -> (result: OpResult, serverInverse: WireInverse?) {
@@ -55,7 +64,7 @@ public actor SidecarWYSIWYGHostTransport: WYSIWYGServerInvertibleTransport {
         // already-serialized markup — so unlike a fresh `insertBlock` translated from an `Op`,
         // replaying one never needs the props/richText follow-up dance below.
         let message = EditMessage(id: requestId, path: path, selector: nil, op: inverse.op, component: inverse.component, value: nil)
-        return await applyMessageAndAdapt(message, insertBlockContent: nil, requestId: requestId)
+        return await applyMessageAndAdapt(message, insertBlockContent: nil, requiresServerInverse: false, requestId: requestId)
     }
 
     /// Shared apply+re-fetch+adapt core for `sendOpReportingServerInverse`/`applyServerInverse` —
@@ -63,8 +72,14 @@ public actor SidecarWYSIWYGHostTransport: WYSIWYGServerInvertibleTransport {
     /// `inverseOp`/`inverseComponent` decode (Task 4) into a `WireInverse` on success.
     /// `insertBlockContent` is non-nil only for a translated `Op.insertBlock` (never for a
     /// replayed `WireInverse` — see `applyServerInverse`'s doc comment above).
+    ///
+    /// `requiresServerInverse` is true for a duplicate (#2351). Its only correct undo is the
+    /// sidecar's `deleteBlock` of the copy: the client-side fallback
+    /// (`WYSIWYGOpInverter.invert`) names the app-side `newId`, which the sidecar has never seen.
+    /// So an applied reply with no inverse is reported as a rejection that still carries the
+    /// fresh model: the canvas shows the copy, and no wrong undo step is registered.
     private func applyMessageAndAdapt(
-        _ message: EditMessage, insertBlockContent: BlockNodeContent?, requestId: String
+        _ message: EditMessage, insertBlockContent: BlockNodeContent?, requiresServerInverse: Bool, requestId: String
     ) async -> (result: OpResult, serverInverse: WireInverse?) {
         let reply = await editRouter.apply(message)
         switch reply.status {
@@ -83,7 +98,17 @@ public actor SidecarWYSIWYGHostTransport: WYSIWYGServerInvertibleTransport {
                 } else {
                     serverInverse = nil
                 }
-                return (.applied(model: PageModelBlockAdapter.adapt(fresh)), serverInverse)
+                let freshModel = PageModelBlockAdapter.adapt(fresh)
+                if requiresServerInverse, serverInverse == nil {
+                    await LogCenter.shared.append(
+                        source: "wysiwyg", stream: .stderr,
+                        text: "\(message.op) applied to \(path) but the reply had no inverse; no undo step registered")
+                    return (.rejected(
+                        reason: .hostError,
+                        message: "The block was duplicated, but this change can't be undone.",
+                        freshModel: freshModel), nil)
+                }
+                return (.applied(model: freshModel), serverInverse)
             } catch {
                 // The write landed but the re-fetch failed — surface as a host error with no
                 // fresh model rather than silently claiming success without a model to show.

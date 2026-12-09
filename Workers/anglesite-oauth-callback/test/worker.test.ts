@@ -67,10 +67,27 @@ describe("GET /atproto/client-metadata.json", () => {
     expect(body.dpop_bound_access_tokens).toBe(true);
   });
 
-  it("declares the atproto transition scope", async () => {
+  it("declares the granular scope: written collections and image blobs only", async () => {
     const response = await get("/atproto/client-metadata.json");
     const body = (await response.json()) as { scope: string };
-    expect(body.scope).toBe("atproto transition:generic");
+    expect(body.scope.split(" ")).toEqual([
+      "atproto",
+      "repo:app.bsky.feed.post?action=create",
+      "repo:site.standard.publication?action=create&action=update",
+      "repo:site.standard.document",
+      "repo:site.standard.graph.subscription",
+      "blob:image/*",
+    ]);
+  });
+
+  it("never declares a transitional or wildcard scope (#2347)", async () => {
+    const response = await get("/atproto/client-metadata.json");
+    const body = (await response.json()) as { scope: string };
+    for (const token of body.scope.split(" ")) {
+      expect(token).not.toMatch(/^transition:/);
+      expect(token).not.toMatch(/^(repo|rpc|include):\*/);
+      expect(token).not.toBe("blob:*/*");
+    }
   });
 
   it("sets a long-lived Cache-Control since the document is static", async () => {

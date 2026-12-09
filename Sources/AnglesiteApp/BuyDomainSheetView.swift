@@ -24,6 +24,7 @@ struct BuyDomainSheetView: View {
             CloudflareOAuthSignInView(
                 reason: String(localized: "Buying a domain needs a one-time sign-in to your Cloudflare account."),
                 tokenVerification: model.tokenVerification,
+                signInHint: model.signInHint,
                 onSignIn: { model.beginSignIn() },
                 onCancel: { model.cancelSignIn() })
         }
@@ -99,7 +100,7 @@ struct BuyDomainSheetView: View {
 
         case .purchased(let hostname):
             Label("We'll connect \(hostname) on your next Publish.", systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.green)
+                .labelStyle(.status(.success))
 
         case .needsAccountSetup(let hostname):
             VStack(alignment: .leading, spacing: 8) {
@@ -119,7 +120,7 @@ struct BuyDomainSheetView: View {
 
         case .failed(let reason):
             VStack(alignment: .leading, spacing: 8) {
-                Text(reason).foregroundStyle(.red)
+                StatusLabel(reason, tone: .danger)
                 escapeHatch
             }
         }

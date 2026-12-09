@@ -140,5 +140,65 @@ struct AltTextGeneratorTests {
         await gen.postProcess(reply: imageDropReply(), message: imageDropMessage())
         #expect(await recorder.edits.isEmpty)
     }
+    // MARK: - #2318: with a reviewer, the description waits for the owner
+
+    private actor HeldReview {
+        private(set) var shown: [AssistantProposal] = []
+        private var apply: (@Sendable (String) async -> Bool)?
+        func hold(_ p: AssistantProposal, _ a: @escaping @Sendable (String) async -> Bool) {
+            shown.append(p); apply = a
+        }
+        func accept(_ text: String) async -> Bool { await apply?(text) ?? false }
+    }
+
+    private func makeReviewedGenerator(
+        recorder: Recorder, review: HeldReview, produce: @escaping AltTextGenerator.Producer
+    ) -> AltTextGenerator {
+        AltTextGenerator(
+            siteID: "site-1", siteDirectory: siteDir, isEnabled: { true }, produce: produce,
+            apply: { await recorder.record($0) },
+            reviewer: { proposal, apply in
+                await review.hold(proposal, apply)
+                return .dismissed
+            },
+            log: { _ in })
+    }
+
+    @Test("with a reviewer, nothing is applied until the owner accepts; then one alt edit with their text")
+    func reviewerHoldsUntilAccept() async {
+        let recorder = Recorder()
+        let review = HeldReview()
+        let gen = makeReviewedGenerator(recorder: recorder, review: review) { _, _ in
+            GeneratedAltText(altText: "A white circle on a blue square", isDecorative: false)
+        }
+        await gen.postProcess(reply: imageDropReply(), message: imageDropMessage())
+
+        #expect(await recorder.edits.isEmpty)
+        let shown = await review.shown
+        #expect(shown.count == 1)
+        #expect(shown.first?.text == "A white circle on a blue square")
+        #expect(shown.first?.filePath == "src/pages/index.md")
+
+        #expect(await review.accept("A circle logo"))
+        let edits = await recorder.edits
+        #expect(edits.count == 1)
+        #expect(edits.first?.value == .object(["name": .string("alt"), "value": .string("A circle logo")]))
+    }
+
+    @Test("with a reviewer, a decorative image proposes an empty description and accept sets only alt")
+    func reviewerDecorativeProposesEmpty() async {
+        let recorder = Recorder()
+        let review = HeldReview()
+        let gen = makeReviewedGenerator(recorder: recorder, review: review) { _, _ in
+            GeneratedAltText(altText: "divider", isDecorative: true)
+        }
+        await gen.postProcess(reply: imageDropReply(), message: imageDropMessage())
+
+        #expect(await review.shown.first?.text == "")
+        #expect(await review.accept(""))
+        let edits = await recorder.edits
+        #expect(edits.count == 1)
+        #expect(edits.first?.value == .object(["name": .string("alt"), "value": .string("")]))
+    }
 }
 #endif

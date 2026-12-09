@@ -240,6 +240,31 @@ final class SiteWindowModel {
         guard let self else { return .failed }
         return await self.applyContentUndo(mutation)
     }
+
+    /// Assistant proposals waiting for the owner (#2318): page edits the chat wants to make and
+    /// descriptions for images dropped on the live page. Shown in the chat panel as
+    /// `SuggestionCard`s; nothing runs until the owner accepts.
+    let assistantProposals = AssistantProposalInbox()
+
+    /// The reviewer handed to the chat's edit tools and the live-page image description: shows
+    /// each proposal in `assistantProposals`, and makes an accepted change that lands in a page
+    /// file one ⌘Z step through `contentUndoCoordinator`.
+    func makeEditReviewer(sourceDirectory: URL) -> AssistantProposalReviewer {
+        let inbox = assistantProposals
+        return { [weak self] proposal, apply in
+            let undoable = AssistantEditSnapshot.wrap(
+                apply, relativePath: proposal.filePath, sourceDirectory: sourceDirectory,
+                register: { path, before, after in
+                    await MainActor.run {
+                        self?.contentUndoCoordinator.register(ContentUndoCoordinator.Mutation(
+                            relativePath: path, before: before, after: after,
+                            actionName: String(localized: "Assistant Suggestion")))
+                    }
+                })
+            return await inbox.review(proposal, apply: undoable)
+        }
+    }
+
     var relatedPages: RelatedPagesModel
     var relatedPagesPresented = false
     /// Drives the toolbar search field and its suggestions (#520).
@@ -634,7 +659,12 @@ final class SiteWindowModel {
                 Task { [weak self] in await self?.refreshIsHostedCommunity() }
             }
             if case .running = phase { deploySound.play() } else { deploySound.stop() }
+            // #2315: Stop Publishing also stops the background queue, so the stopped changes
+            // don't go online a few seconds later anyway. Only an owner-started publish can end
+            // as `.canceled`.
+            if case .canceled = phase { self?.invisiblePublish.pause() }
         }
+        deploy.onOwnerStartedPublish = { [weak self] in self?.invisiblePublish.resume() }
     }
 
     /// Re-reads `SiteSettings.communityActorURL != nil` from disk and updates the cached
@@ -1007,7 +1037,8 @@ final class SiteWindowModel {
         copyEditModel = CopyEditReportModel(
             siteID: site.id,
             sourceDirectory: site.sourceDirectory,
-            conventionsStore: ProjectConventionsStore(configDirectory: site.configDirectory)
+            conventionsStore: ProjectConventionsStore(configDirectory: site.configDirectory),
+            registerUndo: { [weak self] mutation in self?.contentUndoCoordinator.register(mutation) }
         )
     }
 
@@ -1149,6 +1180,8 @@ final class SiteWindowModel {
         // site into this window makes every pending one meaningless, and applying one would write
         // into the new site (#675).
         contentUndoCoordinator.invalidateAll()
+        // Same for waiting assistant proposals (#2318): each one targets the old site's files.
+        assistantProposals.dismissAll()
         closedSurfaces.removeAll()
         // Persist any unsaved edits before dropping the old site's editor on replay (#188 reuse).
         persistEditorBufferBestEffort()
@@ -1184,6 +1217,9 @@ final class SiteWindowModel {
     }
 
     func close(suddenTerminationLease: SuddenTerminationController.Lease? = nil) {
+        // A waiting "Couldn't save" choice can't be shown any more: answer Keep Editing, so the
+        // navigation that asked doesn't wait forever.
+        resolveFailedSaveLeave(discard: false)
         stopInvisiblePublishing()
         followers.stopPendingPolling()
         sync.stop()
@@ -1536,8 +1572,29 @@ final class SiteWindowModel {
     /// True while any save/revert IO is in flight on either editing surface. File ▸ Save / Revert
     /// disable during it: none of the editor models guard `load()` against a concurrent in-flight
     /// `save()`, so a revert racing a slow save could desync the buffer from disk (PR #532 review).
-    var editCommandInFlight: Bool {
-        if menuEditCommandRunning { return true }
+    var editCommandInFlight: Bool { menuEditCommandRunning || isSavingAnyEdit }
+
+    /// Serializes File ▸ Save / Revert themselves (the per-model `isSaving` flags only cover each
+    /// model's own write).
+    private var menuEditCommandRunning = false
+
+    /// True while `saveAllEdits()` runs. Unlike `menuEditCommandRunning`, a revert doesn't set it,
+    /// so Revert to Saved never reads as "Saving…".
+    private var isSavingAllEdits = false
+
+    /// Whether the owner's work is saved, for the toolbar's save status (#2289). Separate from
+    /// ``publishStatus``, which describes the live site.
+    var saveStatus: SaveStatus {
+        SaveStatus(
+            hasUnsavedEdits: hasUnsavedEdits,
+            isSaving: isSavingAnyEdit,
+            failure: saveFailure)
+    }
+
+    /// True while any editing surface writes, from File ▸ Save or from an autosave when the
+    /// owner leaves an editor.
+    private var isSavingAnyEdit: Bool {
+        if isSavingAllEdits { return true }
         switch activeEditor {
         case .text(let model): if model.isSaving { return true }
         case .plist(let model): if model.isAnySaving { return true }
@@ -1547,9 +1604,52 @@ final class SiteWindowModel {
         return (websiteInspector?.isSavingTitle ?? false) || (websiteInspector?.isSavingLang ?? false)
     }
 
-    /// Serializes File ▸ Save / Revert themselves (the per-model `isSaving` flags only cover each
-    /// model's own write).
-    private var menuEditCommandRunning = false
+    /// The text behind a save that failed and left its edits unsaved, or `nil`, for the save
+    /// status's Details disclosure: the technical detail (#2292) when there is one, else the owner
+    /// summary. Each editing surface keeps its own failure; this reads the first one while that
+    /// surface still holds edits.
+    ///
+    /// It reads only the surfaces open now. A failure on a surface that was replaced (a site
+    /// replay, or a teardown that saves directly) is gone with it. The settings panes show their
+    /// own save errors beside their fields and are not read here.
+    private var saveFailure: String? {
+        if case .text(let model) = activeEditor, model.isDirty, let error = model.saveError {
+            return model.saveErrorDetail ?? error
+        }
+        if let model = inspectorContext?.model, model.isDirty, let error = model.saveError {
+            return model.saveErrorDetail ?? error
+        }
+        if let websiteInspector, websiteInspector.isDirty { return websiteInspector.saveError }
+        return nil
+    }
+
+    /// The "Couldn't save" choice shown when the owner leaves an editor whose save failed (#2289):
+    /// Keep Editing stays, Discard Changes re-reads the file and goes on. `SiteWindow` presents it
+    /// as an alert. `nil` when no choice is waiting.
+    private(set) var failedSaveLeavePrompt: FailedSaveLeavePrompt?
+
+    struct FailedSaveLeavePrompt: Identifiable {
+        let id = UUID()
+        /// The failed save's message, for the alert.
+        let message: String
+        fileprivate let continuation: CheckedContinuation<Bool, Never>
+    }
+
+    /// Asks the owner whether to discard edits that couldn't be saved. Returns `true` for Discard
+    /// Changes. A prompt already waiting answers Keep Editing first, so no caller waits forever.
+    private func confirmDiscardAfterFailedSave(_ message: String) async -> Bool {
+        resolveFailedSaveLeave(discard: false)
+        return await withCheckedContinuation { continuation in
+            failedSaveLeavePrompt = FailedSaveLeavePrompt(message: message, continuation: continuation)
+        }
+    }
+
+    /// Answers ``failedSaveLeavePrompt``. A no-op when nothing is waiting.
+    func resolveFailedSaveLeave(discard: Bool) {
+        guard let prompt = failedSaveLeavePrompt else { return }
+        failedSaveLeavePrompt = nil
+        prompt.continuation.resume(returning: discard)
+    }
 
     /// File ▸ Save. Writes every dirty editing surface: a page's content (main-pane editor) and its
     /// metadata (inspector) are one document to the user, so Save covers both. Each model's `save()`
@@ -1557,7 +1657,11 @@ final class SiteWindowModel {
     func saveAllEdits() async {
         guard !menuEditCommandRunning else { return }
         menuEditCommandRunning = true
-        defer { menuEditCommandRunning = false }
+        isSavingAllEdits = true
+        defer {
+            menuEditCommandRunning = false
+            isSavingAllEdits = false
+        }
         switch activeEditor {
         case .text(let model):
             await model.save()
@@ -1613,7 +1717,13 @@ final class SiteWindowModel {
         guard case .editor = mainPaneMode else { return true }
         switch activeEditor {
         case .text(let model):
-            return await model.flushBeforeLeaving()
+            if await model.flushBeforeLeaving() { return true }
+            // A conflict raises its own alert. A failed save would otherwise veto every
+            // navigation with no word why, so ask (#2289).
+            guard model.conflictDiskContents == nil, let error = model.saveError,
+                  await confirmDiscardAfterFailedSave(error) else { return false }
+            await model.load()
+            return true
         case .plist(let model):
             return await model.flushBeforeLeaving()
         case nil:
@@ -1634,7 +1744,12 @@ final class SiteWindowModel {
         let wasDirty = model.isDirty
         let flushed = await model.flushBeforeLeaving()
         if wasDirty && flushed { await preview.syncContentFromHost() }
-        return flushed
+        if flushed { return true }
+        // Same as `leaveCurrentEditor()`: a failed save asks instead of silently vetoing (#2289).
+        guard model.conflictDiskContents == nil, let error = model.saveError,
+              await confirmDiscardAfterFailedSave(error) else { return false }
+        await model.load()
+        return true
     }
 
     /// Best-effort off-main save of the open editor's buffer when the editor is torn down (window
@@ -1707,15 +1822,31 @@ final class SiteWindowModel {
         presentDesignInterview()
     }
 
+    /// Apply (and clear) a pending blocked-publish request for `siteID` (#2288): the owner clicked
+    /// the notification for a publish the safety check stopped, so show the findings. Same
+    /// cold/warm calling convention as `applyPendingDesignInterviewRequest`. A window opened
+    /// fresh has no blocked outcome in memory, so there it only focuses the window.
+    @MainActor
+    func applyPendingBlockedPublishRequest(for siteID: String) {
+        guard router.consumeBlockedPublishDetailsRequest(for: siteID) else { return }
+        // Deploy only: it is the one operation that posts a blocked notice with
+        // `opensBlockedDetails` (`CompletionNoticeBuilder.deploy`). If Publish to GitHub or Backup
+        // start to post one, route it to that model's `blockedPresented` here.
+        deploy.presentBlocked()
+    }
+
     /// Route a navigator selection: pages/posts switch to preview and navigate; files open the editor.
     /// Async — leaving the current editor flushes it to disk off the main actor first, and aborts the
     /// switch if an external conflict needs resolving.
     @MainActor
-    func applyNavigatorSelection(_ id: String?) {
-        guard let id, let target = navigator?.target(for: id) else { return }
+    @discardableResult
+    func applyNavigatorSelection(_ id: String?) -> Task<Void, Never>? {
+        guard let id, let target = navigator?.target(for: id) else { return nil }
         switch target {
         case .route(let route):
-            Task {
+            // Returned (and kept as the latest) so "Show the Page" can wait until this navigation is
+            // final (#2328 review).
+            let task = Task {
                 // Captured before any `await` below, so a faster subsequent selection changing
                 // `navigator.selection` in the meantime can't be mistaken for this task's own
                 // request — same reasoning as the `.directory` branch below (#714 final review,
@@ -1770,15 +1901,19 @@ final class SiteWindowModel {
                     }
                 }
             }
+            latestNavigatorTask = task
+            return task
         case .file(let file):
             openFile(file)
+            return nil
         case .websiteSettings:
             // Same target as Website ▸ Website Settings… (#959) — see `openWebsiteSettings`.
             openWebsiteSettings()
+            return nil
         case .directory(let collection, let route):
             // #714 slice 3 (§6): a directory shows its route in the preview and its properties
             // (type, entries, feeds, template) in the inspector's collection context.
-            Task {
+            let task = Task {
                 // Captured before any `await` below, so a faster subsequent selection changing
                 // `navigator.selection` in the meantime can't be mistaken for this task's own
                 // request (#714 final review, Important 3).
@@ -1820,6 +1955,24 @@ final class SiteWindowModel {
                 // toggle this pane switch doesn't touch (#1588 Task 8 follow-up).
                 preview.wysiwygCanvas?.selectedBlockId = nil
             }
+            latestNavigatorTask = task
+            return task
+        }
+    }
+
+    /// The most recent navigator navigation (#2328 review). Selecting a row programmatically also
+    /// fires the sidebar's `onChange(of: selection)`, which starts a second navigation for the
+    /// same row; "Show the Page" waits for that one too.
+    @ObservationIgnored private var latestNavigatorTask: Task<Void, Never>?
+
+    /// Waits for `task`, then for any navigator navigation started after it, until none is newer.
+    @MainActor
+    private func awaitNavigatorSettled(from task: Task<Void, Never>?) async {
+        var awaited = task
+        await awaited?.value
+        while let latest = latestNavigatorTask, latest != awaited {
+            awaited = latest
+            await latest.value
         }
     }
 
@@ -1846,6 +1999,84 @@ final class SiteWindowModel {
             openFile(FileRef(
                 url: url, group: group,
                 name: hit.title ?? url.lastPathComponent))
+        }
+    }
+
+    /// The page a blocked-publish finding's "Show the Page" asked for, held until the sheet has
+    /// gone (#2288). Navigating in the same tick as the dismissal can drop an alert that
+    /// `leaveCurrentEditor()` raises (an external-change conflict) while the sheet animates out,
+    /// so the sheet's `onDismiss` calls ``showPendingBlockedFindingPage()`` instead.
+    @ObservationIgnored var pendingBlockedFinding: BlockedFindingTarget?
+
+    /// What to mark once the preview shows the finding's page (#2306). Set by
+    /// ``showBlockedFindingPage(_:)``; taken when its navigation is final or by the page's load,
+    /// as ``FindingRevealTiming`` decides.
+    @ObservationIgnored private var pendingFindingReveal: BlockedFindingTarget?
+
+    /// Called from the blocked-publish sheets' `onDismiss`: shows the page "Show the Page" asked
+    /// for, if any. A plain "Later" leaves nothing pending, so this no-ops.
+    @MainActor
+    func showPendingBlockedFindingPage() {
+        guard let target = pendingBlockedFinding else { return }
+        pendingBlockedFinding = nil
+        showBlockedFindingPage(target)
+    }
+
+    /// "Show the Page" on a blocked-publish finding (#2288), after the sheet is gone. A page the
+    /// navigator shows goes through the same path as a sidebar click; any other address (a
+    /// generated page, or a tree still loading) only moves the preview. When the finding is page
+    /// text, the page then marks it and selects its block (#2306): at once if the preview already
+    /// shows that page, else after the page loads. Either way only once the navigation is final,
+    /// so its block-selection reset can't undo the mark's selection (#2328 review).
+    @MainActor
+    func showBlockedFindingPage(_ target: BlockedFindingTarget) {
+        let displayBefore = preview.displayURL
+        pendingFindingReveal = target.reveal != nil ? target : nil
+        let pageAddress = target.page
+        switch BlockedFindingDestination.resolve(
+            pageAddress: pageAddress, navigatorRouteIDs: navigator?.routeIDs ?? [:]) {
+        case .navigator(let id):
+            navigator?.selection = id
+            let navigation = applyNavigatorSelection(id)
+            Task {
+                await awaitNavigatorSettled(from: navigation)
+                await finishFindingNavigation(target, displayBefore: displayBefore)
+            }
+        case .preview(let route):
+            Task {
+                guard await leaveCurrentEditor(), await leaveCurrentInspector() else {
+                    await finishFindingNavigation(target, displayBefore: displayBefore)
+                    return
+                }
+                // No navigator row matches, so no page context replaces the current one: clear
+                // the inspector before the pane switch (the #968/#969-safe path `showGraph()`
+                // and `presentCleanup()` use), and drop the old sidebar row and block selection
+                // (#1588) so neither keeps pointing at the previous page.
+                navigator?.selection = nil
+                preview.wysiwygCanvas?.selectedBlockId = nil
+                activeEditor = nil
+                await clearInspectorThenSwitchPane(to: .preview)
+                if route == "/" { preview.clearRoute() } else { preview.navigate(toRoute: route) }
+                await finishFindingNavigation(target, displayBefore: displayBefore)
+            }
+        }
+    }
+
+    /// The navigation for "Show the Page" is final: reveal now when no load will follow and the
+    /// page is showing, leave it to the load, or drop it (#2328 review).
+    @MainActor
+    private func finishFindingNavigation(_ target: BlockedFindingTarget, displayBefore: URL?) async {
+        guard pendingFindingReveal == target else { return }
+        let shown = preview.webView?.url
+        switch FindingRevealTiming.afterNavigation(
+            displayBefore: displayBefore, displayAfter: preview.displayURL, shownPath: shown?.path, page: target.page) {
+        case .wait:
+            return
+        case .drop:
+            pendingFindingReveal = nil
+        case .reveal:
+            pendingFindingReveal = nil
+            await handleFinding(target)
         }
     }
 
@@ -2171,7 +2402,128 @@ final class SiteWindowModel {
     func syncEditMode(afterNavigationTo url: URL?) {
         let route = url?.path ?? preview.activeRoute
         let path = PageSourcePath.resolve(route: route, pages: scannedPages)
-        Task { await preview.syncEditMode(toPath: path) }
+        Task {
+            await preview.syncEditMode(toPath: path)
+            // After the sync, so the block editor has stamped its block ids (#2306).
+            await revealPendingFinding(at: url)
+        }
+    }
+
+    /// Marks a blocked-publish finding on the page that just loaded, if "Show the Page" asked for
+    /// it (#2306). The first navigation after the request takes it, so a later visit to the same
+    /// page never re-marks a stale finding.
+    @MainActor
+    private func revealPendingFinding(at url: URL?) async {
+        guard let pending = pendingFindingReveal, pending.reveal != nil else { return }
+        switch FindingRevealTiming.onLoad(
+            loadedPath: url?.path, headingToPath: preview.displayURL?.path, page: pending.page) {
+        case .wait:
+            return
+        case .drop:
+            pendingFindingReveal = nil
+        case .reveal:
+            pendingFindingReveal = nil
+            await handleFinding(pending)
+        }
+    }
+
+    /// Marks the finding on the open page; for "Make It a Link", first makes it a link (#2306).
+    @MainActor
+    private func handleFinding(_ target: BlockedFindingTarget) async {
+        guard let reveal = target.reveal else { return }
+        if target.makeLink { await linkFinding(reveal) }
+        await revealFinding(reveal)
+    }
+
+    /// "Make It a Link" (#2306): asks the page to make the email a `mailto:` link through the block
+    /// editor, so the change is an ordinary edit, saved to the page's source and undoable. When the
+    /// page can't (the address is in a layout, or already the text of another link), the owner is
+    /// told, and the address is still marked so they can change it by hand. The owner publishes
+    /// or backs up again when ready (owner decision 2026-12-08): nothing retries automatically.
+    @MainActor
+    private func linkFinding(_ reveal: FindingReveal) async {
+        guard let webView = preview.webView else { return }
+        let raw: String?
+        do {
+            raw = try await webView.evaluateJavaScript(reveal.linkScript) as? String
+        } catch {
+            raw = nil
+            await LogCenter.shared.append(
+                source: "safety-check", stream: .stderr,
+                text: "Make It a Link: couldn't ask the page to link the email: \(error.localizedDescription)")  // owner-error-text: not shown (Debug pane)
+        }
+        let result = raw.flatMap(FindingReveal.LinkResult.decode)
+        await LogCenter.shared.append(
+            source: "safety-check", stream: result?.linked == true ? .stdout : .stderr,
+            text: "Make It a Link: linked=\(result?.linked ?? false) reason=\(result?.reason?.rawValue ?? "none") block=\(result?.blockId ?? "none")")
+        if result?.linked == true {
+            // The change is on the page, not in this window's chrome, so VoiceOver hears it here.
+            if let window = NSApp.mainWindow {
+                NSAccessibility.post(
+                    element: window,
+                    notification: .announcementRequested,
+                    userInfo: [
+                        .announcement: String(localized: "The email address is now a link."),
+                        .priority: NSAccessibilityPriorityLevel.high.rawValue,
+                    ])
+            }
+        } else {
+            contentActionError = String(localized: "Anglesite couldn't make this email address a link. It's marked on the page: select it, then choose Format ▸ Add Link, or delete it.")
+        }
+    }
+
+    /// "Remove It" on an environment-file finding (#2306): keeps the file on this Mac and out of
+    /// git (``IgnoreFileRepair``). The sheet shows the outcome; the owner publishes or backs up
+    /// again when ready.
+    @MainActor
+    func removeFindingFile(_ path: String) async -> IgnoreFileRepair.Outcome {
+        guard let site else { return .failed("No site is open.") }
+        let outcome = await IgnoreFileRepair().repair(sourceDirectory: site.sourceDirectory, relPath: path)
+        let text: String
+        switch outcome {
+        case .repaired: text = "Remove It: \(path) added to .gitignore and no longer tracked; the file is still on disk."
+        case .alreadyRepaired: text = "Remove It: \(path) was already ignored and untracked."
+        case .refused: text = "Remove It: refused \(path), which isn't an environment file inside the site."
+        case .failed(let reason): text = "Remove It: \(path): \(reason)"
+        }
+        let failed: Bool
+        switch outcome {
+        case .repaired, .alreadyRepaired: failed = false
+        case .refused, .failed: failed = true
+        }
+        await LogCenter.shared.append(source: "safety-check", stream: failed ? .stderr : .stdout, text: text)
+        return outcome
+    }
+
+    /// Asks the preview page to find, mark and select the finding (#2306). The page never returns
+    /// the value, so the log line records only what was found.
+    @MainActor
+    private func revealFinding(_ reveal: FindingReveal) async {
+        guard let webView = preview.webView else { return }
+        let raw: String?
+        do {
+            raw = try await webView.evaluateJavaScript(reveal.script) as? String
+        } catch {
+            await LogCenter.shared.append(
+                source: "safety-check", stream: .stderr,
+                text: "Show the Page: couldn't ask the page to mark the \(reveal.kind.rawValue): \(error.localizedDescription)")  // owner-error-text: not shown (Debug pane)
+            return
+        }
+        guard let result = raw.flatMap(FindingReveal.Result.decode) else {
+            await LogCenter.shared.append(
+                source: "safety-check", stream: .stderr,
+                text: "Show the Page: the page bridge isn't loaded, so the \(reveal.kind.rawValue) wasn't marked.")
+            return
+        }
+        await LogCenter.shared.append(
+            source: "safety-check", stream: .stdout,
+            text: "Show the Page: \(reveal.kind.rawValue) found=\(result.found) exact=\(result.exact) block=\(result.blockId ?? "none")")
+        // The page marks only the exact value (#2328 review). When it isn't in the page's text
+        // (it can be in a link address or hidden data), say so rather than leave the owner
+        // looking for a mark that isn't there.
+        if !result.exact {
+            contentActionError = String(localized: "Anglesite opened the page, but couldn't find the exact place on it. The item may be in a link or in hidden page data.")
+        }
     }
 
     /// The click-to-place controller for the Effects gallery sheet (Website ▸ Effects…, #768).
@@ -3020,6 +3372,7 @@ final class SiteWindowModel {
         // is handled reactively by `.onChange(of: router.pendingNavigation)` in `body`.
         applyPendingNavigation(for: resolved.id)
         applyPendingDesignInterviewRequest(for: resolved.id)
+        applyPendingBlockedPublishRequest(for: resolved.id)
         await contentGraphRefresh.value
         let assistantSession = AssistantSessionAssembler.makeSession(
             for: currentSite,
@@ -3029,6 +3382,8 @@ final class SiteWindowModel {
             semanticRanker: semanticRanker,
             conventionsEngine: conventionsEngine,
             integrationService: integrationOps,
+            proposals: assistantProposals,
+            editReviewer: makeEditReviewer(sourceDirectory: currentSite.sourceDirectory),
             graphSnapshotProvider: { [weak self] in
                 guard let self else { return SiteGraphExplorerSnapshot(nodes: [], edges: []) }
                 return await MainActor.run { self.graphExplorer.snapshot }
@@ -3066,6 +3421,9 @@ final class SiteWindowModel {
 
     private func performInvisiblePublish(siteID: String) async -> InvisiblePublishQueue.Result {
         guard let site, site.id == siteID else { return .deferred(reason: "the site is no longer open") }
+        // #2315: the queue can begin a publish just before a pause reaches it; refuse that one.
+        // The queue keeps the work pending and reports `.paused`, not this reason.
+        guard !invisiblePublish.isPaused else { return .deferred(reason: "the owner stopped publishing") }
         guard !backup.isRunning, !audit.isRunning else {
             return .deferred(reason: "another site operation is running")
         }

@@ -165,6 +165,7 @@ export async function scanSourceTree(root: string, options: { contentDir?: strin
         message: `Environment file would be published: ${rel}`,
         file: rel,
         remediation: `Add ${rel} to .gitignore (and move any secrets it holds to Cloudflare secrets) before publishing.`,
+        fix: "ignore-file",
       });
       continue;
     }
@@ -1462,7 +1463,8 @@ async function main() {
     } else {
       for (const issue of issues) {
         const prefix = issue.severity === "error" ? "ERROR" : "WARN";
-        const loc = issue.file ? ` (${issue.file})` : "";
+        const at = issue.location ? `:${issue.location.line}:${issue.location.column}` : "";
+        const loc = issue.file ? ` (${issue.file}${at})` : "";
         console.log(`[${prefix}] ${issue.message}${loc}`);
       }
     }
