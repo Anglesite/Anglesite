@@ -249,6 +249,19 @@ import Foundation
         }
     }
 
+    @Test func aCancelledFetchStopsQuietly() async throws {
+        // Siri or the owner cancelled: no failure dialog (#2471 review).
+        let intent = AddEffectIntent()
+        intent.site = SiteEntity(id: "s1", name: "Acme", creationDate: nil, modificationDate: nil)
+        intent.effect = .particleField
+        let cancelling = PageModelClient(toolCaller: { _, _ in throw CancellationError() })
+        await #expect(throws: CancellationError.self) {
+            _ = try await Self.runForTesting(
+                intent, catalog: EffectCatalog(entries: [Self.particleFieldEntry()]),
+                pageModelClient: cancelling, editRouter: StubRouter(status: .applied))
+        }
+    }
+
     @Test func reportsAFriendlyMessageWhenTheModelFailsToLoad() async throws {
         let intent = AddEffectIntent()
         intent.site = SiteEntity(id: "s1", name: "Acme", creationDate: nil, modificationDate: nil)

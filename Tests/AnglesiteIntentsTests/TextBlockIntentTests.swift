@@ -108,6 +108,17 @@ import Foundation
         #expect(dialog == "Open Acme in Anglesite first, then try adding this text again.")
     }
 
+    @Test func aCancelledFetchStopsQuietly() async throws {
+        // Siri or the owner cancelled: no failure dialog (#2471 review).
+        let intent = AddTextBlockIntent()
+        intent.site = SiteEntity(id: "s1", name: "Acme", creationDate: nil, modificationDate: nil)
+        intent.text = "Hello world"
+        let cancelling = PageModelClient(toolCaller: { _, _ in throw CancellationError() })
+        await #expect(throws: CancellationError.self) {
+            _ = try await Self.runForTesting(intent, pageModelClient: cancelling, editRouter: TextRouter())
+        }
+    }
+
     @Test func reportsAFriendlyMessageWhenTheModelFailsToLoad() async throws {
         let intent = AddTextBlockIntent()
         intent.site = SiteEntity(id: "s1", name: "Acme", creationDate: nil, modificationDate: nil)

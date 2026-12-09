@@ -68,4 +68,12 @@ import AnglesiteCore
             .contains("changed in another app"))
         #expect(EditIntentDialogs.opRejected(.setAside, message: "Kept a copy.", change: "x") == "Kept a copy.")
     }
+
+    @Test("a dry-run that lost the connection says nothing changed, not 'check' (#2471 review)")
+    func dryRunUnreachable() {
+        let text = EditIntentDialogs.editFailed(reply("unreachable"), change: Self.change, wrote: false)
+        #expect(text.contains("Nothing was changed"))
+        #expect(!text.contains("check"))
+        #expect(!text.contains("MCPError"))
+    }
 }

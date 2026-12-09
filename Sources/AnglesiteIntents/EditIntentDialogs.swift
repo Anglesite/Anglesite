@@ -26,8 +26,18 @@ public enum EditIntentDialogs {
         }
     }
 
-    /// The router didn't apply the edit.
-    public static func editFailed(_ reply: EditReply, change: String) -> String {
+    /// Sends a failure's technical text to the Debug pane, under one source tag for every edit
+    /// intent. The dialogs never quote it (#2292).
+    public static func logFailure(_ text: String, siteID: String) async {
+        await LogCenter.shared.append(source: "shortcuts:\(siteID)", stream: .stderr, text: text)
+    }
+
+    /// The router didn't apply the edit. `wrote` is `false` for a dry-run reply: nothing was sent
+    /// to be written, so a lost connection can't have changed anything (#2471 review).
+    public static func editFailed(_ reply: EditReply, change: String, wrote: Bool = true) -> String {
+        if !wrote, reply.failureKind == .previewUnreachable {
+            return "Anglesite lost its connection to the site's preview, so it couldn't \(change). Nothing was changed. Try again."
+        }
         switch reply.failureKind ?? .refused {
         case .setAside:
             // The router wrote this message for the owner (#2251).

@@ -99,9 +99,13 @@ public struct EditContentIntent: AppIntent {
             dryRun: true
         )
         if preview.status != .preview {
-            // Refusal / ambiguous / failed surfaced by the plugin -- relay it, no apply.
+            // Refusal / ambiguous / failed surfaced by the plugin -- relay it, no apply. A dry-run
+            // wrote nothing, so the dialog says so; the technical text goes to the Debug pane.
+            if let detail = preview.technicalDetail {
+                await EditIntentDialogs.logFailure("dry run of the edit to \(element.displayName) failed: \(detail)", siteID: element.siteID)
+            }
             return .result(dialog: IntentDialog(stringLiteral:
-                ContentDialogs.editReply(preview, displayName: element.displayName)))
+                ContentDialogs.editReply(preview, displayName: element.displayName, wrote: false)))
         }
 
         // 3. Confirm (decline -> exit before apply; tree untouched).
@@ -139,6 +143,9 @@ public struct EditContentIntent: AppIntent {
         if reply.failureKind == .canceled || (reply.status == .failed && reply.message == "canceled") {
             return .result(dialog: IntentDialog(stringLiteral: "Canceled the edit to \(element.displayName)."))
         }
+        if reply.status != .applied, let detail = reply.technicalDetail {
+            await EditIntentDialogs.logFailure("the edit to \(element.displayName) failed: \(detail)", siteID: element.siteID)
+        }
         return .result(dialog: IntentDialog(stringLiteral:
             ContentDialogs.editReply(reply, displayName: element.displayName)))
     }
@@ -174,8 +181,9 @@ extension ContentDialogs {
 
     /// `.failed`/`.preview`-status dialog (#2292): owner copy from `EditIntentDialogs`, which
     /// switches on the reply's failure kind and never quotes the plugin's or router's message.
-    public static func editFailed(_ reply: EditReply, displayName: String) -> String {
-        EditIntentDialogs.editFailed(reply, change: "edit \(displayName)")
+    /// `wrote` is `false` for a dry-run reply (see `EditIntentDialogs.editFailed`).
+    public static func editFailed(_ reply: EditReply, displayName: String, wrote: Bool = true) -> String {
+        EditIntentDialogs.editFailed(reply, change: "edit \(displayName)", wrote: wrote)
     }
 
     /// `.ambiguous`-status dialog, and the dialog when the interpreter couldn't resolve an op.
@@ -220,15 +228,15 @@ extension ContentDialogs {
     }
 
     /// Dispatch on the reply status. Single entry point the intent's `perform()` uses.
-    public static func editReply(_ reply: EditReply, displayName: String) -> String {
+    public static func editReply(_ reply: EditReply, displayName: String, wrote: Bool = true) -> String {
         switch reply.status {
         case .applied: return editApplied(displayName: displayName, file: reply.file)
-        case .failed: return editFailed(reply, displayName: displayName)
+        case .failed: return editFailed(reply, displayName: displayName, wrote: wrote)
         case .ambiguous: return editAmbiguous(displayName: displayName)
         case .preview:
             // editReply is called on the final apply -- .preview here means dry-run leaked through;
             // treat conservatively as not applied.
-            return editFailed(reply, displayName: displayName)
+            return editFailed(reply, displayName: displayName, wrote: wrote)
         }
     }
 }

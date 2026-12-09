@@ -128,10 +128,13 @@ public struct AddEffectIntent: AppIntent {
         let model: PageModel
         do {
             model = try await pageModelClient.fetch(path: path)
+        } catch is CancellationError {
+            // Siri or the owner cancelled: stop quietly, no failure dialog (#2471 review).
+            throw CancellationError()
         } catch {
             // Any thrown error, not only `ModelError`: a stopped preview throws
             // `MCPError.notInitialized` from the tool call itself (#2292).
-            await Self.logFailure("reading the home page failed: \(OwnerPhrasing.technicalDetail(for: error))", siteID: site.id)
+            await EditIntentDialogs.logFailure("reading the home page failed: \(OwnerPhrasing.technicalDetail(for: error))", siteID: site.id)
             return EditIntentDialogs.pageUnreadable(error, change: EffectDialogs.change(effectTitle: entry.title, siteName: site.displayName))
         }
 
@@ -160,17 +163,13 @@ public struct AddEffectIntent: AppIntent {
             return EffectDialogs.applied(effectTitle: entry.title, siteName: site.displayName)
         case .failed, .ambiguous, .preview:
             if let detail = reply.technicalDetail {
-                await Self.logFailure("adding \(entry.title) failed: \(detail)", siteID: site.id)
+                await EditIntentDialogs.logFailure("adding \(entry.title) failed: \(detail)", siteID: site.id)
             }
             return EditIntentDialogs.editFailed(
                 reply, change: EffectDialogs.change(effectTitle: entry.title, siteName: site.displayName))
         }
     }
 
-    /// The technical side of a failure, for the Debug pane: the dialog never quotes it (#2292).
-    private static func logFailure(_ text: String, siteID: String) async {
-        await LogCenter.shared.append(source: "shortcuts:\(siteID)", stream: .stderr, text: text)
-    }
 
     /// Computes a default `{parentId, index}` for an effect with no click to resolve against.
     /// `.background` inserts as the last child of `<body>` (or the tree root if no `<body>` is

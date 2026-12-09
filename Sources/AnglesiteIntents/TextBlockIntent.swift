@@ -90,12 +90,14 @@ public struct AddTextBlockIntent: AppIntent {
         let model: PageModel
         do {
             model = try await pageModelClient.fetch(path: path)
+        } catch is CancellationError {
+            // Siri or the owner cancelled: stop quietly, no failure dialog (#2471 review).
+            throw CancellationError()
         } catch {
             // Any thrown error, not only `ModelError`: a stopped preview throws
             // `MCPError.notInitialized` from the tool call itself (#2292).
-            await LogCenter.shared.append(
-                source: "shortcuts:\(site.id)", stream: .stderr,
-                text: "reading the home page failed: \(OwnerPhrasing.technicalDetail(for: error))")
+            await EditIntentDialogs.logFailure(
+                "reading the home page failed: \(OwnerPhrasing.technicalDetail(for: error))", siteID: site.id)
             return EditIntentDialogs.pageUnreadable(error, change: TextBlockDialogs.change(siteName: site.displayName))
         }
 
@@ -118,9 +120,8 @@ public struct AddTextBlockIntent: AppIntent {
         case .applied:
             return TextBlockDialogs.applied(siteName: site.displayName)
         case .rejected(let reason, let message, _):
-            await LogCenter.shared.append(
-                source: "shortcuts:\(site.id)", stream: .stderr,
-                text: "adding a paragraph failed (\(reason.rawValue)): \(message ?? "no message")")
+            await EditIntentDialogs.logFailure(
+                "adding a paragraph failed (\(reason.rawValue)): \(message ?? "no message")", siteID: site.id)
             return EditIntentDialogs.opRejected(reason, message: message, change: TextBlockDialogs.change(siteName: site.displayName))
         }
     }
