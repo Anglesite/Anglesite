@@ -31,7 +31,7 @@ struct SiteAssistantSessionFactoryTests {
         )
         let capture = SnapshotCapture()
         var dependencies = SiteAssistantSessionFactory.Dependencies.live
-        dependencies.assistant = { _, _, _, _, _, _, _, _, _, _, graphSnapshotProvider in
+        dependencies.assistant = { _, _, _, _, _, _, _, _, _, _, _, graphSnapshotProvider in
             Task {
                 let snapshot = await graphSnapshotProvider()
                 await capture.capture(snapshot)
@@ -68,7 +68,7 @@ struct SiteAssistantSessionFactoryTests {
         final class Observed: @unchecked Sendable { var factoryPresent = false }
         let observed = Observed()
         var dependencies = SiteAssistantSessionFactory.Dependencies.live
-        dependencies.assistant = { _, _, _, _, _, _, _, _, designInterviewFactory, _, _ in
+        dependencies.assistant = { _, _, _, _, _, _, _, _, designInterviewFactory, _, _, _ in
             observed.factoryPresent = designInterviewFactory != nil
             return StubConversationalAssistant()
         }

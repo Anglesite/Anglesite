@@ -218,6 +218,23 @@ final class AppSettingsTests {
         #expect(settings.tracksWorkerIssues)
     }
 
+    // MARK: Global assistant switch (#2318)
+
+    @Test("assistantEnabled defaults to true (on)") func assistantEnabledDefaultsToTrue() {
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.assistantEnabled)
+        #expect(AssistantSwitch.unavailableReason(settings: settings) == nil)
+    }
+
+    @Test("turning the assistant off gives a reason to show") func assistantOffGivesReason() {
+        let settings = AppSettings(defaults: defaults)
+        settings.assistantEnabled = false
+        #expect(!AssistantSwitch.isOn(settings: settings))
+        #expect(AssistantSwitch.unavailableReason(settings: settings) == AssistantSwitch.turnedOffMessage)
+        settings.assistantEnabled = true
+        #expect(AssistantSwitch.isOn(settings: settings))
+    }
+
     // MARK: Auto alt-text (C.7 — vision alt-text pipeline)
 
     @Test("autoGenerateAltText defaults to true (on)") func autoAltTextDefaultsToTrue() {
