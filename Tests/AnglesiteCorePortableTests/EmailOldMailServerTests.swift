@@ -35,6 +35,24 @@ import Testing
         #expect(Self.plan(.fastmail, zone: zone).replacedMailServers.isEmpty)
     }
 
+    @Test func keepsOtherServersOfTheSameService() {
+        // Review on #2474: a regional or newer host of the same service is not "another service".
+        let zoho = [Self.mx("z1", "mx.zoho.eu"), Self.mx("z2", "mx2.zoho.eu")]
+        #expect(Self.plan(.zohoMail, zone: zoho).replacedMailServers.isEmpty)
+        #expect(Self.plan(.googleWorkspace, zone: [Self.mx("g", "smtp.google.com")]).replacedMailServers.isEmpty)
+    }
+
+    @Test func emailRoutingIsNotOfferedForRemoval() {
+        // Its records are locked while Email Routing is on, so a delete would always fail.
+        let routing = [Self.mx("r1", "route1.mx.cloudflare.net"), Self.mx("r2", "route2.mx.cloudflare.net")]
+        let plan = Self.plan(.fastmail, zone: routing + Self.googleMX)
+        #expect(plan.replacedMailServers == Self.googleMX)
+        #expect(plan.usesEmailRouting)
+        #expect(plan.replacingOldMailServers().usesEmailRouting)
+        #expect(plan.adding([]).usesEmailRouting)
+        #expect(!Self.plan(.fastmail, zone: Self.googleMX).usesEmailRouting)
+    }
+
     @Test func leavesMailServersAtOtherNames() {
         let zone = [Self.mx("s1", "mx.sendgrid.net", name: "bounces.example.com")]
         #expect(Self.plan(.fastmail, zone: zone).replacedMailServers.isEmpty)
@@ -53,6 +71,8 @@ import Testing
         #expect(EmailSetupPlanner.mailServiceName(forMailServer: "example-com.mail.protection.outlook.com") == "Microsoft 365")
         #expect(EmailSetupPlanner.mailServiceName(forMailServer: "route1.mx.cloudflare.net") == "Cloudflare Email Routing")
         #expect(EmailSetupPlanner.mailServiceName(forMailServer: "notgoogle.com") == nil)
+        #expect(EmailSetupPlanner.mailServiceName(forMailServer: "mx.zohocloud.ca") == "Zoho Mail")
+        #expect(EmailSetupPlanner.mailServiceName(forMailServer: "zoho.example.com") == nil)
     }
 
     @Test func agreeingMovesTheOldServersIntoStaleRecords() {

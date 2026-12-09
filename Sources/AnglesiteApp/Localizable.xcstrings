@@ -1653,6 +1653,16 @@
     "Cloudflare (OAuth)" : {
 
     },
+    "Cloudflare Email Routing still receives some mail to %@. Turn it off in your Cloudflare account so all mail goes to %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Cloudflare Email Routing still receives some mail to %1$@. Turn it off in your Cloudflare account so all mail goes to %2$@."
+          }
+        }
+      }
+    },
     "Cloudflare didn't accept the saved sign-in. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here." : {
 
     },
@@ -5519,7 +5529,7 @@
     "Stop" : {
 
     },
-    "Stop sending mail to %@" : {
+    "Stop receiving mail at %@" : {
 
     },
     "Stream" : {

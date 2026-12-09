@@ -206,6 +206,14 @@ struct EmailSetupSheetView: View {
                 if !plan.replacedMailServers.isEmpty {
                     oldMailServiceSection(plan)
                 }
+                if plan.usesEmailRouting {
+                    // Its mail servers are locked while it is on, so Anglesite can't remove them (#2423).
+                    Label(
+                        "Cloudflare Email Routing still receives some mail to \(model.domain). Turn it off in your Cloudflare account so all mail goes to \(plan.provider.displayName).",
+                        systemImage: "exclamationmark.triangle.fill"
+                    )
+                    .font(.callout)
+                }
                 if !plan.providerValues.isEmpty {
                     providerValuesSection(plan)
                 }
@@ -276,7 +284,7 @@ struct EmailSetupSheetView: View {
         let newService = plan.provider.displayName
         return VStack(alignment: .leading, spacing: 8) {
             Text("Mail that goes somewhere else now").font(.subheadline.weight(.semibold))
-            Toggle("Stop sending mail to \(oldServices)", isOn: $model.removeOldMailServers)
+            Toggle("Stop receiving mail at \(oldServices)", isOn: $model.removeOldMailServers)
             // Two literals, not a ternary: a ternary makes a `String`, which isn't localized.
             if model.removeOldMailServers {
                 Text("Mail to your addresses at \(model.domain) will stop going to \(oldServices) and go only to \(newService).")
