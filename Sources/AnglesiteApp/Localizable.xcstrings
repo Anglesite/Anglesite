@@ -733,6 +733,9 @@
     "Anglesite can't preview this page's share card until the site preview is running." : {
 
     },
+    "Anglesite can't publish or back up your sites to GitHub until you sign in again. Your sites and their GitHub repositories don't change. To remove Anglesite's access on GitHub too, go to GitHub's Settings ▸ Applications." : {
+
+    },
     "Anglesite can't tell where this EmDash site keeps its images, so it can't connect it." : {
 
     },
@@ -847,6 +850,9 @@
     "Anglesite couldn't prepare your site, so the safety check couldn't run." : {
 
     },
+    "Anglesite couldn't reach GitHub. Check your internet connection, then try again." : {
+
+    },
     "Anglesite couldn't read this address's current protection: %@" : {
 
     },
@@ -893,6 +899,9 @@
 
     },
     "Anglesite couldn't remove it. Show Details says how to fix it by hand." : {
+
+    },
+    "Anglesite couldn't remove the GitHub sign-in from the Keychain. Try again." : {
 
     },
     "Anglesite couldn't remove the moderator." : {
@@ -1031,6 +1040,9 @@
 
     },
     "Anglesite plugin" : {
+
+    },
+    "Anglesite uses this access to keep your website's files on GitHub: it creates a private repository for the site, saves each change there, publishes it with GitHub Pages when you choose that, and shows GitHub's security reports for it. GitHub asks for access to all your repositories so Anglesite can create new ones for your sites; Anglesite only changes the repositories it creates. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ Advanced ▸ Credentials." : {
 
     },
     "Anglesite uses this access to put your website online, connect its address and email, protect it, and show its visitor numbers. Anglesite buys nothing unless you approve the price first. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ Advanced ▸ Credentials." : {
@@ -1641,6 +1653,9 @@
     "Checking Domain Config…" : {
 
     },
+    "Checking GitHub…" : {
+
+    },
     "Checking for open GitHub security advisories and Dependabot alerts…" : {
 
     },
@@ -1868,6 +1883,9 @@
 
     },
     "Code" : {
+
+    },
+    "Code: %@" : {
 
     },
     "Collection" : {
@@ -3189,6 +3207,15 @@
     "GitHub" : {
 
     },
+    "GitHub didn't accept the sign-in. Try again in a moment. The Debug pane has the details." : {
+
+    },
+    "GitHub opened in your browser, and this code is on the clipboard. Paste it on GitHub's page, then choose Authorize." : {
+
+    },
+    "GitHub sign-in was cancelled. To publish, sign in again and choose Authorize." : {
+
+    },
     "Give your site an address of your own." : {
 
     },
@@ -4376,6 +4403,12 @@
     "Open File" : {
 
     },
+    "Open GitHub" : {
+
+    },
+    "Open GitHub Again" : {
+
+    },
     "Open GitHub personal access tokens" : {
 
     },
@@ -4437,6 +4470,9 @@
 
     },
     "Open your email provider's settings for your domain." : {
+
+    },
+    "Opening GitHub…" : {
 
     },
     "Opens %@" : {
@@ -5672,6 +5708,9 @@
     "Sign In to Cloudflare…" : {
 
     },
+    "Sign In with GitHub" : {
+
+    },
     "Sign In…" : {
 
     },
@@ -5702,6 +5741,9 @@
     "Sign out of Cloudflare?" : {
 
     },
+    "Sign out of GitHub?" : {
+
+    },
     "Sign-In Canceled" : {
 
     },
@@ -5724,6 +5766,9 @@
 
     },
     "Signed in as %@" : {
+
+    },
+    "Signed in as %@. One more step: let Anglesite reach the repositories in your GitHub account. On GitHub's page, choose your account and All repositories, then choose Install." : {
 
     },
     "Signing in to Cloudflare from a Publish sheet stores this credential; it's what every Cloudflare-backed feature (publishing, Harden, Domain Config Audit, Onion Routing, Analytics, domain buy/transfer, and inbound Webmention/Micropub sync) uses first. Refreshed automatically when it expires." : {
@@ -6074,6 +6119,9 @@
 
     },
     "The Fediverse isn't turned on for this site" : {
+
+    },
+    "The GitHub code expired before it was approved. Sign in again to get a new code." : {
 
     },
     "The Reader follows feeds and stores your timeline on this site's own Microsub endpoint — sign in as this site's owner to use it." : {
@@ -6731,6 +6779,9 @@
     "Vulnerability reports" : {
 
     },
+    "Waiting for GitHub…" : {
+
+    },
     "Waiting for connection" : {
 
     },
@@ -6851,6 +6902,9 @@
     "While Custom Endpoint is the active model, your chat messages, the recent conversation, and the text of the page you're editing are sent to this server with every request — they leave this Mac unless the server is one you run here. Choose a provider you trust with your site's content." : {
 
     },
+    "While you're signed in, Anglesite uses the sign-in, not the personal access token below." : {
+
+    },
     "Who does this site speak to?" : {
 
     },
@@ -6929,10 +6983,10 @@
     "Your Cloudflare sign-in has ended. Search again to sign in." : {
 
     },
-    "Your articles stay as they are; this changes the design and pages only." : {
+    "Your address is chosen, but your website isn't live there yet." : {
 
     },
-    "Your address is chosen, but your website isn't live there yet." : {
+    "Your articles stay as they are; this changes the design and pages only." : {
 
     },
     "Your changes are being saved." : {

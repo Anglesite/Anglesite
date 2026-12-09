@@ -1557,6 +1557,17 @@ struct SiteWindow: View {
                 model.publish.cancelTokenPrompt()
             }
         }
+        // Every way the sheet closes (Cancel, Escape, the window closing) clears the parked
+        // publish and stops the sign-in together.
+        .sheet(isPresented: $bindableModel.publish.signInPresented, onDismiss: {
+            model.publish.cancelSignIn()
+        }) {
+            if let signIn = model.publish.gitHubSignIn {
+                GitHubSignInView(model: signIn) {
+                    model.publish.cancelSignIn()
+                }
+            }
+        }
         .sheet(item: $bindableModel.siriReadinessModel) { readinessModel in
             NavigationStack {
                 ScrollView {
