@@ -12,8 +12,16 @@ struct WYSIWYGInspectorView: View {
     /// stable `@FocusState` identity without a separate index.
     @FocusState private var focusedField: String?
 
+    /// Whether a file prop's **Choose…** panel is open (#2366).
+    @State private var isChoosingFile = false
+    /// The file prop the open (or just-closed) panel is for. Kept apart from `isChoosingFile` and
+    /// cleared only by the completion handler: `fileImporter` may set `isPresented` to `false`
+    /// before it calls the handler, and the handler still needs to know which prop it was for.
+    @State private var pendingFileDescriptor: WYSIWYGPropDescriptor?
+
     var body: some View {
         Form {
+            suggestionSection()
             if model.descriptors.isEmpty {
                 ContentUnavailableView("No editable properties", systemImage: "slider.horizontal.3")
             } else {
@@ -24,6 +32,15 @@ struct WYSIWYGInspectorView: View {
             licenseSection()
         }
         .formStyle(.grouped)
+        .fileImporter(
+            isPresented: $isChoosingFile,
+            allowedContentTypes: pendingFileDescriptor?.fileKind?.contentTypes ?? []
+        ) { result in
+            guard let descriptor = pendingFileDescriptor else { return }
+            pendingFileDescriptor = nil
+            guard case .success(let url) = result else { return }
+            Task { await model.chooseFile(at: url, for: descriptor) }
+        }
         // Tab/Shift-Tab from the canvas (#1616): `KeyboardNavigation` posts the request across
         // the bridge into `model.controller.inspectorFocusRequest`; landing on the first/last
         // descriptor and clearing the request back to `nil` happens here, the one place that
@@ -78,6 +95,60 @@ struct WYSIWYGInspectorView: View {
                 }
             }
             .focused($focusedField, equals: descriptor.name)
+        case .file:
+            fileControl(for: descriptor)
+        }
+    }
+
+    /// A file prop (#2366): the chosen file's name and a **Choose…** button. The app copies the
+    /// file into the site and sets the prop, so no path is ever shown or typed. A notice below
+    /// says, in owner terms, when the current file is missing or can't be used.
+    @ViewBuilder
+    private func fileControl(for descriptor: WYSIWYGPropDescriptor) -> some View {
+        let status = model.fileStatus(for: descriptor.name)
+        VStack(alignment: .leading, spacing: 4) {
+            LabeledContent(descriptor.label) {
+                HStack {
+                    switch status {
+                    case .onSite(let fileName), .missing(let fileName):
+                        Text(fileName)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    case .none, .notOnSite:
+                        Text("None")
+                            .foregroundStyle(.secondary)
+                    }
+                    Button("Choose…") {
+                        pendingFileDescriptor = descriptor
+                        isChoosingFile = true
+                    }
+                        .focused($focusedField, equals: descriptor.name)
+                        .accessibilityLabel(Text("Choose \(descriptor.label)"))
+                }
+            }
+            if let notice = model.fileChoiceProblems[descriptor.name] ?? Self.notice(for: status, kind: descriptor.fileKind) {
+                Text(notice)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// What to tell the owner about a file prop's current value, or `nil` when there's nothing
+    /// to say. Never mentions paths, folders or the site's security policy.
+    static func notice(for status: WYSIWYGMediaFileStatus, kind: WYSIWYGMediaFileKind?) -> String? {
+        switch status {
+        case .none, .onSite:
+            return nil
+        case .missing:
+            switch kind {
+            case .audio: return String(localized: "This sound file isn't on your site yet. Choose a file.")
+            case .video: return String(localized: "This video isn't on your site yet. Choose a file.")
+            case .captions: return String(localized: "These captions aren't on your site yet. Choose a file.")
+            case .image, nil: return String(localized: "This picture isn't on your site yet. Choose a file.")
+            }
+        case .notOnSite:
+            return String(localized: "Your page can only use files that are on your site. Choose a file to add it.")
         }
     }
 
@@ -99,6 +170,25 @@ struct WYSIWYGInspectorView: View {
                     get: { color },
                     set: { stringBinding.wrappedValue = CSSColor.format($0) }))
                 .labelsHidden()
+            }
+        }
+    }
+
+    /// The assistant's pending suggestion for this block (#2287), above the props it would change
+    /// so the owner sees it before the field it fills. `.id` resets the card's Edit state when a
+    /// different suggestion arrives.
+    @ViewBuilder
+    private func suggestionSection() -> some View {
+        if let suggestion = model.controller.pendingSuggestion(for: model.blockId) {
+            Section {
+                SuggestionCard(
+                    imageDescription: suggestion,
+                    isBusy: model.controller.acceptingSuggestionIds.contains(suggestion.id),
+                    onUse: { text in
+                        Task { await model.controller.acceptSuggestion(suggestion, text: text) }
+                    },
+                    onDismiss: { model.controller.dismissSuggestion(suggestion) })
+                    .id(suggestion.id)
             }
         }
     }

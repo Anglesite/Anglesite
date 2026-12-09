@@ -50,7 +50,7 @@ struct HardenSheetView: View {
         case .idle:
             return "Harden Cloudflare"
         case .resolvingZone(let domain):
-            return "Reading zone state for \(domain)…"
+            return String(localized: "Reading the current protection for \(domain)…")
         case .preview(let plan, let domain, _):
             if plan.isEmpty { return "\(domain) is fully hardened" }
             return "\(plan.items.count) change\(plan.items.count == 1 ? "" : "s") for \(domain)"
@@ -94,7 +94,7 @@ struct HardenSheetView: View {
         case .resolvingZone:
             VStack(spacing: 8) {
                 ProgressView()
-                Text("Resolving zone and reading current state…")
+                Text("Finding your address and reading its current protection…")
                     .font(.callout).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -117,6 +117,9 @@ struct HardenSheetView: View {
                     .font(.callout).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 420)
+                if let detail = model.failureDetail {
+                    FailureDetailsView(detail: detail).frame(maxWidth: 420)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -128,9 +131,9 @@ struct HardenSheetView: View {
             Image(systemName: "shield.lefthalf.filled")
                 .font(.system(size: 40))
                 .foregroundStyle(.secondary)
-            Text("Enter the domain to harden")
+            Text("Enter the address to protect")
                 .font(.headline)
-            Text("The domain must be managed in Cloudflare. Your API token needs Zone DNS Edit, Zone Settings Edit, and WAF Edit permissions.")
+            Text("The address must be in your Cloudflare account. If Anglesite can't make a change, sign in to Cloudflare again in Settings.")
                 .font(.callout).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 400)
@@ -150,7 +153,7 @@ struct HardenSheetView: View {
                 Image(systemName: "checkmark.shield.fill")
                     .foregroundStyle(.green).font(.largeTitle)
                 Text("No changes needed.").font(.headline)
-                Text("This zone already has all recommended hardening settings.")
+                Text("This address already has all the recommended protection.")
                     .font(.callout).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -213,7 +216,7 @@ struct HardenSheetView: View {
                 if result.appliedCount > 0 {
                     Section {
                         Label("\(result.appliedCount) change\(result.appliedCount == 1 ? "" : "s") applied successfully.", systemImage: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
+                            .labelStyle(.status(.success))
                             .font(.callout)
                     }
                 }
@@ -224,7 +227,7 @@ struct HardenSheetView: View {
                         ForEach(Array(result.failedItems.enumerated()), id: \.element.description) { _, item in
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.description).font(.callout.weight(.medium))
-                                Text(item.error).font(.caption).foregroundStyle(.red)
+                                StatusLabel(item.error, tone: .danger).font(.caption)
                             }
                             .padding(10)
                             .background(Color.red.opacity(0.06))

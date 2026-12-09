@@ -95,6 +95,9 @@ struct AgentReadinessSheetView: View {
                     .font(.callout).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 420)
+                if let detail = model.failureDetail {
+                    FailureDetailsView(detail: detail).frame(maxWidth: 420)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -140,8 +143,8 @@ struct AgentReadinessSheetView: View {
                 Text(check.displayName).font(.callout.weight(.medium))
                 Text(check.hint).font(.caption).foregroundStyle(.secondary)
                 if check.status == .fail && check.anglesiteProvides {
-                    Text("Anglesite already supports this — redeploy the site to pick it up.")
-                        .font(.caption).foregroundStyle(.blue)
+                    StatusLabel("Anglesite already supports this. Publish the site again to turn it on.", tone: .info)
+                        .font(.caption)
                 }
             }
             Spacer(minLength: 0)

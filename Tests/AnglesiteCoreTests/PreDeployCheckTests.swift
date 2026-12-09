@@ -82,7 +82,8 @@ struct PreDeployCheckTests {
         }
         // Every concrete ScanFailure.Category case the JS scan script can emit, except `.other`
         // (its own dedicated test, `unknownCategoryDecodesToOther`, covers the forward-compatible
-        // fallback) and `.wellKnownCollision` (Swift-computed, never JSON-decoded from the script).
+        // fallback), `.wellKnownCollision` and `.envFileInHistory` (Swift-computed, never
+        // JSON-decoded from the script).
         #expect(
             Set(failures.map(\.category)) == Set([
                 .piiEmail, .piiPhone, .piiSSN, .exposedToken, .thirdPartyScript, .keystaticRoute, .cspMisconfigured,

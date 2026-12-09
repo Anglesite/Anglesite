@@ -16,8 +16,9 @@
 	<p>The live preview is also the editor. Move the pointer over the page and each part of it — a heading, a paragraph, a picture, a whole section — is outlined as you pass over it. Click to select it, then:</p>
 	<ul>
 		<li><strong>Edit text</strong> by clicking into it and typing. <strong>Format ▸ Font</strong> and <strong>Format ▸ Add Link…</strong> work on the selection, and Apple Intelligence Writing Tools are offered when you select text.</li>
-		<li><strong>Move</strong> a part of the page by dragging the handle that appears beside the selection; a line shows where it will land.</li>
-		<li><strong>Right-click</strong> a part of the page for Duplicate, Delete, and the other things you can do with it. <strong>Edit ▸ Undo</strong> (<kbd>⌘Z</kbd>) and <strong>Redo</strong> (<kbd>⇧⌘Z</kbd>) reverse and replay every change.</li>
+		<li><strong>Move</strong> a part of the page by dragging the handle that appears beside the selection; a line shows where it will land. Or choose <strong>Edit ▸ Move Up</strong> (<kbd>⌥⌘↑</kbd>) or <strong>Move Down</strong> (<kbd>⌥⌘↓</kbd>) to move it one place without dragging; VoiceOver tells you its new position.</li>
+		<li><strong>Move a part of the page farther</strong>, even to another page, with <strong>Edit ▸ Cut</strong> (<kbd>⌘X</kbd>) and <strong>Edit ▸ Paste</strong> (<kbd>⌘V</kbd>). Paste puts it right after the part you select, or at the end of the page when nothing is selected. While you are typing in a part of the page, Cut and Paste work on the text instead.</li>
+		<li><strong>Right-click</strong> a part of the page for Cut, Copy, Paste, Duplicate, Delete, and the other things you can do with it. <strong>Edit ▸ Undo</strong> (<kbd>⌘Z</kbd>) and <strong>Redo</strong> (<kbd>⇧⌘Z</kbd>) reverse and replay every change.</li>
 		<li><strong>Replace a picture</strong> by dropping an image file onto it — see <a href="images.html">Adding and optimizing images</a>.</li>
 	</ul>
 	<p>To browse a page without changing it, turn off <strong>Site ▸ Edit Page</strong>; turn it back on when you want to edit again. Pages that aren't built from a page file (a post rendered from a collection, for example) are changed through the Inspector instead.</p>
@@ -52,6 +53,16 @@
 
 	<h2>The Inspector</h2>
 	<p>Toggle the Inspector with <strong>View ▸ Inspector ▸ Show Inspector</strong> (<kbd>⌥⌘I</kbd>). Its Metadata tab shows details for whatever's selected — a page's title and description, a component's metadata, or a collection's type and entries. Its Style tab needs an element selected on the canvas first.</p>
+
+	<h2 id="save-status">Is my work saved?</h2>
+	<p>The save status in the toolbar shows whether your changes are saved. It is separate from the publish status, which shows what visitors see.</p>
+	<ul>
+		<li><strong>Saved</strong>: all your changes are saved.</li>
+		<li><strong>Edited</strong>: your changes save when you leave the page, choose <strong>File ▸ Save</strong> (<kbd>⌘S</kbd>), or close the window.</li>
+		<li><strong>Saving…</strong>: your changes are being saved. A quick save doesn't show this.</li>
+		<li><strong>Couldn't save</strong>: your changes stay in the editor, and the editor shows what went wrong. Choose <strong>Try Again</strong> there or in the status. If you leave the editor before the save works, Anglesite asks whether to keep editing or discard the changes.</li>
+	</ul>
+	<p>If you don't see it, choose <strong>View ▸ Customize Toolbar…</strong> and drag <strong>Save Status</strong> into the toolbar.</p>
 
 	<h2>Duplicate, Publish, and Unpublish</h2>
 	<p>With something selected in the Navigator, <strong>Edit ▸ Duplicate</strong> (<kbd>⌘D</kbd>) copies it. <strong>Edit ▸ Publish</strong> and <strong>Unpublish</strong> toggle whether the selected page or post is published — this is separate from deploying your whole site; see <a href="deploying.html">Deploying your site</a>.</p>

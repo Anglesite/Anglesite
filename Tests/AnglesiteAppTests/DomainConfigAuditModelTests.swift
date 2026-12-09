@@ -263,7 +263,7 @@ struct DomainConfigAuditModelTests {
             Issue.record("expected .failed, got \(model.phase)")
             return
         }
-        #expect(reason.contains("token"))
+        #expect(reason.contains("signed in to Cloudflare"))
     }
 
     /// Same regression coverage as ``runAuditNoTokenAvailable()``, for `reconcile()`'s identical
@@ -301,7 +301,7 @@ struct DomainConfigAuditModelTests {
             Issue.record("expected .failed, got \(model.phase)")
             return
         }
-        #expect(reason.contains("token"))
+        #expect(reason.contains("signed in to Cloudflare"))
     }
 
     @MainActor

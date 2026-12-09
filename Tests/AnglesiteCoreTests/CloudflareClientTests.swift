@@ -343,6 +343,40 @@ func attachCustomDomainCreatesFresh() async throws {
     #expect(putRequest?.url?.absoluteString.contains("/accounts/acct1/workers/domains") == true)
 }
 
+@Test("attachWorkersCustomDomain attaches a subdomain site address to its parent zone (#2320)")
+func attachCustomDomainSubdomainUsesParentZone() async throws {
+    let routes: [String: (Int, String)] = [
+        "/zones?status=active": (200, #"{"success":true,"errors":[],"messages":[],"result":[{"id":"zone1","name":"example.com","status":"active"}],"result_info":{"page":1,"total_pages":1}}"#),
+        "/accounts?per_page=1": (200, #"{"success":true,"errors":[],"messages":[],"result":[{"id":"acct1"}]}"#),
+        "/workers/domains?hostname=": (200, #"{"success":true,"errors":[],"messages":[],"result":[]}"#),
+    ]
+    let spy = TransportSpy()
+    let client = HTTPCloudflareClient(transport: spyTransport(routes, spy: spy))
+    let result = try await client.attachWorkersCustomDomain(
+        hostname: "www.example.com", workerScriptName: "my-site", apiToken: "t")
+    #expect(result == .attached)
+    let put = try #require(spy.requests.first { $0.httpMethod == "PUT" })
+    let body = String(decoding: put.httpBody ?? Data(), as: UTF8.self)
+    #expect(body.contains(#""zone_id":"zone1""#))
+    #expect(body.contains(#""hostname":"www.example.com""#))
+}
+
+@Test("attachWorkersCustomDomain finds the zone with one zone listing when the account's zones fit one page (#2325)")
+func attachCustomDomainOneZoneListing() async throws {
+    let routes: [String: (Int, String)] = [
+        "/zones?status=active": (200, #"{"success":true,"errors":[],"messages":[],"result":[{"id":"zone1","name":"example.com","status":"active"},{"id":"zone2","name":"example.org","status":"active"}],"result_info":{"page":1,"total_pages":1}}"#),
+        "/accounts?per_page=1": (200, #"{"success":true,"errors":[],"messages":[],"result":[{"id":"acct1"}]}"#),
+        "/workers/domains?hostname=": (200, #"{"success":true,"errors":[],"messages":[],"result":[]}"#),
+    ]
+    let spy = TransportSpy()
+    let client = HTTPCloudflareClient(transport: spyTransport(routes, spy: spy))
+    _ = try await client.attachWorkersCustomDomain(
+        hostname: "mta-sts.example.com", workerScriptName: "my-site", apiToken: "t")
+    let zoneRequests = spy.requests.compactMap { $0.url?.absoluteString }.filter { $0.contains("/zones?") }
+    #expect(zoneRequests.count == 1)
+    #expect(zoneRequests.first?.contains("per_page=50") == true)
+}
+
 @Test("attachWorkersCustomDomain returns .alreadyAttached without writing when this site's own Worker already owns it")
 func attachCustomDomainAlreadyAttached() async throws {
     let routes: [String: (Int, String)] = [

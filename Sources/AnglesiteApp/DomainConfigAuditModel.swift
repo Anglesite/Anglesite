@@ -285,26 +285,27 @@ final class DomainConfigAuditModel {
                 next: String(localized: "Open a site, then try again.")))
     }
 
-    /// No Cloudflare credential at all, so Anglesite didn't try.
+    /// No Cloudflare sign-in at all, so Anglesite didn't try.
     private static func noToken(_ step: Step) -> Phase {
         .failed(
             title: step.title,
             message: OwnerPhrasing.compose(
                 happened: CloudflareTokenMessage.notFound,
                 safe: step.safe,
-                next: String(localized: "Add one in Settings → Credentials, then try again.")))
+                next: String(localized: "Sign in to Cloudflare in Settings, then try again.")))
     }
 
-    /// No Cloudflare zone matched the site's domain. Nothing was thrown, so the technical hint
-    /// (the token's Zone Read permission) goes in `detail` by hand.
+    /// No Cloudflare zone matched the site's address. Nothing was thrown, so the technical hint
+    /// (the token's Zone Read permission) goes in `detail` by hand. Owner terms follow
+    /// `OwnerFacingCopy.addressNotOnAccount` (#2291).
     private static func zoneNotFound(domain: String) -> Phase {
         .failed(
             title: Step.check.title,
             message: OwnerPhrasing.compose(
-                happened: String(localized: "Anglesite couldn't find \(domain) in your Cloudflare account."),
+                happened: String(localized: "Anglesite can't find \(domain) in your Cloudflare account."),
                 safe: Step.check.safe,
-                next: String(localized: "Check that the domain is in your Cloudflare account, then try again.")),
-            detail: "No Cloudflare zone matched \"\(domain)\". The API token needs Zone Read permission for it.")
+                next: String(localized: "Check the spelling. If the address is new, add it to Cloudflare first, or sign in again in Settings.")),
+            detail: "No Cloudflare zone named \"\(domain)\" is visible to the stored API token (zone lookup returned nothing). The token needs Zone:Read on that zone.")
     }
 
     /// A thrown failure while reading the live zone. The next step depends on the cause

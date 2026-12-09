@@ -175,10 +175,8 @@ struct MainPaneEditorView: View {
         MainPaneTakeoverHeader(systemImage: "doc.text", onDone: onDone) {
             Text(verbatim: model.file.name)
         } accessory: {
-            if model.isDirty {
-                Circle().fill(.secondary).frame(width: 7, height: 7)
-                    .help("Unsaved changes")
-            }
+            // Whether the edits are saved shows in the toolbar's save status (#2289), not a
+            // color-only dot here.
             Button("Save") { Task { await model.save() } }
                 .disabled(!model.isDirty)
         }

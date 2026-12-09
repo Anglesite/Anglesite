@@ -25,8 +25,9 @@ struct ThemeCatalogTests {
         "description": "Dark mode for creative coders",
         "bestFor": ["generative-art"],
         "vars": {
-          "color-primary": "#00ff88",
+          "color-primary": "#007a4d",
           "color-accent": "#00ff88",
+          "color-link-dark": "#00ff88",
           "font-heading": "monospace",
           "font-body": "monospace"
         }
@@ -164,6 +165,47 @@ struct ThemeCatalogTests {
             let before = try String(contentsOf: css, encoding: .utf8)
             #expect(ThemeApplier.apply(theme, toCSS: before) == before,
                     "\(theme.id): applying the catalog vars rewrites packs/\(theme.pack!)'s global.css")
+        }
+    }
+
+    // #2457: a built-in theme's dark link colour must land in the template's dark palette, and
+    // only there, through both production write paths: ThemeApplier (scaffold) and
+    // DesignApplyService (Theme wizard, ApplyThemeIntent, SetupThemeTool).
+    @Test func builtInThemesWriteTheirDarkLinkColourIntoTheDarkBlockOnly() throws {
+        let template = Self.realThemesURL().deletingLastPathComponent().deletingLastPathComponent()
+        let globalCSS = try String(contentsOf: template.appendingPathComponent("src/styles/global.css"), encoding: .utf8)
+        let builtIns = try ThemeCatalog.parse(themesJSON: Data(contentsOf: Self.realThemesURL())).filter { $0.pack == nil }
+        #expect(builtIns.count >= 8, "fixture must include the built-in themes")
+        for theme in builtIns {
+            let darkLink = try #require(theme.cssVars["color-link-dark"], "\(theme.id) has no color-link-dark")
+            let scaffolded = ThemeApplier.apply(theme, toCSS: globalCSS)
+            let upserted = try #require(DesignApplyService.upsertRootVars(theme.cssVars, in: globalCSS))
+            for (path, css) in [("ThemeApplier", scaffolded), ("DesignApplyService", upserted)] {
+                #expect(Self.declarations(of: "color-link-dark", in: css) == [darkLink], "\(theme.id) via \(path)")
+                let dark = try #require(DesignApplyService.darkRootBlockRange(in: css))
+                #expect(css[dark.open..<dark.close].contains("--color-link-dark: \(darkLink);"), "\(theme.id) via \(path)")
+            }
+        }
+    }
+
+    // Re-theming an existing site through the upsert path replaces the previous theme's dark
+    // link colour rather than leaving it behind (#2457 review).
+    @Test func reThemingReplacesThePreviousDarkLinkColour() throws {
+        let template = Self.realThemesURL().deletingLastPathComponent().deletingLastPathComponent()
+        let globalCSS = try String(contentsOf: template.appendingPathComponent("src/styles/global.css"), encoding: .utf8)
+        let catalog = ThemeCatalog(themes: try ThemeCatalog.parse(themesJSON: Data(contentsOf: Self.realThemesURL())))
+        let classic = try #require(catalog.theme(id: "classic"))
+        let studio = try #require(catalog.theme(id: "studio"))
+        let first = ThemeApplier.apply(classic, toCSS: globalCSS)
+        let second = try #require(DesignApplyService.upsertRootVars(studio.cssVars, in: first))
+        #expect(Self.declarations(of: "color-link-dark", in: second) == [studio.cssVars["color-link-dark"]!])
+    }
+
+    /// Every value `--<name>:` is declared with in `css`, in order.
+    static func declarations(of name: String, in css: String) -> [String] {
+        let re = try! NSRegularExpression(pattern: "--\(name):\\s*([^;]*);")
+        return re.matches(in: css, range: NSRange(css.startIndex..., in: css)).compactMap {
+            Range($0.range(at: 1), in: css).map { String(css[$0]) }
         }
     }
 

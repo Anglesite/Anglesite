@@ -80,6 +80,7 @@ final class FileEditorModel {
             text = try await session.load(from: url)
             fileSession = session
             loadFailure = nil
+            saveFailure = nil
             warnIfNoModificationDate(after: "load")
         } catch {
             loadFailure = FileEditorFailure.load(error)

@@ -11,7 +11,12 @@ import Foundation
 ///    host repo and in the runtime that will execute it — is verified against the app's. A
 ///    mismatch refuses the push, restores the app's copy, and commits it, exactly as a deploy
 ///    does.
-/// 2. **Scan** — the source subset of the pre-deploy check (`pre-deploy-check.ts --json
+/// 2. **History** — `EnvFileHistory` (#2350): an environment file that commits the remote doesn't
+///    have yet add or change, and the current files no longer hold. The scan below reads only the
+///    committed tip, but a push sends those commits too. Run on the host, against `Source/`'s git
+///    repository. A snapshot backup (``check(siteID:sourceDirectory:configDirectory:source:includeHistory:)``
+///    with `includeHistory: false`) skips it, because it sends the current files only.
+/// 3. **Scan** — the source subset of the pre-deploy check (`pre-deploy-check.ts --json
 ///    --source`): `anglesite.json` validity, restricted (`visibility: contacts`) content in
 ///    `src/content/`, and secret/token patterns and dotenv files anywhere in the source tree.
 ///    `.blocked` refuses the push; `.error` (the scan couldn't run) refuses it too, since a gate
@@ -60,6 +65,7 @@ public struct SourcePublishGate: Sendable {
     private let runtime: RuntimeProvider
     private let logCenter: LogCenter
     private let gitCommitBatch: @Sendable (URL, [String], String) async -> String?
+    private let history: EnvFileHistory.Check
 
     /// Creates a gate. `templateDirectory` defaults to the running app's template
     /// (`TemplateRuntime.resolve()`, the same resolution the deploy gate and site-open sync use);
@@ -69,7 +75,8 @@ public struct SourcePublishGate: Sendable {
         templateDirectory: @escaping @Sendable () -> URL? = { TemplateRuntime.resolve().url },
         runtime: @escaping RuntimeProvider,
         logCenter: LogCenter = .shared,
-        gitCommitBatch: (@Sendable (URL, [String], String) async -> String?)? = nil
+        gitCommitBatch: (@Sendable (URL, [String], String) async -> String?)? = nil,
+        history: EnvFileHistory.Check? = nil
     ) {
         self.templateDirectory = templateDirectory
         self.runtime = runtime
@@ -79,6 +86,8 @@ public struct SourcePublishGate: Sendable {
         // module with a different context size and the linker mixes the copies, so the task
         // allocator aborts. Optional parameter, resolved here, is the safe shape.
         self.gitCommitBatch = gitCommitBatch ?? InboxSubmissionCommitter.processGitCommitBatch
+        // Optional and resolved here for the same reason as `gitCommitBatch` (#1990).
+        self.history = history ?? EnvFileHistory.live
     }
 
     /// The production gate: integrity against the running app's template, and a scan routed
@@ -91,9 +100,12 @@ public struct SourcePublishGate: Sendable {
         { siteID in await registry.runtime(for: siteID) }
     }
 
-    /// Integrity first, then the scan. `configDirectory` is threaded to the integrity restore's
-    /// baseline and commit bookkeeping when known. Never throws.
-    public func check(siteID: String, sourceDirectory: URL, configDirectory: URL?, source: String) async -> Outcome {
+    /// Integrity first, then history and the scan. `configDirectory` is threaded to the integrity
+    /// restore's baseline and commit bookkeeping when known. `includeHistory: false` is for a
+    /// snapshot backup, which sends no history (#2350). Never throws.
+    public func check(
+        siteID: String, sourceDirectory: URL, configDirectory: URL?, source: String, includeHistory: Bool = true
+    ) async -> Outcome {
         guard let runtime = await runtime(siteID) else {
             await logCenter.append(
                 source: source, stream: .stderr,
@@ -112,15 +124,45 @@ public struct SourcePublishGate: Sendable {
             return .error(reason: reason)
         }
 
+        var historyFailures: [PreDeployCheck.ScanFailure] = []
+        if includeHistory {
+            switch await history(sourceDirectory) {
+            case .found(let paths):
+                historyFailures = paths.map(Self.historyFailure(path:))
+            case .unreadable:
+                await logCenter.append(source: source, stream: .stderr, text: "history check could not read the site's saved versions")
+                return .error(reason: "Anglesite couldn't check the earlier saved versions of this site.")
+            case .unreachable(let reason):
+                // #2389 (owner decision: fail closed) — what the backup copy already has decides
+                // which versions would be sent, so the check can't run without asking it.
+                await logCenter.append(source: source, stream: .stderr, text: "history check could not list origin: \(reason)")
+                return .error(reason: "Anglesite couldn't reach your backup copy to see what it already has. Check your internet connection and your GitHub sign-in, then try again.")
+            }
+        }
+
         switch await runtime.scan(sourceDirectory) {
         case .passed(let warnings):
-            return .passed(warnings: warnings)
+            return historyFailures.isEmpty
+                ? .passed(warnings: warnings)
+                : .blocked(failures: historyFailures, warnings: warnings)
         case .blocked(let failures, let warnings):
-            return .blocked(failures: failures, warnings: warnings)
+            return .blocked(failures: failures + historyFailures, warnings: warnings)
         case .error(let reason):
             await logCenter.append(source: source, stream: .stderr, text: "source scan could not run: \(reason)")
             return .error(reason: "Anglesite couldn't run its safety check on this site (\(reason)).")
         }
+    }
+
+    /// The blocker for an environment file in unpushed history (#2350). Its fix is a snapshot
+    /// backup, which sends the current files only (owner decision 2026-12-08: never rewrite
+    /// history).
+    static func historyFailure(path: String) -> PreDeployCheck.ScanFailure {
+        PreDeployCheck.ScanFailure(
+            category: .envFileInHistory,
+            message: "Environment file in commits not yet pushed: \(path)",
+            file: path,
+            remediation: "These commits would send \(path). Change any passwords or keys it holds. Back up the current files only, so earlier commits are not sent.",
+            fix: .snapshotBackup)
     }
 
     /// The runtime behind a booted container: a clean checkout of the host's committed tip in the

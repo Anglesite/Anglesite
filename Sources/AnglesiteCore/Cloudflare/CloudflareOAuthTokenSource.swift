@@ -76,8 +76,30 @@ public actor CloudflareOAuthRefreshCoordinator {
     public static let shared = CloudflareOAuthRefreshCoordinator()
 
     private var inFlight: Task<String?, Error>?
+    /// Bumped by `signOut(_:)`. A refresh that started before a sign-out must not write its new
+    /// credential back after it (#2340 review): that would sign the owner in again while Settings
+    /// says "Not connected".
+    private var signOutGeneration = 0
 
     public init() {}
+
+    /// Runs `clear` (which removes the stored sign-in) so that no refresh already in flight can
+    /// write a credential back afterwards. A refresh that finishes later returns `nil` instead,
+    /// as a failed refresh does.
+    public func signOut(_ clear: @Sendable () throws -> Void) throws {
+        signOutGeneration += 1
+        try clear()
+    }
+
+    /// Writes `credential` unless a sign-out happened since `generation`. Actor-isolated, so it
+    /// runs entirely before or entirely after any `signOut(_:)`.
+    private func persist(
+        _ credential: CloudflareOAuthCredential, ifNoSignOutSince generation: Int, in secretStore: any SecretStore
+    ) throws -> String? {
+        guard signOutGeneration == generation else { return nil }
+        try secretStore.writeCloudflareOAuthCredential(credential)
+        return credential.accessToken
+    }
 
     func refresh(
         refreshToken: String,
@@ -87,6 +109,7 @@ public actor CloudflareOAuthRefreshCoordinator {
         now: @escaping @Sendable () -> Date
     ) async throws -> String? {
         if let inFlight { return try await inFlight.value }
+        let generation = signOutGeneration
         let task = Task<String?, Error> {
             guard let refreshed = try? await refresh(refreshToken, tokenEndpoint) else { return nil }
             let updated = CloudflareOAuthCredential(
@@ -94,8 +117,7 @@ public actor CloudflareOAuthRefreshCoordinator {
                 refreshToken: refreshed.refreshToken ?? refreshToken,
                 expiresAt: refreshed.expiresIn.map { now().addingTimeInterval(TimeInterval($0)) },
                 tokenEndpoint: tokenEndpoint)
-            try secretStore.writeCloudflareOAuthCredential(updated)
-            return updated.accessToken
+            return try await self.persist(updated, ifNoSignOutSince: generation, in: secretStore)
         }
         inFlight = task
         defer { inFlight = nil }
