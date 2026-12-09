@@ -555,13 +555,15 @@ final class DeployModel {
             return
         } catch CloudflareOAuthError.callbackError(let errorCode, let description) {
             // A real OAuth configuration problem (e.g. `invalid_scope` — a scope the registered
-            // client isn't allowed to request), not a user cancel. Unlike the generic `catch`
-            // below, `error_description` is meant to be end-user-readable per the OAuth spec, so
-            // it's shown directly instead of being replaced with a generic message (#1856).
+            // client isn't allowed to request), not a user cancel. The owner can't fix the
+            // request, so the sentence gives the pasted-token workaround; Cloudflare's code and
+            // `error_description` (#1856) go behind Show Details (#2292).
             await logCenter.append(
                 source: "cloudflare-oauth-sign-in", stream: .stderr,
                 text: "Cloudflare sign-in was rejected (\(errorCode)): \(description)")
-            tokenVerification = .failed(message: "Cloudflare rejected the sign-in request: \(description)")
+            tokenVerification = .failed(
+                message: Self.signInRefusedMessage,
+                detail: "Cloudflare refused the sign-in (\(errorCode)): \(description)")
             return
         } catch {
             // Includes `.stateMismatch` — a hard, generic failure, never silently accepted. The
@@ -571,7 +573,8 @@ final class DeployModel {
             await logCenter.append(
                 source: "cloudflare-oauth-sign-in", stream: .stderr,
                 text: "Cloudflare sign-in failed: \(error)")
-            tokenVerification = .failed(message: "Couldn't sign in to Cloudflare. Try again in a moment.")
+            tokenVerification = .failed(
+                message: Self.signInFailedMessage, detail: OwnerPhrasing.technicalDetail(for: error))
             return
         }
 
@@ -599,8 +602,8 @@ final class DeployModel {
                 siteID: pending.siteID, siteDirectory: pending.siteDirectory,
                 configDirectory: pending.configDirectory, currentRoutes: pending.currentRoutes,
                 containerControlProvider: pending.containerControlProvider, siteName: pending.siteName)
-        case .stay(let message):
-            tokenVerification = .failed(message: message)
+        case .stay(let message, let detail):
+            tokenVerification = .failed(message: message, detail: detail)
         case .abort:
             tokenVerification = .idle
         }
@@ -650,6 +653,24 @@ final class DeployModel {
         String(localized: """
             Cloudflare sign-in didn't open. Nothing was published, and your edits are saved. Try \
             again, or paste a Cloudflare API token in Settings ▸ Advanced ▸ Credentials.
+            """)
+    }
+
+    /// Cloudflare answered the sign-in with an OAuth error (`CloudflareOAuthError.callbackError`).
+    /// A retry sends the same request, so the next step offers the pasted-token workaround too.
+    nonisolated static var signInRefusedMessage: String {
+        String(localized: """
+            Cloudflare didn't accept the sign-in. Nothing was published, and your edits are saved. \
+            Try again, or paste a Cloudflare API token in Settings ▸ Advanced ▸ Credentials.
+            """)
+    }
+
+    /// Any other sign-in failure, such as a token exchange that failed or a state mismatch. The
+    /// error goes behind Show Details.
+    nonisolated static var signInFailedMessage: String {
+        String(localized: """
+            Anglesite couldn't sign in to Cloudflare. Nothing was published, and your edits are \
+            saved. Try again in a moment.
             """)
     }
 

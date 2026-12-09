@@ -399,6 +399,9 @@
     "AI Search billing scales with reader traffic, unlike other Cloudflare features in this app." : {
 
     },
+    "AI Search reads your published site, and Anglesite couldn't find your site's sitemap online yet." : {
+
+    },
     "AI Search…" : {
 
     },
@@ -1239,6 +1242,9 @@
     "Anglesite couldn't set up the site for EmDash. Nothing was added to your list of sites. Try again." : {
 
     },
+    "Anglesite couldn't sign in to Cloudflare. Nothing was published, and your edits are saved. Try again in a moment." : {
+
+    },
     "Anglesite couldn't start creating the site. Nothing was added to your list of sites. Try again." : {
 
     },
@@ -1484,6 +1490,9 @@
 
     },
     "Ask Assistant" : {
+
+    },
+    "Ask for help with AI Search, and include the name from Show Details." : {
 
     },
     "Ask the assistant…" : {
@@ -1880,6 +1889,9 @@
     "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials." : {
 
     },
+    "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs AI Search Edit permission. Then try again." : {
+
+    },
     "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs Account Settings Read permission. Then try again." : {
 
     },
@@ -2188,6 +2200,9 @@
 
     },
     "Cloudflare didn't accept the saved sign-in. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here." : {
+
+    },
+    "Cloudflare didn't accept the sign-in. Nothing was published, and your edits are saved. Try again, or paste a Cloudflare API token in Settings ▸ Advanced ▸ Credentials." : {
 
     },
     "Cloudflare didn't accept this publish. Your site online is unchanged, and your edits are saved." : {
@@ -4271,6 +4286,9 @@
     "Nothing was sent to GitHub." : {
 
     },
+    "Nothing was set up, and the other setup is unchanged." : {
+
+    },
     "Nothing was set up." : {
 
     },
@@ -4782,6 +4800,9 @@
 
     },
     "Publish your site again, then click Try Again." : {
+
+    },
+    "Publish your site, then set up AI Search again." : {
 
     },
     "Publish your site, then try again." : {
@@ -6806,6 +6827,9 @@
 
     },
     "You'll need to add these yourself" : {
+
+    },
+    "Your Cloudflare account already has an AI Search setup for another site under the name Anglesite uses for %@." : {
 
     },
     "Your Cloudflare sign-in can't read your EmDash sites, so they can't be found. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here." : {

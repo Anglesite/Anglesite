@@ -81,11 +81,14 @@ struct CloudflareOAuthSignInView: View {
             )
             .font(.footnote)
             .foregroundStyle(.green)
-        case .failed(let message):
-            Text(message)
-                .font(.footnote)
-                .foregroundStyle(.red)
-                .fixedSize(horizontal: false, vertical: true)
+        case .failed(let message, let detail):
+            VStack(alignment: .leading, spacing: 4) {
+                Text(message)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let detail { FailureDetailsView(detail: detail) }
+            }
         }
     }
 }

@@ -185,6 +185,32 @@ struct AISearchModelTests {
     }
 
     @MainActor
+    @Test("a Cloudflare error while provisioning shows owner copy, with the error behind Show Details (#2292)")
+    func cloudflareErrorKeepsRawTextOutOfTheSentence() async throws {
+        let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimSet()
+        defer { cfToken.release() }
+        let model = AISearchModel(
+            reader: StubCloudflareReader(zoneID: "z1"), writer: StubCloudflareWriter(),
+            provisioner: FailingProvisioner(throwing: CloudflareError.api(message: "quota exceeded")),
+            preflight: StubPreflight(.reachable), keychain: keychain)
+        model.domainInput = "example.com"
+        model.checkPolicyAndResolveZone(sourceDirectory: try tempSourceDirectory())
+        try await waitUntil("the policy check and zone resolve to finish") { !model.isRunning }
+
+        model.confirmCost()
+        try await waitUntil("the provisioning to finish") { !model.isRunning }
+
+        guard case .failed(let reason, let detail) = model.phase else {
+            Issue.record("expected .failed, got \(model.phase)")
+            return
+        }
+        #expect(!reason.contains("quota exceeded"))
+        #expect(!reason.contains("Cloudflare API"))
+        #expect(reason.contains("Nothing was set up."))
+        #expect(detail?.contains("quota exceeded") == true)
+    }
+
+    @MainActor
     @Test("an unreachable sitemap short-circuits with deploy-first guidance before cost confirmation")
     func unreachableSitemapShortCircuitsBeforeCostStep() async throws {
         let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimSet()

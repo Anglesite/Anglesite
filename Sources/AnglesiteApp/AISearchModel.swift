@@ -3,7 +3,7 @@ import AnglesiteCore
 
 /// Drives the AI Search onboarding sheet: policy preflight → zone resolution → cost
 /// confirmation → provisioning. Mirrors `HardenModel` exactly — same `@MainActor @Observable`
-/// shape, same `apiToken()`/`cloudflareErrorMessage(_:)` helpers, same
+/// shape, same `apiToken()` helper, same
 /// `inFlight: Task<Void, Never>?` cancellation pattern, and the same #1289-review fix of
 /// flipping `phase` out of its resting state synchronously (before the `Task` — and its
 /// `await apiToken()` hop — starts) so `isRunning` can never under-report while a token
@@ -37,8 +37,17 @@ final class AISearchModel {
     /// The owner-facing fix for a sitemap that isn't live at the domain — shared by the
     /// preflight short-circuit (#1494) and the create-time 7028 mapping (#1486) so the two
     /// paths can't drift apart.
-    static let missingSitemapGuidance =
-        "Your site's sitemap isn't reachable yet. Publish the site first, then set up AI Search."
+    static var missingSitemapGuidance: String {
+        OwnerPhrasing.compose(
+            happened: String(localized: "AI Search reads your published site, and Anglesite couldn't find your site's sitemap online yet."),
+            safe: String(localized: "Nothing was set up."),
+            next: String(localized: "Publish your site, then set up AI Search again."))
+    }
+
+    /// The token step for a Cloudflare 401 here: AI Search needs edit permission (#2292).
+    static var tokenStep: String {
+        String(localized: "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs AI Search Edit permission. Then try again.")
+    }
 
     init(
         reader: any CloudflareReading = HTTPCloudflareClient(),
@@ -151,7 +160,12 @@ final class AISearchModel {
         async let sitemapReachability = preflight.checkSitemap(domain: domain)
         do {
             guard let zoneID = try await reader.resolveZoneID(domain: domain, apiToken: token) else {
-                setPhase(.failed(reason: "Zone not found for \"\(domain)\". Check the domain and ensure your API token has Zone Read permission."))
+                setPhase(.failed(
+                    reason: OwnerPhrasing.compose(
+                        happened: String(localized: "Anglesite couldn't find \(domain) in your Cloudflare account."),
+                        safe: String(localized: "Nothing was set up."),
+                        next: String(localized: "Check the spelling of the domain, and check that it is in the Cloudflare account connected in Settings ▸ Advanced ▸ Credentials. Then try again.")),
+                    detail: "No Cloudflare zone matched \"\(domain)\". The API token needs Zone Read permission for it."))
                 return
             }
             let reachability = await sitemapReachability
@@ -166,7 +180,8 @@ final class AISearchModel {
             }
             setPhase(.awaitingCostConfirmation(domain: domain, zoneID: zoneID))
         } catch let error as CloudflareError {
-            setPhase(.failed(reason: cloudflareErrorMessage(error)))
+            setPhase(Self.cloudflareFailure(
+                String(localized: "Anglesite couldn't look up \(domain) on Cloudflare."), error: error))
         } catch {
             setPhase(Self.failedPhase(
                 String(localized: "Anglesite couldn't look up \(domain) on Cloudflare."),
@@ -195,9 +210,15 @@ final class AISearchModel {
             // An existing AI Search instance already owns this domain's derived id but was
             // created for a different domain (#1478) — rare, but must not be reported as
             // success against someone else's instance.
-            setPhase(.failed(reason: "An AI Search instance name conflict was found for this domain. This is unusual — contact support if it persists."))
+            setPhase(.failed(
+                reason: OwnerPhrasing.compose(
+                    happened: String(localized: "Your Cloudflare account already has an AI Search setup for another site under the name Anglesite uses for \(domain)."),
+                    safe: String(localized: "Nothing was set up, and the other setup is unchanged."),
+                    next: String(localized: "Ask for help with AI Search, and include the name from Show Details.")),
+                detail: "The AI Search instance \"\(AISearchExecutor.namespaceID(for: domain))\" already exists "
+                    + "and indexes a different site (AISearchProvisionError.instanceIDCollision)."))
         } catch let error as CloudflareError {
-            setPhase(.failed(reason: cloudflareErrorMessage(error)))
+            setPhase(Self.cloudflareFailure(String(localized: "Anglesite couldn't set up AI Search."), error: error))
         } catch {
             setPhase(Self.failedPhase(
                 String(localized: "Anglesite couldn't set up AI Search."),
@@ -214,16 +235,15 @@ final class AISearchModel {
         return .failed(reason: failure.summary, detail: failure.detail)
     }
 
-    private func cloudflareErrorMessage(_ error: CloudflareError) -> String {
-        switch error {
-        case .unauthorized:
-            return "API token is unauthorized. Check that it has AI Search Edit permission for this account."
-        case .http(let status):
-            return "Cloudflare API returned HTTP \(status)."
-        case .api(let message):
-            return "Cloudflare API error: \(message)"
-        case .malformedResponse:
-            return "Unexpected response from Cloudflare API."
-        }
+    /// A `CloudflareError` from either step. Both throw before Cloudflare creates anything (see
+    /// `AISearchExecutor.provision`), so "Nothing was set up" holds; the next step comes from
+    /// `CloudflareFailureCopy`, and the error goes behind Show Details (#2292).
+    private static func cloudflareFailure(_ happened: String, error: CloudflareError) -> Phase {
+        .failed(
+            reason: OwnerPhrasing.compose(
+                happened: happened,
+                safe: String(localized: "Nothing was set up."),
+                next: CloudflareFailureCopy.nextStep(forCloudflare: error, tokenStep: tokenStep)),
+            detail: OwnerPhrasing.technicalDetail(for: error))
     }
 }
