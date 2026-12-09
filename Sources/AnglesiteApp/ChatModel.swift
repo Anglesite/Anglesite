@@ -45,6 +45,9 @@ final class ChatModel {
     var messages: [Message] { transcript.messages }
     private(set) var isStreaming: Bool = false
     private(set) var lastError: String?
+    /// The technical text behind `lastError`, for Show Details (#2292). Set only by
+    /// `recordFailure(_:)`; cleared whenever `lastError` changes by another path.
+    private(set) var lastErrorDetail: String?
     /// True when the user cancelled the in-flight turn — so the VoiceOver stop announcement says
     /// "stopped" rather than "complete". Set by ``cancel()``, cleared when a new turn begins.
     private(set) var wasCancelledMidTurn = false
@@ -133,6 +136,16 @@ final class ChatModel {
     /// don't double-post the same sticky note when the user revisits a site mid-session.
     private var surfacedAnnotationIDs: Set<String> = []
 
+    /// The window's assistant proposals (#2318) — page edits the chat wants to make, and image
+    /// descriptions for images dropped on the live page — shown in the chat as `SuggestionCard`s.
+    /// Owned by `SiteWindowModel` (window lifetime); `nil` in tests and previews.
+    var proposals: AssistantProposalInbox?
+
+    /// Settings ▸ General ▸ "Use the assistant" (#2318). Checked on every send, so the switch
+    /// covers every chat backend — on-device, an external LLM endpoint, or an ACP agent — not only
+    /// the on-device gate in `FoundationModelAssistant.makeSession`. Injectable for tests.
+    var isAssistantOn: () -> Bool = { AssistantSwitch.isOn() }
+
     /// Test/injecting initializer: supply the assistant (typically a stub or fixture conforming to `ConversationalAssistant`)
     /// and an optional history-store override.
     init(siteID: String, siteDirectory: URL, configDirectory: URL, assistant: any ConversationalAssistant, history: ChatHistoryStore? = nil, annotationFeed: AnnotationFeed? = nil, annotationResolver: AnnotationResolver? = nil, undoCommand: UndoCommand? = nil) {
@@ -178,7 +191,10 @@ final class ChatModel {
             transcript.reset()
             for entry in entries { transcript.append(Message(persisted: entry)) }
         } catch {
-            lastError = String(localized: "couldn't load history: \(error.localizedDescription)")
+            recordFailure(OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't load this site's earlier chat."),
+                safe: String(localized: "You can still chat."),
+                error: error))
         }
     }
 
@@ -193,7 +209,10 @@ final class ChatModel {
             annotations = try await annotationFeed()
         } catch {
             // Surface as a non-blocking inline error; the chat is still usable.
-            lastError = String(localized: "couldn't load annotations: \(error.localizedDescription)")
+            recordFailure(OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't load this site's annotations."),
+                safe: String(localized: "You can still chat."),
+                error: error))
             return
         }
         for annotation in annotations where !annotation.resolved {
@@ -239,7 +258,11 @@ final class ChatModel {
             // loadAnnotations). `insertByTimestamp` re-locates the chronological position rather
             // than trusting a stale index.
             transcript.insertByTimestamp(removed)
-            lastError = String(localized: "couldn't resolve annotation: \(error.localizedDescription)")
+            recordFailure(OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't mark that annotation as resolved."),
+                safe: String(localized: "It's still in the chat."),
+                next: String(localized: "Try again."),
+                error: error))
         }
     }
 
@@ -248,8 +271,14 @@ final class ChatModel {
     func send(_ prompt: String, searchOptions: SiteKnowledgeIndex.SearchOptions = .init()) {
         let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !isStreaming else { return }
+        guard isAssistantOn() else {
+            // Nothing is sent to any backend while the owner has turned the assistant off.
+            lastError = AssistantSwitch.turnedOffMessage
+            return
+        }
 
         lastError = nil
+        lastErrorDetail = nil
         wasCancelledMidTurn = false
         // `beginTurn` appends the user prompt and an empty assistant row (which streamed events
         // extend), marks the latter in-flight, and returns the user row so we persist exactly it.
@@ -257,8 +286,10 @@ final class ChatModel {
         persist(userMessage)
 
         isStreaming = true
+        // Suggestions this turn's tools make belong to it, so Stop can withdraw them (#2330).
+        let chatTurn = proposals?.beginChatTurn()
         streamTask = Task { @MainActor [weak self] in
-            await self?.consumeAssistantStream(prompt: trimmed, searchOptions: searchOptions)
+            await self?.consumeAssistantStream(prompt: trimmed, searchOptions: searchOptions, chatTurn: chatTurn)
         }
     }
 
@@ -302,6 +333,7 @@ final class ChatModel {
               !metadata.undone
         else { return .stale }
         guard let undoCommand else {
+            lastErrorDetail = nil
             lastError = String(localized: "Undo isn't available until this site's editor finishes starting.")
             return .retryable
         }
@@ -329,6 +361,7 @@ final class ChatModel {
         case .failed(let reason, let detail):
             let errorContent = String(localized: "Couldn't undo: \(detail) (\(reason))")
             transcript.append(Message(role: .error, content: errorContent))
+            lastErrorDetail = nil
             lastError = errorContent
             return .retryable
         }
@@ -350,6 +383,9 @@ final class ChatModel {
     /// Stops the in-flight turn. The current assistant message is marked finished as-is.
     func cancel() {
         wasCancelledMidTurn = true
+        // The model's stream can't be cancelled (it keeps draining in the background), so its
+        // waiting tool would keep its card up. Withdraw the turn's cards, and refuse later ones.
+        proposals?.stopChatTurn()
         streamTask?.cancel()
         Task { await assistant.cancel() }
     }
@@ -360,20 +396,32 @@ final class ChatModel {
         streamTask = nil
         transcript.reset()
         await assistant.resetSession()
-        do { try await history.clear() } catch { lastError = String(localized: "couldn't clear history: \(error.localizedDescription)") }
+        do { try await history.clear() } catch {
+            recordFailure(OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't clear this site's chat history."),
+                next: String(localized: "Try again."),
+                error: error))
+        }
     }
 
     // MARK: Event consumption
 
-    private func consumeAssistantStream(prompt: String, searchOptions: SiteKnowledgeIndex.SearchOptions = .init()) async {
+    private func consumeAssistantStream(
+        prompt: String, searchOptions: SiteKnowledgeIndex.SearchOptions = .init(), chatTurn: UUID? = nil
+    ) async {
         let stream: AsyncStream<AssistantEvent>
         do {
-            let context = AssistantContext(siteID: siteID, siteDirectory: siteDirectory, searchOptions: searchOptions)
+            let context = AssistantContext(
+                siteID: siteID, siteDirectory: siteDirectory, searchOptions: searchOptions, chatTurn: chatTurn)
             stream = try await assistant.converse(prompt: prompt, context: context)
         } catch {
             transcript.endTurn()
             isStreaming = false
-            lastError = String(localized: "couldn't start \(assistant.capabilities.providerName): \(error.localizedDescription)")
+            recordFailure(OwnerFacingCopy.failure(
+                String(localized: "The assistant couldn't start."),
+                safe: String(localized: "Your site is unchanged."),
+                next: String(localized: "Try again."),
+                error: error))
             return
         }
 
@@ -394,10 +442,19 @@ final class ChatModel {
         isStreaming = false
     }
 
+    /// Shows an owner-facing failure inline in the chat (#2292): the summary as `lastError`, the
+    /// thrown error under Show Details as `lastErrorDetail`.
+    private func recordFailure(_ failure: OwnerFacingCopy.Failure) {
+        lastError = failure.summary
+        lastErrorDetail = failure.detail
+    }
+
     /// Mirrors the transcript's error + usage telemetry into the `@Observable` properties bound by
     /// `ChatView`. Called after each applied event; the transcript is the source of truth during a
-    /// turn (out-of-band setters — load/undo/annotation failures — write `lastError` directly).
+    /// turn. Out-of-band failures (load, clear, annotation, assistant start) go through
+    /// `recordFailure(_:)` instead; the undo paths set `lastError` directly.
     private func syncObservedTelemetry() {
+        if lastError != transcript.lastError { lastErrorDetail = nil }
         lastError = transcript.lastError
         if let usage = transcript.lastUsage {
             lastUsage = TurnTelemetry(

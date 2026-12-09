@@ -1,6 +1,5 @@
 import SwiftUI
 import AnglesiteCore
-import AuthenticationServices
 
 /// The New Site chooser's EmDash setup choice (#2106): set up a new EmDash, or connect one the
 /// owner already has. Connecting finds the EmDash sites in the owner's Cloudflare account
@@ -8,7 +7,8 @@ import AuthenticationServices
 /// sites, images and plugins, never Workers or databases.
 struct EmDashSetupRow: View {
     @Bindable var model: NewSiteWizardModel
-    @State private var signingIn = false
+    /// The sign-in, with the same timeout and stall hint as Publish Site and Buy a Domain (#2308).
+    let signIn: EmDashSignInModel
 
     var body: some View {
         @Bindable var search = model.emdashSearch
@@ -24,6 +24,8 @@ struct EmDashSetupRow: View {
                 chooser(search: $search.selectedWorkerName)
             }
         }
+        // Leaving the chooser must not leave a sign-in window waiting behind it.
+        .onDisappear { signIn.cancel() }
         // Look as soon as the owner picks "connect", without a second click.
         .task(id: model.connectsExistingEmDash) {
             if model.connectsExistingEmDash, model.emdashSearch.state == .idle {
@@ -39,11 +41,23 @@ struct EmDashSetupRow: View {
                 ProgressView().controlSize(.small)
                 Text("Looking for your EmDash sites…").font(.callout).foregroundStyle(.secondary)
             }
+        case .needsSignIn where signIn.isSigningIn:
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text("Signing in…").font(.callout).foregroundStyle(.secondary)
+                    Button("Cancel") { signIn.cancel() }
+                }
+                if let hint = signIn.hint {
+                    Text(hint).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
         case .needsSignIn:
             HStack {
                 Text("Sign in to Cloudflare so Anglesite can find your EmDash sites.")
                     .font(.callout).foregroundStyle(.secondary)
-                Button("Sign In to Cloudflare…") { signIn() }.disabled(signingIn)
+                Button("Sign In to Cloudflare…") { signIn.begin() }
             }
         case .found(let installs) where installs.isEmpty:
             HStack {
@@ -69,7 +83,8 @@ struct EmDashSetupRow: View {
             }
         case .failed(let failure):
             HStack {
-                Text(Self.message(for: failure)).font(.callout).foregroundStyle(.secondary)
+                Text(signIn.message(for: failure))
+                    .font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Try Again") { search() }
             }
@@ -78,18 +93,6 @@ struct EmDashSetupRow: View {
 
     private func search() {
         Task { await model.emdashSearch.search() }
-    }
-
-    private func signIn() {
-        signingIn = true
-        Task {
-            defer { signingIn = false }
-            switch await EmDashSearchSignIn.signIn() {
-            case .signedIn: await model.emdashSearch.search()
-            case .cancelled: break
-            case .failed: model.emdashSearch.signInFailed()
-            }
-        }
     }
 
     static func message(for failure: EmDashInstallSearch.Failure) -> String {
@@ -118,42 +121,5 @@ struct EmDashSetupRow: View {
             message += "\n\n" + String(localized: "These plugins will stop working: \(list).")
         }
         return message
-    }
-}
-
-/// Signs in to Cloudflare from the New Site chooser, so it can look for the owner's EmDash sites
-/// before any site exists to publish. The same OAuth flow and stored credential as Publish Site's
-/// sign-in (`DeployModel.signInWithCloudflare()`); a failure is logged in full and reported plainly.
-@MainActor
-enum EmDashSearchSignIn {
-    enum Outcome { case signedIn, cancelled, failed }
-
-    static func signIn(
-        keychain: any SecretStore = KeychainStore(),
-        logCenter: LogCenter = .shared,
-        oauthSignIn: CloudflareOAuthSignIn = CloudflareOAuthSignIn(
-            client: CloudflareOAuthClient(scope: AnglesiteTokenTemplate.oauthScope),
-            present: CloudflareOAuthSignIn.defaultPresenter)
-    ) async -> Outcome {
-        do {
-            let result = try await oauthSignIn.run()
-            try keychain.writeCloudflareOAuthCredential(CloudflareOAuthCredential(
-                accessToken: result.token.accessToken,
-                refreshToken: result.token.refreshToken,
-                expiresAt: result.token.expiresIn.map { Date().addingTimeInterval(TimeInterval($0)) },
-                tokenEndpoint: result.tokenEndpoint))
-            return .signedIn
-        } catch is CancellationError {
-            return .cancelled
-        } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
-            return .cancelled
-        } catch CloudflareOAuthError.callbackDenied {
-            return .cancelled
-        } catch {
-            await logCenter.append(
-                source: "cloudflare-oauth-sign-in", stream: .stderr,
-                text: "Cloudflare sign-in from New Site failed: \(error)")
-            return .failed
-        }
     }
 }

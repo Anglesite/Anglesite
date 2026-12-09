@@ -8,6 +8,8 @@ import AnglesiteCore
 /// and registered.
 struct NewSiteWizard: View {
     @Bindable var model: NewSiteWizardModel
+    /// The Cloudflare sign-in behind connecting an existing EmDash site (#2308).
+    let emdashSignIn: EmDashSignInModel
     let scaffolder: SiteScaffolder
     let templateURL: URL
     let onComplete: (String) -> Void
@@ -61,7 +63,7 @@ struct NewSiteWizard: View {
                             .font(.callout).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    EmDashSetupRow(model: model)
+                    EmDashSetupRow(model: model, signIn: emdashSignIn)
                 }
                 if model.filteredThemes.isEmpty {
                     emptyCategoryState
@@ -135,7 +137,7 @@ struct NewSiteWizard: View {
                                 isLatest: index == model.progress.count - 1)
             }
             if case .failed(_, let msg) = model.fatal {
-                Text(msg).font(.caption).foregroundStyle(.red).textSelection(.enabled)
+                StatusLabel(msg, tone: .danger).font(.caption).textSelection(.enabled)
                     .accessibilityLabel("Build failed")
                     .accessibilityValue(msg)
             }

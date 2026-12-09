@@ -24,7 +24,7 @@ struct RepurposeView: View {
             } else {
                 if let domainWarning = model.domainWarning {
                     Label(domainWarning, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
+                        .labelStyle(.status(.warning))
                         .font(.callout)
                 }
                 if model.variants.isEmpty && !model.running {
@@ -41,7 +41,7 @@ struct RepurposeView: View {
                     HStack {
                         Spacer()
                         if model.syndicationSaved {
-                            Label("Syndication recorded", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                            Label("Published URLs recorded", systemImage: "checkmark.circle.fill").labelStyle(.status(.success))
                         }
                         Button("Record Published URLs") { model.saveSyndication() }
                             .disabled(model.publishedURLs.values.allSatisfy(\.isEmpty) || model.syndicationSaved)
@@ -49,7 +49,8 @@ struct RepurposeView: View {
                 }
             }
             if let error = model.errorMessage {
-                Text(error).foregroundStyle(.red).font(.callout)
+                StatusLabel(error, tone: .danger).font(.callout)
+                if let detail = model.errorMessageDetail { FailureDetailsView(detail: detail) }
             }
         }
         .padding(20)

@@ -121,6 +121,9 @@ public protocol RepoProvider: Sendable {
     func isAuthenticated() async -> Bool
     /// Create the remote repo, wire `origin` in `source`, and push. Throws `RepoBootstrapError`.
     func createAndPush(name: String, isPrivate: Bool, source: URL) async throws -> RemoteRepo
+    /// Create the remote repo and wire `origin` in `source`, without pushing. The first publish
+    /// of a site whose history holds an environment file sends a snapshot instead (#2350).
+    func create(name: String, isPrivate: Bool, source: URL) async throws -> RemoteRepo
 }
 
 /// GitHub provider backed by the `gh` CLI. Reuses `gh`'s credential store (per CLAUDE.md the app
@@ -145,13 +148,23 @@ public struct GHRepoProvider: RepoProvider {
     /// the first non-empty stderr line so the owner sees `gh`'s own explanation (name taken,
     /// scope missing, …).
     public func createAndPush(name: String, isPrivate: Bool, source: URL) async throws -> RemoteRepo {
+        try await create(name: name, isPrivate: isPrivate, source: source, push: true)
+    }
+
+    /// `gh repo create --source …` without `--push` (#2350).
+    public func create(name: String, isPrivate: Bool, source: URL) async throws -> RemoteRepo {
+        try await create(name: name, isPrivate: isPrivate, source: source, push: false)
+    }
+
+    private func create(name: String, isPrivate: Bool, source: URL, push: Bool) async throws -> RemoteRepo {
         let visibility = isPrivate ? "--private" : "--public"
         // `--` terminates flag parsing, so `name` (the positional) must come last, after all flags —
         // it guards a future caller passing a leading-hyphen name from having it read as a flag.
         // (`gh repo create -- name --private` is rejected by gh; the terminator must follow the flags.)
         let create = try await run(env,
             ["gh", "repo", "create", visibility,
-             "--source", source.path(percentEncoded: false), "--remote", "origin", "--push", "--", name],
+             "--source", source.path(percentEncoded: false), "--remote", "origin"]
+            + (push ? ["--push"] : []) + ["--", name],
             source)
         guard create.exitCode == 0 else {
             throw RepoBootstrapError(reason: Self.firstLine(create.stderr) ?? "Couldn't create the GitHub repository.")

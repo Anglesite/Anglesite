@@ -26,16 +26,16 @@
     "emdash": ">=1.0.0 <2.0.0"
   },
   "devDependencies": {
-    "@astrojs/react": "7.0.0",
-    "@emdash-cms/auth-atproto": "0.2.45",
-    "@emdash-cms/plugin-cli": "0.13.1",
-    "@emdash-cms/plugin-test": "0.2.6",
-    "astro": "7.4.13",
-    "emdash": "1.0.1",
-    "react": "19.3.0",
-    "react-dom": "19.3.0",
+    "@astrojs/react": "7.1.9",
+    "@emdash-cms/auth-atproto": "0.2.53",
+    "@emdash-cms/plugin-cli": "0.13.8",
+    "@emdash-cms/plugin-test": "0.2.14",
+    "astro": "7.4.14",
+    "emdash": "1.7.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "typescript": "5.9.3",
-    "vite": "8.3.8",
+    "vite": "8.4.1",
     "vitest": "4.1.12"
   },
   "engines": {
@@ -44,6 +44,7 @@
   "overrides": {
     "sharp": "^0.35.5",
     "undici@7": "^7.30.1",
+    "ws@8": "^8.23.1",
     "zod": "^4.6.6"
   }
 }

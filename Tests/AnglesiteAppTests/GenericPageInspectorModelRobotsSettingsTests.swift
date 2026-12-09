@@ -58,9 +58,10 @@ struct GenericPageInspectorModelRobotsSettingsTests {
         #expect(spy.paths() == [RobotsConfigFile.relativePath])
     }
 
-    /// `loadError` used to be a hardcoded `nil` constant, so `InspectorChrome` — the model's only
-    /// error surface — could never report a failed write (#1093 review).
-    @Test("save: a write failure surfaces through loadError")
+    /// `loadError` used to be a hardcoded `nil` constant, so `InspectorChrome` could never report
+    /// a failed write (#1093 review). A failed write now reports through `saveError` and keeps the
+    /// toggle dirty, so Try Again has something to write (#2289).
+    @Test("save: a write failure surfaces through saveError and stays dirty")
     func saveFailureSurfacesError() async throws {
         let spy = GenericPageRobotsCommitSpy()
         let (model, dir) = try makeModel(spy: spy)
@@ -72,7 +73,11 @@ struct GenericPageInspectorModelRobotsSettingsTests {
         model.noindexBinding().wrappedValue = true
         let saved = await model.save()
         #expect(!saved)
-        #expect(model.loadError?.hasPrefix("Save failed:") == true)
+        #expect(model.saveError?.hasPrefix("Anglesite couldn't save your changes") == true)
+        // #2292: the thrown error goes under Show Details, not into the owner sentence.
+        #expect(model.saveErrorDetail?.isEmpty == false)
+        #expect(model.loadError == nil)
+        #expect(model.isDirty)
         #expect(spy.paths().isEmpty)
     }
 

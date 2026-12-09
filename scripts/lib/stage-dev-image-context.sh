@@ -7,9 +7,10 @@
 # copies don't linger after the build. Source this file, then call stage_dev_image_context "$CTX".
 #
 # The EXIT trap it registers runs in the *caller's* shell (this function is sourced, not
-# subshelled) and overwrites any EXIT trap already set there — fine today since both callers
-# invoke this exactly once and set no other EXIT trap, but worth remembering if a future caller
-# needs its own EXIT cleanup too.
+# subshelled) and overwrites any EXIT trap already set there. The same cleanup command is also
+# left in STAGE_DEV_IMAGE_CLEANUP, so a caller that needs its own EXIT cleanup sets its trap
+# *after* this call and includes "$STAGE_DEV_IMAGE_CLEANUP" in it (vendor-container-image.sh
+# does, for its /tmp copy of the context).
 
 # shellcheck source=SCRIPTDIR/sidecar-manifests.sh
 source "$(dirname "${BASH_SOURCE[0]}")/sidecar-manifests.sh"
@@ -85,8 +86,15 @@ stage_dev_image_context() {
     # only the MCP path silently breaks. Since this staged image is a gitignored local build
     # artifact (never rebuilt automatically), a checkout that predates this requirement would
     # otherwise bake that mismatch into the image with no signal until a `tools/call` fails at
-    # runtime. Matches the CI sidecar pin in .github/workflows/ci.yml — bump both together.
-    require_min_sidecar_version "$sidecar_src" "1.9.0"
+    # runtime. v1.15.0 raises the floor again. It is the first release with the `duplicateBlock`
+    # op (sidecar #476) that the canvas's Duplicate sends for a block with child blocks (#2351),
+    # and with the editText fixes and editable text runs (sidecar #477-#480) that the block
+    # editor's in-canvas text editing (#2393) needs. An older sidecar boots and previews, but
+    # those edits fail.
+    # This is the oldest sidecar the app fully works with, not the CI sidecar pin in
+    # .github/workflows/ci.yml: CI can pin a newer release without a change here. Raise it
+    # only when an app feature stops working with an older sidecar.
+    require_min_sidecar_version "$sidecar_src" "1.15.0"
 
     local sidecar_stage="$ctx/mcp-sidecar"
     echo "Staging MCP sidecar from $sidecar_src → $sidecar_stage"
@@ -121,5 +129,6 @@ stage_dev_image_context() {
     # as a string with the paths substituted now — `local`s go out of scope with this function's
     # stack frame, so a trap naming them by variable (rather than value) would see them unbound
     # by the time EXIT actually fires.
-    trap "rm -rf '$sidecar_stage' '$template_stage' '$ctx/hydrate.sh' '$ctx/install-sidecar-deps.sh'" EXIT
+    STAGE_DEV_IMAGE_CLEANUP="rm -rf '$sidecar_stage' '$template_stage' '$ctx/hydrate.sh' '$ctx/install-sidecar-deps.sh'"
+    trap "$STAGE_DEV_IMAGE_CLEANUP" EXIT
 }

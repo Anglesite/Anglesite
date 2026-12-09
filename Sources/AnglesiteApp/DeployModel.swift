@@ -1,6 +1,5 @@
 import SwiftUI
 import AnglesiteCore
-import AuthenticationServices
 
 /// SwiftUI-facing wrapper around `DeployCommand`. Drives one deploy at a time and exposes the
 /// live log stream, the terminal `Phase`, and the two presentation flags the views consume.
@@ -28,9 +27,26 @@ final class DeployModel {
         case workerNameConflict(name: String)
         case webmentionPaidPlanConfirmationNeeded
         case domainConfigDrift(findings: [DomainConfigAudit.Finding])
+        /// The owner stopped the publish while the site was being built or checked (#2315).
+        /// Nothing went public; the drawer says so, and no completion notice is posted.
+        case canceled
     }
 
     private(set) var phase: Phase = .idle
+    /// True while the running publish is one the owner started and can still stop (#2315): bound
+    /// to a `PublishCancellation` gate that hasn't committed to the upload yet. Cleared the moment
+    /// the gate commits (its `onCommit`), not when the upload milestone arrives, which can follow
+    /// a network round trip (#2322 review). Background publishes are never cancellable.
+    private(set) var runIsCancellable = false
+    /// True when the owner pressed Stop Publishing just after the upload started, so the press
+    /// couldn't take effect. The drawer says so instead of silently ignoring the press.
+    private(set) var stopCameTooLate = false
+    /// True once the owner has pressed Cancel and it took effect, until the run ends — drives the
+    /// drawer's "Stopping…" state.
+    private(set) var cancelRequested = false
+    /// The running foreground publish's gate. `DeployCommand` opens it when the build starts and
+    /// commits it just before the upload; `cancelPublish()` succeeds only in between.
+    @ObservationIgnored private var publishGate: PublishCancellation?
     /// Captured deploy + build log lines for the current/most-recent run.
     private(set) var logLines: [LogCenter.LogLine] = []
     /// The latest milestone label from the running deploy (drives `DeployDrawerView`'s header
@@ -103,7 +119,7 @@ final class DeployModel {
     var licenseGatePresented: Bool = false
     /// Set when saving the chosen policy fails (e.g. an unsafe custom license URL). Cleared on
     /// every fresh presentation and on a successful `confirmLicenseChoice(_:)`.
-    private(set) var licenseGateError: String?
+    private(set) var licenseGateError: OwnerFacingCopy.Failure?
     /// Bound to a `.sheet` in `SiteWindow`: the one-time question, the first time an EmDash site
     /// publishes, of whether the owner's Cloudflare account is on the Workers Paid plan (#2116),
     /// which decides whether the site's Worker caches its articles. Raised before the deploy
@@ -112,14 +128,14 @@ final class DeployModel {
     /// publish never asks: the cache stays off until the owner answers here.
     var workersPlanQuestionPresented: Bool = false
     /// Set when saving the answer fails. Cleared on every fresh presentation and on a saved answer.
-    private(set) var workersPlanQuestionError: String?
+    private(set) var workersPlanQuestionError: OwnerFacingCopy.Failure?
     /// Bound to a `.sheet` in `SiteWindow` for the `.workerNameConflict` outcome — the Worker
     /// name is already taken on the connected Cloudflare account and this is the site's first
     /// deploy. Reuses `pendingDeploy` (below) to park and retry, same as the token-prompt flow.
     var workerNameConflictPresented: Bool = false
     /// Set when a rename attempt itself fails (invalid name, or no parked deploy). Cleared on
     /// every fresh presentation and on a successful rename-and-retry.
-    private(set) var workerNameConflictError: String?
+    private(set) var workerNameConflictError: OwnerFacingCopy.Failure?
     /// Bound to a `.sheet` in `SiteWindow` for the `.webmentionPaidPlanConfirmationNeeded`
     /// outcome — inbound Webmention needs a Cloudflare Queue, which requires the Workers Paid
     /// plan. Reuses `pendingDeploy` to park and retry, same as the token-prompt and
@@ -147,12 +163,14 @@ final class DeployModel {
     /// Progress of the Cloudflare sign-in, consumed by `CloudflareOAuthSignInView`'s status line
     /// and button-enabled logic. The credential is only persisted once verification reaches
     /// `.connected`; a `.failed` state keeps the sheet open and leaves storage untouched. Shared
-    /// with `BuyDomainModel` (`CloudflareTokenPromptView.swift`) since the case shape is identical.
+    /// with `BuyDomainModel` (`CloudflareTokenVerification.swift`) since the case shape is identical.
     private(set) var tokenVerification: CloudflareTokenVerification = .idle
     /// Advisory shown under the sign-in spinner once a pending Cloudflare sign-in has been silent
-    /// for `signInStallHintDelay` (#1951). `nil` whenever no sign-in is pending or it reported
-    /// back in time. Consumed by `CloudflareOAuthSignInView`.
-    private(set) var signInHint: String?
+    /// too long (#1951). `nil` whenever no sign-in is pending or it reported back in time.
+    /// Consumed by `CloudflareOAuthSignInView`; owned by the shared `CloudflareSignInAttempt` (#2308).
+    var signInHint: String? { signInAttempt.hint }
+    /// The owner line when Cloudflare sign-in can't open (#2292); shared with every sign-in flow.
+    nonisolated static var signInDidNotOpenMessage: String { CloudflareSignInAttempt.signInDidNotOpenMessage }
     /// The in-flight `signInWithCloudflare()` started by `beginSignInWithCloudflare()`, so
     /// `cancelTokenPrompt()` can cancel it — which cancels the presenter and, through it, the
     /// `ASWebAuthenticationSession` (#1951). Exposed read-only so tests can await its completion.
@@ -171,6 +189,10 @@ final class DeployModel {
     /// outcome. `SiteWindowModel` wires this to the completion notifier and Dock progress
     /// (#526); the model stays UserNotifications- and AppKit-free.
     @ObservationIgnored var onPhaseTransition: ((_ siteID: String, _ phase: Phase) -> Void)?
+    /// Fires when the owner starts a publish (Publish Site, or a test that publishes) and it begins
+    /// to run, not when it parks behind a sign-in or license sheet. The site window resumes
+    /// background publishing here, after a Stop Publishing paused it (#2315).
+    @ObservationIgnored var onOwnerStartedPublish: (() -> Void)?
     /// Fires (on the main actor) for each structured milestone of the identified run, after
     /// `currentMilestone` updates. Drives the determinate Dock-tile progress bar (#526).
     @ObservationIgnored var onMilestone: ((_ siteID: String, _ progress: OperationProgress) -> Void)?
@@ -185,17 +207,9 @@ final class DeployModel {
     private let logCenter: LogCenter
     private let keychain: any SecretStore
     private let onboarding: TokenOnboarding
-    private let oauthSignIn: CloudflareOAuthSignIn
-    /// Upper bound on one `signInWithCloudflare()` attempt. A real sign-in takes as long as the
-    /// user takes on Cloudflare's pages, so this is a safety net, not a UX budget: it exists
-    /// because `ASWebAuthenticationSession` can start successfully and then never report back
-    /// (#1951 — macOS hasn't verified this build's Associated Domains), and without a bound that
-    /// attempt held the sheet at "Signing in…" until the app was force-quit.
-    private let signInTimeout: Duration
-    /// How long a pending sign-in stays silent before `signInHint` appears (#1951). The app can't
-    /// observe whether the system's sign-in window actually presented, so past this point it
-    /// advises — Cancel is always available — rather than guessing at a failure.
-    private let signInStallHintDelay: Duration
+    /// The Cloudflare sign-in, with its timeout and stall hint — shared with every other flow
+    /// that signs in (#2308).
+    private let signInAttempt: CloudflareSignInAttempt
     private let summarizer: any DeployFailureSummarizing
     private let contentGraph: SiteContentGraph
     /// Returns the current `@dwk/workers` catalog. Defaults to `{ [] }` (no network, no active
@@ -261,9 +275,9 @@ final class DeployModel {
         self.logCenter = logCenter
         self.keychain = keychain
         self.onboarding = TokenOnboarding(verifier: verifier)
-        self.oauthSignIn = oauthSignIn
-        self.signInTimeout = signInTimeout
-        self.signInStallHintDelay = signInStallHintDelay
+        self.signInAttempt = CloudflareSignInAttempt(
+            oauthSignIn: oauthSignIn, logCenter: logCenter,
+            timeout: signInTimeout, stallHintDelay: signInStallHintDelay)
         self.summarizer = summarizer
         self.suddenTerminationController = suddenTerminationController
         self.tokenAvailabilityOverride = tokenAvailabilityOverride
@@ -368,15 +382,26 @@ final class DeployModel {
         // on the same actor hop (e.g. a rapid re-invocation before this Task starts running)
         // sees `isRunning == true` and bails via the guard above instead of racing runDeploy.
         phase = .running(siteID: siteID, since: Date())
+        onOwnerStartedPublish?()
         let suddenTerminationLease = suddenTerminationController.acquire()
+        // #2315: the owner can stop a publish they started, between the build starting and the
+        // upload starting. The gate travels to `DeployCommand` as a task-local.
+        // `onCommit` fires inside DeployCommand as the upload begins; hop to the main actor and
+        // stop offering Cancel for this run (a later run has its own gate).
+        let gate = PublishCancellation(onCommit: { [weak self] in
+            Task { @MainActor [weak self] in self?.gateDidCommit() }
+        })
+        publishGate = gate
         inFlight = Task { @MainActor [weak self, suddenTerminationLease] in
-            _ = await self?.runDeploy(
-                siteID: siteID, siteDirectory: siteDirectory,
-                configDirectory: configDirectory, currentRoutes: currentRoutes,
-                containerControlProvider: containerControlProvider,
-                suddenTerminationLease: suddenTerminationLease,
-                presentation: .foreground,
-                siteName: siteName)
+            await PublishCancellation.$current.withValue(gate) {
+                _ = await self?.runDeploy(
+                    siteID: siteID, siteDirectory: siteDirectory,
+                    configDirectory: configDirectory, currentRoutes: currentRoutes,
+                    containerControlProvider: containerControlProvider,
+                    suddenTerminationLease: suddenTerminationLease,
+                    presentation: .foreground,
+                    siteName: siteName)
+            }
         }
     }
 
@@ -451,6 +476,35 @@ final class DeployModel {
         }
     }
 
+    /// The drawer's Cancel (#2315). Takes effect only while the site is being built or checked:
+    /// the gate refuses it before the build and once the upload has started, and then this is a
+    /// no-op. On success the build or check process is stopped, and the run ends as `.canceled`.
+    ///
+    /// Returns whether the stop took effect. A press that loses the race with the upload hides
+    /// the button at once and sets `stopCameTooLate`, so the drawer can say why nothing stopped.
+    @discardableResult
+    func cancelPublish() -> Bool {
+        guard isRunning, let gate = publishGate else { return false }
+        guard gate.requestCancel() else {
+            // Lost the race with the upload: hide the button now and say why. (Before the build,
+            // the drawer doesn't show the button, so a refusal there changes nothing.)
+            if gate.state == .committed {
+                runIsCancellable = false
+                stopCameTooLate = true
+            }
+            return false
+        }
+        cancelRequested = true
+        inFlight?.cancel()
+        return true
+    }
+
+    /// The running publish's gate committed to the upload: Cancel no longer applies.
+    private func gateDidCommit() {
+        guard publishGate?.state == .committed else { return }
+        runIsCancellable = false
+    }
+
     /// Called by the sign-in sheet's "Sign in with Cloudflare" button: runs
     /// `signInWithCloudflare()` in a task the model owns, so the sheet's Cancel button
     /// (`cancelTokenPrompt()`) can cancel a sign-in that is still waiting on the system session
@@ -468,7 +522,7 @@ final class DeployModel {
     /// Cloudflare API bearer tokens — then persists the full credential (access + refresh +
     /// expiry) and dispatches the parked deploy. The sheet's button goes through
     /// `beginSignInWithCloudflare()` so the attempt is cancellable; calling this directly (tests)
-    /// still bounds the wait with `signInTimeout`.
+    /// still bounds the wait (`CloudflareSignInAttempt`).
     func signInWithCloudflare() async {
         guard let pending = pendingDeploy else {
             tokenVerification = .failed(message: "Nothing is waiting to publish — close this and click Publish Site again.")
@@ -476,111 +530,17 @@ final class DeployModel {
         }
 
         tokenVerification = .checking
-        signInHint = nil
-        let stallHintDelay = signInStallHintDelay
-        let stallHint = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: stallHintDelay)
-            guard !Task.isCancelled, let self, case .checking = tokenVerification else { return }
-            // Log before flipping the hint, so a reader who reacts to the hint finds the line.
-            await logCenter.append(
-                source: "cloudflare-oauth-sign-in", stream: .stderr,
-                text: Self.unverifiedAssociationDiagnostic(silentFor: stallHintDelay))
-            guard !Task.isCancelled, case .checking = tokenVerification else { return }
-            signInHint = String(localized: """
-                Still waiting for Cloudflare. If no sign-in window appeared, click Cancel and try \
-                again — the Debug pane has details.
-                """)
-        }
-        defer {
-            stallHint.cancel()
-            signInHint = nil
-        }
-
         let signInResult: CloudflareOAuthSignIn.Result
-        do {
-            signInResult = try await Self.run(oauthSignIn, timeout: signInTimeout)
-        } catch is CancellationError {
-            // The sheet's Cancel button (`cancelTokenPrompt()`) — it has already reset the sheet
-            // state; nothing to report.
+        switch await signInAttempt.run(context: "Publish Site") {
+        case .signedIn(let result):
+            signInResult = result
+        case .cancelled:
+            // The sheet's Cancel button (`cancelTokenPrompt()`) has already reset the sheet; a
+            // closed window or a decline on Cloudflare's page gets no error banner either.
             tokenVerification = .idle
             return
-        } catch is SignInTimedOut {
-            // The session never reported back — neither a callback nor an error — within the
-            // bound. Observed (#1951) when macOS has the Associated Domains entitlement but hasn't
-            // verified the association for this copy of the app: the system session host rejects
-            // the session and nothing tells the app. Worth a developer-facing message and a
-            // Debug-pane line, since the OS gives no other hint why sign-in went nowhere.
-            await logCenter.append(
-                source: "cloudflare-oauth-sign-in", stream: .stderr,
-                text: "Cloudflare sign-in never reported back within \(Self.seconds(signInTimeout))s; giving up. "
-                    + Self.unverifiedAssociationDiagnostic(silentFor: signInTimeout))
-            tokenVerification = .failed(message: String(localized: """
-                Cloudflare's sign-in never finished. If no sign-in window appeared, macOS hasn't \
-                verified this build's Associated Domains — the Debug pane has the fix — or paste a \
-                legacy Cloudflare API token in Settings ▸ Advanced ▸ Credentials.
-                """))
-            return
-        } catch CloudflareOAuthPresentationError.sessionRejectedBeforePresenting(let reason) {
-            // `start()` succeeded but macOS refused to present — reported as `canceledLogin`, which
-            // the presenter has already told apart from a real cancel (#1951). Same treatment as
-            // `sessionFailedToStart`: this is the build's Associated Domains, not the user.
-            await logCenter.append(
-                source: "cloudflare-oauth-sign-in", stream: .stderr,
-                text: "macOS rejected the Cloudflare sign-in session before it could present ("
-                    + (reason ?? "no reason reported") + "). Most likely " + Self.unverifiedAssociationRemedy)
-            tokenVerification = .failed(message: String(localized: """
-                macOS wouldn't open the Cloudflare sign-in window: this build's Associated Domains \
-                aren't verified on this Mac. The Debug pane has the fix, or paste a legacy \
-                Cloudflare API token in Settings ▸ Advanced ▸ Credentials.
-                """))
-            return
-        } catch CloudflareOAuthPresentationError.sessionFailedToStart {
-            // The browser sheet never presented — not a user cancel. Most commonly a Debug build
-            // signed without the Associated Domains entitlement that `.https(host:path:)` callback
-            // matching needs (#1766). Unlike a real cancel, this is worth a developer-facing
-            // message and a Debug-pane line, since there's otherwise no way to learn why sign-in
-            // silently went nowhere.
-            await logCenter.append(
-                source: "cloudflare-oauth-sign-in", stream: .stderr,
-                text: "Cloudflare sign-in session failed to start — this build likely lacks the "
-                    + "Associated Domains entitlement (com.apple.developer.associated-domains) "
-                    + "that OAuth callback matching needs.")
-            tokenVerification = .failed(message: """
-                Cloudflare sign-in needs the Associated Domains entitlement, which this build \
-                doesn't carry (common on an ad-hoc Debug build). Sign the build with a real Team \
-                (see xcconfig/Signing-Debug.local.xcconfig.example) or paste a legacy Cloudflare \
-                API token in Settings ▸ Advanced ▸ Credentials.
-                """)
-            return
-        } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
-            // The user dismissed the browser sheet — same "no error banner" treatment a dismissed
-            // paste sheet got.
-            tokenVerification = .idle
-            return
-        } catch CloudflareOAuthError.callbackDenied {
-            // The user declined on Cloudflare's own consent screen — same treatment as cancelling
-            // the sheet itself, not a connection failure.
-            tokenVerification = .idle
-            return
-        } catch CloudflareOAuthError.callbackError(let errorCode, let description) {
-            // A real OAuth configuration problem (e.g. `invalid_scope` — a scope the registered
-            // client isn't allowed to request), not a user cancel. Unlike the generic `catch`
-            // below, `error_description` is meant to be end-user-readable per the OAuth spec, so
-            // it's shown directly instead of being replaced with a generic message (#1856).
-            await logCenter.append(
-                source: "cloudflare-oauth-sign-in", stream: .stderr,
-                text: "Cloudflare sign-in was rejected (\(errorCode)): \(description)")
-            tokenVerification = .failed(message: "Cloudflare rejected the sign-in request: \(description)")
-            return
-        } catch {
-            // Includes `.stateMismatch` — a hard, generic failure, never silently accepted. The
-            // raw error can carry a Cloudflare API response body (e.g. `tokenExchangeFailed`'s
-            // HTTP detail) that isn't fit to show a non-technical site owner, so only a
-            // plain-language message reaches the UI; the real error goes to the log instead.
-            await logCenter.append(
-                source: "cloudflare-oauth-sign-in", stream: .stderr,
-                text: "Cloudflare sign-in failed: \(error)")
-            tokenVerification = .failed(message: "Couldn't sign in to Cloudflare. Try again in a moment.")
+        case .failed(let message):
+            tokenVerification = .failed(message: message)
             return
         }
 
@@ -617,58 +577,9 @@ final class DeployModel {
 
     func cancelTokenPrompt() {
         signInTask?.cancel()
-        signInHint = nil
         pendingDeploy = nil
         tokenPromptPresented = false
         tokenVerification = .idle
-    }
-
-    /// Marker thrown by `run(_:timeout:)` when the presenter outlives `signInTimeout`.
-    private struct SignInTimedOut: Error {}
-
-    /// Races the sign-in against `timeout`. Whichever child finishes first wins; the loser is
-    /// cancelled — for the sign-in that means the presenter's `ASWebAuthenticationSession` is
-    /// torn down (see `CloudflareOAuthSignIn.defaultPresenter`), so a session that never reported
-    /// back (#1951) doesn't linger after the sheet has moved on. Cancelling the calling task
-    /// cancels both children, surfacing as `CancellationError`.
-    private nonisolated static func run(
-        _ signIn: CloudflareOAuthSignIn, timeout: Duration
-    ) async throws -> CloudflareOAuthSignIn.Result {
-        try await withThrowingTaskGroup(of: CloudflareOAuthSignIn.Result.self) { group in
-            group.addTask { try await signIn.run() }
-            group.addTask {
-                try await Task.sleep(for: timeout)
-                throw SignInTimedOut()
-            }
-            defer { group.cancelAll() }
-            // Both children throw or return, so `next()` only yields `nil` on an empty group.
-            guard let first = try await group.next() else { throw SignInTimedOut() }
-            return first
-        }
-    }
-
-    private nonisolated static func seconds(_ duration: Duration) -> Int64 {
-        duration.components.seconds
-    }
-
-    /// Debug-pane text for a sign-in that has been silent for `silentFor` — the likely cause and
-    /// how to confirm and fix it, aimed at whoever is running this build (#1951). Shared by the
-    /// stall hint and the timeout so the two can't drift apart.
-    private nonisolated static func unverifiedAssociationDiagnostic(silentFor: Duration) -> String {
-        "Cloudflare sign-in has been silent for \(seconds(silentFor))s. If no sign-in window appeared, "
-            + "most likely " + unverifiedAssociationRemedy
-    }
-
-    /// The one cause every #1951 branch points at, and what to do about it — kept in one place so
-    /// the stall hint, the timeout, and the rejected-session branch can't drift apart.
-    private nonisolated static var unverifiedAssociationRemedy: String {
-        "macOS hasn't verified this build's Associated Domains "
-            + "(webcredentials:\(CloudflareOAuthConfiguration.redirectURI.host ?? "")): the system "
-            + "session host then refuses the session (\"not associated with domain\"). Confirm with: "
-            + "log show --last 10m --predicate 'process == \"SafariLaunchAgent\" AND category == "
-            + "\"AuthenticationSession\"'. Fix: launch a copy installed in /Applications or "
-            + "~/Applications so macOS associates it, or paste a legacy Cloudflare API token in "
-            + "Settings ▸ Advanced ▸ Credentials."
     }
 
     /// The licensing policy of the deploy currently parked on the license gate — `nil` when no
@@ -694,7 +605,7 @@ final class DeployModel {
     /// failure path does, so it can't be dropped by app termination.
     func confirmLicenseChoice(_ license: LicenseRef?) async {
         guard let pending = pendingDeploy else {
-            licenseGateError = String(localized: "Nothing is waiting to publish — close this and click Publish Site again.")
+            licenseGateError = OwnerFacingCopy.failure(String(localized: "Nothing is waiting to publish — close this and click Publish Site again."))
             return
         }
         let store = LicensingStore(sourceDirectory: pending.siteDirectory)
@@ -712,14 +623,18 @@ final class DeployModel {
                 await logCenter.append(
                     source: "license-gate:\(pending.siteID)", stream: .stderr,
                     text: "Refused to save an unsafe license URL: \(error)")
-                licenseGateError = String(localized: "\"\(url)\" isn't a usable license address. Use an https:// URL or a path on this site starting with /.")
+                licenseGateError = OwnerFacingCopy.failure(String(localized: "\"\(url)\" isn't a usable license address. Use an https:// URL or a path on this site starting with /."))
             }
             return
         } catch {
             await logCenter.append(
                 source: "license-gate:\(pending.siteID)", stream: .stderr,
                 text: "Saving the content license failed: \(error)")
-            licenseGateError = String(localized: "Couldn't save your license choice: \(error.localizedDescription)")
+            licenseGateError = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save your license choice."),
+                safe: String(localized: "Nothing was published."),
+                next: String(localized: "Try again."),
+                error: error)
             return
         }
         pendingDeploy = nil
@@ -737,7 +652,7 @@ final class DeployModel {
     /// does.
     func answerWorkersPlan(paid: Bool) async {
         guard let pending = pendingDeploy else {
-            workersPlanQuestionError = String(localized: "Nothing is waiting to publish — close this and click Publish Site again.")
+            workersPlanQuestionError = OwnerFacingCopy.failure(String(localized: "Nothing is waiting to publish — close this and click Publish Site again."))
             return
         }
         do {
@@ -746,7 +661,11 @@ final class DeployModel {
             await logCenter.append(
                 source: "deploy:\(pending.siteID)", stream: .stderr,
                 text: "Saving the Cloudflare plan answer failed: \(error)")
-            workersPlanQuestionError = String(localized: "Couldn't save your answer: \(error.localizedDescription)")
+            workersPlanQuestionError = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save your answer."),
+                safe: String(localized: "Nothing was published."),
+                next: String(localized: "Try again."),
+                error: error)
             return
         }
         pendingDeploy = nil
@@ -772,7 +691,7 @@ final class DeployModel {
     /// same sheet if it's also taken.
     func renameWorkerAndRetry(_ newName: String) async {
         guard let pending = pendingDeploy else {
-            workerNameConflictError = String(localized: "Nothing is waiting to publish — close this and click Publish Site again.")
+            workerNameConflictError = OwnerFacingCopy.failure(String(localized: "Nothing is waiting to publish — close this and click Publish Site again."))
             return
         }
         do {
@@ -781,15 +700,19 @@ final class DeployModel {
         } catch let error as WorkerNameRename.RenameError {
             switch error {
             case .invalidName:
-                workerNameConflictError = String(localized: "Worker names can only contain lowercase letters, numbers, hyphens, and underscores.")
+                workerNameConflictError = OwnerFacingCopy.failure(String(localized: "Worker names can only contain lowercase letters, numbers, hyphens, and underscores."))
             case .wranglerConfigMissing:
-                workerNameConflictError = String(localized: "Couldn't find this site's publishing settings — try publishing again.")
+                workerNameConflictError = OwnerFacingCopy.failure(String(localized: "Couldn't find this site's publishing settings — try publishing again."))
             case .nameLineNotFound:
-                workerNameConflictError = String(localized: "This site's publishing settings are missing its Worker name — try publishing again.")
+                workerNameConflictError = OwnerFacingCopy.failure(String(localized: "This site's publishing settings are missing its Worker name — try publishing again."))
             }
             return
         } catch {
-            workerNameConflictError = String(localized: "Couldn't rename the Worker: \(error.localizedDescription)")
+            workerNameConflictError = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't change the Worker name."),
+                safe: String(localized: "Nothing was published."),
+                next: String(localized: "Try again."),
+                error: error)
             return
         }
         pendingDeploy = nil
@@ -1043,6 +966,17 @@ final class DeployModel {
         siteName: String? = nil
     ) async -> DeployCommand.Result {
         defer { suddenTerminationLease.release() }
+        // #2315: only a run bound to a gate (a foreground publish) offers Cancel.
+        let gate = PublishCancellation.current
+        runIsCancellable = gate != nil
+        cancelRequested = false
+        stopCameTooLate = false
+        defer {
+            if publishGate === gate { publishGate = nil }
+            runIsCancellable = false
+            cancelRequested = false
+            stopCameTooLate = false
+        }
         transition(siteID: siteID, to: .running(siteID: siteID, since: Date()))
         wasFirstDeploy = await !CloudflareDeployTarget.hasDeployedBefore(configDirectory: configDirectory)
         logLines = []
@@ -1276,7 +1210,9 @@ final class DeployModel {
             domainConfigDriftSource: { declared, hostname, apiToken in
                 guard let cloudflareTarget else { return [] }
                 return try await cloudflareTarget.domainConfigDriftSource(declared, hostname, apiToken)
-            }
+            },
+            // #2213: the same recorder the resolved target publishes with (none for a test's fake).
+            publishHistoryRecorder: cloudflareTarget?.publishHistoryRecorder
         )
 
         // Worker-name resolution precedence (#740, #825): moved to
@@ -1362,7 +1298,10 @@ final class DeployModel {
                     self?.currentMilestonePhase = progress.phase
                     self?.onMilestone?(siteID, progress)
                 }
-            }
+            },
+            // #2213: the site's publish history records whether background publishing or Publish
+            // Now made each version.
+            publishOrigin: presentation == .background ? .edit : .manual
         )
 
         // #1821 final review finding 1: persist the resources provisioned so far on EVERY
@@ -1462,6 +1401,16 @@ final class DeployModel {
         _ = await logTask.value
 
         currentMilestone = nil
+        // #2315: the owner stopped this publish before the upload. Whatever the stopped build or
+        // check reported is not an outcome: no failure summary, no blocked sheet, no notice.
+        if gate?.isCanceled == true {
+            currentMilestonePhase = nil
+            workerNameConflictPresented = false
+            webmentionPaidPlanConfirmationPresented = false
+            activityPubHandleRenameConfirmationPresented = false
+            transition(siteID: siteID, to: .canceled)
+            return result
+        }
         switch result {
         case .succeeded(let url, let duration):
             // Astro's build above regenerates RSS/Atom/JSON feeds. Social delivery is ordered

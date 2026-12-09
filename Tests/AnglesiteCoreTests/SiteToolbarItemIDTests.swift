@@ -31,6 +31,7 @@ struct SiteToolbarItemIDTests {
             "securityReports",
             "insert",
             "websiteInspector",
+            "saveStatus",
             "publishStatus",
             "setupTasks",
         ])
@@ -64,6 +65,7 @@ struct SiteToolbarItemIDTests {
             "securityReports",
             "insert",
             "websiteInspector",
+            "saveStatus",
             "publishStatus",
             "setupTasks",
         ])

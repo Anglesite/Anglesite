@@ -42,6 +42,10 @@ public enum SiteToolbarItemID: String, CaseIterable, Sendable {
     /// Toggles the Website inspector (Document analog, #714 v2 slice 1/3) — mutually exclusive
     /// with `inspector` (the selection/Format-analog inspector).
     case websiteInspector
+    /// Whether the owner's work is saved: Saved, Edited, Saving…, Couldn't save
+    /// (#2289). Sits just before `publishStatus`, so the default toolbar reads "is my work saved?"
+    /// then "what do visitors see?".
+    case saveStatus
     /// Whether visitors see the latest changes: Live, Changes waiting, Publishing…, Waiting for
     /// connection, Not published, Couldn't publish (#2212).
     case publishStatus
@@ -64,7 +68,7 @@ public enum SiteToolbarItemID: String, CaseIterable, Sendable {
              .aiSearch, .domain, .integration, .siriReadiness, .relatedPages, .github, .styleGuide:
             return false
         case .openInBrowser, .insert, .deploy, .chat, .inspector, .wysiwygPalette, .sync,
-             .securityReports, .websiteInspector, .publishStatus, .setupTasks:
+             .securityReports, .websiteInspector, .saveStatus, .publishStatus, .setupTasks:
             return true
         }
     }

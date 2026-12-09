@@ -51,8 +51,9 @@ struct UTMCodesSheet: View {
 
             if let utmCodesError = model.utmCodesError {
                 Label(utmCodesError, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+                    .labelStyle(.status(.warning))
                     .font(.callout)
+                if let detail = model.utmCodesErrorDetail { FailureDetailsView(detail: detail) }
             }
         }
         .padding()

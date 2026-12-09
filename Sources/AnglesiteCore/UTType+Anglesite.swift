@@ -32,5 +32,9 @@ public extension UTType {
     /// Drag payload for reordering existing nodes within the Component Editor outline — in-process
     /// only, unregistered by design (see `anglesiteComponentDragItem` above for why).
     static let anglesiteOutlineDragPayload = UTType(exportedAs: "io.dwk.anglesite.outline-drag-payload")
+    /// Pasteboard data for a cut canvas block (#2316) — `WYSIWYGBlockClipboardPayload`. Read only
+    /// by this app (its windows share one process), so unregistered by design, like the drag
+    /// payloads above.
+    static let anglesiteWYSIWYGBlockClipboard = UTType(exportedAs: WYSIWYGBlockClipboardPayload.pasteboardType)
 }
 #endif

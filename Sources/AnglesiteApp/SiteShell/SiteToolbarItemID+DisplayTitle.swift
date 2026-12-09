@@ -8,10 +8,10 @@ extension SiteToolbarItemID {
     /// item has no title of its own for AppKit to fall back on.
     ///
     /// Each value is the wording that item's SwiftUI content already uses in
-    /// `SiteWindow.toolbarItemContent(_:site:)`, so the palette and the button agree. The three
-    /// exceptions have no single `Label` to copy and take an equivalent string the app already
-    /// ships: `sync`, `securityReports` and `publishStatus` are badge views (their content carries only an
-    /// `accessibilityLabel`), and `github` renders one of two labels depending on whether the
+    /// `SiteWindow.toolbarItemContent(_:site:)`, so the palette and the button agree. The
+    /// exceptions have no single `Label` to copy and take an equivalent string: `sync`,
+    /// `securityReports`, `saveStatus` and `publishStatus` are badge views (their content carries
+    /// only an `accessibilityLabel`), and `github` renders one of two labels depending on whether the
     /// site already has a remote, while a palette label has to be stable.
     ///
     /// Lives in the app target rather than beside the enum in AnglesiteCore because these are
@@ -44,6 +44,7 @@ extension SiteToolbarItemID {
         case .securityReports: String(localized: "Security Reports")
         case .insert: String(localized: "Insert")
         case .websiteInspector: String(localized: "Website Inspector")
+        case .saveStatus: String(localized: "Save Status")
         case .publishStatus: String(localized: "Publish Status")
         case .setupTasks: String(localized: "Setup Tasks")
         }

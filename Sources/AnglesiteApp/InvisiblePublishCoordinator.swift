@@ -18,6 +18,9 @@ final class InvisiblePublishCoordinator {
     private var watcher: (any SiteFileWatching)?
     private var connectivityMonitor: (any ConnectivityMonitoring)?
     private var startTask: Task<Void, Never>?
+    /// Mirrors the queue's pause (#2213, #2315) on the main actor, so the publisher closure can
+    /// refuse a publish that the queue began just before a pause reached it.
+    private(set) var isPaused = false
 
     init() {}
 
@@ -28,6 +31,7 @@ final class InvisiblePublishCoordinator {
         for site: CurrentSite,
         publisher: @escaping @Sendable () async -> InvisiblePublishQueue.Result,
         onStateChange: @escaping @MainActor (InvisiblePublishQueue.State) -> Void,
+        onPausedChange: @escaping @MainActor (Bool) -> Void = { _ in },
         watcherFactory: () -> any SiteFileWatching = { PlatformFileWatcher.make() },
         monitorFactory: () -> any ConnectivityMonitoring = { PlatformConnectivityMonitor.make() }
     ) {
@@ -36,8 +40,12 @@ final class InvisiblePublishCoordinator {
         let queue = InvisiblePublishQueue(
             configDirectory: site.configDirectory,
             publisher: publisher,
-            onStateChange: { state in
-                Task { @MainActor in onStateChange(state) }
+            onStateChange: { [weak self] state in
+                Task { @MainActor [weak self] in
+                    // A pause restored from disk at launch reaches the main actor this way.
+                    if state == .paused { self?.isPaused = true }
+                    onStateChange(state)
+                }
             }
         )
         self.queue = queue
@@ -47,6 +55,7 @@ final class InvisiblePublishCoordinator {
         startTask = Task { [weak self, queue, monitor] in
             await queue.start(isOnline: false)
             guard !Task.isCancelled, self?.queue === queue else { return }
+            onPausedChange(await queue.isPublishingPaused())
             monitor.start { online in
                 Task { await queue.setOnline(online) }
             }
@@ -81,6 +90,23 @@ final class InvisiblePublishCoordinator {
         connectivityMonitor = nil
         if let queue { Task { await queue.stop() } }
         queue = nil
+        isPaused = false
+    }
+
+    /// Pauses or resumes automatic publishing (#2213) and returns whether it's now paused, or
+    /// `nil` when nothing has been started yet. Waits for the queue's own start, so a pause
+    /// chosen right after the window opens isn't lost to it.
+    /// Stop Publishing (#2315) and Publish Site use this too, so there is one pause.
+    /// `publishingNow`: see ``InvisiblePublishQueue/resume(publishingNow:)``.
+    func setPaused(_ paused: Bool, publishingNow: Bool = false) async -> Bool? {
+        guard let queue else { return nil }
+        // Set before any await, so a publish the queue begins meanwhile is refused.
+        if paused { isPaused = true }
+        await startTask?.value
+        guard self.queue === queue else { return nil }
+        if paused { await queue.pause() } else { await queue.resume(publishingNow: publishingNow) }
+        isPaused = await queue.isPublishingPaused()
+        return isPaused
     }
 
     /// Retries any pending publish now that the dev server is deployable — called from
