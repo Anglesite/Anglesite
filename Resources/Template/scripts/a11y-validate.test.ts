@@ -277,7 +277,10 @@ test("validateContrast: every shipped theme pack's global.css passes too", () =>
 
 /** Mirrors `ThemeApplier.apply(_:toCSS:)` (Sources/AnglesiteCore/Design/ThemeApplier.swift):
  * each theme var rewrites every `--<key>:` declaration's value file-wide, the dark block's
- * included. Keep the two in step. */
+ * included. The replacement is a function, so `$` and `\` in a value are inserted literally,
+ * which is what the Swift side's escaping achieves. The Swift side pins the real transforms:
+ * `ThemeCatalogTests.builtInThemesWriteTheirDarkLinkColourIntoTheDarkBlockOnly` runs every
+ * theme through both ThemeApplier and DesignApplyService on this same global.css. */
 function applyTheme(css: string, vars: Record<string, string>): string {
   let result = css;
   for (const [key, value] of Object.entries(vars)) {

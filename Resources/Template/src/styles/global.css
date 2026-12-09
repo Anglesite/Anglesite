@@ -23,13 +23,14 @@
 
 /* Dark palette (#1012). Applying a built-in theme rewrites the keys that theme lists in this
    block too (ThemeApplier replaces `--key:` values file-wide), so a themed site stays a single
-   consistent palette in both schemes; the design-apply flow upserts only the top-level
-   `:root` block above and leaves this one alone. Built-in themes list only primary, accent,
-   their dark link colour and fonts, so this block's surfaces and status colours (#2267) stay a
-   dark pair. A theme's primary is tuned for a light page, so it stays a fill colour here and
-   text links read --color-link-dark, which only this block declares (#2457), so a theme can set
-   it without touching the light scheme. All pairs meet WCAG AA on --color-background: text
-   14.4:1, muted 6.0:1 (4.5:1 on surface), links 7.0:1 (5.7:1 on surface). */
+   consistent palette in both schemes; the design-apply flow upserts the top-level `:root` block
+   above and, of this block, only --color-link-dark (DesignApplyService.darkSchemeKeys).
+   Built-in themes list only primary, accent, their dark link colour and fonts, so this block's
+   surfaces and status colours (#2267) stay a dark pair. A theme's primary is tuned for a light
+   page, so it stays a fill colour here and text links read --color-link-dark, which only this
+   block declares (#2457), so a theme can set it without touching the light scheme. All pairs
+   meet WCAG AA on --color-background: text 14.4:1, muted 6.0:1 (4.5:1 on surface), links
+   7.0:1 (5.7:1 on surface). */
 @media (prefers-color-scheme: dark) {
   :root {
     --color-primary: #60a5fa;
