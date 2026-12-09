@@ -88,6 +88,12 @@ public actor PreDeployCheck {
             /// #1958, owner decision D5). Computed Swift-side, never emitted by the scan script —
             /// the script is exactly what can't be trusted when this fires.
             case appOwnedScriptRestored = "app-owned-script-restored"
+            /// A commit the remote doesn't have yet adds or changes an environment file (`.env`,
+            /// `.env.*`) that the current version no longer has (#2350). A backup or "Publish to
+            /// GitHub" pushes those commits too, so their values would leave the Mac. Computed
+            /// Swift-side by `SourcePublishGate` (`EnvFileHistory`), never emitted by the scan
+            /// script, which only sees the current files.
+            case envFileInHistory = "env-file-in-history"
             /// Any category code this build doesn't recognize yet — decoding falls back here
             /// instead of throwing, so a future/typo'd category can't crash the whole scan (#742).
             case other = "other"
@@ -278,6 +284,10 @@ public actor PreDeployCheck {
         case ignoreFile = "ignore-file"
         /// Turn a plain email address on a built page into a `mailto:` link.
         case mailtoLink = "mailto-link"
+        /// Back up the current files only, as one new commit on top of the remote's (#2350):
+        /// local history, which holds an environment file, is not sent. Swift-side, set by
+        /// `SourcePublishGate` on an `.envFileInHistory` blocker.
+        case snapshotBackup = "snapshot-backup"
         /// A repair this build doesn't know.
         case unsupported
 
