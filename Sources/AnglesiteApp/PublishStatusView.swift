@@ -21,6 +21,11 @@ struct PublishStatusView: View {
     let onShowBlockedDetails: () -> Void
     /// Resumes automatic publishing, from the Publishing paused popover (#2213).
     let onResume: () -> Void
+    /// When the version visitors see was published, for the paused copy: after going back, the
+    /// version gone back to, not the newest publish (#2213).
+    var liveVersionDate: Date? = nil
+    /// Opens Earlier Versions, from the popover's "See earlier versions" link; `nil` hides it.
+    var onShowEarlierVersions: (() -> Void)? = nil
 
     @State private var popoverPresented = false
     /// The last status that isn't transient, which `shouldAnnounce` compares against.
@@ -96,8 +101,8 @@ struct PublishStatusView: View {
     private var details: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(status.title).font(.headline)
-            if status == .paused, let lastPublished {
-                Text("Your site is showing the version from \(lastPublished.date, format: .dateTime.weekday(.wide).month(.wide).day().hour().minute()). New changes won't be published until you resume.")
+            if status == .paused, let shownDate = liveVersionDate ?? lastPublished?.date {
+                Text("Your site is showing the version from \(shownDate, format: .dateTime.weekday(.wide).month(.wide).day().hour().minute()). New changes won't be published until you resume.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -129,6 +134,14 @@ struct PublishStatusView: View {
                 Text("Last published \(lastPublished.date, format: .relative(presentation: .named))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+            if let onShowEarlierVersions {
+                Button("See earlier versions") {
+                    popoverPresented = false
+                    onShowEarlierVersions()
+                }
+                .buttonStyle(.link)
+                .font(.callout)
             }
         }
     }
