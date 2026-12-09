@@ -217,4 +217,70 @@ import Testing
             _ = model
         }.value
     }
+
+    // MARK: - Write problems (#2292)
+
+    private static func plan(problems: [ImportProblem] = []) -> ImportPlan {
+        ImportPlan(counts: ["blog": 2], imageCount: 0, problems: problems, skippedURLs: [],
+                   rungBreakdown: [:], seeds: SiteConfigSeeds(siteName: "Site"))
+    }
+
+    @Test("a report with no write problems has nothing not saved")
+    func reportWithoutWriteProblems() {
+        let report = ImportReport(plan: Self.plan(), writtenPaths: ["src/content/blog/a.md"],
+                                  installedImagePaths: [], redirects: [], writeProblems: [])
+        let model = ImportSummaryModel(report: report)
+        #expect(model.notSaved.isEmpty)
+        #expect(model.problemDetail == nil)
+        #expect(model.countLines == ["2 blog posts"])
+    }
+
+    @Test("write problems are counted by kind, each post or image once, and messages go only to problemDetail")
+    func reportWithWriteProblems() {
+        let problems = [
+            ImportProblem(sourceURL: "https://old.example/a", message: "Could not write src/content/blog/a.md: disk full",
+                          kind: .postNotSaved),
+            ImportProblem(sourceURL: "https://old.example/i1.jpg", message: "Image could not be imported: x",
+                          kind: .imageNotCopied),
+            ImportProblem(sourceURL: "https://old.example/i1.jpg", message: "Image could not be imported: y",
+                          kind: .imageNotCopied),
+            ImportProblem(sourceURL: "https://old.example/i2.jpg", message: "Image could not be imported: z",
+                          kind: .imageNotCopied),
+            ImportProblem(sourceURL: "/tmp/x/redirects.json", message: "Could not update redirects.json: denied",
+                          kind: .redirectsNotSaved),
+        ]
+        let report = ImportReport(plan: Self.plan(), writtenPaths: [], installedImagePaths: [],
+                                  redirects: [], writeProblems: problems)
+        let model = ImportSummaryModel(report: report)
+        #expect(model.notSaved.posts == 1)
+        #expect(model.notSaved.images == 2)
+        #expect(model.notSaved.redirects)
+        #expect(!model.notSaved.settings)
+        #expect(!model.notSaved.isEmpty)
+        #expect(model.problemDetail?.contains("disk full") == true)
+        #expect(model.problemDetail?.components(separatedBy: "\n").count == 5)
+    }
+
+    @Test("a write problem with no kind (an older saved report) counts as a post")
+    func untypedWriteProblemCountsAsPost() {
+        let report = ImportReport(plan: Self.plan(), writtenPaths: [], installedImagePaths: [], redirects: [],
+                                  writeProblems: [ImportProblem(sourceURL: "u", message: "m")])
+        #expect(ImportSummaryModel(report: report).notSaved.posts == 1)
+    }
+
+    @Test("ImportProblem decodes a report saved before kind existed")
+    func decodesWithoutKind() throws {
+        let problem = try JSONDecoder().decode(ImportProblem.self, from: Data(#"{"sourceURL":"u","message":"m"}"#.utf8))
+        #expect(problem == ImportProblem(sourceURL: "u", message: "m"))
+        #expect(problem.kind == nil)
+    }
+
+    @Test("problemDetail lists extraction problems before write problems")
+    func detailOrder() {
+        let report = ImportReport(plan: Self.plan(problems: [ImportProblem(sourceURL: "p", message: "parse")]),
+                                  writtenPaths: [], installedImagePaths: [], redirects: [],
+                                  writeProblems: [ImportProblem(sourceURL: "w", message: "write")])
+        #expect(ImportSummaryModel(report: report).problemDetail == "p: parse\nw: write")
+        #expect(ImportSummaryModel(plan: report.plan).problemDetail == "p: parse")
+    }
 }

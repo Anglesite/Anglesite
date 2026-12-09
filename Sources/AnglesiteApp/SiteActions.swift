@@ -616,18 +616,23 @@ enum SiteActions {
     }
 
     /// Shows the owner what a completed WXR import brought over — counts by content type, plus
-    /// any items that couldn't be brought over cleanly or were deliberately left behind — using
-    /// the same owner-language phrasing `ImportSummaryModel` already builds and tests.
+    /// any items that couldn't be brought over cleanly, were deliberately left behind, or failed
+    /// to save — in `ImportSummaryCopy`'s owner language. The problems themselves are under Show
+    /// Details (#2292).
     private static func presentImportSummaryAlert(for report: ImportReport) {
-        let summary = ImportSummaryModel(plan: report.plan)
-        var informativeLines = [summary.countLines.joined(separator: ", ")]
-        if let attentionLine = summary.attentionLine { informativeLines.append(attentionLine) }
-        if let skippedLine = summary.skippedLine { informativeLines.append(skippedLine) }
-
+        let copy = ImportSummaryCopy.alert(for: report)
         let alert = NSAlert()
-        alert.messageText = String(localized: "Import complete")
-        alert.informativeText = informativeLines.joined(separator: "\n")
-        alert.runModal()
+        alert.messageText = copy.title
+        alert.informativeText = copy.text
+        alert.addButton(withTitle: String(localized: "OK"))
+        guard let detail = copy.detail else {
+            alert.runModal()
+            return
+        }
+        alert.addButton(withTitle: String(localized: "Show Details"))
+        if alert.runModal() == .alertSecondButtonReturn {
+            FailureAlert.presentDetails(detail)
+        }
     }
 
     /// Run the package picker, register the chosen `.anglesite` package with `SiteStore`, and

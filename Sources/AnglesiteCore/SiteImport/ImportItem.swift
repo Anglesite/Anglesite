@@ -2,15 +2,35 @@ import Foundation
 
 /// A problem encountered during import, e.g. unreadable JSON or missing markdown conversion.
 public struct ImportProblem: Codable, Sendable, Equatable {
+    /// What a write problem cost the new site, so the import summary can say what it means to
+    /// the owner instead of quoting `message` (#2292, #2475 review). Extraction problems found
+    /// before any write leave it `nil`.
+    public enum Kind: String, Codable, Sendable {
+        /// A post or page file wasn't written.
+        case postNotSaved
+        /// An image wasn't copied into the site; the post was saved and still points at the
+        /// old site's image.
+        case imageNotCopied
+        /// The import's redirects weren't merged into `redirects.json`, so old links may not
+        /// reach the new pages.
+        case redirectsNotSaved
+        /// The imported site name and settings weren't written to `.site-config`.
+        case settingsNotSaved
+    }
+
     /// The URL where the problem occurred.
     public var sourceURL: String
     /// A human-readable message describing the problem.
     public var message: String
+    /// What the problem cost the new site; `nil` for an extraction problem, and in a report
+    /// saved before this field existed.
+    public var kind: Kind?
 
     /// Initializes an ImportProblem with a source URL and message.
-    public init(sourceURL: String, message: String) {
+    public init(sourceURL: String, message: String, kind: Kind? = nil) {
         self.sourceURL = sourceURL
         self.message = message
+        self.kind = kind
     }
 }
 
