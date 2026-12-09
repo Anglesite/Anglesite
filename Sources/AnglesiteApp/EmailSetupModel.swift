@@ -46,6 +46,10 @@ final class EmailSetupModel: Identifiable {
     /// The selectors the applied records sign with; empty when the plan has none.
     private(set) var appliedSelectors: [String] = []
 
+    /// The last try to read the domain's records failed, so no plan was built. The details step
+    /// says so and the owner can try again.
+    private(set) var couldNotReadDomain = false
+
     private let ops: any DomainOperationsService
     private let dkimLookup: DKIMLookup
     private var inFlight: Task<Void, Never>?
@@ -124,6 +128,7 @@ final class EmailSetupModel: Identifiable {
         let trimmedEmail = dmarcReportEmail.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedDomain.isEmpty, !trimmedEmail.isEmpty else { return }
         inFlight?.cancel()
+        couldNotReadDomain = false
         domain = trimmedDomain
         dmarcReportEmail = trimmedEmail
         inFlight = Task { @MainActor [weak self] in
@@ -210,9 +215,12 @@ final class EmailSetupModel: Identifiable {
     private func runBuildPlan(provider: EmailSetupPlanner.Provider, domain: String, dmarcReportEmail: String) async {
         step = .buildingPlan
         let basePlan = EmailSetupPlanner.dnsPlan(for: provider, domain: domain, dmarcReportEmail: dmarcReportEmail)
-        var existing: [DNSRecord] = []
-        if case .success(let records) = await ops.listRecords(domain: domain) {
-            existing = records
+        // The merge and the removal of the old SPF record both depend on this listing. Without it
+        // the plan would add a second SPF record (#2422), so stop here and let the owner try again.
+        guard case .success(let existing) = await ops.listRecords(domain: domain) else {
+            couldNotReadDomain = true
+            step = .details
+            return
         }
         let reconciled = EmailSetupPlanner.reconcilingExistingSPF(in: basePlan, existing: existing, domain: domain)
         // A second run (to paste a value the owner didn't have the first time) adds only what's new.

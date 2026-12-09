@@ -170,6 +170,13 @@ struct EmailSetupSheetView: View {
                 Text("DMARC reports go to this address so you'll hear about delivery problems.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            if model.couldNotReadDomain {
+                Label(
+                    "Anglesite couldn't read your domain's current settings. Check your internet connection and try again.",
+                    systemImage: "exclamationmark.triangle.fill"
+                )
+                .font(.callout)
+            }
         }
         .padding(16)
     }

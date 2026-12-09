@@ -168,6 +168,32 @@ import Foundation
         #expect(plan.staleRecords == [old])
     }
 
+    @Test func mergeJoinsAnSPFRecordSplitIntoSeveralStrings() {
+        // A value over 255 characters comes back as several quoted strings that join with nothing
+        // between them. Here the split falls inside a term.
+        let old = spfRecord("old", "\"v=spf1 include:_spf.exam\" \"ple.com ip4:192.0.2.1 ~all\"")
+        let plan = plan(.icloudPlus, zone: [old])
+        let spf = plan.records.first { $0.type == "TXT" && $0.name == "@" }
+        #expect(spf?.content == "v=spf1 include:icloud.com include:_spf.example.com ip4:192.0.2.1 ~all")
+        #expect(plan.staleRecords == [old])
+    }
+
+    @Test func aSplitSPFRecordThatAlreadyHasTheProviderIsLeftAlone() {
+        let current = spfRecord("cur", "\"v=spf1 include:iclo\" \"ud.com ~all\"")
+        let plan = plan(.icloudPlus, zone: [current])
+        #expect(plan.staleRecords.isEmpty)
+        #expect(!plan.records.contains { $0.type == "TXT" && $0.name == "@" })
+    }
+
+    @Test func aRecordThatOnlyStartsLikeSPFIsNotTouched() {
+        // `v=spf10` is not the SPF version tag, so this is some other TXT record.
+        let other = spfRecord("other", "v=spf10 include:icloud.com ~all")
+        let plan = plan(.icloudPlus, zone: [other])
+        let spf = plan.records.first { $0.type == "TXT" && $0.name == "@" }
+        #expect(spf?.content == "v=spf1 include:icloud.com ~all")
+        #expect(plan.staleRecords.isEmpty)
+    }
+
     @Test func noStaleRecordWhenTheZoneHasNoSPF() {
         #expect(plan(.icloudPlus, zone: []).staleRecords.isEmpty)
     }

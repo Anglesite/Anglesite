@@ -326,11 +326,7 @@ public enum EmailSetupPlanner {
     ///   - existingSPFRecordContent: The domain's current apex SPF TXT record content, or `nil`
     ///     if it has none.
     public static func reconcilingExistingSPF(in plan: DNSPlan, existingSPFRecordContent: String?) -> DNSPlan {
-        guard let index = plan.records.firstIndex(where: {
-            $0.type == "TXT" && $0.name == "@" && $0.content.lowercased().hasPrefix("v=spf1")
-        }) else {
-            return plan
-        }
+        guard let index = plan.records.firstIndex(where: isApexSPF) else { return plan }
         let merged = mergedSPF(existing: existingSPFRecordContent, adding: plan.provider.spfInclude)
         guard merged != plan.records[index].content else { return plan }
         var records = plan.records
@@ -341,8 +337,9 @@ public enum EmailSetupPlanner {
     }
 
     /// ``reconcilingExistingSPF(in:existingSPFRecordContent:)`` for a zone listing: finds the
-    /// apex SPF record in `existing` itself. Cloudflare can return TXT content in quotes, so
-    /// the quotes come off before the merge. `existing` names are fully qualified.
+    /// apex SPF record in `existing` itself. Cloudflare can return TXT content in quotes, and a
+    /// long record as several quoted strings, so the value is read as DNS reads it before the
+    /// merge. `existing` names are fully qualified.
     public static func reconcilingExistingSPF(in plan: DNSPlan, existing: [DNSRecord], domain: String) -> DNSPlan {
         let current = apexSPFRecords(in: existing, domain: normalizedName(domain)).first
         return reconcilingExistingSPF(in: plan, existingSPFRecordContent: current.map { unquoted($0.content) })
@@ -352,16 +349,27 @@ public enum EmailSetupPlanner {
     private static func apexSPFRecords(in existing: [DNSRecord], domain: String) -> [DNSRecord] {
         existing.filter {
             $0.type.uppercased() == "TXT" && normalizedName($0.name) == domain
-                && unquoted($0.content).lowercased().hasPrefix("v=spf1")
+                && isSPF(unquoted($0.content))
         }
     }
 
-    private static func isApexSPF(_ record: RecordTemplate) -> Bool {
-        record.type.uppercased() == "TXT" && record.name == "@" && record.content.lowercased().hasPrefix("v=spf1")
+    /// Whether `record` is the plan's SPF record at the apex.
+    static func isApexSPF(_ record: RecordTemplate) -> Bool {
+        record.type.uppercased() == "TXT" && record.name == "@" && isSPF(unquoted(record.content))
     }
 
+    /// Whether a TXT value is an SPF record: the version is exactly `v=spf1`, alone or followed
+    /// by a space ([RFC 7208 §4.5](https://www.rfc-editor.org/rfc/rfc7208#section-4.5)). The
+    /// same test ``mergedSPF(existing:adding:)`` applies, so `v=spf10 …` is not SPF in either.
+    private static func isSPF(_ value: String) -> Bool {
+        let value = value.lowercased()
+        return value == "v=spf1" || value.hasPrefix("v=spf1 ")
+    }
+
+    /// A TXT value as DNS reads it: a value over 255 characters comes back as several quoted
+    /// strings, which join with nothing between them.
     private static func unquoted(_ content: String) -> String {
-        content.replacingOccurrences(of: "\"", with: "").trimmingCharacters(in: .whitespaces)
+        EmailProviderValue.unquoted(content)
     }
 
     /// What an SPF record lets send: its terms, without the version tag and the closing `all`.
@@ -414,7 +422,7 @@ public enum EmailSetupPlanner {
                 return !atName.isEmpty
             case "TXT":
                 let values = atName.filter { $0.type.uppercased() == "TXT" }
-                    .map { $0.content.replacingOccurrences(of: "\"", with: "").lowercased() }
+                    .map { unquoted($0.content).lowercased() }
                 let content = record.content.lowercased()
                 for tag in ["v=dmarc1", "v=dkim1"] where content.hasPrefix(tag) {
                     if values.contains(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix(tag) }) { return true }
@@ -442,9 +450,7 @@ public enum EmailSetupPlanner {
     private static func key(type: String, fqdn: String, content: String) -> String {
         let type = type.uppercased()
         // TXT values are case-sensitive (keys, tokens) and may come back quoted; host names are not.
-        let value = type == "TXT"
-            ? content.replacingOccurrences(of: "\"", with: "").trimmingCharacters(in: .whitespaces)
-            : normalizedName(content)
+        let value = type == "TXT" ? unquoted(content) : normalizedName(content)
         return "\(type) \(normalizedName(fqdn)) \(value)"
     }
 

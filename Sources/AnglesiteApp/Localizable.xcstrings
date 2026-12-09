@@ -822,6 +822,9 @@
     "Anglesite couldn't read your Cloudflare sign-in. Your edits are saved. Sign in again in Settings." : {
 
     },
+    "Anglesite couldn't read your domain's current settings. Check your internet connection and try again." : {
+
+    },
     "Anglesite couldn't read your GitHub sign-in." : {
 
     },

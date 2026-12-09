@@ -60,8 +60,8 @@ public struct EmailSetupExecutor: Sendable {
     ///
     /// After the adds, removes each of `plan.staleRecords` (the old SPF record a merged one
     /// replaces, #2422). Add first, then remove: a failure leaves the old record working instead
-    /// of leaving the domain with none. A stale record stays when the add of a record of its type
-    /// at its name failed, because then nothing replaced it.
+    /// of leaving the domain with none. The stale records stay when the add of the plan's own
+    /// SPF record failed, because then nothing replaced them.
     ///
     /// Folding each added record into `dns.managedRecords` is `ops.addRecord`'s own documented
     /// responsibility (see `DomainOperationsService.addRecord`'s doc comment), not this type's —
@@ -86,14 +86,16 @@ public struct EmailSetupExecutor: Sendable {
         }
 
         var removalFailures: [RemovalFailure] = []
-        let unreplaced = Set(failures.map { Self.slot(type: $0.record.type, name: $0.record.name, domain: domain) })
-        for stale in plan.staleRecords
-        where !unreplaced.contains(Self.slot(type: stale.type, name: stale.name, domain: domain)) {
-            let result = await ops.deleteRecord(
-                domain: domain, recordID: stale.id, type: stale.type, name: stale.name, content: stale.content,
-                sourceDirectory: sourceDirectory)
-            if case .failure(let error) = result {
-                removalFailures.append(.init(record: stale, error: error))
+        // The plan's SPF record is what replaces a stale one. Only its own failed add keeps the
+        // old record; a failed add of another record at the same name (a verification value) doesn't.
+        if !failures.contains(where: { EmailSetupPlanner.isApexSPF($0.record) }) {
+            for stale in plan.staleRecords {
+                let result = await ops.deleteRecord(
+                    domain: domain, recordID: stale.id, type: stale.type, name: stale.name, content: stale.content,
+                    sourceDirectory: sourceDirectory)
+                if case .failure(let error) = result {
+                    removalFailures.append(.init(record: stale, error: error))
+                }
             }
         }
 
@@ -104,20 +106,5 @@ public struct EmailSetupExecutor: Sendable {
         }
 
         return Result(addedCount: added, failures: failures, removalFailures: removalFailures)
-    }
-
-    /// A record's type and fully qualified name, to match a plan record (`@`, `_dmarc`) with a
-    /// zone record (`example.com`, `_dmarc.example.com`).
-    private static func slot(type: String, name: String, domain: String) -> String {
-        var domain = domain.lowercased()
-        if domain.hasSuffix(".") { domain.removeLast() }
-        var name = name.lowercased()
-        if name.hasSuffix(".") { name.removeLast() }
-        if name == "@" {
-            name = domain
-        } else if name != domain, !name.hasSuffix(".\(domain)") {
-            name += ".\(domain)"
-        }
-        return "\(type.uppercased()) \(name)"
     }
 }

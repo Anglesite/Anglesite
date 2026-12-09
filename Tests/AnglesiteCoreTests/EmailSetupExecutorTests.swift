@@ -68,12 +68,17 @@ import Foundation
         var records: [DNSRecord]
         var log: [String] = []
         private let failAddOfType: String?
+        private let failAddContaining: String?
         private let failDelete: Bool
         private var nextID = 0
 
-        init(records: [DNSRecord], failAddOfType: String? = nil, failDelete: Bool = false) {
+        init(
+            records: [DNSRecord], failAddOfType: String? = nil, failAddContaining: String? = nil,
+            failDelete: Bool = false
+        ) {
             self.records = records
             self.failAddOfType = failAddOfType
+            self.failAddContaining = failAddContaining
             self.failDelete = failDelete
         }
 
@@ -83,6 +88,7 @@ import Foundation
             purpose: String?, sourceDirectory: URL?
         ) async -> Result<Void, DomainOperationError> {
             if type == failAddOfType { return .failure(.noToken) }
+            if let failAddContaining, content.contains(failAddContaining) { return .failure(.noToken) }
             nextID += 1
             let fqdn = name == "@" ? domain : "\(name).\(domain)"
             records.append(DNSRecord(id: "added-\(nextID)", type: type, name: fqdn, content: content, ttl: ttl, proxied: false))
@@ -141,6 +147,18 @@ import Foundation
         let result = await apply(mergedPlan(zone: [Self.oldSPF]), to: ops)
         #expect(await ops.apexSPF == ["v=spf1 include:old.example ~all"])
         #expect(result.failures.count == 1)
+        #expect(result.removalFailures.isEmpty)
+    }
+
+    @Test func aFailedVerificationRecordDoesNotKeepTheOldSPF() async {
+        // The verification value is a TXT record at the apex too. Its failure is not the SPF's.
+        let plan = mergedPlan(zone: [Self.oldSPF]).adding([
+            .init(type: "TXT", name: "@", content: "apple-domain-verification=abc123")
+        ])
+        let ops = ZoneOps(records: [Self.oldSPF], failAddContaining: "apple-domain-verification")
+        let result = await apply(plan, to: ops)
+        #expect(await ops.apexSPF == ["v=spf1 include:icloud.com include:old.example ~all"])
+        #expect(result.failures.map(\.record.content) == ["apple-domain-verification=abc123"])
         #expect(result.removalFailures.isEmpty)
     }
 

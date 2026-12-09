@@ -14,13 +14,17 @@ import Foundation
         var addedTypes: [String] = []
         var addedPurposes: [String?] = []
         var deletedIDs: [String] = []
+        var listFails: Bool
 
-        init(existingRecords: [DNSRecord] = []) {
+        init(existingRecords: [DNSRecord] = [], listFails: Bool = false) {
             self.existingRecords = existingRecords
+            self.listFails = listFails
         }
 
+        func setListFails(_ fails: Bool) { listFails = fails }
+
         func listRecords(domain: String) async -> Result<[DNSRecord], DomainOperationError> {
-            .success(existingRecords)
+            listFails ? .failure(.noToken) : .success(existingRecords)
         }
         func addRecord(
             domain: String, type: String, name: String, content: String, ttl: Int, priority: Int?,
@@ -121,6 +125,28 @@ import Foundation
         model.apply()
         repeat { await Task.yield() } while model.isRunning
         #expect(await ops.deletedIDs == ["r1"])
+    }
+
+    @Test func buildPlanStopsWhenTheDomainCannotBeRead() async throws {
+        // Without the zone's records the plan can't merge the SPF record, so it would add a second one.
+        let ops = FakeOps(listFails: true)
+        let model = EmailSetupModel(siteID: "s1", sourceDirectory: try tempDirectory(), domain: "example.com", ops: ops)
+        model.choose(ecosystem: .mixedOrOther)
+        model.dmarcReportEmail = "owner@example.com"
+        model.buildPlan()
+        repeat { await Task.yield() } while model.isRunning
+        guard case .details = model.step else {
+            Issue.record("expected .details, got \(model.step)")
+            return
+        }
+        #expect(model.couldNotReadDomain)
+        #expect(model.reviewPlan == nil)
+
+        await ops.setListFails(false)
+        model.buildPlan()
+        repeat { await Task.yield() } while model.isRunning
+        #expect(!model.couldNotReadDomain)
+        #expect(model.reviewPlan != nil)
     }
 
     @Test func buildPlanLeavesPlanAloneWhenNoExistingSPF() async throws {
