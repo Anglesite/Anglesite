@@ -211,6 +211,19 @@ struct AISearchModelTests {
     }
 
     @MainActor
+    @Test("provisioning copy says nothing was set up only when Cloudflare refused the create (#2473 review)")
+    func provisionSafeMatchesWhatCloudflareMayHaveDone() {
+        let refused = String(localized: "Nothing was set up.")
+        let maybeCreated = String(localized: "Setup didn't finish, and trying again is safe.")
+        #expect(AISearchModel.provisionSafe(after: .unauthorized) == refused)
+        #expect(AISearchModel.provisionSafe(after: .api(message: "bad")) == refused)
+        #expect(AISearchModel.provisionSafe(after: .http(status: 400)) == refused)
+        #expect(AISearchModel.provisionSafe(after: .http(status: 429)) == maybeCreated)
+        #expect(AISearchModel.provisionSafe(after: .http(status: 503)) == maybeCreated)
+        #expect(AISearchModel.provisionSafe(after: .malformedResponse) == maybeCreated)
+    }
+
+    @MainActor
     @Test("an unreachable sitemap short-circuits with deploy-first guidance before cost confirmation")
     func unreachableSitemapShortCircuitsBeforeCostStep() async throws {
         let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimSet()

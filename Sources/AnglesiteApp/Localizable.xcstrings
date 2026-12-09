@@ -1492,9 +1492,6 @@
     "Ask Assistant" : {
 
     },
-    "Ask for help with AI Search, and include the name from Show Details." : {
-
-    },
     "Ask the assistant…" : {
 
     },
@@ -1896,6 +1893,9 @@
 
     },
     "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs Registrar permission. Then try again." : {
+
+    },
+    "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs Zone Read permission. Then try again." : {
 
     },
     "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs permission to edit zone settings and DNS. Then try again." : {
@@ -3452,6 +3452,9 @@
 
     },
     "If the community still shows after you restart Anglesite, leave it again." : {
+
+    },
+    "If you no longer use the other setup, delete it in your Cloudflare dashboard under AI Search. Show Details has its name. Then try again." : {
 
     },
     "If your site was edited outside Anglesite, undo that change. Then click Apply This Design to try again." : {
@@ -5483,6 +5486,9 @@
 
     },
     "Settings" : {
+
+    },
+    "Setup didn't finish, and trying again is safe." : {
 
     },
     "Share published URL" : {
