@@ -322,6 +322,10 @@ final class DeployModel {
     private var awaitingUserAction: Bool {
         workerNameConflictPresented || webmentionPaidPlanConfirmationPresented || blockedPresented
             || domainConfigDriftPresented || activityPubHandleRenameConfirmationPresented
+            // #2291: an automatic Worker rename answers the name clash for the owner. Between the
+            // clash and the retried publish no sheet is up and `phase` isn't `.running`, so without
+            // this a go-back or background publish could start, and the retry would then replace it.
+            || automaticRenameBase != nil
     }
 
     /// Why calling `deploy(...)` right now would *not* run a deploy through to a terminal phase —
@@ -764,6 +768,9 @@ final class DeployModel {
     /// targets holding the old, taken name they were created with.
     func renameWorkerAndRetry(_ newName: String, automatic: Bool = false) async {
         guard let pending = pendingDeploy else {
+            // An automatic rename with nothing parked (cancelled in between) just ends the chain,
+            // so `awaitingUserAction` doesn't stay true with no sheet to answer.
+            if automatic { resetAutomaticRename(); return }
             workerNameConflictError = OwnerFacingCopy.failure(String(localized: "Nothing is waiting to publish — close this and click Publish Site again."))
             return
         }
