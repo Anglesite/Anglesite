@@ -21,5 +21,7 @@ enum CloudflareTokenVerification: Equatable {
     case idle
     case checking
     case connected(accountName: String?)
-    case failed(message: String)
+    /// `detail` is the technical text for Show Details (#2292), `nil` when `message` says
+    /// everything.
+    case failed(message: String, detail: String? = nil)
 }

@@ -15,7 +15,7 @@ struct ComposerPresentationTests {
         let post = MicropubPost(type: ["h-entry"], properties: [:])
         let phases: [PostComposerModel.Phase] = [
             .editing, .sending, .waitingForNetwork, .conflict(post), .authRequired,
-            .failed("x"), .savedDraft(Self.noteURL), .publishedRebuilding(Self.noteURL),
+            .failed(.init(kind: .other, detail: nil)), .savedDraft(Self.noteURL), .publishedRebuilding(Self.noteURL),
         ]
         #expect(phases.map(\.isSending) == [false, true, false, false, false, false, false, false])
         #expect(phases.map(\.isWaitingForNetwork) == [false, false, true, false, false, false, false, false])

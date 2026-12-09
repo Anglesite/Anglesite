@@ -46,7 +46,11 @@ extension AppIntentsTests {
             #expect(ContentDialogs.preview(siteName: "Alpha") == "Opening Alpha.")
             #expect(ContentDialogs.created(.created(filePath: "f", identifier: "/about"), kind: .page, siteName: "Alpha") == "Added a page at /about on Alpha.")
             #expect(ContentDialogs.created(.siteNotFound, kind: .post, siteName: "Alpha") == "Couldn’t find Alpha.")
-            #expect(ContentDialogs.created(.failed(reason: "boom"), kind: .page, siteName: "Alpha") == "Couldn’t add the page: boom")
+            // The raw reason (it can hold a path) is never spoken (#2292).
+            #expect(ContentDialogs.created(.failed(reason: "boom /Users/x"), kind: .page, siteName: "Alpha")
+                == "Couldn’t add the page to Alpha. Your other content is unchanged. Try again.")
+            #expect(ContentDialogs.created(.failed(reason: "A page already exists at src/pages/about.astro", kind: .alreadyExists), kind: .page, siteName: "Alpha")
+                == "Couldn’t add the page to Alpha. Something with that name already exists. Give it a different name, then try again.")
         }
 
         @Test("preview dialog names the page when one is supplied")

@@ -16,7 +16,7 @@ struct ComponentMetadataInspectorPane: View {
                     ComponentConflictBanner(model: model)
                 }
                 if let writeError = model.writeError {
-                    ComponentWriteErrorBanner(model: model, message: writeError)
+                    ComponentWriteErrorBanner(model: model, failure: writeError)
                 }
                 if let node = model.selectedNode {
                     selectionGroup(node: node)

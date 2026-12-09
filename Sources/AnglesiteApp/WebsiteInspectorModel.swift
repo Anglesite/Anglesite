@@ -13,7 +13,10 @@ final class WebsiteInspectorModel {
     /// The `.anglesite` package root this inspector reads/writes.
     let packageURL: URL
     private(set) var isLoading = false
-    private(set) var loadError: String?
+    /// Why the last `load()` failed (#2292): owner copy plus the thrown error for Show Details.
+    /// The inspector shows it with a Try Again button.
+    private(set) var loadFailure: OwnerFacingCopy.Failure?
+    var loadError: String? { loadFailure?.summary }
     /// Bindable; compared against `savedTitle` to determine dirtiness.
     var title = ""
     private var savedTitle = ""
@@ -29,7 +32,19 @@ final class WebsiteInspectorModel {
     private(set) var workersPaidPlan: Bool?
     /// `SiteFileTree.scan`'s `.styles` group for this site, or empty if none.
     private(set) var stylesheets: [FileRef] = []
-    private(set) var saveError: String?
+    /// Each field's last save failure (#2292): owner copy plus the thrown error for Show Details.
+    /// One per field, not one shared slot: the title copy promises "Your new title is still in
+    /// the Title field", so a later, successful language save must not hide it (#2391 review).
+    /// Each is cleared only by its own field's next save, or when that field is no longer dirty.
+    private(set) var titleFailure: OwnerFacingCopy.Failure?
+    private(set) var langFailure: OwnerFacingCopy.Failure?
+    private(set) var workersPlanFailure: OwnerFacingCopy.Failure?
+    /// Every save failure that still applies, in field order, for the view to list.
+    var saveFailures: [OwnerFacingCopy.Failure] {
+        [titleFailure, langFailure, workersPlanFailure].compactMap { $0 }
+    }
+    /// The first save failure's summary.
+    var saveError: String? { saveFailures.first?.summary }
     /// True while `saveTitle()`'s off-main read-modify-write is in flight — guards against a
     /// double-fire (e.g. a field commit racing a window close) launching two concurrent writes
     /// to the same `Info.plist`. Mirrors `PlistEditorModel.isSavingLang`'s role for its sibling.
@@ -68,10 +83,13 @@ final class WebsiteInspectorModel {
         self.packageURL = packageURL
     }
 
+    /// Re-entrancy guarded: the view's Try Again could otherwise start overlapping loads that
+    /// race to set the fields (#2391 review).
     func load() async {
+        guard !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
-        loadError = nil
+        loadFailure = nil
         let layout = SiteFileTree.layout(for: packageURL)
         let packageURL = packageURL
         do {
@@ -86,7 +104,7 @@ final class WebsiteInspectorModel {
             workersPaidPlan = result.workersPaidPlan
             stylesheets = result.stylesheets
         } catch {
-            loadError = error.localizedDescription
+            loadFailure = WebsiteInspectorFailure.load(error)
         }
     }
 
@@ -113,13 +131,16 @@ final class WebsiteInspectorModel {
 
     @discardableResult
     func saveTitle() async -> Bool {
-        guard isTitleDirty else { return true }
+        guard isTitleDirty else {
+            titleFailure = nil
+            return true
+        }
         guard !isSavingTitle else { return false }
         isSavingTitle = true
-        saveError = nil
+        titleFailure = nil
         defer { isSavingTitle = false }
         guard let infoPlistURL = SiteFileTree.layout(for: packageURL).infoPlist else {
-            saveError = String(localized: "This site's package is damaged — its identity file is missing.")
+            titleFailure = WebsiteInspectorFailure.titleFileDamaged(nil)
             return false
         }
         let newTitle = title
@@ -134,8 +155,11 @@ final class WebsiteInspectorModel {
             }.value
             savedTitle = newTitle
             return true
+        } catch SaveError.titleEntryMissing {
+            titleFailure = WebsiteInspectorFailure.titleFileDamaged(SaveError.titleEntryMissing)
+            return false
         } catch {
-            saveError = error.localizedDescription
+            titleFailure = WebsiteInspectorFailure.title(error)
             return false
         }
     }
@@ -157,21 +181,24 @@ final class WebsiteInspectorModel {
     func saveWorkersPaidPlan(_ paid: Bool) async {
         guard workersPaidPlan != nil, workersPaidPlan != paid,
               let configDir = SiteFileTree.layout(for: packageURL).configDir else { return }
-        saveError = nil
+        workersPlanFailure = nil
         do {
             try await EmDashDeployTarget.recordWorkersPlan(paid: paid, configDirectory: configDir)
             workersPaidPlan = paid
         } catch {
-            saveError = String(localized: "Couldn't save the Workers plan: \(error.localizedDescription)")
+            workersPlanFailure = WebsiteInspectorFailure.workersPlan(error)
         }
     }
 
     @discardableResult
     func saveLang() async -> Bool {
-        guard isLangDirty else { return true }
+        guard isLangDirty else {
+            langFailure = nil
+            return true
+        }
         guard !isSavingLang else { return false }
         isSavingLang = true
-        saveError = nil
+        langFailure = nil
         defer { isSavingLang = false }
         let sourceDir = SiteFileTree.layout(for: packageURL).sourceDir
         let settings = SiteLanguageAsset.Settings(lang: lang)
@@ -183,8 +210,55 @@ final class WebsiteInspectorModel {
             savedLang = settings.lang
             return true
         } catch {
-            saveError = String(localized: "Couldn't save website language: \(error.localizedDescription)")
+            langFailure = WebsiteInspectorFailure.language(error)
             return false
         }
+    }
+}
+
+/// The Website inspector's owner-facing failure copy (#2292): what happened, what is safe, and the
+/// next step. The thrown error goes only in `detail` (Show Details). A failed save keeps the edit
+/// in its field (`title`/`lang` stay dirty), so each "safe" sentence says so.
+enum WebsiteInspectorFailure {
+    static func load(_ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't read this site's settings."),
+            safe: String(localized: "Nothing was changed."),
+            next: String(localized: "Click Try Again."),
+            error: error)
+    }
+
+    /// `Info.plist` is missing, or has no title entry. A retry can't fix that, so there is no
+    /// next step to offer.
+    static func titleFileDamaged(_ error: (any Error)?) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't save the title because this site's information file is damaged."),
+            safe: String(localized: "Your new title is still in the Title field, and your published site is unchanged."),
+            error: error)
+    }
+
+    static func title(_ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't save the title."),
+            safe: String(localized: "Your new title is still in the Title field, and your published site is unchanged."),
+            next: String(localized: "Click in the Title field and press Return to try again."),
+            error: error)
+    }
+
+    static func language(_ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't save the website language."),
+            safe: String(localized: "Your new language is still in the Language field, and your published site is unchanged."),
+            next: String(localized: "Click in the Language field and press Return to try again."),
+            error: error)
+    }
+
+    /// `workersPaidPlan` keeps its old value on failure, so the switch shows the saved answer.
+    static func workersPlan(_ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't save your Workers plan choice."),
+            safe: String(localized: "The switch shows the choice that is saved."),
+            next: String(localized: "Click the switch again to try again."),
+            error: error)
     }
 }

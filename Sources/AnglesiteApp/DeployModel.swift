@@ -183,6 +183,10 @@ final class DeployModel {
     var signInHint: String? { signInAttempt.hint }
     /// The owner line when Cloudflare sign-in can't open (#2292); shared with every sign-in flow.
     nonisolated static var signInDidNotOpenMessage: String { CloudflareSignInAttempt.signInDidNotOpenMessage }
+    /// The owner line when Cloudflare answers the sign-in with an OAuth error (#2292).
+    nonisolated static var signInRefusedMessage: String { CloudflareSignInAttempt.signInRefusedMessage }
+    /// The owner line for any other sign-in failure (#2292).
+    nonisolated static var signInFailedMessage: String { CloudflareSignInAttempt.signInFailedMessage }
     /// The in-flight `signInWithCloudflare()` started by `beginSignInWithCloudflare()`, so
     /// `cancelTokenPrompt()` can cancel it — which cancels the presenter and, through it, the
     /// `ASWebAuthenticationSession` (#1951). Exposed read-only so tests can await its completion.
@@ -611,8 +615,8 @@ final class DeployModel {
             // closed window or a decline on Cloudflare's page gets no error banner either.
             tokenVerification = .idle
             return
-        case .failed(let message):
-            tokenVerification = .failed(message: message)
+        case .failed(let message, let detail):
+            tokenVerification = .failed(message: message, detail: detail)
             return
         }
 
@@ -640,8 +644,8 @@ final class DeployModel {
                 siteID: pending.siteID, siteDirectory: pending.siteDirectory,
                 configDirectory: pending.configDirectory, currentRoutes: pending.currentRoutes,
                 containerControlProvider: pending.containerControlProvider, siteName: pending.siteName)
-        case .stay(let message):
-            tokenVerification = .failed(message: message)
+        case .stay(let message, let detail):
+            tokenVerification = .failed(message: message, detail: detail)
         case .abort:
             tokenVerification = .idle
         }

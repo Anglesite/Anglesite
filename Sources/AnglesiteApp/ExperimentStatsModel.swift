@@ -267,16 +267,17 @@ final class ExperimentStatsModel: Identifiable {
             draft.variantPage = route
             step = .configure(draft)
             persistDraft(draft)
-        case .failed(let reason):
-            scaffoldFailureReason = reason
+        case .failed(let reason, let kind):
+            scaffoldFailureReason = ContentActionFailure.failure(.createVariant, reason: reason, kind: kind)
         case .siteNotFound:
-            scaffoldFailureReason = "Couldn't find this site's files on disk."
+            scaffoldFailureReason = Self.siteFilesMissing
         }
     }
 
     /// Why the last "Create the Variant Page" attempt didn't produce a variant — `nil` when none
     /// has failed since the last success. Surfaced by `ExperimentConfigureView` beside the button.
-    private(set) var scaffoldFailureReason: String?
+    /// Owner copy, with the operation's reason under Show Details (#2292).
+    private(set) var scaffoldFailureReason: OwnerFacingCopy.Failure?
 
     /// Sets a pageview goal (reaching `path` counts as a conversion) and persists the draft.
     ///
@@ -344,7 +345,11 @@ final class ExperimentStatsModel: Identifiable {
     func start(unavailableReason: String? = nil, deploy: () -> Void) {
         guard case .configure(let draft) = step, var experiment = draft.asExperiment else { return }
         if let unavailableReason {
-            startFailureReason = unavailableReason
+            // `DeployModel.deployUnavailableReason` is already owner text, and the next step.
+            // Every start failure opens the same way, so VoiceOver can speak the summary as is
+            // (#2453 review).
+            startFailureReason = OwnerFacingCopy.Failure(
+                summary: Self.notStarted(next: unavailableReason), detail: nil)
             return
         }
         startFailureReason = nil
@@ -386,10 +391,14 @@ final class ExperimentStatsModel: Identifiable {
             guard let config = try? DomainConfigStore(sourceDirectory: sourceDirectory).load(),
                   let running = config.experiments?.active?.first else { return }
             step = .running(running)
-        case .failed(let reason, _):
-            revertToConfigureAfterFailedStart(reason: reason)
+        case .failed(let reason, let exitCode):
+            // The deploy's reason quotes the build or wrangler output: it goes under Show Details
+            // only (#2292).
+            revertToConfigureAfterFailedStart(failure: Self.startFailure(reason: reason, exitCode: exitCode))
         case .blocked:
-            revertToConfigureAfterFailedStart(reason: "The pre-deploy check found issues that need fixing first.")
+            revertToConfigureAfterFailedStart(failure: OwnerFacingCopy.Failure(
+                summary: String(localized: "Your test didn't start. Anglesite's safety check found issues to fix first. Your test is saved as a draft."),
+                detail: nil))
         case .workerNameConflict, .webmentionPaidPlanConfirmationNeeded, .domainConfigDrift:
             // These three park the deploy on a confirmation sheet of `DeployModel`'s own — which
             // cannot present while this sheet occupies the window's modal slot. Treated as a failed
@@ -397,18 +406,43 @@ final class ExperimentStatsModel: Identifiable {
             // owner never confirmed) rather than ignored: ignoring them would strand `.starting`
             // forever, and Done is disabled during `.starting` to keep this observation alive
             // (#1518 review, I4).
-            revertToConfigureAfterFailedStart(
-                reason: "Publishing paused and needs an answer from you. Close this and choose Publish to finish, then start your test.")
+            revertToConfigureAfterFailedStart(failure: OwnerFacingCopy.Failure(
+                summary: Self.notStarted(next: String(localized: "Publishing paused and needs an answer from you. Close this and choose Publish to finish, then start your test.")),
+                detail: nil))
         case .canceled:
             // #2315: the owner stopped the publish before the upload, so the test never went live.
-            revertToConfigureAfterFailedStart(
-                reason: "Publishing stopped before your test went live. Start it again when you're ready.")
+            revertToConfigureAfterFailedStart(failure: OwnerFacingCopy.Failure(
+                summary: OwnerPhrasing.compose(
+                    happened: String(localized: "Publishing stopped before your test went live."),
+                    safe: String(localized: "Your test is saved as a draft."),
+                    next: String(localized: "Start it again when you're ready.")),
+                detail: nil))
         case .idle, .running:
             return
         }
     }
 
-    private func revertToConfigureAfterFailedStart(reason: String) {
+    /// "Your test didn't start. Your test is saved as a draft. <next>" — the shape of every start
+    /// failure whose cause is the next step itself (#2453 review).
+    nonisolated static func notStarted(next: String) -> String {
+        OwnerPhrasing.compose(
+            happened: String(localized: "Your test didn't start."),
+            safe: String(localized: "Your test is saved as a draft."),
+            next: next)
+    }
+
+    /// Owner copy for a start whose publish failed (#2292): the test is back to a draft, and the
+    /// deploy's own reason (build or wrangler output) is the Show Details text.
+    nonisolated static func startFailure(reason: String, exitCode: Int32?) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.Failure(
+            summary: OwnerPhrasing.compose(
+                happened: String(localized: "Your test didn't start, because Anglesite couldn't publish your site."),
+                safe: String(localized: "Your test is saved as a draft."),
+                next: String(localized: "Try again.")),
+            detail: OwnerPhrasing.detail(reason: reason, exitCode: exitCode))
+    }
+
+    private func revertToConfigureAfterFailedStart(failure: OwnerFacingCopy.Failure) {
         guard case .starting = step,
               let config = try? DomainConfigStore(sourceDirectory: sourceDirectory).load(),
               let entry = config.experiments?.active?.first else { return }
@@ -423,10 +457,12 @@ final class ExperimentStatsModel: Identifiable {
             variantID: entry.variant.id, variantName: entry.variant.name, variantPage: entry.variant.page,
             goalKind: entry.goal.kind, goalPath: entry.goal.path,
             goalDepth: entry.goal.depth, goalSelector: entry.goal.selector))
-        startFailureReason = reason
+        startFailureReason = failure
     }
 
-    private(set) var startFailureReason: String?
+    /// Why the last start didn't happen, or `nil`. The summary is owner text; `detail`, when set,
+    /// is the deploy's own reason for Show Details (#2292).
+    private(set) var startFailureReason: OwnerFacingCopy.Failure?
 
     // MARK: - Conclude (#1270 slice 6)
 
@@ -443,7 +479,12 @@ final class ExperimentStatsModel: Identifiable {
     /// Why the last conclude attempt failed — `nil` when none has failed since the last success.
     /// Surfaced by `ExperimentRunningStatusView` beside the conclude buttons, same idiom as
     /// `scaffoldFailureReason`/`startFailureReason`.
-    private(set) var concludeFailureReason: String?
+    /// Owner copy, with the operation's reason under Show Details (#2292).
+    private(set) var concludeFailureReason: OwnerFacingCopy.Failure?
+
+    private static var siteFilesMissing: OwnerFacingCopy.Failure {
+        ContentActionFailure.plain(String(localized: "Anglesite couldn't find this site's files."))
+    }
 
     /// Arms `pendingConclude`, which the view's confirmation dialog reads. A no-op outside
     /// `.running` or while a previous conclude is still in flight.
@@ -482,14 +523,18 @@ final class ExperimentStatsModel: Identifiable {
         case .promote:
             switch await contentOps.promoteVariant(siteID: siteID, experiment: experiment) {
             case .created: succeeded = true
-            case .failed(let reason): concludeFailureReason = reason; succeeded = false
-            case .siteNotFound: concludeFailureReason = "Couldn't find this site's files on disk."; succeeded = false
+            case .failed(let reason, let kind):
+                concludeFailureReason = ContentActionFailure.failure(.endExperiment, reason: reason, kind: kind)
+                succeeded = false
+            case .siteNotFound: concludeFailureReason = Self.siteFilesMissing; succeeded = false
             }
         case .keep, .discard:
             switch await contentOps.discardVariant(siteID: siteID, experiment: experiment) {
             case .deleted: succeeded = true
-            case .failed(let reason): concludeFailureReason = reason; succeeded = false
-            case .siteNotFound: concludeFailureReason = "Couldn't find this site's files on disk."; succeeded = false
+            case .failed(let reason, let kind):
+                concludeFailureReason = ContentActionFailure.failure(.endExperiment, reason: reason, kind: kind)
+                succeeded = false
+            case .siteNotFound: concludeFailureReason = Self.siteFilesMissing; succeeded = false
             }
         }
         guard succeeded else { return }

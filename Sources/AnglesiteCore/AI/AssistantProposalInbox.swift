@@ -21,18 +21,27 @@ public struct AssistantProposal: Identifiable, Equatable, Sendable {
     /// The chat turn whose tool made this proposal (#2344), set by the assistant from
     /// ``AssistantContext/chatTurn``. `nil` means "the turn running when it arrives".
     public let chatTurn: UUID?
+    /// True when a check before the card showed says the change may fail as written (#2407): the
+    /// site gave a reason that doesn't rule the change out, but doesn't clear it either. The card
+    /// says so; the owner can still edit the text or try it.
+    public let mayNotApply: Bool
 
-    public init(id: UUID = UUID(), kind: Kind, text: String, filePaths: [String] = [], chatTurn: UUID? = nil) {
+    public init(
+        id: UUID = UUID(), kind: Kind, text: String, filePaths: [String] = [], chatTurn: UUID? = nil,
+        mayNotApply: Bool = false
+    ) {
         self.id = id
         self.kind = kind
         self.text = text
         self.filePaths = filePaths
         self.chatTurn = chatTurn
+        self.mayNotApply = mayNotApply
     }
 
     /// The same proposal, tagged with the chat turn that made it.
     public func tagged(chatTurn: UUID?) -> AssistantProposal {
-        AssistantProposal(id: id, kind: kind, text: text, filePaths: filePaths, chatTurn: chatTurn)
+        AssistantProposal(
+            id: id, kind: kind, text: text, filePaths: filePaths, chatTurn: chatTurn, mayNotApply: mayNotApply)
     }
 
     /// The kinds of change the assistant proposes.
@@ -125,6 +134,13 @@ public typealias AssistantProposalReviewer =
 /// turn's cards, and a card the stopped turn proposes later is refused at once. A card tagged
 /// with an earlier turn (``AssistantProposal/chatTurn``, #2344) is refused too: that turn was
 /// stopped or has ended, even when its late card arrives while a new turn runs.
+///
+/// One card per change (#2358): the model can call a tool twice for the same change in one
+/// turn. A second proposal equal to one still waiting (same turn, kind, text and files) shows no
+/// second card; it waits for the owner's decision on the first and gets the same outcome. One
+/// equal to a change the owner already applied in this turn gets that result at once.
+/// "Equal" means the exact text, on purpose (#2398): two wordings are two choices the owner may
+/// want to compare, and a looser match could hide the one they'd pick.
 @MainActor
 @Observable
 public final class AssistantProposalInbox {
@@ -146,10 +162,22 @@ public final class AssistantProposalInbox {
     @ObservationIgnored
     private var chatTurnStopped = false
 
+    /// Changes applied in the current chat turn, so a repeat of one gets its result (#2358).
+    @ObservationIgnored
+    private var appliedThisTurn: [(proposal: AssistantProposal, outcome: AssistantProposalOutcome)] = []
+
     private struct Entry {
         let turn: UUID?
+        let proposal: AssistantProposal
         let apply: @Sendable (String) async -> Bool
-        let resume: (AssistantProposalOutcome) -> Void
+        /// The first caller's continuation (keyed by the proposal id), then any repeat's that
+        /// joined it (#2358), each keyed by its own id so it can leave on cancel (#2398).
+        var waiters: [(id: UUID, resume: (AssistantProposalOutcome) -> Void)]
+    }
+
+    /// Whether `a` and `b` ask for the same change: same kind, text and files.
+    private static func sameChange(_ a: AssistantProposal, _ b: AssistantProposal) -> Bool {
+        a.kind == b.kind && a.text == b.text && a.filePaths == b.filePaths
     }
 
     public init() {}
@@ -161,6 +189,7 @@ public final class AssistantProposalInbox {
         let turn = UUID()
         chatTurn = turn
         chatTurnStopped = false
+        appliedThisTurn = []
         return turn
     }
 
@@ -182,13 +211,41 @@ public final class AssistantProposalInbox {
         let id = proposal.id
         let turn = proposal.kind.comesFromChat ? (proposal.chatTurn ?? chatTurn) : nil
         if let turn, turn != chatTurn || chatTurnStopped { return .dismissed }
+        if turn != nil {
+            if let done = appliedThisTurn.first(where: { Self.sameChange($0.proposal, proposal) }) {
+                return done.outcome
+            }
+            if let waiting = entries.first(where: {
+                $0.value.turn == turn && Self.sameChange($0.value.proposal, proposal)
+            }) {
+                let waitingID = waiting.key
+                // Join the waiting card. The first caller's task owns the card; this one only
+                // waits on it, and on its own cancellation it leaves, with `.dismissed` (#2398).
+                let joinID = UUID()
+                return await withTaskCancellationHandler {
+                    await withCheckedContinuation { continuation in
+                        // The card can't be gone here (no suspension since the lookup), but a
+                        // dropped continuation would hang the caller, so don't rely on it.
+                        guard !Task.isCancelled, entries[waitingID] != nil else {
+                            continuation.resume(returning: .dismissed)
+                            return
+                        }
+                        entries[waitingID]!.waiters.append((joinID, { continuation.resume(returning: $0) }))
+                    }
+                } onCancel: {
+                    Task { @MainActor [weak self] in self?.leave(waitingID, waiter: joinID) }
+                }
+            }
+        }
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<AssistantProposalOutcome, Never>) in
                 guard !Task.isCancelled else {
                     continuation.resume(returning: .dismissed)
                     return
                 }
-                entries[id] = Entry(turn: turn, apply: apply, resume: { continuation.resume(returning: $0) })
+                entries[id] = Entry(
+                    turn: turn, proposal: proposal, apply: apply,
+                    waiters: [(id, { continuation.resume(returning: $0) })])
                 pending.append(proposal)
             }
         } onCancel: {
@@ -225,6 +282,18 @@ public final class AssistantProposalInbox {
         }
     }
 
+    /// How many callers wait on the card `id` (the first caller and any repeat). For tests.
+    func waiterCount(_ id: UUID) -> Int { entries[id]?.waiters.count ?? 0 }
+
+    /// Removes a repeat caller that joined card `id` and resumes it with `.dismissed`; the card
+    /// and its other callers stay. Ignored for the card's own (first) caller.
+
+    private func leave(_ id: UUID, waiter: UUID) {
+        guard waiter != id, let index = entries[id]?.waiters.firstIndex(where: { $0.id == waiter }) else { return }
+        let left = entries[id]?.waiters.remove(at: index)
+        left?.resume(.dismissed)
+    }
+
     private func withdraw(_ id: UUID) {
         guard !applying.contains(id) else { return }
         finish(id, with: failed.contains(id) ? .failed : .dismissed)
@@ -234,6 +303,9 @@ public final class AssistantProposalInbox {
         guard let entry = entries.removeValue(forKey: id) else { return }
         pending.removeAll { $0.id == id }
         failed.remove(id)
-        entry.resume(outcome)
+        if case .applied = outcome, entry.turn != nil, entry.turn == chatTurn {
+            appliedThisTurn.append((entry.proposal, outcome))
+        }
+        for waiter in entry.waiters { waiter.resume(outcome) }
     }
 }

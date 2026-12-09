@@ -64,11 +64,11 @@ struct AgentReadinessModelTests {
     func runScanNoSite() async {
         let model = AgentReadinessModel(scanner: StubScanner(), tokenSource: { "token" })
         model.runScan()
-        guard case .failed(let reason) = model.phase else {
+        guard case .failed(let failure) = model.phase else {
             Issue.record("expected .failed, got \(model.phase)")
             return
         }
-        #expect(reason.contains("No site is open"))
+        #expect(failure == AgentReadinessFailure.noSite)
     }
 
     @MainActor
@@ -81,11 +81,12 @@ struct AgentReadinessModelTests {
 
         model.runScan()
 
-        guard case .failed(let reason) = model.phase else {
+        guard case .failed(let failure) = model.phase else {
             Issue.record("expected .failed, got \(model.phase)")
             return
         }
-        #expect(reason.contains("published"))
+        #expect(failure.summary
+            == "This site isn't published yet, so there is nothing for Cloudflare to check. Publish your site, then try again.")
     }
 
     @MainActor
@@ -99,11 +100,11 @@ struct AgentReadinessModelTests {
         model.runScan()
         try await waitUntil("the scan to finish") { !model.isRunning }
 
-        guard case .failed(let reason) = model.phase else {
+        guard case .failed(let failure) = model.phase else {
             Issue.record("expected .failed, got \(model.phase)")
             return
         }
-        #expect(reason == CloudflareTokenMessage.notFoundWithHint)
+        #expect(failure.summary == CloudflareTokenMessage.notFoundWithHint)
     }
 
     @MainActor
@@ -129,7 +130,50 @@ struct AgentReadinessModelTests {
     }
 
     @MainActor
-    @Test("runScan() shows a Cloudflare error in owner terms, with the API detail behind Details (#2291)")
+    @Test("runScan() points at the internet connection for a non-Cloudflare throw (#2292)")
+    func runScanOfflineError() async throws {
+        let (site, cleanup) = try tempSite()
+        defer { cleanup() }
+        let scanner = StubScanner(submitError: URLError(.notConnectedToInternet))
+        let model = AgentReadinessModel(scanner: scanner, tokenSource: { "token" })
+        model.configure(site: site)
+
+        model.runScan()
+        try await waitUntil("the scan to finish") { !model.isRunning }
+
+        guard case .failed(let failure) = model.phase else {
+            Issue.record("expected .failed, got \(model.phase)")
+            return
+        }
+        #expect(failure.summary
+            == "Anglesite couldn't get your site's Agent Readiness score from Cloudflare. Your site is unchanged. Check your internet connection, then try again.")
+    }
+
+    @MainActor
+    @Test("runScan() keeps Cloudflare's own reason for Show Details (#2292)")
+    func runScanCloudflareAPIError() async throws {
+        let (site, cleanup) = try tempSite()
+        defer { cleanup() }
+        let scanner = StubScanner(submitError: CloudflareError.api(message: "zone is not on a paid plan"))
+        let model = AgentReadinessModel(scanner: scanner, tokenSource: { "token" })
+        model.configure(site: site)
+
+        model.runScan()
+        try await waitUntil("the scan to finish") { !model.isRunning }
+
+        guard case .failed(let failure) = model.phase else {
+            Issue.record("expected .failed, got \(model.phase)")
+            return
+        }
+        // The next step promises Cloudflare's reason under Show Details. `CloudflareError` isn't
+        // a `LocalizedError`, so the reason reaches `detail` through `String(reflecting:)`.
+        #expect(failure.summary.hasSuffix("Cloudflare refused the request. Show Details has Cloudflare's reason."))
+        #expect(!failure.summary.contains("zone is not on a paid plan"))
+        #expect(failure.detail?.contains("zone is not on a paid plan") == true)
+    }
+
+    @MainActor
+    @Test("runScan() surfaces a Cloudflare API error")
     func runScanCloudflareError() async throws {
         let (site, cleanup) = try tempSite()
         defer { cleanup() }
@@ -140,14 +184,13 @@ struct AgentReadinessModelTests {
         model.runScan()
         try await waitUntil("the scan to finish") { !model.isRunning }
 
-        guard case .failed(let reason) = model.phase else {
+        guard case .failed(let failure) = model.phase else {
             Issue.record("expected .failed, got \(model.phase)")
             return
         }
-        let expected = OwnerFacingCopy.cloudflare(.unauthorized)
-        #expect(reason == expected.summary)
-        let detail = model.failureDetail
-        #expect(detail == expected.detail)
+        #expect(failure.summary
+            == "Anglesite couldn't get your site's Agent Readiness score from Cloudflare. Your site is unchanged. Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs Account Settings Read permission. Then try again.")
+        #expect(failure.detail != nil)
     }
 
     @MainActor

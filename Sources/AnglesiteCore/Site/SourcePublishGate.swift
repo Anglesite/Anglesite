@@ -59,7 +59,15 @@ public struct SourcePublishGate: Sendable {
         case blocked(failures: [PreDeployCheck.ScanFailure], warnings: [PreDeployCheck.ScanWarning])
         /// The gate couldn't run at all; the push must not happen either. `reason` is owner-facing.
         case error(reason: String)
+        /// The gate couldn't run because the site isn't open (no runtime is registered), so the
+        /// push must not happen. Its own case, not an `.error`, so callers can give the one next
+        /// step that works: open the site (#2456 review).
+        case siteNotRunning
     }
+
+    /// The text for ``Outcome/siteNotRunning`` where a caller only has room for a reason string.
+    public static let siteNotRunningReason =
+        "the site's runtime isn't running — open the site in Anglesite, wait for its preview to start, then try again"
 
     private let templateDirectory: @Sendable () -> URL?
     private let runtime: RuntimeProvider
@@ -110,7 +118,7 @@ public struct SourcePublishGate: Sendable {
             await logCenter.append(
                 source: source, stream: .stderr,
                 text: "source scan could not run: no runtime is registered for \(siteID)")
-            return .error(reason: "the site's runtime isn't running — open the site in Anglesite, wait for its preview to start, then try again")
+            return .siteNotRunning
         }
 
         let integrity = await AppOwnedScriptsGate.enforce(

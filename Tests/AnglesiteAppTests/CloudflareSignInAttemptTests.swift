@@ -41,7 +41,7 @@ func discoveryOnlyOAuthClient() -> CloudflareOAuthClient {
         let logCenter = LogCenter()
         let signIn = attempt(logCenter: logCenter, timeout: .milliseconds(50), present: Self.neverReportsBack)
 
-        guard case .failed(let message) = await signIn.run(context: "New Site") else {
+        guard case .failed(let message, _) = await signIn.run(context: "New Site") else {
             Issue.record("expected .failed"); return
         }
         #expect(message == CloudflareSignInAttempt.signInDidNotOpenMessage)
@@ -107,7 +107,7 @@ func discoveryOnlyOAuthClient() -> CloudflareOAuthClient {
 
     @Test func sessionThatFailedToStartGetsTheDidNotOpenMessage() async {
         let signIn = attempt(present: { _ in throw CloudflareOAuthPresentationError.sessionFailedToStart })
-        guard case .failed(let message) = await signIn.run(context: "New Site") else {
+        guard case .failed(let message, _) = await signIn.run(context: "New Site") else {
             Issue.record("expected .failed"); return
         }
         #expect(message == CloudflareSignInAttempt.signInDidNotOpenMessage)
@@ -117,20 +117,34 @@ func discoveryOnlyOAuthClient() -> CloudflareOAuthClient {
         let signIn = attempt(present: { _ in
             throw CloudflareOAuthPresentationError.sessionRejectedBeforePresenting(reason: "not associated with domain")
         })
-        guard case .failed(let message) = await signIn.run(context: "New Site") else {
+        guard case .failed(let message, _) = await signIn.run(context: "New Site") else {
             Issue.record("expected .failed"); return
         }
         #expect(message == CloudflareSignInAttempt.signInDidNotOpenMessage)
+    }
+
+    @Test func callbackErrorKeepsCloudflaresTextForShowDetails() async {
+        let signIn = attempt(present: { _ in
+            throw CloudflareOAuthError.callbackError(errorCode: "invalid_scope", description: "scope not allowed")
+        })
+        guard case .failed(let message, let detail) = await signIn.run(context: "New Site") else {
+            Issue.record("expected .failed"); return
+        }
+        #expect(message == CloudflareSignInAttempt.signInRefusedMessage)
+        #expect(!message.contains("scope not allowed"))
+        #expect(detail == "Cloudflare refused the sign-in (invalid_scope): scope not allowed")
     }
 
     @Test func otherErrorsGetThePlainMessage() async {
         struct Boom: Error {}
         let logCenter = LogCenter()
         let signIn = attempt(logCenter: logCenter, present: { _ in throw Boom() })
-        guard case .failed(let message) = await signIn.run(context: "New Site") else {
+        guard case .failed(let message, let detail) = await signIn.run(context: "New Site") else {
             Issue.record("expected .failed"); return
         }
-        #expect(message == "Couldn't sign in to Cloudflare. Try again in a moment.")
+        // The plain message, with the error behind Show Details (#2292).
+        #expect(message == CloudflareSignInAttempt.signInFailedMessage)
+        #expect(detail?.contains("Boom") == true)
         let lines = await logCenter.snapshot()
         #expect(lines.contains { $0.text.contains("New Site") && $0.text.contains("Boom") })
     }

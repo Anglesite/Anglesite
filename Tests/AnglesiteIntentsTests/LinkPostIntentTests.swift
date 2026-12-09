@@ -95,7 +95,7 @@ struct LinkPostIntentTests {
         #expect(LinkPostDialogs.created(ok, siteName: "My Site", published: true)
             == "Published a link post to My Site — it goes live the next time the site publishes.")
         #expect(LinkPostDialogs.created(.failed(reason: "boom"), siteName: "My Site", published: false)
-            == "Couldn’t add that link post to My Site: boom")
+            == "Couldn’t add that link post to My Site. Your other content is unchanged. Try again.")
     }
 
     @Test("returned PostEntity mirrors the publish state, not PostEntity's draft default")

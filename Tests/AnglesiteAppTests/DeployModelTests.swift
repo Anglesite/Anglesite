@@ -1183,7 +1183,7 @@ struct DeployModelTests {
         // binds to a local before asserting rather than `#expect(model.x)` directly.
         let tokenPromptPresented = model.tokenPromptPresented
         #expect(tokenPromptPresented)
-        guard case .failed(let message) = model.tokenVerification else {
+        guard case .failed(let message, _) = model.tokenVerification else {
             Issue.record("expected .failed, got \(model.tokenVerification)"); return
         }
         // #2292: the owner line leaves the signing diagnosis to the Debug pane.
@@ -1195,7 +1195,7 @@ struct DeployModelTests {
         #expect(loggedLines.contains { $0.source == "cloudflare-oauth-sign-in" && $0.text.contains("Associated Domains") })
     }
 
-    @Test("signInWithCloudflare surfaces error_description and logs on a non-access_denied callback error (#1856)")
+    @Test("signInWithCloudflare surfaces a callback error under Show Details and logs it (#1856, #2292)")
     func signInCallbackErrorSurfacesDescription() async {
         // Regression for #1856: a callback carrying `error=invalid_scope` (a real Cloudflare OAuth
         // configuration problem — the registered client isn't allowed to request the scope) was
@@ -1232,10 +1232,15 @@ struct DeployModelTests {
         // binds to a local before asserting rather than `#expect(model.x)` directly.
         let tokenPromptPresented = model.tokenPromptPresented
         #expect(tokenPromptPresented)
-        guard case .failed(let message) = model.tokenVerification else {
+        guard case .failed(let message, let detail) = model.tokenVerification else {
             Issue.record("expected .failed, got \(model.tokenVerification)"); return
         }
-        #expect(message.contains("The requested scope is invalid"))
+        // #2292: the sentence is owner copy; Cloudflare's code and description are behind Show
+        // Details, so the problem still surfaces (#1856) without raw OAuth text in the sentence.
+        #expect(message == DeployModel.signInRefusedMessage)
+        #expect(!message.contains("invalid_scope"))
+        #expect(detail?.contains("invalid_scope") == true)
+        #expect(detail?.contains("The requested scope is invalid") == true)
 
         let loggedLines = await logCenter.snapshot()
         #expect(loggedLines.contains {
@@ -1284,7 +1289,7 @@ struct DeployModelTests {
         // binds to a local before asserting rather than `#expect(model.x)` directly.
         let tokenPromptPresented = model.tokenPromptPresented
         #expect(tokenPromptPresented)
-        guard case .failed(let message) = model.tokenVerification else {
+        guard case .failed(let message, _) = model.tokenVerification else {
             Issue.record("expected .failed, got \(model.tokenVerification)"); return
         }
         // #2292: the owner line leaves the signing diagnosis to the Debug pane.
@@ -1427,7 +1432,7 @@ struct DeployModelTests {
         // binds to a local before asserting rather than `#expect(model.x)` directly.
         let tokenPromptPresented = model.tokenPromptPresented
         #expect(tokenPromptPresented)
-        guard case .failed(let message) = model.tokenVerification else {
+        guard case .failed(let message, _) = model.tokenVerification else {
             Issue.record("expected .failed, got \(model.tokenVerification)"); return
         }
         // #2292: the owner line leaves the signing diagnosis to the Debug pane.

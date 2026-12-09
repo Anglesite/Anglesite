@@ -51,11 +51,12 @@ struct SafariVerificationModelTests {
     func runNoPreviewURL() async {
         let model = SafariVerificationModel(pass: StubPass(result: .success(sampleReport)), portProvider: { 9222 })
         model.run(previewURL: nil)
-        guard case .failed(let reason) = model.phase else {
+        guard case .failed(let failure) = model.phase else {
             Issue.record("expected .failed, got \(model.phase)")
             return
         }
-        #expect(reason.contains("Start the preview"))
+        #expect(failure.summary
+            == "The preview isn't running, so there is nothing for Safari to check. Wait until the preview shows your site. If the preview stopped, choose Website ▸ Live Preview ▸ Start. Then try again.")
     }
 
     @MainActor
@@ -90,11 +91,13 @@ struct SafariVerificationModelTests {
         model.run(previewURL: url)
         while model.isRunning { await Task.yield() }
 
-        guard case .failed(let reason) = model.phase else {
+        guard case .failed(let failure) = model.phase else {
             Issue.record("expected .failed, got \(model.phase)")
             return
         }
-        #expect(reason.contains("connection refused"))
+        #expect(failure.summary
+            == "Safari couldn't open the preview. Your site is unchanged. Check that the preview shows your site and that the Safari bridge is running, then try again.")
+        #expect(failure.detail == "connection refused")
     }
 
     @MainActor
@@ -107,12 +110,13 @@ struct SafariVerificationModelTests {
         model.run(previewURL: url)
         while model.isRunning { await Task.yield() }
 
-        guard case .failed(let reason) = model.phase else {
+        guard case .failed(let failure) = model.phase else {
             Issue.record("expected .failed, got \(model.phase)")
             return
         }
-        #expect(reason.contains("what it can do") && reason.contains("timed out after 30s"))
-        #expect(!reason.contains("preview page"))
+        #expect(failure.summary
+            == "Anglesite couldn't connect to Safari. Your site is unchanged. Check that the Safari bridge is running. To see the steps, turn on Show developer tools in Settings → Advanced. Then try again.")
+        #expect(failure.detail == "timed out after 30s")
     }
 
     @MainActor
@@ -125,11 +129,32 @@ struct SafariVerificationModelTests {
         model.run(previewURL: url)
         while model.isRunning { await Task.yield() }
 
-        guard case .failed(let reason) = model.phase else {
+        guard case .failed(let failure) = model.phase else {
             Issue.record("expected .failed, got \(model.phase)")
             return
         }
-        #expect(reason.contains("preview page"))
+        #expect(failure.summary
+            == "This version of Safari Technology Preview can't open the preview for a check. Your site is unchanged. Update Safari Technology Preview, then try again.")
+        #expect(failure.detail == nil)
+    }
+
+    @MainActor
+    @Test("run(previewURL:) keeps another thrown error's text out of the summary (#2292)")
+    func runOtherError() async throws {
+        let stub = StubPass(result: .failure(URLError(.cannotConnectToHost)))
+        let model = SafariVerificationModel(pass: stub, portProvider: { 9222 })
+        let url = try #require(URL(string: "http://localhost:4321/"))
+
+        model.run(previewURL: url)
+        while model.isRunning { await Task.yield() }
+
+        guard case .failed(let failure) = model.phase else {
+            Issue.record("expected .failed, got \(model.phase)")
+            return
+        }
+        #expect(failure.summary.hasPrefix("Anglesite couldn't connect to Safari."))
+        #expect(failure.detail != nil)
+        #expect(!failure.summary.contains(URLError(.cannotConnectToHost).localizedDescription))
     }
 
     @MainActor

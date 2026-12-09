@@ -33,8 +33,10 @@ public enum GitHubTokenVerifyError: Error, Equatable, Sendable {
     case invalidToken
     /// We couldn't reach GitHub (DNS/connection failure).
     case network
-    /// We couldn't check the token at all (rate limit, outage, unexpected response).
-    case unavailable(String)
+    /// We couldn't check the token at all (rate limit, outage, unexpected response). `reason` is
+    /// the owner sentence; `detail` is the technical text (an HTTP status) for Show Details,
+    /// never for the sentence (#2292).
+    case unavailable(String, detail: String? = nil)
 
     /// The user-facing copy Settings shows for this failure. Notably, ``invalidToken``'s message
     /// carries the full token-creation recipe (fine-grained, All repositories, Contents +
@@ -47,9 +49,15 @@ public enum GitHubTokenVerifyError: Error, Equatable, Sendable {
             return "That token didn’t work. Create a fine-grained token scoped to All repositories with Contents: Read and write, Administration: Read and write, Pages: Read and write, Repository security advisories: Read, and Dependabot alerts: Read access at github.com/settings/tokens and paste the whole token."
         case .network:
             return "Couldn’t reach GitHub. Check your connection and try again."
-        case .unavailable(let reason):
+        case .unavailable(let reason, _):
             return reason
         }
+    }
+
+    /// The technical text for Show Details, or `nil` when the message says everything.
+    public var technicalDetail: String? {
+        if case .unavailable(_, let detail) = self { return detail }
+        return nil
     }
 }
 
@@ -87,7 +95,7 @@ public struct GitHubAPITokenVerifier: GitHubTokenVerifying {
     /// Calls `GET /user` with the token and classifies the outcome. Only a 401 blames the token
     /// (``GitHubTokenVerifyError/invalidToken``) — `/user` needs no specific scope, so a 403 is
     /// far more likely a rate limit, and it's grouped with 429/5xx as
-    /// ``GitHubTokenVerifyError/unavailable(_:)`` rather than telling the user their token is bad
+    /// ``GitHubTokenVerifyError/unavailable(_:detail:)`` rather than telling the user their token is bad
     /// when it probably isn't.
     public func verify(token: String) async -> Result<GitHubAccount, GitHubTokenVerifyError> {
         var request = URLRequest(url: baseURL.appendingPathComponent("user"))
@@ -110,12 +118,16 @@ public struct GitHubAPITokenVerifier: GitHubTokenVerifying {
             return .failure(.invalidToken)
         }
         if http.statusCode == 403 || http.statusCode == 429 || http.statusCode >= 500 {
-            return .failure(.unavailable("GitHub is unavailable right now (HTTP \(http.statusCode)). Try again in a moment."))
+            return .failure(.unavailable(
+                "GitHub is busy, so Anglesite couldn't check your token. Your token wasn't saved. Try again in a few minutes.",
+                detail: "GitHub answered HTTP \(http.statusCode) to GET /user."))
         }
         guard (200..<300).contains(http.statusCode),
               let user = try? JSONDecoder().decode(UserResponse.self, from: data)
         else {
-            return .failure(.unavailable("GitHub returned an unexpected response while checking the token."))
+            return .failure(.unavailable(
+                "Anglesite couldn't read GitHub's answer while it checked your token. Your token wasn't saved. Try again in a few minutes.",
+                detail: "The GET /user reply (HTTP \(http.statusCode)) isn't a GitHub user."))
         }
         return .success(GitHubAccount(login: user.login, name: user.name, avatarURL: user.avatarURLString.flatMap(URL.init(string:))))
     }

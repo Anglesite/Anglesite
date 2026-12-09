@@ -10,38 +10,27 @@ final class HardenModel {
         case preview(plan: HardenPlan, domain: String, zoneID: String)
         case applying(plan: HardenPlan, domain: String)
         case succeeded(result: HardenResult)
-        case failed(reason: String)
+        /// `title` heads the sheet; `message` is the owner copy (what happened, what is safe,
+        /// the next step); `detail` is the raw error, shown only under Show Details (#2292).
+        case failed(title: String, message: String, detail: String? = nil)
     }
 
     struct HardenResult: Equatable {
         let appliedCount: Int
         let failedItems: [FailedItem]
         let postAuditFindings: [AuditReport.Finding]
-        let auditError: String?
+        /// The re-check after Apply failed (#2292): owner copy, raw reason under Show Details.
+        let auditFailure: OwnerFacingCopy.Failure?
 
         struct FailedItem: Equatable {
             let description: String
-            let error: String
+            /// Owner copy for this item (#2292); the raw error is its `detail`.
+            let failure: OwnerFacingCopy.Failure
         }
     }
 
     private(set) var phase: Phase = .idle
 
-    /// The last owner-facing failure (#2291). Its `detail` shows behind the sheet's Details
-    /// disclosure only while `phase` still carries the same summary, so a later phase can never
-    /// show a stale detail.
-    private var lastFailure: OwnerFacingCopy.Failure?
-
-    /// Technical detail for the failure `phase` is showing, or `nil`.
-    var failureDetail: String? {
-        guard case .failed(let shown) = phase, let lastFailure, lastFailure.summary == shown else { return nil }
-        return lastFailure.detail
-    }
-
-    private func fail(_ failure: OwnerFacingCopy.Failure) {
-        lastFailure = failure
-        setPhase(.failed(reason: failure.summary))
-    }
     var sheetPresented: Bool = false
     var domainInput: String = ""
 
@@ -145,29 +134,27 @@ final class HardenModel {
 
     private func runResolveAndPlan(domain: String) async {
         guard let token = await apiToken() else {
-            setPhase(.failed(reason: CloudflareTokenMessage.notFoundWithHint))
+            setPhase(Self.noToken(.check))
             return
         }
 
         do {
             guard let zoneID = try await reader.resolveZoneID(domain: domain, apiToken: token) else {
-                fail(OwnerFacingCopy.addressNotOnAccount(domain))
+                setPhase(Self.zoneNotFound(domain: domain))
                 return
             }
 
             let state = try await reader.zoneState(zoneID: zoneID, domain: domain, apiToken: token)
             let plan = HardenPlanner.plan(from: state, domain: domain)
             setPhase(.preview(plan: plan, domain: domain, zoneID: zoneID))
-        } catch let error as CloudflareError {
-            fail(OwnerFacingCopy.cloudflare(error))
         } catch {
-            setPhase(.failed(reason: String(localized: "Anglesite couldn't read this address's current protection: \(error.localizedDescription)")))
+            setPhase(Self.checkFailure(domain: domain, error: error))
         }
     }
 
     private func runApply(plan: HardenPlan, domain: String, zoneID: String) async {
         guard let token = await apiToken() else {
-            setPhase(.failed(reason: CloudflareTokenMessage.notFound))
+            setPhase(Self.noToken(.apply))
             return
         }
 
@@ -178,10 +165,72 @@ final class HardenModel {
 
         setPhase(.succeeded(result: HardenResult(
             appliedCount: result.appliedCount,
-            failedItems: result.failedItems.map { .init(description: $0.item.description, error: $0.error) },
+            failedItems: result.failedItems.map {
+                .init(description: $0.item.description,
+                      failure: CloudflareApplyFailure.item(error: $0.error, cause: $0.cloudflareError))
+            },
             postAuditFindings: result.postAuditFindings,
-            auditError: result.auditError
+            auditFailure: result.auditError.map {
+                CloudflareApplyFailure.recheck(
+                    error: $0, cause: result.auditCloudflareError, appliedCount: result.appliedCount)
+            }
         )))
     }
 
+    // MARK: - Owner copy (#2292)
+
+    /// The two things this sheet does, for the failure title and the "what is safe" sentence.
+    private enum Step {
+        case check, apply
+
+        var title: String {
+            switch self {
+            case .check: String(localized: "Couldn't Check Security Settings")
+            case .apply: String(localized: "Couldn't Apply Security Settings")
+            }
+        }
+
+        /// The check only reads; an apply that fails before it starts changes nothing either.
+        var safe: String {
+            switch self {
+            case .check: String(localized: "Nothing was changed.")
+            case .apply: String(localized: "Nothing was changed on Cloudflare.")
+            }
+        }
+    }
+
+    /// No Cloudflare sign-in at all, so Anglesite didn't try.
+    private static func noToken(_ step: Step) -> Phase {
+        .failed(
+            title: step.title,
+            message: OwnerPhrasing.compose(
+                happened: CloudflareTokenMessage.notFound,
+                safe: step.safe,
+                next: String(localized: "Sign in to Cloudflare in Settings, then try again.")))
+    }
+
+    /// No Cloudflare zone matched the typed address. Nothing was thrown, so the technical hint
+    /// (the token's Zone Read permission) goes in `detail` by hand. Owner terms follow
+    /// `OwnerFacingCopy.addressNotOnAccount` (#2291).
+    private static func zoneNotFound(domain: String) -> Phase {
+        .failed(
+            title: Step.check.title,
+            message: OwnerPhrasing.compose(
+                happened: String(localized: "Anglesite can't find \(domain) in your Cloudflare account."),
+                safe: Step.check.safe,
+                next: String(localized: "Check the spelling. If the address is new, add it to Cloudflare first, or sign in again in Settings.")),
+            detail: "No Cloudflare zone named \"\(domain)\" is visible to the stored API token (zone lookup returned nothing). The token needs Zone:Read on that zone.")
+    }
+
+    /// A thrown failure while reading the live zone. The next step depends on the cause
+    /// (`CloudflareFailureCopy`); the error itself goes only in `detail`.
+    private static func checkFailure(domain: String, error: any Error) -> Phase {
+        let next = CloudflareFailureCopy.nextStep(
+            for: error,
+            tokenStep: CloudflareApplyFailure.readTokenStep)
+        let failure = OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't read the settings for \(domain) from Cloudflare."),
+            safe: Step.check.safe, next: next, error: error)
+        return .failed(title: Step.check.title, message: failure.summary, detail: failure.detail)
+    }
 }

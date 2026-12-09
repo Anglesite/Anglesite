@@ -31,6 +31,9 @@ public final class ShareComposeModel {
     public private(set) var isBusy = false
     /// The owner-facing failure to show under the form, or `nil`.
     public private(set) var errorMessage: String?
+    /// The raw failure text behind ``errorMessage``, for a closed Show Details; `nil` when there
+    /// is nothing more to show (#2292).
+    public private(set) var errorDetail: String?
 
     private let onFinish: () -> Void
     private let onCancel: () -> Void
@@ -100,6 +103,7 @@ public final class ShareComposeModel {
     ///
     /// - Parameter draft: `true` to save as a draft, `false` to publish.
     public func save(draft: Bool) async {
+        errorDetail = nil
         guard let selectedSiteID else {
             errorMessage = "Choose a site for this link post."
             return
@@ -114,8 +118,10 @@ public final class ShareComposeModel {
                 onFinish()
             case .siteNotFound:
                 errorMessage = "That site isn't available right now."
-            case .failed(let reason):
-                errorMessage = reason
+            case .failed(let reason, let kind):
+                // The reason can hold a path or a thrown error: it goes under Show Details only (#2292).
+                errorMessage = "Couldn't save the link post. \(ContentCreateFailurePhrase.cause(kind))"
+                errorDetail = reason
             }
         } catch ShareExtensionSiteAccess.AccessError.noGrant(let message) {
             errorMessage = message

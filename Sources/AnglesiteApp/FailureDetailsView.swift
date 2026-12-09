@@ -62,3 +62,25 @@ struct FailureDetailsSheet: View {
         .accessibilityIdentifier("failure-details-sheet")
     }
 }
+
+/// A failure shown inline (#2292): a yellow warning label with the owner summary, then the raw
+/// reason under a closed Show Details disclosure when there is one. `font` sets the summary's
+/// size: `.caption` under a list or a settings row, `.callout` in an inspector or a form.
+struct FailureNote: View {
+    let failure: OwnerFacingCopy.Failure
+    var font: Font = .caption
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Label {
+                Text(failure.summary)
+            } icon: {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
+            }
+            .font(font)
+            if let detail = failure.detail {
+                FailureDetailsView(detail: detail)
+            }
+        }
+    }
+}

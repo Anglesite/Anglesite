@@ -131,7 +131,7 @@ import Foundation
     @Test func dialogsCoverSuccessAndFailure() {
         #expect(EffectDialogs.applied(effectTitle: "Particle Field", siteName: "Acme").contains("Acme"))
         #expect(EffectDialogs.applied(effectTitle: "Particle Field", siteName: "Acme").contains("Particle Field"))
-        #expect(EffectDialogs.failed(effectTitle: "Particle Field", siteName: "Acme", reason: "nope").contains("nope"))
+        #expect(EffectDialogs.change(effectTitle: "Particle Field", siteName: "Acme") == "add Particle Field to Acme")
         #expect(EffectDialogs.siteNotOpen(siteName: "Acme").contains("Acme"))
         #expect(EffectDialogs.notPlaceable(effectTitle: "Fade-in text").contains("Fade-in text"))
         #expect(EffectDialogs.unknownEffect(title: "Nope").contains("Nope"))
@@ -158,8 +158,9 @@ import Foundation
             intent, catalog: EffectCatalog(entries: [Self.particleFieldEntry()]),
             pageModelClient: Self.fakePageModelClient(returning: Self.fixtureModelWithBody()),
             editRouter: StubRouter(status: .failed, message: "stale version"))
-        #expect(dialog.contains("stale version"))
-        #expect(dialog.contains("Acme"))
+        // Owner copy; the router's message goes to the Debug pane, not the dialog (#2292).
+        #expect(dialog == "Anglesite couldn't add Particle Field to Acme. Nothing was changed. Try again.")
+        #expect(!dialog.contains("stale version"))
     }
 
     @Test func repromptsWithoutConfirmingWhenTheSiteIsntOpen() async throws {
@@ -248,6 +249,19 @@ import Foundation
         }
     }
 
+    @Test func aCancelledFetchStopsQuietly() async throws {
+        // Siri or the owner cancelled: no failure dialog (#2471 review).
+        let intent = AddEffectIntent()
+        intent.site = SiteEntity(id: "s1", name: "Acme", creationDate: nil, modificationDate: nil)
+        intent.effect = .particleField
+        let cancelling = PageModelClient(toolCaller: { _, _ in throw CancellationError() })
+        await #expect(throws: CancellationError.self) {
+            _ = try await Self.runForTesting(
+                intent, catalog: EffectCatalog(entries: [Self.particleFieldEntry()]),
+                pageModelClient: cancelling, editRouter: StubRouter(status: .applied))
+        }
+    }
+
     @Test func reportsAFriendlyMessageWhenTheModelFailsToLoad() async throws {
         let intent = AddEffectIntent()
         intent.site = SiteEntity(id: "s1", name: "Acme", creationDate: nil, modificationDate: nil)
@@ -259,6 +273,7 @@ import Foundation
             intent, catalog: EffectCatalog(entries: [Self.particleFieldEntry()]),
             pageModelClient: notConnectedClient, editRouter: StubRouter(status: .applied))
         #expect(dialog.contains("Acme"))
-        #expect(dialog.contains("not running"))
+        #expect(dialog.contains("isn't running yet"))
+        #expect(dialog.contains("Nothing was changed"))
     }
 }

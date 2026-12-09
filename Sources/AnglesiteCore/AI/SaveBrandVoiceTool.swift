@@ -98,7 +98,8 @@ public struct SaveBrandVoiceTool: Tool, Sendable {
             await BrandVoiceWriter.save(answers, engine: engine, store: store, siteID: siteID)
             return reply
         }
-        // The answers are app settings, not site files, so there is no file snapshot.
+        // The answers are app settings, not site files, so there is no file snapshot; the app
+        // snapshots the conventions for ⌘Z instead (`BrandVoiceUndo`, #2358).
         let proposal = AssistantProposal(kind: .brandVoice(answers), text: "")
         let outcome = await reviewer(proposal) { [engine, store, siteID] _ in
             await BrandVoiceWriter.save(answers, engine: engine, store: store, siteID: siteID)
