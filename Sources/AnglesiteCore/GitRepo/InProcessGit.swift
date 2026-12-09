@@ -238,27 +238,10 @@ public enum InProcessGit {
         case .failure(let error): return .init(exitCode: 1, stderr: errorText(error))
         }
 
-        // HTTPS remotes authenticate with the app-owned GitHub token; anything else (file://
-        // test remotes, exotic setups) goes through libgit2's default credentials. A missing
-        // token fails fast with a remediation instead of a network round-trip that would end
-        // in an opaque libgit2 auth error.
         let credentials: Credentials
-        if remoteURL.hasPrefix("https://") || remoteURL.hasPrefix("http://") {
-            let token: String?
-            do {
-                token = try tokenProvider()
-            } catch {
-                return .init(exitCode: 1, stderr: "couldn't read the GitHub token from the Keychain: \(error)")
-            }
-            guard let token, !token.isEmpty else {
-                return .init(
-                    exitCode: 1,
-                    stderr: "pushing to \(remoteURL) needs GitHub authentication — add a GitHub personal access token in Settings, then run Backup again."
-                )
-            }
-            credentials = .plaintext(username: "x-access-token", password: token)
-        } else {
-            credentials = .default
+        switch Self.credentials(forRemoteURL: remoteURL, tokenProvider: tokenProvider) {
+        case .success(let found): credentials = found
+        case .failure(let message): return .init(exitCode: 1, stderr: message.text)
         }
 
         let refspec = "refs/heads/\(branch):refs/heads/\(branch)"
@@ -266,16 +249,43 @@ public enum InProcessGit {
         case .success:
             return .init(exitCode: 0, stderr: "", stdoutLines: ["push complete: \(branch) → \(remoteURL)"])
         case .failure(let error):
-            var detail = errorText(error)
-            let lowered = detail.lowercased()
-            if remoteURL.hasPrefix("http"), lowered.contains("auth") || lowered.contains("credential") || lowered.contains("401") {
-                detail += " — your GitHub token may have expired or lack access to this repository; update it in Settings."
-            }
-            return .init(exitCode: 1, stderr: detail)
+            return .init(exitCode: 1, stderr: pushFailureDetail(error, remoteURL: remoteURL))
         }
     }
 
     // MARK: - Helpers
+
+    /// A credential problem, phrased for the drawer log.
+    struct CredentialFailure: Error { let text: String }
+
+    /// HTTPS remotes authenticate with the app-owned GitHub token; anything else (file:// test
+    /// remotes, exotic setups) goes through libgit2's default credentials. A missing token fails
+    /// fast with a remediation instead of a network round-trip that would end in an opaque
+    /// libgit2 auth error. Shared by the push here and the snapshot backup (#2350).
+    static func credentials(forRemoteURL remoteURL: String, tokenProvider: TokenProvider) -> Result<Credentials, CredentialFailure> {
+        guard remoteURL.hasPrefix("https://") || remoteURL.hasPrefix("http://") else { return .success(.default) }
+        let token: String?
+        do {
+            token = try tokenProvider()
+        } catch {
+            return .failure(.init(text: "couldn't read the GitHub token from the Keychain: \(error)"))
+        }
+        guard let token, !token.isEmpty else {
+            return .failure(.init(
+                text: "pushing to \(remoteURL) needs GitHub authentication — add a GitHub personal access token in Settings, then run Backup again."))
+        }
+        return .success(.plaintext(username: "x-access-token", password: token))
+    }
+
+    /// Adds the token hint to an auth-looking failure on an HTTPS remote.
+    static func pushFailureDetail(_ error: NSError, remoteURL: String) -> String {
+        var detail = errorText(error)
+        let lowered = detail.lowercased()
+        if remoteURL.hasPrefix("http"), lowered.contains("auth") || lowered.contains("credential") || lowered.contains("401") {
+            detail += " — your GitHub token may have expired or lack access to this repository; update it in Settings."
+        }
+        return detail
+    }
 
     private static func unsupported(_ arguments: [String]) -> ProcessSupervisor.RunResult {
         return .init(
@@ -285,7 +295,7 @@ public enum InProcessGit {
         )
     }
 
-    private static func errorText(_ error: NSError) -> String {
+    static func errorText(_ error: NSError) -> String {
         error.localizedDescription
     }
 
@@ -317,7 +327,7 @@ public enum InProcessGit {
 
     /// Runs blocking libgit2 work on a Dispatch global queue so a slow network push never
     /// parks a cooperative-pool thread.
-    private static func offPool<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
+    static func offPool<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 continuation.resume(returning: work())
