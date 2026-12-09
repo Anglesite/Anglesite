@@ -247,8 +247,9 @@ owner decides what happens to that newer work.
   this makes a new version from that row (§3) rather than putting the old one live, and "Live now"
   moves back to that row. **Edit ▸ Undo
   Go Back** offers the same while the sheet is open, as Mac Undo conventions expect.
-- **Manual pause.** **Publish ▸ Pause Automatic Publishing** and **Resume Publishing** are
-  available at any time, not only after going back. This gives owners a way to hold publishing
+- **Manual pause.** **Website ▸ Pause Automatic Publishing** and **Resume Publishing** (one
+  item that names what it will do, after Publish Site…) are available at any time, not only
+  after going back. The pause is per site. This gives owners a way to hold publishing
   while they make a set of related changes.
 
 ### 5. Failures, in owner terms
@@ -268,8 +269,9 @@ owner decides what happens to that newer work.
 
 Going back is reversible from the same place it started, so SC 3.3.4 is met without a
 confirmation step. The sheet is fully keyboard-operable: a list with arrow keys, then Return on
-the action. Every state change ("Went back to Tuesday's version", "Publishing paused",
-"Publishing resumed") is announced through `PublishStatus`'s VoiceOver rules. Times are shown
+the action. Every state change ("Went back to Tuesday's version", "Publishing paused") is
+announced through `PublishStatus`'s VoiceOver rules, except "Publishing resumed", which is
+announced the moment the owner resumes rather than after the next publish. Times are shown
 relatively and spoken absolutely ("Tuesday, December 1 at 3:12 PM").
 
 ## Implementation slices
@@ -288,7 +290,11 @@ relatively and spoken absolutely ("Tuesday, December 1 at 3:12 PM").
    version is matched by the `Current Version ID` wrangler prints, so a stale read of the
    previous publish is never recorded as this one.
 2. **Pause.** Add the queue `paused` state, `PublishStatus.paused`, the menu items and the
-   popover actions. This also needs no Cloudflare work.
+   popover actions. This also needs no Cloudflare work. Until slice 3, the popover offers only
+   **Resume Publishing** (no ellipsis: with nothing gone back to, resuming never asks), and
+   "Waiting to publish" changes its Differentiate Without Color symbol to `hourglass`, so
+   `pause.circle` means paused only. A publish already running when the owner pauses finishes;
+   a success then settles on paused.
 3. **Go back.** Add the new-version upload and the deployments `POST` (§3), the Earlier Versions
    sheet, the error mapping and the Undo. On a Static Assets site, only versions published
    after slice 1 can be gone back to. The engine (`PublishGoBack`, `AnglesiteCore`) lands
@@ -376,4 +382,5 @@ list never shows them: it is built from the app's own publish history (§1), not
    for those sites.
 3. **Retention wording.** Should the footnote name 30 days, or the owner-facing rule "about the
    last month, and at least your last 100 publishes"?
-4. **Manual pause scope.** Is a manual pause per site (proposed), or app-wide?
+4. **Manual pause scope.** *Resolved 2026-12-08 (owner): per site.* The pause lives in each
+   site's `Config/invisible-publish-queue.json`.

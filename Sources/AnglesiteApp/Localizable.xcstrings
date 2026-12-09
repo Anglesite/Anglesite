@@ -1216,6 +1216,9 @@
     "Auto-suggest descriptions for new pages and posts" : {
 
     },
+    "Automatic publishing paused" : {
+
+    },
     "Available once both AI Answers and AI Training are set to Disallow. Refusing a crawler while still permitting what it does would contradict itself." : {
 
     },
@@ -4337,6 +4340,9 @@
     "Pause" : {
 
     },
+    "Pause Automatic Publishing" : {
+
+    },
     "Paused — submissions namespace kept, not receiving new ones." : {
 
     },
@@ -4596,6 +4602,9 @@
 
     },
     "Publishing paused" : {
+
+    },
+    "Publishing resumed" : {
 
     },
     "Publishing stopped" : {
@@ -4909,6 +4918,9 @@
 
     },
     "Results" : {
+
+    },
+    "Resume Publishing" : {
 
     },
     "Retrieved context from %lld file%@" : {
@@ -6358,6 +6370,9 @@
     "Visitors can only reach it if they already know its address." : {
 
     },
+    "Visitors see the last version you published. New changes won't be published until you resume." : {
+
+    },
     "Visitors see your latest changes." : {
 
     },
@@ -6562,9 +6577,6 @@
     "You closed the sign-in page before finishing. Sign in when you're ready." : {
 
     },
-    "You stopped publishing. New changes wait until you choose Publish Site." : {
-
-    },
     "Your Cloudflare sign-in can't read your EmDash sites, so they can't be found. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here." : {
 
     },
@@ -6650,6 +6662,9 @@
 
     },
     "Your site is live. Connect a domain?" : {
+
+    },
+    "Your site is showing the version from %@. New changes won't be published until you resume." : {
 
     },
     "Your site is unchanged." : {
