@@ -511,9 +511,7 @@ public enum EmailSetupPlanner {
     /// The pasted mechanisms the existing record doesn't have go in before its `all`, which stays: the
     /// owner chose it. With no existing record, the pasted policy is used as is.
     public static func mergedSPF(existing: String?, policy: String) -> String {
-        guard let existing = existing?.replacingOccurrences(of: "\"", with: "").trimmingCharacters(in: .whitespaces),
-              existing.lowercased().hasPrefix("v=spf1")
-        else { return policy }
+        guard let existing = existing.map(unquoted), isSPF(existing) else { return policy }
         var terms = existing.split(separator: " ").map(String.init)
         var have = Set(terms.map { $0.lowercased() })
         for term in policy.split(separator: " ").dropFirst().map(String.init) {
@@ -531,14 +529,9 @@ public enum EmailSetupPlanner {
     /// records built from the owner's pastes after the plan's own SPF was reconciled.
     public static func reconcilingPastedSPF(_ records: [RecordTemplate], existing: [DNSRecord], domain: String) -> [RecordTemplate] {
         let apex = normalizedName(domain)
-        let existingSPF = existing.first {
-            $0.type.uppercased() == "TXT" && normalizedName($0.name) == apex
-                && $0.content.replacingOccurrences(of: "\"", with: "").lowercased().hasPrefix("v=spf1")
-        }?.content
+        let existingSPF = apexSPFRecords(in: existing, domain: apex).first?.content
         return records.map { record in
-            guard record.type == "TXT", record.name == "@", record.content.lowercased().hasPrefix("v=spf1") else {
-                return record
-            }
+            guard isApexSPF(record) else { return record }
             return RecordTemplate(type: "TXT", name: "@", content: mergedSPF(existing: existingSPF, policy: record.content))
         }
     }

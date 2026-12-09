@@ -211,6 +211,19 @@ import Foundation
         #expect(plan.staleRecords.isEmpty)
     }
 
+    @Test func aPastedSPFPolicyReplacesTheOldRecordToo() {
+        // Apple Business has no SPF record of its own: the owner pastes one (#2381). The old
+        // record here is long enough to come back as two strings, split inside a term.
+        let old = spfRecord("old", "\"v=spf1 include:_spf.exam\" \"ple.com ~all\"")
+        let pasted = EmailSetupPlanner.reconcilingPastedSPF(
+            [.init(type: "TXT", name: "@", content: "v=spf1 include:icloud.com ~all")],
+            existing: [old], domain: "example.com")
+        #expect(pasted.map(\.content) == ["v=spf1 include:_spf.example.com include:icloud.com ~all"])
+        let base = EmailSetupPlanner.dnsPlan(for: .appleBusiness, domain: "example.com", dmarcReportEmail: "o@example.com")
+        let plan = EmailSetupPlanner.removingExisting([old], from: base.adding(pasted), domain: "example.com")
+        #expect(plan.staleRecords == [old])
+    }
+
     @Test func noStaleRecordWhenTheZoneHasNoSPF() {
         #expect(plan(.icloudPlus, zone: []).staleRecords.isEmpty)
     }
