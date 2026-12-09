@@ -381,12 +381,18 @@ final class WYSIWYGCanvasController {
     /// Task 3). Duplicates into the block's real parent/slot, immediately after it — `locate(_:)`
     /// is what makes that possible; PR1 could only insert at the page root because this lookup
     /// didn't exist yet.
+    ///
+    /// A block with child blocks is copied by id (`duplicateOf`, #2351), so the host copies the
+    /// whole subtree. A leaf block (no child blocks) keeps the plain insert, which already restores
+    /// its props and text, so it does not depend on a sidecar that has `duplicateBlock`.
     func duplicateSelectedBlock() async {
         guard let id = selectedBlockId, let node = model.blocks[id], let location = locate(id) else { return }
         let newId = UUID().uuidString
+        let hasChildBlocks = node.slots.values.contains { !$0.isEmpty }
         let content = BlockNodeContent(
             kind: node.kind, componentName: node.componentName, props: node.props,
-            slots: node.slots, sourceSpan: node.sourceSpan, richText: node.richText, manifestName: node.manifestName)
+            slots: node.slots, sourceSpan: node.sourceSpan, richText: node.richText, manifestName: node.manifestName,
+            duplicateOf: hasChildBlocks ? id : nil)
         await submit(.insertBlock(parentId: location.parentId, slot: location.slot, index: location.index + 1, newId: newId, block: content))
     }
 
