@@ -712,8 +712,10 @@ jobs:
           # also exercises install-sidecar-deps.sh's pnpm path and packageManager integrity
           # check. v1.15.0 adds the `duplicateBlock` op the canvas's Duplicate sends (#2351).
           # v1.15.2 adds the editText fixes and editable text runs (sidecar #477-#480) that the
-          # block editor's in-canvas text editing (#2393) relies on. Bump this pin again the
-          # next time a newer sidecar feature becomes load-bearing for CI.
+          # block editor's in-canvas text editing (#2393) relies on, and the `audio`/`video`/
+          # `captions` prop editors (sidecar #484) that the template's blocks.manifest.json now
+          # declares (#2366) — an older sidecar rejects the whole manifest. Bump this pin again
+          # the next time a newer sidecar feature becomes load-bearing for CI.
           ref: v1.15.2
           path: anglesite-plugin
 

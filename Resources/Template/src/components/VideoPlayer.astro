@@ -53,9 +53,9 @@ const dimension = (value: unknown) => (Number.isInteger(value) && (value as numb
 const given = (value: unknown) => typeof value === "string" && value.trim() !== "";
 const notices: string[] = [];
 if (import.meta.env.DEV) {
-  if (!src) notices.push("This video player shows once its file is a video on this site, such as /video/tour.mp4.");
-  if (src && given(poster) && !posterSrc) notices.push("The poster picture is left out: it must be a picture on this site, such as /images/tour.jpg.");
-  if (src && given(captions) && !captionsSrc) notices.push("The captions are left out: they must be a captions file on this site, such as /video/tour.vtt.");
+  if (!src) notices.push("This video player shows once you choose its video.");
+  if (src && given(poster) && !posterSrc) notices.push("The poster picture is left out because it isn't on your site. Choose a picture for it.");
+  if (src && given(captions) && !captionsSrc) notices.push("The captions are left out because they aren't on your site. Choose a captions file for them.");
 }
 const transcript = Astro.slots.has("default") ? (await Astro.slots.render("default")).trim() : "";
 ---

@@ -526,7 +526,13 @@
     "Add Site" : {
 
     },
+    "Add Sound" : {
+
+    },
     "Add UTM Code" : {
+
+    },
+    "Add Video" : {
 
     },
     "Add a ${type} record to ${domain}" : {
@@ -1669,6 +1675,9 @@
     "Choose %@" : {
 
     },
+    "Choose File" : {
+
+    },
     "Choose Image" : {
 
     },
@@ -1705,10 +1714,22 @@
     "Choose a WordPress export (WXR) file to import." : {
 
     },
+    "Choose a captions file that ends in .vtt." : {
+
+    },
     "Choose a different name for your site" : {
 
     },
+    "Choose a picture, such as a JPEG or PNG file." : {
+
+    },
     "Choose a provider" : {
+
+    },
+    "Choose a sound file, such as an MP3 or M4A file." : {
+
+    },
+    "Choose a video file, such as an MP4 or MOV file." : {
 
     },
     "Choose an Anglesite site package." : {
@@ -4385,6 +4406,9 @@
     "Open Website Anyway" : {
 
     },
+    "Open a site to add files to it." : {
+
+    },
     "Open in Browser" : {
 
     },
@@ -6037,6 +6061,9 @@
     "That doesn't look like a web address. Copy the whole address from your browser's address bar, then paste it again." : {
 
     },
+    "That item isn't a file. Choose a file." : {
+
+    },
     "That version is no longer kept. Choose a more recent one." : {
 
     },
@@ -6083,6 +6110,9 @@
 
     },
     "The feeds you follow are unchanged." : {
+
+    },
+    "The file couldn't be added. Try again." : {
 
     },
     "The host your next publish goes to. Whatever you published before stays online until you publish again. GitHub Pages publishes with the GitHub token in Settings → Advanced → Credentials." : {
@@ -6149,6 +6179,9 @@
 
     },
     "There are no editable website details." : {
+
+    },
+    "These captions aren't on your site yet. Choose a file." : {
 
     },
     "These don't stop publishing." : {
@@ -6226,6 +6259,9 @@
     "This file is part of how your site is built, and Anglesite takes care of it for you. Editing it by hand is a developer tool — turn on Show Developer Tools in Settings ▸ Advanced to open it." : {
 
     },
+    "This file is too big to publish. Choose a file smaller than 25 MB." : {
+
+    },
     "This image isn't stored in the site, so its license can't be read or changed here." : {
 
     },
@@ -6272,6 +6308,12 @@
 
     },
     "This page has no incoming links and will be permanently removed." : {
+
+    },
+    "This picture can't be used on your site. Try a different one." : {
+
+    },
+    "This picture isn't on your site yet. Choose a file." : {
 
     },
     "This plugin will stop working: %@." : {
@@ -6347,6 +6389,15 @@
 
     },
     "This takes a few seconds." : {
+
+    },
+    "This sound file isn't on your site yet. Choose a file." : {
+
+    },
+    "This video can't be used on your site. Try a different one." : {
+
+    },
+    "This video isn't on your site yet. Choose a file." : {
 
     },
     "This text includes a button or a value that fills in by itself, so it can't be edited here." : {
@@ -6942,6 +6993,9 @@
 
     },
     "Your own terms" : {
+
+    },
+    "Your page can only use files that are on your site. Choose a file to add it." : {
 
     },
     "Your pages will look the same; only design or code will change." : {
