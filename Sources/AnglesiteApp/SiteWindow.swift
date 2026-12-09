@@ -320,7 +320,9 @@ struct SiteWindow: View {
                 isAvailable: model.inspectorSelection != nil,
                 toggle: { toggleSelectionInspector() },
                 isWebsiteShown: inspectorShown && activeInspector == .website,
-                toggleWebsite: { toggleWebsiteInspector() }
+                toggleWebsite: { toggleWebsiteInspector() },
+                isSetupShown: inspectorShown && activeInspector == .setup,
+                toggleSetup: { activateInspector(.setup) }
             ))
             .onChange(of: model.site?.id, initial: true) { _, _ in refreshNewContentActions() }
             .onChange(of: model.editingSurfaces) { _, _ in
@@ -720,7 +722,7 @@ struct SiteWindow: View {
             }
             .disabled(!model.canRunOnionRouting)
             .help(site.isValid
-                  ? "Enable Tor Browser access for this site via Cloudflare's zone-level setting"
+                  ? "Let visitors reach this site from Tor Browser"
                   : "Site is missing required files")
             .accessibilityIdentifier(AXID.toolbar(.onionRouting))
 
@@ -731,7 +733,7 @@ struct SiteWindow: View {
                 Label("Domain", systemImage: "globe")
             }
             .disabled(!model.canOpenDomain)
-            .help("View and manage this domain's DNS records")
+            .help("View and manage your address's settings")
             .accessibilityIdentifier(AXID.toolbar(.domain))
 
         case .integration:
@@ -906,6 +908,7 @@ struct SiteWindow: View {
         let inspectorPresented = Binding(
             get: {
                 websiteInspectorVisible
+                    || (inspectorShown && activeInspector == .setup)
                     || (inspectorShown && activeInspector == .selection && model.inspectorSelection != nil)
             },
             set: { newValue in
@@ -923,7 +926,8 @@ struct SiteWindow: View {
                 // The website inspector always has content, so while it's the active panel a
                 // write-back really is the user's own show/hide. Selection keeps the #968 guard:
                 // never persist an auto-hide caused by a transient-nil selection.
-                if activeInspector == .website || model.inspectorSelection != nil {
+                // The setup task list (#2312) always has content too.
+                if activeInspector == .website || activeInspector == .setup || model.inspectorSelection != nil {
                     inspectorShown = newValue
                 }
             }
@@ -1553,6 +1557,17 @@ struct SiteWindow: View {
                 model.publish.cancelTokenPrompt()
             }
         }
+        // Every way the sheet closes (Cancel, Escape, the window closing) clears the parked
+        // publish and stops the sign-in together.
+        .sheet(isPresented: $bindableModel.publish.signInPresented, onDismiss: {
+            model.publish.cancelSignIn()
+        }) {
+            if let signIn = model.publish.gitHubSignIn {
+                GitHubSignInView(model: signIn) {
+                    model.publish.cancelSignIn()
+                }
+            }
+        }
         .sheet(item: $bindableModel.siriReadinessModel) { readinessModel in
             NavigationStack {
                 ScrollView {
@@ -1957,6 +1972,16 @@ struct SiteWindow: View {
     @ViewBuilder
     private var inspectorContent: some View {
         switch activeInspector {
+        case .setup:
+            // A plain stack in a scroll view — no `Form`, so no AppKit-hosted subtree to
+            // invalidate layout inside a collapsing column (the #1126 class the website panel's
+            // gate below guards against). Still rendered only while shown.
+            if inspectorShown {
+                SetupTasksPanel(model: model)
+                    .id(model.site?.id)
+            } else {
+                Color.clear.frame(width: 0, height: 0)
+            }
         case .selection:
             if let selection = model.inspectorSelection {
                 SiteInspectorView(
@@ -2230,6 +2255,20 @@ struct SiteWindow: View {
                 let route = model.preview.activeRoute ?? "/"
                 Task {
                     let logCenter = LogCenter.shared
+                    // #2366: a dropped sound or video file starts an Audio Player or Video Player
+                    // block with the file already copied into the site and set — the same
+                    // one-gesture shape as a dropped picture below.
+                    switch await WYSIWYGImageDropHandler.classify(providers, logCenter: logCenter) {
+                    case .media(let url, let kind):
+                        await insertDroppedMedia(
+                            url, kind: kind, canvas: canvas, siteDirectory: siteDirectory, logCenter: logCenter
+                        ) { await resolveWYSIWYGDropTarget(at: location, webView: webView) }
+                        return
+                    case .unsupported:
+                        return
+                    case .image:
+                        break
+                    }
                     guard var bytes = await WYSIWYGImageDropHandler.loadImageBytes(from: providers) else { return }
 
                     // #1671: embed the last-used file license (mirroring `Insert ▸ Image…`) before

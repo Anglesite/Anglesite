@@ -504,13 +504,18 @@ private struct AdvancedSettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
+                GitHubSignInStatusRow()
+
                 KeychainTokenRow(
                     title: "GitHub personal access token",
-                    read: { try KeychainStore().readGitHubToken() },
+                    read: { try KeychainStore().readGitHubPersonalAccessToken() },
                     write: { try KeychainStore().writeGitHubToken($0) },
                     clear: {
                         try KeychainStore().clearGitHubToken()
-                        AppSettings.shared.gitHubAccount = nil
+                        // A GitHub sign-in (#2310) still names the connected account.
+                        if (try? KeychainStore().readGitHubOAuthCredential()) == nil {
+                            AppSettings.shared.gitHubAccount = nil
+                        }
                     },
                     verify: { token in
                         switch await GitHubAPITokenVerifier().verify(token: token) {
@@ -1163,4 +1168,72 @@ private struct FolderPickerRow: View {
 
 #Preview {
     SettingsView()
+}
+
+/// Settings ▸ Advanced ▸ Credentials: who is signed in to GitHub through the Anglesite GitHub App
+/// (#2310), with Sign Out. Hidden when there is no sign-in.
+private struct GitHubSignInStatusRow: View {
+    @State private var signedIn = GitHubSignInStatusRow.hasSignIn()
+    @State private var confirmingSignOut = false
+    @State private var signOutError: String?
+
+    private static func hasSignIn() -> Bool {
+        (try? KeychainStore().readGitHubOAuthCredential()) != nil
+    }
+
+    var body: some View {
+        content
+            // Settings can be open while the owner signs in from a Publish sheet.
+            .onAppear { signedIn = Self.hasSignIn() }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                signedIn = Self.hasSignIn()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+                signedIn = Self.hasSignIn()
+            }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if signedIn {
+            LabeledContent("GitHub") {
+                HStack {
+                    if let login = AppSettings.shared.gitHubAccount?.login {
+                        Text("Signed in as \(login)")
+                    } else {
+                        Text("Signed in")
+                    }
+                    Button("Sign Out…") { confirmingSignOut = true }
+                }
+            }
+            .alert("Sign out of GitHub?", isPresented: $confirmingSignOut) {
+                Button("Sign Out", role: .destructive) { signOut() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Anglesite can't publish or back up your sites to GitHub until you sign in again. Your sites and their GitHub repositories don't change. To remove Anglesite's access on GitHub too, go to GitHub's Settings ▸ Applications.")
+            }
+            Text("While you're signed in, Anglesite uses the sign-in, not the personal access token below.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if let signOutError {
+                Text(signOutError)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+        }
+    }
+
+    private func signOut() {
+        do {
+            let keychain = KeychainStore()
+            try keychain.clearGitHubOAuthCredential()
+            if (try? keychain.readGitHubPersonalAccessToken()) == nil {
+                AppSettings.shared.gitHubAccount = nil
+            }
+            signOutError = nil
+        } catch {
+            signOutError = String(localized: "Anglesite couldn't remove the GitHub sign-in from the Keychain. Try again.")
+        }
+        signedIn = Self.hasSignIn()
+    }
 }

@@ -357,7 +357,7 @@ import Foundation
         SourcePublishGate(
             templateDirectory: { nil },
             runtime: { _ in .init(scriptsCopy: nil, scan: { _ in .passed(warnings: []) }) },
-            logCenter: LogCenter(), gitCommitBatch: { _, _, _ in nil }, history: { _ in [".env"] })
+            logCenter: LogCenter(), gitCommitBatch: { _, _, _ in nil }, history: { _ in .found([".env"]) })
     }
 
     @Test func publishIsBlockedByAnEnvFileInHistory() async throws {

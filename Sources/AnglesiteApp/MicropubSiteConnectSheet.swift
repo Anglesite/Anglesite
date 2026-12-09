@@ -373,13 +373,13 @@ struct MicropubSiteConnectSheet: View {
             ContentUnavailableView {
                 Label("CMS Mode Not Available", systemImage: "server.rack")
             } description: {
-                Text("This site's Worker doesn't include Micropub yet. Redeploy it with a current Anglesite build.")
+                Text("This site can't accept posts from other apps yet. Update Anglesite, then publish the site again.")
             }
         case .indieAuthNotSupported:
             ContentUnavailableView {
                 Label("Sign-In Not Available", systemImage: "person.crop.circle.badge.questionmark")
             } description: {
-                Text("This site doesn't offer IndieAuth sign-in yet. Redeploy it with a current Anglesite build.")
+                Text("This site doesn't offer sign-in yet. Update Anglesite, then publish the site again.")
             }
         case .siteUnreachable:
             ContentUnavailableView {

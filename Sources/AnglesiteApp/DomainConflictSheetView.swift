@@ -15,7 +15,7 @@ struct DomainConflictSheetView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Custom domain already in use")
                     .font(.headline)
-                Text("“\(hostname)” is already connected to another site (\(ownedBy)). The site is live at its workers.dev address, but won't use \(hostname) until that's resolved in your Cloudflare dashboard.")
+                Text("“\(hostname)” is already connected to another site (\(ownedBy)). This site is live at its temporary address, and visitors reach it at \(hostname) only after you disconnect the address from the other site in your Cloudflare dashboard.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
