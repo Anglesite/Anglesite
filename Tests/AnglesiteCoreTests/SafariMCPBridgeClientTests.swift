@@ -31,11 +31,11 @@ final class SafariMCPBridgeClientStubURLProtocol: URLProtocol, @unchecked Sendab
 @Suite(.serialized)
 struct SafariMCPBridgeClientTests {
     /// The stub answers every request at once, from memory, so this limit only has to outlast
-    /// scheduler delay on a busy CI runner — not a real network round trip. It replaces the tight
-    /// production defaults (`connect`'s 10 s here, `listTools`' 5 s
-    /// `NetworkTimeouts.mcpToolsListRequest`): run 48028669157 on #2385 took 42 s to pass
-    /// "connect sends a real initialize request…" and then failed "listTools decodes the tools
-    /// array" with `.timeout` (#2466). Same pattern as `SafariVerificationPassTests.ciConnectTimeout`.
+    /// scheduler delay on a busy CI runner — not a real network round trip. It replaces the tighter
+    /// limits these tests used before (`connect(timeout: 10)` and `listTools`' 5 s
+    /// `NetworkTimeouts.mcpToolsListRequest` default): on a starved CI runner, "connect sends a
+    /// real initialize request…" took 42 s to pass and "listTools decodes the tools array" then
+    /// failed with `.timeout` (#2466). Same pattern as `SafariVerificationPassTests.ciConnectTimeout`.
     /// The failure tests still end at once, because an empty queue answers HTTP 500 immediately.
     private let ciTimeout: TimeInterval = 30
 
