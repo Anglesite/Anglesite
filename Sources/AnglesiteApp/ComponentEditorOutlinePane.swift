@@ -36,6 +36,11 @@ struct ComponentEditorOutlinePane: View {
                 of: [.anglesiteWYSIWYGBlockClipboard],
                 validator: { _ in model.canPasteNode() ? true : nil },
                 perform: { _ in Task { await model.pasteNode() } })
+            // Edit ▸ Delete and the Delete key for the selected node. A nil action keeps the
+            // modifier attached and shows Delete disabled (see `onDeleteCommand(active:perform:)`).
+            .onDeleteCommand(perform: model.canDeleteNode(model.selectedNodeID) ? {
+                if let id = model.selectedNodeID { Task { await model.deleteNode(id) } }
+            } : nil)
             .onAppear { model.undoCoordinator.undoManager = undoManager }
             .onChange(of: undoManager) { _, newValue in model.undoCoordinator.undoManager = newValue }
             Divider()
@@ -93,6 +98,10 @@ struct ComponentEditorOutlinePane: View {
                 Task { await model.pasteNode() }
             }
             .disabled(!model.canPasteNode())
+            Button("Delete") {
+                Task { await model.deleteNode(row.node.id) }
+            }
+            .disabled(!model.canDeleteNode(row.node.id))
             Divider()
             // The non-drag alternative to reordering by drag (#2293, WCAG 2.2 SC 2.5.7).
             // Disabled, not hidden, at the first/last place.

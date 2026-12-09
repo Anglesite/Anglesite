@@ -594,7 +594,7 @@ final class ComponentEditorModel {
 
     // MARK: - Cut / Paste (#2316)
 
-    /// True while an outline Cut or Paste write is in flight. A second one (key repeat) is
+    /// True while an outline Cut, Paste or Delete write is in flight. A second one (key repeat) is
     /// dropped: it would carry the old tree's positional ids and `baseVersion`.
     private(set) var isTransferringNode = false
 
@@ -690,6 +690,23 @@ final class ComponentEditorModel {
             let siblingCount = ComponentOutline.childCount(of: parentID, in: newRoot) ?? index + 1
             BlockMoveAnnouncement.postPasted(newIndex: index, siblingCount: siblingCount)
         }
+        return true
+    }
+
+    /// Whether Edit ▸ Delete can remove `nodeID`: the same rule as Cut — any node but the
+    /// template root, with no Cut, Paste or Delete in flight.
+    func canDeleteNode(_ nodeID: String?) -> Bool { canCutNode(nodeID) }
+
+    /// Outline Edit ▸ Delete and the Delete key: removes `nodeID` and its children. An undo step
+    /// named "Delete". Clears the selection, as Cut does: ids are positional, so the old id can
+    /// name another node once the sidecar renumbers the tree.
+    @discardableResult
+    func deleteNode(_ nodeID: String) async -> Bool {
+        guard canDeleteNode(nodeID) else { return false }
+        isTransferringNode = true
+        defer { isTransferringNode = false }
+        guard await removeNode(nodeId: nodeID) else { return false }
+        selectedNodeID = nil
         return true
     }
 

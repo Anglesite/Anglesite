@@ -104,7 +104,7 @@ struct OutlineCutPasteTests {
         #expect(router.messages.isEmpty)
     }
 
-    @Test("a Cut whose reply has no markup says to undo, and leaves the pasteboard alone")
+    @Test("a Cut whose reply has no reversal says so without promising Undo, and leaves the pasteboard alone")
     func cutWithoutMarkup() async {
         let router = ScriptedRouter { _ in EditReply(id: "x", status: .applied, message: nil) }
         let model = await loadedModel(router: router)
@@ -227,5 +227,39 @@ struct OutlineCutPasteTests {
         await model.setAttr(nodeId: "n1", name: "class", value: nil)
 
         #expect(!undoManager.canUndo)
+    }
+
+    // MARK: - Delete
+
+    @Test("Delete removes the node, clears the selection, and is undoable as \"Delete\"")
+    func deleteNode() async throws {
+        let router = try cutAsideRouter()
+        let model = await loadedModel(router: router)
+        let undoManager = UndoManager()
+        undoManager.groupsByEvent = false
+        model.undoCoordinator.undoManager = undoManager
+        model.selectedNodeID = "n4"
+
+        let deleted = await model.deleteNode("n4")
+
+        #expect(deleted)
+        #expect(router.messages.map(\.op) == [EditMessage.Op.removeNode])
+        #expect(model.selectedNodeID == nil)
+        #expect(undoManager.undoActionName == "Delete")
+        undoManager.undo()
+        await model.undoCoordinator.pendingPerform?.value
+        #expect(router.messages.last?.op == "insertBlock")
+    }
+
+    @Test("the template root can't be deleted, and nothing is sent")
+    func rootCantBeDeleted() async throws {
+        let router = try cutAsideRouter()
+        let model = await loadedModel(router: router)
+
+        #expect(!model.canDeleteNode("n0"))
+        #expect(!model.canDeleteNode(nil))
+        #expect(model.canDeleteNode("n5"))
+        #expect(!(await model.deleteNode("n0")))
+        #expect(router.messages.isEmpty)
     }
 }
