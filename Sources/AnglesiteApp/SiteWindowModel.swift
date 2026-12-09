@@ -240,6 +240,31 @@ final class SiteWindowModel {
         guard let self else { return .failed }
         return await self.applyContentUndo(mutation)
     }
+
+    /// Assistant proposals waiting for the owner (#2318): page edits the chat wants to make and
+    /// descriptions for images dropped on the live page. Shown in the chat panel as
+    /// `SuggestionCard`s; nothing runs until the owner accepts.
+    let assistantProposals = AssistantProposalInbox()
+
+    /// The reviewer handed to the chat's edit tools and the live-page image description: shows
+    /// each proposal in `assistantProposals`, and makes an accepted change that lands in a page
+    /// file one ⌘Z step through `contentUndoCoordinator`.
+    func makeEditReviewer(sourceDirectory: URL) -> AssistantProposalReviewer {
+        let inbox = assistantProposals
+        return { [weak self] proposal, apply in
+            let undoable = AssistantEditSnapshot.wrap(
+                apply, relativePath: proposal.filePath, sourceDirectory: sourceDirectory,
+                register: { path, before, after in
+                    await MainActor.run {
+                        self?.contentUndoCoordinator.register(ContentUndoCoordinator.Mutation(
+                            relativePath: path, before: before, after: after,
+                            actionName: String(localized: "Assistant Suggestion")))
+                    }
+                })
+            return await inbox.review(proposal, apply: undoable)
+        }
+    }
+
     var relatedPages: RelatedPagesModel
     var relatedPagesPresented = false
     /// Drives the toolbar search field and its suggestions (#520).
@@ -634,7 +659,12 @@ final class SiteWindowModel {
                 Task { [weak self] in await self?.refreshIsHostedCommunity() }
             }
             if case .running = phase { deploySound.play() } else { deploySound.stop() }
+            // #2315: Stop Publishing also stops the background queue, so the stopped changes
+            // don't go online a few seconds later anyway. Only an owner-started publish can end
+            // as `.canceled`.
+            if case .canceled = phase { self?.invisiblePublish.pause() }
         }
+        deploy.onOwnerStartedPublish = { [weak self] in self?.invisiblePublish.resume() }
     }
 
     /// Re-reads `SiteSettings.communityActorURL != nil` from disk and updates the cached
@@ -1007,7 +1037,8 @@ final class SiteWindowModel {
         copyEditModel = CopyEditReportModel(
             siteID: site.id,
             sourceDirectory: site.sourceDirectory,
-            conventionsStore: ProjectConventionsStore(configDirectory: site.configDirectory)
+            conventionsStore: ProjectConventionsStore(configDirectory: site.configDirectory),
+            registerUndo: { [weak self] mutation in self?.contentUndoCoordinator.register(mutation) }
         )
     }
 
@@ -1149,6 +1180,8 @@ final class SiteWindowModel {
         // site into this window makes every pending one meaningless, and applying one would write
         // into the new site (#675).
         contentUndoCoordinator.invalidateAll()
+        // Same for waiting assistant proposals (#2318): each one targets the old site's files.
+        assistantProposals.dismissAll()
         closedSurfaces.removeAll()
         // Persist any unsaved edits before dropping the old site's editor on replay (#188 reuse).
         persistEditorBufferBestEffort()
@@ -1961,7 +1994,7 @@ final class SiteWindowModel {
             pendingFindingReveal = nil
         case .reveal:
             pendingFindingReveal = nil
-            if let reveal = target.reveal { await revealFinding(reveal) }
+            await handleFinding(target)
         }
     }
 
@@ -2299,7 +2332,7 @@ final class SiteWindowModel {
     /// page never re-marks a stale finding.
     @MainActor
     private func revealPendingFinding(at url: URL?) async {
-        guard let pending = pendingFindingReveal, let reveal = pending.reveal else { return }
+        guard let pending = pendingFindingReveal, pending.reveal != nil else { return }
         switch FindingRevealTiming.onLoad(
             loadedPath: url?.path, headingToPath: preview.displayURL?.path, page: pending.page) {
         case .wait:
@@ -2308,8 +2341,76 @@ final class SiteWindowModel {
             pendingFindingReveal = nil
         case .reveal:
             pendingFindingReveal = nil
-            await revealFinding(reveal)
+            await handleFinding(pending)
         }
+    }
+
+    /// Marks the finding on the open page; for "Make It a Link", first makes it a link (#2306).
+    @MainActor
+    private func handleFinding(_ target: BlockedFindingTarget) async {
+        guard let reveal = target.reveal else { return }
+        if target.makeLink { await linkFinding(reveal) }
+        await revealFinding(reveal)
+    }
+
+    /// "Make It a Link" (#2306): asks the page to make the email a `mailto:` link through the block
+    /// editor, so the change is an ordinary edit, saved to the page's source and undoable. When the
+    /// page can't (the address is in a layout, or already the text of another link), the owner is
+    /// told, and the address is still marked so they can change it by hand. The owner publishes
+    /// or backs up again when ready (owner decision 2026-12-08): nothing retries automatically.
+    @MainActor
+    private func linkFinding(_ reveal: FindingReveal) async {
+        guard let webView = preview.webView else { return }
+        let raw: String?
+        do {
+            raw = try await webView.evaluateJavaScript(reveal.linkScript) as? String
+        } catch {
+            raw = nil
+            await LogCenter.shared.append(
+                source: "safety-check", stream: .stderr,
+                text: "Make It a Link: couldn't ask the page to link the email: \(error.localizedDescription)")  // owner-error-text: not shown (Debug pane)
+        }
+        let result = raw.flatMap(FindingReveal.LinkResult.decode)
+        await LogCenter.shared.append(
+            source: "safety-check", stream: result?.linked == true ? .stdout : .stderr,
+            text: "Make It a Link: linked=\(result?.linked ?? false) reason=\(result?.reason?.rawValue ?? "none") block=\(result?.blockId ?? "none")")
+        if result?.linked == true {
+            // The change is on the page, not in this window's chrome, so VoiceOver hears it here.
+            if let window = NSApp.mainWindow {
+                NSAccessibility.post(
+                    element: window,
+                    notification: .announcementRequested,
+                    userInfo: [
+                        .announcement: String(localized: "The email address is now a link."),
+                        .priority: NSAccessibilityPriorityLevel.high.rawValue,
+                    ])
+            }
+        } else {
+            contentActionError = String(localized: "Anglesite couldn't make this email address a link. It's marked on the page: select it, then choose Format ▸ Add Link, or delete it.")
+        }
+    }
+
+    /// "Remove It" on an environment-file finding (#2306): keeps the file on this Mac and out of
+    /// git (``IgnoreFileRepair``). The sheet shows the outcome; the owner publishes or backs up
+    /// again when ready.
+    @MainActor
+    func removeFindingFile(_ path: String) async -> IgnoreFileRepair.Outcome {
+        guard let site else { return .failed("No site is open.") }
+        let outcome = await IgnoreFileRepair().repair(sourceDirectory: site.sourceDirectory, relPath: path)
+        let text: String
+        switch outcome {
+        case .repaired: text = "Remove It: \(path) added to .gitignore and no longer tracked; the file is still on disk."
+        case .alreadyRepaired: text = "Remove It: \(path) was already ignored and untracked."
+        case .refused: text = "Remove It: refused \(path), which isn't an environment file inside the site."
+        case .failed(let reason): text = "Remove It: \(path): \(reason)"
+        }
+        let failed: Bool
+        switch outcome {
+        case .repaired, .alreadyRepaired: failed = false
+        case .refused, .failed: failed = true
+        }
+        await LogCenter.shared.append(source: "safety-check", stream: failed ? .stderr : .stdout, text: text)
+        return outcome
     }
 
     /// Asks the preview page to find, mark and select the finding (#2306). The page never returns
@@ -3199,6 +3300,8 @@ final class SiteWindowModel {
             semanticRanker: semanticRanker,
             conventionsEngine: conventionsEngine,
             integrationService: integrationOps,
+            proposals: assistantProposals,
+            editReviewer: makeEditReviewer(sourceDirectory: currentSite.sourceDirectory),
             graphSnapshotProvider: { [weak self] in
                 guard let self else { return SiteGraphExplorerSnapshot(nodes: [], edges: []) }
                 return await MainActor.run { self.graphExplorer.snapshot }
@@ -3236,6 +3339,9 @@ final class SiteWindowModel {
 
     private func performInvisiblePublish(siteID: String) async -> InvisiblePublishQueue.Result {
         guard let site, site.id == siteID else { return .deferred(reason: "the site is no longer open") }
+        // #2315: the queue can begin a publish just before a pause reaches it; refuse that one.
+        // The queue keeps the work pending and reports `.paused`, not this reason.
+        guard !invisiblePublish.isPaused else { return .deferred(reason: "the owner stopped publishing") }
         guard !backup.isRunning, !audit.isRunning else {
             return .deferred(reason: "another site operation is running")
         }

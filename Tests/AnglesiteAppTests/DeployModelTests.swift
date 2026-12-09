@@ -9,6 +9,8 @@ private actor GatedDeployExecutor: DeployExecutor {
     /// Every `wrangler` subcommand the deploy ran, in order, so a test can see which target's
     /// steps actually executed.
     private(set) var wranglerSubcommands: [[String]] = []
+    /// Whether the upload step (`wrangler deploy`) ran — #2315's Cancel must prevent it.
+    private(set) var uploadRan = false
 
     func run(
         step: DeployStep,
@@ -26,6 +28,7 @@ private actor GatedDeployExecutor: DeployExecutor {
                 output: #"{"version":1,"ok":true,"failures":[],"warnings":[]}"#
             )
         case .wrangler:
+            uploadRan = true
             return DeployStepResult(
                 exitCode: 0,
                 output: "Published test (0.1 sec)\n  https://test.example.workers.dev"
@@ -143,6 +146,114 @@ struct DeployModelTests {
             Issue.record("Expected deploy to succeed, got \(model.phase)")
             return
         }
+    }
+
+    @Test("Stop Publishing during the build ends as .canceled, and nothing is uploaded (#2315)")
+    func cancelDuringBuildEndsCanceled() async throws {
+        let executor = GatedDeployExecutor()
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: executor)
+        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let directory = try! makeLicenseGateSiteDirectory()
+        try! LicensingStore(sourceDirectory: directory).save(LicensingPolicy(licenseChosen: true))
+
+        model.deploy(siteID: "test-site", siteDirectory: directory, configDirectory: directory, currentRoutes: [])
+        try await executor.waitUntilBuildIsParked()
+        #expect(model.runIsCancellable)
+
+        model.cancelPublish()
+        #expect(model.cancelRequested)
+        // The fake build ignores cancellation, so let it return; the gate still stops the run.
+        await executor.resumeBuild()
+        try await waitUntil("the canceled deploy to finish") { !model.isRunning }
+
+        guard case .canceled = model.phase else {
+            Issue.record("Expected .canceled, got \(model.phase)"); return
+        }
+        #expect(await executor.uploadRan == false)
+        #expect(model.failureSummary == nil)
+        #expect(!model.cancelRequested)
+        #expect(!model.runIsCancellable)
+    }
+
+    @Test("a stopped publish reports .canceled to the site window, and the next Publish Site reports a start (#2315)")
+    func stopAndRestartReachSiteWindowHooks() async throws {
+        let executor = GatedDeployExecutor()
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: executor)
+        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let directory = try! makeLicenseGateSiteDirectory()
+        try! LicensingStore(sourceDirectory: directory).save(LicensingPolicy(licenseChosen: true))
+        // The site window pauses background publishing on `.canceled` and resumes it on a start.
+        var starts = 0
+        var canceledTransitions = 0
+        model.onOwnerStartedPublish = { starts += 1 }
+        model.onPhaseTransition = { _, phase in
+            if case .canceled = phase { canceledTransitions += 1 }
+        }
+
+        model.deploy(siteID: "test-site", siteDirectory: directory, configDirectory: directory, currentRoutes: [])
+        #expect(starts == 1)
+        try await executor.waitUntilBuildIsParked()
+        model.cancelPublish()
+        await executor.resumeBuild()
+        try await waitUntil("the canceled deploy to finish") { !model.isRunning }
+        #expect(canceledTransitions == 1)
+
+        // A second press while nothing runs starts again; a press while running doesn't count twice.
+        model.deploy(siteID: "test-site", siteDirectory: directory, configDirectory: directory, currentRoutes: [])
+        model.deploy(siteID: "test-site", siteDirectory: directory, configDirectory: directory, currentRoutes: [])
+        #expect(starts == 2)
+        try await executor.waitUntilBuildIsParked()
+        model.cancelPublish()
+        await executor.resumeBuild()
+        try await waitUntil("the second deploy to finish") { !model.isRunning }
+        #expect(canceledTransitions == 2)
+    }
+
+    @Test("Stop is withdrawn as soon as the upload commits, before its milestone arrives (#2322)")
+    func stopWithdrawnWhenGateCommits() async throws {
+        let executor = GatedDeployExecutor()
+        let accountLookup = AccountLookupLatch()
+        // `CloudflareDeployTarget.publish` awaits the account lookup after the gate commits and
+        // before it emits "deploying" — hold it open to stand in for that network round trip.
+        let command = DeployCommand(
+            target: CloudflareDeployTarget(
+                tokenSource: { "test-token" },
+                accountIDSource: { _ in await accountLookup.wait() }),
+            executor: executor)
+        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let directory = try! makeLicenseGateSiteDirectory()
+        try! LicensingStore(sourceDirectory: directory).save(LicensingPolicy(licenseChosen: true))
+
+        model.deploy(siteID: "test-site", siteDirectory: directory, configDirectory: directory, currentRoutes: [])
+        // Release the build only once it is parked: the fake keeps no "already released" flag,
+        // so an earlier `resumeBuild()` would be lost and the build would park forever.
+        try await executor.waitUntilBuildIsParked()
+        await executor.resumeBuild()
+        try await waitUntil("the publish to reach the account lookup") { await accountLookup.isWaiting }
+        try await waitUntil("the committed gate to withdraw Stop") { !model.runIsCancellable }
+
+        // A press that still lands now is refused, and says why.
+        #expect(model.cancelPublish() == false)
+        #expect(model.stopCameTooLate)
+        #expect(!model.cancelRequested)
+
+        await accountLookup.open()
+        try await waitUntil("the publish to finish") { !model.isRunning }
+        guard case .succeeded = model.phase else {
+            Issue.record("Expected .succeeded, got \(model.phase)"); return
+        }
+        #expect(await executor.uploadRan)
+        #expect(!model.stopCameTooLate)
+    }
+
+    @Test("Stop Publishing with no publish running does nothing (#2315)")
+    func cancelWhenIdleIsNoOp() {
+        let model = DeployModel()
+        model.cancelPublish()
+        guard case .idle = model.phase else {
+            Issue.record("Expected .idle, got \(model.phase)"); return
+        }
+        #expect(!model.cancelRequested)
     }
 
     @Test("A worker-name conflict parks the deploy and presents the conflict sheet")
@@ -1568,5 +1679,23 @@ private actor RecordingLocalContainerControl: LocalContainerControl {
         onOutput: @escaping @Sendable (String, LogCenter.Stream) -> Void
     ) async throws -> InteractiveExecHandle {
         InteractiveExecHandle(write: { _ in }, terminate: {})
+    }
+}
+
+/// Holds `CloudflareDeployTarget`'s account lookup open until the test releases it (#2322).
+private actor AccountLookupLatch {
+    private var continuation: CheckedContinuation<Void, Never>?
+    private var released = false
+    var isWaiting: Bool { continuation != nil }
+
+    func wait() async -> String? {
+        if !released { await withCheckedContinuation { continuation = $0 } }
+        return nil
+    }
+
+    func open() {
+        released = true
+        continuation?.resume()
+        continuation = nil
     }
 }

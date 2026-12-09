@@ -18,6 +18,9 @@ final class InvisiblePublishCoordinator {
     private var watcher: (any SiteFileWatching)?
     private var connectivityMonitor: (any ConnectivityMonitoring)?
     private var startTask: Task<Void, Never>?
+    /// Mirrors the queue's pause (#2315) on the main actor, so the publisher closure can refuse a
+    /// publish that the queue began just before a ``pause()`` reached it.
+    private(set) var isPaused = false
 
     init() {}
 
@@ -36,8 +39,12 @@ final class InvisiblePublishCoordinator {
         let queue = InvisiblePublishQueue(
             configDirectory: site.configDirectory,
             publisher: publisher,
-            onStateChange: { state in
-                Task { @MainActor in onStateChange(state) }
+            onStateChange: { [weak self] state in
+                Task { @MainActor [weak self] in
+                    // A pause restored from disk at launch reaches the main actor this way.
+                    if state == .paused { self?.isPaused = true }
+                    onStateChange(state)
+                }
             }
         )
         self.queue = queue
@@ -81,6 +88,22 @@ final class InvisiblePublishCoordinator {
         connectivityMonitor = nil
         if let queue { Task { await queue.stop() } }
         queue = nil
+        isPaused = false
+    }
+
+    /// The owner pressed Stop Publishing (#2315): publish nothing in the background until
+    /// ``resume()``. No-ops when nothing has been started yet.
+    func pause() {
+        guard let queue else { return }
+        isPaused = true
+        Task { await queue.pause() }
+    }
+
+    /// The owner chose Publish Site again: background publishing goes back to normal.
+    func resume() {
+        isPaused = false
+        guard let queue else { return }
+        Task { await queue.resume() }
     }
 
     /// Retries any pending publish now that the dev server is deployable — called from

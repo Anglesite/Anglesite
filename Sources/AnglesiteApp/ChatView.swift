@@ -30,6 +30,10 @@ struct ChatView: View {
             header
             Divider()
             messagesList
+            if let proposals = model.proposals, !proposals.pending.isEmpty {
+                Divider()
+                ProposalCardsView(inbox: proposals)
+            }
             Divider()
             inputBar
         }
@@ -572,4 +576,37 @@ private actor PreviewAssistant: ConversationalAssistant {
         assistant: PreviewAssistant()
     ))
         .frame(width: 420, height: 560)
+}
+
+/// The assistant's waiting proposals (#2318), pinned between the transcript and the input so they
+/// stay in view while the conversation scrolls. Each is a `SuggestionCard`; nothing changes on the
+/// site until the owner chooses Use Suggestion, and that change is one ⌘Z step.
+private struct ProposalCardsView: View {
+    let inbox: AssistantProposalInbox
+
+    var body: some View {
+        // Not a ScrollView: the chat waits for each decision, so there is normally one card.
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(inbox.pending) { proposal in
+                SuggestionCard(
+                    label: proposal.label,
+                    source: SuggestionCard.onDeviceSource,
+                    detail: proposal.detail,
+                    suggestion: proposal.text,
+                    emptyExplanation: proposal.emptyExplanation,
+                    fieldLabel: proposal.fieldLabel,
+                    isBusy: inbox.applying.contains(proposal.id),
+                    // An empty proposal here *clears* the value, so it gets the normal Use
+                    // Suggestion button rather than the block inspector's Keep Empty.
+                    emptyIsCurrent: false,
+                    onUse: { text in Task { await inbox.accept(proposal.id, text: text) } },
+                    onDismiss: { inbox.dismiss(proposal.id) })
+                .id(proposal.id)
+            }
+        }
+        .padding(12)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("Suggestions waiting for you"))
+    }
 }
