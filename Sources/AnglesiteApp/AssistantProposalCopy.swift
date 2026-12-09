@@ -21,6 +21,13 @@ enum AssistantProposalCopy {
         String(localized: "Couldn’t make this change. Try again, or dismiss it.")
     }
 
+    /// The social-calendar card's first sentence: "the next week" for one week, "the next 4
+    /// weeks" for more (catalog plural variants, #2344). `bundle` is for the run-time test
+    /// (#2372), which compiles the catalog into its own bundle; the app reads `.main`.
+    static func calendarSpan(weeks: Int, bundle: Bundle = .main) -> String {
+        String(localized: "A posting calendar for the next \(weeks) weeks.", bundle: bundle)
+    }
+
     static func card(for proposal: AssistantProposal) -> Card {
         switch proposal.kind {
         case .pageEdit(let change):
@@ -57,7 +64,7 @@ enum AssistantProposalCopy {
         case .socialCalendar(let weeks, let pillars):
             // One number per string, so the catalog's plural variants ("next week" / "next 4
             // weeks") apply cleanly.
-            let span = String(localized: "A posting calendar for the next \(weeks) weeks.")
+            let span = calendarSpan(weeks: weeks)
             let topics = String(localized: "Topics: \(pillars.formatted(.list(type: .and))).")
             return Card(
                 label: String(localized: "Suggested social media plan"),
