@@ -262,7 +262,7 @@ public struct ZohoDKIMProvisioner: Sendable {
 }
 
 /// Everything Email Setup needs from Zoho (#2380): sign in once with the device flow, then get
-/// the DKIM key and, after apply, finish it. `nil` from ``live()`` while the proxy isn't deployed.
+/// the DKIM key and, after apply, finish it. `nil` from ``live(store:)`` while the proxy isn't deployed.
 public struct ZohoEmailSetup: Sendable {
     public let signIn: ZohoDeviceSignIn
     public let provisioner: ZohoDKIMProvisioner
