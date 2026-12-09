@@ -18,6 +18,8 @@
 #   scripts/run-container-probe.sh pause-resume  # suspend-on-close decision gate (vsock survives pause/resume)
 #   scripts/run-container-probe.sh apply-edit    # #81 case 8 gate (real apply_edit -> host Source/ persistence)
 #   scripts/run-container-probe.sh insert-image  # #1422 gate (insert-image -> host Source/ + public/images/ persistence)
+#   ANGLESITE_PROBE_SITE=<clone of a site's Source/> ANGLESITE_PROBE_TEXT="<an h2's exact text>" \\
+#     scripts/run-container-probe.sh dry-run-timing  # #2407 measurement (apply_edit dry-run round trip; not a gate)
 #
 # The boot probe is also the #715 concurrent-vmnet regression gate. Before running it, use
 # `container network create anglesite-715-regression` to hold a second vmnet shared-mode network;
@@ -36,9 +38,9 @@ cd "${ROOT_DIR}"
 
 SUBCOMMAND="${1:-}"
 case "${SUBCOMMAND}" in
-    echo|boot|workers-dev|worker-toggle|pause-resume|apply-edit|insert-image) ;;
+    echo|boot|workers-dev|worker-toggle|pause-resume|apply-edit|insert-image|dry-run-timing) ;;
     *)
-        echo "usage: $(basename "$0") <echo|boot|workers-dev|worker-toggle|pause-resume|apply-edit|insert-image>" >&2
+        echo "usage: $(basename "$0") <echo|boot|workers-dev|worker-toggle|pause-resume|apply-edit|insert-image|dry-run-timing>" >&2
         exit 2
         ;;
 esac
