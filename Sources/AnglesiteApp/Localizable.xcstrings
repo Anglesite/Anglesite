@@ -348,6 +348,9 @@
     "A link that opens in a new tab could let the other site change your page." : {
 
     },
+    "A page for this variant is already in your site." : {
+
+    },
     "A page is missing something search engines need in order to show it." : {
 
     },
@@ -771,6 +774,24 @@
     "Anglesite couldn't connect to Safari." : {
 
     },
+    "Anglesite couldn't create the component." : {
+
+    },
+    "Anglesite couldn't create the entry." : {
+
+    },
+    "Anglesite couldn't create the page." : {
+
+    },
+    "Anglesite couldn't create the post." : {
+
+    },
+    "Anglesite couldn't create the variant page." : {
+
+    },
+    "Anglesite couldn't delete the item." : {
+
+    },
     "Anglesite couldn't delete “%@”." : {
 
     },
@@ -778,6 +799,9 @@
 
     },
     "Anglesite couldn't download the screening model." : {
+
+    },
+    "Anglesite couldn't duplicate the item." : {
 
     },
     "Anglesite couldn't find %@ in your Cloudflare account." : {
@@ -789,10 +813,16 @@
     "Anglesite couldn't find a channel to follow this feed in. Click Try Again." : {
 
     },
+    "Anglesite couldn't find this site's files." : {
+
+    },
     "Anglesite couldn't find where your site keeps its colors and fonts, so it didn't apply the design." : {
 
     },
     "Anglesite couldn't find where your site keeps its colors and fonts, so it didn't apply the theme." : {
+
+    },
+    "Anglesite couldn't finish ending the experiment." : {
 
     },
     "Anglesite couldn't finish signing in to your site." : {
@@ -903,6 +933,9 @@
     "Anglesite couldn't place the effect. Try again." : {
 
     },
+    "Anglesite couldn't publish the post." : {
+
+    },
     "Anglesite couldn't reach your site to load your followers." : {
 
     },
@@ -1000,6 +1033,9 @@
 
     },
     "Anglesite couldn't save the inbox capture setting." : {
+
+    },
+    "Anglesite couldn't save the link post." : {
 
     },
     "Anglesite couldn't save the redirect." : {
@@ -1102,6 +1138,12 @@
 
     },
     "Anglesite couldn't unban %@." : {
+
+    },
+    "Anglesite couldn't undo or redo the change." : {
+
+    },
+    "Anglesite couldn't unpublish the post." : {
 
     },
     "Anglesite couldn't update your email protection records on Cloudflare. Try again." : {
@@ -3044,6 +3086,9 @@
     "GitHub" : {
 
     },
+    "Give it a different name, then try again." : {
+
+    },
     "Got it" : {
 
     },
@@ -3302,10 +3347,16 @@
     "It couldn't be checked, so it's being held back to be safe." : {
 
     },
+    "It is no longer in your site." : {
+
+    },
     "It is still in the list." : {
 
     },
     "It is still in your contacts." : {
+
+    },
+    "It is still in your site." : {
 
     },
     "It is still saved." : {
@@ -5426,6 +5477,9 @@
     "Something went wrong while signing in. Try again." : {
 
     },
+    "Something with that name already exists." : {
+
+    },
     "Sound" : {
 
     },
@@ -5629,6 +5683,9 @@
     "The build produced no output." : {
 
     },
+    "The change is in your site, but Anglesite couldn't save it in your site's history." : {
+
+    },
     "The changes listed as applied are in place." : {
 
     },
@@ -5683,7 +5740,13 @@
     "The live Cloudflare zone matches everything in this site's domain settings." : {
 
     },
+    "The original is unchanged." : {
+
+    },
     "The page text changed after the review, so this rewrite no longer fits." : {
+
+    },
+    "The page to copy is no longer in your site." : {
 
     },
     "The pages you use to edit your site would be open to everyone." : {
@@ -5732,6 +5795,9 @@
 
     },
     "The traffic split looks off from what you'd expect — check your test setup before trusting these numbers." : {
+
+    },
+    "The variant page is no longer in your site." : {
 
     },
     "The website will switch to the design you chose here. Its articles, writers and settings stay in EmDash." : {
@@ -5975,6 +6041,9 @@
 
     },
     "Try again in a few minutes." : {
+
+    },
+    "Try again in a moment." : {
 
     },
     "Try again later." : {
@@ -6507,6 +6576,9 @@
 
     },
     "Your other contacts are unchanged." : {
+
+    },
+    "Your other content is unchanged." : {
 
     },
     "Your own terms" : {

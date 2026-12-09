@@ -113,7 +113,7 @@ public enum LinkPostDialogs {
                 : "Saved a link post draft on \(siteName)."
         case .siteNotFound:
             return "\(siteName) isn’t available right now."
-        case .failed(let reason):
+        case .failed(let reason, _):
             return "Couldn’t add that link post to \(siteName): \(reason)"
         }
     }

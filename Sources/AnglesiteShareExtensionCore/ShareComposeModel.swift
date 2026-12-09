@@ -114,7 +114,7 @@ public final class ShareComposeModel {
                 onFinish()
             case .siteNotFound:
                 errorMessage = "That site isn't available right now."
-            case .failed(let reason):
+            case .failed(let reason, _):
                 errorMessage = reason
             }
         } catch ShareExtensionSiteAccess.AccessError.noGrant(let message) {

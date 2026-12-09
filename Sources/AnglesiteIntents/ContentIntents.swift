@@ -472,7 +472,7 @@ public enum ContentDialogs {
             return "Added a \(kind.rawValue) at \(identifier) on \(siteName)."
         case .siteNotFound:
             return "Couldn’t find \(siteName)."
-        case .failed(let reason):
+        case .failed(let reason, _):
             return "Couldn’t add the \(kind.rawValue): \(reason)"
         }
     }

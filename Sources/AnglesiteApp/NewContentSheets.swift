@@ -14,6 +14,8 @@ struct NewPageSheet: View {
     @State private var template = ContentScaffold.PageTemplate.standard
     @State private var isCreating = false
     @State private var errorMessage: String?
+    /// The failed operation's own reason, under Show Details (#2292).
+    @State private var errorDetail: String?
 
     var body: some View {
         NavigationStack {
@@ -53,6 +55,9 @@ struct NewPageSheet: View {
                     Text(errorMessage)
                         .font(.callout)
                         .foregroundStyle(.red)
+                }
+                if let errorDetail {
+                    FailureDetailsView(detail: errorDetail)
                 }
             }
             .formStyle(.grouped)
@@ -141,6 +146,7 @@ struct NewPageSheet: View {
         let cleanRoute = route.trimmingCharacters(in: .whitespacesAndNewlines)
         isCreating = true
         errorMessage = nil
+        errorDetail = nil
         Task {
             let result = await onCreate(cleanTitle, cleanRoute.isEmpty ? nil : cleanRoute, template)
             await MainActor.run {
@@ -150,8 +156,10 @@ struct NewPageSheet: View {
                     dismiss()
                 case .siteNotFound:
                     errorMessage = String(localized: "This site is no longer available.")
-                case .failed(let reason):
-                    errorMessage = reason
+                case .failed(let reason, let kind):
+                    let failure = ContentActionFailure.failure(.createPage, reason: reason, kind: kind)
+                    errorMessage = failure.summary
+                    errorDetail = failure.detail
                 }
             }
         }
@@ -172,6 +180,8 @@ struct NewCollectionEntrySheet: View {
     @State private var urlValues: [String: String] = [:]
     @State private var isCreating = false
     @State private var errorMessage: String?
+    /// The failed operation's own reason, under Show Details (#2292).
+    @State private var errorDetail: String?
 
     init(
         descriptors: [ContentTypeDescriptor],
@@ -236,6 +246,7 @@ struct NewCollectionEntrySheet: View {
                         title = ""
                         urlValues = [:]
                         errorMessage = nil
+                        errorDetail = nil
                     }
                     if let selectedCollection {
                         Section("Destination") {
@@ -247,6 +258,9 @@ struct NewCollectionEntrySheet: View {
                     Text(errorMessage)
                         .font(.callout)
                         .foregroundStyle(.red)
+                }
+                if let errorDetail {
+                    FailureDetailsView(detail: errorDetail)
                 }
             }
             .formStyle(.grouped)
@@ -317,6 +331,7 @@ struct NewCollectionEntrySheet: View {
         }
         isCreating = true
         errorMessage = nil
+        errorDetail = nil
         Task {
             let result = await onCreate(
                 cleanTitle, cleanSlug.isEmpty ? nil : cleanSlug, descriptor, cleanURLs)
@@ -327,8 +342,10 @@ struct NewCollectionEntrySheet: View {
                     dismiss()
                 case .siteNotFound:
                     errorMessage = String(localized: "This site is no longer available.")
-                case .failed(let reason):
-                    errorMessage = reason
+                case .failed(let reason, let kind):
+                    let failure = ContentActionFailure.failure(.createEntry, reason: reason, kind: kind)
+                    errorMessage = failure.summary
+                    errorDetail = failure.detail
                 }
             }
         }
@@ -349,6 +366,8 @@ struct NewPostSheet: View {
     @State private var restrictedAvailable = false
     @State private var isCreating = false
     @State private var errorMessage: String?
+    /// The failed operation's own reason, under Show Details (#2292).
+    @State private var errorDetail: String?
 
     private var canCreate: Bool {
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -390,6 +409,9 @@ struct NewPostSheet: View {
                         .font(.callout)
                         .foregroundStyle(.red)
                 }
+                if let errorDetail {
+                    FailureDetailsView(detail: errorDetail)
+                }
             }
             .formStyle(.grouped)
             .frame(minWidth: 380, minHeight: visibility == .contacts ? 340 : 160)
@@ -416,6 +438,7 @@ struct NewPostSheet: View {
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         isCreating = true
         errorMessage = nil
+        errorDetail = nil
         Task {
             let result = await onCreate(cleanTitle, visibility, postBody)
             await MainActor.run {
@@ -427,6 +450,9 @@ struct NewPostSheet: View {
                     errorMessage = String(localized: "This site is no longer available.")
                 case .failed(let reason):
                     errorMessage = reason
+                case .contentFailed(let failure):
+                    errorMessage = failure.summary
+                    errorDetail = failure.detail
                 }
             }
         }
@@ -517,6 +543,8 @@ struct NewComponentSheet: View {
     @State private var name = ""
     @State private var isCreating = false
     @State private var errorMessage: String?
+    /// The failed operation's own reason, under Show Details (#2292).
+    @State private var errorDetail: String?
 
     var body: some View {
         NavigationStack {
@@ -528,6 +556,9 @@ struct NewComponentSheet: View {
                     Text(errorMessage)
                         .font(.callout)
                         .foregroundStyle(.red)
+                }
+                if let errorDetail {
+                    FailureDetailsView(detail: errorDetail)
                 }
             }
             .formStyle(.grouped)
@@ -552,6 +583,7 @@ struct NewComponentSheet: View {
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         isCreating = true
         errorMessage = nil
+        errorDetail = nil
         Task {
             let result = await onCreate(cleanName)
             await MainActor.run {
@@ -561,8 +593,10 @@ struct NewComponentSheet: View {
                     dismiss()
                 case .siteNotFound:
                     errorMessage = String(localized: "This site is no longer available.")
-                case .failed(let reason):
-                    errorMessage = reason
+                case .failed(let reason, let kind):
+                    let failure = ContentActionFailure.failure(.createComponent, reason: reason, kind: kind)
+                    errorMessage = failure.summary
+                    errorDetail = failure.detail
                 }
             }
         }

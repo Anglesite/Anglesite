@@ -371,8 +371,9 @@ final class SiteWindowModel {
     /// set from both the navigator's row context menu and the Edit ▸ Delete menu command.
     var deleteConfirmation: NavigatorItem?
     /// Surfaces a Delete/Duplicate failure — mirrors `cleanup.deleteError`, but for content
-    /// (page/post) delete/duplicate rather than Cleanup's dead-asset delete.
-    var contentActionError: String?
+    /// (page/post) delete/duplicate rather than Cleanup's dead-asset delete. Owner copy, with the
+    /// operation's own reason (paths, thrown errors) under Show Details (#2292).
+    var contentActionError: OwnerFacingCopy.Failure?
     /// Which content action `contentActionError` is about, so the alert's title can name it
     /// instead of a generic "Couldn't complete that action" (#2292). Set when each action starts.
     private(set) var contentActionKind: ContentActionKind = .other
@@ -2560,14 +2561,14 @@ final class SiteWindowModel {
     /// Shared by every content-action failure path below whose `contentCreation` call resolves
     /// `.siteNotFound` (#987) — matches `NewContentSheets`' wording for the same case, so a user
     /// who hits this from a create flow and a content-action flow sees consistent text.
-    private static let siteNotFoundMessage = "This site is no longer available."
+    private static var siteNotFoundMessage: String { String(localized: "This site is no longer available.") }
 
     /// Reports a Navigator row that outlived its `SiteContentGraph` entry (#987) — a page/post
     /// deleted outside the app, or a rescan racing the action. Falls back to a generic phrase
     /// when `navigator` itself no longer has the row either (e.g. no `loadAndStart()` ran, as in
     /// most of this file's own tests).
     private func reportUnresolvedRow(id: String) {
-        contentActionError = String(localized: "\(navigator?.item(for: id)?.title ?? "This item") is no longer part of this site's content.")
+        contentActionError = ContentActionFailure.plain(String(localized: "\(navigator?.item(for: id)?.title ?? "This item") is no longer part of this site's content."))
     }
 
     /// The `ContentUndoCoordinator` applier: realize `mutation.before` at its path — write those
@@ -2597,13 +2598,13 @@ final class SiteWindowModel {
                     navigator?.selection = nil
                 }
                 return .applied
-            case .failed(let reason):
-                contentActionError = reason
+            case .failed(let reason, let kind):
+                contentActionError = ContentActionFailure.failure(.undo, reason: reason, kind: kind)
                 // The delete never touched the file, so put back what closing it took away.
                 reopenSurfaces(for: mutation.relativePath)
                 return .failed
             case .siteNotFound:
-                contentActionError = Self.siteNotFoundMessage
+                contentActionError = ContentActionFailure.plain(Self.siteNotFoundMessage)
                 reopenSurfaces(for: mutation.relativePath)
                 return .failed
             }
@@ -2615,8 +2616,8 @@ final class SiteWindowModel {
             await refreshAfterContentMutation()
             reopenSurfaces(for: mutation.relativePath)
             return .applied
-        case .failed(let reason):
-            contentActionError = reason
+        case .failed(let reason, let kind):
+            contentActionError = ContentActionFailure.failure(.undo, reason: reason, kind: kind)
             // `restoreContent` reports `.failed` both when the write itself failed and when only
             // its recommit did — reopen iff the file actually made it back to disk, matching the
             // check the retired one-shot undo affordance used.
@@ -2626,7 +2627,7 @@ final class SiteWindowModel {
             }
             return .failed
         case .siteNotFound:
-            contentActionError = Self.siteNotFoundMessage
+            contentActionError = ContentActionFailure.plain(Self.siteNotFoundMessage)
             return .failed
         }
     }
@@ -2663,7 +2664,7 @@ final class SiteWindowModel {
             // Reachable whenever the row outlived the graph entry behind it (a page deleted
             // outside the app, a rescan mid-dialog). Reported rather than returned silently:
             // an unexplained no-op here is exactly what #968 was raised about.
-            contentActionError = String(localized: "\(item.title) is no longer part of this site's content.")
+            contentActionError = ContentActionFailure.plain(String(localized: "\(item.title) is no longer part of this site's content."))
             return
         }
 
@@ -2688,12 +2689,12 @@ final class SiteWindowModel {
             if let deletedRoute {
                 pendingRedirectOfferRoute = deletedRoute
             }
-        case .failed(let reason):
-            contentActionError = reason
+        case .failed(let reason, let kind):
+            contentActionError = ContentActionFailure.failure(.delete, reason: reason, kind: kind)
             // A failed delete never touched the file, so put back what closing it took away.
             reopenSurfaces(for: relPath)
         case .siteNotFound:
-            contentActionError = Self.siteNotFoundMessage
+            contentActionError = ContentActionFailure.plain(Self.siteNotFoundMessage)
             reopenSurfaces(for: relPath)
         }
     }
@@ -2736,10 +2737,10 @@ final class SiteWindowModel {
             registerContentUndo(
                 actionName: ContentUndoCoordinator.duplicateActionName(sourceTitle),
                 relativePath: filePath, before: nil, after: createdContents(at: filePath))
-        case .failed(let reason):
-            contentActionError = reason
+        case .failed(let reason, let kind):
+            contentActionError = ContentActionFailure.failure(.duplicate, reason: reason, kind: kind)
         case .siteNotFound:
-            contentActionError = Self.siteNotFoundMessage
+            contentActionError = ContentActionFailure.plain(Self.siteNotFoundMessage)
         }
     }
 
@@ -2759,10 +2760,13 @@ final class SiteWindowModel {
         switch result {
         case .created:
             await refreshAfterContentMutation()
-        case .failed(let reason):
-            contentActionError = reason
+        case .failed(let reason, let kind):
+            contentActionError = ContentActionFailure.failure(.publish, reason: reason, kind: kind)
+            // The file changed on disk even though history missed it: refresh so the list
+            // matches the "saved" message (#2448 review).
+            if kind == .savedButNotCommitted { await refreshAfterContentMutation() }
         case .siteNotFound:
-            contentActionError = Self.siteNotFoundMessage
+            contentActionError = ContentActionFailure.plain(Self.siteNotFoundMessage)
         }
     }
 
@@ -2780,10 +2784,13 @@ final class SiteWindowModel {
         switch result {
         case .created:
             await refreshAfterContentMutation()
-        case .failed(let reason):
-            contentActionError = reason
+        case .failed(let reason, let kind):
+            contentActionError = ContentActionFailure.failure(.unpublish, reason: reason, kind: kind)
+            // The file changed on disk even though history missed it: refresh so the list
+            // matches the "saved" message (#2448 review).
+            if kind == .savedButNotCommitted { await refreshAfterContentMutation() }
         case .siteNotFound:
-            contentActionError = Self.siteNotFoundMessage
+            contentActionError = ContentActionFailure.plain(Self.siteNotFoundMessage)
         }
     }
 
