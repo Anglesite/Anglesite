@@ -83,8 +83,9 @@ attributions manifests, builds the package in debug, runs the full `swift test -
 (skipping the timing-sensitive filter), then runs the timing-sensitive
 suites in their own isolated `swift test` process (see below), checks for
 leaked test `UserDefaults` suites, builds the DocC documentation for the
-library targets (see below), builds in release, and — only on `main` —
-saves the SwiftPM `.build` cache. The timing-sensitive and DocC steps were
+library targets (see below), and — only on `main` — saves the SwiftPM
+`.build` cache. Last, except on pull requests, it builds the package in
+release (see "Release build" below). The timing-sensitive and DocC steps were
 separate macOS jobs until [#1865](https://github.com/Anglesite/Anglesite/issues/1865):
 each rebuilt the same package for minutes to run seconds of checks, and each
 queued up to an hour for one of the org's five concurrent macOS runner
@@ -610,6 +611,77 @@ compile error shows as an annotation with a repo-relative path, and the job
 summary has the error digest. A failing *test* is annotated on its source
 line too, and listed in the summary above the log tail (#2405; see the
 `build-test` "failing test" bullet above).
+
+## Release build (`main` and manual runs only)
+
+`build-test`'s `swift build -c release` step does not run on pull requests.
+It cost about 5.5 of the job's 22 minutes on every push, to catch a rare
+kind of error: code that compiles in debug but not with optimization (a
+declaration that only exists under `#if DEBUG` used outside it, or an
+optimizer crash). It runs on every push to `main` that runs `build-test`,
+and on manual runs. So if `build-test` is red on `main` at "Build (release,
+not on pull requests)" while the PR that introduced the change was green,
+that is this trade-off, not a flake: the fix goes in a follow-up PR, and
+`swift build -c release` reproduces it locally. Two things to know when
+reading `main`'s history: a `main` run that was superseded while still
+pending never ran the step, so the first red run may cover several merges;
+and the step runs after the cache save, so a release failure does not cost
+later PRs their build cache. To check a risky branch before merging, start
+the workflow on it by hand (Actions ▸ CI ▸ Run workflow).
+
+## Self-hosted Mac runner
+
+One Apple-silicon Mac, registered to this repository with the label
+`anglesite-ci`, runs two things:
+
+- **`macos-selfhosted-nightly.yml`**: the full `scripts/swift-test.sh` run
+  under Xcode 27 with the container suites enabled, against `main`, every
+  night and on manual runs. It is the only place `AnglesiteAppTests`,
+  `AnglesiteIntentsTests` and the `ANGLESITE_CONTAINER_TESTS` /
+  `ANGLESITE_CONTAINER_E2E` suites execute
+  ([#1822](https://github.com/Anglesite/Anglesite/issues/1822)). It never
+  blocks a PR; a failure opens or updates the issue titled "CI: macOS
+  self-hosted nightly failing (Xcode 27 + container suites)".
+- **Any of `ci.yml`'s four macOS jobs that the `SELFHOSTED_MAC_JOBS`
+  repository variable names**, for pull requests from branches in this
+  repository. `gh variable set SELFHOSTED_MAC_JOBS --body "ios-build"` moves
+  one job; the value is a comma-separated list of job ids (`build-test`,
+  `concurrency-tsan`, `xcode27-compile`, `ios-build`). Fork PRs, Dependabot PRs
+  and pushes to `main` always use hosted runners.
+
+**If macOS jobs sit "Queued" with no runner picking them up,** the Mac is
+off, asleep or the runner is stopped, and the variable still points jobs at
+it. A queued job waits up to 24 hours. Send the jobs back to hosted runners
+with `gh variable delete SELFHOSTED_MAC_JOBS`, then re-run them. Check the
+runner with `gh api repos/Anglesite/Anglesite/actions/runners`.
+
+**What differs from a hosted runner.** The Mac has Xcode 27, so a job moved
+there builds and tests the Swift 6.4-only targets that `macos-26` leaves
+out: a job can fail there on code hosted CI never ran. It runs one job at a
+time. It is not wiped between jobs: `actions/checkout` cleans the workspace,
+but anything a job leaves elsewhere in the account's home (a leaked test
+`UserDefaults` suite, say) is still there for the next one. The account has
+no `sudo`, which is why the "Select latest available Xcode" steps use the
+Xcode the machine already has selected. Its tests share the machine-wide
+`scripts/swift-test.sh` lock with anyone else testing on that Mac.
+
+**Security.** A workflow on any branch of this repository can target the
+runner, so anyone who can push a branch can run code on that Mac. That is
+why it runs as a dedicated standard account (jobs cannot read the owner's
+files or keychain, and cannot become admin), why the repository requires
+approval before any fork PR's workflows run (Settings ▸ Actions ▸ General),
+and why the routing in `ci.yml` checks that the PR's branch is in this
+repository. The account still has the Mac's network access. The runner is
+also persistent, and its own files belong to that account: a malicious job
+could alter the runner and so affect later jobs, including the nightly,
+whose token can write issues (and nothing else). Moving to a fresh VM per
+job would close that; until then, treat push access to this repository as
+access to that account. Do not put
+secrets in that account, and do not relax the fork-approval setting while
+the runner is registered.
+
+**Setup and removal:** `scripts/setup-selfhosted-mac-runner.sh` (usage at the
+top of the file).
 
 ## Cache-key troubleshooting (all lanes)
 
