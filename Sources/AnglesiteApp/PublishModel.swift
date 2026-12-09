@@ -27,7 +27,9 @@ final class PublishModel {
         case idle
         case checking
         case connected(accountName: String?)
-        case failed(message: String)
+        /// `detail` is the technical text for Show Details (#2292), `nil` when `message` says
+        /// everything.
+        case failed(message: String, detail: String? = nil)
     }
 
     private(set) var phase: Phase = .idle
@@ -111,8 +113,8 @@ final class PublishModel {
             tokenPromptPresented = false
             tokenVerification = .idle
             start(siteID: pending.siteID, source: pending.source, repoName: pending.repoName)
-        case .stay(let message):
-            tokenVerification = .failed(message: message)
+        case .stay(let message, let detail):
+            tokenVerification = .failed(message: message, detail: detail)
         case .abort:
             // `cancelTokenPrompt` already clears `pendingPublish`, but clearing it again here too
             // makes this branch self-contained rather than relying on that ordering — a future

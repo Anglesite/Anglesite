@@ -22,7 +22,9 @@ enum CloudflareTokenVerification: Equatable {
     case idle
     case checking
     case connected(accountName: String?)
-    case failed(message: String)
+    /// `detail` is the technical text for Show Details (#2292), `nil` when `message` says
+    /// everything.
+    case failed(message: String, detail: String? = nil)
 }
 
 /// Guide the user through creating a Cloudflare API token, verify it against Cloudflare, and store
@@ -148,11 +150,14 @@ struct CloudflareTokenPromptView: View {
             )
             .font(.footnote)
             .foregroundStyle(.green)
-        case .failed(let message):
-            Text(message)
-                .font(.footnote)
-                .foregroundStyle(.red)
-                .fixedSize(horizontal: false, vertical: true)
+        case .failed(let message, let detail):
+            VStack(alignment: .leading, spacing: 4) {
+                Text(message)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let detail { FailureDetailsView(detail: detail) }
+            }
         }
     }
 

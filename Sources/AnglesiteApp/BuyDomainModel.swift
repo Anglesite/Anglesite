@@ -173,8 +173,8 @@ final class BuyDomainModel {
             tokenVerification = .idle
             queryInput = query
             submitSearch()
-        case .stay(let message):
-            tokenVerification = .failed(message: message)
+        case .stay(let message, let detail):
+            tokenVerification = .failed(message: message, detail: detail)
         case .abort:
             tokenVerification = .idle
         }

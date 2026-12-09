@@ -79,10 +79,14 @@ struct CloudflareAPITokenVerifierTests {
         let verifier = CloudflareAPITokenVerifier(transport: Self.transport(
             verify: (503, #"{"success":false,"errors":[{"code":10000,"message":"service unavailable"}]}"#)))
         let result = await verifier.verify(token: "valid-but-cf-is-down", siteDirectory: Self.siteDir)
-        guard case .failure(.unavailable) = result else {
+        guard case .failure(let error) = result, case .unavailable = error else {
             Issue.record("expected .unavailable, got \(result)")
             return
         }
+        // #2292: the HTTP status is for Show Details, not the owner sentence.
+        #expect(!error.userMessage.contains("HTTP"))
+        #expect(!error.userMessage.contains("503"))
+        #expect(error.technicalDetail?.contains("503") == true)
     }
 
     @Test("the request carries the bearer token and hits the verify endpoint")
