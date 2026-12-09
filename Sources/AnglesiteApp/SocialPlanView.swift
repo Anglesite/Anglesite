@@ -41,7 +41,7 @@ struct SocialPlanView: View {
                     HStack {
                         Spacer()
                         if model.saved { Label("Saved", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
-                        Button("Save to docs/social-calendar.md") { model.save() }
+                        Button("Save") { model.save() }
                             .keyboardShortcut(.defaultAction)
                             .disabled(model.saved)
                     }
@@ -52,6 +52,9 @@ struct SocialPlanView: View {
             }
             if let error = model.errorMessage {
                 Text(error).foregroundStyle(.red).font(.callout)
+                if let detail = model.errorDetail {
+                    FailureDetailsView(detail: detail)
+                }
             }
         }
         .padding(20)

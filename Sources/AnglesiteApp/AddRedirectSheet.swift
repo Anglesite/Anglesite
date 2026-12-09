@@ -10,15 +10,15 @@ import AnglesiteCore
 /// no-op, matching the delete's "you can always add one later in Site Settings → Redirects" framing.
 struct AddRedirectSheet: View {
     let source: String
-    /// Returns `nil` on success, or the underlying error message to display on failure — so a
-    /// validation rejection (e.g. a duplicate source) surfaces its real reason here rather than a
-    /// generic message.
-    let onSave: (_ destination: String, _ code: RedirectsStore.RedirectEntry.Code) async -> String?
+    /// Returns `nil` on success, or the owner copy to display on failure (#2292) — so a
+    /// validation rejection (e.g. a duplicate source) says what to change rather than a generic
+    /// message. The raw reason is under Show Details.
+    let onSave: (_ destination: String, _ code: RedirectsStore.RedirectEntry.Code) async -> OwnerFacingCopy.Failure?
 
     @Environment(\.dismiss) private var dismiss
     @State private var destination: String = ""
     @State private var code: RedirectsStore.RedirectEntry.Code = .permanent
-    @State private var saveError: String?
+    @State private var saveError: OwnerFacingCopy.Failure?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -33,9 +33,12 @@ struct AddRedirectSheet: View {
             }
             .pickerStyle(.segmented)
             if let saveError {
-                Label(saveError, systemImage: "exclamationmark.triangle.fill")
+                Label(saveError.summary, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
                     .font(.callout)
+                if let detail = saveError.detail {
+                    FailureDetailsView(detail: detail)
+                }
             }
             HStack {
                 Spacer()

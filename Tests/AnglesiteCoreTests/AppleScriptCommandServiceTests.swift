@@ -51,6 +51,57 @@ struct AppleScriptCommandServiceTests {
         #expect(dialog == "Deployed to https://example.com.")
     }
 
+    @Test("script error text keeps command errors and hides other errors' raw text (#2292)")
+    func scriptErrorMessage() {
+        typealias Service = AppleScriptCommandService
+        #expect(
+            Service.scriptErrorMessage(for: Service.CommandError.missingParameter("name"))
+                == "The command needs a name parameter. Add it, then run the script again."
+        )
+        #expect(
+            Service.scriptErrorMessage(for: Service.CommandError.siteNotFound("Alp"))
+                == "Could not find a registered Anglesite site matching Alp. Open the site in Anglesite once, then run the script again."
+        )
+        #expect(
+            Service.scriptErrorMessage(for: Service.CommandError.ambiguousSite("Alpha", matches: ["Alpha", "Alpha"]))
+                == "More than one site matches Alpha: Alpha, Alpha. Specify the site by its UUID or package path instead."
+        )
+
+        let raw = CocoaError(.fileReadNoPermission, userInfo: [NSFilePathErrorKey: "/Users/owner/Library/recents.json"])
+        let message = Service.scriptErrorMessage(for: raw)
+        #expect(message == "Anglesite could not finish the command. Run the script again.")
+        #expect(!message.contains("/Users/"))
+
+        let unreadable = Service.scriptErrorMessage(for: Service.SiteListUnreadable(underlying: raw))
+        #expect(unreadable == "Anglesite could not read its list of sites. No site was changed. Quit Anglesite and open it again, then run the script again.")
+        #expect(!unreadable.contains("/Users/"))
+    }
+
+    @Test("only errors outside the script's own input are logged, with the underlying error (#2292)")
+    func loggedError() {
+        typealias Service = AppleScriptCommandService
+        let raw = CocoaError(.fileReadNoPermission)
+        #expect(Service.loggedError(for: Service.CommandError.missingParameter("name")) == nil)
+        #expect((Service.loggedError(for: Service.SiteListUnreadable(underlying: raw)) as? CocoaError) == raw)
+        #expect((Service.loggedError(for: raw) as? CocoaError) == raw)
+    }
+
+    @Test("a failed read of the site list is reported as SiteListUnreadable (#2292)")
+    func unreadableSiteList() async throws {
+        let fixture = try await Fixture()
+        let service = AppleScriptCommandService(
+            store: fixture.store,
+            loadSites: { throw CocoaError(.fileReadCorruptFile) }
+        )
+
+        do {
+            _ = try await service.resolveSite("Alpha")
+            Issue.record("expected SiteListUnreadable")
+        } catch let error as AppleScriptCommandService.SiteListUnreadable {
+            #expect((error.underlying as? CocoaError)?.code == .fileReadCorruptFile)
+        }
+    }
+
     @Test("site status reports graph counts")
     func statusUsesContentGraph() async throws {
         let fixture = try await Fixture()

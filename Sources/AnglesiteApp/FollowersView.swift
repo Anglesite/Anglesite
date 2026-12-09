@@ -90,10 +90,10 @@ struct FollowersView: View {
                 // Below the fixed-height list, not in it: a note wraps to several lines and its
                 // Show Details opens, so it must size to its content (#2386 review).
                 if let failure = followers.pendingActionFailure {
-                    failureNote(failure).padding(.horizontal).padding(.bottom, 8)
+                    FailureNote(failure: failure).padding(.horizontal).padding(.bottom, 8)
                 }
                 if let failure = pendingUnreachableFailure {
-                    failureNote(failure).padding(.horizontal).padding(.bottom, 8)
+                    FailureNote(failure: failure).padding(.horizontal).padding(.bottom, 8)
                 }
                 Divider()
             }
@@ -155,7 +155,7 @@ struct FollowersView: View {
                     // A paging failure is additive, not fatal — it annotates the list instead of
                     // replacing it, so the rows already loaded stay reachable.
                     if let failure = followers.loadMoreFailure {
-                        failureNote(failure)
+                        FailureNote(failure: failure)
                     }
                 }
             }
@@ -222,23 +222,6 @@ struct FollowersView: View {
         // `iconURL` is `nil` unless the fetched value was HTTPS — `ActorProfileFetcher` drops
         // insecure ones, so this never loads an avatar over plaintext.
         FollowerAvatar(url: iconURL, loader: followers.avatarLoader)
-    }
-
-    /// An additive failure under a list (Load More, a pending load, or an Accept/Reject): the
-    /// owner sentence, then the raw reason under Show Details (#2292). The rows stay on screen.
-    @ViewBuilder
-    private func failureNote(_ failure: OwnerFacingCopy.Failure) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Label {
-                Text(failure.summary)
-            } icon: {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
-            }
-            .font(.caption)
-            if let detail = failure.detail {
-                FailureDetailsView(detail: detail)
-            }
-        }
     }
 
     /// `title` is static UI copy and localizes via the `LocalizedStringKey` overload. `detail` is
