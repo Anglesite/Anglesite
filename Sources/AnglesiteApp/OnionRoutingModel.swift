@@ -169,7 +169,7 @@ final class OnionRoutingModel {
             message: OwnerPhrasing.compose(
                 happened: CloudflareTokenMessage.notFound,
                 safe: step.safe,
-                next: String(localized: "Add one in Settings → Credentials, then try again.")))
+                next: String(localized: "Open Settings to sign in, then try again.")))
     }
 
     /// No Cloudflare zone matched the typed domain. Nothing was thrown, so the technical hint

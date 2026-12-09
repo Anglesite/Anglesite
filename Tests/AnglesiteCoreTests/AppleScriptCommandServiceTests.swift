@@ -48,7 +48,7 @@ struct AppleScriptCommandServiceTests {
         }
 
         let dialog = try await service.deploySite("Alpha", allowingUnattended: true)
-        #expect(dialog == "Deployed to https://example.com.")
+        #expect(dialog == "Published to https://example.com.")
     }
 
     @Test("site status reports graph counts")

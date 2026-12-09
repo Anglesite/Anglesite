@@ -67,9 +67,6 @@
     "Decide Later" : {
 
     },
-    "Deploy this site from Anglesite on your Mac first, then come back to post from here." : {
-
-    },
     "Dismiss" : {
 
     },
@@ -115,10 +112,10 @@
     "No sites found — create a site in Anglesite on your Mac first." : {
 
     },
-    "Not Deployed Yet" : {
+    "Not Now" : {
 
     },
-    "Not Now" : {
+    "Not Published Yet" : {
 
     },
     "Nothing Selected" : {
@@ -152,6 +149,9 @@
 
     },
     "Publish" : {
+
+    },
+    "Publish this site from Anglesite on your Mac first, then come back to post from here." : {
 
     },
     "Published — site rebuilding." : {
@@ -259,10 +259,10 @@
     "This post's type isn't one this app can edit." : {
 
     },
-    "This site doesn't offer IndieAuth sign-in yet. Update and redeploy it from Anglesite on your Mac." : {
+    "This site can't accept posts from your iPhone yet. Update Anglesite on your Mac, then publish the site again." : {
 
     },
-    "This site's Worker doesn't include Micropub yet. Update and redeploy it from Anglesite on your Mac." : {
+    "This site doesn't offer sign-in yet. Update Anglesite on your Mac, then publish the site again." : {
 
     },
     "Try Again" : {
