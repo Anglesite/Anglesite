@@ -63,9 +63,9 @@ struct SiteSignInScreen: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .needsDeployedSite:
             ContentUnavailableView {
-                Label("Not Deployed Yet", systemImage: "icloud.and.arrow.up")
+                Label("Not Published Yet", systemImage: "icloud.and.arrow.up")
             } description: {
-                Text("Deploy this site from Anglesite on your Mac first, then come back to post from here.")
+                Text("Publish this site from Anglesite on your Mac first, then come back to post from here.")
             }
         case .signedOut:
             signInPrompt(
@@ -150,13 +150,13 @@ struct SiteSignInScreen: View {
             ContentUnavailableView {
                 Label("Posting Not Available", systemImage: "square.and.pencil")
             } description: {
-                Text("This site's Worker doesn't include Micropub yet. Update and redeploy it from Anglesite on your Mac.")
+                Text("This site can't accept posts from your iPhone yet. Update Anglesite on your Mac, then publish the site again.")
             }
         case .indieAuthNotSupported:
             ContentUnavailableView {
                 Label("Sign-In Not Available", systemImage: "person.crop.circle.badge.questionmark")
             } description: {
-                Text("This site doesn't offer IndieAuth sign-in yet. Update and redeploy it from Anglesite on your Mac.")
+                Text("This site doesn't offer sign-in yet. Update Anglesite on your Mac, then publish the site again.")
             }
         case .siteUnreachable:
             ContentUnavailableView {

@@ -5,8 +5,11 @@ import { gateModulesIn, isVendoredChunk, registersGate, REQUIRED_GATE_MODULES } 
 test("a chunk is vendored only when every module is dependency code", () => {
   assert.equal(isVendoredChunk(["/site/node_modules/emdash/dist/a.js", "\0virtual:emdash/admin-registry"]), true);
   assert.equal(isVendoredChunk(["/site/node_modules/emdash/dist/a.js", "\0virtual:emdash/auth-providers"]), true);
+  // EmDash 1.7 puts its plugin-admin loader and entry stubs in the same admin chunk.
+  assert.equal(isVendoredChunk(["\0virtual:emdash/admin-loader", "\0virtual:emdash/auth-providers"]), true);
+  assert.equal(isVendoredChunk(["/site/node_modules/emdash/dist/a.js", "\0virtual:emdash/admin-entry"]), true);
   assert.equal(isVendoredChunk(["/site/node_modules/emdash/dist/a.js", "/site/src/pages/index.astro"]), false);
-  // Only EmDash's two admin-UI registries count. Its other generated modules come from the site's
+  // Only EmDash's admin-UI modules count. Its other generated modules come from the site's
   // config and seed, and any other virtual module may carry site content.
   assert.equal(isVendoredChunk(["/site/node_modules/emdash/dist/a.js", "\0virtual:emdash/config"]), false);
   assert.equal(isVendoredChunk(["/site/node_modules/emdash/dist/a.js", "\0virtual:astro:content"]), false);

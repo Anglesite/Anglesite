@@ -53,6 +53,37 @@ enum WYSIWYGImageDropHandler {
         return nil
     }
 
+    /// What a drop carries, decided before any bytes are read (#2366).
+    enum DropContent: Equatable {
+        /// A sound or video file: starts the matching player block.
+        case media(url: URL, kind: WYSIWYGMediaFileKind)
+        /// A picture (Photos, or a Finder image file): the image path below handles it.
+        case image
+        /// A Finder file that is neither: refused (and logged) without reading it, so an `.avi`
+        /// or `.mkv` is never read into memory as would-be image bytes.
+        case unsupported(fileName: String)
+    }
+
+    /// Classifies a drop by its first item, from its type and file name only.
+    static func classify(_ providers: [NSItemProvider], logCenter: LogCenter = .shared) async -> DropContent {
+        guard let provider = providers.first,
+              !provider.hasItemConformingToTypeIdentifier(UTType.image.identifier),
+              provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier),
+              let urlData = try? await loadDataRepresentation(provider, typeIdentifier: UTType.fileURL.identifier),
+              let url = URL(dataRepresentation: urlData, relativeTo: nil)
+        else { return .image }
+        if let kind = WYSIWYGMediaFileKind.player(forFileNamed: url.lastPathComponent) {
+            return .media(url: url, kind: kind)
+        }
+        if WYSIWYGMediaFileKind.image.accepts(fileNamed: url.lastPathComponent) {
+            return .image
+        }
+        await logCenter.append(
+            source: logSource, stream: .stderr,
+            text: "dropped \(url.lastPathComponent) isn't a picture, sound file or video the editor can use — ignoring drop")
+        return .unsupported(fileName: url.lastPathComponent)
+    }
+
     private static func loadDataRepresentation(_ provider: NSItemProvider, typeIdentifier: String) async throws -> Data {
         try await withCheckedThrowingContinuation { continuation in
             provider.loadDataRepresentation(forTypeIdentifier: typeIdentifier) { data, error in

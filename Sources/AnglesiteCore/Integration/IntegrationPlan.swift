@@ -60,6 +60,24 @@ public struct OperationPlan: Sendable, Equatable {
     public init(integrationID: IntegrationID, steps: [PlannedStep], warnings: [PlanWarning]) {
         self.integrationID = integrationID; self.steps = steps; self.warnings = warnings
     }
+    /// Every file under `Source/` that applying this plan can write, in step order, without
+    /// repeats (#2344): each step's file, and `.site-config` for config and security-policy steps
+    /// (``IntegrationScaffolder`` batches those into that one file). An accepted chat setup
+    /// snapshots these for one ⌘Z step.
+    public var writtenRelativePaths: [String] {
+        var paths: [String] = []
+        func add(_ path: String) { if !paths.contains(path) { paths.append(path) } }
+        for step in steps {
+            switch step {
+            case .createFile(let path, _): add(path)
+            case .injectAnchor(let file, _, _, _, _): add(file)
+            case .appendLine(let path, _): add(path)
+            case .upsertConfig, .addCSP: add(".site-config")
+            }
+        }
+        return paths
+    }
+
     /// One plain-language line per step (plus one per warning) for the wizard's review screen —
     /// what will happen to the site, not the raw operation data.
     public var summary: String {

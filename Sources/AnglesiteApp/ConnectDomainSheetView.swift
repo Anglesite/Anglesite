@@ -28,7 +28,7 @@ struct ConnectDomainSheetView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Connect a Domain").font(.title3).fontWeight(.semibold)
-                Text("Replace the workers.dev address with your own.")
+                Text("Give your site an address of your own.")
                     .font(.callout).foregroundStyle(.secondary)
             }
             Spacer()
@@ -67,7 +67,7 @@ struct ConnectDomainSheetView: View {
                     .accessibilityLabel("Domain")
                     .textFieldStyle(.roundedBorder)
                     .onSubmit { model.submitTransfer() }
-                Text("Keep it at your current registrar — you'll add it to Cloudflare and point its nameservers there. We'll connect it automatically on your next Publish once that's done.")
+                Text("Keep it with the company you bought it from. You'll change one setting there so the address points to Cloudflare. Anglesite connects it to your site the next time you publish.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Button("Connect") { model.submitTransfer() }
@@ -79,7 +79,7 @@ struct ConnectDomainSheetView: View {
         case .connected(let hostname):
             VStack(alignment: .leading, spacing: 8) {
                 Label("We'll connect \(hostname) on your next Publish.", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
+                    .labelStyle(.status(.success))
                 registrarInfoView
                 Button("Use a Different Domain") { model.beginChangeDomain() }
                     .buttonStyle(.link)

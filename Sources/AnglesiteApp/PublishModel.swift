@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import AnglesiteCore
 
@@ -20,7 +21,7 @@ final class PublishModel {
 
     /// Progress of verifying a pasted GitHub token, consumed by `GitHubTokenPromptView`'s status
     /// line and button-enabled logic. Shaped like `CloudflareTokenVerification`
-    /// (`CloudflareTokenPromptView.swift`) — kept as a separate type rather than shared, since the
+    /// (`CloudflareTokenVerification.swift`) — kept as a separate type rather than shared, since the
     /// two prompts (GitHub vs. Cloudflare tokens) have no other coupling.
     enum TokenVerification: Equatable {
         case idle
@@ -38,8 +39,15 @@ final class PublishModel {
     /// Bound to the blocked sheet in `SiteWindow` for the `.blocked` phase (#1959) — dismiss-only,
     /// like `DeployModel.blockedPresented`.
     var blockedPresented: Bool = false
-    /// Bound to `GitHubTokenPromptView` when the provider needs a GitHub token.
+    /// Bound to `GitHubTokenPromptView` when the provider needs a GitHub token and no GitHub App
+    /// is registered for sign-in.
     var tokenPromptPresented: Bool = false
+    /// Bound to `GitHubSignInView` when the provider needs a GitHub token and the Anglesite GitHub
+    /// App is registered (#2310).
+    var signInPresented: Bool = false
+    /// The GitHub sign-in, or `nil` while no GitHub App is registered
+    /// (`GitHubAppRegistration.anglesite`) — then the pasted-token prompt stays.
+    let gitHubSignIn: GitHubSignInModel?
     private(set) var tokenVerification: TokenVerification = .idle
 
     var isRunning: Bool { if case .running = phase { return true }; return false }
@@ -51,16 +59,48 @@ final class PublishModel {
     private var refreshTask: Task<Void, Never>?
     /// Site parked while the token prompt is open; retried once a token verifies. `nil` outside
     /// that flow.
-    private var pendingPublish: (siteID: String, source: URL, repoName: String)?
+    /// `snapshot` carries "Publish Current Files Only" across the prompt (#2350).
+    private var pendingPublish: (siteID: String, source: URL, repoName: String, snapshot: Bool)?
+    /// The most recent publish, for "Publish Current Files Only" (#2350).
+    private var lastPublish: (siteID: String, source: URL, repoName: String, snapshot: Bool)?
+    /// Refreshes a GitHub sign-in that is about to expire, before each publish reads the token.
+    private let refreshSignIn: @MainActor () async -> Void
 
+    /// - gitHubApp: the GitHub App to sign in with; `nil` keeps the pasted-token prompt.
+    /// - gitHubSignIn: tests inject a model; production builds one from `gitHubApp`.
+    /// - refreshSignIn: tests inject a stub; production refreshes and checks the sign-in through
+    ///   `GitHubOAuthTokenSource.shared`.
     init(
         bootstrap: RepoBootstrap = .live(),
         verifier: GitHubTokenVerifying = GitHubAPITokenVerifier(),
-        keychain: KeychainStore = KeychainStore()
+        keychain: KeychainStore = KeychainStore(),
+        gitHubApp: GitHubAppRegistration? = GitHubAppRegistration.anglesite,
+        gitHubSignIn: GitHubSignInModel? = nil,
+        refreshSignIn: (@MainActor () async -> Void)? = nil
     ) {
         self.bootstrap = bootstrap
         self.onboarding = GitHubTokenOnboarding(verifier: verifier)
         self.keychain = keychain
+        self.gitHubSignIn = gitHubSignIn ?? gitHubApp.map { registration in
+            GitHubSignInModel(
+                registration: registration,
+                copyToClipboard: { code in
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(code, forType: .string)
+                },
+                openURL: { NSWorkspace.shared.open($0) })
+        }
+        self.refreshSignIn = refreshSignIn ?? {
+            guard let gitHubApp else { return }
+            let client = GitHubDeviceFlowClient()
+            // Also checks that GitHub still accepts the sign-in, so a revoked one brings the
+            // sign-in sheet back instead of failing every publish.
+            _ = await GitHubOAuthTokenSource.shared.refreshIfNeeded(
+                in: keychain,
+                refresh: { try await client.refresh(clientID: gitHubApp.clientID, refreshToken: $0) },
+                verifier: verifier)
+        }
+        self.gitHubSignIn?.onConnected = { [weak self] account in self?.signInConnected(account) }
     }
 
     /// Cheap read of `origin` to decide the toolbar label. Safe to call on window open; a rapid
@@ -109,7 +149,7 @@ final class PublishModel {
             pendingPublish = nil
             tokenPromptPresented = false
             tokenVerification = .idle
-            start(siteID: pending.siteID, source: pending.source, repoName: pending.repoName)
+            start(siteID: pending.siteID, source: pending.source, repoName: pending.repoName, snapshot: pending.snapshot)
         case .stay(let message):
             tokenVerification = .failed(message: message)
         case .abort:
@@ -120,6 +160,24 @@ final class PublishModel {
             pendingPublish = nil
             tokenVerification = .idle
         }
+    }
+
+    /// The sign-in sheet finished: remember the account and continue the parked publish.
+    private func signInConnected(_ account: GitHubAccount) {
+        AppSettings.shared.gitHubAccount = account
+        signInPresented = false
+        guard let pending = pendingPublish else { return }
+        pendingPublish = nil
+        start(siteID: pending.siteID, source: pending.source, repoName: pending.repoName, snapshot: pending.snapshot)
+    }
+
+    /// Cancel on the sign-in sheet, or the sheet closing any other way (`SiteWindow`'s
+    /// `onDismiss`). After a successful sign-in the parked publish has already restarted, so this
+    /// only resets the sheet's model.
+    func cancelSignIn() {
+        pendingPublish = nil
+        signInPresented = false
+        gitHubSignIn?.cancel()
     }
 
     func cancelTokenPrompt() {
@@ -139,20 +197,30 @@ final class PublishModel {
 
     func dismiss() { sheetPresented = false }
 
-    /// The blocked sheet's only action (#1959).
+    /// The blocked sheet's "Later" (#1959).
     func dismissBlocked() { blockedPresented = false }
+
+    /// The blocked sheet's "Publish Current Files Only" (#2350): closes the sheet and publishes
+    /// again, sending the current files without the earlier versions.
+    func publishCurrentFilesOnly() {
+        blockedPresented = false
+        guard let lastPublish else { return }
+        start(siteID: lastPublish.siteID, source: lastPublish.source, repoName: lastPublish.repoName, snapshot: true)
+    }
 
     /// Single entry point for kicking off a publish. The `guard` is the only concurrency gate —
     /// it prevents both a second toolbar tap and `verifyAndSaveToken` from opening a second
     /// `consume` loop over the same window.
-    private func start(siteID: String, source: URL, repoName: String) {
+    private func start(siteID: String, source: URL, repoName: String, snapshot: Bool = false) {
         guard !isRunning else { return }
+        lastPublish = (siteID, source, repoName, snapshot)
         phase = .running(milestone: "Starting…")
         sheetPresented = true
         blockedPresented = false
         inFlight = Task {
+            await self.refreshSignIn()
             await self.consume(
-                bootstrap.publish(siteID: siteID, source: source, repoName: repoName, isPrivate: true),
+                bootstrap.publish(siteID: siteID, source: source, repoName: repoName, isPrivate: true, snapshot: snapshot),
                 siteID: siteID,
                 source: source,
                 repoName: repoName
@@ -166,10 +234,16 @@ final class PublishModel {
             case .progress(_, let message): phase = .running(milestone: message)
             case .needsAuth:
                 phase = .needsAuth
-                pendingPublish = (siteID, source, repoName)
-                tokenVerification = .idle
-                tokenPromptPresented = true
+                pendingPublish = lastPublish ?? (siteID, source, repoName, false)
                 sheetPresented = false
+                if let gitHubSignIn {
+                    // Start from the explanation, whatever an earlier sign-in left behind.
+                    gitHubSignIn.cancel()
+                    signInPresented = true
+                } else {
+                    tokenVerification = .idle
+                    tokenPromptPresented = true
+                }
             case .published(let repo):
                 phase = .published(repo)
                 existingRemote = repo

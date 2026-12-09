@@ -85,7 +85,10 @@ markers (D6), it is app-owned state, never in `Source/`:
 | `restoredFrom` | `wentBack` only: the `versionID` of the entry gone back to. Going back makes a **new** version (§3), so this links it to the version it reproduces. A `wentBack` entry copies that entry's `sourceCommit` and points at the same `assetManifest` (a reference, not a copy), so the resume question (§4) has a commit to restore and the next publish's `changedPages` compares against the pages actually live. |
 
 The deploy also gains `--tag anglesite --message "<summary>"`, so the history reads sensibly in
-Cloudflare's own dashboard. The summary is plain text, e.g. "Updated Home, Menu".
+Cloudflare's own dashboard. The summary is plain text built from the same manifest comparison as
+`changedPages`, naming up to ten routes ("Changed /, /menu/ and 3 more", within Cloudflare's
+1000-byte limit), "No page changes", or "Published with Anglesite" for the first recorded
+publish. Owner-facing page names come with the Earlier Versions window (slice 3).
 
 The file keeps the entries for versions Cloudflare still has, and is trimmed to the 100 most
 recent. Versions published before this feature, or from outside the app (e.g. `wrangler deploy`
@@ -135,7 +138,7 @@ going back (§3) depends on the app's own copy.
 
 ### 2. Earlier Versions window
 
-**Publish ▸ Earlier Versions…** (a menu item, as `docs/mac-assed-app-spec.md` expects) and a
+**Website ▸ Earlier Versions…** (a menu item, as `docs/mac-assed-app-spec.md` expects) and a
 "See earlier versions" link in the publish-status popover (`PublishStatusView`) open a sheet on
 the site window:
 
@@ -170,7 +173,14 @@ and page names, and never "commit", "deployment", "rollback" or "Worker".
    old version itself live. Read the chosen version's code
    (`GET …/workers/scripts/{name}/content/v2?version={id}`) and its bindings and compatibility
    settings (`GET …/versions/{id}`). Upload them with the secret bindings left out and
-   `keep_bindings: ["secret_text"]`, so Cloudflare carries the current secrets over. The app
+   `keep_bindings: ["secret_text", "secret_key"]`, so Cloudflare carries the current secrets
+   over. Runtime settings map as measured in "Spike: going back on a configured site".
+   A name that was plain text then and is a secret now would be both sent and kept, which
+   Cloudflare refuses ("the site's settings have changed"). A name that was a secret then and
+   isn't one now would leave the old code without it, so the read-back check also requires every
+   secret the chosen version had, and stops going back if one is missing. The new version's own
+   message says it's a copy; "Went back to…" goes on the deployment, so a copy that is never
+   put live doesn't claim the site went back. The app
    never sends or needs secret values.
    The static files come from the chosen entry's `assetManifest`: open an assets upload session
    (`POST …/workers/scripts/{name}/assets-upload-session`) with that manifest, and put the
@@ -237,8 +247,9 @@ owner decides what happens to that newer work.
   this makes a new version from that row (§3) rather than putting the old one live, and "Live now"
   moves back to that row. **Edit ▸ Undo
   Go Back** offers the same while the sheet is open, as Mac Undo conventions expect.
-- **Manual pause.** **Publish ▸ Pause Automatic Publishing** and **Resume Publishing** are
-  available at any time, not only after going back. This gives owners a way to hold publishing
+- **Manual pause.** **Website ▸ Pause Automatic Publishing** and **Resume Publishing** (one
+  item that names what it will do, after Publish Site…) are available at any time, not only
+  after going back. The pause is per site. This gives owners a way to hold publishing
   while they make a set of related changes.
 
 ### 5. Failures, in owner terms
@@ -258,8 +269,9 @@ owner decides what happens to that newer work.
 
 Going back is reversible from the same place it started, so SC 3.3.4 is met without a
 confirmation step. The sheet is fully keyboard-operable: a list with arrow keys, then Return on
-the action. Every state change ("Went back to Tuesday's version", "Publishing paused",
-"Publishing resumed") is announced through `PublishStatus`'s VoiceOver rules. Times are shown
+the action. Every state change ("Went back to Tuesday's version", "Publishing paused") is
+announced through `PublishStatus`'s VoiceOver rules, except "Publishing resumed", which is
+announced the moment the owner resumes rather than after the next publish. Times are shown
 relatively and spoken absolutely ("Tuesday, December 1 at 3:12 PM").
 
 ## Implementation slices
@@ -268,12 +280,34 @@ relatively and spoken absolutely ("Tuesday, December 1 at 3:12 PM").
    each publish, and write `Config/publish-history.json` with each publish's verified asset
    manifest (§1). It is `AnglesiteCore` plus one template script (`scripts/asset-manifest.ts`),
    tested against recorded API responses and a wrangler fixture. It is useful on its own:
-   Cloudflare's dashboard becomes readable. The script lands first, on its own.
+   Cloudflare's dashboard becomes readable. The script lands first, on its own (#2335); the
+   wiring follows (`PublishHistoryRecorder`, called from `CloudflareDeployTarget.publish` on
+   every Cloudflare path, so a provision or EmDash publish is recorded too). Recording never
+   fails a publish: each problem is logged and the entry is kept with what is known. It runs
+   inline, during "Finishing up…", because the next publish's message reads the history it
+   writes: usually one deployments read and one upload-session check, and at most three
+   retries with 1 s, 2 s and 3 s back-off when Cloudflare doesn't show the new version yet. The
+   version is matched by the `Current Version ID` wrangler prints, so a stale read of the
+   previous publish is never recorded as this one.
 2. **Pause.** Add the queue `paused` state, `PublishStatus.paused`, the menu items and the
-   popover actions. This also needs no Cloudflare work.
+   popover actions. This also needs no Cloudflare work. Until slice 3, the popover offers only
+   **Resume Publishing** (no ellipsis: with nothing gone back to, resuming never asks), and
+   "Waiting to publish" changes its Differentiate Without Color symbol to `hourglass`, so
+   `pause.circle` means paused only. A publish already running when the owner pauses finishes;
+   a success then settles on paused.
 3. **Go back.** Add the new-version upload and the deployments `POST` (§3), the Earlier Versions
    sheet, the error mapping and the Undo. On a Static Assets site, only versions published
-   after slice 1 can be gone back to.
+   after slice 1 can be gone back to. The engine (`PublishGoBack`, `AnglesiteCore`) lands
+   first, tested against the responses recorded in "Spike: going back on a configured site";
+   the sheet, menu item and Undo follow. In the sheet, the rows and "what going back changes"
+   come from `EarlierVersions` (`AnglesiteCore`); page names come from routes (`/our-menu/` →
+   "Our menu") until pages have titles to hand. Undo Go Back goes back to the row that was live
+   and is offered only while the sheet is open; it has no Redo, since going back again from
+   the list does the same. Offline shows the §5 message after the attempt rather than
+   disabling the button ahead of it. Before deploying, the engine reads the new version
+   back and compares its code, runtime settings and bindings with the chosen one's (secrets
+   and `last_deployed_from` aside). Anything the copy didn't carry stops it before it goes
+   live, and the details go to the log.
 4. **Resume decision.** Add the resume question and "Keep … and edit from there", the new git
    commit restoring `sourceCommit`.
 
@@ -321,6 +355,25 @@ One limit was in this test environment only: its network proxy injects the API t
 to the upload service's own host (`api.workers.cloudflare.com/assets/public/upload`), which
 Cloudflare's 401 names. The app and wrangler talk to Cloudflare directly and aren't affected.
 
+## Spike: going back on a configured site
+
+Measured 2026-12-08 on a throwaway Worker deployed by the template's pinned wrangler with the
+settings an Anglesite site uses: `run_worker_first` routes, `html_handling`,
+`not_found_handling = "404-page"`, `nodejs_compat`, a KV namespace, a plain-text variable, a
+secret and observability (all deleted afterwards). D1 was left out: the account was at its
+database limit.
+
+| Step | Result |
+|---|---|
+| `GET …/versions/{v1}` | `resources.script` (`etag`, `handlers`, `last_deployed_from`), `resources.script_runtime` (`assets`, `compatibility_date`, `compatibility_flags`, `usage_model`) and `resources.bindings`. **Observability isn't versioned.** |
+| `GET …/content/v2?version={v1}` | multipart, parts in no fixed order (`worker.js.map` first); the `cf-entrypoint` header names the main module |
+| `script_runtime.assets` as read | adds read-only `static_routing` and `serve_directly`, and names the route list `raw_run_worker_first`. Sent back as read, **the routes were dropped** |
+| Upload with `raw_run_worker_first` sent as `run_worker_first`, the two read-only fields left out, secrets kept with `keep_bindings` | read back identical to v1: script etag, runtime settings and bindings, plus today's `SECRET` |
+| Deploy at 100%, no `force` | pages "v1", 404 page "v1", `/x/*` reached the Worker with `PLAIN=v1`, `SECRET=s2`, KV and `nodejs_compat` working; the deployments list shows the "Went back to…" message |
+
+Each secret edit also makes its own unlabeled version and deployment. The Earlier Versions
+list never shows them: it is built from the app's own publish history (§1), not Cloudflare's.
+
 ## Open questions
 
 1. **How long Cloudflare keeps an old version's files.** The spike showed that files survive a
@@ -334,4 +387,5 @@ Cloudflare's 401 names. The app and wrangler talk to Cloudflare directly and are
    for those sites.
 3. **Retention wording.** Should the footnote name 30 days, or the owner-facing rule "about the
    last month, and at least your last 100 publishes"?
-4. **Manual pause scope.** Is a manual pause per site (proposed), or app-wide?
+4. **Manual pause scope.** *Resolved 2026-12-08 (owner): per site.* The pause lives in each
+   site's `Config/invisible-publish-queue.json`.

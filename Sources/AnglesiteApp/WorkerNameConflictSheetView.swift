@@ -1,10 +1,12 @@
 import SwiftUI
 import AnglesiteCore
 
-/// Sheet shown when `DeployCommand` detects that this site's Worker name already exists on the
-/// connected Cloudflare account, and this site has never deployed before (#740) — refusing to
-/// silently let `wrangler deploy` take over an unrelated (or stale) Worker. Offers a text field
-/// to pick a different name, prefilled with a `<name>-2` suggestion, then retries the deploy.
+/// Fallback sheet for a Worker-name collision at first deploy (#740). Normally `DeployModel`
+/// picks a free `<name>-N` for the owner and publishes again without asking (#2291). This sheet
+/// appears only when that can't finish: writing the new name failed, or
+/// `DeployModel.maxAutomaticRenames` names in a row were already taken. It still refuses to let
+/// `wrangler deploy` take over the existing Worker. The copy talks about the site's name and
+/// address, never "Worker". Prefilled with a `<name>-2` suggestion, then retries the deploy.
 struct WorkerNameConflictSheetView: View {
     let model: DeployModel
     let takenName: String
@@ -24,23 +26,28 @@ struct WorkerNameConflictSheetView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Worker name already in use")
+                Text("Choose a different name for your site")
                     .font(.headline)
-                Text("“\(takenName)” already exists on your connected Cloudflare account. Choose a different name to publish this site under.")
+                Text("Another site on your Cloudflare account already uses “\(takenName)”, and Anglesite couldn't choose a free name by itself. Until you connect your own address, visitors see this name in your site's address.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            TextField("Worker name", text: $newName)
-                .textFieldStyle(.roundedBorder)
-                .focused($fieldFocused)
-                .onSubmit { submit() }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("New name")
+                    .font(.subheadline)
+                TextField("New name", text: $newName)
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("New name")
+                    .focused($fieldFocused)
+                    .onSubmit { submit() }
+            }
 
             if let error = model.workerNameConflictError {
-                Text(error.summary)
+                StatusLabel(error.summary, tone: .danger)
                     .font(.footnote)
-                    .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
                 if let detail = error.detail { FailureDetailsView(detail: detail) }
             }
@@ -49,7 +56,7 @@ struct WorkerNameConflictSheetView: View {
                 Spacer()
                 Button("Cancel") { onCancel() }
                     .keyboardShortcut(.cancelAction)
-                Button("Rename & Retry") { submit() }
+                Button("Rename & Publish") { submit() }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
                     .disabled(!canSubmit)

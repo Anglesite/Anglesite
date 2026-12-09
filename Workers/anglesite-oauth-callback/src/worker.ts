@@ -24,8 +24,22 @@ const ATPROTO_CLIENT_METADATA_PATH = "/atproto/client-metadata.json";
 const ATPROTO_CALLBACK_PATH = "/atproto-callback";
 
 /// atproto OAuth client-metadata document. `client_id` must equal this document's own
-/// URL, per the atproto OAuth profile's "native" client shape. Scope and
-/// `dpop_bound_access_tokens` follow the design doc's client mechanics spec.
+/// URL, per the atproto OAuth profile's "native" client shape.
+/// `dpop_bound_access_tokens` follows the design doc's client mechanics spec.
+///
+/// `redirect_uris` must be exactly `ATProtoOAuthConfiguration.redirectURI` (#2360): the
+/// authorization server rejects a `redirect_uri` this document doesn't declare, and a
+/// native client's HTTPS redirect must share the `client_id`'s origin.
+/// `ATProtoOAuthClientMetadataTests` evaluates `ORIGIN` and the two path constants above
+/// against the app's values.
+///
+/// `scope` is granular (#2347): only the collections the app writes, plus image blobs.
+/// It must equal `ATProtoOAuthScope.requested` in
+/// `Sources/AnglesiteCore/ATProtoOAuthClient.swift` character for character — an
+/// authorization request's scope must be a subset of this one, and
+/// `ATProtoOAuthClientMetadataTests` fails if the two drift (it reads the scope string literal
+/// below, so keep it a plain string, not a computed value). Never add a transitional
+/// grant: `transition:generic` is app-password-level access to the whole account.
 const ATPROTO_CLIENT_METADATA = {
   client_id: `${ORIGIN}${ATPROTO_CLIENT_METADATA_PATH}`,
   client_name: "Anglesite",
@@ -36,7 +50,8 @@ const ATPROTO_CLIENT_METADATA = {
   application_type: "native",
   token_endpoint_auth_method: "none",
   dpop_bound_access_tokens: true,
-  scope: "atproto transition:generic",
+  scope:
+    "atproto repo:app.bsky.feed.post?action=create repo:site.standard.publication?action=create&action=update repo:site.standard.document repo:site.standard.graph.subscription blob:image/*",
 };
 
 // Fallback for when iOS doesn't intercept the redirect (e.g. the flow ran in a regular

@@ -6,7 +6,9 @@ import Foundation
 #if compiler(>=6.4) && canImport(FoundationModels)
 
 /// Post-processes a successful image-drop edit by generating alt text with the on-device vision
-/// model and applying it to the `<img>` (C.7, #157).
+/// model for the `<img>` (C.7, #157). With a `reviewer` (production, #2318) the description is
+/// offered to the owner as a suggestion and applied only on accept; without one it is applied
+/// directly, as before.
 ///
 /// Wired as ``MCPApplyEditRouter``'s post-processor: after the plugin writes a dropped image and
 /// returns `{ src, srcset }`, this resolves the written file, asks the model for a
@@ -21,15 +23,16 @@ public struct AltTextGenerator: Sendable {
     /// Produces alt text for the image at `imageURL`. Production wraps
     /// `FoundationModelAssistant.generateStructured(prompt:imageURL:context:resultType:)`.
     public typealias Producer = @Sendable (_ imageURL: URL, _ context: AssistantContext) async throws -> GeneratedAltText
-    /// Applies a follow-up edit (the generated `alt`/`role`). Production routes it through the
-    /// per-site `apply_edit` MCP tool.
-    public typealias Applier = @Sendable (_ edit: EditMessage) async -> Void
+    /// Applies a follow-up edit (the generated `alt`/`role`) and returns whether it applied.
+    /// Production routes it through the per-site `apply_edit` MCP tool.
+    public typealias Applier = @Sendable (_ edit: EditMessage) async -> Bool
 
     private let siteID: String
     private let siteDirectory: URL
     private let isEnabled: @Sendable () -> Bool
     private let produce: Producer
     private let apply: Applier
+    private let reviewer: AssistantProposalReviewer?
     private let log: @Sendable (String) async -> Void
 
     /// Creates a generator for one site.
@@ -44,6 +47,7 @@ public struct AltTextGenerator: Sendable {
         isEnabled: @escaping @Sendable () -> Bool,
         produce: @escaping Producer,
         apply: @escaping Applier,
+        reviewer: AssistantProposalReviewer? = nil,
         log: @escaping @Sendable (String) async -> Void = { _ in }
     ) {
         self.siteID = siteID
@@ -51,6 +55,7 @@ public struct AltTextGenerator: Sendable {
         self.isEnabled = isEnabled
         self.produce = produce
         self.apply = apply
+        self.reviewer = reviewer
         self.log = log
     }
 
@@ -77,10 +82,26 @@ public struct AltTextGenerator: Sendable {
             return
         }
 
+        if let reviewer {
+            // #2318: offer it; nothing is written until the owner accepts. One `alt` edit, so one
+            // undo step: `alt=""` alone already tells screen readers to skip a decorative image.
+            let proposal = AssistantProposal(
+                kind: .imageDescription,
+                text: alt.isDecorative ? "" : alt.altText,
+                filePaths: reply.file.map { [$0] } ?? [])
+            let apply = self.apply
+            _ = await reviewer(proposal) { chosen in
+                // #2330: report a failed edit, so the card says so instead of closing as if it
+                // worked.
+                await apply(Self.attrEdit(name: "alt", value: chosen, from: message))
+            }
+            return
+        }
+
         // Decorative ⇒ empty alt + role="presentation"; otherwise the descriptive alt.
-        await apply(attrEdit(name: "alt", value: alt.isDecorative ? "" : alt.altText, from: message))
+        _ = await apply(Self.attrEdit(name: "alt", value: alt.isDecorative ? "" : alt.altText, from: message))
         if alt.isDecorative {
-            await apply(attrEdit(name: "role", value: "presentation", from: message))
+            _ = await apply(Self.attrEdit(name: "role", value: "presentation", from: message))
         }
     }
 
@@ -94,7 +115,7 @@ public struct AltTextGenerator: Sendable {
 
     /// A `replace-attr` edit on the same element as `message`. The plugin's patcher expects the
     /// value as `{ name, value }` (see `server/patcher.mjs`).
-    private func attrEdit(name: String, value: String, from message: EditMessage) -> EditMessage {
+    private static func attrEdit(name: String, value: String, from message: EditMessage) -> EditMessage {
         EditMessage(
             id: UUID().uuidString,
             type: .applyEdit,
