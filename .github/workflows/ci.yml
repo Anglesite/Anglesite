@@ -483,6 +483,11 @@ jobs:
       - name: Test stage-dev-image-context.sh sidecar version guard
         run: scripts/lib/stage-dev-image-context.test.sh
 
+      # Pure-bash, jq stubbed on PATH (this image has none): the build-time initfs guard accepts
+      # container CLI >= 1.1's nested OCI layout, as vendor-container-kernel.sh does (#2445).
+      - name: Test check-container-resources.sh initfs layout check
+        run: scripts/check-container-resources.test.sh
+
       # Stubs the Apple `container` CLI (and rsync), so vendor-container-image.sh's build-context
       # copy under /tmp, its permissions and its cleanup are checked without a Mac.
       - name: Test vendor-container-image.sh build context
