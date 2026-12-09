@@ -70,7 +70,7 @@ import Foundation
 
     @Test func dialogsCoverSuccessAndFailure() {
         #expect(TextBlockDialogs.applied(siteName: "Acme").contains("Acme"))
-        #expect(TextBlockDialogs.failed(siteName: "Acme", reason: "nope").contains("nope"))
+        #expect(TextBlockDialogs.change(siteName: "Acme") == "add a paragraph to Acme")
         #expect(TextBlockDialogs.siteNotOpen(siteName: "Acme").contains("Acme"))
     }
 
@@ -95,8 +95,9 @@ import Foundation
             intent,
             pageModelClient: Self.fakePageModelClient(returning: Self.fixtureModelWithBody()),
             editRouter: TextRouter(insertStatus: .failed, insertMessage: "stale version"))
-        #expect(dialog.contains("stale version"))
-        #expect(dialog.contains("Acme"))
+        // A host error makes no "unchanged" claim and doesn't quote the message (#2292).
+        #expect(dialog == "Anglesite couldn't add a paragraph to Acme. Open the site in Anglesite to check the page, then try again.")
+        #expect(!dialog.contains("stale version"))
     }
 
     @Test func repromptsWithoutConfirmingWhenTheSiteIsntOpen() async throws {
@@ -117,7 +118,7 @@ import Foundation
         let dialog = try await Self.runForTesting(
             intent, pageModelClient: notConnectedClient, editRouter: TextRouter())
         #expect(dialog.contains("Acme"))
-        #expect(dialog.contains("not running"))
+        #expect(dialog.contains("isn't running yet"))
     }
 
     /// Mirrors `AddEffectIntent`'s equivalent regression test: the sidecar's `get_page_model` and

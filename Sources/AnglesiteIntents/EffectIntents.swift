@@ -29,10 +29,6 @@ public enum EffectDialogs {
     public static func siteNotOpen(siteName: String) -> String {
         "Open \(siteName) in Anglesite first, then try adding this effect again."
     }
-    /// `get_page_model` failed; `reason` is `PageModelClient.ModelError.friendlyMessage`.
-    public static func modelLoadFailed(siteName: String, reason: String) -> String {
-        "Couldn't load \(siteName)'s home page: \(reason)"
-    }
     /// `defaultInsertion` found no `<body>`/`allowedParents` match to insert against.
     public static func noPlacementFound(effectTitle: String, siteName: String) -> String {
         "I couldn't find a spot for \(effectTitle) on \(siteName)'s home page."
@@ -41,10 +37,10 @@ public enum EffectDialogs {
     public static func applied(effectTitle: String, siteName: String) -> String {
         "Added \(effectTitle) to \(siteName)."
     }
-    /// Failure dialog for an apply-stage `.failed`/`.ambiguous`/`.preview` reply; `reason` carries
-    /// whichever message the router surfaced.
-    public static func failed(effectTitle: String, siteName: String, reason: String) -> String {
-        "Couldn't add \(effectTitle) to \(siteName): \(reason)"
+    /// The change as a verb phrase for `EditIntentDialogs` ("add Sparkles to Acme"). Failure
+    /// dialogs come from there and never quote the router's message (#2292).
+    public static func change(effectTitle: String, siteName: String) -> String {
+        "add \(effectTitle) to \(siteName)"
     }
 }
 
@@ -132,8 +128,11 @@ public struct AddEffectIntent: AppIntent {
         let model: PageModel
         do {
             model = try await pageModelClient.fetch(path: path)
-        } catch let error as PageModelClient.ModelError {
-            return EffectDialogs.modelLoadFailed(siteName: site.displayName, reason: error.friendlyMessage)
+        } catch {
+            // Any thrown error, not only `ModelError`: a stopped preview throws
+            // `MCPError.notInitialized` from the tool call itself (#2292).
+            await Self.logFailure("reading the home page failed: \(OwnerPhrasing.technicalDetail(for: error))", siteID: site.id)
+            return EditIntentDialogs.pageUnreadable(error, change: EffectDialogs.change(effectTitle: entry.title, siteName: site.displayName))
         }
 
         guard let insertion = Self.defaultInsertion(for: entry, in: model) else {
@@ -160,10 +159,17 @@ public struct AddEffectIntent: AppIntent {
         case .applied:
             return EffectDialogs.applied(effectTitle: entry.title, siteName: site.displayName)
         case .failed, .ambiguous, .preview:
-            return EffectDialogs.failed(
-                effectTitle: entry.title, siteName: site.displayName,
-                reason: reply.message ?? "the edit was refused.")
+            if let detail = reply.technicalDetail {
+                await Self.logFailure("adding \(entry.title) failed: \(detail)", siteID: site.id)
+            }
+            return EditIntentDialogs.editFailed(
+                reply, change: EffectDialogs.change(effectTitle: entry.title, siteName: site.displayName))
         }
+    }
+
+    /// The technical side of a failure, for the Debug pane: the dialog never quotes it (#2292).
+    private static func logFailure(_ text: String, siteID: String) async {
+        await LogCenter.shared.append(source: "shortcuts:\(siteID)", stream: .stderr, text: text)
     }
 
     /// Computes a default `{parentId, index}` for an effect with no click to resolve against.
