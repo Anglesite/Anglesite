@@ -11,11 +11,8 @@ enum DomainFailureCopy {
         case read, add, delete
     }
 
-    /// The DNS sheet reads zones and edits records. A fresh sign-in asks for every permission
-    /// Anglesite needs, so the step names the sign-in, not the permissions (#2291).
-    static var dnsTokenStep: String {
-        String(localized: "Your Cloudflare sign-in doesn't allow this. Sign in again in Settings, then try again.")
-    }
+    /// The DNS sheet reads zones and edits records; a fresh sign-in covers both (#2291).
+    static var dnsTokenStep: String { CloudflareFailureCopy.signInAgainStep }
 
     static func dns(_ error: DomainOperationError, action: DNSAction, domain: String) -> OwnerFacingCopy.Failure {
         switch error {
