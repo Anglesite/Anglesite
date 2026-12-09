@@ -1,7 +1,7 @@
 import Testing
 import Foundation
 import AnglesiteCore
-@testable import Anglesite
+@testable import AnglesiteAppCore
 
 /// `ImportSummaryCopy` (#2292): the WordPress import alert no longer says "Import complete" when
 /// some parts failed to save, says what each kind of problem means for the new site, and never
