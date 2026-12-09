@@ -5905,6 +5905,9 @@
     "This can't be undone." : {
 
     },
+    "This change may not work as written. Edit the text, or ask for a different change." : {
+
+    },
     "This changes a setting on the GitHub repository. Anglesite never turns it back off." : {
 
     },

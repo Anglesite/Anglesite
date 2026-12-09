@@ -21,6 +21,11 @@ enum AssistantProposalCopy {
         String(localized: "Couldn’t make this change. Try again, or dismiss it.")
     }
 
+    /// Added to a page edit's detail when a check says it may fail as written (#2407).
+    static var mayNotApplyMessage: String {
+        String(localized: "This change may not work as written. Edit the text, or ask for a different change.")
+    }
+
     static func card(for proposal: AssistantProposal) -> Card {
         switch proposal.kind {
         case .pageEdit(let change):
@@ -32,7 +37,9 @@ enum AssistantProposalCopy {
             case .instruction: detail = String(localized: "Makes this change to the page.")
             }
             return Card(
-                label: String(localized: "Suggested edit"), detail: detail, text: proposal.text,
+                label: String(localized: "Suggested edit"),
+                detail: proposal.mayNotApply ? "\(detail) \(mayNotApplyMessage)" : detail,
+                text: proposal.text,
                 fieldLabel: String(localized: "New text"), emptyExplanation: "")
 
         case .blockRewrite(let original):

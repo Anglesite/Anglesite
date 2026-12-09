@@ -29,7 +29,8 @@ enum ApplyEditSnapshot {
     /// element (#2398, checked against anglesite-skills `server/`): no element matches, several
     /// match, the text comes from a dynamic expression, or the page source doesn't parse.
     /// Others — `not-implemented`, `needs-agent`, `write-failed`, `internal-error`, and
-    /// `invalid-input`, which can depend on the text the owner may still edit — keep the card.
+    /// `invalid-input`, which can depend on the text the owner may still edit — keep the card,
+    /// with a warning (``mayNotApply(_:op:)``).
     static let refusingReasons: Set<String> = ["no-match", "ambiguous", "dynamic-expression", "parse-failed"]
 
     /// True when the dry run says the site can't apply the edit, so the owner gets no card for
@@ -44,6 +45,16 @@ enum ApplyEditSnapshot {
         case .failed: return preview.reason.map(refusingReasons.contains) ?? false
         case .applied, .preview: return false
         }
+    }
+
+    /// True when the card shows but should warn that the change may fail as written (#2407): the
+    /// dry run failed with a reason that isn't one of the ``refusingReasons``. A failure with no
+    /// reason (a transport error, an unparsable reply) gets no warning: the dry run couldn't
+    /// check, which says nothing about the edit. See
+    /// `docs/specs/2026-12-09-assistant-dry-run-warning-decision.md`.
+    static func mayNotApply(_ preview: EditReply, op: String) -> Bool {
+        guard canDryRun(op: op), preview.status == .failed, let reason = preview.reason else { return false }
+        return !refusingReasons.contains(reason)
     }
 
     /// The files to snapshot around a reviewed edit (#2344): the file the model named, plus the
@@ -152,7 +163,8 @@ public struct ApplyEditTool: Tool, Sendable {
             let proposal = AssistantProposal(
                 kind: .pageEdit(Self.pageChange(for: arguments.operation)),
                 text: arguments.value,
-                filePaths: snapshotPaths)
+                filePaths: snapshotPaths,
+                mayNotApply: preview.map { ApplyEditSnapshot.mayNotApply($0, op: op) } ?? false)
             let outcome = await reviewer(proposal) { [bridge, siteID] chosen in
                 let reply = await bridge.applyEdit(
                     siteID: siteID, filePath: filePath, selector: selector, op: op, value: .string(chosen))
