@@ -33,7 +33,7 @@ struct HealthBadgeView: View {
         .help(helpText)
         .accessibilityLabel("Publish readiness")
         .accessibilityValue(headerTitle)
-        .accessibilityHint("Shows the most recent pre-deploy scan results")
+        .accessibilityHint("Shows the results of the most recent safety check")
         .popover(isPresented: $popoverPresented, arrowEdge: .top) {
             popoverContent
                 .padding(14)
@@ -82,9 +82,9 @@ struct HealthBadgeView: View {
     private var helpText: String {
         switch model.badgeState {
         case .unknown:  return "Publish-readiness check has not run yet"
-        case .clean:    return "Most recent scan: no issues"
-        case .warnings: return "Most recent scan: warnings only"
-        case .failures: return "Most recent scan: failures — publishing is blocked"
+        case .clean:    return "Most recent safety check: no issues"
+        case .warnings: return "Most recent safety check: some things worth a look"
+        case .failures: return "Most recent safety check: found problems — publishing is paused until they're fixed"
         }
     }
 
@@ -133,11 +133,12 @@ struct HealthBadgeView: View {
                 Text("Couldn't run the check").font(.subheadline.weight(.semibold))
                 Text(failureMessage(failure))
                     .font(.callout).foregroundStyle(.secondary)
+                FailureDetailsView(detail: failureDetail(failure))
             }
         } else if let outcome = model.lastOutcome {
             outcomeFindings(outcome)
         } else {
-            Text("Click Recheck to run the pre-deploy scan against this site.")
+            Text("Click Recheck to run the safety check on this site.")
                 .font(.callout).foregroundStyle(.secondary)
         }
     }
@@ -146,7 +147,7 @@ struct HealthBadgeView: View {
     private func outcomeFindings(_ outcome: PreDeployCheck.Outcome) -> some View {
         switch outcome {
         case .passed(let warnings) where warnings.isEmpty:
-            Text("No issues found in the most recent scan.")
+            Text("The most recent safety check found no issues.")
                 .font(.callout).foregroundStyle(.secondary)
         case .passed(let warnings):
             findingsList(failures: [], warnings: warnings)
@@ -203,8 +204,15 @@ struct HealthBadgeView: View {
 
     private func failureMessage(_ reason: HealthModel.FailureReason) -> String {
         switch reason {
-        case .buildFailed(let m): return "Build failed before the scan could run: \(m)"
-        case .scanFailed(let m): return "Scan failed: \(m)"
+        case .buildFailed: return String(localized: "Anglesite couldn't prepare your site, so the safety check couldn't run.")
+        case .scanFailed: return String(localized: "The safety check stopped before it finished.")
+        }
+    }
+
+    /// The technical reason behind `failureMessage`, for the Details disclosure (#2291, D1).
+    private func failureDetail(_ reason: HealthModel.FailureReason) -> String {
+        switch reason {
+        case .buildFailed(let m), .scanFailed(let m): return m
         }
     }
 

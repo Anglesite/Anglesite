@@ -9,18 +9,17 @@ import SwiftGit2
 /// see the committed tip, so a file removed there can still be in earlier commits, and a backup or
 /// "Publish to GitHub" pushes those commits too.
 ///
-/// Only commits `origin` doesn't have are read: everything reachable from `HEAD` and not from
-/// `origin`'s remote-tracking refs (`refs/remotes/origin/*`) — the remote a backup and a publish
-/// push to. Other remotes (a template's `upstream`, say) don't count as sent. A site never pushed
-/// reads its whole history. In each such commit, a path counts when the commit adds or changes it
+/// Only commits `origin` has are left out: everything reachable from `HEAD` and not from a commit
+/// `origin` advertises right now, read with a ref listing (`ls-remote`; no download) — the remote
+/// a backup and a publish push to (#2389, owner decision 2026-12-08: ask GitHub). This Mac's
+/// remote-tracking refs are not trusted: after `git remote set-url`, or a repository deleted and
+/// made again at the same address, they can name commits the remote no longer has. An
+/// advertised commit this Mac doesn't have can't be walked, so the commits below it count as
+/// not sent — the range only grows, which can block but never lets a file out. Other remotes (a
+/// template's `upstream`, say) don't count as sent. A site with no `origin` reads its whole
+/// history. When `origin` can't be reached, the check stops (owner decision: fail closed). In each such commit, a path counts when the commit adds or changes it
 /// (against each parent; every path of a root commit). A path still in `HEAD` is left out: the
 /// source scan already reports it, with its own repair.
-///
-/// Known limit (#2350 review): the tracking refs are this Mac's last view of `origin`, read
-/// without a fetch. A ref left from before `origin` was pointed elsewhere (`git remote set-url`,
-/// or a repository deleted and created again under the same address) can hide commits the new
-/// remote never had. Anglesite never changes `origin` itself; a fresh view needs the network
-/// (follow-up #2389).
 ///
 /// The values in the files are never read.
 public enum EnvFileHistory {
@@ -30,19 +29,135 @@ public enum EnvFileHistory {
         return name == ".env" || name.hasPrefix(".env.")
     }
 
-    /// The env files the unpushed commits add or change and `HEAD` no longer has, sorted; `[]`
-    /// when there are none or there is no commit yet. `nil` when the repository can't be read —
-    /// the gate treats that as "couldn't check", never as a pass.
-    public typealias Check = @Sendable (_ sourceDirectory: URL) async -> [String]?
+    /// What the check found. The gate treats anything but ``found(_:)`` as "couldn't check",
+    /// never as a pass.
+    public enum Outcome: Sendable, Equatable {
+        /// The env files the unpushed commits add or change and `HEAD` no longer has, sorted;
+        /// `[]` when there are none or there is no commit yet.
+        case found([String])
+        /// The repository can't be read.
+        case unreadable
+        /// `origin` couldn't be listed (offline, sign-in); `reason` is for the log.
+        case unreachable(reason: String)
+    }
+
+    public typealias Check = @Sendable (_ sourceDirectory: URL) async -> Outcome
+
+    /// The branch tips `origin` advertises now, or why they can't be read. `.tips([])` when
+    /// there is no `origin` (nothing sent yet) or it has no branches. Only `refs/heads/*` is
+    /// listed: Anglesite pushes only branches, and a smaller list can only grow the range.
+    enum Tips: Sendable, Equatable {
+        case tips([String])
+        /// The repository's `origin` setting can't be read (a malformed URL, say).
+        case unreadable
+        case unreachable(String)
+    }
+
+    /// How long listing `origin` may take before the check stops (#2389 review). libgit2 has no
+    /// connect or read timeout by default, and its timeout options are only reachable through a
+    /// variadic C call Swift can't make.
+    static let listTimeout: Duration = .seconds(30)
+
+    /// `work`'s value, or `fallback` when `timeout` passes or the calling task is cancelled
+    /// first. The work itself isn't stopped (a libgit2 call or a child git can't be interrupted
+    /// from here); its late value is dropped.
+    static func withDeadline<T: Sendable>(
+        _ timeout: Duration, fallback: T, _ work: @escaping @Sendable () async -> T
+    ) async -> T {
+        let first = FirstValue<T>()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                first.wait(continuation)
+                let timer = Task {
+                    try? await Task.sleep(for: timeout)
+                    first.offer(fallback)
+                }
+                Task {
+                    first.offer(await work())
+                    timer.cancel()
+                }
+            }
+        } onCancel: {
+            first.offer(fallback)
+        }
+    }
+
+    static func listTips(_ list: @escaping @Sendable () async -> Tips) async -> Tips {
+        await withDeadline(listTimeout, fallback: .unreachable("timed out or cancelled listing origin"), list)
+    }
 
     /// Narrows each diff to candidate names (#2350 review). Both libgit2 and the git CLI match a
     /// pathspec `*` across `/`, so `*/.env` reaches any depth. ``isEnvFile`` stays the rule.
     static let pathspec = [".env", ".env.*", "*/.env", "*/.env.*"]
 
     #if canImport(Darwin)
-    public static let live: Check = { root in await libgit2UnpushedEnvFiles(root) }
+    public static let live: Check = { root in
+        let listed = await listTips {
+            await InProcessGit.offPool { libgit2RemoteTips(root, tokenProvider: InProcessGit.defaultTokenProvider) }
+        }
+        switch listed {
+        case .unreachable(let reason): return .unreachable(reason: reason)
+        case .unreadable: return .unreadable
+        case .tips(let tips):
+            return await InProcessGit.offPool {
+                libgit2UnpushedEnvFiles(root, hiding: tips).map(Outcome.found) ?? .unreadable
+            }
+        }
+    }
 
-    static func libgit2UnpushedEnvFiles(_ root: URL) async -> [String]? {
+    /// Lists `origin`'s branch tips (`git ls-remote --heads origin`), authenticating like a push.
+    static func libgit2RemoteTips(_ root: URL, tokenProvider: InProcessGit.TokenProvider) -> Tips {
+        SwiftGit2Bootstrap.ensureInitialized
+        // An unreadable repository is reported by the walk.
+        guard case .success(let repo) = Repository.at(root) else { return .tips([]) }
+        var remote: OpaquePointer?
+        let lookup = git_remote_lookup(&remote, repo.pointer, "origin")
+        if lookup == GIT_ENOTFOUND.rawValue { return .tips([]) }
+        // Not a network problem (a malformed `remote.origin.url`, say): "couldn't check", not "couldn't reach".
+        guard lookup == GIT_OK.rawValue, let remote else { return .unreadable }
+        defer { git_remote_free(remote) }
+        let url = git_remote_url(remote).map { String(cString: $0) } ?? ""
+
+        let credentials: Credentials
+        switch InProcessGit.credentials(forRemoteURL: url, tokenProvider: tokenProvider) {
+        case .success(let found): credentials = found
+        case .failure(let failure): return .unreachable(failure.text)
+        }
+        let payload = ListPayload(credentials: credentials)
+        return withExtendedLifetime(payload) {
+            var callbacks = git_remote_callbacks()
+            guard git_remote_init_callbacks(&callbacks, UInt32(GIT_REMOTE_CALLBACKS_VERSION)) == GIT_OK.rawValue else {
+                return .unreachable("git_remote_init_callbacks failed")
+            }
+            callbacks.credentials = listCredentials
+            callbacks.payload = Unmanaged.passUnretained(payload).toOpaque()
+            guard git_remote_connect(remote, GIT_DIRECTION_FETCH, &callbacks, nil, nil) == GIT_OK.rawValue else {
+                return .unreachable(payload.attempts > ListPayload.maxAttempts
+                    ? "authentication failed: your GitHub token may have expired or lack access to this repository"
+                    : lastError("git_remote_connect"))
+            }
+            defer { git_remote_disconnect(remote) }
+            var heads: UnsafeMutablePointer<UnsafePointer<git_remote_head>?>?
+            var count = 0
+            guard git_remote_ls(&heads, &count, remote) == GIT_OK.rawValue else {
+                return .unreachable(lastError("git_remote_ls"))
+            }
+            var tips = Set<String>()
+            for index in 0..<count {
+                guard let head = heads?[index], let name = head.pointee.name,
+                      String(cString: name).hasPrefix("refs/heads/") else { continue }
+                tips.insert(OID(head.pointee.oid).description)
+            }
+            return .tips(tips.sorted())
+        }
+    }
+
+    private static func lastError(_ call: String) -> String {
+        guard let last = git_error_last(), let text = last.pointee.message else { return "\(call) failed" }
+        return "\(call) failed: \(String(cString: text))"
+    }
+
+    static func libgit2UnpushedEnvFiles(_ root: URL, hiding tips: [String]) -> [String]? {
         SwiftGit2Bootstrap.ensureInitialized
         guard case .success(let repo) = Repository.at(root) else { return nil }
         guard case .success = repo.HEAD() else { return [] }  // no commit yet
@@ -50,9 +165,18 @@ public enum EnvFileHistory {
         var walk: OpaquePointer?
         guard git_revwalk_new(&walk, repo.pointer) == GIT_OK.rawValue, let walk else { return nil }
         defer { git_revwalk_free(walk) }
-        guard git_revwalk_push_head(walk) == GIT_OK.rawValue,
-              git_revwalk_hide_glob(walk, "refs/remotes/origin/*") == GIT_OK.rawValue
-        else { return nil }
+        guard git_revwalk_push_head(walk) == GIT_OK.rawValue else { return nil }
+        // Hide only advertised commits this Mac has (a tag object or an unknown commit is skipped;
+        // see the type: the range only grows).
+        for tip in tips {
+            var oid = git_oid()
+            var commit: OpaquePointer?
+            guard git_oid_fromstr(&oid, tip) == GIT_OK.rawValue,
+                  git_commit_lookup(&commit, repo.pointer, &oid) == GIT_OK.rawValue
+            else { continue }
+            git_commit_free(commit)
+            guard git_revwalk_hide(walk, &oid) == GIT_OK.rawValue else { return nil }
+        }
 
         var found = Set<String>()
         var oid = git_oid()
@@ -110,24 +234,75 @@ public enum EnvFileHistory {
         return paths
     }
     #else
-    public static let live: Check = { root in await subprocessUnpushedEnvFiles(root) }
+    public static let live: Check = { root in
+        switch await listTips({ await subprocessRemoteTips(root) }) {
+        case .unreachable(let reason): return .unreachable(reason: reason)
+        case .unreadable: return .unreadable
+        case .tips(let tips): return await subprocessUnpushedEnvFiles(root, hiding: tips).map(Outcome.found) ?? .unreadable
+        }
+    }
 
     // Off-Darwin there's no App Sandbox, so plain subprocess git, as `BackupCommand` does.
-    static func subprocessUnpushedEnvFiles(_ root: URL) async -> [String]? {
+    private static func git(_ args: [String], in root: URL) async -> ProcessSupervisor.RunResult? {
+        try? await ProcessSupervisor.shared.run(
+            source: "git:safety-check", executable: URL(fileURLWithPath: "/usr/bin/env"),
+            arguments: ["git"] + args, environment: noPromptEnvironment, currentDirectoryURL: root)
+    }
+
+    /// The app's environment, but git never asks for a password (#2389 review): no terminal
+    /// prompt, and an empty `GIT_ASKPASS` also skips `core.askPass` and `SSH_ASKPASS`. A sign-in
+    /// problem then fails fast as `.unreachable`. Credential helpers still run, as for a push.
+    static var noPromptEnvironment: [String: String] {
+        ProcessInfo.processInfo.environment.merging(["GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": ""]) { $1 }
+    }
+
+    static func subprocessRemoteTips(_ root: URL) async -> Tips {
+        guard let url = await git(["remote", "get-url", "origin"], in: root) else { return .unreadable }
+        switch url.exitCode {
+        case 0: break
+        // `git remote get-url` exits 2 for "No such remote": nothing has been sent. Outside a
+        // repository it exits 128; the walk reports that.
+        case 2, 128: return .tips([])
+        default: return .unreadable
+        }
+        guard let list = await git(["ls-remote", "--heads", "origin"], in: root) else { return .unreachable("couldn't run git ls-remote") }
+        guard list.exitCode == 0 else {
+            return .unreachable("git ls-remote origin exited \(list.exitCode): \(list.stderr.trimmingCharacters(in: .whitespacesAndNewlines))")
+        }
+        let tips = list.stdout.split(whereSeparator: \.isNewline).compactMap { $0.split(separator: "\t").first.map(String.init) }
+        return .tips(Set(tips).sorted())
+    }
+
+    /// Runs `script` under `sh` with `args` as `"$@"` (never spliced into the script).
+    private static func shell(_ script: String, _ args: [String], in root: URL) async -> ProcessSupervisor.RunResult? {
+        try? await ProcessSupervisor.shared.run(
+            source: "git:safety-check", executable: URL(fileURLWithPath: "/usr/bin/env"),
+            arguments: ["sh", "-c", script, "sh"] + args, environment: noPromptEnvironment, currentDirectoryURL: root)
+    }
+
+    static func subprocessUnpushedEnvFiles(_ root: URL, hiding tips: [String]) async -> [String]? {
         func git(_ args: [String]) async -> ProcessSupervisor.RunResult? {
-            let result = try? await ProcessSupervisor.shared.run(
-                source: "git:safety-check", executable: URL(fileURLWithPath: "/usr/bin/env"),
-                arguments: ["git"] + args, currentDirectoryURL: root)
-            guard let result, result.exitCode == 0 else { return nil }
+            guard let result = await Self.git(args, in: root), result.exitCode == 0 else { return nil }
             return result
         }
         guard await git(["rev-parse", "--git-dir"]) != nil else { return nil }
         guard await git(["rev-parse", "--verify", "--quiet", "HEAD"]) != nil else { return [] }
+        // Hide only advertised commits this Mac has (see the type: the range only grows), checked
+        // in one `cat-file --batch-check` (#2389 review); a missing object prints "<sha> missing".
+        var hidden: [String] = []
+        if !tips.isEmpty {
+            guard let check = await Self.shell(
+                #"printf '%s\n' "$@" | git cat-file --batch-check='%(objectname) %(objecttype)'"#, tips, in: root),
+                check.exitCode == 0 else { return nil }
+            hidden = check.stdout.split(whereSeparator: \.isNewline).compactMap { row in
+                let fields = row.split(separator: " ")
+                return fields.count == 2 && fields[1] == "commit" ? String(fields[0]) : nil
+            }
+        }
         // `-z`: paths come NUL-separated and unquoted, so a non-ASCII path isn't `core.quotePath`-quoted.
         guard let log = await git([
-            "log", "HEAD", "--not", "--remotes=origin", "--format=", "--name-only", "-z", "--diff-filter=ACMRT", "-m",
-            "--no-renames", "--",
-        ] + pathspec) else { return nil }
+            "log", "HEAD", "--format=", "--name-only", "-z", "--diff-filter=ACMRT", "-m", "--no-renames",
+        ] + hidden.map { "^\($0)" } + ["--"] + pathspec) else { return nil }
         var found: [String] = []
         let paths = log.stdout.split(separator: "\0").map { $0.trimmingCharacters(in: .newlines) }
         for path in Set(paths) where isEnvFile(path) {
@@ -136,4 +311,69 @@ public enum EnvFileHistory {
         return found.sorted()
     }
     #endif
+}
+
+#if canImport(Darwin)
+/// Payload for ``listCredentials``, read unretained; the same lifetime contract as the
+/// SwiftGit2 fork's `RemoteCallbackPayload`, which isn't public.
+private final class ListPayload {
+    let credentials: Credentials
+    var attempts = 0
+    /// Fixed credentials don't improve with retries; give up after a few.
+    static let maxAttempts = 3
+    init(credentials: Credentials) { self.credentials = credentials }
+}
+
+/// The credential callback for ``EnvFileHistory/libgit2RemoteTips(_:tokenProvider:)``.
+private func listCredentials(
+    cred: UnsafeMutablePointer<UnsafeMutablePointer<git_credential>?>?,
+    url: UnsafePointer<CChar>?,
+    username: UnsafePointer<CChar>?,
+    allowed: UInt32,
+    payload: UnsafeMutableRawPointer?
+) -> Int32 {
+    guard let payload else { return -1 }
+    let holder = Unmanaged<ListPayload>.fromOpaque(payload).takeUnretainedValue()
+    holder.attempts += 1
+    guard holder.attempts <= ListPayload.maxAttempts else { return GIT_EUSER.rawValue }
+    let result: Int32
+    switch holder.credentials {
+    case .plaintext(let username, let password):
+        result = git_credential_userpass_plaintext_new(cred, username, password)
+    default:
+        result = git_credential_default_new(cred)
+    }
+    return result == GIT_OK.rawValue ? 0 : -1
+}
+#endif
+
+/// The first value offered wins; it resumes the continuation exactly once, whether it arrives
+/// before or after ``wait(_:)``. Backs ``EnvFileHistory/withDeadline(_:fallback:_:)``.
+final class FirstValue<T: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<T, Never>?
+    private var value: T?
+    private var done = false
+
+    func wait(_ continuation: CheckedContinuation<T, Never>) {
+        lock.lock()
+        if let value, !done {
+            done = true
+            lock.unlock()
+            continuation.resume(returning: value)
+            return
+        }
+        self.continuation = continuation
+        lock.unlock()
+    }
+
+    func offer(_ offered: T) {
+        lock.lock()
+        guard !done, value == nil else { lock.unlock(); return }
+        guard let continuation else { value = offered; lock.unlock(); return }
+        done = true
+        self.continuation = nil
+        lock.unlock()
+        continuation.resume(returning: offered)
+    }
 }

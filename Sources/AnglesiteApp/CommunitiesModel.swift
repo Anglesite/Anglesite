@@ -161,7 +161,7 @@ final class CommunitiesModel {
         isJoining = true
         defer { isJoining = false }
         guard let ownActorURL, let publishToken else {
-            errorMessage = String(localized: "This site has no known public URL yet — publish it at least once first.")
+            errorMessage = OwnerFacingCopy.noPublicAddressYet
             return
         }
         errorMessage = nil
@@ -272,7 +272,7 @@ final class CommunitiesModel {
         leaveConfirmation = nil
         errorMessage = nil
         guard let ownActorURL, let publishToken else {
-            errorMessage = String(localized: "This site has no known public URL yet — publish it at least once first.")
+            errorMessage = OwnerFacingCopy.noPublicAddressYet
             return
         }
         do {
