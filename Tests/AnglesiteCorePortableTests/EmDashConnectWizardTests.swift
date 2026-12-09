@@ -2,6 +2,7 @@
 // is model and scaffolder logic over injected seams, and this target runs on the Linux CI leg.
 import AnglesiteSiteModel
 import Foundation
+import Synchronization
 import Testing
 @testable import AnglesiteCore
 
@@ -76,6 +77,68 @@ struct EmDashConnectWizardTests {
         let signIn = Self.search()
         signIn.signInFailed()
         #expect(signIn.state == .failed(.signInFailed))
+    }
+
+    @Test("an account lookup that fails is not 'no account': it is refused or unavailable, with detail (#2481 review)")
+    func accountLookupFailures() async {
+        let cases: [(any Error, EmDashInstallSearch.State)] = [
+            (CloudflareError.unauthorized, .failed(.signInRefused)),
+            (CloudflareError.http(status: 503), .failed(.unavailable)),
+            (URLError(.notConnectedToInternet), .failed(.unavailable)),
+            (CancellationError(), .idle),
+        ]
+        for (error, expected) in cases {
+            let search = EmDashInstallSearch(
+                tokenSource: { "tok" }, accountIDSource: { _ in throw error }, installsSource: { _, _ in [] })
+            await search.search()
+            #expect(search.state == expected, "\(error)")
+            if case .failed = expected {
+                #expect(search.failureDetail == OwnerPhrasing.technicalDetail(for: error), "\(error)")
+            } else {
+                #expect(search.failureDetail == nil, "\(error)")
+            }
+        }
+    }
+
+    @Test("a failed search keeps the error's technical text for Show Details, and a new search clears it (#2292)")
+    func failureDetail() async {
+        // One instance, three searches: it fails with an error, then succeeds, then fails again
+        // with no underlying error (no account). Each later search must clear the earlier detail.
+        let error = CloudflareError.http(status: 500)
+        let attempt = Mutex(0)
+        let search = EmDashInstallSearch(
+            tokenSource: { "tok" },
+            accountIDSource: { _ in attempt.withLock { $0 } == 3 ? nil : "acct" },
+            installsSource: { _, _ in
+                if attempt.withLock({ $0 }) == 1 { throw error }
+                return []
+            })
+
+        attempt.withLock { $0 = 1 }
+        await search.search()
+        #expect(search.state == .failed(.unavailable))
+        #expect(search.failureDetail == OwnerPhrasing.technicalDetail(for: error))
+        #expect(search.failureDetail?.contains("500") == true)
+
+        attempt.withLock { $0 = 2 }
+        await search.search()
+        #expect(search.state == .found([]))
+        #expect(search.failureDetail == nil)
+
+        attempt.withLock { $0 = 1 }
+        await search.search()
+        #expect(search.failureDetail != nil)
+        attempt.withLock { $0 = 3 }
+        await search.search()
+        #expect(search.state == .failed(.noAccount))
+        #expect(search.failureDetail == nil)
+
+        // The app's sign-in hands its own detail over; a reset drops it.
+        let signIn = Self.search()
+        signIn.signInFailed(detail: "callback denied")
+        #expect(signIn.failureDetail == "callback denied")
+        signIn.reset()
+        #expect(signIn.failureDetail == nil)
     }
 
     /// Runs `search` until it's waiting on a source, cancels it, and returns the state it leaves.

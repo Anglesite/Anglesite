@@ -68,10 +68,15 @@ struct EmDashSetupRow: View {
                 }
             }
         case .failed(let failure):
-            HStack {
-                Text(Self.message(for: failure)).font(.callout).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button("Try Again") { search() }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text(Self.message(for: failure)).font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Try Again") { search() }
+                }
+                if let detail = model.emdashSearch.failureDetail, !detail.isEmpty {
+                    FailureDetailsView(detail: detail)
+                }
             }
         }
     }
@@ -87,23 +92,28 @@ struct EmDashSetupRow: View {
             switch await EmDashSearchSignIn.signIn() {
             case .signedIn: await model.emdashSearch.search()
             case .cancelled: break
-            case .failed: model.emdashSearch.signInFailed()
+            case .failed(let detail): model.emdashSearch.signInFailed(detail: detail)
             }
         }
     }
 
+    /// Three-part copy (#2292): what happened, what is safe, the next step. Looking for EmDash
+    /// sites only reads the owner's Cloudflare account, so their EmDash sites are unchanged in
+    /// every case. The technical text is ``EmDashInstallSearch/failureDetail``, under Show Details.
     static func message(for failure: EmDashInstallSearch.Failure) -> String {
         switch failure {
         case .cannotReadDatabases:
-            return String(localized: "Your Cloudflare sign-in can't read your EmDash sites, so they can't be found. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here.")
+            return String(localized: "Anglesite couldn't read your EmDash sites with this Cloudflare sign-in. Your EmDash sites are unchanged. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here.")
         case .signInRefused:
-            return String(localized: "Cloudflare didn't accept the saved sign-in. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here.")
+            return String(localized: "Cloudflare didn't accept the saved sign-in. Your EmDash sites are unchanged. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here.")
+        // Only when the token really sees no account: a failed lookup is `.unavailable` or
+        // `.signInRefused` (#2481 review).
         case .noAccount:
-            return String(localized: "Anglesite couldn't find a Cloudflare account for this sign-in.")
+            return String(localized: "Anglesite couldn't find a Cloudflare account for this sign-in. Your EmDash sites are unchanged. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again with the account that has your EmDash site.")
         case .signInFailed:
-            return String(localized: "Couldn't sign in to Cloudflare. Try again in a moment.")
+            return String(localized: "Anglesite couldn't finish signing in to Cloudflare. Your EmDash sites are unchanged. Try again in a moment.")
         case .unavailable:
-            return String(localized: "Couldn't reach Cloudflare. Try again in a moment.")
+            return String(localized: "Anglesite couldn't reach Cloudflare to look for your EmDash sites. Your EmDash sites are unchanged. Try again in a moment.")
         }
     }
 
@@ -126,7 +136,8 @@ struct EmDashSetupRow: View {
 /// sign-in (`DeployModel.signInWithCloudflare()`); a failure is logged in full and reported plainly.
 @MainActor
 enum EmDashSearchSignIn {
-    enum Outcome { case signedIn, cancelled, failed }
+    /// `failed` carries the technical text for Show Details (#2292).
+    enum Outcome { case signedIn, cancelled, failed(detail: String) }
 
     static func signIn(
         keychain: any SecretStore = KeychainStore(),
@@ -153,7 +164,7 @@ enum EmDashSearchSignIn {
             await logCenter.append(
                 source: "cloudflare-oauth-sign-in", stream: .stderr,
                 text: "Cloudflare sign-in from New Site failed: \(error)")
-            return .failed
+            return .failed(detail: OwnerPhrasing.technicalDetail(for: error))
         }
     }
 }
