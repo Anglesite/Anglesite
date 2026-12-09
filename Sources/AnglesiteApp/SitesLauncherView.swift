@@ -60,6 +60,8 @@ struct SitesLauncherView: View {
     private struct NewSiteSession: Identifiable {
         let id = UUID()
         let model: NewSiteWizardModel
+        /// Lives as long as the wizard, so a sign-in survives the chooser's view updates (#2308).
+        let emdashSignIn: EmDashSignInModel
         let scaffolder: SiteScaffolder
         let templateURL: URL
     }
@@ -145,6 +147,7 @@ struct SitesLauncherView: View {
         .sheet(item: $newSiteSession) { session in
             NewSiteWizard(
                 model: session.model,
+                emdashSignIn: session.emdashSignIn,
                 scaffolder: session.scaffolder,
                 templateURL: session.templateURL,
                 onComplete: { siteID in
@@ -594,7 +597,9 @@ struct SitesLauncherView: View {
         guard let context = await SiteActions.resolveScaffoldingContext(onFailure: { loadError = $0 }) else { return }
         sitesRootScopedURL = context.sitesRootAccess
         let model = NewSiteWizardModel(catalog: context.catalog, isNameTaken: context.isNameTaken)
-        newSiteSession = NewSiteSession(model: model, scaffolder: context.scaffolder, templateURL: context.templateURL)
+        newSiteSession = NewSiteSession(
+            model: model, emdashSignIn: EmDashSignInModel(search: model.emdashSearch),
+            scaffolder: context.scaffolder, templateURL: context.templateURL)
     }
 
     @MainActor

@@ -1,6 +1,5 @@
 import SwiftUI
 import AnglesiteCore
-import AuthenticationServices
 
 /// SwiftUI-facing wrapper around `DeployCommand`. Drives one deploy at a time and exposes the
 /// live log stream, the terminal `Phase`, and the two presentation flags the views consume.
@@ -167,9 +166,11 @@ final class DeployModel {
     /// with `BuyDomainModel` (`CloudflareTokenVerification.swift`) since the case shape is identical.
     private(set) var tokenVerification: CloudflareTokenVerification = .idle
     /// Advisory shown under the sign-in spinner once a pending Cloudflare sign-in has been silent
-    /// for `signInStallHintDelay` (#1951). `nil` whenever no sign-in is pending or it reported
-    /// back in time. Consumed by `CloudflareOAuthSignInView`.
-    private(set) var signInHint: String?
+    /// too long (#1951). `nil` whenever no sign-in is pending or it reported back in time.
+    /// Consumed by `CloudflareOAuthSignInView`; owned by the shared `CloudflareSignInAttempt` (#2308).
+    var signInHint: String? { signInAttempt.hint }
+    /// The owner line when Cloudflare sign-in can't open (#2292); shared with every sign-in flow.
+    nonisolated static var signInDidNotOpenMessage: String { CloudflareSignInAttempt.signInDidNotOpenMessage }
     /// The in-flight `signInWithCloudflare()` started by `beginSignInWithCloudflare()`, so
     /// `cancelTokenPrompt()` can cancel it — which cancels the presenter and, through it, the
     /// `ASWebAuthenticationSession` (#1951). Exposed read-only so tests can await its completion.
@@ -206,17 +207,9 @@ final class DeployModel {
     private let logCenter: LogCenter
     private let keychain: any SecretStore
     private let onboarding: TokenOnboarding
-    private let oauthSignIn: CloudflareOAuthSignIn
-    /// Upper bound on one `signInWithCloudflare()` attempt. A real sign-in takes as long as the
-    /// user takes on Cloudflare's pages, so this is a safety net, not a UX budget: it exists
-    /// because `ASWebAuthenticationSession` can start successfully and then never report back
-    /// (#1951 — macOS hasn't verified this build's Associated Domains), and without a bound that
-    /// attempt held the sheet at "Signing in…" until the app was force-quit.
-    private let signInTimeout: Duration
-    /// How long a pending sign-in stays silent before `signInHint` appears (#1951). The app can't
-    /// observe whether the system's sign-in window actually presented, so past this point it
-    /// advises — Cancel is always available — rather than guessing at a failure.
-    private let signInStallHintDelay: Duration
+    /// The Cloudflare sign-in, with its timeout and stall hint — shared with every other flow
+    /// that signs in (#2308).
+    private let signInAttempt: CloudflareSignInAttempt
     private let summarizer: any DeployFailureSummarizing
     private let contentGraph: SiteContentGraph
     /// Returns the current `@dwk/workers` catalog. Defaults to `{ [] }` (no network, no active
@@ -282,9 +275,9 @@ final class DeployModel {
         self.logCenter = logCenter
         self.keychain = keychain
         self.onboarding = TokenOnboarding(verifier: verifier)
-        self.oauthSignIn = oauthSignIn
-        self.signInTimeout = signInTimeout
-        self.signInStallHintDelay = signInStallHintDelay
+        self.signInAttempt = CloudflareSignInAttempt(
+            oauthSignIn: oauthSignIn, logCenter: logCenter,
+            timeout: signInTimeout, stallHintDelay: signInStallHintDelay)
         self.summarizer = summarizer
         self.suddenTerminationController = suddenTerminationController
         self.tokenAvailabilityOverride = tokenAvailabilityOverride
@@ -529,7 +522,7 @@ final class DeployModel {
     /// Cloudflare API bearer tokens — then persists the full credential (access + refresh +
     /// expiry) and dispatches the parked deploy. The sheet's button goes through
     /// `beginSignInWithCloudflare()` so the attempt is cancellable; calling this directly (tests)
-    /// still bounds the wait with `signInTimeout`.
+    /// still bounds the wait (`CloudflareSignInAttempt`).
     func signInWithCloudflare() async {
         guard let pending = pendingDeploy else {
             tokenVerification = .failed(message: "Nothing is waiting to publish — close this and click Publish Site again.")
@@ -537,102 +530,17 @@ final class DeployModel {
         }
 
         tokenVerification = .checking
-        signInHint = nil
-        let stallHintDelay = signInStallHintDelay
-        let stallHint = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: stallHintDelay)
-            guard !Task.isCancelled, let self, case .checking = tokenVerification else { return }
-            // Log before flipping the hint, so a reader who reacts to the hint finds the line.
-            await logCenter.append(
-                source: "cloudflare-oauth-sign-in", stream: .stderr,
-                text: Self.unverifiedAssociationDiagnostic(silentFor: stallHintDelay))
-            guard !Task.isCancelled, case .checking = tokenVerification else { return }
-            signInHint = String(localized: """
-                Still waiting for Cloudflare. If no sign-in window appeared, click Cancel and try \
-                again.
-                """)
-        }
-        defer {
-            stallHint.cancel()
-            signInHint = nil
-        }
-
         let signInResult: CloudflareOAuthSignIn.Result
-        do {
-            signInResult = try await Self.run(oauthSignIn, timeout: signInTimeout)
-        } catch is CancellationError {
-            // The sheet's Cancel button (`cancelTokenPrompt()`) — it has already reset the sheet
-            // state; nothing to report.
+        switch await signInAttempt.run(context: "Publish Site") {
+        case .signedIn(let result):
+            signInResult = result
+        case .cancelled:
+            // The sheet's Cancel button (`cancelTokenPrompt()`) has already reset the sheet; a
+            // closed window or a decline on Cloudflare's page gets no error banner either.
             tokenVerification = .idle
             return
-        } catch is SignInTimedOut {
-            // The session never reported back — neither a callback nor an error — within the
-            // bound. Observed (#1951) when macOS has the Associated Domains entitlement but hasn't
-            // verified the association for this copy of the app: the system session host rejects
-            // the session and nothing tells the app. Worth a developer-facing message and a
-            // Debug-pane line, since the OS gives no other hint why sign-in went nowhere.
-            await logCenter.append(
-                source: "cloudflare-oauth-sign-in", stream: .stderr,
-                text: "Cloudflare sign-in never reported back within \(Self.seconds(signInTimeout))s; giving up. "
-                    + Self.unverifiedAssociationDiagnostic(silentFor: signInTimeout))
-            // Owner copy says what happened, what is safe, and one next step (#2292); the
-            // Associated Domains diagnosis is in the Debug-pane line above.
-            tokenVerification = .failed(message: Self.signInDidNotOpenMessage)
-            return
-        } catch CloudflareOAuthPresentationError.sessionRejectedBeforePresenting(let reason) {
-            // `start()` succeeded but macOS refused to present — reported as `canceledLogin`, which
-            // the presenter has already told apart from a real cancel (#1951). Same treatment as
-            // `sessionFailedToStart`: this is the build's Associated Domains, not the user.
-            await logCenter.append(
-                source: "cloudflare-oauth-sign-in", stream: .stderr,
-                text: "macOS rejected the Cloudflare sign-in session before it could present ("
-                    + (reason ?? "no reason reported") + "). Most likely " + Self.unverifiedAssociationRemedy)
-            tokenVerification = .failed(message: Self.signInDidNotOpenMessage)
-            return
-        } catch CloudflareOAuthPresentationError.sessionFailedToStart {
-            // The browser sheet never presented — not a user cancel. Most commonly a Debug build
-            // signed without the Associated Domains entitlement that `.https(host:path:)` callback
-            // matching needs (#1766). Unlike a real cancel, this is worth a developer-facing
-            // message and a Debug-pane line, since there's otherwise no way to learn why sign-in
-            // silently went nowhere.
-            await logCenter.append(
-                source: "cloudflare-oauth-sign-in", stream: .stderr,
-                text: "Cloudflare sign-in session failed to start — this build likely lacks the "
-                    + "Associated Domains entitlement (com.apple.developer.associated-domains) "
-                    + "that OAuth callback matching needs. Sign the build with a real Team (see "
-                    + "xcconfig/Signing-Debug.local.xcconfig.example) or paste a legacy Cloudflare "
-                    + "API token in Settings ▸ Advanced ▸ Credentials.")
-            tokenVerification = .failed(message: Self.signInDidNotOpenMessage)
-            return
-        } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
-            // The user dismissed the browser sheet — same "no error banner" treatment a dismissed
-            // paste sheet got.
-            tokenVerification = .idle
-            return
-        } catch CloudflareOAuthError.callbackDenied {
-            // The user declined on Cloudflare's own consent screen — same treatment as cancelling
-            // the sheet itself, not a connection failure.
-            tokenVerification = .idle
-            return
-        } catch CloudflareOAuthError.callbackError(let errorCode, let description) {
-            // A real OAuth configuration problem (e.g. `invalid_scope` — a scope the registered
-            // client isn't allowed to request), not a user cancel. Unlike the generic `catch`
-            // below, `error_description` is meant to be end-user-readable per the OAuth spec, so
-            // it's shown directly instead of being replaced with a generic message (#1856).
-            await logCenter.append(
-                source: "cloudflare-oauth-sign-in", stream: .stderr,
-                text: "Cloudflare sign-in was rejected (\(errorCode)): \(description)")
-            tokenVerification = .failed(message: "Cloudflare rejected the sign-in request: \(description)")
-            return
-        } catch {
-            // Includes `.stateMismatch` — a hard, generic failure, never silently accepted. The
-            // raw error can carry a Cloudflare API response body (e.g. `tokenExchangeFailed`'s
-            // HTTP detail) that isn't fit to show a non-technical site owner, so only a
-            // plain-language message reaches the UI; the real error goes to the log instead.
-            await logCenter.append(
-                source: "cloudflare-oauth-sign-in", stream: .stderr,
-                text: "Cloudflare sign-in failed: \(error)")
-            tokenVerification = .failed(message: "Couldn't sign in to Cloudflare. Try again in a moment.")
+        case .failed(let message):
+            tokenVerification = .failed(message: message)
             return
         }
 
@@ -669,69 +577,9 @@ final class DeployModel {
 
     func cancelTokenPrompt() {
         signInTask?.cancel()
-        signInHint = nil
         pendingDeploy = nil
         tokenPromptPresented = false
         tokenVerification = .idle
-    }
-
-    /// Marker thrown by `run(_:timeout:)` when the presenter outlives `signInTimeout`.
-    private struct SignInTimedOut: Error {}
-
-    /// Races the sign-in against `timeout`. Whichever child finishes first wins; the loser is
-    /// cancelled — for the sign-in that means the presenter's `ASWebAuthenticationSession` is
-    /// torn down (see `CloudflareOAuthSignIn.defaultPresenter`), so a session that never reported
-    /// back (#1951) doesn't linger after the sheet has moved on. Cancelling the calling task
-    /// cancels both children, surfacing as `CancellationError`.
-    private nonisolated static func run(
-        _ signIn: CloudflareOAuthSignIn, timeout: Duration
-    ) async throws -> CloudflareOAuthSignIn.Result {
-        try await withThrowingTaskGroup(of: CloudflareOAuthSignIn.Result.self) { group in
-            group.addTask { try await signIn.run() }
-            group.addTask {
-                try await Task.sleep(for: timeout)
-                throw SignInTimedOut()
-            }
-            defer { group.cancelAll() }
-            // Both children throw or return, so `next()` only yields `nil` on an empty group.
-            guard let first = try await group.next() else { throw SignInTimedOut() }
-            return first
-        }
-    }
-
-    private nonisolated static func seconds(_ duration: Duration) -> Int64 {
-        duration.components.seconds
-    }
-
-    /// The owner-facing line for the three ways Cloudflare sign-in can fail to open on this Mac
-    /// (#1766, #1951). The cause is how this copy of the app was signed, which the owner can't
-    /// fix, so the message says what happened, what is safe, and the workaround that does work:
-    /// a pasted API token (#2292). The signing diagnosis goes only to the Debug pane.
-    nonisolated static var signInDidNotOpenMessage: String {
-        String(localized: """
-            Cloudflare sign-in didn't open. Nothing was published, and your edits are saved. Try \
-            again, or paste a Cloudflare API token in Settings ▸ Advanced ▸ Credentials.
-            """)
-    }
-
-    /// Debug-pane text for a sign-in that has been silent for `silentFor` — the likely cause and
-    /// how to confirm and fix it, aimed at whoever is running this build (#1951). Shared by the
-    /// stall hint and the timeout so the two can't drift apart.
-    private nonisolated static func unverifiedAssociationDiagnostic(silentFor: Duration) -> String {
-        "Cloudflare sign-in has been silent for \(seconds(silentFor))s. If no sign-in window appeared, "
-            + "most likely " + unverifiedAssociationRemedy
-    }
-
-    /// The one cause every #1951 branch points at, and what to do about it — kept in one place so
-    /// the stall hint, the timeout, and the rejected-session branch can't drift apart.
-    private nonisolated static var unverifiedAssociationRemedy: String {
-        "macOS hasn't verified this build's Associated Domains "
-            + "(webcredentials:\(CloudflareOAuthConfiguration.redirectURI.host ?? "")): the system "
-            + "session host then refuses the session (\"not associated with domain\"). Confirm with: "
-            + "log show --last 10m --predicate 'process == \"SafariLaunchAgent\" AND category == "
-            + "\"AuthenticationSession\"'. Fix: launch a copy installed in /Applications or "
-            + "~/Applications so macOS associates it, or paste a legacy Cloudflare API token in "
-            + "Settings ▸ Advanced ▸ Credentials."
     }
 
     /// The licensing policy of the deploy currently parked on the license gate — `nil` when no
