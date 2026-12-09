@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { layoutParityErrors, validatePack, statusColorErrors, decorationColorErrors, palettes, resolveColor, REQUIRED_ROOT_VARS } from "./check-pack";
+import { layoutParityErrors, validatePack, statusColorErrors, decorationColorErrors, decorationBounds, schemedPalettes, clampLightness, resolveColor, REQUIRED_ROOT_VARS } from "./check-pack";
 import { THEME_RECORDS, type ThemeRecord } from "./themes";
 import { contrastRatio } from "./a11y-validate";
 
@@ -256,8 +256,6 @@ test("the template's own global.css defines both status colours and passes the c
 
 // --- Block decoration in the brand colours (#2432) ----------------------------------------------
 
-const TEMPLATE_CSS = readFileSync(join(here, "..", "src", "styles", "global.css"), "utf8");
-
 /** What ThemeApplier does to a global.css: each `--<key>:` declaration, in every palette, takes the
  * theme's value (Sources/AnglesiteCore/Design/ThemeApplier.swift). */
 function applyTheme(css: string, theme: ThemeRecord): string {
@@ -268,64 +266,53 @@ function applyTheme(css: string, theme: ThemeRecord): string {
   return out;
 }
 
-test("block decoration reaches 3:1 in the template's palettes under every built-in theme, light and dark", () => {
-  assert.deepEqual(decorationColorErrors(TEMPLATE_CSS), []);
-  const themes = THEME_RECORDS.filter((theme) => !theme.pack);
-  assert.ok(themes.length >= 8, "fixture must include the built-in themes");
-  for (const theme of themes) {
-    const css = applyTheme(TEMPLATE_CSS, theme);
-    assert.ok(css.includes(`--color-primary: ${theme.vars["color-primary"]};`), theme.id);
-    assert.deepEqual(decorationColorErrors(css), [], theme.id);
-  }
+test("the decoration bounds are read from src/lib/block-colors.css", () => {
+  const bounds = decorationBounds();
+  assert.deepEqual(bounds.light, [0, 0.55]);
+  assert.equal(bounds.dark, 0.72);
+  assert.throws(() => decorationBounds(":root { --color-primary-ui: var(--color-primary); }"), /can't find the decoration clamp/);
 });
 
 test("block decoration reaches 3:1 in every shipped pack's palettes, light and dark", () => {
-  for (const theme of THEME_RECORDS.filter((t) => t.pack)) {
+  const packs = THEME_RECORDS.filter((t) => t.pack);
+  assert.ok(packs.length >= 5, "fixture must include the shipped packs");
+  for (const theme of packs) {
     const css = readFileSync(join(here, "..", "packs", theme.pack!, "src", "styles", "global.css"), "utf8");
-    // Each palette (cactus has two dark ones, for the toggle) sets both decoration colours.
-    for (const vars of palettes(css)) for (const name of ["--color-primary-ui", "--color-accent-ui"]) assert.ok(vars.has(name), `${theme.pack} ${name}`);
+    assert.ok(schemedPalettes(css).some((p) => p.dark), `${theme.pack} has a dark palette`);
     assert.deepEqual(decorationColorErrors(applyTheme(css, theme)), [], theme.pack);
   }
 });
 
-test("the lightness clamp holds for any brand colour, not only the built-in themes", () => {
-  // An owner's own design can pick any primary or accent, and ThemeApplier writes it into the dark
-  // palette too. Every colour on a 6×6×6 grid of sRGB must clear 3:1 in the template's palettes.
-  const steps = ["00", "33", "66", "99", "cc", "ff"];
-  for (const r of steps) for (const g of steps) for (const b of steps) {
-    const brand = `#${r}${g}${b}`;
-    const theme = { vars: { "color-primary": brand, "color-accent": brand } } as unknown as ThemeRecord;
-    assert.deepEqual(decorationColorErrors(applyTheme(TEMPLATE_CSS, theme)), [], brand);
-  }
+test("a palette is dark where block-colors.css applies its dark rule", () => {
+  const css = `:root { --a: #fff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --a: #000; } }
+:root[data-theme="dark"] { --a: #111; }
+:root[data-theme="light"] { --a: #eee; }`;
+  assert.deepEqual(schemedPalettes(css).map((p) => [p.vars.get("--a"), p.dark]), [["#fff", false], ["#000", true], ["#111", true], ["#eee", false]]);
 });
 
-test("a decoration colour is the brand colour with its OKLCH lightness clamped", () => {
-  const vars = new Map([["--color-primary", "#2563eb"], ["--white", "#ffffff"]]);
-  // Already dark enough: unchanged (to rounding).
-  const kept = resolveColor(vars, "oklch(from var(--color-primary) min(l, 0.6) c h)")!;
-  assert.deepEqual(kept.map(Math.round), [37, 99, 235]);
-  // White held at lightness 0.6 is a mid grey, 4:1 or so on white.
-  const grey = resolveColor(vars, "oklch(from var(--white) min(l, 0.6) c h)")!;
-  assert.ok(Math.abs(grey[0] - grey[2]) < 1, "stays achromatic");
-  assert.ok(contrastRatio(grey, [255, 255, 255]) > 3.5 && contrastRatio(grey, [255, 255, 255]) < 4.5);
-  // `max` lifts a dark colour, `var()` fallbacks resolve, and anything else is unreadable.
-  assert.ok(contrastRatio(resolveColor(vars, "oklch(from #111111 max(l, 0.7) c h)")!, [17, 17, 17]) > 5);
-  assert.deepEqual(resolveColor(vars, "var(--missing, #ff0000)"), [255, 0, 0]);
-  assert.equal(resolveColor(vars, "color-mix(in srgb, red, blue)"), undefined);
+test("clampLightness keeps hue and chroma and moves only lightness", () => {
+  // #2563eb sits at OKLCH lightness ~0.55; widen the range so it is inside and must come back as is.
+  assert.deepEqual(clampLightness([37, 99, 235], 0, 0.6).map(Math.round), [37, 99, 235]);
+  const grey = clampLightness([255, 255, 255], 0, 0.55);
+  assert.ok(Math.abs(grey[0] - grey[2]) < 1, "white stays achromatic");
+  assert.ok(contrastRatio(grey, [255, 255, 255]) > 4, "white held at 0.55 contrasts with white");
+  assert.ok(contrastRatio(clampLightness([17, 17, 17], 0.72, 1), [17, 17, 17]) > 6, "near-black lifted to 0.72");
+  assert.deepEqual(resolveColor(new Map(), "var(--missing, #ff0000)"), [255, 0, 0]);
+  assert.equal(resolveColor(new Map(), "color-mix(in srgb, red, blue)"), undefined);
 });
 
-test("decoration that fades on a dark page is reported, per palette", () => {
-  // Starfolio before #2432: no decoration colours, so blocks drew with the near-black primary.
-  const unset = `:root { --color-primary: #171717; --color-accent: #737373; --color-background: #ffffff; --color-surface: #f5f5f5; }
+test("decoration that can't reach 3:1 after the clamp is reported, per palette", () => {
+  // A mid-grey page: no lightness in the light range clears 3:1 on it.
+  const grey = `:root { --color-primary: #2563eb; --color-accent: #2563eb; --color-background: #777777; --color-surface: #777777; }`;
+  assert.match(decorationColorErrors(grey)[0], /block decoration from --color-primary #2563eb \(lightness clamped to 0–0\.55\) has \d\.\d\d:1 against --color-background #777777/);
+  // A dark page in a palette block-colors.css treats as light: the light clamp pulls toward it…
+  const darkAsLight = `:root { --color-primary: #ff66ff; --color-accent: #ff66ff; --color-background: #2c232c; --color-surface: #2c232c; }`;
+  assert.ok(decorationColorErrors(darkAsLight).length > 0);
+  // …unless the palette sets the range DesignTokenWriter writes for a dark page.
+  assert.deepEqual(decorationColorErrors(darkAsLight.replace(" }", " --ui-lightness-min: 0.72; --ui-lightness-max: 1; }")), []);
+  // The same dark page under the dark selector gets the dark floor.
+  const media = `:root { --color-primary: #171717; --color-accent: #171717; --color-background: #ffffff; --color-surface: #f5f5f5; }
 @media (prefers-color-scheme: dark) { :root { --color-background: #111111; --color-surface: #1c1c1c; } }`;
-  const errors = decorationColorErrors(unset);
-  assert.ok(errors.some((e) => /--color-primary-ui \(unset, so --color-primary #171717\) has 1\.\d\d:1 against --color-background #111111/.test(e)), errors.join("\n"));
-  // The light clamp alone, inherited into the dark palette, still fails there.
-  const lightOnly = unset.replace("--color-surface: #f5f5f5;", "--color-surface: #f5f5f5; --color-primary-ui: oklch(from var(--color-primary) min(l, 0.6) c h); --color-accent-ui: oklch(from var(--color-accent) min(l, 0.6) c h);");
-  assert.ok(decorationColorErrors(lightOnly).some((e) => e.includes("--color-primary-ui (from --color-primary #171717)")));
-  // With the dark clamp too, it passes.
-  const both = lightOnly.replace("--color-surface: #1c1c1c;", "--color-surface: #1c1c1c; --color-primary-ui: oklch(from var(--color-primary) max(l, 0.7) c h); --color-accent-ui: oklch(from var(--color-accent) max(l, 0.7) c h);");
-  assert.deepEqual(decorationColorErrors(both), []);
-  // A decoration colour the check can't read is reported, not skipped.
-  assert.match(decorationColorErrors(":root { --color-primary-ui: color-mix(in srgb, red, blue); }")[0], /--color-primary-ui \(color-mix\(in srgb, red, blue\)\) must be a colour the check can read/);
+  assert.deepEqual(decorationColorErrors(media), []);
 });

@@ -11,6 +11,8 @@
  * The badge's text is its default slot. It is rendered once, to a string; an empty badge renders
  * nothing, not an empty pill.
  */
+// The brand colours with their lightness clamped for contrast (#2432); see the file.
+import "../lib/block-colors.css";
 export type BadgeVariant = "neutral" | "success" | "warning" | "danger";
 
 interface Props {
@@ -50,7 +52,7 @@ const text = Astro.slots.has("default") ? (await Astro.slots.render("default")).
   }
 
   .badge--warning {
-    --badge-color: var(--color-accent-ui, var(--color-accent));
+    --badge-color: var(--color-accent-ui);
   }
 
   .badge--danger {

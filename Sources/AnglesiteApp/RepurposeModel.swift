@@ -18,7 +18,12 @@ final class RepurposeModel: Identifiable {
     var publishedURLs: [String: String] = [:]  // platform → pasted URL
     var running = false
     var syndicationSaved = false
-    var errorMessage: String?
+    /// The sheet's failure (#2292): an owner-phrased summary, and the thrown error (if any) as
+    /// `detail` under Show Details.
+    private(set) var errorFailure: OwnerFacingCopy.Failure?
+    /// The owner summary of `errorFailure`; `errorMessageDetail` holds its Show Details text.
+    var errorMessage: String? { errorFailure?.summary }
+    var errorMessageDetail: String? { errorFailure?.detail }
     /// Set when the site has no configured domain — `RepurposeReply.missingDomainWarning`,
     /// shown so the owner knows the links in each variant point at `example.com` (#465, Task 16
     /// domain-resolution correction: the app writes `DOMAIN`, not `SITE_DOMAIN`, into
@@ -47,12 +52,12 @@ final class RepurposeModel: Identifiable {
     }
 
     func generate() async {
-        errorMessage = nil
+        errorFailure = nil
         guard let repurposer, !running else { return }
         running = true
         defer { running = false }
         guard let post = PostSource.load(slug: slug, sourceDirectory: sourceDirectory) else {
-            errorMessage = String(localized: "Couldn't load the post \"\(slug)\".")
+            errorFailure = OwnerFacingCopy.failure(String(localized: "Couldn't load the post \"\(slug)\"."))
             return
         }
         self.post = post
@@ -71,7 +76,7 @@ final class RepurposeModel: Identifiable {
     }
 
     func saveSyndication() {
-        errorMessage = nil
+        errorFailure = nil
         guard let post else { return }
         let urls = publishedURLs.values
             .map { $0.trimmingCharacters(in: .whitespaces) }
@@ -84,7 +89,12 @@ final class RepurposeModel: Identifiable {
                 .write(to: fileURL, atomically: true, encoding: .utf8)
             syndicationSaved = true
         } catch {
-            errorMessage = String(localized: "Couldn't record the syndication URLs: \(error.localizedDescription)")
+            // The write is atomic, so a failure leaves the post file as it was.
+            errorFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't record the published URLs for this post."),
+                safe: String(localized: "The post is unchanged."),
+                next: String(localized: "Click Record Published URLs to try again."),
+                error: error)
         }
     }
 }

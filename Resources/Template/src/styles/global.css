@@ -5,18 +5,13 @@
   --color-surface: #f8fafc;
   --color-text: #1e293b;
   --color-text-muted: #64748b;
+  /* Text links, the focus ring and the skip link (#2457). In the light scheme they are the brand
+     colour; the dark block below points them at --color-link-dark instead. */
+  --color-link: var(--color-primary);
   /* Optional status colours (#2267): the Callout block's tip and danger borders. A theme or pack
      that leaves them out gets these same values from the component's own fallbacks. */
   --color-success: #15803d;
   --color-danger: #b91c1c;
-  /* Decoration in the brand colours (#2432): the borders, circles and bars content blocks draw.
-     Each is the brand colour with its OKLCH lightness held at 0.6 or darker here, and at 0.7 or
-     lighter in the dark palette below, so any primary or accent a theme or the owner picks stays
-     at least 3:1 (WCAG 1.4.11) on the background and surface of either scheme; a colour already
-     on the right side of the line is used as is. A theme never lists these two, so ThemeApplier
-     leaves them alone and they follow whatever `--color-primary` / `--color-accent` it writes. */
-  --color-primary-ui: oklch(from var(--color-primary) min(l, 0.6) c h);
-  --color-accent-ui: oklch(from var(--color-accent) min(l, 0.6) c h);
   --font-heading: system-ui, -apple-system, sans-serif;
   --font-body: system-ui, -apple-system, sans-serif;
   --spacing-unit: 0.25rem;
@@ -28,10 +23,14 @@
 
 /* Dark palette (#1012). Applying a built-in theme rewrites the keys that theme lists in this
    block too (ThemeApplier replaces `--key:` values file-wide), so a themed site stays a single
-   consistent palette in both schemes; the design-apply flow upserts only the top-level
-   `:root` block above and leaves this one alone. Built-in themes list only primary, accent and
-   fonts, so this block's surfaces and status colours (#2267) stay a dark pair. All pairs meet
-   WCAG AA on --color-background: text 14.4:1, muted 6.0:1 (4.5:1 on surface), links 6.8:1. */
+   consistent palette in both schemes; the design-apply flow upserts the top-level `:root` block
+   above and, of this block, only --color-link-dark (DesignApplyService.darkSchemeKeys).
+   Built-in themes list only primary, accent, their dark link colour and fonts, so this block's
+   surfaces and status colours (#2267) stay a dark pair. A theme's primary is tuned for a light
+   page, so it stays a fill colour here and text links read --color-link-dark, which only this
+   block declares (#2457), so a theme can set it without touching the light scheme. All pairs
+   meet WCAG AA on --color-background: text 14.4:1, muted 6.0:1 (4.5:1 on surface), links
+   7.0:1 (5.7:1 on surface). */
 @media (prefers-color-scheme: dark) {
   :root {
     --color-primary: #60a5fa;
@@ -40,10 +39,10 @@
     --color-surface: #1e293b;
     --color-text: #e2e8f0;
     --color-text-muted: #94a3b8;
+    --color-link-dark: #60a5fa;
+    --color-link: var(--color-link-dark);
     --color-success: #4ade80;
     --color-danger: #f87171;
-    --color-primary-ui: oklch(from var(--color-primary) max(l, 0.7) c h);
-    --color-accent-ui: oklch(from var(--color-accent) max(l, 0.7) c h);
   }
 }
 
@@ -76,7 +75,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 a {
-  color: var(--color-primary);
+  color: var(--color-link);
   text-decoration: none;
 }
 
@@ -85,7 +84,7 @@ a:hover {
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-primary);
+  outline: 2px solid var(--color-link);
   outline-offset: 2px;
 }
 
@@ -97,7 +96,7 @@ a:hover {
   inset-inline-start: calc(var(--spacing-unit) * 2);
   z-index: 100;
   padding: calc(var(--spacing-unit) * 2) calc(var(--spacing-unit) * 4);
-  background-color: var(--color-primary);
+  background-color: var(--color-link);
   color: var(--color-background);
   border-radius: var(--radius-sm);
   transform: translateY(calc(-100% - var(--spacing-unit) * 4));
@@ -199,7 +198,7 @@ main:focus {
 
 .embed-card__play {
   font-size: 1.5rem;
-  color: var(--color-primary);
+  color: var(--color-link);
 }
 
 .embed-card__permalink {

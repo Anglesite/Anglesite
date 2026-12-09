@@ -7,6 +7,8 @@
  * Each step is one `<li>` in the default slot; a step can hold more than one paragraph, an image
  * or a code sample.
  */
+// The brand colours with their lightness clamped for contrast (#2432); see the file.
+import "../lib/block-colors.css";
 interface Props {
   /** The number of the first step, for a list that continues an earlier one. */
   start?: number;
@@ -37,11 +39,10 @@ const first = Number.isInteger(start) && start! > 1 ? start : undefined;
     margin-block-start: calc(var(--spacing-unit) * 3);
   }
 
-  /* The number, in a circle drawn with the theme's primary colour (its decoration shade, #2432,
-     which stays at least 3:1 on the page in both schemes); the digit itself stays in the text
-     colour, so it keeps the theme's contrast whatever the primary colour is. The fallback is for a
-     site whose global.css predates `--color-primary-ui`. `list-item` is
-     the list's own counter, so it follows `start` with no counter of ours to keep in step. */
+  /* The number, in a circle drawn with the theme's primary colour (clamped to contrast, #2432);
+     the digit itself stays in the text colour, so it keeps the theme's contrast whatever the
+     primary colour is. `list-item` is the list's own counter, so it follows `start` with no
+     counter of ours to keep in step. */
   .steps > :global(li)::before {
     content: counter(list-item);
     position: absolute;
@@ -51,7 +52,7 @@ const first = Number.isInteger(start) && start! > 1 ? start : undefined;
     place-items: center;
     inline-size: calc(var(--spacing-unit) * 8);
     block-size: calc(var(--spacing-unit) * 8);
-    border: 2px solid var(--color-primary-ui, var(--color-primary));
+    border: 2px solid var(--color-primary-ui);
     border-radius: 50%;
     background: var(--color-background);
     color: var(--color-text);
@@ -60,13 +61,13 @@ const first = Number.isInteger(start) && start! > 1 ? start : undefined;
     line-height: 1;
   }
 
-  /* The line joining one step's circle to the next, in the circles' colour: a lighter mix of it
-     would fall under 3:1 on the page. */
+  /* The line joining one step's circle to the next, in the circles' colour: at full strength, so it
+     keeps the 3:1 a non-text mark needs (#2432). */
   .steps > :global(li:not(:last-child))::after {
     content: "";
     position: absolute;
     inset-inline-start: calc(var(--spacing-unit) * 4 - 1px);
     inset-block: calc(var(--spacing-unit) * 8) 0;
-    border-inline-start: 2px solid var(--color-primary-ui, var(--color-primary));
+    border-inline-start: 2px solid var(--color-primary-ui);
   }
 </style>

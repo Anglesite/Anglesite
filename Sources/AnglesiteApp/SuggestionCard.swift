@@ -7,10 +7,25 @@ import AnglesiteCore
 /// order. Nothing here writes to the page: `onUse` gets the text to apply (the suggestion, or the
 /// owner's edit of it) and the caller turns it into one undoable change.
 struct SuggestionCard: View {
+    /// A secondary action shown after Dismiss, e.g. copy review's "Save as Annotation".
+    struct ExtraAction: Identifiable {
+        let title: String
+        var isDisabled = false
+        let perform: () -> Void
+        var id: String { title }
+    }
+
+    /// The source line for every suggestion today: all model requests run on this Mac
+    /// (`FoundationModelTier.servingTier` is always `.onDevice`).
+    static var onDeviceSource: String { String(localized: "Apple Intelligence · on this Mac") }
+
     /// What the suggestion is, e.g. "Suggested image description".
     let label: String
     /// Where it came from, e.g. "Apple Intelligence · on this Mac".
     let source: String
+    /// Optional context above the suggestion, e.g. why the assistant suggests it and what it
+    /// replaces.
+    let detail: String?
     /// The suggested text. Empty means "leave it empty" (a decorative image).
     let suggestion: String
     /// Shown instead of the text when `suggestion` is empty.
@@ -18,9 +33,47 @@ struct SuggestionCard: View {
     /// The editor's placeholder and accessibility label while editing.
     let fieldLabel: String
     /// True while an accept is in flight; the buttons are disabled so it can't be sent twice.
-    var isBusy = false
+    let isBusy: Bool
+    /// False when the suggestion can no longer be applied (e.g. the page text it replaces has
+    /// changed). Disables Use Suggestion and Edit only; Dismiss and the extra actions still work.
+    let canUse: Bool
+    /// False when the suggestion only summarizes the change (a theme, a plan), so there is no
+    /// text to edit: the card hides Edit.
+    let canEdit: Bool
+    /// Set when the owner's accept did not land (#2330). Shown under the suggestion; Use
+    /// Suggestion becomes Try Again.
+    let failureMessage: String?
+    /// Whether an empty suggestion means "keep it as it is" (true: a freshly dropped image already
+    /// has an empty description, so the card offers Keep Empty / Describe…) or "make it empty"
+    /// (false: Use Suggestion clears the current value).
+    let emptyIsCurrent: Bool
+    /// Secondary actions after Dismiss.
+    let extraActions: [ExtraAction]
     let onUse: (String) -> Void
     let onDismiss: () -> Void
+
+    init(
+        label: String, source: String, detail: String? = nil, suggestion: String,
+        emptyExplanation: String = "", fieldLabel: String, isBusy: Bool = false, canUse: Bool = true,
+        canEdit: Bool = true, failureMessage: String? = nil,
+        emptyIsCurrent: Bool = true, extraActions: [ExtraAction] = [],
+        onUse: @escaping (String) -> Void, onDismiss: @escaping () -> Void
+    ) {
+        self.label = label
+        self.source = source
+        self.detail = detail
+        self.suggestion = suggestion
+        self.emptyExplanation = emptyExplanation
+        self.fieldLabel = fieldLabel
+        self.isBusy = isBusy
+        self.canUse = canUse
+        self.canEdit = canEdit
+        self.failureMessage = failureMessage
+        self.emptyIsCurrent = emptyIsCurrent
+        self.extraActions = extraActions
+        self.onUse = onUse
+        self.onDismiss = onDismiss
+    }
 
     @State private var isEditing = false
     @State private var draft = ""
@@ -36,12 +89,18 @@ struct SuggestionCard: View {
             Text(source)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            if let detail {
+                Text(detail)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             if isEditing {
                 TextField(fieldLabel, text: $draft, axis: .vertical)
                     .lineLimit(2...5)
                     .focused($fieldFocused)
-                    .onSubmit { if !isBusy { onUse(draft) } }
+                    .onSubmit { if !isBusy && canUse { onUse(draft) } }
             } else if suggestion.isEmpty {
                 Text(emptyExplanation)
                     .foregroundStyle(.secondary)
@@ -52,22 +111,36 @@ struct SuggestionCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
+            if let failureMessage {
+                Label(failureMessage, systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             HStack {
-                if suggestion.isEmpty && !isEditing {
+                if suggestion.isEmpty && emptyIsCurrent && !isEditing && failureMessage == nil {
                     // Decorative: the description is already empty, so "using" the suggestion
                     // would change nothing. Offer what the owner can actually decide instead.
                     Button("Keep Empty") { onDismiss() }
                         .buttonStyle(.borderedProminent)
                     Button("Describe…") { startEditing() }
                 } else {
-                    Button(suggestion.isEmpty ? "Use Description" : "Use Suggestion") {
-                        onUse(isEditing ? draft : suggestion)
+                    Group {
+                        Button(useTitle) {
+                            onUse(isEditing ? draft : suggestion)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        if !isEditing && canEdit {
+                            Button("Edit") { startEditing() }
+                        }
                     }
-                    .buttonStyle(.borderedProminent)
-                    if !isEditing {
-                        Button("Edit") { startEditing() }
-                    }
+                    .disabled(!canUse)
                     Button("Dismiss", role: .cancel) { onDismiss() }
+                }
+                ForEach(extraActions) { action in
+                    Button(action.title, action: action.perform)
+                        .disabled(action.isDisabled)
                 }
             }
             .controlSize(.small)
@@ -77,6 +150,11 @@ struct SuggestionCard: View {
         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(label))
+    }
+
+    private var useTitle: LocalizedStringKey {
+        if failureMessage != nil { return "Try Again" }
+        return suggestion.isEmpty && emptyIsCurrent ? "Use Description" : "Use Suggestion"
     }
 
     private func startEditing() {
@@ -94,7 +172,7 @@ extension SuggestionCard {
     ) {
         self.init(
             label: String(localized: "Suggested image description"),
-            source: String(localized: "Apple Intelligence · on this Mac"),
+            source: Self.onDeviceSource,
             suggestion: suggestion.text,
             emptyExplanation: String(localized: "This image looks decorative. Leave its description empty so screen readers skip it."),
             fieldLabel: String(localized: "Image description"),

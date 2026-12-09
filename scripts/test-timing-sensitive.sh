@@ -2,7 +2,7 @@
 #
 # Run the timing-sensitive suites (real sockets, real subprocess spawns, wall-clock
 # budget assertions) in their own low-concurrency swift test invocation, isolated from
-# build-test's ~3,500-test `swift test --parallel` run.
+# build-test's ~4,700-test `swift test --parallel` run.
 #
 # Why: build-test's shared GCD/dispatch thread pool gets oversubscribed under full
 # parallel load badly enough that these suites miss their own real-I/O deadlines — not a
@@ -21,6 +21,10 @@
 #     invoking this script; locally, point DEVELOPER_DIR at one).
 #   - Linux: the swift:6.3.3-noble image's toolchain (the linux-build-test lane runs this
 #     script too; there the filter matches only the suites the off-Darwin manifest builds).
+#   - Optional: the sidecar e2e suites in the filter (MCPClientHTTPEndToEndTests,
+#     AppliesEditEndToEndTests, #2466) cold-start a real `node` MCP sidecar. They run when
+#     a Node 22+ binary and a sidecar checkout (ANGLESITE_PLUGIN_PATH, or ../anglesite) are
+#     found, and skip otherwise.
 #
 # Usage:
 #   scripts/test-timing-sensitive.sh

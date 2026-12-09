@@ -55,6 +55,13 @@ final class WYSIWYGCanvasController {
         suggestions.suggestion(for: blockId, in: model)
     }
 
+    /// Whether the selected block has a suggestion waiting — drives the Inspector toolbar button's
+    /// dot (#2318), so an owner with the inspector closed still sees that a suggestion exists.
+    var selectedBlockHasPendingSuggestion: Bool {
+        guard let selectedBlockId else { return false }
+        return pendingSuggestion(for: selectedBlockId) != nil
+    }
+
     /// Queues `suggestion` for the owner to review. Does not change the page.
     func offerSuggestion(_ suggestion: AssistantSuggestion) {
         guard suggestion.isCurrent(in: model) else { return }
@@ -126,10 +133,45 @@ final class WYSIWYGCanvasController {
         let (result, freshInverse) = await self.apply(step)
         switch result {
         case .applied:
+            // #2366: an undone Choose… or drop leaves its file unused (moved out of the published
+            // site); a redo uses it again (moved back). Part of the same undo step, not a new one.
+            await self.reconcileMedia()
             return .applied(freshInverse: freshInverse)
         case .rejected:
             return .rejected
         }
+    }
+
+    // MARK: - Media files (#2366)
+
+    /// The open site's `Source/` directory, for ``reconcileMedia()``. Set by `PreviewModel`;
+    /// `nil` (no site, or a test that doesn't need it) makes reconciling a no-op.
+    @ObservationIgnored var mediaSiteDirectory: URL?
+
+    /// Site paths this canvas's **Choose…** and drops added, and sound or video files a
+    /// **Choose…** replaced — the only files ``reconcileMedia()`` will ever move.
+    @ObservationIgnored private(set) var trackedMediaPaths: Set<String> = []
+
+    func trackMedia(_ paths: [String]) {
+        trackedMediaPaths.formUnion(paths)
+    }
+
+    /// Moves each tracked file out of the published site when no page uses it any more, and back
+    /// when one does (`WYSIWYGMediaHolding`). The open page's live model counts as a use, since
+    /// it can be ahead of the page file on disk.
+    func reconcileMedia() async {
+        guard let siteDirectory = mediaSiteDirectory, !trackedMediaPaths.isEmpty else { return }
+        let paths = trackedMediaPaths
+        var live = Set<String>()
+        for node in model.blocks.values {
+            for value in node.props.values {
+                if case .string(let string) = value { live.insert(string) }
+            }
+        }
+        let inUse = live
+        await Task.detached(priority: .utility) {
+            WYSIWYGMediaHolding.reconcile(paths: paths, siteDirectory: siteDirectory, alsoReferenced: inUse)
+        }.value
     }
 
     /// Fires after every **newly submitted** op, with its inverse — deliberately *not* after an
@@ -197,6 +239,13 @@ final class WYSIWYGCanvasController {
     @discardableResult
     func submit(_ op: Op) async -> OpResult {
         await submitReportingReversal(op).result
+    }
+
+    /// `submit(_:)` with the undo step named `undoActionName` ("Undo Choose File", #2366) rather
+    /// than the default "Edit".
+    @discardableResult
+    func submit(_ op: Op, undoActionName: String) async -> OpResult {
+        await submitReportingReversal(op, undoActionName: undoActionName).result
     }
 
     /// `submit(_:)`, plus the transport's own reversal of the applied op, when it gave one. Cut
@@ -374,12 +423,18 @@ final class WYSIWYGCanvasController {
     /// Task 3). Duplicates into the block's real parent/slot, immediately after it — `locate(_:)`
     /// is what makes that possible; PR1 could only insert at the page root because this lookup
     /// didn't exist yet.
+    ///
+    /// A block with child blocks is copied by id (`duplicateOf`, #2351), so the host copies the
+    /// whole subtree. A leaf block (no child blocks) keeps the plain insert, which already restores
+    /// its props and text, so it does not depend on a sidecar that has `duplicateBlock`.
     func duplicateSelectedBlock() async {
         guard let id = selectedBlockId, let node = model.blocks[id], let location = locate(id) else { return }
         let newId = UUID().uuidString
+        let hasChildBlocks = node.slots.values.contains { !$0.isEmpty }
         let content = BlockNodeContent(
             kind: node.kind, componentName: node.componentName, props: node.props,
-            slots: node.slots, sourceSpan: node.sourceSpan, richText: node.richText, manifestName: node.manifestName)
+            slots: node.slots, sourceSpan: node.sourceSpan, richText: node.richText, manifestName: node.manifestName,
+            duplicateOf: hasChildBlocks ? id : nil)
         await submit(.insertBlock(parentId: location.parentId, slot: location.slot, index: location.index + 1, newId: newId, block: content))
     }
 
@@ -574,11 +629,16 @@ final class WYSIWYGCanvasController {
     /// insert-from-palette surface gets the same selection feedback a drop already had. Leaves
     /// `selectedBlockId` untouched on rejection: there's no new block to select if the op never
     /// landed.
+    /// `undoActionName` names the undo step (a media drop's "Undo Add Video", #2366); `nil` keeps
+    /// the default "Edit".
     @discardableResult
     func insertBlockAndSelect(
-        parentId: ParentRef, slot: String, index: Int, newId: BlockId, block: BlockNodeContent
+        parentId: ParentRef, slot: String, index: Int, newId: BlockId, block: BlockNodeContent,
+        undoActionName: String? = nil
     ) async -> OpResult {
-        let result = await submit(.insertBlock(parentId: parentId, slot: slot, index: index, newId: newId, block: block))
+        let result = await submitReportingReversal(
+            .insertBlock(parentId: parentId, slot: slot, index: index, newId: newId, block: block),
+            undoActionName: undoActionName).result
         if case .applied = result {
             selectedBlockId = newId
             pushSelectionToEngine(newId)
@@ -842,7 +902,36 @@ extension WYSIWYGCanvasController {
                 WYSIWYGPropDescriptor(name: "src", label: "Source", kind: .text),
                 WYSIWYGPropDescriptor(name: "alt", label: "Alt Text", kind: .text),
             ]),
+        // #2366: the template's media blocks (`AudioPlayer.astro`, `VideoPlayer.astro`, #2353).
+        // Their files are chosen, not typed: the app copies each into the site and sets the prop.
+        // Prop names match the components' `Props`, and the manifest's `propEditors`.
+        WYSIWYGBlockPaletteEntry(
+            id: UUID(), displayName: "Audio Player", kind: .astro, componentName: "AudioPlayer",
+            props: [
+                .file(name: "src", label: "Sound File", fileKind: .audio),
+                WYSIWYGPropDescriptor(name: "title", label: "Title", kind: .text),
+                WYSIWYGPropDescriptor(name: "download", label: "Show Download Link", kind: .boolean),
+            ]),
+        WYSIWYGBlockPaletteEntry(
+            id: UUID(), displayName: "Video Player", kind: .astro, componentName: "VideoPlayer",
+            props: [
+                .file(name: "src", label: "Video File", fileKind: .video),
+                WYSIWYGPropDescriptor(name: "title", label: "Title", kind: .text),
+                .file(name: "poster", label: "Poster Picture", fileKind: .image),
+                .file(name: "captions", label: "Captions File", fileKind: .captions),
+            ]),
     ]
+
+    /// The palette entry whose block a dropped audio or video file starts (#2366).
+    static func mediaPlayerEntry(for kind: WYSIWYGMediaFileKind) -> WYSIWYGBlockPaletteEntry? {
+        let componentName: String
+        switch kind {
+        case .audio: componentName = "AudioPlayer"
+        case .video: componentName = "VideoPlayer"
+        case .captions, .image: return nil
+        }
+        return stubBlockPalette.first { $0.componentName == componentName }
+    }
 }
 
 /// Lets `PreviewView` register `WYSIWYGScriptHandler` directly against the controller instead of

@@ -9,6 +9,8 @@ private actor GatedDeployExecutor: DeployExecutor {
     /// Every `wrangler` subcommand the deploy ran, in order, so a test can see which target's
     /// steps actually executed.
     private(set) var wranglerSubcommands: [[String]] = []
+    /// Whether the upload step (`wrangler deploy`) ran — #2315's Cancel must prevent it.
+    private(set) var uploadRan = false
 
     func run(
         step: DeployStep,
@@ -26,6 +28,7 @@ private actor GatedDeployExecutor: DeployExecutor {
                 output: #"{"version":1,"ok":true,"failures":[],"warnings":[]}"#
             )
         case .wrangler:
+            uploadRan = true
             return DeployStepResult(
                 exitCode: 0,
                 output: "Published test (0.1 sec)\n  https://test.example.workers.dev"
@@ -145,6 +148,114 @@ struct DeployModelTests {
         }
     }
 
+    @Test("Stop Publishing during the build ends as .canceled, and nothing is uploaded (#2315)")
+    func cancelDuringBuildEndsCanceled() async throws {
+        let executor = GatedDeployExecutor()
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: executor)
+        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let directory = try! makeLicenseGateSiteDirectory()
+        try! LicensingStore(sourceDirectory: directory).save(LicensingPolicy(licenseChosen: true))
+
+        model.deploy(siteID: "test-site", siteDirectory: directory, configDirectory: directory, currentRoutes: [])
+        try await executor.waitUntilBuildIsParked()
+        #expect(model.runIsCancellable)
+
+        model.cancelPublish()
+        #expect(model.cancelRequested)
+        // The fake build ignores cancellation, so let it return; the gate still stops the run.
+        await executor.resumeBuild()
+        try await waitUntil("the canceled deploy to finish") { !model.isRunning }
+
+        guard case .canceled = model.phase else {
+            Issue.record("Expected .canceled, got \(model.phase)"); return
+        }
+        #expect(await executor.uploadRan == false)
+        #expect(model.failureSummary == nil)
+        #expect(!model.cancelRequested)
+        #expect(!model.runIsCancellable)
+    }
+
+    @Test("a stopped publish reports .canceled to the site window, and the next Publish Site reports a start (#2315)")
+    func stopAndRestartReachSiteWindowHooks() async throws {
+        let executor = GatedDeployExecutor()
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: executor)
+        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let directory = try! makeLicenseGateSiteDirectory()
+        try! LicensingStore(sourceDirectory: directory).save(LicensingPolicy(licenseChosen: true))
+        // The site window pauses background publishing on `.canceled` and resumes it on a start.
+        var starts = 0
+        var canceledTransitions = 0
+        model.onOwnerStartedPublish = { starts += 1 }
+        model.onPhaseTransition = { _, phase in
+            if case .canceled = phase { canceledTransitions += 1 }
+        }
+
+        model.deploy(siteID: "test-site", siteDirectory: directory, configDirectory: directory, currentRoutes: [])
+        #expect(starts == 1)
+        try await executor.waitUntilBuildIsParked()
+        model.cancelPublish()
+        await executor.resumeBuild()
+        try await waitUntil("the canceled deploy to finish") { !model.isRunning }
+        #expect(canceledTransitions == 1)
+
+        // A second press while nothing runs starts again; a press while running doesn't count twice.
+        model.deploy(siteID: "test-site", siteDirectory: directory, configDirectory: directory, currentRoutes: [])
+        model.deploy(siteID: "test-site", siteDirectory: directory, configDirectory: directory, currentRoutes: [])
+        #expect(starts == 2)
+        try await executor.waitUntilBuildIsParked()
+        model.cancelPublish()
+        await executor.resumeBuild()
+        try await waitUntil("the second deploy to finish") { !model.isRunning }
+        #expect(canceledTransitions == 2)
+    }
+
+    @Test("Stop is withdrawn as soon as the upload commits, before its milestone arrives (#2322)")
+    func stopWithdrawnWhenGateCommits() async throws {
+        let executor = GatedDeployExecutor()
+        let accountLookup = AccountLookupLatch()
+        // `CloudflareDeployTarget.publish` awaits the account lookup after the gate commits and
+        // before it emits "deploying" — hold it open to stand in for that network round trip.
+        let command = DeployCommand(
+            target: CloudflareDeployTarget(
+                tokenSource: { "test-token" },
+                accountIDSource: { _ in await accountLookup.wait() }),
+            executor: executor)
+        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let directory = try! makeLicenseGateSiteDirectory()
+        try! LicensingStore(sourceDirectory: directory).save(LicensingPolicy(licenseChosen: true))
+
+        model.deploy(siteID: "test-site", siteDirectory: directory, configDirectory: directory, currentRoutes: [])
+        // Release the build only once it is parked: the fake keeps no "already released" flag,
+        // so an earlier `resumeBuild()` would be lost and the build would park forever.
+        try await executor.waitUntilBuildIsParked()
+        await executor.resumeBuild()
+        try await waitUntil("the publish to reach the account lookup") { await accountLookup.isWaiting }
+        try await waitUntil("the committed gate to withdraw Stop") { !model.runIsCancellable }
+
+        // A press that still lands now is refused, and says why.
+        #expect(model.cancelPublish() == false)
+        #expect(model.stopCameTooLate)
+        #expect(!model.cancelRequested)
+
+        await accountLookup.open()
+        try await waitUntil("the publish to finish") { !model.isRunning }
+        guard case .succeeded = model.phase else {
+            Issue.record("Expected .succeeded, got \(model.phase)"); return
+        }
+        #expect(await executor.uploadRan)
+        #expect(!model.stopCameTooLate)
+    }
+
+    @Test("Stop Publishing with no publish running does nothing (#2315)")
+    func cancelWhenIdleIsNoOp() {
+        let model = DeployModel()
+        model.cancelPublish()
+        guard case .idle = model.phase else {
+            Issue.record("Expected .idle, got \(model.phase)"); return
+        }
+        #expect(!model.cancelRequested)
+    }
+
     @Test("A worker-name conflict parks the deploy and presents the conflict sheet")
     func workerNameConflictParksAndPresents() async throws {
         let executor = GatedDeployExecutor()
@@ -158,7 +269,8 @@ struct DeployModelTests {
             ),
             executor: executor
         )
-        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let model = DeployModel(
+            command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true }, automaticWorkerRename: false)
         let siteDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try! FileManager.default.createDirectory(at: siteDir, withIntermediateDirectories: true)
         // A license is already recorded, so these tests (unrelated to the first-publish license
@@ -175,6 +287,70 @@ struct DeployModelTests {
         #expect(name == "my-site")
         let workerNameConflictPresented = model.workerNameConflictPresented
         #expect(workerNameConflictPresented)
+    }
+
+    @Test("A worker-name conflict picks a free name for the owner and publishes without the sheet (#2291)")
+    func workerNameConflictRenamesAutomatically() async throws {
+        let executor = GatedDeployExecutor()
+        let command = DeployCommand(
+            target: CloudflareDeployTarget(
+                tokenSource: { "test-token" },
+                // "my-site" and "my-site-2" are taken, so the model must go on to "my-site-3".
+                workerScriptNamesSource: { _ in ["my-site", "my-site-2"] }
+            ),
+            executor: executor
+        )
+        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let siteDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try! FileManager.default.createDirectory(at: siteDir, withIntermediateDirectories: true)
+        try! LicensingStore(sourceDirectory: siteDir).save(LicensingPolicy(licenseChosen: true))
+        // No wrangler.toml: the automatic rename must repair it rather than fall back to the sheet.
+        try! "CF_PROJECT_NAME=my-site\n".write(to: siteDir.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
+
+        model.deploy(siteID: "s", siteDirectory: siteDir, configDirectory: siteDir, currentRoutes: [])
+        try await executor.waitUntilBuildIsParked()
+        await executor.resumeBuild()
+        try await waitUntil("the renamed publish to succeed") {
+            if case .succeeded = model.phase { return true }
+            return false
+        }
+
+        let workerNameConflictPresented = model.workerNameConflictPresented
+        #expect(!workerNameConflictPresented)
+        let renamed = model.automaticallyRenamedTo
+        #expect(renamed == "my-site-3")
+        let toml = try String(contentsOf: siteDir.appendingPathComponent("wrangler.toml"), encoding: .utf8)
+        #expect(toml.contains(#"name = "my-site-3""#))
+        let config = try String(contentsOf: siteDir.appendingPathComponent(".site-config"), encoding: .utf8)
+        #expect(SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config) == "my-site-3")
+    }
+
+    @Test("After repeated clashes the model stops picking names and asks with the sheet (#2291)")
+    func workerNameConflictFallsBackToSheetAfterRepeatedClashes() async throws {
+        let executor = GatedDeployExecutor()
+        let command = DeployCommand(
+            target: CloudflareDeployTarget(
+                tokenSource: { "test-token" },
+                workerScriptNamesSource: { _ in ["my-site"] + (2...20).map { "my-site-\($0)" } }
+            ),
+            executor: executor
+        )
+        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let siteDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try! FileManager.default.createDirectory(at: siteDir, withIntermediateDirectories: true)
+        try! LicensingStore(sourceDirectory: siteDir).save(LicensingPolicy(licenseChosen: true))
+        try! "CF_PROJECT_NAME=my-site\n".write(to: siteDir.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
+
+        model.deploy(siteID: "s", siteDirectory: siteDir, configDirectory: siteDir, currentRoutes: [])
+        try await waitUntil("the model to give up and present the sheet") {
+            model.workerNameConflictPresented && !model.isRunning
+        }
+
+        guard case .workerNameConflict = model.phase else {
+            Issue.record("expected .workerNameConflict, got \(model.phase)"); return
+        }
+        let renamed = model.automaticallyRenamedTo
+        #expect(renamed == nil)
     }
 
     @Test("Domain config drift blocks the deploy and presents the drift sheet (#1173)")
@@ -231,7 +407,8 @@ struct DeployModelTests {
             ),
             executor: executor
         )
-        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let model = DeployModel(
+            command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true }, automaticWorkerRename: false)
         let siteDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try! FileManager.default.createDirectory(at: siteDir, withIntermediateDirectories: true)
         // A license is already recorded, so these tests (unrelated to the first-publish license
@@ -278,7 +455,8 @@ struct DeployModelTests {
             ),
             executor: executor
         )
-        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let model = DeployModel(
+            command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true }, automaticWorkerRename: false)
         let siteDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try! FileManager.default.createDirectory(at: siteDir, withIntermediateDirectories: true)
         // A license is already recorded, so these tests (unrelated to the first-publish license
@@ -493,7 +671,8 @@ struct DeployModelTests {
             ),
             executor: executor
         )
-        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let model = DeployModel(
+            command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true }, automaticWorkerRename: false)
         let siteDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try! FileManager.default.createDirectory(at: siteDir, withIntermediateDirectories: true)
         // A license is already recorded, so these tests (unrelated to the first-publish license
@@ -542,7 +721,8 @@ struct DeployModelTests {
             ),
             executor: executor
         )
-        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let model = DeployModel(
+            command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true }, automaticWorkerRename: false)
         let siteDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try! FileManager.default.createDirectory(at: siteDir, withIntermediateDirectories: true)
         // A license is already recorded, so these tests (unrelated to the first-publish license
@@ -564,7 +744,7 @@ struct DeployModelTests {
         let workerNameConflictPresented = model.workerNameConflictPresented
         #expect(workerNameConflictPresented)
         let workerNameConflictError = model.workerNameConflictError
-        #expect(workerNameConflictError?.summary == "Worker names can only contain lowercase letters, numbers, hyphens, and underscores.")
+        #expect(workerNameConflictError?.summary == "Use only lowercase letters, numbers, hyphens, and underscores.")
     }
 
     @Test("Cancelling the conflict prompt clears the parked deploy and dismisses the sheet")
@@ -578,7 +758,8 @@ struct DeployModelTests {
             ),
             executor: executor
         )
-        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let model = DeployModel(
+            command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true }, automaticWorkerRename: false)
         let siteDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try! FileManager.default.createDirectory(at: siteDir, withIntermediateDirectories: true)
         // A license is already recorded, so these tests (unrelated to the first-publish license
@@ -743,7 +924,8 @@ struct DeployModelTests {
             ),
             executor: executor
         )
-        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let model = DeployModel(
+            command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true }, automaticWorkerRename: false)
         let siteDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try! FileManager.default.createDirectory(at: siteDir, withIntermediateDirectories: true)
         // A license is already recorded, so these tests (unrelated to the first-publish license
@@ -1568,5 +1750,23 @@ private actor RecordingLocalContainerControl: LocalContainerControl {
         onOutput: @escaping @Sendable (String, LogCenter.Stream) -> Void
     ) async throws -> InteractiveExecHandle {
         InteractiveExecHandle(write: { _ in }, terminate: {})
+    }
+}
+
+/// Holds `CloudflareDeployTarget`'s account lookup open until the test releases it (#2322).
+private actor AccountLookupLatch {
+    private var continuation: CheckedContinuation<Void, Never>?
+    private var released = false
+    var isWaiting: Bool { continuation != nil }
+
+    func wait() async -> String? {
+        if !released { await withCheckedContinuation { continuation = $0 } }
+        return nil
+    }
+
+    func open() {
+        released = true
+        continuation?.resume()
+        continuation = nil
     }
 }

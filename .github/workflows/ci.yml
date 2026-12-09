@@ -47,6 +47,9 @@ jobs:
       pull-requests: read
     outputs:
       swift: ${{ steps.filter.outputs.swift }}
+      swiftMac: ${{ steps.filter.outputs.swiftMac }}
+      swiftMacTsan: ${{ steps.filter.outputs.swiftMacTsan }}
+      swiftMacTest: ${{ steps.filter.outputs.swiftMacTest }}
       wysiwyg: ${{ steps.filter.outputs.wysiwyg }}
       safariExt: ${{ steps.filter.outputs.safariExt }}
       emdashGate: ${{ steps.filter.outputs.emdashGate }}
@@ -113,19 +116,69 @@ jobs:
             return 1
           }
 
-          swift=false; wysiwyg=false; safariExt=false; emdashGate=false; template=false; helpBook=false; workers=false; docsIndex=false
-          matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Template/**' 'Resources/Attributions/**' 'scripts/**' 'packaging/flatpak/**' '.github/workflows/ci.yml' && swift=true
-          matches 'JS/wysiwyg-engine/**' 'scripts/node-version.txt' '.github/workflows/ci.yml' && wysiwyg=true
-          matches 'JS/safari-extension/**' 'scripts/node-version.txt' '.github/workflows/ci.yml' && safariExt=true
-          matches 'JS/anglesite-gate/**' 'Resources/Template/scripts/gate-checks.ts' 'Resources/Template/scripts/emdash-gate/**' 'scripts/node-version.txt' '.github/workflows/ci.yml' && emdashGate=true
+          swift=false; swiftMac=false; swiftMacTsan=false; swiftMacTest=false; wysiwyg=false; safariExt=false; emdashGate=false; template=false; helpBook=false; workers=false; docsIndex=false
+          # `swift` is the broad group: it gates the Linux and lint lanes, which start at once on
+          # ubuntu runners, so over-triggering them is cheap. The three groups below gate the four
+          # macOS lanes, which share five runner slots with every other PR, so they list only
+          # what those lanes read (audited 2026-12-08; scripts/check-ci-path-filters.py fails CI
+          # when a macOS job runs a script its group does not list):
+          #   swiftMac     — xcode27-compile, ios-build: anything that changes what compiles,
+          #                  plus the scripts those jobs and the AnglesiteMobile build phases run.
+          #   swiftMacTsan — concurrency-tsan: what compiles, plus its own scripts.
+          #   swiftMacTest — build-test: what compiles, plus what only it reads — the template
+          #                  and attribution manifests its tests and manifest checks load, and
+          #                  its own scripts. A template-only PR therefore runs build-test alone.
+          # `scripts/**` as a whole and `packaging/flatpak/**` are deliberately in none of them:
+          # a script no macOS job runs (and the Flatpak manifest) cannot change a macOS result.
+          # Only two files under scripts/lib/ are read by a macOS job, and only by build-test.
+          #
+          # swiftMacTsan and swiftMacTest also ignore `app_only` files. Those belong to the three
+          # targets Package.swift gates on `#if compiler(>=6.4)` (AnglesiteAppCore,
+          # AnglesiteAppTests, AnglesiteIntentsTests). build-test and concurrency-tsan run on the
+          # macos-26 image, whose newest Xcode is 26.x (Swift 6.3), so those targets are not in
+          # their package graph at all: a PR that changes nothing else used to spend ~30
+          # runner-minutes rebuilding and retesting code it had not touched (23 of the last 100
+          # PRs). xcode27-compile and ios-build still run for them. THIS IS ONLY TRUE WHILE THAT
+          # IMAGE HAS NO XCODE 27: once it does, both jobs compile and run those targets, and
+          # this exclusion would skip them. build-test's last step turns `main` red the day that
+          # happens; the fix is to empty `app_only` below.
+          app_only=('Sources/AnglesiteApp/**' 'Tests/AnglesiteAppTests/**' 'Tests/AnglesiteIntentsTests/**')
+          matches_outside_app() {
+            local f pattern app
+            for f in "${changed[@]}"; do
+              app=false
+              for pattern in ${app_only[@]+"${app_only[@]}"}; do
+                case "$f" in
+                  $pattern) app=true ;;
+                esac
+              done
+              if [ "$app" = true ]; then continue; fi
+              for pattern in "$@"; do
+                case "$f" in
+                  $pattern) return 0 ;;
+                esac
+              done
+            done
+            return 1
+          }
+          matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Template/**' 'Resources/Attributions/**' 'scripts/**' 'container/install-sidecar-deps*' 'packaging/flatpak/**' '.github/workflows/ci.yml' && swift=true
+          matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/annotate-swift-log.sh' 'scripts/check-xcodeproj-sync.sh' 'scripts/build-wysiwyg-engine.sh' 'scripts/build-import-engine.sh' '.github/workflows/ci.yml' && swiftMac=true
+          matches_outside_app 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/annotate-swift-log.sh' 'scripts/test-concurrency-tsan.sh' 'scripts/check-test-userdefaults-leak.sh' '.github/workflows/ci.yml' && swiftMacTsan=true
+          matches_outside_app 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/annotate-swift-log.sh' 'scripts/check-test-userdefaults-leak.sh' 'Resources/Template/**' 'Resources/Attributions/**' 'scripts/node-version.txt' 'scripts/lib/timing-sensitive-tests.sh' 'scripts/generate-npm-attributions.mjs' 'scripts/generate-container-attributions.sh' 'scripts/attributions-overrides.json' 'scripts/generate-swift-attributions.sh' 'scripts/generate-swift-attributions.test.sh' 'scripts/test-timing-sensitive.sh' 'scripts/worker-catalog.lock.json' 'scripts/check-emdash-overlay.sh' 'container/install-sidecar-deps.sh' 'container/install-sidecar-deps.test.sh' '.github/workflows/ci.yml' && swiftMacTest=true
+          matches 'JS/wysiwyg-engine/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/workflows/ci.yml' && wysiwyg=true
+          matches 'JS/safari-extension/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/workflows/ci.yml' && safariExt=true
+          matches 'JS/anglesite-gate/**' 'Resources/Template/scripts/gate-checks.ts' 'Resources/Template/scripts/emdash-gate/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/workflows/ci.yml' && emdashGate=true
           # Resources/Template/** covers the EmDash overlay's own package.json/package-lock.json
           # (Resources/Template/emdash/), the input to the emdash-site attributions manifest.
-          matches 'Resources/Template/**' 'scripts/node-version.txt' 'scripts/check-emdash-overlay.sh' 'scripts/check-emdash-gate-runtime.mjs' 'scripts/generate-npm-attributions.mjs' 'scripts/carry-forward-attribution-overrides.mjs' 'scripts/carry-forward-attribution-overrides.test.mjs' 'scripts/carry-forward-swift-attribution-overrides.py' 'scripts/test-carry-forward-swift-attribution-overrides.py' 'scripts/check-upstream-versions.py' 'scripts/test-check-upstream-versions.py' 'scripts/attributions-overrides.json' '.github/workflows/ci.yml' && template=true
+          matches 'Resources/Template/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' 'scripts/check-emdash-overlay.sh' 'scripts/check-emdash-gate-runtime.mjs' 'scripts/generate-npm-attributions.mjs' 'scripts/carry-forward-attribution-overrides.mjs' 'scripts/carry-forward-attribution-overrides.test.mjs' 'scripts/carry-forward-swift-attribution-overrides.py' 'scripts/test-carry-forward-swift-attribution-overrides.py' 'scripts/check-upstream-versions.py' 'scripts/test-check-upstream-versions.py' 'scripts/attributions-overrides.json' '.github/workflows/ci.yml' && template=true
           matches 'Resources/Anglesite.help/**' 'scripts/check-help-links.sh' '.github/workflows/ci.yml' && helpBook=true
-          matches 'Workers/**' 'scripts/node-version.txt' '.github/workflows/ci.yml' && workers=true
+          matches 'Workers/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/workflows/ci.yml' && workers=true
           matches 'docs/specs/**' 'docs/superpowers/**' 'scripts/generate-docs-index.py' 'scripts/test-generate-docs-index.py' '.github/workflows/ci.yml' && docsIndex=true
 
           echo "swift=$swift" >> "$GITHUB_OUTPUT"
+          echo "swiftMac=$swiftMac" >> "$GITHUB_OUTPUT"
+          echo "swiftMacTsan=$swiftMacTsan" >> "$GITHUB_OUTPUT"
+          echo "swiftMacTest=$swiftMacTest" >> "$GITHUB_OUTPUT"
           echo "wysiwyg=$wysiwyg" >> "$GITHUB_OUTPUT"
           echo "safariExt=$safariExt" >> "$GITHUB_OUTPUT"
           echo "emdashGate=$emdashGate" >> "$GITHUB_OUTPUT"
@@ -145,12 +198,12 @@ jobs:
         working-directory: JS/safari-extension
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      # Node + `npm ci`, with the npm download cache restored on every run but saved only
+      # from main — see the action's own header for why (PR-ref caches were evicting the
+      # SwiftPM ones). Every JS lane below uses it the same way.
+      - uses: ./.github/actions/npm-ci
         with:
-          node-version-file: scripts/node-version.txt
-          cache: npm
-          cache-dependency-path: JS/safari-extension/package-lock.json
-      - run: npm ci --no-audit --no-fund
+          directory: JS/safari-extension
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
@@ -170,12 +223,9 @@ jobs:
         working-directory: JS/anglesite-gate
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/npm-ci
         with:
-          node-version-file: scripts/node-version.txt
-          cache: npm
-          cache-dependency-path: JS/anglesite-gate/package-lock.json
-      - run: npm ci --no-audit --no-fund
+          directory: JS/anglesite-gate
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
@@ -191,12 +241,9 @@ jobs:
         working-directory: JS/wysiwyg-engine
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/npm-ci
         with:
-          node-version-file: scripts/node-version.txt
-          cache: npm
-          cache-dependency-path: JS/wysiwyg-engine/package-lock.json
-      - run: npm ci --no-audit --no-fund
+          directory: JS/wysiwyg-engine
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
@@ -214,12 +261,9 @@ jobs:
         working-directory: Resources/Template
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/npm-ci
         with:
-          node-version-file: scripts/node-version.txt
-          cache: npm
-          cache-dependency-path: Resources/Template/package-lock.json
-      - run: npm ci --no-audit --no-fund
+          directory: Resources/Template
       # scaffold.sh, build-packs.sh, and scaffold.test.ts run zsh (#1179);
       # ubuntu-latest doesn't ship it.
       - run: sudo apt-get update && sudo apt-get install -y zsh
@@ -227,7 +271,7 @@ jobs:
       # scripts/generate-npm-attributions.mjs lives at the repo root, not under
       # Resources/Template, so it needs its own node:test invocation outside this job's
       # working-directory default — this `template` filter already triggers on changes to
-      # that file (see the `changes` job), and setup-node above already put the right Node
+      # that file (see the `changes` job), and the npm-ci step above already put the right Node
       # on PATH, so this is the natural lane for it (#1797).
       - name: Test the attribution and upstream-version scripts
         working-directory: ${{ github.workspace }}
@@ -280,12 +324,9 @@ jobs:
         working-directory: Workers/${{ matrix.project }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/npm-ci
         with:
-          node-version-file: scripts/node-version.txt
-          cache: npm
-          cache-dependency-path: Workers/${{ matrix.project }}/package-lock.json
-      - run: npm ci --no-audit --no-fund
+          directory: Workers/${{ matrix.project }}
       - run: npm test
 
   help-book-links:
@@ -349,6 +390,11 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # See build-test's step of the same name: makes the restored `.build` cache skip unchanged
+      # first-party sources, not just dependencies.
+      - name: Give source files content-derived modification times
+        run: scripts/ci-stable-source-mtimes.sh
 
       - name: Show toolchain versions
         run: swift --version
@@ -437,6 +483,16 @@ jobs:
       - name: Test stage-dev-image-context.sh sidecar version guard
         run: scripts/lib/stage-dev-image-context.test.sh
 
+      # Pure-bash, jq stubbed on PATH (this image has none): the build-time initfs guard accepts
+      # container CLI >= 1.1's nested OCI layout, as vendor-container-kernel.sh does (#2445).
+      - name: Test check-container-resources.sh initfs layout check
+        run: scripts/check-container-resources.test.sh
+
+      # Stubs the Apple `container` CLI (and rsync), so vendor-container-image.sh's build-context
+      # copy under /tmp, its permissions and its cleanup are checked without a Mac.
+      - name: Test vendor-container-image.sh build context
+        run: scripts/vendor-container-image.test.sh
+
       # Stubs `swift` on PATH and uses a throwaway lock dir, so it never touches the real
       # /tmp/anglesite-swift-test.lock or compiles anything (#1594). No model contention here
       # (this lane never calls the live-model suites), but the lock/retry logic under test is
@@ -479,6 +535,12 @@ jobs:
       # and fails if the committed file differs (#2068), the same drift guard as above.
       - name: Check bump-kev-assets.sh lock/generated-Swift agreement
         run: scripts/kev/bump-kev-assets.sh --check
+
+      # Throwaway git repos only: two checkouts of one commit must end up with identical file
+      # times, and a changed file with a different one. Runs here for the GNU touch/xargs this
+      # image has; the same script runs under BSD userland in the macOS lanes for real.
+      - name: Test ci-stable-source-mtimes.sh
+        run: scripts/ci-stable-source-mtimes.test.sh
 
       # Pure git grep/awk against the real tree — regression test for #1903 (sleep-lint
       # baseline drain, batch 2 of 2), no fixture or external dependency needed.
@@ -584,6 +646,23 @@ jobs:
           exit
           SHELL_EOF
 
+  # ── Self-hosted Mac routing (the four macOS jobs below) ──────────────────────────────────
+  # Each job's `runs-on` sends it to the owner's self-hosted Mac instead of a hosted runner
+  # when ALL of these hold; otherwise it runs exactly where it always did:
+  #   * the repository variable SELFHOSTED_MAC_JOBS (Settings ▸ Secrets and variables ▸
+  #     Actions ▸ Variables) lists the job's id, comma-separated, e.g. `ios-build,build-test`;
+  #   * the event is a pull request (pushes to `main` stay hosted: they save the caches PRs
+  #     restore, and must not depend on one machine being awake);
+  #   * the PR's branch is in this repository, never a fork;
+  #   * the PR was not opened by Dependabot. Its branches live in this repository too, but
+  #     their content is third-party dependency code (npm install scripts included) that
+  #     nobody here wrote, and that should not run on a machine that is never wiped.
+  # The variable is the off switch: a job sent to a runner that is offline waits up to 24 h,
+  # so empty it (`gh variable delete SELFHOSTED_MAC_JOBS`) before the Mac goes away. Unset, as
+  # it is by default, nothing here changes anything. The Mac runs one job at a time and has
+  # Xcode 27, so a job moved there compiles and tests the Swift 6.4-only targets too; move
+  # jobs one at a time and watch the first runs. See docs/ci-troubleshooting.md ▸
+  # "Self-hosted Mac runner".
   build-test:
     # macos-26, not macos-15: the macos-15 image's OS libswift_Concurrency (Swift 6.2.3-era,
     # no assertions) carries a task-allocator bug (swiftlang/swift#86204 class) that crashed
@@ -592,8 +671,8 @@ jobs:
     # it. macOS 26.4's runtime (Swift 6.3+) has the fix; verified by running #644's exact head
     # green on macos-26 (PR #646) while it failed 5/5 on macos-15.
     needs: changes
-    if: needs.changes.outputs.swift == 'true'
-    runs-on: macos-26
+    if: needs.changes.outputs.swiftMacTest == 'true'
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',build-test,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'macos-26' }}
     # Bumped from 15: the debug build + full test suite + release build now routinely runs
     # 13-14m on its own, leaving no margin for the post-job SwiftPM cache save — several PRs
     # (including an unrelated one on the same day as #966) hit "exceeded the maximum execution
@@ -605,10 +684,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Pure `git grep` over Tests/*.swift, no Xcode/build needed — runs first so a violation
-      # fails in seconds instead of after the ~13-14m build+test steps below (#1810).
-      - name: Check no unjustified Task.sleep/usleep in tests
-        run: scripts/check-test-sleep-marker.sh
+      # Without this the restored `.build` cache only ever skipped the dependencies: a fresh
+      # checkout stamps every source file "now", SwiftPM compares modification times, and so
+      # every first-party module recompiled on every run (measured 2026-12-08: all 635
+      # AnglesiteCore files, on a cache hit). See the script header. Must run before the build
+      # and identically on `main`, whose run is what the cache is saved from.
+      - name: Give source files content-derived modification times
+        run: scripts/ci-stable-source-mtimes.sh
 
       # The end-to-end tests spawn the real plugin's MCP server, so CI needs the sibling repo
       # present and `npm ci`-installed. Without these, the Swift Testing suites gated with
@@ -628,9 +710,13 @@ jobs:
           # sending `initialize` in this same PR (#1277), which a pre-v1.9.0 (sessionful)
           # server rejects with 400. v1.14.0 is the first pnpm-locked release, so this lane
           # also exercises install-sidecar-deps.sh's pnpm path and packageManager integrity
-          # check. Bump this pin again the next time a newer sidecar feature becomes
-          # load-bearing for CI.
-          ref: v1.14.0
+          # check. v1.15.0 adds the `duplicateBlock` op the canvas's Duplicate sends (#2351).
+          # v1.15.2 adds the editText fixes and editable text runs (sidecar #477-#480) that the
+          # block editor's in-canvas text editing (#2393) relies on, and the `audio`/`video`/
+          # `captions` prop editors (sidecar #484) that the template's blocks.manifest.json now
+          # declares (#2366) — an older sidecar rejects the whole manifest. Bump this pin again
+          # the next time a newer sidecar feature becomes load-bearing for CI.
+          ref: v1.15.2
           path: anglesite-plugin
 
       - name: Set up Node (for plugin MCP server tests)
@@ -647,19 +733,17 @@ jobs:
         run: container/install-sidecar-deps.test.sh
 
       # Production-only, via the same helper the container images use (npm or pnpm, whichever
-      # lockfile the pinned sidecar ships) — matches the committed container-image.json manifest
-      # (regenerated prod-only, see Resources/Attributions/). The e2e tests below only ever spawn
-      # server/index.mjs directly, never the sidecar's own test suite, so its devDependencies are
-      # never needed here either.
+      # lockfile the pinned sidecar ships). The e2e tests below only ever spawn server/index.mjs
+      # directly, never the sidecar's own test suite, so its devDependencies are never needed.
       - name: Install plugin dependencies
         run: container/install-sidecar-deps.sh anglesite-plugin
 
+      # Generated from a separate Linux-targeted install (linux arm64 + x64), not the macOS tree
+      # above: the manifest describes what the container images ship, on any host.
       - name: Check container-image attributions manifest
-        env:
-          ANGLESITE_SIDECAR_SRC: ${{ github.workspace }}/anglesite-plugin
         run: |
           set -euo pipefail
-          node scripts/generate-npm-attributions.mjs "$ANGLESITE_SIDECAR_SRC/node_modules" /tmp/container-image.json scripts/attributions-overrides.json
+          scripts/generate-container-attributions.sh anglesite-plugin /tmp/container-image.json
           diff -u Resources/Attributions/container-image.json /tmp/container-image.json
 
       # Committed Resources/Attributions/website-template.json was generated on macOS-arm64
@@ -708,7 +792,13 @@ jobs:
           # Remove the grep once the 26.3 image is repaired (or Xcode 27 is available).
           LATEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | grep -vE '/Xcode_26\.3(\.app|\.[0-9]+\.app)$' | tail -1)
           echo "Selecting: $LATEST"
-          sudo xcode-select -s "$LATEST"
+          if [ "${RUNNER_ENVIRONMENT:-}" = self-hosted ]; then
+            # The self-hosted Mac's CI account has no sudo. Use the Xcode its owner selected.
+            LATEST=$(dirname "$(dirname "$(xcode-select -p)")")
+            echo "Self-hosted runner: using the already selected $LATEST"
+          else
+            sudo xcode-select -s "$LATEST"
+          fi
           # Cache-key input: a runner-image bump that changes which Xcode is "latest" must not
           # reuse a build cache from a different toolchain.
           echo "version=$(basename "$LATEST")" >> "$GITHUB_OUTPUT"
@@ -813,10 +903,13 @@ jobs:
       # (`timing-sensitive-tests`) until #1865 — one that spent ~250s rebuilding the package
       # this job had just built, ran its suites in under 4s, and waited up to an hour in the
       # macOS runner queue to do it. As a step here it keeps its own process, reuses this job's
-      # .build, and costs seconds. Deliberately no ANGLESITE_PLUGIN_PATH: the old lane never set
-      # it either, so the e2e-gated variants inside these suites stay skipped exactly as before.
+      # .build, and costs well under a minute. ANGLESITE_PLUGIN_PATH is set (#2466) so the sidecar e2e
+      # suites moved here (MCPClientHTTPEndToEndTests, AppliesEditEndToEndTests) still run
+      # instead of skipping; no other suite in the filter is gated on it.
       - name: Test (timing-sensitive suites, isolated process)
         id: swift-test-timing-sensitive
+        env:
+          ANGLESITE_PLUGIN_PATH: ${{ github.workspace }}/anglesite-plugin
         run: |
           set -o pipefail
           scripts/test-timing-sensitive.sh 2>&1 | tee "$RUNNER_TEMP/swift-timing-sensitive-test.log"
@@ -871,15 +964,40 @@ jobs:
             --target AnglesiteP2P \
             --warnings-as-errors
 
-      - name: Build (release)
-        run: swift build -c release
-
       - name: Save SwiftPM build cache (main only)
         if: github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build
           key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      # Not on pull requests. An optimized build of the whole package took about 5.5 of this
+      # job's 22 minutes on every push (measured 2026-12-08), on runners that five slots share
+      # across every open PR, to catch a rare class of error: code that compiles in debug but
+      # not with optimization (`#if DEBUG`-only declarations used outside it, an optimizer
+      # crash). It still runs on every push to `main` and on manual runs, so such an error is
+      # caught on `main` right after merge instead of before it. To check a branch before
+      # merging, run this workflow on it by hand (Actions ▸ CI ▸ Run workflow), or run
+      # `swift build -c release` locally.
+      #
+      # After the cache save on purpose: no PR builds release any more, so release products in
+      # the cache would be dead weight in every PR's restore, and a release failure on `main`
+      # must not cost the next PRs their debug cache.
+      - name: Build (release, not on pull requests)
+        if: github.event_name != 'pull_request'
+        run: swift build -c release
+
+      # The `changes` job skips this job and concurrency-tsan for PRs that only touch the
+      # Swift-6.4-gated app targets, on the grounds that this image's Xcode cannot compile them
+      # (see `app_only` there). That stops being true the day the image ships Xcode 27. Last on
+      # purpose, after the cache save: it reports on every run but fails only on `main`, so a
+      # runner-image update is noticed without blocking open PRs.
+      - name: Guard the app-only path skip (needs an edit once this image has Xcode 27)
+        # Hosted image only: the self-hosted Mac has Xcode 27 by design.
+        if: steps.xcode.outputs.has27 == 'true' && runner.environment == 'github-hosted'
+        run: |
+          echo "::error title=app-only path skip is now wrong::This runner has Xcode 27, so build-test and concurrency-tsan now compile AnglesiteAppCore, AnglesiteAppTests and AnglesiteIntentsTests. Empty the app_only list in the changes job of .github/workflows/ci.yml so PRs touching only those targets run these jobs again, then delete this step."
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then exit 1; fi
 
   xcode27-compile:
     name: Swift 6.4 compile check (Xcode 27 preview, non-required)
@@ -916,14 +1034,19 @@ jobs:
     # No sibling-plugin checkout here (same as concurrency-tsan): nothing executes, and the
     # gated targets have no plugin/Node dependency.
     needs: changes
-    if: needs.changes.outputs.swift == 'true'
-    runs-on: xcode-27
+    if: needs.changes.outputs.swiftMac == 'true'
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',xcode27-compile,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'xcode-27' }}
     # Longer than build-test's 15: the gated targets add the whole Sources/AnglesiteApp
     # tree (AnglesiteAppCore) to the compile, and a preview image's cache starts cold.
     timeout-minutes: 30
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # See build-test's step of the same name: makes the restored `.build` cache skip unchanged
+      # first-party sources, not just dependencies.
+      - name: Give source files content-derived modification times
+        run: scripts/ci-stable-source-mtimes.sh
 
       - name: Select latest available Xcode
         # The xcode-27 image already defaults /Applications/Xcode.app to Xcode 27.0 beta;
@@ -939,7 +1062,13 @@ jobs:
           ls -d /Applications/Xcode*.app 2>/dev/null | sort -V
           LATEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
           echo "Selecting: $LATEST"
-          sudo xcode-select -s "$LATEST"
+          if [ "${RUNNER_ENVIRONMENT:-}" = self-hosted ]; then
+            # The self-hosted Mac's CI account has no sudo. Use the Xcode its owner selected.
+            LATEST=$(dirname "$(dirname "$(xcode-select -p)")")
+            echo "Self-hosted runner: using the already selected $LATEST"
+          else
+            sudo xcode-select -s "$LATEST"
+          fi
           MAJOR=$(xcodebuild -version | sed -n 's/^Xcode \([0-9]*\).*/\1/p')
           if [ "${MAJOR:-0}" -lt 27 ]; then
             echo "::error title=xcode-27 lane has no Xcode 27::Selected Xcode is ${MAJOR:-unknown} (<27), so the compiler(>=6.4)-gated suites would silently drop out of the package graph. Check the xcode-27 runner image contents."
@@ -1038,8 +1167,8 @@ jobs:
     # packages under DerivedData, never `.build`, so the cache this lane used to declare saved
     # nothing (it logged "Cache not found" on every run and had no cache entries to its name).
     needs: changes
-    if: needs.changes.outputs.swift == 'true'
-    runs-on: macos-26
+    if: needs.changes.outputs.swiftMac == 'true'
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',ios-build,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'macos-26' }}
     timeout-minutes: 15
     env:
       # Pinned so a future XcodeGen release can't silently change what the sync guard accepts.
@@ -1060,7 +1189,13 @@ jobs:
           ls -d /Applications/Xcode*.app 2>/dev/null | sort -V
           LATEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | grep -vE '/Xcode_26\.3(\.app|\.[0-9]+\.app)$' | tail -1)
           echo "Selecting: $LATEST"
-          sudo xcode-select -s "$LATEST"
+          if [ "${RUNNER_ENVIRONMENT:-}" = self-hosted ]; then
+            # The self-hosted Mac's CI account has no sudo. Use the Xcode its owner selected.
+            LATEST=$(dirname "$(dirname "$(xcode-select -p)")")
+            echo "Self-hosted runner: using the already selected $LATEST"
+          else
+            sudo xcode-select -s "$LATEST"
+          fi
           echo "version=$(basename "$LATEST")" >> "$GITHUB_OUTPUT"
           # The AppIntents schema step below is ARMED but skips gracefully until the runner
           # ships Xcode 27 (see that step).
@@ -1080,12 +1215,12 @@ jobs:
       - name: Install XcodeGen (pinned)
         run: |
           set -euo pipefail
-          curl -fsSL "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip" -o /tmp/xcodegen.zip
-          echo "${XCODEGEN_SHA256}  /tmp/xcodegen.zip" | shasum -a 256 --check
-          unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen-dist
-          test -x /tmp/xcodegen-dist/xcodegen/bin/xcodegen \
+          curl -fsSL "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip" -o "$RUNNER_TEMP/xcodegen.zip"
+          echo "${XCODEGEN_SHA256}  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 --check
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen-dist"
+          test -x "$RUNNER_TEMP/xcodegen-dist/xcodegen/bin/xcodegen" \
             || { echo "error: xcodegen binary not found at expected path after unzip — check zip layout" >&2; exit 1; }
-          echo "/tmp/xcodegen-dist/xcodegen/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/xcodegen-dist/xcodegen/bin" >> "$GITHUB_PATH"
 
       # Regenerates Anglesite.xcodeproj (`xcodegen generate`) and runs the sync assertion — so
       # this step is also what produces the project the next two steps build.
@@ -1132,8 +1267,8 @@ jobs:
     # suites against the host's libswift_Concurrency, so it has the same exposure to the
     # macos-15 image's Swift 6.2.x task-allocator bug.
     needs: changes
-    if: needs.changes.outputs.swift == 'true'
-    runs-on: macos-26
+    if: needs.changes.outputs.swiftMacTsan == 'true'
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',concurrency-tsan,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'macos-26' }}
     timeout-minutes: 15
     # The relay suites (TurnRelay/TextStreamRelay) and the ProcessSupervisor/InProcessBackend
     # suites have no plugin/Node dependency, so this lane skips the sibling-plugin checkout.
@@ -1142,6 +1277,11 @@ jobs:
     # the same deterministic coverage.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # See build-test's step of the same name: makes the restored `.build` cache skip unchanged
+      # first-party sources, not just dependencies.
+      - name: Give source files content-derived modification times
+        run: scripts/ci-stable-source-mtimes.sh
 
       - name: Select latest available Xcode
         # Same toolchain rationale as build-test: CLAUDE.md mandates Xcode 27+.
@@ -1155,7 +1295,13 @@ jobs:
           # Remove the grep once the 26.3 image is repaired (or Xcode 27 is available).
           LATEST=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | grep -vE '/Xcode_26\.3(\.app|\.[0-9]+\.app)$' | tail -1)
           echo "Selecting: $LATEST"
-          sudo xcode-select -s "$LATEST"
+          if [ "${RUNNER_ENVIRONMENT:-}" = self-hosted ]; then
+            # The self-hosted Mac's CI account has no sudo. Use the Xcode its owner selected.
+            LATEST=$(dirname "$(dirname "$(xcode-select -p)")")
+            echo "Self-hosted runner: using the already selected $LATEST"
+          else
+            sudo xcode-select -s "$LATEST"
+          fi
           echo "version=$(basename "$LATEST")" >> "$GITHUB_OUTPUT"
 
       - name: Show toolchain versions
@@ -1247,6 +1393,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: scripts/check-test-userdefaults-suite-literal.sh
+      # Pure `git grep` over Tests/*.swift (#1810). Lived in build-test until that job stopped
+      # running for PRs that only touch the Swift-6.4-gated app targets (see `app_only` in the
+      # `changes` job): it has to see Tests/AnglesiteAppTests too, and here it needs no macOS
+      # runner and reports in seconds.
+      - name: Check no unjustified Task.sleep/usleep in tests
+        run: scripts/check-test-sleep-marker.sh
       # #1990: no async closure parameter may default to a function/value reference (Swift 6.3.3
       # re-emits the synthesized thunk per client module with a different context size).
       - run: scripts/check-async-closure-default-args.sh
@@ -1308,6 +1460,13 @@ jobs:
         run: scripts/check-workflow-triggers.sh
       - name: Test check-workflow-triggers.sh
         run: scripts/check-workflow-triggers.test.sh
+      # The macOS lanes are gated on narrow path groups (see the `changes` job). This fails when
+      # one of them runs a script its group does not list, which would otherwise mean a change
+      # to that script silently skips the only job that exercises it.
+      - name: Check macOS path filters cover the scripts those jobs run
+        run: python3 scripts/check-ci-path-filters.py
+      - name: Test check-ci-path-filters.py
+        run: scripts/check-ci-path-filters.test.sh
 
   ci:
     name: CI required checks

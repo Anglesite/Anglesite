@@ -231,6 +231,7 @@ final class PreviewModel {
         let canvas = WYSIWYGCanvasController(initialModel: seedModel, transport: transport)
         canvas.undoCoordinator.undoManager = undoManager
         canvas.siteID = openSiteID
+        canvas.mediaSiteDirectory = openSiteDirectory
         if let openSiteDirectory {
             // `GateContext.build` walks the whole `src/pages/**` tree and reads `global.css`
             // synchronously — real I/O this main-actor-isolated model shouldn't block on. Off-actor

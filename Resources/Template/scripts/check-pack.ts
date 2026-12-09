@@ -33,22 +33,44 @@ const NON_TEXT_CONTRAST = 3;
  * also lands on.
  */
 export function palettes(css: string): Map<string, string>[] {
-  const blocks: Map<string, string>[] = [];
-  for (const rule of css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
-    if (!rule[1].includes(":root")) continue;
-    const vars = new Map<string, string>();
-    // Split on ";" rather than matching "…;", since a rule's last declaration may omit it.
-    for (const declaration of rule[2].split(";")) {
-      const match = /^\s*(--[\w-]+)\s*:\s*([\s\S]+?)\s*$/.exec(declaration);
-      if (match) vars.set(match[1], match[2]);
+  return schemedPalettes(css).map((p) => p.vars);
+}
+
+/**
+ * {@link palettes}, each marked dark when src/lib/block-colors.css applies its dark rule there:
+ * inside a `prefers-color-scheme: dark` media query, or under `[data-theme="dark"]`.
+ */
+export function schemedPalettes(css: string): { vars: Map<string, string>; dark: boolean }[] {
+  const found: { vars: Map<string, string>; dark: boolean }[] = [];
+  const outer: string[] = [];
+  let text = "";
+  for (const ch of css.replace(/\/\*[\s\S]*?\*\//g, "")) {
+    if (ch === "{") {
+      outer.push(text);
+      text = "";
+    } else if (ch === "}") {
+      const selector = outer.pop() ?? "";
+      if (selector.includes(":root")) {
+        const vars = new Map<string, string>();
+        // Split on ";" rather than matching "…;", since a rule's last declaration may omit it.
+        for (const declaration of text.split(";")) {
+          const match = /^\s*(--[\w-]+)\s*:\s*([\s\S]+?)\s*$/.exec(declaration);
+          if (match) vars.set(match[1], match[2]);
+        }
+        const context = [...outer, selector].join(" ");
+        const dark = /prefers-color-scheme\s*:\s*dark/.test(context) || /\[data-theme=["']?dark/.test(context);
+        if (vars.size > 0) found.push({ vars, dark });
+      }
+      text = "";
+    } else {
+      text += ch;
     }
-    if (vars.size > 0) blocks.push(vars);
   }
-  const [base] = blocks;
-  for (const vars of blocks.slice(1)) {
-    for (const [name, value] of base) if (!vars.has(name)) vars.set(name, value);
+  const [base] = found;
+  for (const { vars } of found.slice(1)) {
+    for (const [name, value] of base!.vars) if (!vars.has(name)) vars.set(name, value);
   }
-  return blocks;
+  return found;
 }
 
 /** Errors for optional status colours a pack sets but that don't contrast with its surface. */
@@ -74,22 +96,29 @@ export function statusColorErrors(css: string): string[] {
 }
 
 /**
- * The colours content blocks draw decoration in (#2432) — Steps' circles and line, the note and
- * warning borders of Callout and Badge, the selected tab's bar — each with the brand colour a block
- * falls back to when a site's global.css doesn't set it.
+ * The lightness bounds src/lib/block-colors.css clamps block decoration to (#2432): Steps' circles
+ * and line, the note and warning borders of Callout and Badge, the selected tab's bar. Read from
+ * the file itself so the check and the blocks can't drift. `light` is the fallback range of the
+ * light rule, which a palette narrows with `--ui-lightness-min` / `--ui-lightness-max`
+ * (DesignTokenWriter writes them for a generated dark palette); `dark` is the floor of the dark rule.
  */
-export const DECORATION_VARS = [
-  ["--color-primary-ui", "--color-primary"],
-  ["--color-accent-ui", "--color-accent"],
-] as const;
+export interface DecorationBounds { light: [number, number]; dark: number }
 
-/** `oklch(from <colour> min(l, N) c h)` or `max(…)`: a colour with its OKLCH lightness clamped. */
-const CLAMPED_LIGHTNESS = /^oklch\(\s*from\s+([\s\S]+?)\s+(min|max)\(\s*l\s*,\s*([\d.]+)\s*\)\s+c\s+h\s*\)$/i;
+export const BLOCK_COLORS_CSS = join(dirname(fileURLToPath(import.meta.url)), "../src/lib/block-colors.css");
+
+export function decorationBounds(css: string = readFileSync(BLOCK_COLORS_CSS, "utf8")): DecorationBounds {
+  const light = /clamp\(var\(--ui-lightness-min, ([\d.]+)\), l, var\(--ui-lightness-max, ([\d.]+)\)\)/.exec(css);
+  const dark = /max\(l, ([\d.]+)\)/.exec(css);
+  if (!light || !dark) throw new Error(`${BLOCK_COLORS_CSS}: can't find the decoration clamp`);
+  return { light: [Number(light[1]), Number(light[2])], dark: Number(dark[1]) };
+}
+
+/** The brand tokens block decoration is drawn from. */
+export const DECORATION_BRANDS = ["--color-primary", "--color-accent"] as const;
 
 /**
- * A palette value as an opaque colour: a colour `parseOpaqueColor` reads, a `var()` of another of
- * the palette's custom properties, or a clamped-lightness relative colour of either. `undefined`
- * for anything else.
+ * A palette value as an opaque colour: a colour `parseOpaqueColor` reads, or a `var()` of another
+ * of the palette's custom properties (following its fallback). `undefined` for anything else.
  */
 export function resolveColor(vars: Map<string, string>, value: string, depth = 0): ReturnType<typeof parseOpaqueColor> {
   if (depth > 5) return undefined;
@@ -99,39 +128,36 @@ export function resolveColor(vars: Map<string, string>, value: string, depth = 0
     const next = vars.get(ref[1]) ?? ref[2];
     return next === undefined ? undefined : resolveColor(vars, next, depth + 1);
   }
-  const clamp = CLAMPED_LIGHTNESS.exec(v);
-  if (clamp) {
-    const origin = resolveColor(vars, clamp[1], depth + 1);
-    if (!origin) return undefined;
-    const [l, c, h] = rgbToOklch(origin);
-    const bound = Number(clamp[3]);
-    return oklchToRgb(clamp[2].toLowerCase() === "min" ? Math.min(l, bound) : Math.max(l, bound), c, h);
-  }
   return parseOpaqueColor(v);
+}
+
+/** `rgb` with its OKLCH lightness clamped to `[min, max]`, hue and chroma kept. */
+export function clampLightness(rgb: [number, number, number], min: number, max: number): [number, number, number] {
+  const [l, c, h] = rgbToOklch(rgb);
+  return oklchToRgb(Math.min(max, Math.max(min, l)), c, h);
 }
 
 /**
  * Errors for block decoration that would fall under 3:1 on the page or a surface in any of a
- * global.css's palettes. A decoration colour the palette doesn't set is its brand colour, as the
- * blocks fall back to; a palette whose colours can't be read is left to the other checks.
+ * global.css's palettes, with each brand colour clamped the way block-colors.css clamps it there.
+ * A palette whose colours can't be read is left to the other checks.
  */
-export function decorationColorErrors(css: string): string[] {
+export function decorationColorErrors(css: string, bounds: DecorationBounds = decorationBounds()): string[] {
   const errors = new Set<string>();
-  for (const vars of palettes(css)) {
-    for (const [name, brand] of DECORATION_VARS) {
-      const value = vars.get(name);
-      const color = resolveColor(vars, value ?? `var(${brand})`);
-      if (!color) {
-        if (value !== undefined) errors.add(`src/styles/global.css: ${name} (${value}) must be a colour the check can read`);
-        continue;
-      }
-      const shown = value === undefined ? `${name} (unset, so ${brand} ${vars.get(brand)})` : `${name} (from ${brand} ${vars.get(brand)})`;
+  for (const { vars, dark } of schemedPalettes(css)) {
+    const [min, max] = dark
+      ? [bounds.dark, 1]
+      : [Number(vars.get("--ui-lightness-min") ?? bounds.light[0]), Number(vars.get("--ui-lightness-max") ?? bounds.light[1])];
+    for (const brand of DECORATION_BRANDS) {
+      const raw = resolveColor(vars, `var(${brand})`);
+      if (!raw) continue;
+      const color = clampLightness(raw, min, max);
       for (const ground of ["--color-background", "--color-surface"]) {
-        const fill = resolveColor(vars, vars.get(ground) ?? "");
+        const fill = resolveColor(vars, `var(${ground})`);
         if (!fill) continue;
         const ratio = contrastRatio(color, fill);
         if (ratio < NON_TEXT_CONTRAST) {
-          errors.add(`src/styles/global.css: ${shown} has ${ratio.toFixed(2)}:1 against ${ground} ${vars.get(ground)}; block decoration needs ${NON_TEXT_CONTRAST}:1`);
+          errors.add(`src/styles/global.css: block decoration from ${brand} ${vars.get(brand)} (lightness clamped to ${min}–${max}${dark ? ", dark" : ""}) has ${ratio.toFixed(2)}:1 against ${ground} ${vars.get(ground)}; it needs ${NON_TEXT_CONTRAST}:1`);
         }
       }
     }

@@ -36,12 +36,6 @@
      flipping ink (links, solid buttons, the skip link) reads these two instead. */
   --sf-ink: #171717;
   --sf-ink-contrast: #ffffff;
-  /* Decoration in the brand colours (#2432): block borders, circles and bars. These read
-     `--color-primary` / `--color-accent`, so they follow a theme re-apply, with the OKLCH
-     lightness held at 0.6 or darker here and 0.7 or lighter in the dark palette: at least
-     3:1 on the background and surface of both (see the template's global.css). */
-  --color-primary-ui: oklch(from var(--color-primary) min(l, 0.6) c h);
-  --color-accent-ui: oklch(from var(--color-accent) min(l, 0.6) c h);
   --sf-border: #e5e5e5;
   /* Dates and other tabular figures, as in the original's Geist Mono pairing. No webfont
      pipeline rides along, so this is the platform mono stack. */
@@ -59,8 +53,6 @@
     --color-text-muted: #a3a3a3;
     --sf-ink: #fafafa;
     --sf-ink-contrast: #111111;
-    --color-primary-ui: oklch(from var(--color-primary) max(l, 0.7) c h);
-    --color-accent-ui: oklch(from var(--color-accent) max(l, 0.7) c h);
     --sf-border: #2a2a2a;
   }
 }
