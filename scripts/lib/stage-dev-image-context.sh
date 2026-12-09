@@ -85,10 +85,13 @@ stage_dev_image_context() {
     # only the MCP path silently breaks. Since this staged image is a gitignored local build
     # artifact (never rebuilt automatically), a checkout that predates this requirement would
     # otherwise bake that mismatch into the image with no signal until a `tools/call` fails at
-    # runtime. This is the oldest sidecar the app can talk to, not the CI sidecar pin in
+    # runtime. v1.15.0 raises the floor again: it is the first release with the editText fixes
+    # and editable text runs (sidecar #477-#480) that the block editor's in-canvas text editing
+    # (#2393) needs. An older sidecar boots and previews, but text editing fails.
+    # This is the oldest sidecar the app fully works with, not the CI sidecar pin in
     # .github/workflows/ci.yml: CI can pin a newer release without a change here. Raise it
-    # only when the app stops working with an older sidecar.
-    require_min_sidecar_version "$sidecar_src" "1.9.0"
+    # only when an app feature stops working with an older sidecar.
+    require_min_sidecar_version "$sidecar_src" "1.15.0"
 
     local sidecar_stage="$ctx/mcp-sidecar"
     echo "Staging MCP sidecar from $sidecar_src → $sidecar_stage"

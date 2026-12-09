@@ -211,13 +211,14 @@ outside the parent repo entirely. Set it explicitly:
 export ANGLESITE_SIDECAR_SRC=/path/to/github.com/Anglesite/anglesite-skills
 ```
 
-Staging also enforces a minimum sidecar version (currently 1.9.0) — a too-old
-checkout still builds and boots but silently breaks the MCP path (`tools/call`
-400s), so `stage_dev_image_context` fails loudly instead of baking that
-mismatch into the image. This minimum is the oldest sidecar the app can talk
-to. It is not the CI sidecar pin in `.github/workflows/ci.yml`, which can be
-newer. Raise the minimum only when the app stops working with an older
-sidecar.
+Staging also enforces a minimum sidecar version (currently 1.15.0) — a
+too-old checkout still builds and boots but silently breaks part of the app:
+before 1.9.0 the whole MCP path (`tools/call` 400s), before 1.15.0 the block
+editor's in-canvas text editing. So `stage_dev_image_context` fails loudly
+instead of baking that mismatch into the image. This minimum is the oldest
+sidecar the app fully works with. It is not the CI sidecar pin in
+`.github/workflows/ci.yml`, which can be newer. Raise the minimum only when an
+app feature stops working with an older sidecar.
 
 ## See also
 
