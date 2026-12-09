@@ -80,5 +80,17 @@
 # in milliseconds run alone. The likely cause is the one HTTPTransportTests names — the stub
 # replaces only the transport, so the session's own dispatch-queue callbacks still queue behind
 # the oversubscribed thread pool — inferred from that one starvation event, not shown by the log.
-# `SafariMCPBridgeClientTests` shares a prefix but not this substring, so it stays in the main run.
-export TIMING_SENSITIVE_TEST_FILTER='VsockTCPProxyTests|E2EServerReadinessTests|AuditCommandTests|MCPClientTests|LoopbackMCPBridgeTests|LocalContainerSiteRuntimeReindexTests|ProcessSupervisorShutdownTests|HMRRelayTests|ProcessSupervisorRunLoggingTests|ProcessSupervisorRunLoggingPortableTests|DeployCommandTests|\.HTTPTransportTests/|SafariMCPBridgeDetectorTests'
+# `SafariMCPBridgeClientTests` shares a prefix but not this substring; it has its own entry below.
+#
+# SafariMCPBridgeClientTests, MCPClientHTTPEndToEndTests, AppliesEditEndToEndTests (#2466):
+# all three timed out with `.timeout` in build-test's full-parallel run on PRs that changed none
+# of their code. On #2446 (no Swift changes), MCPClientHTTPEndToEndTests failed after 54 s (run
+# 48171983681, job 147852403865); the re-run of the same commit passed it and failed
+# SafariMCPBridgeClientTests instead — 54.9 s against a 10 s `connect(timeout:)` (job
+# 147969869753) — while unrelated pure-logic tests in the same window of both logs took 30–170 s.
+# AppliesEditEndToEndTests failed the same way on another branch (run 48140839739, job
+# 147744753155). SafariMCPBridgeClientTests has the HTTPTransportTests shape above (a real
+# `URLSession` behind a `URLProtocol` stub). The two e2e suites cold-start a real `node` MCP
+# sidecar under a fixed ready/connect budget. The isolated step sets ANGLESITE_PLUGIN_PATH so
+# those two still run there; no other suite in this list is gated on it.
+export TIMING_SENSITIVE_TEST_FILTER='VsockTCPProxyTests|E2EServerReadinessTests|AuditCommandTests|MCPClientTests|LoopbackMCPBridgeTests|LocalContainerSiteRuntimeReindexTests|ProcessSupervisorShutdownTests|HMRRelayTests|ProcessSupervisorRunLoggingTests|ProcessSupervisorRunLoggingPortableTests|DeployCommandTests|\.HTTPTransportTests/|SafariMCPBridgeDetectorTests|SafariMCPBridgeClientTests|MCPClientHTTPEndToEndTests|AppliesEditEndToEndTests'
