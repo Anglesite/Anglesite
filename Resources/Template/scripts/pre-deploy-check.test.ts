@@ -1107,6 +1107,8 @@ test("scanSourceTree flags dotenv files and secrets in content, and skips depend
     assert.ok(issues.every((i) => i.severity === "error" && i.category === "exposed-token"));
     const dotenv = issues.find((i) => i.file === "config/.env.local");
     assert.match(dotenv?.message ?? "", /would be published/);
+    assert.equal(dotenv?.fix, "ignore-file"); // #2306: the app can repair it
+    assert.equal(issues.find((i) => i.file === "src/content/posts/hello.md")?.fix, undefined);
     assert.match(dotenv?.remediation ?? "", /\.gitignore/);
   } finally {
     await rm(root, { recursive: true, force: true });
