@@ -27,6 +27,16 @@ struct AssistantProposalCopyTests {
         if kind.isEditable { #expect(!card.fieldLabel.isEmpty) }
     }
 
+    @Test("a page edit that may not work says so, after its usual detail (#2407)")
+    func mayNotApplyWarns() {
+        let plain = AssistantProposalCopy.card(for: AssistantProposal(kind: .pageEdit(.text), text: "x"))
+        let warned = AssistantProposalCopy.card(
+            for: AssistantProposal(kind: .pageEdit(.text), text: "x", mayNotApply: true))
+        #expect(plain.detail?.contains(AssistantProposalCopy.mayNotApplyMessage) == false)
+        #expect(warned.detail?.hasPrefix(plain.detail ?? "-") == true)
+        #expect(warned.detail?.hasSuffix(AssistantProposalCopy.mayNotApplyMessage) == true)
+    }
+
     @Test("a decorative image explains what an empty description does")
     func decorativeImageExplains() {
         let card = AssistantProposalCopy.card(for: AssistantProposal(kind: .imageDescription, text: ""))

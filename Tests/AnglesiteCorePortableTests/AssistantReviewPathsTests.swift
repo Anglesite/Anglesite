@@ -62,6 +62,25 @@ struct AssistantReviewPathsTests {
     func keepingReason(reason: String) {
         let reply = EditReply(id: "1", status: .failed, message: "x", reason: reason)
         #expect(!ApplyEditSnapshot.refuses(reply, op: EditMessage.Op.replaceText))
+        // #2407: the card that stays warns that the change may not work as written.
+        #expect(ApplyEditSnapshot.mayNotApply(reply, op: EditMessage.Op.replaceText))
+    }
+
+    @Test("only a dry-run failure with a reason the card keeps gets the warning (#2407)")
+    func mayNotApply() {
+        let replace = EditMessage.Op.replaceText
+        // The dry run cleared it, or couldn't check (no reason): no warning.
+        #expect(!ApplyEditSnapshot.mayNotApply(EditReply(id: "1", status: .preview, message: nil), op: replace))
+        #expect(!ApplyEditSnapshot.mayNotApply(EditReply(id: "2", status: .failed, message: "timed out"), op: replace))
+        // A refusal hides the card, so there is nothing to warn on.
+        #expect(!ApplyEditSnapshot.mayNotApply(
+            EditReply(id: "3", status: .failed, message: "x", reason: "no-match"), op: replace))
+        // An op with no dry run never warns, whatever reply reaches it.
+        #expect(!ApplyEditSnapshot.mayNotApply(
+            EditReply(id: "4", status: .failed, message: "x", reason: "stale"), op: EditMessage.Op.applyInstruction))
+        // Tagging the proposal with its chat turn keeps the warning.
+        #expect(AssistantProposal(kind: .pageEdit(.text), text: "x", mayNotApply: true)
+            .tagged(chatTurn: UUID()).mayNotApply)
     }
 
     @Test("an image edit is refused before it is sent; other edits go ahead (#2407)")

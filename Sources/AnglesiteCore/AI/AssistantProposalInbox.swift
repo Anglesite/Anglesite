@@ -21,18 +21,27 @@ public struct AssistantProposal: Identifiable, Equatable, Sendable {
     /// The chat turn whose tool made this proposal (#2344), set by the assistant from
     /// ``AssistantContext/chatTurn``. `nil` means "the turn running when it arrives".
     public let chatTurn: UUID?
+    /// True when a check before the card showed says the change may fail as written (#2407): the
+    /// site gave a reason that doesn't rule the change out, but doesn't clear it either. The card
+    /// says so; the owner can still edit the text or try it.
+    public let mayNotApply: Bool
 
-    public init(id: UUID = UUID(), kind: Kind, text: String, filePaths: [String] = [], chatTurn: UUID? = nil) {
+    public init(
+        id: UUID = UUID(), kind: Kind, text: String, filePaths: [String] = [], chatTurn: UUID? = nil,
+        mayNotApply: Bool = false
+    ) {
         self.id = id
         self.kind = kind
         self.text = text
         self.filePaths = filePaths
         self.chatTurn = chatTurn
+        self.mayNotApply = mayNotApply
     }
 
     /// The same proposal, tagged with the chat turn that made it.
     public func tagged(chatTurn: UUID?) -> AssistantProposal {
-        AssistantProposal(id: id, kind: kind, text: text, filePaths: filePaths, chatTurn: chatTurn)
+        AssistantProposal(
+            id: id, kind: kind, text: text, filePaths: filePaths, chatTurn: chatTurn, mayNotApply: mayNotApply)
     }
 
     /// The kinds of change the assistant proposes.
