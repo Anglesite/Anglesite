@@ -90,7 +90,7 @@
     "%@ makes these values for your account. Paste each one here and Anglesite adds the DNS record for you. You can leave a value empty and finish it later." : {
 
     },
-    "%@ selector" : {
+    "%@ name" : {
 
     },
     "%@ tool" : {
@@ -721,6 +721,9 @@
     "Anglesite can't connect %@ because the mail domain isn't in your Cloudflare account. Check the mail domain above." : {
 
     },
+    "Anglesite can't connect to your Zoho region yet. Paste the key instead." : {
+
+    },
     "Anglesite can't create a site because part of the app is missing." : {
 
     },
@@ -782,6 +785,12 @@
 
     },
     "Anglesite couldn't connect %@. Try again in a moment. The Debug pane has details." : {
+
+    },
+    "Anglesite couldn't connect to Zoho to turn on signing. Choose Check Again later." : {
+
+    },
+    "Anglesite couldn't connect to Zoho. Check your internet connection." : {
 
     },
     "Anglesite couldn't dismiss this report." : {
@@ -1001,6 +1010,9 @@
 
     },
     "Anglesite didn't change your mail security settings. The policy only works after these records are published." : {
+
+    },
+    "Anglesite got your signature key from Zoho." : {
 
     },
     "Anglesite is open source. The complete source code for this version, including the libgit2 and LibXDiff code built into it, is published on GitHub with instructions for rebuilding it." : {
@@ -1238,6 +1250,9 @@
     "Association" : {
 
     },
+    "At Zoho, sign in and enter this code to let Anglesite get your key:" : {
+
+    },
     "Atmosphere" : {
 
     },
@@ -1419,6 +1434,12 @@
 
     },
     "Bumps to %@" : {
+
+    },
+    "Business Outside the US" : {
+
+    },
+    "Business in the US" : {
 
     },
     "Button labels may be hard to read at small sizes" : {
@@ -2010,6 +2031,9 @@
 
     },
     "Connected with an older API token" : {
+
+    },
+    "Connecting to Zoho…" : {
 
     },
     "Connection" : {
@@ -3061,6 +3085,12 @@
     "Generates recommended platforms, bios, content pillars, and a weekly calendar — saved with your site, never posted for you." : {
 
     },
+    "Get It from Zoho" : {
+
+    },
+    "Getting your signature key from Zoho…" : {
+
+    },
     "GitHub" : {
 
     },
@@ -3299,6 +3329,15 @@
 
     },
     "In Apple Business, open Settings, then Domains, then Add Domain. Choose Copy next to the code." : {
+
+    },
+    "In Apple Business, set up email for your domain and copy mail server %lld (an MX value). Apple asks you to add the mail servers after your people's email accounts are set up." : {
+
+    },
+    "In Apple Business, set up email for your domain. Copy the CNAME record: its name goes in the Name field and its value in the field below it." : {
+
+    },
+    "In Apple Business, set up email for your domain. Copy the SPF value, which starts with v=spf1." : {
 
     },
     "In Cloudflare, open this site's Issues page, choose Automations ▸ Add automation, set it to run after 1 occurrence, and pick Generic Webhook as the destination. Paste the address and secret below, then turn it on." : {
@@ -3704,6 +3743,9 @@
 
     },
     "Mail domain" : {
+
+    },
+    "Mail server %lld of 2" : {
 
     },
     "Mail that goes somewhere else now" : {
@@ -4312,6 +4354,9 @@
     "Open Website Anyway" : {
 
     },
+    "Open Zoho" : {
+
+    },
     "Open a site to add files to it." : {
 
     },
@@ -4862,9 +4907,6 @@
     "Regenerate…" : {
 
     },
-    "Registered Business" : {
-
-    },
     "Registrar: %@" : {
 
     },
@@ -5365,9 +5407,6 @@
     "Selection" : {
 
     },
-    "Selector" : {
-
-    },
     "Send" : {
 
     },
@@ -5381,6 +5420,9 @@
 
     },
     "Send to Back" : {
+
+    },
+    "Sender policy" : {
 
     },
     "Serve a lightweight version of your pages to AI assistants" : {
@@ -5587,6 +5629,9 @@
     "Sign In to Cloudflare…" : {
 
     },
+    "Sign In to Zoho" : {
+
+    },
     "Sign In with GitHub" : {
 
     },
@@ -5630,6 +5675,9 @@
 
     },
     "Sign-In Not Available" : {
+
+    },
+    "Signature address" : {
 
     },
     "Signature address %lld of 3" : {
@@ -6028,6 +6076,9 @@
     "The build produced no output." : {
 
     },
+    "The code expired before you entered it. Try again." : {
+
+    },
     "The contacts file may be damaged and couldn't be read. The rest of your site is unaffected." : {
 
     },
@@ -6215,6 +6266,9 @@
 
     },
     "This is your home page — search engines won't be able to crawl any page reachable only through it." : {
+
+    },
+    "This isn't a sender policy. Copy the value that starts with v=spf1." : {
 
     },
     "This isn't a signature key. Copy the whole value that starts with v=DKIM1." : {
@@ -6446,7 +6500,7 @@
     "Type a keyword and press Return to search." : {
 
     },
-    "Type the selector from your provider, for example zmail." : {
+    "Type the name your provider shows for this record, for example zmail or sig1._domainkey." : {
 
     },
     "URL" : {
@@ -6677,6 +6731,9 @@
     "Waiting for sign-in…" : {
 
     },
+    "Waiting for you to approve…" : {
+
+    },
     "Warning: %@" : {
 
     },
@@ -6797,6 +6854,9 @@
     "Will activate on next publish." : {
 
     },
+    "Without it, mail sent to your address doesn't arrive." : {
+
+    },
     "Without it, more of your mail goes to spam folders." : {
 
     },
@@ -6852,6 +6912,9 @@
 
     },
     "You closed the sign-in page before finishing. Sign in when you're ready." : {
+
+    },
+    "You didn't let Anglesite in at Zoho. Try again, or paste the key." : {
 
     },
     "Your Cloudflare sign-in can't read your EmDash sites, so they can't be found. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here." : {
@@ -7005,6 +7068,39 @@
 
     },
     "Your writers sign in to EmDash in their browser to write, edit, and publish articles. You keep the website's design here, and Anglesite sets up EmDash for you the first time you publish the website." : {
+
+    },
+    "Zoho asks you to sign in again before it signs your mail with this key." : {
+
+    },
+    "Zoho asks you to sign in again. Choose Get It from Zoho." : {
+
+    },
+    "Zoho can't see your signature record yet. Choose Check Again later." : {
+
+    },
+    "Zoho code %@" : {
+
+    },
+    "Zoho didn't let this account manage the domain. Sign in at Zoho as a Zoho Mail admin, or paste the key." : {
+
+    },
+    "Zoho didn't let this account turn on signing. Sign in as a Zoho Mail admin, then choose Check Again." : {
+
+    },
+    "Zoho didn't turn on signing. In the Zoho Mail admin console, open DKIM and verify the key." : {
+
+    },
+    "Zoho doesn't have this domain. Add it in the Zoho Mail admin console first." : {
+
+    },
+    "Zoho doesn't have this domain. Check it in the Zoho Mail admin console." : {
+
+    },
+    "Zoho gave an answer Anglesite didn't expect. Paste the key instead." : {
+
+    },
+    "Zoho now signs your mail with this key." : {
 
     },
     "Zone" : {

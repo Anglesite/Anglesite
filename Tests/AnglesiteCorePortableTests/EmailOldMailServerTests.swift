@@ -81,6 +81,15 @@ import Testing
         #expect(plan.replacedMailServers.isEmpty)
     }
 
+    @Test func pastedMailServersFindTheOldOnes() {
+        // Apple Business mail servers are pasted values, so the plan has none until apply.
+        let base = EmailSetupPlanner.dnsPlan(for: .appleBusiness, domain: "example.com", dmarcReportEmail: "me@example.com")
+        let pasted = base.adding([.init(type: "MX", name: "@", content: "mx01.mail.icloud.com", priority: 10)])
+        let plan = EmailSetupPlanner.removingExisting(Self.googleMX, from: pasted, domain: "example.com")
+        #expect(plan.replacedMailServers == Self.googleMX)
+        #expect(EmailSetupPlanner.removingExisting(Self.googleMX, from: base, domain: "example.com").replacedMailServers.isEmpty)
+    }
+
     @Test func pastedValuesKeepTheOldServers() {
         let plan = Self.plan(.fastmail, zone: Self.googleMX)
             .adding([.init(type: "TXT", name: "@", content: "verify=1")])

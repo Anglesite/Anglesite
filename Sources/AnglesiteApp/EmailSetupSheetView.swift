@@ -134,7 +134,9 @@ struct EmailSetupSheetView: View {
             HStack(spacing: 12) {
                 Button("Just Me") { model.choose(appleTier: .personal) }
                     .buttonStyle(.borderedProminent)
-                Button("Registered Business") { model.choose(appleTier: .registeredBusiness) }
+                // Apple Business email is offered only to businesses based in the US (#2381).
+                Button("Business in the US") { model.choose(appleTier: .registeredBusiness) }
+                Button("Business Outside the US") { model.choose(appleTier: .registeredBusinessOutsideUS) }
             }
             Spacer()
         }
@@ -203,13 +205,15 @@ struct EmailSetupSheetView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
                 }
-                if !plan.replacedMailServers.isEmpty {
-                    oldMailServiceSection(plan)
+                // Asked from the pastes too: Apple Business mail servers are pasted (#2423).
+                let withPastes = model.reviewPlanWithPastes ?? plan
+                if !withPastes.replacedMailServers.isEmpty {
+                    oldMailServiceSection(withPastes)
                 }
-                if plan.usesEmailRouting {
+                if withPastes.usesEmailRouting {
                     // Its mail servers are locked while it is on, so Anglesite can't remove them (#2423).
                     Label(
-                        "Cloudflare Email Routing still receives some mail to \(model.domain). Turn it off in your Cloudflare account so all mail goes to \(plan.provider.displayName).",
+                        "Cloudflare Email Routing still receives some mail to \(model.domain). Turn it off in your Cloudflare account so all mail goes to \(withPastes.provider.displayName).",
                         systemImage: "exclamationmark.triangle.fill"
                     )
                     .font(.callout)
@@ -249,11 +253,15 @@ struct EmailSetupSheetView: View {
                         ForEach(model.unfinishedValues) { value in
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(Self.title(value)).font(.callout.weight(.medium))
-                                // Two literals, not a ternary: a ternary makes a `String`, which isn't localized.
-                                if value.isSignature {
+                                // Literals per case, not a ternary: a ternary makes a `String`, which isn't localized.
+                                switch value.kind {
+                                case .signatureKey, .signatureHost, .senderPolicy:
                                     Text("Without it, more of your mail goes to spam folders.")
                                         .font(.caption).foregroundStyle(.secondary)
-                                } else {
+                                case .mailServer:
+                                    Text("Without it, mail sent to your address doesn't arrive.")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                case .verification:
                                     Text("Your provider can't start your email until it sees this code.")
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
@@ -266,6 +274,7 @@ struct EmailSetupSheetView: View {
                 if !model.appliedSelectors.isEmpty {
                     signatureCheckRow
                 }
+                zohoFinishRow
                 Text("Email to your address starts working when the change reaches the whole internet, usually within a few hours.")
                     .font(.callout).foregroundStyle(.secondary)
             }
@@ -316,10 +325,13 @@ struct EmailSetupSheetView: View {
         return VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.callout.weight(.medium))
             Text(Self.whereToFind(value, provider: provider)).font(.caption).foregroundStyle(.secondary)
-            if case .signatureKey(selector: nil) = value.kind {
-                TextField("Selector", text: $model.selectorInput)
+            if value.isSignature && model.canGetKeyFromZoho {
+                zohoKeyRow
+            }
+            if value.needsName {
+                TextField("Name", text: $model.selectorInput)
                     .textFieldStyle(.roundedBorder)
-                    .accessibilityLabel("\(title) selector")
+                    .accessibilityLabel("\(title) name")
             }
             TextField(title, text: Binding(
                 get: { model.providerInputs[value.id] ?? "" },
@@ -337,6 +349,126 @@ struct EmailSetupSheetView: View {
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 
+    /// Gets the Zoho key through Zoho's API instead of a paste (#2380).
+    @ViewBuilder
+    private var zohoKeyRow: some View {
+        switch model.zohoKeyStep {
+        case .idle, .failed:
+            VStack(alignment: .leading, spacing: 4) {
+                Button("Get It from Zoho") { model.getKeyFromZoho() }
+                if case .failed(let failure) = model.zohoKeyStep {
+                    Label(Self.zohoMessage(for: failure), systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption).foregroundStyle(.orange)
+                }
+            }
+        case .connecting:
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text("Connecting to Zoho…").font(.caption)
+            }
+        case .approve(let authorization):
+            zohoApproveView(authorization)
+        case .fetching:
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text("Getting your signature key from Zoho…").font(.caption)
+            }
+        case .filled:
+            Label("Anglesite got your signature key from Zoho.", systemImage: "checkmark.circle.fill")
+                .font(.caption).foregroundStyle(.green)
+        }
+    }
+
+    private func zohoApproveView(_ authorization: ZohoDeviceAuthorization) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("At Zoho, sign in and enter this code to let Anglesite get your key:").font(.caption)
+            Text(authorization.userCode)
+                .font(.title3.monospaced().weight(.semibold))
+                .textSelection(.enabled)
+                .accessibilityLabel("Zoho code \(authorization.userCode)")
+            HStack(spacing: 8) {
+                Link("Open Zoho", destination: authorization.verificationURL)
+                ProgressView().controlSize(.small)
+                Text("Waiting for you to approve…").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button("Cancel") { model.cancelZoho() }
+            }
+        }
+    }
+
+    /// After apply, for a key from Zoho: whether Zoho signs with it, and what to do if not.
+    @ViewBuilder
+    private var zohoFinishRow: some View {
+        switch model.zohoFinish {
+        case .success(true)?:
+            Label("Zoho now signs your mail with this key.", systemImage: "checkmark.seal.fill")
+                .font(.callout).foregroundStyle(.green)
+        case .success(false)?:
+            Label("Zoho can't see your signature record yet. Choose Check Again later.", systemImage: "clock")
+                .font(.callout)
+        case .failure(let failure)?:
+            VStack(alignment: .leading, spacing: 6) {
+                Label(Self.zohoFinishMessage(for: failure), systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout).foregroundStyle(.orange)
+                switch model.zohoKeyStep {
+                case .approve(let authorization):
+                    zohoApproveView(authorization)
+                case .connecting:
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text("Connecting to Zoho…").font(.caption)
+                    }
+                default:
+                    if case .failed(let signInFailure) = model.zohoKeyStep {
+                        Text(Self.zohoMessage(for: signInFailure)).font(.caption).foregroundStyle(.secondary)
+                    }
+                    if failure == .signInNeeded {
+                        Button("Sign In to Zoho") { model.signInToZohoAndFinish() }
+                    }
+                }
+            }
+        case nil:
+            EmptyView()
+        }
+    }
+
+    /// Why Zoho doesn't sign with the key yet, after apply.
+    static func zohoFinishMessage(for failure: ZohoDKIMProvisioner.Failure) -> String {
+        switch failure {
+        case .signInNeeded:
+            return String(localized: "Zoho asks you to sign in again before it signs your mail with this key.")
+        case .notAllowed:
+            return String(localized: "Zoho didn't let this account turn on signing. Sign in as a Zoho Mail admin, then choose Check Again.")
+        case .network:
+            return String(localized: "Anglesite couldn't connect to Zoho to turn on signing. Choose Check Again later.")
+        case .domainNotFound:
+            return String(localized: "Zoho doesn't have this domain. Check it in the Zoho Mail admin console.")
+        case .denied, .codeExpired, .unsupportedRegion, .unexpected:
+            return String(localized: "Zoho didn't turn on signing. In the Zoho Mail admin console, open DKIM and verify the key.")
+        }
+    }
+
+    static func zohoMessage(for failure: ZohoDKIMProvisioner.Failure) -> String {
+        switch failure {
+        case .signInNeeded:
+            return String(localized: "Zoho asks you to sign in again. Choose Get It from Zoho.")
+        case .notAllowed:
+            return String(localized: "Zoho didn't let this account manage the domain. Sign in at Zoho as a Zoho Mail admin, or paste the key.")
+        case .denied:
+            return String(localized: "You didn't let Anglesite in at Zoho. Try again, or paste the key.")
+        case .codeExpired:
+            return String(localized: "The code expired before you entered it. Try again.")
+        case .unsupportedRegion:
+            return String(localized: "Anglesite can't connect to your Zoho region yet. Paste the key instead.")
+        case .domainNotFound:
+            return String(localized: "Zoho doesn't have this domain. Add it in the Zoho Mail admin console first.")
+        case .network:
+            return String(localized: "Anglesite couldn't connect to Zoho. Check your internet connection.")
+        case .unexpected:
+            return String(localized: "Zoho gave an answer Anglesite didn't expect. Paste the key instead.")
+        }
+    }
+
     /// The owner-facing name of a value. AnglesiteCore carries no copy (#2311 review).
     static func title(_ value: EmailProviderValue) -> String {
         switch value.kind {
@@ -345,8 +477,16 @@ struct EmailSetupSheetView: View {
         case .signatureKey:
             return String(localized: "Signature key")
         case .signatureHost:
-            let index = Int(value.id.split(separator: "-").last ?? "") ?? 1
+            // Proton has three (`signature-1`…`signature-3`); Apple Business has one.
+            guard let index = Int(value.id.split(separator: "-").last ?? "") else {
+                return String(localized: "Signature address")
+            }
             return String(localized: "Signature address \(index) of 3")
+        case .mailServer:
+            let index = Int(value.id.split(separator: "-").last ?? "") ?? 1
+            return String(localized: "Mail server \(index) of 2")
+        case .senderPolicy:
+            return String(localized: "Sender policy")
         }
     }
 
@@ -355,8 +495,18 @@ struct EmailSetupSheetView: View {
         switch (provider, value.kind) {
         case (.icloudPlus, _):
             return String(localized: "On icloud.com, open Custom Email Domain, choose your domain, then View. Copy the TXT value.")
-        case (.appleBusiness, _):
+        case (.appleBusiness, .verification):
             return String(localized: "In Apple Business, open Settings, then Domains, then Add Domain. Choose Copy next to the code.")
+        case (.appleBusiness, .mailServer):
+            let index = Int(value.id.split(separator: "-").last ?? "") ?? 1
+            return String(localized: "In Apple Business, set up email for your domain and copy mail server \(index) (an MX value). Apple asks you to add the mail servers after your people's email accounts are set up.")
+        case (.appleBusiness, .signatureHost):
+            return String(localized: "In Apple Business, set up email for your domain. Copy the CNAME record: its name goes in the Name field and its value in the field below it.")
+        case (.appleBusiness, .senderPolicy):
+            return String(localized: "In Apple Business, set up email for your domain. Copy the SPF value, which starts with v=spf1.")
+        case (.appleBusiness, .signatureKey):
+            // Apple Business's plan has no signature key; kept explicit so a new kind is reviewed.
+            return String(localized: "Open your email provider's settings for your domain.")
         case (.googleWorkspace, _):
             return String(localized: "In the Google Admin console, open Apps, then Google Workspace, then Gmail, then Authenticate email. Choose Generate new record, then copy the TXT record value. A new key can take up to 72 hours to appear.")
         case (.protonMail, .verification):
@@ -385,7 +535,9 @@ struct EmailSetupSheetView: View {
         case .notAToken:
             return String(localized: "This isn't a verification code. Copy the value without spaces.")
         case .notASelector:
-            return String(localized: "Type the selector from your provider, for example zmail.")
+            return String(localized: "Type the name your provider shows for this record, for example zmail or sig1._domainkey.")
+        case .notASenderPolicy:
+            return String(localized: "This isn't a sender policy. Copy the value that starts with v=spf1.")
         }
     }
 
@@ -410,7 +562,7 @@ struct EmailSetupSheetView: View {
                     EmptyView()
                 }
                 Spacer()
-                if model.signatureCheck != .found {
+                if model.signatureCheck != .found || (model.zohoFinish != nil && model.zohoFinish != .success(true)) {
                     Button("Check Again") { model.checkSignature() }
                 }
             }
