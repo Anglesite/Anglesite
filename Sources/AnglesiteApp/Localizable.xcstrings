@@ -756,10 +756,19 @@
     "Anglesite couldn't get access to “%@” again." : {
 
     },
+    "Anglesite couldn't join %@." : {
+
+    },
+    "Anglesite couldn't leave %@." : {
+
+    },
     "Anglesite couldn't load its site designs." : {
 
     },
     "Anglesite couldn't load more followers." : {
+
+    },
+    "Anglesite couldn't load the posts from %@." : {
 
     },
     "Anglesite couldn't load the posts in this channel." : {
@@ -919,6 +928,9 @@
 
     },
     "Anglesite couldn't save your website's language." : {
+
+    },
+    "Anglesite couldn't search %@." : {
 
     },
     "Anglesite couldn't send this site's changes to its online backup. Your site on this Mac is unchanged. Check your connection and GitHub sign-in, then try again." : {
@@ -1457,6 +1469,12 @@
     "Check the address, then try again." : {
 
     },
+    "Check the community's address, then try again." : {
+
+    },
+    "Check the server name in Source, then search again." : {
+
+    },
     "Check the spelling of the domain, and check that it is in the Cloudflare account connected in Settings → Credentials. Then try again." : {
 
     },
@@ -1473,6 +1491,9 @@
 
     },
     "Check your connection, then try again." : {
+
+    },
+    "Check your internet connection or try a different source, then search again." : {
 
     },
     "Check your internet connection, then click Accept to try again." : {
@@ -1737,9 +1758,6 @@
     "Communities" : {
 
     },
-    "Communities error" : {
-
-    },
     "Communities…" : {
 
     },
@@ -1986,10 +2004,19 @@
     "Couldn't Insert the Image" : {
 
     },
+    "Couldn't Join the Community" : {
+
+    },
+    "Couldn't Leave the Community" : {
+
+    },
     "Couldn't Load Join Requests" : {
 
     },
     "Couldn't Load Moderation" : {
+
+    },
+    "Couldn't Load Posts" : {
 
     },
     "Couldn't Load Reports" : {
@@ -2016,6 +2043,9 @@
     "Couldn't Save the Annotation" : {
 
     },
+    "Couldn't Save the Community" : {
+
+    },
     "Couldn't Sign In" : {
 
     },
@@ -2035,6 +2065,9 @@
 
     },
     "Couldn't Unpublish the Post" : {
+
+    },
+    "Couldn't Update the Community List" : {
 
     },
     "Couldn't add “%@”: %@" : {
@@ -2090,36 +2123,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Couldn't import “%1$@”: %2$@"
-          }
-        }
-      }
-    },
-    "Couldn't join %@: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Couldn't join %1$@: %2$@"
-          }
-        }
-      }
-    },
-    "Couldn't leave %@: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Couldn't leave %1$@: %2$@"
-          }
-        }
-      }
-    },
-    "Couldn't load %@'s timeline: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Couldn't load %1$@'s timeline: %2$@"
           }
         }
       }
@@ -2195,16 +2198,6 @@
     },
     "Couldn't scan Contacts" : {
 
-    },
-    "Couldn't search %@: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Couldn't search %1$@: %2$@"
-          }
-        }
-      }
     },
     "Couldn't sign in to Cloudflare. Try again in a moment." : {
 
@@ -2945,6 +2938,12 @@
     "Icons" : {
 
     },
+    "If the community is missing after you restart Anglesite, join it again." : {
+
+    },
+    "If the community still shows after you restart Anglesite, leave it again." : {
+
+    },
     "Ignore" : {
 
     },
@@ -3083,16 +3082,6 @@
     "Join" : {
 
     },
-    "Joined %@, but couldn't save it locally: %@. It may not appear after restarting the app." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Joined %1$@, but couldn't save it locally: %2$@. It may not appear after restarting the app."
-          }
-        }
-      }
-    },
     "Just Me" : {
 
     },
@@ -3192,16 +3181,6 @@
     },
     "Left" : {
 
-    },
-    "Left %@, but couldn't update the local record: %@. It may still appear after restarting the app." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Left %1$@, but couldn't update the local record: %2$@. It may still appear after restarting the app."
-          }
-        }
-      }
     },
     "Lemon Squeezy" : {
 
@@ -3746,6 +3725,9 @@
     "Nothing was changed." : {
 
     },
+    "Nothing was joined." : {
+
+    },
     "Nothing was published." : {
 
     },
@@ -4242,6 +4224,9 @@
 
     },
     "Publish your site again to reconnect Anglesite to it, then click Reject." : {
+
+    },
+    "Publish your site again to reconnect Anglesite to it, then try again." : {
 
     },
     "Publish your site again to reconnect Anglesite to it." : {
@@ -5586,9 +5571,6 @@
     "This site doesn't offer IndieAuth sign-in yet. Redeploy it with a current Anglesite build." : {
 
     },
-    "This site has no known public URL yet — publish it at least once first." : {
-
-    },
     "This site has no known public URL yet. Publish it at least once, then try again." : {
 
     },
@@ -5599,6 +5581,9 @@
 
     },
     "This site isn't connected to an online backup yet. Use Publish to GitHub to set one up." : {
+
+    },
+    "This site isn't connected to the Fediverse yet." : {
 
     },
     "This site publishes a security.txt Anglesite didn't generate. Adopt it so Anglesite keeps it current going forward, or leave it as yours to maintain." : {
@@ -6109,6 +6094,12 @@
     "You already have %lld open annotations, the most Anglesite keeps." : {
 
     },
+    "You are no longer a member." : {
+
+    },
+    "You are still a member of this community." : {
+
+    },
     "You aren't signed in yet, and your feeds are unchanged." : {
 
     },
@@ -6119,6 +6110,12 @@
 
     },
     "You closed the sign-in page before finishing. Sign in when you're ready." : {
+
+    },
+    "You joined %@, but Anglesite couldn't save it in its list on this Mac." : {
+
+    },
+    "You left %@, but Anglesite couldn't remove it from its list on this Mac." : {
 
     },
     "You'll need to add these yourself" : {
@@ -6170,6 +6167,12 @@
 
     },
     "Your list of moderators is unchanged." : {
+
+    },
+    "Your membership is active." : {
+
+    },
+    "Your membership is unchanged." : {
 
     },
     "Your other annotations are kept." : {

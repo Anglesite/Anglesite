@@ -3,7 +3,6 @@
 1 Sources/AnglesiteApp/AgentReadinessModel.swift
 1 Sources/AnglesiteApp/AnglesiteApp.swift
 8 Sources/AnglesiteApp/AppleScriptCommands.swift
-4 Sources/AnglesiteApp/CommunitiesModel.swift
 1 Sources/AnglesiteApp/CompletionNotifier.swift
 1 Sources/AnglesiteApp/ComponentEditorModel.swift
 3 Sources/AnglesiteApp/DevicePairingSettingsView.swift
