@@ -44,9 +44,10 @@ public actor RepoBootstrap {
         /// The site is on GitHub — either just pushed, or detected as already published (in which
         /// case no other event precedes it).
         case published(RemoteRepo)
-        /// The pipeline stopped; `reason` is the user-facing explanation (a `RepoBootstrapError`'s
-        /// reason when the failure was anticipated, a raw error description otherwise).
-        case failed(reason: String)
+        /// The pipeline stopped. `reason` is the full text for Show Details (a `RepoBootstrapError`'s
+        /// reason when the failure was anticipated, a raw error description otherwise); `kind`
+        /// is what the owner copy uses (#2292).
+        case failed(reason: String, kind: RepoPublishFailureKind = .other)
         /// The source push gate (`SourcePublishGate`, #1959) refused the push — the site's safety
         /// check had been changed, or the source scan found something that must not leave the
         /// Mac. Terminal; the local commit stays. Carries the deploy sheet's structures so the UI
@@ -100,7 +101,7 @@ public actor RepoBootstrap {
             case .success(let created):
                 repo = created
             case .failure(let error):
-                throw RepoBootstrapError(reason: "git init failed.\n\(error.localizedDescription)")
+                throw RepoBootstrapError(reason: "git init failed.\n\(error.localizedDescription)", kind: .historyFailed)
             }
         }
 
@@ -112,7 +113,7 @@ public actor RepoBootstrap {
         // directory (e.g. config/.env.local) would be invisible to both the check below and the
         // staging loop, silently committing it.
         guard case .success(let entries) = repo.status(options: [.includeUntracked, .recurseUntrackedDirs]) else {
-            throw RepoBootstrapError(reason: "Couldn't read git status.")
+            throw RepoBootstrapError(reason: "Couldn't read git status.", kind: .historyFailed)
         }
         let dirty = !entries.isEmpty
         guard noCommits || dirty else { return }
@@ -121,7 +122,7 @@ public actor RepoBootstrap {
         // path, which reliably failed with "nothing to commit" in this case. Silently proceeding
         // would create a real (but empty) GitHub repository where publish previously refused.
         guard dirty else {
-            throw RepoBootstrapError(reason: "Nothing to commit — the site directory is empty.")
+            throw RepoBootstrapError(reason: "Nothing to commit — the site directory is empty.", kind: .emptySite)
         }
 
         // Refuse to stage likely-secret files. Staging everything would otherwise sweep
@@ -130,18 +131,18 @@ public actor RepoBootstrap {
         let secrets = Self.dotenvFiles(inStatus: entries)
         guard secrets.isEmpty else {
             throw RepoBootstrapError(reason: "Refusing to publish: \(secrets.joined(separator: ", ")) "
-                + "would be committed. Add \(secrets.count == 1 ? "it" : "them") to .gitignore first.")
+                + "would be committed. Add \(secrets.count == 1 ? "it" : "them") to .gitignore first.", kind: .secretFiles)
         }
 
         emit(.progress(step: .committing, message: "Committing your site…"))
         for entry in entries {
             if entry.status.contains(.workTreeDeleted), let path = Self.statusPath(entry) {
                 if case .failure(let error) = repo.remove(path: path) {
-                    throw RepoBootstrapError(reason: "git rm failed for \(path).\n\(error.localizedDescription)")
+                    throw RepoBootstrapError(reason: "git rm failed for \(path).\n\(error.localizedDescription)", kind: .historyFailed)
                 }
             } else if let path = Self.statusPath(entry) {
                 if case .failure(let error) = repo.add(path: path) {
-                    throw RepoBootstrapError(reason: "git add failed for \(path).\n\(error.localizedDescription)")
+                    throw RepoBootstrapError(reason: "git add failed for \(path).\n\(error.localizedDescription)", kind: .historyFailed)
                 }
             }
         }
@@ -155,10 +156,10 @@ public actor RepoBootstrap {
             await GitIdentity.logSubstitution(signatureFallback)
             signature = signatureFallback
         } else {
-            throw RepoBootstrapError(reason: "No git identity configured (user.name/user.email).")
+            throw RepoBootstrapError(reason: "No git identity configured (user.name/user.email).", kind: .noIdentity)
         }
         guard case .success = repo.commit(message: "Initial commit", signature: signature) else {
-            throw RepoBootstrapError(reason: "git commit failed.")
+            throw RepoBootstrapError(reason: "git commit failed.", kind: .historyFailed)
         }
     }
 
@@ -194,7 +195,7 @@ public actor RepoBootstrap {
         if inside?.exitCode != 0 {
             emit(.progress(step: .initializing, message: "Initializing git repository…"))
             let initR = try await run(env, ["git", "init"], source)
-            guard initR.exitCode == 0 else { throw RepoBootstrapError(reason: "git init failed.\n\(initR.stderr)") }
+            guard initR.exitCode == 0 else { throw RepoBootstrapError(reason: "git init failed.\n\(initR.stderr)", kind: .historyFailed) }
         }
 
         let head = try? await run(env, ["git", "rev-parse", "HEAD"], source)
@@ -209,14 +210,14 @@ public actor RepoBootstrap {
         let secrets = Self.dotenvFiles(inPorcelain: status.stdout)
         guard secrets.isEmpty else {
             throw RepoBootstrapError(reason: "Refusing to publish: \(secrets.joined(separator: ", ")) "
-                + "would be committed. Add \(secrets.count == 1 ? "it" : "them") to .gitignore first.")
+                + "would be committed. Add \(secrets.count == 1 ? "it" : "them") to .gitignore first.", kind: .secretFiles)
         }
 
         emit(.progress(step: .committing, message: "Committing your site…"))
         let add = try await run(env, ["git", "add", "-A"], source)
-        guard add.exitCode == 0 else { throw RepoBootstrapError(reason: "git add failed.\n\(add.stderr)") }
+        guard add.exitCode == 0 else { throw RepoBootstrapError(reason: "git add failed.\n\(add.stderr)", kind: .historyFailed) }
         let commit = try await run(env, ["git", "commit", "-m", "Initial commit"], source)
-        guard commit.exitCode == 0 else { throw RepoBootstrapError(reason: "git commit failed.\n\(commit.stderr)") }
+        guard commit.exitCode == 0 else { throw RepoBootstrapError(reason: "git commit failed.\n\(commit.stderr)", kind: .historyFailed) }
     }
 
     /// Paths in `git status --porcelain` output whose filename is a dotenv secret (`.env` or
@@ -278,7 +279,10 @@ public actor RepoBootstrap {
                     case .blocked(let failures, let warnings):
                         emit(.blocked(failures: failures, warnings: warnings)); continuation.finish(); return
                     case .error(let reason):
-                        emit(.failed(reason: reason)); continuation.finish(); return
+                        emit(.failed(reason: reason, kind: .safetyCheckUnavailable)); continuation.finish(); return
+                    case .siteNotRunning:
+                        emit(.failed(reason: SourcePublishGate.siteNotRunningReason, kind: .siteNotRunning))
+                        continuation.finish(); return
                     }
                     emit(.progress(step: .creatingRepo, message: "Creating private repository on GitHub…"))
                     // Sanitize the display name: callers pass human names ("My Cool Site!"); GitHub
@@ -288,9 +292,9 @@ public actor RepoBootstrap {
                     emit(.progress(step: .pushing, message: "Pushed to \(created.url.absoluteString)"))
                     emit(.published(created))
                 } catch let err as RepoBootstrapError {
-                    emit(.failed(reason: err.reason))
+                    emit(.failed(reason: err.reason, kind: err.kind))
                 } catch {
-                    emit(.failed(reason: "\(error)"))
+                    emit(.failed(reason: "\(error)", kind: .other))
                 }
                 continuation.finish()
             }

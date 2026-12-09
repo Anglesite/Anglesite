@@ -34,11 +34,12 @@ struct PublishSheet: View {
                 Label("Published to GitHub", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                 Link(repo.url.absoluteString, destination: repo.url)
             }
-        case .failed(let reason):
+        case .failed(let failure):
             VStack(alignment: .leading, spacing: 8) {
                 Label("Couldn't publish", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                Text(reason).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                Text(failure.summary).font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if let detail = failure.detail { FailureDetailsView(detail: detail) }
             }
         case .blocked:
             // Normally never on screen — `PublishModel` swaps this sheet for the blocked sheet

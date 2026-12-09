@@ -1492,7 +1492,7 @@ final class PlistEditorModel {
             inboxCaptureFailure = OwnerFacingCopy.failure(
                 String(localized: "Anglesite couldn't read your Cloudflare sign-in."),
                 safe: String(localized: "Nothing was changed."),
-                next: String(localized: "Check your Cloudflare API token in Settings → Credentials."),
+                next: String(localized: "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials."),
                 error: error)
             return
         }
@@ -1502,7 +1502,7 @@ final class PlistEditorModel {
         }
         let capabilities = await capabilityProber.probe(token: token, zoneID: nil)
         guard capabilities.contains(.kv) else {
-            inboxCaptureFailure = OwnerFacingCopy.failure(String(localized: "Your Cloudflare token can't manage KV namespaces — recreate it from Settings → Credentials."))
+            inboxCaptureFailure = OwnerFacingCopy.failure(String(localized: "Your Cloudflare token can't manage KV namespaces — recreate it from Settings ▸ Advanced ▸ Credentials."))
             return
         }
         var settings = (try? await store.load()) ?? workerSettings

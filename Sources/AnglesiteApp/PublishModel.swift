@@ -12,7 +12,8 @@ final class PublishModel {
         case running(milestone: String)
         case needsAuth
         case published(RemoteRepo)
-        case failed(reason: String)
+        /// Owner copy; the pipeline's own reason is the Show Details text (#2292).
+        case failed(OwnerFacingCopy.Failure)
         /// The source push gate refused the publish (#1959). Rendered by the same
         /// `BlockedDeploySheetView` the deploy uses, with no override.
         case blocked(failures: [PreDeployCheck.ScanFailure], warnings: [PreDeployCheck.ScanWarning])
@@ -173,8 +174,8 @@ final class PublishModel {
             case .published(let repo):
                 phase = .published(repo)
                 existingRemote = repo
-            case .failed(let reason):
-                phase = .failed(reason: reason)
+            case .failed(let reason, let kind):
+                phase = .failed(GitHubPublishFailure.failure(reason: reason, kind: kind))
             case .blocked(let failures, let warnings):
                 // The modal blocked sheet carries the actionable findings; the progress sheet
                 // would just be noise behind it (mirrors `DeployModel`'s `.blocked` handling).
