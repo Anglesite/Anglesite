@@ -891,6 +891,9 @@
     "Anglesite couldn't finish ending the experiment." : {
 
     },
+    "Anglesite couldn't finish signing in to this site. Your site is unchanged. Try again." : {
+
+    },
     "Anglesite couldn't finish signing in to your site." : {
 
     },
@@ -1027,6 +1030,9 @@
 
     },
     "Anglesite couldn't reach Cloudflare. Your email protection records are unchanged. Check your internet connection, then try again." : {
+
+    },
+    "Anglesite couldn't reach this site. Your site is unchanged. Check your internet connection, then try again." : {
 
     },
     "Anglesite couldn't reach your site to load your followers." : {
@@ -2663,9 +2669,6 @@
 
     },
     "Couldn't reach Cloudflare. Try again in a moment." : {
-
-    },
-    "Couldn't reach this site. Check your connection and try again." : {
 
     },
     "Couldn't reach your inbox." : {
@@ -5759,9 +5762,6 @@
 
     },
     "Something that shouldn't go public" : {
-
-    },
-    "Something went wrong while signing in. Try again." : {
 
     },
     "Something with that name already exists." : {
