@@ -439,6 +439,15 @@ function oklchToLinear(L: number, C: number, h: number): RGB {
   ];
 }
 
+const linearToRgb = (linear: RGB): RGB =>
+  linear.map((v) => linearToSrgb(Math.min(1, Math.max(0, v))) * 255) as RGB;
+
+/** An OKLCH colour in sRGB, each out-of-gamut channel cut off at its limit, as browsers do when
+ * painting to an sRGB surface. Unlike {@link oklchToRgb}, this can shift lightness. */
+export function oklchToClippedRgb(L: number, C: number, h: number): RGB {
+  return linearToRgb(oklchToLinear(L, C, h));
+}
+
 /** An OKLCH colour in sRGB. One outside the sRGB gamut loses chroma, keeping its lightness and
  * hue, as CSS Color 4 gamut mapping does; lightness is what decides contrast. */
 export function oklchToRgb(L: number, C: number, h: number): RGB {
@@ -453,7 +462,7 @@ export function oklchToRgb(L: number, C: number, h: number): RGB {
     }
     chroma = lo;
   }
-  return oklchToLinear(L, chroma, h).map((v) => linearToSrgb(Math.min(1, Math.max(0, v))) * 255) as RGB;
+  return linearToRgb(oklchToLinear(L, chroma, h));
 }
 
 /** Follows `var(--x[, fallback])` up to {@link VAR_DEPTH} hops within `tokens`; `undefined` when

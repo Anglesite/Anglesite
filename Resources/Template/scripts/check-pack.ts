@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { THEME_RECORDS, type ThemeRecord } from "./themes";
-import { contrastRatio, oklchToRgb, parseOpaqueColor, rgbToOklch } from "./a11y-validate";
+import { contrastRatio, oklchToClippedRgb, oklchToRgb, parseOpaqueColor, rgbToOklch } from "./a11y-validate";
 
 /** The 12 base custom properties every pack's global.css must declare in :root. */
 export const REQUIRED_ROOT_VARS = [
@@ -131,10 +131,15 @@ export function resolveColor(vars: Map<string, string>, value: string, depth = 0
   return parseOpaqueColor(v);
 }
 
-/** `rgb` with its OKLCH lightness clamped to `[min, max]`, hue and chroma kept. */
-export function clampLightness(rgb: [number, number, number], min: number, max: number): [number, number, number] {
+/**
+ * `rgb` with its OKLCH lightness clamped to `[min, max]`, hue and chroma kept: as a browser that
+ * maps an out-of-gamut result by reducing chroma paints it, then as one that clips each channel
+ * does. The two differ in luminance, so a contrast check must hold for both.
+ */
+export function clampLightness(rgb: [number, number, number], min: number, max: number): [number, number, number][] {
   const [l, c, h] = rgbToOklch(rgb);
-  return oklchToRgb(Math.min(max, Math.max(min, l)), c, h);
+  const clamped = Math.min(max, Math.max(min, l));
+  return [oklchToRgb(clamped, c, h), oklchToClippedRgb(clamped, c, h)];
 }
 
 /**
@@ -151,11 +156,11 @@ export function decorationColorErrors(css: string, bounds: DecorationBounds = de
     for (const brand of DECORATION_BRANDS) {
       const raw = resolveColor(vars, `var(${brand})`);
       if (!raw) continue;
-      const color = clampLightness(raw, min, max);
+      const colors = clampLightness(raw, min, max);
       for (const ground of ["--color-background", "--color-surface"]) {
         const fill = resolveColor(vars, `var(${ground})`);
         if (!fill) continue;
-        const ratio = contrastRatio(color, fill);
+        const ratio = Math.min(...colors.map((color) => contrastRatio(color, fill)));
         if (ratio < NON_TEXT_CONTRAST) {
           errors.add(`src/styles/global.css: block decoration from ${brand} ${vars.get(brand)} (lightness clamped to ${min}–${max}${dark ? ", dark" : ""}) has ${ratio.toFixed(2)}:1 against ${ground} ${vars.get(ground)}; it needs ${NON_TEXT_CONTRAST}:1`);
         }

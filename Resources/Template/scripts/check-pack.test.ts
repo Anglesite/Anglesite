@@ -293,11 +293,11 @@ test("a palette is dark where block-colors.css applies its dark rule", () => {
 
 test("clampLightness keeps hue and chroma and moves only lightness", () => {
   // #2563eb sits at OKLCH lightness ~0.55; widen the range so it is inside and must come back as is.
-  assert.deepEqual(clampLightness([37, 99, 235], 0, 0.6).map(Math.round), [37, 99, 235]);
-  const grey = clampLightness([255, 255, 255], 0, 0.55);
+  assert.deepEqual(clampLightness([37, 99, 235], 0, 0.6).map((rgb) => rgb.map(Math.round)), [[37, 99, 235], [37, 99, 235]]);
+  const [grey] = clampLightness([255, 255, 255], 0, 0.55);
   assert.ok(Math.abs(grey[0] - grey[2]) < 1, "white stays achromatic");
   assert.ok(contrastRatio(grey, [255, 255, 255]) > 4, "white held at 0.55 contrasts with white");
-  assert.ok(contrastRatio(clampLightness([17, 17, 17], 0.72, 1), [17, 17, 17]) > 6, "near-black lifted to 0.72");
+  assert.ok(contrastRatio(clampLightness([17, 17, 17], 0.72, 1)[0], [17, 17, 17]) > 6, "near-black lifted to 0.72");
   assert.deepEqual(resolveColor(new Map(), "var(--missing, #ff0000)"), [255, 0, 0]);
   assert.equal(resolveColor(new Map(), "color-mix(in srgb, red, blue)"), undefined);
 });
@@ -315,4 +315,17 @@ test("decoration that can't reach 3:1 after the clamp is reported, per palette",
   const media = `:root { --color-primary: #171717; --color-accent: #171717; --color-background: #ffffff; --color-surface: #f5f5f5; }
 @media (prefers-color-scheme: dark) { :root { --color-background: #111111; --color-surface: #1c1c1c; } }`;
   assert.deepEqual(decorationColorErrors(media), []);
+});
+
+test("decoration is held to 3:1 however the browser maps an out-of-gamut colour", () => {
+  // Pure blue lifted to 0.72 leaves sRGB, and the two mappings land on different luminances. On a
+  // page between the two limits only one of them clears 3:1, so the pack must fail.
+  const [mapped, clipped] = clampLightness([0, 0, 255], 0.72, 1);
+  const grey = (n: number): [number, number, number] => [n, n, n];
+  const page = [...Array(256).keys()].find((n) =>
+    (contrastRatio(mapped, grey(n)) < 3) !== (contrastRatio(clipped, grey(n)) < 3));
+  assert.ok(page !== undefined, "a page where the two mappings disagree");
+  const hex = `#${page.toString(16).padStart(2, "0").repeat(3)}`;
+  const css = `:root { --color-primary: #0000ff; --color-accent: #0000ff; --color-background: ${hex}; --color-surface: ${hex}; --ui-lightness-min: 0.72; --ui-lightness-max: 1; }`;
+  assert.ok(decorationColorErrors(css).length > 0);
 });
