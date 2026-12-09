@@ -108,6 +108,20 @@ public actor ProjectConventionsEngine {
         conventionsBySite[siteID] = conventions
     }
 
+    /// Changes the site's conventions with `change` in one actor step, starting from the
+    /// current value, else `fallback`, else ``ProjectConventions/empty``. Returns the result.
+    /// For Undo of an assistant brand-voice save (#2398): it sets only the fields that save
+    /// changed, so a rebuild or a Style Guide change made since then is kept.
+    public func update(
+        siteID: String, fallback: ProjectConventions? = nil,
+        _ change: @Sendable (inout ProjectConventions) -> Void
+    ) -> ProjectConventions {
+        var conventions = conventionsBySite[siteID] ?? fallback ?? .empty
+        change(&conventions)
+        conventionsBySite[siteID] = conventions
+        return conventions
+    }
+
     /// Applies a user override, flipping the field's source to `.userOverride` so later
     /// rebuilds preserve it. Starts from ``ProjectConventions/empty`` when the site has no
     /// state yet — an override must never be dropped just because learning hasn't run.
