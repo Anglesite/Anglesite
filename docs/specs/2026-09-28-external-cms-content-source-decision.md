@@ -245,8 +245,9 @@ server-rendered build it does the following:
   The manifest sits outside both `dist/client/` and `dist/server/`, so it is neither served nor
   uploaded.
 - It lists public chunks made entirely of EmDash's own code (its admin UI) in the same manifest:
-  every module is under `node_modules/` or is one of EmDash's two admin-UI registries
-  (`virtual:emdash/admin-registry`, `virtual:emdash/auth-providers`). The deploy scan skips only
+  every module is under `node_modules/` or is one of EmDash's admin-UI modules
+  (`virtual:emdash/admin-registry`, `virtual:emdash/auth-providers`, and the
+  `virtual:emdash/admin-loader` / `virtual:emdash/admin-entry` stubs EmDash 1.7 added). The deploy scan skips only
   the email and phone patterns for those chunks, which match their placeholder addresses and
   minified constants. It does the same for Pagefind's vendored files. EmDash's other generated
   modules are built from the site's config and seed, so a chunk containing one is never treated
