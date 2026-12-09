@@ -33,7 +33,8 @@ struct AssistantProposalCopyTests {
         let warned = AssistantProposalCopy.card(
             for: AssistantProposal(kind: .pageEdit(.text), text: "x", mayNotApply: true))
         #expect(plain.detail?.contains(AssistantProposalCopy.mayNotApplyMessage) == false)
-        #expect(warned.detail == "\(plain.detail ?? "") \(AssistantProposalCopy.mayNotApplyMessage)")
+        #expect(warned.detail?.hasPrefix(plain.detail ?? "-") == true)
+        #expect(warned.detail?.hasSuffix(AssistantProposalCopy.mayNotApplyMessage) == true)
     }
 
     @Test("a decorative image explains what an empty description does")

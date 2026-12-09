@@ -961,6 +961,9 @@
     "Anglesite couldn't update your email protection records on Cloudflare. Try again." : {
 
     },
+    "Anglesite couldn’t check this change, so it may not work. Try it, or ask for a different change." : {
+
+    },
     "Anglesite is open source. The complete source code for this version, including the libgit2 and LibXDiff code built into it, is published on GitHub with instructions for rebuilding it." : {
 
     },
@@ -5903,9 +5906,6 @@
 
     },
     "This can't be undone." : {
-
-    },
-    "This change may not work as written. Edit the text, or ask for a different change." : {
 
     },
     "This changes a setting on the GitHub repository. Anglesite never turns it back off." : {

@@ -159,12 +159,20 @@ public struct ApplyEditTool: Tool, Sendable {
                 // #2358: the site can't apply it, so show no card; tell the model why instead.
                 return Self.replyText(for: preview, filePath: filePath)
             }
+            let mayNotApply = preview.map { ApplyEditSnapshot.mayNotApply($0, op: op) } ?? false
+            if mayNotApply, let preview {
+                // #2407: the card only warns, so the reason goes to the Debug pane.
+                await LogCenter.shared.append(
+                    source: "assistant:\(siteID)", stream: .stderr,
+                    text: "Assistant edit check failed (\(preview.reason ?? "?")): \(preview.message ?? "no message"). "
+                        + "The suggestion shows with a warning.")
+            }
             let snapshotPaths = preview.map { ApplyEditSnapshot.paths(named: filePath, preview: $0) } ?? [filePath]
             let proposal = AssistantProposal(
                 kind: .pageEdit(Self.pageChange(for: arguments.operation)),
                 text: arguments.value,
                 filePaths: snapshotPaths,
-                mayNotApply: preview.map { ApplyEditSnapshot.mayNotApply($0, op: op) } ?? false)
+                mayNotApply: mayNotApply)
             let outcome = await reviewer(proposal) { [bridge, siteID] chosen in
                 let reply = await bridge.applyEdit(
                     siteID: siteID, filePath: filePath, selector: selector, op: op, value: .string(chosen))

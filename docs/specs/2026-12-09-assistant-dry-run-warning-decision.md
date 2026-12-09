@@ -33,13 +33,16 @@ read the file) or `internal-error`. A later sidecar can also add reasons.
    still edit the text, and the real edit reports its own error.
 2. That card warns the owner. `ApplyEditSnapshot.mayNotApply(_:op:)` sets
    `AssistantProposal.mayNotApply`, and the app adds one fixed sentence to the card's detail:
-   "This change may not work as written. Edit the text, or ask for a different change."
+   "Anglesite couldn’t check this change, so it may not work. Try it, or ask for a different
+   change." The two sentences join through one localized format, so a locale can rejoin them.
 3. The card never shows the sidecar's message. That text names files, ops and parsers, and the
-   owner must not have to read it (#1963 D1). The Debug pane still logs the edit.
+   owner must not have to read it (#1963 D1). `ApplyEditTool` writes the dry run's reason and
+   message to the Debug pane, so the failures that occur can be found.
 4. A dry run that fails with no reason gets no warning. A transport error or an unparsable reply
    tells nothing about the edit.
-5. One sentence covers all reasons. No reason that can come from these dry runs today has a
-   different fix that the owner can do, so a sentence for each reason gives nothing more.
+5. One sentence covers all reasons. No reason that can come from these dry runs today depends
+   on the text, so the sentence does not tell the owner to edit it. If a later reason does depend
+   on the text, add a sentence for that reason ("Edit the text, …") at that time.
 
 ## Consequences
 

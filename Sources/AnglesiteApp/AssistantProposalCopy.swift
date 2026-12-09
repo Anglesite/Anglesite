@@ -21,9 +21,10 @@ enum AssistantProposalCopy {
         String(localized: "Couldn’t make this change. Try again, or dismiss it.")
     }
 
-    /// Added to a page edit's detail when a check says it may fail as written (#2407).
+    /// Added to a page edit's detail when the check before the card failed for a reason that
+    /// doesn't rule the change out (#2407).
     static var mayNotApplyMessage: String {
-        String(localized: "This change may not work as written. Edit the text, or ask for a different change.")
+        String(localized: "Anglesite couldn’t check this change, so it may not work. Try it, or ask for a different change.")
     }
 
     static func card(for proposal: AssistantProposal) -> Card {
@@ -38,7 +39,9 @@ enum AssistantProposalCopy {
             }
             return Card(
                 label: String(localized: "Suggested edit"),
-                detail: proposal.mayNotApply ? "\(detail) \(mayNotApplyMessage)" : detail,
+                // One localized format ("%@ %@"), so a locale that joins sentences without a
+                // space can rejoin them.
+                detail: proposal.mayNotApply ? String(localized: "\(detail) \(mayNotApplyMessage)") : detail,
                 text: proposal.text,
                 fieldLabel: String(localized: "New text"), emptyExplanation: "")
 
