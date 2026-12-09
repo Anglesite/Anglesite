@@ -53,9 +53,10 @@ public enum EnvFileHistory {
         case unreachable(String)
     }
 
-    /// How long listing `origin` may take before the check stops (#2389 review). libgit2 has no
-    /// connect or read timeout by default, and its timeout options are only reachable through a
-    /// variadic C call Swift can't make.
+    /// How long listing `origin` may take before the check stops (#2389 review). On the Mac,
+    /// libgit2's own server timeouts (`SwiftGit2Bootstrap.serverTimeouts`, #2406) end a stalled
+    /// call; this deadline still lets a cancelled backup return at once, and bounds a slow
+    /// connection that keeps trickling.
     static let listTimeout: Duration = .seconds(30)
 
     /// `work`'s value, or `fallback` when `timeout` passes or the calling task is cancelled
@@ -131,10 +132,13 @@ public enum EnvFileHistory {
             }
             callbacks.credentials = listCredentials
             callbacks.payload = Unmanaged.passUnretained(payload).toOpaque()
-            guard git_remote_connect(remote, GIT_DIRECTION_FETCH, &callbacks, nil, nil) == GIT_OK.rawValue else {
-                return .unreachable(payload.attempts > ListPayload.maxAttempts
-                    ? "authentication failed: your GitHub token may have expired or lack access to this repository"
-                    : lastError("git_remote_connect"))
+            let connected = git_remote_connect(remote, GIT_DIRECTION_FETCH, &callbacks, nil, nil)
+            guard connected == GIT_OK.rawValue else {
+                let message = lastError("git_remote_connect")
+                if payload.attempts > ListPayload.maxAttempts {
+                    return .unreachable("authentication failed: your GitHub token may have expired or lack access to this repository")
+                }
+                return .unreachable(connected == GIT_TIMEOUT.rawValue ? "timed out: \(message)" : message)
             }
             defer { git_remote_disconnect(remote) }
             var heads: UnsafeMutablePointer<UnsafePointer<git_remote_head>?>?

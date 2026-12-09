@@ -277,9 +277,13 @@ public enum InProcessGit {
         return .success(.plaintext(username: "x-access-token", password: token))
     }
 
-    /// Adds the token hint to an auth-looking failure on an HTTPS remote.
+    /// Adds the token hint to an auth-looking failure on an HTTPS remote, and the connection hint
+    /// to a timeout (#2406).
     static func pushFailureDetail(_ error: NSError, remoteURL: String) -> String {
         var detail = errorText(error)
+        if error.isLibGit2Timeout {
+            return detail + " — the connection to \(remoteURL) stopped answering; check your internet connection, then try again."
+        }
         let lowered = detail.lowercased()
         if remoteURL.hasPrefix("http"), lowered.contains("auth") || lowered.contains("credential") || lowered.contains("401") {
             detail += " — your GitHub token may have expired or lack access to this repository; update it in Settings."

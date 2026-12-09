@@ -526,7 +526,13 @@
     "Add Site" : {
 
     },
+    "Add Sound" : {
+
+    },
     "Add UTM Code" : {
+
+    },
+    "Add Video" : {
 
     },
     "Add a ${type} record to ${domain}" : {
@@ -727,6 +733,9 @@
     "Anglesite can't preview this page's share card until the site preview is running." : {
 
     },
+    "Anglesite can't publish or back up your sites to GitHub until you sign in again. Your sites and their GitHub repositories don't change. To remove Anglesite's access on GitHub too, go to GitHub's Settings ▸ Applications." : {
+
+    },
     "Anglesite can't tell where this EmDash site keeps its images, so it can't connect it." : {
 
     },
@@ -844,6 +853,9 @@
     "Anglesite couldn't prepare your site, so the safety check couldn't run." : {
 
     },
+    "Anglesite couldn't reach GitHub. Check your internet connection, then try again." : {
+
+    },
     "Anglesite couldn't read this address's current protection: %@" : {
 
     },
@@ -881,6 +893,9 @@
 
     },
     "Anglesite couldn't remove it. Show Details says how to fix it by hand." : {
+
+    },
+    "Anglesite couldn't remove the GitHub sign-in from the Keychain. Try again." : {
 
     },
     "Anglesite couldn't remove the moderator." : {
@@ -1004,6 +1019,9 @@
 
     },
     "Anglesite plugin" : {
+
+    },
+    "Anglesite uses this access to keep your website's files on GitHub: it creates a private repository for the site, saves each change there, publishes it with GitHub Pages when you choose that, and shows GitHub's security reports for it. GitHub asks for access to all your repositories so Anglesite can create new ones for your sites; Anglesite only changes the repositories it creates. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ Advanced ▸ Credentials." : {
 
     },
     "Anglesite uses this access to put your website online, connect its address and email, protect it, and show its visitor numbers. Anglesite buys nothing unless you approve the price first. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ Advanced ▸ Credentials." : {
@@ -1602,6 +1620,9 @@
     "Checking Domain Config…" : {
 
     },
+    "Checking GitHub…" : {
+
+    },
     "Checking for open GitHub security advisories and Dependabot alerts…" : {
 
     },
@@ -1634,6 +1655,9 @@
 
     },
     "Choose %@" : {
+
+    },
+    "Choose File" : {
 
     },
     "Choose Image" : {
@@ -1672,10 +1696,22 @@
     "Choose a WordPress export (WXR) file to import." : {
 
     },
+    "Choose a captions file that ends in .vtt." : {
+
+    },
     "Choose a different name for your site" : {
 
     },
+    "Choose a picture, such as a JPEG or PNG file." : {
+
+    },
     "Choose a provider" : {
+
+    },
+    "Choose a sound file, such as an MP3 or M4A file." : {
+
+    },
+    "Choose a video file, such as an MP4 or MOV file." : {
 
     },
     "Choose an Anglesite site package." : {
@@ -1814,6 +1850,9 @@
 
     },
     "Code" : {
+
+    },
+    "Code: %@" : {
 
     },
     "Collection" : {
@@ -2925,9 +2964,6 @@
     "Fix each item below, then publish again." : {
 
     },
-    "Fixed. The file stays on this Mac, and Anglesite won't send it." : {
-
-    },
     "Fixed. The file stays on this Mac, and Anglesite won't send it. If it holds passwords or keys that were backed up or published before, change them." : {
 
     },
@@ -3010,6 +3046,15 @@
 
     },
     "GitHub" : {
+
+    },
+    "GitHub didn't accept the sign-in. Try again in a moment. The Debug pane has the details." : {
+
+    },
+    "GitHub opened in your browser, and this code is on the clipboard. Paste it on GitHub's page, then choose Authorize." : {
+
+    },
+    "GitHub sign-in was cancelled. To publish, sign in again and choose Authorize." : {
 
     },
     "Give your site an address of your own." : {
@@ -4196,6 +4241,12 @@
     "Open File" : {
 
     },
+    "Open GitHub" : {
+
+    },
+    "Open GitHub Again" : {
+
+    },
     "Open GitHub personal access tokens" : {
 
     },
@@ -4226,6 +4277,9 @@
     "Open Website Anyway" : {
 
     },
+    "Open a site to add files to it." : {
+
+    },
     "Open in Browser" : {
 
     },
@@ -4254,6 +4308,9 @@
 
     },
     "Open your email provider's settings for your domain." : {
+
+    },
+    "Opening GitHub…" : {
 
     },
     "Opens %@" : {
@@ -5483,6 +5540,9 @@
     "Sign In to Cloudflare…" : {
 
     },
+    "Sign In with GitHub" : {
+
+    },
     "Sign In…" : {
 
     },
@@ -5513,6 +5573,9 @@
     "Sign out of Cloudflare?" : {
 
     },
+    "Sign out of GitHub?" : {
+
+    },
     "Sign-In Canceled" : {
 
     },
@@ -5532,6 +5595,9 @@
 
     },
     "Signed in as %@" : {
+
+    },
+    "Signed in as %@. One more step: let Anglesite reach the repositories in your GitHub account. On GitHub's page, choose your account and All repositories, then choose Install." : {
 
     },
     "Signing in to Cloudflare from a Publish sheet stores this credential; it's what every Cloudflare-backed feature (publishing, Harden, Domain Config Audit, Onion Routing, Analytics, domain buy/transfer, and inbound Webmention/Micropub sync) uses first. Refreshed automatically when it expires." : {
@@ -5866,6 +5932,9 @@
     "That doesn't look like a web address. Copy the whole address from your browser's address bar, then paste it again." : {
 
     },
+    "That item isn't a file. Choose a file." : {
+
+    },
     "That version is no longer kept. Choose a more recent one." : {
 
     },
@@ -5876,6 +5945,9 @@
 
     },
     "The Fediverse isn't turned on for this site" : {
+
+    },
+    "The GitHub code expired before it was approved. Sign in again to get a new code." : {
 
     },
     "The Reader follows feeds and stores your timeline on this site's own Microsub endpoint — sign in as this site's owner to use it." : {
@@ -5909,6 +5981,9 @@
 
     },
     "The feeds you follow are unchanged." : {
+
+    },
+    "The file couldn't be added. Try again." : {
 
     },
     "The host your next publish goes to. Whatever you published before stays online until you publish again. GitHub Pages publishes with the GitHub token in Settings → Advanced → Credentials." : {
@@ -5975,6 +6050,9 @@
 
     },
     "There are no editable website details." : {
+
+    },
+    "These captions aren't on your site yet. Choose a file." : {
 
     },
     "These don't stop publishing." : {
@@ -6052,6 +6130,9 @@
     "This file is part of how your site is built, and Anglesite takes care of it for you. Editing it by hand is a developer tool — turn on Show Developer Tools in Settings ▸ Advanced to open it." : {
 
     },
+    "This file is too big to publish. Choose a file smaller than 25 MB." : {
+
+    },
     "This image isn't stored in the site, so its license can't be read or changed here." : {
 
     },
@@ -6098,6 +6179,12 @@
 
     },
     "This page has no incoming links and will be permanently removed." : {
+
+    },
+    "This picture can't be used on your site. Try a different one." : {
+
+    },
+    "This picture isn't on your site yet. Choose a file." : {
 
     },
     "This plugin will stop working: %@." : {
@@ -6166,6 +6253,9 @@
     "This site's saved domain settings don't match what's live on Cloudflare. Review and reconcile before publishing again." : {
 
     },
+    "This sound file isn't on your site yet. Choose a file." : {
+
+    },
     "This takes a few seconds." : {
 
     },
@@ -6176,6 +6266,12 @@
 
     },
     "This version can't be restored." : {
+
+    },
+    "This video can't be used on your site. Try a different one." : {
+
+    },
+    "This video isn't on your site yet. Choose a file." : {
 
     },
     "This will remove the file from your site. You can bring it back with Edit ▸ Undo." : {
@@ -6503,6 +6599,9 @@
     "Vulnerability reports" : {
 
     },
+    "Waiting for GitHub…" : {
+
+    },
     "Waiting for connection" : {
 
     },
@@ -6621,6 +6720,9 @@
 
     },
     "While Custom Endpoint is the active model, your chat messages, the recent conversation, and the text of the page you're editing are sent to this server with every request — they leave this Mac unless the server is one you run here. Choose a provider you trust with your site's content." : {
+
+    },
+    "While you're signed in, Anglesite uses the sign-in, not the personal access token below." : {
 
     },
     "Who does this site speak to?" : {
@@ -6765,6 +6867,9 @@
 
     },
     "Your own terms" : {
+
+    },
+    "Your page can only use files that are on your site. Choose a file to add it." : {
 
     },
     "Your page is unchanged." : {

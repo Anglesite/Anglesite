@@ -38,7 +38,7 @@ const name = title?.trim();
 const transcript = Astro.slots.has("default") ? (await Astro.slots.render("default")).trim() : "";
 ---
 {!src && import.meta.env.DEV && (
-  <p class="media-notice">This audio player shows once its file is a sound file on this site, such as /audio/episode-1.mp3.</p>
+  <p class="media-notice">This audio player shows once you choose its sound file.</p>
 )}
 {src && (
   <figure class="audio-player">

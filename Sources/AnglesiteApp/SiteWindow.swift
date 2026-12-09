@@ -1557,6 +1557,17 @@ struct SiteWindow: View {
                 model.publish.cancelTokenPrompt()
             }
         }
+        // Every way the sheet closes (Cancel, Escape, the window closing) clears the parked
+        // publish and stops the sign-in together.
+        .sheet(isPresented: $bindableModel.publish.signInPresented, onDismiss: {
+            model.publish.cancelSignIn()
+        }) {
+            if let signIn = model.publish.gitHubSignIn {
+                GitHubSignInView(model: signIn) {
+                    model.publish.cancelSignIn()
+                }
+            }
+        }
         .sheet(item: $bindableModel.siriReadinessModel) { readinessModel in
             NavigationStack {
                 ScrollView {
@@ -2217,6 +2228,20 @@ struct SiteWindow: View {
                 let route = model.preview.activeRoute ?? "/"
                 Task {
                     let logCenter = LogCenter.shared
+                    // #2366: a dropped sound or video file starts an Audio Player or Video Player
+                    // block with the file already copied into the site and set — the same
+                    // one-gesture shape as a dropped picture below.
+                    switch await WYSIWYGImageDropHandler.classify(providers, logCenter: logCenter) {
+                    case .media(let url, let kind):
+                        await insertDroppedMedia(
+                            url, kind: kind, canvas: canvas, siteDirectory: siteDirectory, logCenter: logCenter
+                        ) { await resolveWYSIWYGDropTarget(at: location, webView: webView) }
+                        return
+                    case .unsupported:
+                        return
+                    case .image:
+                        break
+                    }
                     guard var bytes = await WYSIWYGImageDropHandler.loadImageBytes(from: providers) else { return }
 
                     // #1671: embed the last-used file license (mirroring `Insert ▸ Image…`) before

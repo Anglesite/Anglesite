@@ -654,7 +654,7 @@ describe("AudioPlayer", () => {
   it("in the edit preview, says what to change in place of the player", async () => {
     for (const src of ["https://cdn.example/a.mp3", "", undefined]) {
       const html = await render("AudioPlayer", { src, title: "x" }, "<p>Transcript</p>");
-      expect(html, String(src)).toMatch(/<p class="media-notice[^"]*"[^>]*>This audio player shows once its file is a sound file on this site, such as \/audio\/episode-1\.mp3\.<\/p>/);
+      expect(html, String(src)).toMatch(/<p class="media-notice[^"]*"[^>]*>This audio player shows once you choose its sound file\.<\/p>/);
       // Still no player, link or transcript pointing at the refused address.
       expect(html, String(src)).not.toMatch(/<audio|<a |<details|cdn\.example/);
       expect(findings(html)).toEqual([]);
@@ -732,7 +732,7 @@ describe("VideoPlayer", () => {
 
   it("in the edit preview, says what it left out and why", async () => {
     const missing = await render("VideoPlayer", { src: "https://cdn.example/a.mp4" }, "");
-    expect(missing).toMatch(/<p class="media-notice[^"]*"[^>]*>This video player shows once its file is a video on this site, such as \/video\/tour\.mp4\.<\/p>/);
+    expect(missing).toMatch(/<p class="media-notice[^"]*"[^>]*>This video player shows once you choose its video\.<\/p>/);
     expect(missing).not.toMatch(/<video|cdn\.example/);
     expect(findings(missing)).toEqual([]);
 
