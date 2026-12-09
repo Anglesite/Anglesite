@@ -53,6 +53,9 @@
         }
       }
     },
+    "%@ Replaces “%@”." : {
+
+    },
     "%@ already permits this use. Crawlers reading both your license and these signals will see them disagree." : {
 
     },
@@ -1138,6 +1141,12 @@
     "Assistant" : {
 
     },
+    "Assistant Suggestion" : {
+
+    },
+    "Assistant Turned Off" : {
+
+    },
     "Association" : {
 
     },
@@ -1932,6 +1941,9 @@
     "Copy Style" : {
 
     },
+    "Copy Suggestion" : {
+
+    },
     "Copy URL" : {
 
     },
@@ -2535,6 +2547,9 @@
 
     },
     "Dismiss suggestion" : {
+
+    },
+    "Dismissed" : {
 
     },
     "Distribute Objects" : {
@@ -4888,6 +4903,9 @@
     "Revoke" : {
 
     },
+    "Rewrite" : {
+
+    },
     "Rewriting…" : {
       "comment" : "Block editor: shown while a suggested rewrite of the selected text is being written."
     },
@@ -5236,6 +5254,9 @@
     "Show chat panel" : {
 
     },
+    "Show chat to review a suggestion" : {
+
+    },
     "Show developer tools" : {
 
     },
@@ -5264,6 +5285,9 @@
 
     },
     "Show the comment from %@" : {
+
+    },
+    "Show the inspector to review a suggestion" : {
 
     },
     "Show this comment" : {
@@ -5580,7 +5604,16 @@
     "Suggested image description ready in the inspector." : {
 
     },
+    "Suggested rewrite" : {
+
+    },
+    "Suggestion waiting" : {
+
+    },
     "Suggestions" : {
+
+    },
+    "Suggestions waiting for you" : {
 
     },
     "Summarizing…" : {
@@ -6040,6 +6073,9 @@
     "Turn on “Suggest descriptions for dropped images” in Settings, and Anglesite offers a description of each new image for people using screen readers." : {
 
     },
+    "Turns every assistant feature on or off: chat, image descriptions, copy review, writing help, and suggested page descriptions. When off, Anglesite sends nothing to Apple Intelligence. The assistant only ever suggests; nothing changes on your site until you accept." : {
+
+    },
     "Two files for the same special address" : {
 
     },
@@ -6167,6 +6203,9 @@
 
     },
     "Use site license" : {
+
+    },
+    "Use the assistant" : {
 
     },
     "Use this domain as your Bluesky handle" : {

@@ -240,6 +240,31 @@ final class SiteWindowModel {
         guard let self else { return .failed }
         return await self.applyContentUndo(mutation)
     }
+
+    /// Assistant proposals waiting for the owner (#2318): page edits the chat wants to make and
+    /// descriptions for images dropped on the live page. Shown in the chat panel as
+    /// `SuggestionCard`s; nothing runs until the owner accepts.
+    let assistantProposals = AssistantProposalInbox()
+
+    /// The reviewer handed to the chat's edit tools and the live-page image description: shows
+    /// each proposal in `assistantProposals`, and makes an accepted change that lands in a page
+    /// file one ⌘Z step through `contentUndoCoordinator`.
+    func makeEditReviewer(sourceDirectory: URL) -> AssistantProposalReviewer {
+        let inbox = assistantProposals
+        return { [weak self] proposal, apply in
+            let undoable = AssistantEditSnapshot.wrap(
+                apply, relativePath: proposal.filePath, sourceDirectory: sourceDirectory,
+                register: { path, before, after in
+                    await MainActor.run {
+                        self?.contentUndoCoordinator.register(ContentUndoCoordinator.Mutation(
+                            relativePath: path, before: before, after: after,
+                            actionName: String(localized: "Assistant Suggestion")))
+                    }
+                })
+            return await inbox.review(proposal, apply: undoable)
+        }
+    }
+
     var relatedPages: RelatedPagesModel
     var relatedPagesPresented = false
     /// Drives the toolbar search field and its suggestions (#520).
@@ -1012,7 +1037,8 @@ final class SiteWindowModel {
         copyEditModel = CopyEditReportModel(
             siteID: site.id,
             sourceDirectory: site.sourceDirectory,
-            conventionsStore: ProjectConventionsStore(configDirectory: site.configDirectory)
+            conventionsStore: ProjectConventionsStore(configDirectory: site.configDirectory),
+            registerUndo: { [weak self] mutation in self?.contentUndoCoordinator.register(mutation) }
         )
     }
 
@@ -1154,6 +1180,8 @@ final class SiteWindowModel {
         // site into this window makes every pending one meaningless, and applying one would write
         // into the new site (#675).
         contentUndoCoordinator.invalidateAll()
+        // Same for waiting assistant proposals (#2318): each one targets the old site's files.
+        assistantProposals.dismissAll()
         closedSurfaces.removeAll()
         // Persist any unsaved edits before dropping the old site's editor on replay (#188 reuse).
         persistEditorBufferBestEffort()
@@ -3272,6 +3300,8 @@ final class SiteWindowModel {
             semanticRanker: semanticRanker,
             conventionsEngine: conventionsEngine,
             integrationService: integrationOps,
+            proposals: assistantProposals,
+            editReviewer: makeEditReviewer(sourceDirectory: currentSite.sourceDirectory),
             graphSnapshotProvider: { [weak self] in
                 guard let self else { return SiteGraphExplorerSnapshot(nodes: [], edges: []) }
                 return await MainActor.run { self.graphExplorer.snapshot }

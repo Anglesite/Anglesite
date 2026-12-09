@@ -811,14 +811,31 @@ struct SiteWindow: View {
             }
 
         case .chat:
+            // #2318: a dot while assistant proposals wait and the chat panel (where their cards
+            // live) is hidden — e.g. a description for an image dropped on the live page.
+            let proposalsWaiting = !model.chatPresented && !model.assistantProposals.pending.isEmpty
             Button {
                 model.toggleChat()
             } label: {
-                Label("Chat", systemImage: model.chatPresented
-                    ? "bubble.left.and.bubble.right.fill"
-                    : "bubble.left.and.bubble.right")
+                Label {
+                    Text("Chat")
+                } icon: {
+                    Image(systemName: model.chatPresented
+                        ? "bubble.left.and.bubble.right.fill"
+                        : "bubble.left.and.bubble.right")
+                        .overlay(alignment: .topTrailing) {
+                            if proposalsWaiting {
+                                Circle()
+                                    .fill(Color.accentColor)
+                                    .frame(width: 6, height: 6)
+                                    .offset(x: 3, y: -3)
+                            }
+                        }
+                }
             }
-            .help(model.chatPresented ? "Hide chat panel" : "Show chat panel")
+            .help(proposalsWaiting ? Text("Show chat to review a suggestion")
+                  : (model.chatPresented ? Text("Hide chat panel") : Text("Show chat panel")))
+            .accessibilityValue(proposalsWaiting ? Text("Suggestion waiting") : Text(""))
             .accessibilityIdentifier(AXID.toolbar(.chat))
 
         case .wysiwygPalette:
@@ -841,13 +858,31 @@ struct SiteWindow: View {
             .accessibilityIdentifier(AXID.toolbar(.websiteInspector))
 
         case .inspector:
+            // #2318: a dot on the icon while an assistant suggestion waits for the selected block
+            // and the selection inspector is closed — the card lives in the inspector, so without
+            // this a sighted owner with the panel hidden would never learn it exists.
+            let suggestionWaiting = model.preview.wysiwygCanvas?.selectedBlockHasPendingSuggestion == true
+                && !(inspectorShown && activeInspector == .selection)
             Button {
                 toggleSelectionInspector()
             } label: {
-                Label("Inspector", systemImage: "sidebar.right")
+                Label {
+                    Text("Inspector")
+                } icon: {
+                    Image(systemName: "sidebar.right")
+                        .overlay(alignment: .topTrailing) {
+                            if suggestionWaiting {
+                                Circle()
+                                    .fill(Color.accentColor)
+                                    .frame(width: 6, height: 6)
+                                    .offset(x: 3, y: -3)
+                            }
+                        }
+                }
             }
             .disabled(model.inspectorSelection == nil)
-            .help("Show or hide the inspector")
+            .help(suggestionWaiting ? Text("Show the inspector to review a suggestion") : Text("Show or hide the inspector"))
+            .accessibilityValue(suggestionWaiting ? Text("Suggestion waiting") : Text(""))
             .accessibilityIdentifier(AXID.toolbar(.inspector))
         }
     }
@@ -2185,7 +2220,7 @@ struct SiteWindow: View {
                     // The model right after the insert is the suggestion's baseline: if the owner
                     // writes their own description while the model works, `offerSuggestion` sees
                     // the change and drops the suggestion instead of offering to overwrite it.
-                    guard case .applied(let insertedModel) = inserted, AppSettings.shared.autoGenerateAltText else { return }
+                    guard case .applied(let insertedModel) = inserted, AssistantSwitch.isOn(), AppSettings.shared.autoGenerateAltText else { return }
                     let proposer = WYSIWYGAltTextProposer(
                         produce: { imageURL, context in
                             let conventions = await model.currentProjectConventions()
