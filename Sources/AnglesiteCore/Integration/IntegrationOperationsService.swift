@@ -107,14 +107,14 @@ public struct IntegrationOperations: IntegrationOperationsService {
     /// concern; front-doors that call through this seam just need the outcome.
     public func apply(_ plan: OperationPlan, siteID: String) async -> IntegrationScaffolder.SetupStep {
         guard let source = await sourceDirectory(siteID) else {
-            return .failed(step: "resolve", message: "Couldn't find that site.")
+            return .failed(step: "resolve", problem: .siteNotFound, detail: "No source directory for site \(siteID).")
         }
         var terminal: IntegrationScaffolder.SetupStep? = nil
         for await s in scaffolder.apply(plan, in: source) {
             if case .done = s { terminal = s }
             if case .failed = s { terminal = s }
         }
-        return terminal ?? .failed(step: "apply", message: "No steps ran.")
+        return terminal ?? .failed(step: "apply", problem: .noResult, detail: "The setup stream ended with no done or failed step.")
     }
 }
 
