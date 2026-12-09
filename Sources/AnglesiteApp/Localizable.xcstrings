@@ -624,6 +624,9 @@
     "All types" : {
 
     },
+    "All your changes are saved." : {
+
+    },
     "Allow" : {
 
     },
@@ -883,6 +886,9 @@
 
     },
     "Anglesite couldn't save your answer." : {
+
+    },
+    "Anglesite couldn't save your changes to this file." : {
 
     },
     "Anglesite couldn't save your changes to this page." : {
@@ -2273,6 +2279,9 @@
     "Couldn't run the check" : {
 
     },
+    "Couldn't save" : {
+
+    },
     "Couldn't save MTA-STS policy: %@" : {
 
     },
@@ -2322,6 +2331,9 @@
 
     },
     "Couldn't save your change" : {
+
+    },
+    "Couldn't save your changes" : {
 
     },
     "Couldn't save your license choice: %@" : {
@@ -2543,6 +2555,9 @@
     "Discard %@" : {
 
     },
+    "Discard Changes" : {
+
+    },
     "Dismiss" : {
 
     },
@@ -2634,6 +2649,9 @@
 
     },
     "Edit its content from the page editor, then choose what counts as a win below." : {
+
+    },
+    "Edited" : {
 
     },
     "Edited on Two Macs" : {
@@ -3119,6 +3137,9 @@
     "Icons" : {
 
     },
+    "If you leave, the changes that couldn't be saved are lost. %@" : {
+
+    },
     "Ignore" : {
 
     },
@@ -3316,6 +3337,9 @@
 
     },
     "Keep @%@" : {
+
+    },
+    "Keep Editing" : {
 
     },
     "Keep Empty" : {
@@ -4975,6 +4999,9 @@
     "Save Props" : {
 
     },
+    "Save Status" : {
+
+    },
     "Save Voice" : {
 
     },
@@ -4988,6 +5015,9 @@
 
     },
     "Save failed: %@" : {
+
+    },
+    "Save status" : {
 
     },
     "Save the imported site package." : {
@@ -5012,6 +5042,9 @@
 
     },
     "Saving Cloudflare zone settings…" : {
+
+    },
+    "Saving…" : {
 
     },
     "Scan" : {
@@ -5314,7 +5347,13 @@
     "Shows what the safety check found" : {
 
     },
+    "Shows what went wrong and Try Again" : {
+
+    },
     "Shows where your site is live and when it was last published" : {
+
+    },
+    "Shows whether your changes are saved" : {
 
     },
     "Sidebar" : {
@@ -6142,9 +6181,6 @@
     "Unrated" : {
 
     },
-    "Unsaved changes" : {
-
-    },
     "Unsaved changes in the editor and inspector will be discarded." : {
 
     },
@@ -6496,6 +6532,15 @@
     "Your Cloudflare token can't manage KV namespaces — recreate it from Settings → Tokens." : {
 
     },
+    "Your changes are being saved." : {
+
+    },
+    "Your changes are still here. Try again." : {
+
+    },
+    "Your changes save when you leave this page, choose Save, or close the window." : {
+
+    },
     "Your changes weren't published" : {
 
     },
@@ -6527,6 +6572,9 @@
 
     },
     "Your latest changes are going live." : {
+
+    },
+    "Your latest changes aren't saved yet. They stay here while you try again." : {
 
     },
     "Your latest changes will go live in a moment." : {
