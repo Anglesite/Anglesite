@@ -321,6 +321,9 @@
     "A Social Security number" : {
 
     },
+    "A TXT record already exists for %@ with different content. Update it in Website → Manage Domain, then try again." : {
+
+    },
     "A WAF rule was added so Bot Fight Mode doesn't block the AI Search crawler." : {
 
     },
@@ -1244,6 +1247,9 @@
     "Automatic publishing paused" : {
 
     },
+    "Automatic publishing pauses afterwards, so your newer changes don't replace it." : {
+
+    },
     "Available once both AI Answers and AI Training are set to Disallow. Refusing a crawler while still permitting what it does would contradict itself." : {
 
     },
@@ -1504,6 +1510,9 @@
 
     },
     "Change to" : {
+
+    },
+    "Changed %@" : {
 
     },
     "Changed on both Macs" : {
@@ -1787,6 +1796,9 @@
 
     },
     "Cloudflare's Onion Routing lets Tor Browser users reach your site over the Tor network without exiting through a third-party relay. No changes to your site or URLs." : {
+
+    },
+    "Cloudflare's sign-in never finished. If no sign-in window appeared, macOS hasn't verified this build's Associated Domains — the Debug pane has the fix — or paste a legacy Cloudflare API token in Settings ▸ Advanced ▸ Credentials." : {
 
     },
     "Code" : {
@@ -2314,6 +2326,9 @@
     "Couldn't read your contacts" : {
 
     },
+    "Couldn't record the syndication URLs: %@" : {
+
+    },
     "Couldn't remove %@. Make sure this site isn't being edited elsewhere, then try again." : {
 
     },
@@ -2712,7 +2727,16 @@
     "ESI Fragments" : {
 
     },
+    "Earlier Versions" : {
+
+    },
+    "Earlier Versions…" : {
+
+    },
     "Earlier saved versions of your site hold a settings file that can contain passwords or keys. Sending your site the usual way would send those versions too." : {
+
+    },
+    "Earlier versions" : {
 
     },
     "Edit" : {
@@ -3009,6 +3033,9 @@
     "Fix each item below, then publish again." : {
 
     },
+    "Fixed. The file stays on this Mac, and Anglesite won't send it." : {
+
+    },
     "Fixed. The file stays on this Mac, and Anglesite won't send it. If it holds passwords or keys that were backed up or published before, change them." : {
 
     },
@@ -3091,6 +3118,24 @@
 
     },
     "GitHub" : {
+
+    },
+    "Go Back" : {
+
+    },
+    "Go Back to This Version" : {
+
+    },
+    "Go back to a version you published before." : {
+
+    },
+    "Going back" : {
+
+    },
+    "Going back didn't work. Your site is unchanged." : {
+
+    },
+    "Going back needs an internet connection." : {
 
     },
     "Got it" : {
@@ -3208,6 +3253,9 @@
 
     },
     "Highlight" : {
+
+    },
+    "Home" : {
 
     },
     "Homepage headline" : {
@@ -3621,6 +3669,9 @@
     "Live counts from your site" : {
 
     },
+    "Live now" : {
+
+    },
     "Load" : {
 
     },
@@ -3974,6 +4025,9 @@
     "No drift found." : {
 
     },
+    "No earlier versions yet" : {
+
+    },
     "No editable properties" : {
 
     },
@@ -4011,6 +4065,9 @@
 
     },
     "No open reports." : {
+
+    },
+    "No page changes" : {
 
     },
     "No pending requests." : {
@@ -4467,6 +4524,9 @@
     "Point at a checkout of the plugin (e.g. `../anglesite`) to iterate without rebuilding the app." : {
 
     },
+    "Point mta-sts.%@ at this published site and ensure it has a valid HTTPS certificate. Publish DNS Records adds these TXT records for you. The MTA-STS ID changes automatically when this policy changes." : {
+
+    },
     "Polar" : {
 
     },
@@ -4654,6 +4714,9 @@
 
     },
     "Publish “%@” to GitHub" : {
+
+    },
+    "Published %@" : {
 
     },
     "Published URL (paste after posting)" : {
@@ -5270,6 +5333,9 @@
     "See and edit this site's learned writing, image, and naming conventions" : {
 
     },
+    "See earlier versions" : {
+
+    },
     "Select **All repositories**, then grant **Contents: Read and write** and **Administration: Read and write** (Administration is what lets a new repo be created) — then copy the token and paste it below." : {
 
     },
@@ -5522,6 +5588,9 @@
     "Sign in again to save changes to this site's CMS." : {
 
     },
+    "Sign in to Cloudflare again, then try going back." : {
+
+    },
     "Sign in to Cloudflare so Anglesite can find your EmDash sites." : {
 
     },
@@ -5559,6 +5628,9 @@
 
     },
     "Signed in as %@" : {
+
+    },
+    "Signing in to Cloudflare from a Publish sheet stores this credential; it's what every Cloudflare-backed feature (publishing, Harden, Domain Config Audit, Onion Routing, Analytics, domain buy/transfer, and inbound Webmention/Micropub sync) uses first. Refreshed automatically when it expires." : {
 
     },
     "Signing in to Cloudflare from a Publish sheet stores this credential; it's what every Cloudflare-backed feature (publishing, Harden, Domain Config Audit, Onion Routing, Analytics, domain buy/transfer, and inbound Webmention/Micropub sync) uses first. Refreshed automatically when it expires. Sign Out also removes the older API token below, so Anglesite keeps no Cloudflare access on this Mac." : {
@@ -5740,6 +5812,9 @@
         }
       }
     },
+    "Still waiting for Cloudflare. If no sign-in window appeared, click Cancel and try again — the Debug pane has details." : {
+
+    },
     "Still waiting for Cloudflare. If no sign-in window appeared, click Cancel and try again." : {
 
     },
@@ -5830,6 +5905,9 @@
     "Sync will resume once this site's latest edits are saved into its history." : {
 
     },
+    "Syndication recorded" : {
+
+    },
     "TLS report mailbox" : {
 
     },
@@ -5879,6 +5957,12 @@
 
     },
     "That doesn't look like a web address. Copy the whole address from your browser's address bar, then paste it again." : {
+
+    },
+    "That version is no longer kept. Choose a more recent one." : {
+
+    },
+    "That version's pages are no longer kept. Choose a more recent one." : {
 
     },
     "That's a different site — choose the original package folder instead." : {
@@ -5992,6 +6076,9 @@
     "These don't stop publishing." : {
 
     },
+    "These pages will go back to how they were: %@" : {
+
+    },
     "These plugins will stop working: %@." : {
 
     },
@@ -6017,6 +6104,9 @@
 
     },
     "This can't be undone." : {
+
+    },
+    "This changes %@. Your site's files stay as they are." : {
 
     },
     "This changes a setting on the GitHub repository. Anglesite never turns it back off." : {
@@ -6183,6 +6273,12 @@
     },
     "This text includes a button or a value that fills in by itself, so it can't be edited here." : {
       "comment" : "Block editor notice, also read by VoiceOver: the owner pressed Return on text that also holds a part the editor can't keep, such as a button or a value the site fills in."
+    },
+    "This version can't be restored because your site's settings have changed since then." : {
+
+    },
+    "This version can't be restored." : {
+
     },
     "This will remove the file from your site. You can bring it back with Edit ▸ Undo." : {
 
@@ -6353,6 +6449,9 @@
     "Unrated" : {
 
     },
+    "Unsaved changes" : {
+
+    },
     "Unsaved changes in the editor and inspector will be discarded." : {
 
     },
@@ -6455,6 +6554,12 @@
     "Verify with Safari?" : {
 
     },
+    "Versions appear here each time your site is published." : {
+
+    },
+    "Versions older than 30 days aren't kept." : {
+
+    },
     "Vertically" : {
 
     },
@@ -6492,6 +6597,9 @@
 
     },
     "Visitors see the last version you published. New changes won't be published until you resume." : {
+
+    },
+    "Visitors see this version now." : {
 
     },
     "Visitors see your latest changes." : {
@@ -6561,6 +6669,9 @@
 
     },
     "Welcome to …" : {
+
+    },
+    "Went back to the version from %@" : {
 
     },
     "What are you selling?" : {
@@ -6713,6 +6824,9 @@
     "Your Cloudflare token can't manage KV namespaces — recreate it from Settings → Tokens." : {
 
     },
+    "Your articles stay as they are; this changes the design and pages only." : {
+
+    },
     "Your changes are being saved." : {
 
     },
@@ -6774,6 +6888,9 @@
 
     },
     "Your own terms" : {
+
+    },
+    "Your pages will look the same; only design or code will change." : {
 
     },
     "Your provider can't start your email until it sees this code." : {
@@ -6975,6 +7092,9 @@
 
     },
     "mac-studio.local" : {
+
+    },
+    "macOS wouldn't open the Cloudflare sign-in window: this build's Associated Domains aren't verified on this Mac. The Debug pane has the fix, or paste a legacy Cloudflare API token in Settings ▸ Advanced ▸ Credentials." : {
 
     },
     "name" : {

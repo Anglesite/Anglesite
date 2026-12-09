@@ -287,8 +287,12 @@ final class DeployModel {
 
     var isRunning: Bool {
         if case .running = phase { return true }
-        return false
+        return isGoingBack
     }
+
+    /// True while the site goes back to an earlier published version (#2213). Counts as running,
+    /// so a background or manual publish waits rather than racing it.
+    private(set) var isGoingBack = false
 
     /// True while a foreground sheet is presented and awaiting the user's response to a prior
     /// deploy's outcome — a worker-name-conflict rename, a paid-plan confirmation, or the
@@ -474,6 +478,55 @@ final class DeployModel {
         case .failed(let reason, _):
             return .failed(reason: reason)
         }
+    }
+
+    /// Puts the live site back to `entry` (#2213, design doc §3): a new version made from it,
+    /// with today's secrets. Waits for a publish that's already running, since publishes are
+    /// serialized. The live site changes; `Source/` doesn't. Pausing around it is the caller's
+    /// job (§4).
+    func goBack(
+        to entry: PublishHistoryEntry, siteID: String, siteDirectory: URL, configDirectory: URL, message: String
+    ) async -> Result<PublishHistoryEntry, PublishGoBack.Failure> {
+        let source = "deploy:\(siteID)"
+        guard !isGoingBack else { return .failure(.failed) }
+        // A deploy parked on a prompt (a Worker rename, a paid-plan confirmation, domain drift)
+        // would run when the owner answers it and replace the version gone back to (#1076).
+        guard !awaitingUserAction else {
+            await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: a publish is waiting for an answer to its question")
+            return .failure(.failed)
+        }
+        isGoingBack = true
+        defer { isGoingBack = false }
+        // A background publish has no task to await (it runs inside the queue's own), so wait on
+        // the phase, bounded well past any real publish.
+        let deadline = ContinuousClock.now + .seconds(15 * 60)
+        while case .running = phase {
+            guard ContinuousClock.now < deadline, !Task.isCancelled else {
+                await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: the publish already running didn't finish")
+                return .failure(.failed)
+            }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        guard !awaitingUserAction else {
+            await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: a publish is waiting for an answer to its question")
+            return .failure(.failed)
+        }
+        guard let target = command.target(for: siteDirectory) as? CloudflareDeployTarget else {
+            await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: this site doesn't publish to Cloudflare")
+            return .failure(.notRestorable)
+        }
+        let token: String?
+        do {
+            token = try await target.tokenSource()
+        } catch {
+            await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: reading the Cloudflare sign-in failed: \(error)")
+            token = nil
+        }
+        guard let token else { return .failure(.signInNeeded) }
+        let accountID = await target.accountIDSource(token)
+        return await PublishGoBack(logCenter: logCenter).goBack(.init(
+            configDirectory: configDirectory, accountID: accountID, apiToken: token, entry: entry,
+            message: message, logSource: source))
     }
 
     /// The drawer's Cancel (#2315). Takes effect only while the site is being built or checked:
