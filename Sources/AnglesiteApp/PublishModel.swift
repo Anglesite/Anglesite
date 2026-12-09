@@ -51,7 +51,10 @@ final class PublishModel {
     private var refreshTask: Task<Void, Never>?
     /// Site parked while the token prompt is open; retried once a token verifies. `nil` outside
     /// that flow.
-    private var pendingPublish: (siteID: String, source: URL, repoName: String)?
+    /// `snapshot` carries "Publish Current Files Only" across the prompt (#2350).
+    private var pendingPublish: (siteID: String, source: URL, repoName: String, snapshot: Bool)?
+    /// The most recent publish, for "Publish Current Files Only" (#2350).
+    private var lastPublish: (siteID: String, source: URL, repoName: String, snapshot: Bool)?
 
     init(
         bootstrap: RepoBootstrap = .live(),
@@ -109,7 +112,7 @@ final class PublishModel {
             pendingPublish = nil
             tokenPromptPresented = false
             tokenVerification = .idle
-            start(siteID: pending.siteID, source: pending.source, repoName: pending.repoName)
+            start(siteID: pending.siteID, source: pending.source, repoName: pending.repoName, snapshot: pending.snapshot)
         case .stay(let message):
             tokenVerification = .failed(message: message)
         case .abort:
@@ -139,20 +142,29 @@ final class PublishModel {
 
     func dismiss() { sheetPresented = false }
 
-    /// The blocked sheet's only action (#1959).
+    /// The blocked sheet's "Later" (#1959).
     func dismissBlocked() { blockedPresented = false }
+
+    /// The blocked sheet's "Publish Current Files Only" (#2350): closes the sheet and publishes
+    /// again, sending the current files without the earlier versions.
+    func publishCurrentFilesOnly() {
+        blockedPresented = false
+        guard let lastPublish else { return }
+        start(siteID: lastPublish.siteID, source: lastPublish.source, repoName: lastPublish.repoName, snapshot: true)
+    }
 
     /// Single entry point for kicking off a publish. The `guard` is the only concurrency gate —
     /// it prevents both a second toolbar tap and `verifyAndSaveToken` from opening a second
     /// `consume` loop over the same window.
-    private func start(siteID: String, source: URL, repoName: String) {
+    private func start(siteID: String, source: URL, repoName: String, snapshot: Bool = false) {
         guard !isRunning else { return }
+        lastPublish = (siteID, source, repoName, snapshot)
         phase = .running(milestone: "Starting…")
         sheetPresented = true
         blockedPresented = false
         inFlight = Task {
             await self.consume(
-                bootstrap.publish(siteID: siteID, source: source, repoName: repoName, isPrivate: true),
+                bootstrap.publish(siteID: siteID, source: source, repoName: repoName, isPrivate: true, snapshot: snapshot),
                 siteID: siteID,
                 source: source,
                 repoName: repoName
@@ -166,7 +178,7 @@ final class PublishModel {
             case .progress(_, let message): phase = .running(milestone: message)
             case .needsAuth:
                 phase = .needsAuth
-                pendingPublish = (siteID, source, repoName)
+                pendingPublish = lastPublish ?? (siteID, source, repoName, false)
                 tokenVerification = .idle
                 tokenPromptPresented = true
                 sheetPresented = false
