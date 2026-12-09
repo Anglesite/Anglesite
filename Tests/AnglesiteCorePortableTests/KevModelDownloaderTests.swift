@@ -79,6 +79,29 @@ struct KevModelDownloaderTests {
         func record(_ value: KevModelDownloadProgress) { values.append(value) }
     }
 
+    /// Moves Application Support, so the locator's fallback can't find a model this machine
+    /// really has installed.
+    private final class SandboxedFileManager: FileManager, @unchecked Sendable {
+        let applicationSupport: URL
+
+        init(applicationSupport: URL) {
+            self.applicationSupport = applicationSupport
+            super.init()
+        }
+
+        override func urls(for directory: FileManager.SearchPathDirectory,
+                           in domainMask: FileManager.SearchPathDomainMask) -> [URL] {
+            directory == .applicationSupportDirectory ? [applicationSupport] : super.urls(for: directory, in: domainMask)
+        }
+    }
+
+    /// ``KevModelLocator`` with its override at `destination` and an empty Application Support.
+    private static func locate(_ destination: URL, in parent: URL) -> KevModelAssets? {
+        KevModelLocator.installedAssets(
+            environment: [KevModelLocator.environmentOverride: destination.path],
+            fileManager: SandboxedFileManager(applicationSupport: parent.appendingPathComponent("ApplicationSupport", isDirectory: true)))
+    }
+
     private static func temporaryParent() throws -> URL {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("KevModelDownloaderTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -114,7 +137,7 @@ struct KevModelDownloaderTests {
             #expect(try Data(contentsOf: destination.appendingPathComponent(path)) == data)
         }
         #expect(try Self.leftovers(in: parent).isEmpty)
-        let located = KevModelLocator.installedAssets(environment: [KevModelLocator.environmentOverride: destination.path])
+        let located = Self.locate(destination, in: parent)
         #expect(located?.directory.standardizedFileURL == destination.standardizedFileURL)
         let values = await progress.values
         #expect(values.last?.fraction == 1)
@@ -362,7 +385,7 @@ struct KevModelDownloaderTests {
 
         try KevModelDownloader.remove(at: destination)
         #expect(!FileManager.default.fileExists(atPath: destination.path))
-        #expect(KevModelLocator.installedAssets(environment: [KevModelLocator.environmentOverride: destination.path]) == nil)
+        #expect(Self.locate(destination, in: parent) == nil)
         try KevModelDownloader.remove(at: destination)  // idempotent
     }
 }

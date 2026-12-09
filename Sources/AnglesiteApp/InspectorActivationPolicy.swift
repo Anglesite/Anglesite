@@ -22,7 +22,8 @@ enum InspectorActivationPolicy {
         /// True exactly when the outcome leaves the website inspector presented.
         var needsWebsiteModel: Bool
         /// The inspector kind that occupies the panel afterwards. Always the requested target —
-        /// the two inspectors are mutually exclusive, so requesting one never leaves the other up.
+        /// the inspector kinds (selection, website, setup tasks) are mutually exclusive, so
+        /// requesting one never leaves another up.
         var active: ActiveSiteInspector
         /// Whether the panel is shown afterwards.
         var shown: Bool

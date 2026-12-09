@@ -125,7 +125,8 @@ public enum CustomDomainAttachResult: Sendable, Equatable {
     case attached
     /// Already attached to the given Worker script — no write performed.
     case alreadyAttached
-    /// The domain isn't on this Cloudflare account yet (nameservers not delegated elsewhere).
+    /// Neither the hostname nor any parent domain is a zone on this Cloudflare account yet
+    /// (nameservers not delegated).
     case zoneNotFound
     /// Already attached to a *different* Worker script — never silently repointed.
     case conflict(ownedBy: String)

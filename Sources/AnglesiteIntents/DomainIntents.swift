@@ -34,18 +34,22 @@ public enum DomainDialogs {
     }
 }
 
+/// Twin of `OwnerFacingCopy.addressNotOnAccount` / `.cloudflare` in the app target (#2291),
+/// which `AnglesiteIntents` can't import. Keep the two in step; these start lower-case because
+/// `DomainDialogs.failed` puts them after a colon. A Shortcuts dialog has no Details
+/// disclosure, so Cloudflare's own `.api` message is left out (D1, #1963).
 private func domainErrorMessage(_ error: DomainOperationError, domain: String) -> String {
     switch error {
     case .noToken:
-        return "No Cloudflare API token found."
+        return "you aren't signed in to Cloudflare. Open Anglesite's Settings to sign in"
     case .zoneNotFound(let d):
-        return "Zone not found for \"\(d)\"."
+        return "Anglesite can't find \(d) in your Cloudflare account"
     case .cloudflare(let cfError):
         switch cfError {
-        case .unauthorized: return "API token is unauthorized."
-        case .http(let status): return "Cloudflare API returned HTTP \(status)."
-        case .api(let message): return "Cloudflare API error: \(message)"
-        case .malformedResponse: return "Unexpected response from Cloudflare API."
+        case .unauthorized: return "your Cloudflare sign-in doesn't allow this. Open Anglesite's Settings to sign in again"
+        case .http(let status): return "Cloudflare didn't answer as expected (error \(status)). Try again in a few minutes"
+        case .api: return "Cloudflare refused the request. Try again in a few minutes, or check the address in Anglesite"
+        case .malformedResponse: return "Cloudflare sent a reply Anglesite couldn't read. Try again in a few minutes"
         }
     }
 }

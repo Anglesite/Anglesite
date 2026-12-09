@@ -152,7 +152,7 @@ struct MicropubEntryForm: View {
                 // the site's authenticated read gate is a later slice of #963, and an owner
                 // shouldn't infer enforcement from the label alone.
                 if model.visibility == .contacts {
-                    Text("Restricted posts are stored on your site's server, not in git. Contact-only access turns on once your site's read gate ships.")
+                    Text("Restricted posts are kept on your site, apart from its public pages. Only your contacts can read them once a future Anglesite update turns this on.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

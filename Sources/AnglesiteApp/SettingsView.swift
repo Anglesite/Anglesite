@@ -424,6 +424,11 @@ private struct AdvancedSettingsView: View {
     @AppStorage(AppSettings.Key.workerIssuesEnabled) private var workerIssuesEnabled: Bool = false
     @AppStorage(AppSettings.Key.workerIssuesConsentVersion) private var workerIssuesConsentVersion: Int = 0
     @State private var workerIssuesConsentPresented = false
+    /// Bumped when Sign Out removes Cloudflare access, so the legacy token row reads the Keychain
+    /// again (#2309).
+    @State private var cloudflareAccessRemovals = 0
+    /// Bumped when the legacy token row saves or clears, so the Sign Out row reads it again.
+    @State private var cloudflareLegacyTokenChanges = 0
 
     /// The error-report toggle reads as on only under current consent (#2095 slice 5). Turning it
     /// on without that consent asks first, through `workerIssuesConsentPresented`.
@@ -486,23 +491,31 @@ private struct AdvancedSettingsView: View {
             }
 
             Section("Credentials") {
-                CloudflareOAuthStatusRow()
-                Text("Signing in to Cloudflare from a Publish sheet stores this credential; it's what every Cloudflare-backed feature (publishing, Harden, Domain Config Audit, Onion Routing, Analytics, domain buy/transfer, and inbound Webmention/Micropub sync) uses first. Refreshed automatically when it expires.")
+                CloudflareOAuthStatusRow(
+                    legacyTokenChanges: cloudflareLegacyTokenChanges,
+                    onRemoved: { cloudflareAccessRemovals += 1 })
+                Text("Signing in to Cloudflare from a Publish sheet stores this credential; it's what every Cloudflare-backed feature (publishing, Harden, Domain Config Audit, Onion Routing, Analytics, domain buy/transfer, and inbound Webmention/Micropub sync) uses first. Refreshed automatically when it expires. Sign Out also removes the older API token below, so Anglesite keeps no Cloudflare access on this Mac.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
-                CloudflareTokenRow()
+                CloudflareTokenRow(onChange: { cloudflareLegacyTokenChanges += 1 })
+                    .id(cloudflareAccessRemovals)
                 Text("A legacy pasted token, read only if no OAuth credential above is connected. Stored in the macOS Keychain under `io.dwk.anglesite` and never written to logs. An exported `CLOUDFLARE_API_TOKEN` in the shell that launched Anglesite takes precedence over both.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
+                GitHubSignInStatusRow()
+
                 KeychainTokenRow(
                     title: "GitHub personal access token",
-                    read: { try KeychainStore().readGitHubToken() },
+                    read: { try KeychainStore().readGitHubPersonalAccessToken() },
                     write: { try KeychainStore().writeGitHubToken($0) },
                     clear: {
                         try KeychainStore().clearGitHubToken()
-                        AppSettings.shared.gitHubAccount = nil
+                        // A GitHub sign-in (#2310) still names the connected account.
+                        if (try? KeychainStore().readGitHubOAuthCredential()) == nil {
+                            AppSettings.shared.gitHubAccount = nil
+                        }
                     },
                     verify: { token in
                         switch await GitHubAPITokenVerifier().verify(token: token) {
@@ -673,21 +686,29 @@ private struct AdvancedSettingsView: View {
 /// network call) — shows whether a credential is stored and whether it still carries a refresh
 /// token, not a live-verified account name.
 private struct CloudflareOAuthStatusRow: View {
+    /// Changes when the legacy token row below saves or clears, so this row reads again.
+    let legacyTokenChanges: Int
+    /// Called after Sign Out removed the stored access, so the legacy token row reads again.
+    let onRemoved: () -> Void
+
     /// Deliberately *not* the raw `CloudflareOAuthCredential` — this row only ever needs
-    /// "connected?" and "has a refresh token?", so it derives those two booleans in
-    /// `refreshStatus()` instead of retaining the credential's plaintext access/refresh tokens in
-    /// view state, matching `KeychainTokenRow`'s existing "don't hold secret bytes you don't need"
-    /// posture in this same file.
-    @State private var isConnected = false
+    /// "what is stored?" and "has a refresh token?", so it derives those in `refreshStatus()`
+    /// instead of retaining the credential's plaintext access/refresh tokens in view state,
+    /// matching `KeychainTokenRow`'s existing "don't hold secret bytes you don't need" posture
+    /// in this same file.
+    @State private var access = CloudflareStoredAccess(hasSignIn: false, hasLegacyToken: false)
     @State private var canAutoRefresh = false
     @State private var errorMessage: String?
+    @State private var confirmSignOutPresented = false
 
     var body: some View {
         LabeledContent("Cloudflare (OAuth)") {
             VStack(alignment: .trailing, spacing: 6) {
                 statusLabel
-                Button("Sign Out") { signOut() }
-                    .disabled(!isConnected)
+                // Available whenever any stored credential still gives Anglesite access (#2309),
+                // including an old pasted token on its own.
+                Button("Sign Out…") { confirmSignOutPresented = true }
+                    .disabled(access.isEmpty)
                 if let errorMessage {
                     StatusLabel(errorMessage, tone: .danger)
                         .font(.caption)
@@ -695,17 +716,39 @@ private struct CloudflareOAuthStatusRow: View {
             }
         }
         .onAppear { refreshStatus() }
+        .onChange(of: legacyTokenChanges) { refreshStatus() }
+        .alert("Sign out of Cloudflare?", isPresented: $confirmSignOutPresented) {
+            Button("Sign Out", role: .destructive) { signOut() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            if CloudflareStoredAccess.hasEnvironmentToken() {
+                // Developer setup: the launching shell's token outranks everything stored, so
+                // Sign Out doesn't end access. Say so instead of claiming it does (#2340 review).
+                Text("Anglesite will remove the Cloudflare sign-in saved on this Mac. Publishing still works while CLOUDFLARE_API_TOKEN is set in the environment Anglesite was opened from.")
+            } else {
+                Text("Anglesite will no longer be able to publish your sites or manage their addresses and email until you sign in to Cloudflare again.")
+            }
+        }
     }
 
     @ViewBuilder
     private var statusLabel: some View {
-        if isConnected {
+        if access.readFailed {
+            // Sign Out stays enabled, but the row doesn't claim a connection it couldn't check.
+            Label("Anglesite couldn't check your Cloudflare sign-in", systemImage: "exclamationmark.triangle.fill")
+                .font(.footnote)
+                .foregroundStyle(.orange)
+        } else if access.hasSignIn {
             Label(
                 canAutoRefresh ? "Connected" : "Connected (won't auto-refresh)",
                 systemImage: "checkmark.circle.fill"
             )
             .font(.footnote)
             .labelStyle(.status(.success))
+        } else if access.hasLegacyToken {
+            Label("Connected with an older API token", systemImage: "checkmark.circle.fill")
+                .font(.footnote)
+                .labelStyle(.status(.success))
         } else {
             Text("Not connected")
                 .font(.footnote)
@@ -714,19 +757,24 @@ private struct CloudflareOAuthStatusRow: View {
     }
 
     private func refreshStatus() {
-        let credential = try? KeychainStore().readCloudflareOAuthCredential()
-        isConnected = credential != nil
-        canAutoRefresh = credential?.refreshToken != nil
+        let store = KeychainStore()
+        access = CloudflareStoredAccess.read(from: store)
+        canAutoRefresh = (try? store.readCloudflareOAuthCredential())?.refreshToken != nil
     }
 
     private func signOut() {
-        do {
-            try KeychainStore().clearCloudflareOAuthCredential()
-            isConnected = false
-            canAutoRefresh = false
-            errorMessage = nil
-        } catch {
-            errorMessage = String(localized: "Couldn't clear the stored credential.")
+        Task {
+            do {
+                try await CloudflareStoredAccess.removeAll(from: KeychainStore())
+                errorMessage = nil
+            } catch {
+                errorMessage = String(localized: "Couldn't clear the stored credential.")
+            }
+            refreshStatus()
+            // The cached account name belongs to the old token: clear it whenever that token is
+            // gone, even if another slot couldn't be cleared (#2340 review).
+            if !access.hasLegacyToken { AppSettings.shared.cloudflareAccount = nil }
+            onRemoved()
         }
     }
 }
@@ -735,6 +783,9 @@ private struct CloudflareOAuthStatusRow: View {
 /// against Cloudflare before persisting (same "verify then persist" shape `TokenOnboarding`
 /// uses at deploy time) so the row can surface the connected account, not just "token stored".
 private struct CloudflareTokenRow: View {
+    /// Called after a save or clear, so the Sign Out row above reads the Keychain again (#2309).
+    var onChange: () -> Void = {}
+
     var body: some View {
         KeychainTokenRow(
             title: "Cloudflare API token",
@@ -756,7 +807,8 @@ private struct CloudflareTokenRow: View {
             },
             cachedIdentity: {
                 AppSettings.shared.cloudflareAccount.map { .init(label: $0.name ?? "Verified", detail: $0.email, avatarURL: nil) }
-            }
+            },
+            onStoredChange: onChange
         )
     }
 }
@@ -797,6 +849,8 @@ private struct KeychainTokenRow: View {
     /// Reads back a previously verified identity (e.g. `AppSettings.shared.gitHubAccount`) so a
     /// stored token still shows "Signed in as …" on the next launch without re-verifying eagerly.
     var cachedIdentity: () -> Identity? = { nil }
+    /// Called after a successful save or clear, for rows that show the same slot elsewhere.
+    var onStoredChange: () -> Void = {}
 
     @State private var token: String = ""
     @State private var status: Status = .unknown
@@ -938,6 +992,7 @@ private struct KeychainTokenRow: View {
                 token = ""
                 status = .present
                 savedMessage = "Saved."
+                onStoredChange()
             } catch {
                 status = .error("couldn't save: \(error)")
                 savedMessage = nil
@@ -954,6 +1009,7 @@ private struct KeychainTokenRow: View {
                 token = ""
                 status = .connected(identity)
                 savedMessage = nil
+                onStoredChange()
             } catch {
                 status = .error("couldn't save: \(error)")
             }
@@ -969,6 +1025,7 @@ private struct KeychainTokenRow: View {
             token = ""
             status = .absent
             savedMessage = "Cleared."
+            onStoredChange()
         } catch {
             status = .error("couldn't clear: \(error)")
             savedMessage = nil
@@ -1111,4 +1168,72 @@ private struct FolderPickerRow: View {
 
 #Preview {
     SettingsView()
+}
+
+/// Settings ▸ Advanced ▸ Credentials: who is signed in to GitHub through the Anglesite GitHub App
+/// (#2310), with Sign Out. Hidden when there is no sign-in.
+private struct GitHubSignInStatusRow: View {
+    @State private var signedIn = GitHubSignInStatusRow.hasSignIn()
+    @State private var confirmingSignOut = false
+    @State private var signOutError: String?
+
+    private static func hasSignIn() -> Bool {
+        (try? KeychainStore().readGitHubOAuthCredential()) != nil
+    }
+
+    var body: some View {
+        content
+            // Settings can be open while the owner signs in from a Publish sheet.
+            .onAppear { signedIn = Self.hasSignIn() }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                signedIn = Self.hasSignIn()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+                signedIn = Self.hasSignIn()
+            }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if signedIn {
+            LabeledContent("GitHub") {
+                HStack {
+                    if let login = AppSettings.shared.gitHubAccount?.login {
+                        Text("Signed in as \(login)")
+                    } else {
+                        Text("Signed in")
+                    }
+                    Button("Sign Out…") { confirmingSignOut = true }
+                }
+            }
+            .alert("Sign out of GitHub?", isPresented: $confirmingSignOut) {
+                Button("Sign Out", role: .destructive) { signOut() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Anglesite can't publish or back up your sites to GitHub until you sign in again. Your sites and their GitHub repositories don't change. To remove Anglesite's access on GitHub too, go to GitHub's Settings ▸ Applications.")
+            }
+            Text("While you're signed in, Anglesite uses the sign-in, not the personal access token below.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if let signOutError {
+                Text(signOutError)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+        }
+    }
+
+    private func signOut() {
+        do {
+            let keychain = KeychainStore()
+            try keychain.clearGitHubOAuthCredential()
+            if (try? keychain.readGitHubPersonalAccessToken()) == nil {
+                AppSettings.shared.gitHubAccount = nil
+            }
+            signOutError = nil
+        } catch {
+            signOutError = String(localized: "Anglesite couldn't remove the GitHub sign-in from the Keychain. Try again.")
+        }
+        signedIn = Self.hasSignIn()
+    }
 }

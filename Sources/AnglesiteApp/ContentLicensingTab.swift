@@ -310,7 +310,7 @@ struct ContentLicensingTab: View {
                 .pickerStyle(.segmented)
                 .frame(maxWidth: 280)
                 Text(model.licensingPolicy.usage.botBlocklistManagedBy == .cloudflare
-                     ? "Cloudflare's Bot Preference Sync manages named-bot blocking for this site. Turn it on for this zone in the Cloudflare dashboard — Anglesite can confirm the zone exists but can't confirm the sync itself is enabled there, since Cloudflare doesn't expose that setting through an API yet."
+                     ? "Cloudflare's Bot Preference Sync manages named-bot blocking for this site. Turn it on for this address in the Cloudflare dashboard — Anglesite can confirm the address is there but can't confirm the sync itself is enabled there, since Cloudflare doesn't expose that setting through an API yet."
                      : "Anglesite manages named-bot blocking below. This site is also on Cloudflare — switch to Cloudflare if you'd rather its dashboard-managed Bot Preference Sync keep the blocklist current for you.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -356,10 +356,10 @@ struct ContentLicensingTab: View {
                     if let zoneID = model.botPreferenceSyncZoneID {
                         Link("Manage in Cloudflare Dashboard →", destination: BotPreferenceSyncDashboardLinks.settingsURL(zoneID: zoneID))
                     } else {
-                        Text("Cloudflare's Bot Preference Sync manages named-bot blocking for this site, but Anglesite can't currently confirm the zone — check Settings ▸ Credentials and this site's domain.")
+                        Text("Cloudflare's Bot Preference Sync manages named-bot blocking for this site, but Anglesite can't find this site's address in your Cloudflare account. Check the address, or sign in to Cloudflare again in Settings.")
                             .font(.callout)
                     }
-                    Text("Cloudflare periodically updates this zone's robots.txt with named-bot rules for the categories you choose there (Search, Agent, Training). Anglesite's own \"AI Answers\"/\"AI Training\" signals above still apply either way.")
+                    Text("Cloudflare periodically updates this site's robots.txt with named-bot rules for the categories you choose there (Search, Agent, Training). Anglesite's own \"AI Answers\"/\"AI Training\" signals above still apply either way.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }

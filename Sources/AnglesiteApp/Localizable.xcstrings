@@ -62,6 +62,9 @@
     "%@ changed on disk" : {
 
     },
+    "%@ doesn't lead to your site yet. Point the address to Cloudflare at the company you bought it from, then publish again." : {
+
+    },
     "%@ has been changed since this edit. Undoing will overwrite those changes." : {
 
     },
@@ -82,9 +85,6 @@
 
     },
     "%@ is verified as your Bluesky handle." : {
-
-    },
-    "%@ isn't connected yet — add it to Cloudflare and point its nameservers there, then redeploy." : {
 
     },
     "%@ makes these values for your account. Paste each one here and Anglesite adds the DNS record for you. You can leave a value empty and finish it later." : {
@@ -490,10 +490,10 @@
     "Add Contact…" : {
 
     },
-    "Add DNS Records" : {
+    "Add Declaration" : {
 
     },
-    "Add Declaration" : {
+    "Add Email Settings" : {
 
     },
     "Add Google verification" : {
@@ -526,7 +526,13 @@
     "Add Site" : {
 
     },
+    "Add Sound" : {
+
+    },
     "Add UTM Code" : {
+
+    },
+    "Add Video" : {
 
     },
     "Add a ${type} record to ${domain}" : {
@@ -560,9 +566,6 @@
 
     },
     "Add one above to get started." : {
-
-    },
-    "Add one in Settings → Credentials, then try again." : {
 
     },
     "Add page ${name} to ${site}" : {
@@ -649,6 +652,9 @@
     "All types" : {
 
     },
+    "All your changes are saved." : {
+
+    },
     "Allow" : {
 
     },
@@ -697,10 +703,13 @@
     "Anglesite Website" : {
 
     },
+    "Anglesite added the new setting at %@ but couldn't remove the old one. Mail servers ignore this setting while both are there. Click Publish DNS Records to try again." : {
+
+    },
     "Anglesite already has this content saved, so discarding the copy doesn't lose anything" : {
 
     },
-    "Anglesite already supports this — redeploy the site to pick it up." : {
+    "Anglesite already supports this. Publish the site again to turn it on." : {
 
     },
     "Anglesite can check new comments on this Mac before they appear on your site and hold anything that looks like spam for you to review. The screening model stays on your Mac and never sends your comments anywhere. Progress shows in Settings › General, where you can also download or remove it later." : {
@@ -709,7 +718,13 @@
     "Anglesite can't check your site safely until its settings can be read." : {
 
     },
+    "Anglesite can't connect %@ because the mail domain isn't in your Cloudflare account. Check the mail domain above." : {
+
+    },
     "Anglesite can't create a site because part of the app is missing." : {
+
+    },
+    "Anglesite can't find %@ in your Cloudflare account. Check the spelling. If the address is new, add it to Cloudflare first, or sign in again in Settings." : {
 
     },
     "Anglesite can't open “%@” because some of its files are missing. Nothing was deleted. Restore the missing files from a backup, or remove the site from Anglesite with its row menu." : {
@@ -718,10 +733,22 @@
     "Anglesite can't preview this page's share card until the site preview is running." : {
 
     },
+    "Anglesite can't publish or back up your sites to GitHub until you sign in again. Your sites and their GitHub repositories don't change. To remove Anglesite's access on GitHub too, go to GitHub's Settings ▸ Applications." : {
+
+    },
     "Anglesite can't tell where this EmDash site keeps its images, so it can't connect it." : {
 
     },
+    "Anglesite connected %@ to your site. It can take a few minutes to start working. If it still doesn't work later, publish your site, then click Publish DNS Records again." : {
+
+    },
     "Anglesite couldn't add that site." : {
+
+    },
+    "Anglesite couldn't add the image to this page." : {
+
+    },
+    "Anglesite couldn't add the license to that image." : {
 
     },
     "Anglesite couldn't add the moderator." : {
@@ -733,19 +760,16 @@
     "Anglesite couldn't ban %@." : {
 
     },
-    "Anglesite couldn't build this site." : {
-
-    },
     "Anglesite couldn't build this site. Nothing was published, and your edits are saved." : {
-
-    },
-    "Anglesite couldn't change the Worker name." : {
 
     },
     "Anglesite couldn't check the Onion Routing setting for %@ on Cloudflare." : {
 
     },
     "Anglesite couldn't check this site's security contact setup on GitHub. Try again." : {
+
+    },
+    "Anglesite couldn't check your Cloudflare sign-in" : {
 
     },
     "Anglesite couldn't check your signature. Check your internet connection." : {
@@ -755,6 +779,9 @@
 
     },
     "Anglesite couldn't confirm this publish went through — it may have already succeeded. Check again in a few minutes before trying once more." : {
+
+    },
+    "Anglesite couldn't connect %@. Try again in a moment. The Debug pane has details." : {
 
     },
     "Anglesite couldn't dismiss this report." : {
@@ -820,6 +847,21 @@
     "Anglesite couldn't mark that annotation as resolved." : {
 
     },
+    "Anglesite couldn't open that image file." : {
+
+    },
+    "Anglesite couldn't prepare your site, so the safety check couldn't run." : {
+
+    },
+    "Anglesite couldn't reach GitHub. Check your internet connection, then try again." : {
+
+    },
+    "Anglesite couldn't read this address's current protection: %@" : {
+
+    },
+    "Anglesite couldn't read this address's current settings: %@" : {
+
+    },
     "Anglesite couldn't read this component's layout, so it can't be edited visually. It may use code Anglesite doesn't understand yet, or an edit made outside Anglesite may have left it incomplete. Your other pages and components aren't affected." : {
 
     },
@@ -829,13 +871,7 @@
     "Anglesite couldn't read this site's AI usage settings." : {
 
     },
-    "Anglesite couldn't read this site's history from iCloud Drive." : {
-
-    },
     "Anglesite couldn't read this site's history from iCloud Drive. Your site on this Mac is unchanged, and sync tries again on its own." : {
-
-    },
-    "Anglesite couldn't read this site's history." : {
 
     },
     "Anglesite couldn't read this site's history. Your site on this Mac is unchanged." : {
@@ -847,16 +883,19 @@
     "Anglesite couldn't read your Cloudflare sign-in." : {
 
     },
-    "Anglesite couldn't read your Cloudflare sign-in. Sign in again in Settings." : {
-
-    },
     "Anglesite couldn't read your Cloudflare sign-in. Your edits are saved. Sign in again in Settings." : {
 
     },
     "Anglesite couldn't read your GitHub sign-in." : {
 
     },
+    "Anglesite couldn't record the published URLs for this post." : {
+
+    },
     "Anglesite couldn't remove it. Show Details says how to fix it by hand." : {
+
+    },
+    "Anglesite couldn't remove the GitHub sign-in from the Keychain. Try again." : {
 
     },
     "Anglesite couldn't remove the moderator." : {
@@ -869,6 +908,9 @@
 
     },
     "Anglesite couldn't remove “%@” from its list." : {
+
+    },
+    "Anglesite couldn't rename your site." : {
 
     },
     "Anglesite couldn't rename “%@”." : {
@@ -889,13 +931,7 @@
     "Anglesite couldn't save this change." : {
 
     },
-    "Anglesite couldn't save this site's changes into its history." : {
-
-    },
     "Anglesite couldn't save this site's changes into its history. Your edits are still on this Mac." : {
-
-    },
-    "Anglesite couldn't save this site's history to iCloud Drive." : {
 
     },
     "Anglesite couldn't save this site's history to iCloud Drive. Your site on this Mac is unchanged, and sync tries again on its own." : {
@@ -908,6 +944,9 @@
 
     },
     "Anglesite couldn't save your answer." : {
+
+    },
+    "Anglesite couldn't save your changes to this file." : {
 
     },
     "Anglesite couldn't save your changes to this page." : {
@@ -932,9 +971,6 @@
 
     },
     "Anglesite couldn't save your website's language." : {
-
-    },
-    "Anglesite couldn't send this site's changes to its online backup. Check your connection and GitHub sign-in, then try again." : {
 
     },
     "Anglesite couldn't send this site's changes to its online backup. Your site on this Mac is unchanged. Check your connection and GitHub sign-in, then try again." : {
@@ -964,6 +1000,9 @@
     "Anglesite couldn’t check this change, so it may not work. Try it, or ask for a different change." : {
 
     },
+    "Anglesite didn't change your mail security settings. The policy only works after these records are published." : {
+
+    },
     "Anglesite is open source. The complete source code for this version, including the libgit2 and LibXDiff code built into it, is published on GitHub with instructions for rebuilding it." : {
 
     },
@@ -985,7 +1024,16 @@
     "Anglesite plugin" : {
 
     },
+    "Anglesite uses this access to keep your website's files on GitHub: it creates a private repository for the site, saves each change there, publishes it with GitHub Pages when you choose that, and shows GitHub's security reports for it. GitHub asks for access to all your repositories so Anglesite can create new ones for your sites; Anglesite only changes the repositories it creates. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ Advanced ▸ Credentials." : {
+
+    },
     "Anglesite uses this access to put your website online, connect its address and email, protect it, and show its visitor numbers. Anglesite buys nothing unless you approve the price first. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ Advanced ▸ Credentials." : {
+
+    },
+    "Anglesite will no longer be able to publish your sites or manage their addresses and email until you sign in to Cloudflare again." : {
+
+    },
+    "Anglesite will remove the Cloudflare sign-in saved on this Mac. Publishing still works while CLOUDFLARE_API_TOKEN is set in the environment Anglesite was opened from." : {
 
     },
     "Anglesite's safety check couldn't run, so nothing was published." : {
@@ -1012,10 +1060,22 @@
     "Announcements" : {
 
     },
+    "Another site on your Cloudflare account already used this site's name, so Anglesite published it as “%@”. Visitors see this name in your site's address until you connect your own." : {
+
+    },
+    "Another site on your Cloudflare account already uses the name “%@”. Publish this site from Anglesite, and Anglesite will choose a free name." : {
+
+    },
+    "Another site on your Cloudflare account already uses “%@”, and Anglesite couldn't choose a free name by itself. Until you connect your own address, visitors see this name in your site's address." : {
+
+    },
     "Another tool edited the website details while you had unsaved changes." : {
 
     },
     "Another tool edited this file while you had unsaved changes." : {
+
+    },
+    "Another website in your Cloudflare account already uses %@. Anglesite didn't change it, so mail servers can't read this site's policy yet." : {
 
     },
     "Answer a couple of questions and we'll pick the right commerce integration." : {
@@ -1211,6 +1271,12 @@
     "Auto-suggest descriptions for new pages and posts" : {
 
     },
+    "Automatic publishing paused" : {
+
+    },
+    "Automatic publishing pauses afterwards, so your newer changes don't replace it." : {
+
+    },
     "Available once both AI Answers and AI Training are set to Disallow. Refusing a crawler while still permitting what it does would contradict itself." : {
 
     },
@@ -1220,6 +1286,9 @@
     "Back" : {
 
     },
+    "Back Up Current Files Only" : {
+
+    },
     "Back up ${site}" : {
 
     },
@@ -1227,9 +1296,6 @@
 
     },
     "Backup canceled." : {
-
-    },
-    "Backup didn't finish." : {
 
     },
     "Backup didn't finish. Your site on this Mac is unchanged." : {
@@ -1337,9 +1403,6 @@
     "Build, scan, and publish this site to Cloudflare" : {
 
     },
-    "Building this site was interrupted." : {
-
-    },
     "Building this site was interrupted. Nothing was published, and your edits are saved." : {
 
     },
@@ -1398,9 +1461,6 @@
     "CMS Mode Not Available" : {
 
     },
-    "CMS save failed: %@" : {
-
-    },
     "Campaign" : {
 
     },
@@ -1437,6 +1497,9 @@
     "Can't save redirects: the ones already saved for this site couldn't be read, and saving would replace them. Reopen this site's settings to try again." : {
 
     },
+    "Can't start yet" : {
+
+    },
     "Cancel" : {
 
     },
@@ -1458,6 +1521,12 @@
     "Change ${element} \\u{2014} ${instruction}" : {
 
     },
+    "Change Address…" : {
+
+    },
+    "Change Email…" : {
+
+    },
     "Change File Type" : {
 
     },
@@ -1470,13 +1539,13 @@
     "Change to" : {
 
     },
+    "Changed %@" : {
+
+    },
     "Changed on both Macs" : {
 
     },
     "Changes a setting on this page." : {
-
-    },
-    "Changes made on another Mac couldn't be combined with this one automatically." : {
 
     },
     "Changes made on another Mac couldn't be combined with this one automatically. Your edits on this Mac are unchanged." : {
@@ -1518,9 +1587,6 @@
     "Check for Reports" : {
 
     },
-    "Check for domain config drift" : {
-
-    },
     "Check that this site's domain settings match what's live on Cloudflare" : {
 
     },
@@ -1542,6 +1608,9 @@
     "Check your Cloudflare API token in Settings → Credentials. It needs permission to read and change zone settings. Then try again." : {
 
     },
+    "Check your address settings" : {
+
+    },
     "Check your connection, then try again." : {
 
     },
@@ -1552,6 +1621,9 @@
 
     },
     "Checking Domain Config…" : {
+
+    },
+    "Checking GitHub…" : {
 
     },
     "Checking for open GitHub security advisories and Dependabot alerts…" : {
@@ -1586,6 +1658,9 @@
 
     },
     "Choose %@" : {
+
+    },
+    "Choose File" : {
 
     },
     "Choose Image" : {
@@ -1624,7 +1699,22 @@
     "Choose a WordPress export (WXR) file to import." : {
 
     },
+    "Choose a captions file that ends in .vtt." : {
+
+    },
+    "Choose a different name for your site" : {
+
+    },
+    "Choose a picture, such as a JPEG or PNG file." : {
+
+    },
     "Choose a provider" : {
+
+    },
+    "Choose a sound file, such as an MP3 or M4A file." : {
+
+    },
+    "Choose a video file, such as an MP4 or MOV file." : {
 
     },
     "Choose an Anglesite site package." : {
@@ -1640,6 +1730,9 @@
 
     },
     "Choose in the preview" : {
+
+    },
+    "Choose the image again, or pick a different file." : {
 
     },
     "Choose where to save the local .anglesite file." : {
@@ -1675,7 +1768,10 @@
     "Click Cancel, then choose Sign In… again." : {
 
     },
-    "Click Recheck to run the pre-deploy scan against this site." : {
+    "Click Recheck to run the safety check on this site." : {
+
+    },
+    "Click Record Published URLs to try again." : {
 
     },
     "Click Retry." : {
@@ -1693,7 +1789,13 @@
     "Close" : {
 
     },
+    "Closes this message and backs up your site as it is now, without the earlier versions." : {
+
+    },
     "Closes this message and opens %@." : {
+
+    },
+    "Closes this message and publishes your site as it is now, without the earlier versions." : {
 
     },
     "Closes this message, opens %@, and makes the email address a link visitors can use." : {
@@ -1708,19 +1810,28 @@
     "Cloudflare didn't accept the saved sign-in. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here." : {
 
     },
-    "Cloudflare didn't accept this publish." : {
+    "Cloudflare didn't accept this publish. Your site online is unchanged, and your edits are saved." : {
 
     },
-    "Cloudflare didn't accept this publish. Your site online is unchanged, and your edits are saved." : {
+    "Cloudflare didn't answer as expected. Try again in a few minutes." : {
 
     },
     "Cloudflare didn't let Anglesite buy domains. Remove the Cloudflare sign-in or saved token in Settings ▸ Advanced ▸ Credentials, then search again." : {
 
     },
-    "Cloudflare periodically updates this zone's robots.txt with named-bot rules for the categories you choose there (Search, Agent, Training). Anglesite's own \"AI Answers\"/\"AI Training\" signals above still apply either way." : {
+    "Cloudflare periodically updates this site's robots.txt with named-bot rules for the categories you choose there (Search, Agent, Training). Anglesite's own \"AI Answers\"/\"AI Training\" signals above still apply either way." : {
 
     },
     "Cloudflare refused the request. Show Details has Cloudflare's reason." : {
+
+    },
+    "Cloudflare refused the request. Try again in a few minutes." : {
+
+    },
+    "Cloudflare rejected the sign-in request: %@" : {
+
+    },
+    "Cloudflare sent a reply Anglesite couldn't read. Try again in a few minutes." : {
 
     },
     "Cloudflare sign-in didn't open. Nothing was published, and your edits are saved. Try again, or paste a Cloudflare API token in Settings ▸ Advanced ▸ Credentials." : {
@@ -1729,10 +1840,7 @@
     "Cloudflare's Agent Readiness score checks whether AI agents and assistants can discover, read, and act on your published site — the 2026 equivalent of a Lighthouse score, but for AI agents instead of browsers." : {
 
     },
-    "Cloudflare's Bot Preference Sync manages named-bot blocking for this site, but Anglesite can't currently confirm the zone — check Settings ▸ Credentials and this site's domain." : {
-
-    },
-    "Cloudflare's Bot Preference Sync manages named-bot blocking for this site. Turn it on for this zone in the Cloudflare dashboard — Anglesite can confirm the zone exists but can't confirm the sync itself is enabled there, since Cloudflare doesn't expose that setting through an API yet." : {
+    "Cloudflare's Bot Preference Sync manages named-bot blocking for this site, but Anglesite can't find this site's address in your Cloudflare account. Check the address, or sign in to Cloudflare again in Settings." : {
 
     },
     "Cloudflare's Content Signals Policy states a usage preference per purpose in robots.txt. It's a signal that well-behaved crawlers honor, not an enforced block." : {
@@ -1745,6 +1853,9 @@
 
     },
     "Code" : {
+
+    },
+    "Code: %@" : {
 
     },
     "Collection" : {
@@ -1792,7 +1903,10 @@
     "Compare Both…" : {
 
     },
-    "Compares this site's saved domain settings (domain, managed DNS records, edge hardening) against what's actually live on Cloudflare." : {
+    "Compares the address settings this site expects with what's actually live on Cloudflare." : {
+
+    },
+    "Comparing this site's address settings with what's live on Cloudflare…" : {
 
     },
     "Complete Sign In" : {
@@ -1843,9 +1957,6 @@
     "Connect a Bluesky account for POSSE syndication to turn this on." : {
 
     },
-    "Connect a Cloudflare API token first, in Settings → Advanced → Credentials." : {
-
-    },
     "Connect a Domain" : {
 
     },
@@ -1886,6 +1997,9 @@
 
     },
     "Connected to %@" : {
+
+    },
+    "Connected with an older API token" : {
 
     },
     "Connection" : {
@@ -2023,6 +2137,9 @@
     "Couldn't Follow the Feed" : {
 
     },
+    "Couldn't Insert the Image" : {
+
+    },
     "Couldn't Load Join Requests" : {
 
     },
@@ -2090,26 +2207,6 @@
     "Couldn't apply the rewrite: %@" : {
 
     },
-    "Couldn't approve %@: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Couldn't approve %1$@: %2$@"
-          }
-        }
-      }
-    },
-    "Couldn't ban %@: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Couldn't ban %1$@: %2$@"
-          }
-        }
-      }
-    },
     "Couldn't clear the stored credential." : {
 
     },
@@ -2126,9 +2223,6 @@
         }
       }
     },
-    "Couldn't dismiss this report: %@" : {
-
-    },
     "Couldn't download the screening model." : {
 
     },
@@ -2138,21 +2232,8 @@
     "Couldn't fetch the page's info — you can still add your own title." : {
 
     },
-    "Couldn't find this site's publishing settings — try publishing again." : {
-
-    },
     "Couldn't finish setup" : {
 
-    },
-    "Couldn't follow %@: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Couldn't follow %1$@: %2$@"
-          }
-        }
-      }
     },
     "Couldn't import “%@”: %@" : {
       "localizations" : {
@@ -2164,9 +2245,6 @@
         }
       }
     },
-    "Couldn't insert that image" : {
-
-    },
     "Couldn't join %@: %@" : {
       "localizations" : {
         "en" : {
@@ -2176,6 +2254,9 @@
           }
         }
       }
+    },
+    "Couldn't keep that version" : {
+
     },
     "Couldn't leave %@: %@" : {
       "localizations" : {
@@ -2197,28 +2278,13 @@
         }
       }
     },
-    "Couldn't load channels: %@" : {
-
-    },
     "Couldn't load more followers" : {
-
-    },
-    "Couldn't load pending join requests: %@" : {
-
-    },
-    "Couldn't load reports: %@" : {
-
-    },
-    "Couldn't load sites" : {
 
     },
     "Couldn't load the effects catalog: %@" : {
 
     },
     "Couldn't load the post \"%@\"." : {
-
-    },
-    "Couldn't load the timeline: %@" : {
 
     },
     "Couldn't load this component: %@" : {
@@ -2260,9 +2326,6 @@
     "Couldn't read this site's saved redirects — they may be damaged. Saving now would replace them." : {
 
     },
-    "Couldn't read your Cloudflare API token: %@" : {
-
-    },
     "Couldn't read your contacts" : {
 
     },
@@ -2272,60 +2335,13 @@
     "Couldn't remove %@. Make sure this site isn't being edited elsewhere, then try again." : {
 
     },
-    "Couldn't remove %@: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Couldn't remove %1$@: %2$@"
-          }
-        }
-      }
-    },
-    "Couldn't remove the moderator: %@" : {
-
-    },
-    "Couldn't remove the reported content: %@" : {
-
-    },
-    "Couldn't remove this post: %@" : {
-
-    },
-    "Couldn't rename %@: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Couldn't rename %1$@: %2$@"
-          }
-        }
-      }
-    },
-    "Couldn't rename the Worker: %@" : {
-
-    },
     "Couldn't rename: %@" : {
 
     },
     "Couldn't run the check" : {
 
     },
-    "Couldn't save MTA-STS policy: %@" : {
-
-    },
-    "Couldn't save UTM codes: %@" : {
-
-    },
-    "Couldn't save content licensing: %@" : {
-
-    },
-    "Couldn't save redirects: %@" : {
-
-    },
-    "Couldn't save security reporting settings: %@" : {
-
-    },
-    "Couldn't save the Atmosphere setting: %@" : {
+    "Couldn't save" : {
 
     },
     "Couldn't save the Workers plan: %@" : {
@@ -2334,34 +2350,19 @@
     "Couldn't save the annotation: %@" : {
 
     },
-    "Couldn't save the inbox capture setting: %@" : {
-
-    },
-    "Couldn't save the moderator: %@" : {
-
-    },
     "Couldn't save the plan: %@" : {
 
     },
     "Couldn't save the redirect: %@" : {
 
     },
-    "Couldn't save the worker change: %@" : {
-
-    },
-    "Couldn't save this change: %@" : {
-
-    },
     "Couldn't save website language: %@" : {
-
-    },
-    "Couldn't save your answer: %@" : {
 
     },
     "Couldn't save your change" : {
 
     },
-    "Couldn't save your license choice: %@" : {
+    "Couldn't save your changes" : {
 
     },
     "Couldn't scan Contacts" : {
@@ -2379,19 +2380,6 @@
     },
     "Couldn't sign in to Cloudflare. Try again in a moment." : {
 
-    },
-    "Couldn't start sign-in: %@" : {
-
-    },
-    "Couldn't unban %@: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Couldn't unban %1$@: %2$@"
-          }
-        }
-      }
     },
     "Couldn't undo: %@ (%@)" : {
       "localizations" : {
@@ -2464,9 +2452,6 @@
 
     },
     "DMARC reports go to this address so you'll hear about delivery problems." : {
-
-    },
-    "DNS records to add" : {
 
     },
     "Dashboard" : {
@@ -2583,6 +2568,9 @@
     "Discard %@" : {
 
     },
+    "Discard Changes" : {
+
+    },
     "Dismiss" : {
 
     },
@@ -2593,6 +2581,9 @@
 
     },
     "Distribute Objects" : {
+
+    },
+    "Do these in any order. Anglesite checks each one for you." : {
 
     },
     "Do you use Apple devices (iPhone, Mac) for this business?" : {
@@ -2617,6 +2608,9 @@
 
     },
     "Done" : {
+
+    },
+    "Done. Mail servers can now read your mail security policy at %@." : {
 
     },
     "Double-click the site and find it again." : {
@@ -2655,6 +2649,18 @@
     "ESI Fragments" : {
 
     },
+    "Earlier Versions" : {
+
+    },
+    "Earlier Versions…" : {
+
+    },
+    "Earlier saved versions of your site hold a settings file that can contain passwords or keys. Sending your site the usual way would send those versions too." : {
+
+    },
+    "Earlier versions" : {
+
+    },
     "Edit" : {
 
     },
@@ -2674,6 +2680,9 @@
 
     },
     "Edit its content from the page editor, then choose what counts as a win below." : {
+
+    },
+    "Edited" : {
 
     },
     "Edited on Two Macs" : {
@@ -2706,10 +2715,16 @@
     "EmDash:" : {
 
     },
+    "Email" : {
+
+    },
     "Email Setup…" : {
 
     },
     "Email protection needs attention" : {
+
+    },
+    "Email to your address starts working when the change reaches the whole internet, usually within a few hours." : {
 
     },
     "Embed" : {
@@ -2742,9 +2757,6 @@
     "Enable Private Reporting and Route Reports" : {
 
     },
-    "Enable Tor Browser access for this site via Cloudflare's zone-level setting" : {
-
-    },
     "End Test Early" : {
 
     },
@@ -2766,10 +2778,10 @@
     "Enter an absolute URL, e.g. https://example.com/post" : {
 
     },
-    "Enter the domain to harden" : {
+    "Enter the address to manage" : {
 
     },
-    "Enter the domain to manage" : {
+    "Enter the address to protect" : {
 
     },
     "Enter the domain you already own." : {
@@ -2791,6 +2803,9 @@
 
     },
     "Events" : {
+
+    },
+    "Everything live on Cloudflare matches this site's address settings." : {
 
     },
     "Experiment" : {
@@ -2850,10 +2865,10 @@
     "Failed" : {
 
     },
-    "Failed to load zone settings" : {
+    "Failed: %@" : {
 
     },
-    "Failed: %@" : {
+    "Features Unavailable" : {
 
     },
     "Fediverse Handle" : {
@@ -2916,7 +2931,16 @@
     "Find on local network" : {
 
     },
+    "Finding your address and reading its current protection…" : {
+
+    },
     "Find…" : {
+
+    },
+    "Finish Address Setup…" : {
+
+    },
+    "Finish Email Setup…" : {
 
     },
     "Finish setting up billing for %@ in the Cloudflare dashboard, then come back and try again." : {
@@ -2946,7 +2970,7 @@
     "Fix each item below, then publish again." : {
 
     },
-    "Fixed. The file stays on this Mac, and Anglesite won't send it." : {
+    "Fixed. The file stays on this Mac, and Anglesite won't send it. If it holds passwords or keys that were backed up or published before, change them." : {
 
     },
     "Flip Horizontally" : {
@@ -3028,6 +3052,36 @@
 
     },
     "GitHub" : {
+
+    },
+    "GitHub didn't accept the sign-in. Try again in a moment. The Debug pane has the details." : {
+
+    },
+    "GitHub opened in your browser, and this code is on the clipboard. Paste it on GitHub's page, then choose Authorize." : {
+
+    },
+    "GitHub sign-in was cancelled. To publish, sign in again and choose Authorize." : {
+
+    },
+    "Give your site an address of your own." : {
+
+    },
+    "Go Back" : {
+
+    },
+    "Go Back to This Version" : {
+
+    },
+    "Go back to a version you published before." : {
+
+    },
+    "Going back" : {
+
+    },
+    "Going back didn't work. Your site is unchanged." : {
+
+    },
+    "Going back needs an internet connection." : {
 
     },
     "Got it" : {
@@ -3120,6 +3174,9 @@
     "Hide Related Pages" : {
 
     },
+    "Hide Setup Tasks" : {
+
+    },
     "Hide Website Inspector" : {
 
     },
@@ -3147,6 +3204,9 @@
     "Highlight" : {
 
     },
+    "Home" : {
+
+    },
     "Homepage headline" : {
 
     },
@@ -3156,6 +3216,9 @@
     "Horizontally" : {
 
     },
+    "Hosting" : {
+
+    },
     "How many products?" : {
 
     },
@@ -3163,6 +3226,9 @@
 
     },
     "Icons" : {
+
+    },
+    "If you leave, the changes that couldn't be saved are lost. %@" : {
 
     },
     "Ignore" : {
@@ -3234,6 +3300,9 @@
     "In Proton, open Settings, then All settings, then Domain names. Choose Review next to your domain, then open the Verify tab." : {
 
     },
+    "In progress" : {
+
+    },
     "In the Google Admin console, open Apps, then Google Workspace, then Gmail, then Authenticate email. Choose Generate new record, then copy the TXT record value. A new key can take up to 72 hours to appear." : {
 
     },
@@ -3250,9 +3319,6 @@
 
     },
     "Inbound Webmention and WebSub require the Workers Paid plan" : {
-
-    },
-    "Inbound Webmention requires the Workers Paid plan" : {
 
     },
     "Inbox Capture" : {
@@ -3361,7 +3427,13 @@
     "Justify" : {
 
     },
+    "Keep %@'s Version and Edit From There" : {
+
+    },
     "Keep @%@" : {
+
+    },
+    "Keep Editing" : {
 
     },
     "Keep Empty" : {
@@ -3376,13 +3448,16 @@
     "Keep My Version" : {
 
     },
-    "Keep it at your current registrar — you'll add it to Cloudflare and point its nameservers there. We'll connect it automatically on your next Publish once that's done." : {
-
-    },
     "Keep it hidden" : {
 
     },
+    "Keep it with the company you bought it from. You'll change one setting there so the address points to Cloudflare. Anglesite connects it to your site the next time you publish." : {
+
+    },
     "Keep the Original" : {
+
+    },
+    "Keep the Version from %@ and Edit From There" : {
 
     },
     "Keep which version" : {
@@ -3392,6 +3467,9 @@
 
     },
     "Keeps this file on this Mac, and stops Anglesite from sending it anywhere." : {
+
+    },
+    "Keeps your email working at your own name" : {
 
     },
     "Key Props" : {
@@ -3486,6 +3564,9 @@
     "Lets Tor Browser users reach your site over the Tor network without exiting through a third-party relay. No changes to your site or URLs." : {
 
     },
+    "Lets people find you at your own name" : {
+
+    },
     "Lets you choose, per site, whether Anglesite's own AI-bot blocklist or Cloudflare's Bot Preference Sync (a Cloudflare dashboard setting) manages named-bot blocking in robots.txt. Off by default — Cloudflare's feature isn't generally available yet." : {
 
     },
@@ -3550,6 +3631,9 @@
 
     },
     "Live counts from your site" : {
+
+    },
+    "Live now" : {
 
     },
     "Load" : {
@@ -3749,6 +3833,9 @@
     "Navigation" : {
 
     },
+    "Needs an address first." : {
+
+    },
     "Needs re-authorization" : {
 
     },
@@ -3815,6 +3902,9 @@
     "New attribute name" : {
 
     },
+    "New name" : {
+
+    },
     "New selector, e.g. .card-footer" : {
 
     },
@@ -3828,12 +3918,6 @@
 
     },
     "No Anglesite sites found" : {
-
-    },
-    "No Cloudflare API token found." : {
-
-    },
-    "No Cloudflare API token found. Add one in Settings → Credentials." : {
 
     },
     "No Collection Types" : {
@@ -3869,9 +3953,6 @@
     "No changes needed." : {
 
     },
-    "No channel to follow into." : {
-
-    },
     "No comments are waiting for your review." : {
 
     },
@@ -3905,6 +3986,9 @@
     "No drift found." : {
 
     },
+    "No earlier versions yet" : {
+
+    },
     "No editable properties" : {
 
     },
@@ -3918,9 +4002,6 @@
 
     },
     "No followers yet" : {
-
-    },
-    "No issues found in the most recent scan." : {
 
     },
     "No issues found." : {
@@ -3942,6 +4023,9 @@
 
     },
     "No open reports." : {
+
+    },
+    "No page changes" : {
 
     },
     "No pending requests." : {
@@ -4049,6 +4133,9 @@
     "Not reviewed" : {
 
     },
+    "Not started" : {
+
+    },
     "Notes" : {
 
     },
@@ -4098,6 +4185,9 @@
 
     },
     "On the free plan, keeping copies would use up the plan's daily limit of visits sooner, so Anglesite leaves it off. If you're not sure, choose Free Plan. You can change this later in the Website inspector." : {
+
+    },
+    "One more setting from your email provider keeps your email out of spam folders." : {
 
     },
     "One more step to start sending error reports" : {
@@ -4163,6 +4253,12 @@
     "Open File" : {
 
     },
+    "Open GitHub" : {
+
+    },
+    "Open GitHub Again" : {
+
+    },
     "Open GitHub personal access tokens" : {
 
     },
@@ -4173,6 +4269,9 @@
 
     },
     "Open Reports" : {
+
+    },
+    "Open Settings to sign in, then try again." : {
 
     },
     "Open Settings…" : {
@@ -4188,6 +4287,9 @@
 
     },
     "Open Website Anyway" : {
+
+    },
+    "Open a site to add files to it." : {
 
     },
     "Open in Browser" : {
@@ -4218,6 +4320,9 @@
 
     },
     "Open your email provider's settings for your domain." : {
+
+    },
+    "Opening GitHub…" : {
 
     },
     "Opens %@" : {
@@ -4310,6 +4415,9 @@
     "Part of a page loads over an unprotected connection, so browsers may block it or warn visitors." : {
 
     },
+    "Passwords or keys in earlier versions" : {
+
+    },
     "Paste" : {
 
     },
@@ -4342,6 +4450,9 @@
 
     },
     "Pause" : {
+
+    },
+    "Pause Automatic Publishing" : {
 
     },
     "Paused — submissions namespace kept, not receiving new ones." : {
@@ -4524,7 +4635,19 @@
     "Publish" : {
 
     },
+    "Publish Again…" : {
+
+    },
+    "Publish Current Files Only" : {
+
+    },
     "Publish DNS Records" : {
+
+    },
+    "Publish DNS Records adds these TXT records and connects mta-sts.%@ to this site, so mail servers can read the policy. The MTA-STS ID changes automatically when this policy changes." : {
+
+    },
+    "Publish My Newer Changes" : {
 
     },
     "Publish Post" : {
@@ -4572,10 +4695,19 @@
     "Publish where security researchers should report problems with this site. Anglesite writes an RFC 9116 security.txt from these settings; the first contact is the one researchers should try first." : {
 
     },
+    "Publish your site first, then click Publish DNS Records again. Mail servers read the policy from your published site." : {
+
+    },
     "Publish “%@” to GitHub" : {
 
     },
+    "Published %@" : {
+
+    },
     "Published URL (paste after posting)" : {
+
+    },
+    "Published URLs recorded" : {
 
     },
     "Published to GitHub" : {
@@ -4596,16 +4728,22 @@
     "Publishing needs a one-time sign-in to your Cloudflare account." : {
 
     },
+    "Publishing now…" : {
+
+    },
     "Publishing paused" : {
+
+    },
+    "Publishing resumed" : {
 
     },
     "Publishing stopped" : {
 
     },
-    "Publishing was interrupted." : {
+    "Publishing was interrupted. Your edits are saved. Try again in a few minutes." : {
 
     },
-    "Publishing was interrupted. Your edits are saved. Try again in a few minutes." : {
+    "Publishing your newer changes replaces that version. Keeping it puts your pages back to how they were then; your newer changes stay in your site's history." : {
 
     },
     "Publishing…" : {
@@ -4615,6 +4753,9 @@
 
     },
     "Purpose" : {
+
+    },
+    "Puts your website online" : {
 
     },
     "Putting your site online" : {
@@ -4635,16 +4776,13 @@
     "Reader" : {
 
     },
-    "Reader error" : {
-
-    },
     "Reader…" : {
 
     },
-    "Reading %@ zone settings from Cloudflare…" : {
+    "Reading the current protection for %@…" : {
 
     },
-    "Reading this site's domain settings and the live Cloudflare zone…" : {
+    "Reading the settings for %@…" : {
 
     },
     "Ready" : {
@@ -4666,9 +4804,6 @@
 
     },
     "Recheck Readiness" : {
-
-    },
-    "Recommend an email provider and pre-fill its DNS records" : {
 
     },
     "Recommended provider" : {
@@ -4723,9 +4858,6 @@
 
     },
     "Related Pages" : {
-
-    },
-    "Reload DNS records for this domain" : {
 
     },
     "Reload Preview" : {
@@ -4794,7 +4926,7 @@
     "Rename" : {
 
     },
-    "Rename & Retry" : {
+    "Rename & Publish" : {
 
     },
     "Rename Site" : {
@@ -4815,7 +4947,7 @@
     "Replace With" : {
 
     },
-    "Replace the workers.dev address with your own." : {
+    "Replace the existing mail settings?" : {
 
     },
     "Replaces an image on this page." : {
@@ -4861,9 +4993,6 @@
     "Required" : {
 
     },
-    "Required DNS Records" : {
-
-    },
     "Required DNS records" : {
 
     },
@@ -4891,9 +5020,6 @@
     "Resolve…" : {
 
     },
-    "Resolving zone and reading current state…" : {
-
-    },
     "Restart" : {
 
     },
@@ -4903,7 +5029,7 @@
     "Restarting (attempt %lld)" : {
 
     },
-    "Restricted posts are stored on your site's server, not alongside your public content. Contact-only access turns on once your site's read gate ships." : {
+    "Restricted posts are kept on your site, apart from its public pages. Only your contacts can read them once a future Anglesite update turns this on." : {
 
     },
     "Restricted to Contacts" : {
@@ -4913,6 +5039,9 @@
 
     },
     "Results" : {
+
+    },
+    "Resume Publishing" : {
 
     },
     "Retrieved context from %lld file%@" : {
@@ -5045,6 +5174,9 @@
     "Save Props" : {
 
     },
+    "Save Status" : {
+
+    },
     "Save Voice" : {
 
     },
@@ -5058,6 +5190,9 @@
 
     },
     "Save failed: %@" : {
+
+    },
+    "Save status" : {
 
     },
     "Save the imported site package." : {
@@ -5084,7 +5219,10 @@
     "Save…" : {
 
     },
-    "Saving Cloudflare zone settings…" : {
+    "Saving the settings for %@…" : {
+
+    },
+    "Saving…" : {
 
     },
     "Scan" : {
@@ -5168,6 +5306,9 @@
     "See and edit this site's learned writing, image, and naming conventions" : {
 
     },
+    "See earlier versions" : {
+
+    },
     "Select **All repositories**, then grant **Contents: Read and write** and **Administration: Read and write** (Administration is what lets a new repo be created) — then copy the token and paste it below." : {
 
     },
@@ -5237,6 +5378,12 @@
     "Set Up Brand Voice…" : {
 
     },
+    "Set Up Email…" : {
+
+    },
+    "Set Up Your Website" : {
+
+    },
     "Set Up a New One" : {
 
     },
@@ -5265,6 +5412,12 @@
 
     },
     "Settings" : {
+
+    },
+    "Settings to add to your address" : {
+
+    },
+    "Setup Tasks" : {
 
     },
     "Share published URL" : {
@@ -5318,6 +5471,9 @@
     "Show Related Pages" : {
 
     },
+    "Show Setup Tasks" : {
+
+    },
     "Show Source" : {
 
     },
@@ -5337,6 +5493,9 @@
 
     },
     "Show or hide %@" : {
+
+    },
+    "Show or hide setup tasks" : {
 
     },
     "Show or hide the block palette" : {
@@ -5378,9 +5537,6 @@
     "Shows another tip." : {
 
     },
-    "Shows the most recent pre-deploy scan results" : {
-
-    },
     "Shows this site's iCloud sync status" : {
 
     },
@@ -5390,7 +5546,13 @@
     "Shows what the safety check found" : {
 
     },
+    "Shows what went wrong and Try Again" : {
+
+    },
     "Shows where your site is live and when it was last published" : {
+
+    },
+    "Shows whether your changes are saved" : {
 
     },
     "Sidebar" : {
@@ -5402,13 +5564,22 @@
     "Sign In to Cloudflare…" : {
 
     },
+    "Sign In with GitHub" : {
+
+    },
     "Sign In…" : {
 
     },
     "Sign Out" : {
 
     },
+    "Sign Out…" : {
+
+    },
     "Sign in again to save changes to this site's CMS." : {
+
+    },
+    "Sign in to Cloudflare again, then try going back." : {
 
     },
     "Sign in to Cloudflare so Anglesite can find your EmDash sites." : {
@@ -5423,6 +5594,12 @@
     "Sign in with this site's own IndieAuth server to enable editing it as a CMS from other devices." : {
 
     },
+    "Sign out of Cloudflare?" : {
+
+    },
+    "Sign out of GitHub?" : {
+
+    },
     "Sign-In Canceled" : {
 
     },
@@ -5430,9 +5607,6 @@
 
     },
     "Sign-In Not Available" : {
-
-    },
-    "Sign-in failed: %@" : {
 
     },
     "Signature address %lld of 3" : {
@@ -5447,7 +5621,13 @@
     "Signed in as %@" : {
 
     },
+    "Signed in as %@. One more step: let Anglesite reach the repositories in your GitHub account. On GitHub's page, choose your account and All repositories, then choose Install." : {
+
+    },
     "Signing in to Cloudflare from a Publish sheet stores this credential; it's what every Cloudflare-backed feature (publishing, Harden, Domain Config Audit, Onion Routing, Analytics, domain buy/transfer, and inbound Webmention/Micropub sync) uses first. Refreshed automatically when it expires." : {
+
+    },
+    "Signing in to Cloudflare from a Publish sheet stores this credential; it's what every Cloudflare-backed feature (publishing, Harden, Domain Config Audit, Onion Routing, Analytics, domain buy/transfer, and inbound Webmention/Micropub sync) uses first. Refreshed automatically when it expires. Sign Out also removes the older API token below, so Anglesite keeps no Cloudflare access on this Mac." : {
 
     },
     "Signing in…" : {
@@ -5528,7 +5708,13 @@
     "Software or SaaS" : {
 
     },
+    "Some email settings weren't added. Open Email Setup to add them again." : {
+
+    },
     "Some of this site's files are missing. Double-click for what to do." : {
+
+    },
+    "Some of your address's settings on Cloudflare don't match what this site expects. Open the site in Anglesite to review them, then publish again." : {
 
     },
     "Some of your site's regular checkups haven't run for a while." : {
@@ -5767,10 +5953,16 @@
     "That address can’t be used as a link." : {
 
     },
-    "That doesn't look like a URL." : {
+    "That doesn't look like a web address. Copy the whole address from your browser's address bar, then paste it again." : {
 
     },
-    "That doesn't look like a web address. Copy the whole address from your browser's address bar, then paste it again." : {
+    "That item isn't a file. Choose a file." : {
+
+    },
+    "That version is no longer kept. Choose a more recent one." : {
+
+    },
+    "That version's pages are no longer kept. Choose a more recent one." : {
 
     },
     "That's a different site — choose the original package folder instead." : {
@@ -5779,7 +5971,16 @@
     "The Fediverse isn't turned on for this site" : {
 
     },
+    "The GitHub code expired before it was approved. Sign in again to get a new code." : {
+
+    },
     "The Reader follows feeds and stores your timeline on this site's own Microsub endpoint — sign in as this site's owner to use it." : {
+
+    },
+    "The address must be in your Cloudflare account. If Anglesite can't make a change, sign in to Cloudflare again in Settings." : {
+
+    },
+    "The address must be in your Cloudflare account. If Anglesite can't read it, sign in to Cloudflare again in Settings." : {
 
     },
     "The assistant couldn't start." : {
@@ -5794,16 +5995,7 @@
     "The content is still there, and the report is still open." : {
 
     },
-    "The copy of this site's history in iCloud couldn't be read." : {
-
-    },
     "The copy of this site's history in iCloud couldn't be read. Your site on this Mac is unchanged." : {
-
-    },
-    "The domain must be managed in Cloudflare. Your API token needs Zone DNS Edit, Zone Settings Edit, and WAF Edit permissions." : {
-
-    },
-    "The domain must be managed in Cloudflare. Your API token needs Zone DNS Read and Edit permissions." : {
 
     },
     "The email address is now a link." : {
@@ -5815,13 +6007,16 @@
     "The feeds you follow are unchanged." : {
 
     },
+    "The file couldn't be added. Try again." : {
+
+    },
     "The host your next publish goes to. Whatever you published before stays online until you publish again. GitHub Pages publishes with the GitHub token in Settings → Advanced → Credentials." : {
 
     },
     "The license offered for your content. Anglesite never picks one for you — until you choose, your site says all rights reserved." : {
 
     },
-    "The live Cloudflare zone matches everything in this site's domain settings." : {
+    "The most recent safety check found no issues." : {
 
     },
     "The page text changed since the review — this excerpt no longer matches." : {
@@ -5833,7 +6028,7 @@
     "The post is still in your community." : {
 
     },
-    "The pre-deploy scan found issues that need fixing before this site can ship." : {
+    "The post is unchanged." : {
 
     },
     "The preview is paused for %@. Start it again to resume." : {
@@ -5849,6 +6044,9 @@
 
     },
     "The safety check noticed something that may need attention. Show Details says what it found." : {
+
+    },
+    "The safety check stopped before it finished." : {
 
     },
     "The setting is unchanged." : {
@@ -5878,7 +6076,13 @@
     "There are no editable website details." : {
 
     },
+    "These captions aren't on your site yet. Choose a file." : {
+
+    },
     "These don't stop publishing." : {
+
+    },
+    "These pages will go back to how they were: %@" : {
 
     },
     "These plugins will stop working: %@." : {
@@ -5899,6 +6103,9 @@
     "This Mac" : {
 
     },
+    "This address already has all the recommended protection." : {
+
+    },
     "This agent runs alongside your site and can read and change its files while it works. Only add agents you trust with your site's content." : {
 
     },
@@ -5906,6 +6113,9 @@
 
     },
     "This can't be undone." : {
+
+    },
+    "This changes %@. Your site's files stay as they are." : {
 
     },
     "This changes a setting on the GitHub repository. Anglesite never turns it back off." : {
@@ -5942,6 +6152,9 @@
 
     },
     "This file is part of how your site is built, and Anglesite takes care of it for you. Editing it by hand is a developer tool — turn on Show Developer Tools in Settings ▸ Advanced to open it." : {
+
+    },
+    "This file is too big to publish. Choose a file smaller than 25 MB." : {
 
     },
     "This image isn't stored in the site, so its license can't be read or changed here." : {
@@ -5992,6 +6205,12 @@
     "This page has no incoming links and will be permanently removed." : {
 
     },
+    "This picture can't be used on your site. Try a different one." : {
+
+    },
+    "This picture isn't on your site yet. Choose a file." : {
+
+    },
     "This plugin will stop working: %@." : {
 
     },
@@ -6004,28 +6223,25 @@
     "This removes it from Anglesite's list only. Its files stay on this Mac." : {
 
     },
-    "This removes it from Anglesite's list only. The files in %@ are left on disk." : {
-
-    },
     "This removes the post from the community timeline. The author's own copy on their own site is unaffected." : {
 
     },
     "This report doesn't name a specific member or post to remove." : {
 
     },
+    "This site can't accept posts from other apps yet. Update Anglesite, then publish the site again." : {
+
+    },
     "This site does not have any collection-backed content types." : {
 
     },
-    "This site doesn't offer IndieAuth sign-in yet. Redeploy it with a current Anglesite build." : {
-
-    },
-    "This site has no known public URL yet — deploy it at least once first." : {
-
-    },
-    "This site has no known public URL yet — publish it at least once first." : {
+    "This site doesn't offer sign-in yet. Update Anglesite, then publish the site again." : {
 
     },
     "This site has no known public URL yet. Publish it at least once, then try again." : {
+
+    },
+    "This site has no public address yet. Publish it once first." : {
 
     },
     "This site hasn't been published yet" : {
@@ -6049,12 +6265,6 @@
     "This site's Info.plist couldn't be found." : {
 
     },
-    "This site's Worker doesn't include Micropub yet. Redeploy it with a current Anglesite build." : {
-
-    },
-    "This site's history is in an unexpected state, so iCloud sync is paused." : {
-
-    },
     "This site's history is in an unexpected state, so iCloud sync is paused. Your site on this Mac is unchanged." : {
 
     },
@@ -6064,19 +6274,31 @@
     "This site's package is damaged — its identity file is missing." : {
 
     },
-    "This site's publishing settings are missing its Worker name — try publishing again." : {
+    "This site's saved domain settings don't match what's live on Cloudflare. Review and reconcile before publishing again." : {
 
     },
-    "This site's saved domain settings don't match what's live on Cloudflare. Review and reconcile before publishing again." : {
+    "This sound file isn't on your site yet. Choose a file." : {
+
+    },
+    "This takes a few seconds." : {
 
     },
     "This text includes a button or a value that fills in by itself, so it can't be edited here." : {
       "comment" : "Block editor notice, also read by VoiceOver: the owner pressed Return on text that also holds a part the editor can't keep, such as a button or a value the site fills in."
     },
-    "This will remove the file from your site. You can bring it back with Edit ▸ Undo." : {
+    "This version can't be restored because your site's settings have changed since then." : {
 
     },
-    "This zone already has all recommended hardening settings." : {
+    "This version can't be restored." : {
+
+    },
+    "This video can't be used on your site. Try a different one." : {
+
+    },
+    "This video isn't on your site yet. Choose a file." : {
+
+    },
+    "This will remove the file from your site. You can bring it back with Edit ▸ Undo." : {
 
     },
     "Three personality words" : {
@@ -6203,6 +6425,9 @@
     "Unban" : {
 
     },
+    "Uncheck “Embed a license in this file” and insert the image again, or pick a different image." : {
+
+    },
     "Unchecked code from another service" : {
 
     },
@@ -6266,9 +6491,6 @@
     "Update This File" : {
 
     },
-    "Updating %@ zone settings in Cloudflare…" : {
-
-    },
     "Upload Logo…" : {
 
     },
@@ -6302,7 +6524,7 @@
     "Use a temporary Cloudflare Pages domain later, such as %@." : {
 
     },
-    "Use a temporary Cloudflare Workers domain later, such as %@." : {
+    "Use only lowercase letters, numbers, hyphens, and underscores." : {
 
     },
     "Use site default (%@)" : {
@@ -6341,10 +6563,13 @@
     "Variant rate" : {
 
     },
-    "Verifies via /.well-known/atproto-did when the site is published here; otherwise adds a DNS record." : {
+    "Verify with Safari?" : {
 
     },
-    "Verify with Safari?" : {
+    "Versions appear here each time your site is published." : {
+
+    },
+    "Versions older than 30 days aren't kept." : {
 
     },
     "Vertically" : {
@@ -6365,9 +6590,6 @@
     "View all in Security Reports" : {
 
     },
-    "View and manage this domain's DNS records" : {
-
-    },
     "View homepage" : {
 
     },
@@ -6383,6 +6605,12 @@
     "Visitors can only reach it if they already know its address." : {
 
     },
+    "Visitors see the last version you published. New changes won't be published until you resume." : {
+
+    },
+    "Visitors see this version now." : {
+
+    },
     "Visitors see your latest changes." : {
 
     },
@@ -6393,6 +6621,9 @@
 
     },
     "Vulnerability reports" : {
+
+    },
+    "Waiting for GitHub…" : {
 
     },
     "Waiting for connection" : {
@@ -6450,6 +6681,9 @@
 
     },
     "Welcome to …" : {
+
+    },
+    "Went back to the version from %@" : {
 
     },
     "What are you selling?" : {
@@ -6512,6 +6746,9 @@
     "While Custom Endpoint is the active model, your chat messages, the recent conversation, and the text of the page you're editing are sent to this server with every request — they leave this Mac unless the server is one you run here. Choose a provider you trust with your site's content." : {
 
     },
+    "While you're signed in, Anglesite uses the sign-in, not the personal access token below." : {
+
+    },
     "Who does this site speak to?" : {
 
     },
@@ -6527,28 +6764,10 @@
     "Words or phrases to avoid" : {
 
     },
-    "Worker features aren't available for this site — it publishes to GitHub Pages, which doesn't run Cloudflare Workers. Switch its publishing destination back to Cloudflare to use them." : {
-
-    },
-    "Worker name" : {
-
-    },
-    "Worker name already in use" : {
-
-    },
-    "Worker names can only contain lowercase letters, numbers, hyphens, and underscores." : {
-
-    },
     "Workers Paid" : {
 
     },
     "Workers Paid plan" : {
-
-    },
-    "Workers Unavailable" : {
-
-    },
-    "Workers are unavailable for this site — its package configuration folder couldn't be found." : {
 
     },
     "Working in another app? Anglesite can notify you when a publish, backup, or audit finishes — see Settings." : {
@@ -6578,6 +6797,12 @@
     "Yes, mostly Apple" : {
 
     },
+    "You aren't signed in to Cloudflare." : {
+
+    },
+    "You aren't signed in to Cloudflare. Open Settings to sign in." : {
+
+    },
     "You aren't signed in yet, and your feeds are unchanged." : {
 
     },
@@ -6590,19 +6815,31 @@
     "You closed the sign-in page before finishing. Sign in when you're ready." : {
 
     },
-    "You stopped publishing. New changes wait until you choose Publish Site." : {
+    "Your Cloudflare sign-in can't read your EmDash sites, so they can't be found. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here." : {
 
     },
-    "Your Cloudflare sign-in can't read your EmDash sites, so they can't be found. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here." : {
+    "Your Cloudflare sign-in doesn't allow Anglesite to store messages. Sign in again in Settings, then try again." : {
+
+    },
+    "Your Cloudflare sign-in doesn't allow this. Sign in again in Settings, then try again." : {
 
     },
     "Your Cloudflare sign-in has ended. Search again to sign in." : {
 
     },
-    "Your Cloudflare token can't manage KV namespaces — recreate it from Settings → Credentials." : {
+    "Your address is chosen, but your website isn't live there yet." : {
 
     },
-    "Your Cloudflare token can't manage KV namespaces — recreate it from Settings → Tokens." : {
+    "Your articles stay as they are; this changes the design and pages only." : {
+
+    },
+    "Your changes are being saved." : {
+
+    },
+    "Your changes are still here. Try again." : {
+
+    },
+    "Your changes save when you leave this page, choose Save, or close the window." : {
 
     },
     "Your changes weren't published" : {
@@ -6620,6 +6857,9 @@
     "Your current icons are unchanged." : {
 
     },
+    "Your domain already has a different setting at %@. Mail servers need only this site's policy there. If another service added the old setting, that service can stop working." : {
+
+    },
     "Your domain already has every record this provider needs." : {
 
     },
@@ -6629,13 +6869,13 @@
     "Your email is signed. Receiving servers can see your signature." : {
 
     },
-    "Your email will start working once DNS updates reach the internet, usually within a few hours." : {
-
-    },
     "Your existing sites are unchanged." : {
 
     },
     "Your latest changes are going live." : {
+
+    },
+    "Your latest changes aren't saved yet. They stay here while you try again." : {
 
     },
     "Your latest changes will go live in a moment." : {
@@ -6653,6 +6893,18 @@
     "Your own terms" : {
 
     },
+    "Your page can only use files that are on your site. Choose a file to add it." : {
+
+    },
+    "Your page is unchanged." : {
+
+    },
+    "Your pages couldn't be put back to that version. Nothing was lost, and publishing is still paused." : {
+
+    },
+    "Your pages will look the same; only design or code will change." : {
+
+    },
     "Your provider can't start your email until it sees this code." : {
 
     },
@@ -6663,6 +6915,15 @@
 
     },
     "Your site is live. Connect a domain?" : {
+
+    },
+    "Your site is showing the version from %@. New changes won't be published until you resume." : {
+
+    },
+    "Your site is showing the version from %@. You have newer changes that aren't on it." : {
+
+    },
+    "Your site is showing the version from %@. You may have newer changes that aren't on it." : {
 
     },
     "Your site is unchanged." : {
@@ -6732,16 +6993,7 @@
     "claude-code-acp" : {
 
     },
-    "couldn't clear history: %@" : {
-
-    },
     "couldn't load agents: %@" : {
-
-    },
-    "couldn't load annotations: %@" : {
-
-    },
-    "couldn't load history: %@" : {
 
     },
     "couldn't load paired devices: %@" : {
@@ -6756,9 +7008,6 @@
     "couldn't render the pairing QR code." : {
 
     },
-    "couldn't resolve annotation: %@" : {
-
-    },
     "couldn't revoke %@: %@" : {
       "localizations" : {
         "en" : {
@@ -6771,16 +7020,6 @@
     },
     "couldn't save: %@" : {
 
-    },
-    "couldn't start %@: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "couldn't start %1$@: %2$@"
-          }
-        }
-      }
     },
     "default" : {
 
@@ -6831,9 +7070,6 @@
 
     },
     "iCloud set these aside while the two Macs were syncing. Anglesite already has their content, so discarding them doesn't lose anything." : {
-
-    },
-    "iCloud sync didn't finish." : {
 
     },
     "iCloud sync didn't finish. Your site on this Mac is unchanged." : {
@@ -6936,18 +7172,8 @@
         }
       }
     },
-    "“%@” already exists on your connected Cloudflare account. Choose a different name to publish this site under." : {
+    "“%@” is already connected to another site (%@). This site is live at its temporary address, and visitors reach it at %@ only after you disconnect the address from the other site in your Cloudflare dashboard." : {
 
-    },
-    "“%@” is already connected to another site (%@). The site is live at its workers.dev address, but won't use %@ until that's resolved in your Cloudflare dashboard." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "“%1$@” is already connected to another site (%2$@). This deploy succeeded at its workers.dev address, but won't use %3$@ until that's resolved in your Cloudflare dashboard."
-          }
-        }
-      }
     },
     "“%@” is missing required files: %@. Restore them to open the site, or remove it from Anglesite with its row menu." : {
       "localizations" : {
