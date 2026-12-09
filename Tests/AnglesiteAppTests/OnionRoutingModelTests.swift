@@ -63,7 +63,7 @@ struct OnionRoutingModelTests {
         // Three-part owner copy; the token-permission hint stays under Show Details (#2292).
         #expect(title == "Couldn't Check Onion Routing")
         #expect(message == "Anglesite can't find missing.com in your Cloudflare account. Nothing was changed. Check the spelling. If the address is new, add it to Cloudflare first, or sign in again in Settings.")
-        #expect(detail?.contains("Zone Read") == true)
+        #expect(detail == OwnerFacingCopy.addressNotOnAccount("missing.com").detail)
     }
 
     @MainActor

@@ -208,7 +208,7 @@ struct HardenModelTests {
     func zoneNotFoundCopy() async throws {
         let failed = try await failedPhase(after: StubCloudflareReader(zoneID: nil))
         #expect(failed?.message == "Anglesite can't find example.com in your Cloudflare account. Nothing was changed. Check the spelling. If the address is new, add it to Cloudflare first, or sign in again in Settings.")
-        #expect(failed?.detail?.contains("Zone Read") == true)
+        #expect(failed?.detail == OwnerFacingCopy.addressNotOnAccount("example.com").detail)
     }
 
     @MainActor
