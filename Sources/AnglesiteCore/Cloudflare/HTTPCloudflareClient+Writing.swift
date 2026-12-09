@@ -121,9 +121,11 @@ extension HTTPCloudflareClient: CloudflareWriting {
                          body: ["value": enabled ? "on" : "off"], apiToken: apiToken)
     }
 
-    /// Implements the attach as read-then-write: resolve the zone (short-circuiting to
+    /// Implements the attach as read-then-write: resolve the zone that holds `hostname` — the
+    /// hostname itself or, for a subdomain such as `mta-sts.example.com` (#2313), the closest
+    /// parent zone on the account (`resolveZoneID(containing:apiToken:)`) — short-circuiting to
     /// ``CustomDomainAttachResult/zoneNotFound`` for the common "nameservers not delegated yet"
-    /// case before any account round-trip), list existing attachments for the hostname, and only
+    /// case before any account round-trip, list existing attachments for the hostname, and only
     /// `PUT /accounts/{id}/workers/domains` when nothing owns it — an attachment held by a
     /// *different* script comes back as ``CustomDomainAttachResult/conflict(ownedBy:)`` instead
     /// of being silently repointed (#1077).
@@ -132,7 +134,7 @@ extension HTTPCloudflareClient: CloudflareWriting {
     ) async throws -> CustomDomainAttachResult {
         // Zone lookup first (cheap, account-agnostic) so the common "not delegated to Cloudflare
         // yet" case short-circuits without an extra account-id round trip.
-        guard let zoneID = try await resolveZoneID(domain: hostname, apiToken: apiToken) else {
+        guard let zoneID = try await resolveZoneID(containing: hostname, apiToken: apiToken) else {
             return .zoneNotFound
         }
         let accountID = try await core.resolveAccountID(apiToken: apiToken)
@@ -156,6 +158,22 @@ extension HTTPCloudflareClient: CloudflareWriting {
             apiToken: apiToken
         )
         return .attached
+    }
+
+    /// The id of the active zone that holds `hostname`: the hostname itself when it is a zone,
+    /// otherwise the closest parent that is (`mta-sts.example.com` → `example.com`). Stops before
+    /// a single label, so it never asks about a bare TLD. `nil` when no level is a zone on this
+    /// account. Exact-match lookups stay on `resolveZoneID(domain:apiToken:)`; this walk is
+    /// only for attaching a hostname, where Cloudflare needs the zone that will hold its record.
+    func resolveZoneID(containing hostname: String, apiToken: String) async throws -> String? {
+        var labels = hostname.lowercased().split(separator: ".").map(String.init)
+        while labels.count >= 2 {
+            if let zoneID = try await resolveZoneID(domain: labels.joined(separator: "."), apiToken: apiToken) {
+                return zoneID
+            }
+            labels.removeFirst()
+        }
+        return nil
     }
 
     /// `PATCH /zones/{id}/settings/content_converter`, mapping `enabled` to `"on"/"off"` — same

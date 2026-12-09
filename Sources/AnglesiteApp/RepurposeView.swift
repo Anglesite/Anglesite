@@ -41,7 +41,7 @@ struct RepurposeView: View {
                     HStack {
                         Spacer()
                         if model.syndicationSaved {
-                            Label("Syndication recorded", systemImage: "checkmark.circle.fill").labelStyle(.status(.success))
+                            Label("Published URLs recorded", systemImage: "checkmark.circle.fill").labelStyle(.status(.success))
                         }
                         Button("Record Published URLs") { model.saveSyndication() }
                             .disabled(model.publishedURLs.values.allSatisfy(\.isEmpty) || model.syndicationSaved)
@@ -50,6 +50,7 @@ struct RepurposeView: View {
             }
             if let error = model.errorMessage {
                 StatusLabel(error, tone: .danger).font(.callout)
+                if let detail = model.errorMessageDetail { FailureDetailsView(detail: detail) }
             }
         }
         .padding(20)

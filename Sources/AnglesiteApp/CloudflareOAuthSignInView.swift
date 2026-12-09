@@ -13,8 +13,8 @@ struct CloudflareOAuthSignInView: View {
     let reason: String
     let tokenVerification: CloudflareTokenVerification
     /// Advisory shown under the spinner when a sign-in has been silent too long (#1951). `nil`
-    /// hides it.
-    var signInHint: String? = nil
+    /// hides it. Required, so no caller can forget it: every flow gets the same advice (#2308).
+    let signInHint: String?
     let onSignIn: () -> Void
     let onCancel: () -> Void
 
@@ -119,5 +119,5 @@ struct CloudflareOAuthSignInView: View {
 #Preview {
     CloudflareOAuthSignInView(
         reason: "Publishing needs a one-time sign-in to your Cloudflare account.",
-        tokenVerification: .idle, onSignIn: {}, onCancel: {})
+        tokenVerification: .idle, signInHint: nil, onSignIn: {}, onCancel: {})
 }

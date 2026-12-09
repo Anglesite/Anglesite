@@ -26,9 +26,8 @@ public actor InvisiblePublishQueue {
         case failed(reason: String)
         /// A local prerequisite isn't ready; mirrors ``Result/deferred(reason:)``.
         case deferred(reason: String)
-        /// The owner stopped a publish (#2315), so nothing publishes in the background until they
-        /// choose Publish Site again (``resume()``). Edits still mark the queue pending, and the
-        /// pause survives an app restart.
+        /// Automatic publishing is paused: the owner paused it (#2213) or stopped a publish
+        /// (#2315). Edits still mark the queue pending, and the pause survives an app restart.
         case paused
     }
 
@@ -119,7 +118,8 @@ public actor InvisiblePublishQueue {
         self.sleep = sleep
     }
 
-    /// Loads a pending marker from disk and begins scheduling against the current connectivity.
+    /// Loads a pending marker and the paused flag from disk and begins scheduling against the
+    /// current connectivity.
     public func start(isOnline: Bool) {
         self.isOnline = isOnline
         if let record = loadRecord(), record.version == Record.currentVersion {
@@ -165,6 +165,7 @@ public actor InvisiblePublishQueue {
     public func setOnline(_ online: Bool) {
         guard online != isOnline else { return }
         isOnline = online
+        guard !isPaused else { return }
         if !online {
             debounceTask?.cancel()
             debounceTask = nil
@@ -181,9 +182,10 @@ public actor InvisiblePublishQueue {
         beginPublish()
     }
 
-    /// Stops background publishing until ``resume()`` (#2315): the owner pressed Stop Publishing.
-    /// Cancels a pending debounce and persists the pause. Doesn't cancel a publish that is already
-    /// running (see ``stop()`` for why); its result is recorded and the queue then stays paused.
+    /// Pauses background publishing until ``resume(publishingNow:)``: the owner chose Pause
+    /// Automatic Publishing (#2213) or Stop Publishing (#2315). Cancels a pending debounce and
+    /// persists the pause. Doesn't cancel a publish that is already running (see ``stop()`` for
+    /// why); its result is recorded and the queue then stays paused.
     public func pause() {
         guard !isPaused else { return }
         isPaused = true
@@ -193,21 +195,19 @@ public actor InvisiblePublishQueue {
         if publishTask == nil { transition(to: .paused) }
     }
 
-    /// Ends a ``pause()``: the owner chose Publish Site again. Pending work goes back on the
-    /// normal schedule: debounced when online, parked when offline.
-    public func resume() {
+    /// Ends a ``pause()``. With `publishingNow`, pending work publishes at once when online
+    /// (Resume Publishing, #2213: the pause already served as the debounce). Without it, pending
+    /// work goes back on the normal schedule (the owner chose Publish Site, #2315, which publishes
+    /// itself): debounced when online, parked when offline.
+    public func resume(publishingNow: Bool = false) {
         guard isPaused else { return }
         isPaused = false
-        if isPending {
-            persistRecord()
-        } else {
-            try? FileManager.default.removeItem(at: recordURL)
-        }
+        persistRecord()
         guard publishTask == nil else { return }
         if !isPending {
             transition(to: .idle)
         } else if isOnline {
-            scheduleDebounce()
+            if publishingNow { beginPublish() } else { scheduleDebounce() }
         } else {
             transition(to: .queuedOffline)
         }
@@ -267,13 +267,8 @@ public actor InvisiblePublishQueue {
         case .succeeded:
             if generation == publishingGeneration {
                 isPending = false
-                if isPaused {
-                    persistRecord()
-                    transition(to: .paused)
-                } else {
-                    try? FileManager.default.removeItem(at: recordURL)
-                    transition(to: .idle)
-                }
+                persistRecord()
+                transition(to: isPaused ? .paused : .idle)
             } else if isPaused {
                 persistRecord()
                 transition(to: .paused)
@@ -281,7 +276,13 @@ public actor InvisiblePublishQueue {
                 // An edit landed while the publish was running. The completed deploy covers the
                 // old generation only, so debounce and publish the newer working tree.
                 persistRecord()
-                if isOnline { scheduleDebounce() } else { transition(to: .queuedOffline) }
+                if isPaused {
+                    transition(to: .paused)
+                } else if isOnline {
+                    scheduleDebounce()
+                } else {
+                    transition(to: .queuedOffline)
+                }
             }
         case .blocked(let failureCount):
             persistRecord()
@@ -291,6 +292,7 @@ public actor InvisiblePublishQueue {
             transition(to: isPaused ? .paused : .failed(reason: reason))
         case .deferred(let reason):
             persistRecord()
+            // Waiting on a prerequisite isn't news while paused: nothing would publish anyway.
             transition(to: isPaused ? .paused : .deferred(reason: reason))
         }
     }
@@ -301,9 +303,16 @@ public actor InvisiblePublishQueue {
         onStateChange?(newState)
     }
 
+    /// Writes the record, or removes it when there's nothing to remember (nothing pending, not
+    /// paused), so a published, unpaused site leaves no file behind.
     private func persistRecord() {
-        let record = Record(version: Record.currentVersion, pending: isPending, lastEditedAt: lastEditedAt,
-                            paused: isPaused ? true : nil)
+        guard isPending || isPaused else {
+            try? FileManager.default.removeItem(at: recordURL)
+            return
+        }
+        let record = Record(
+            version: Record.currentVersion, pending: isPending, lastEditedAt: lastEditedAt,
+            paused: isPaused ? true : nil)
         guard let data = try? JSONEncoder().encode(record) else { return }
         try? FileManager.default.createDirectory(at: recordURL.deletingLastPathComponent(),
                                                  withIntermediateDirectories: true)
