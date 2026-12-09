@@ -4018,6 +4018,9 @@
     "Nothing is waiting to publish — close this and click Publish Site again." : {
 
     },
+    "Nothing on your site changed. New changes wait until you choose Publish Site." : {
+
+    },
     "Nothing to sync yet — this site has no saved changes." : {
 
     },
@@ -4557,6 +4560,12 @@
 
     },
     "Publishing needs a one-time sign-in to your Cloudflare account." : {
+
+    },
+    "Publishing paused" : {
+
+    },
+    "Publishing stopped" : {
 
     },
     "Publishing was interrupted." : {
@@ -5571,6 +5580,15 @@
     "Stop" : {
 
     },
+    "Stop Publishing" : {
+
+    },
+    "Stop before anything goes public. Your edits stay saved." : {
+
+    },
+    "Stopping…" : {
+
+    },
     "Stream" : {
 
     },
@@ -6010,6 +6028,9 @@
 
     },
     "Token verified" : {
+
+    },
+    "Too late to stop: your changes are already going online." : {
 
     },
     "Top" : {
@@ -6482,6 +6503,9 @@
 
     },
     "You didn't let Anglesite in at Zoho. Try again, or paste the key." : {
+
+    },
+    "You stopped publishing. New changes wait until you choose Publish Site." : {
 
     },
     "Your Cloudflare sign-in can't read your EmDash sites, so they can't be found. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here." : {
