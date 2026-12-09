@@ -31,7 +31,7 @@ enum ScaffoldProblemCopy {
         case .heroImageNotAdded:
             return String(localized: "Your homepage image wasn't added.")
         case .couldNotCreateFile:
-            return String(localized: "Anglesite couldn't create the site file. Nothing was added to your list of sites. Try again.")
+            return String(localized: "Anglesite couldn't start creating the site. Nothing was added to your list of sites. Try again.")
         case .couldNotCopyTemplate:
             return String(localized: "Anglesite couldn't copy the starter files into the site. Nothing was added to your list of sites. Try again.")
         case .couldNotSetUpEmDash:
@@ -41,6 +41,17 @@ enum ScaffoldProblemCopy {
         case .couldNotAddToList:
             // The package exists on disk; only the registry write failed.
             return String(localized: "The site was created, but Anglesite couldn't add it to your list of sites. Open it with File ▸ Open Site.")
+        }
+    }
+
+    /// The progress rows to show: every step, except a warning whose problem an earlier row
+    /// already shows. Two theme steps that both fail, for example, give one "theme" row. Every
+    /// detail stays under Show Details (`details(of:)` reads the full progress).
+    static func visibleRows(_ progress: [SiteScaffolder.ScaffoldStep]) -> [SiteScaffolder.ScaffoldStep] {
+        var seen: Set<SiteScaffolder.ScaffoldProblem> = []
+        return progress.filter { step in
+            guard case .warning(_, let problem, _) = step else { return true }
+            return seen.insert(problem).inserted
         }
     }
 

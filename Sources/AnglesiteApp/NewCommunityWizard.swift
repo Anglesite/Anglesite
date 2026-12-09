@@ -46,9 +46,11 @@ struct NewCommunityWizard: View {
     private var buildingStep: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Building your community\u{2026}").font(.title2.bold())
-            ForEach(Array(model.progress.enumerated()), id: \.offset) { index, s in
-                ScaffoldStepRow(step: s, text: label(for: s, isLatest: index == model.progress.count - 1),
-                                isLatest: index == model.progress.count - 1)
+            // One row per problem: a repeated warning adds only to Show Details (#2463 review).
+            let rows = ScaffoldProblemCopy.visibleRows(model.progress)
+            ForEach(Array(rows.enumerated()), id: \.offset) { index, s in
+                ScaffoldStepRow(step: s, text: label(for: s, isLatest: index == rows.count - 1),
+                                isLatest: index == rows.count - 1)
             }
             if case .failed(_, let problem, _) = model.fatal {
                 let msg = ScaffoldProblemCopy.text(for: problem)

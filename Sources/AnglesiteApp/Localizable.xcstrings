@@ -828,9 +828,6 @@
     "Anglesite couldn't create the post." : {
 
     },
-    "Anglesite couldn't create the site file. Nothing was added to your list of sites. Try again." : {
-
-    },
     "Anglesite couldn't create the variant page." : {
 
     },
@@ -1210,6 +1207,9 @@
 
     },
     "Anglesite couldn't set up the site for EmDash. Nothing was added to your list of sites. Try again." : {
+
+    },
+    "Anglesite couldn't start creating the site. Nothing was added to your list of sites. Try again." : {
 
     },
     "Anglesite couldn't start signing in to your site." : {

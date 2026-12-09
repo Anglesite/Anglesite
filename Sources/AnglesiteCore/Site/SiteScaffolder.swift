@@ -198,8 +198,12 @@ public actor SiteScaffolder {
         }
 
         // 2b. git init in Source/ (non-fatal — coordinates with #68).
+        var historyStarted = true
         do { try await gitInit(siteDir) }
-        catch { emit(.warning(step: "copyingTemplate", problem: .historyNotStarted, detail: "git init skipped: \(humanize(error))")) }
+        catch {
+            historyStarted = false
+            emit(.warning(step: "copyingTemplate", problem: .historyNotStarted, detail: "git init skipped: \(humanize(error))"))
+        }
 
         // 2c. Third-party notice for the npm dependencies this site is scaffolded with — the
         // overlay's set for an EmDash site (#2088), the template's own otherwise (non-fatal, same
@@ -308,7 +312,12 @@ public actor SiteScaffolder {
         // commits, so a container runtime that clones it and runs `git checkout HEAD` fails and
         // the site can never preview.
         do { try await gitCommit(siteDir) }
-        catch { emit(.warning(step: "writingContent", problem: .firstSaveSkipped, detail: "Initial commit skipped: \(humanize(error))")) }
+        catch {
+            // With no history, a failed first commit is the same problem the owner was already
+            // told about: report it as such, so the wizard shows one row, not two (#2463 review).
+            emit(.warning(step: "writingContent", problem: historyStarted ? .firstSaveSkipped : .historyNotStarted,
+                          detail: "Initial commit skipped: \(humanize(error))"))
+        }
 
         // 5. Dependency install is handled by the selected runtime after scaffold.
         emit(.installing)

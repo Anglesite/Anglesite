@@ -31,6 +31,19 @@ struct ScaffoldProblemCopyTests {
         #expect(ScaffoldProblemCopy.details(of: [.creatingFolder, .copyingTemplate]) == nil)
     }
 
+    @Test("a repeated warning shows one row; Show Details keeps both details")
+    func repeatedWarningShowsOneRow() {
+        let progress: [SiteScaffolder.ScaffoldStep] = [
+            .applyingTheme,
+            .warning(step: "applyingTheme", problem: .themeNotApplied, detail: "a"),
+            .warning(step: "applyingTheme", problem: .themeNotApplied, detail: "b"),
+            .registering,
+        ]
+        let rows = ScaffoldProblemCopy.visibleRows(progress)
+        #expect(rows.count == 3)
+        #expect(ScaffoldProblemCopy.details(of: progress) == "a\n\nb")
+    }
+
     @Test("a registry failure doesn't say nothing was created: the site exists on disk")
     func registryFailureSaysTheSiteExists() {
         let text = ScaffoldProblemCopy.text(for: .couldNotAddToList)
