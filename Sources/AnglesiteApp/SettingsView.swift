@@ -122,7 +122,12 @@ private struct AgentsSettingsView: View {
     @State private var agents: [ACPAgentConnection] = []
     @State private var editingAgent: ACPAgentConnection?
     @State private var isPresentingEditor = false
-    @State private var loadError: String?
+    /// The ACP Agents section's failed load (#2292): owner copy, raw reason under Show Details.
+    /// Kept apart from `actionFailure` so a save or remove can't hide it, and a reload can't hide a
+    /// failed save or remove.
+    @State private var loadFailure: OwnerFacingCopy.Failure?
+    /// The ACP Agents section's last failed save or remove (#2292).
+    @State private var actionFailure: OwnerFacingCopy.Failure?
 
     private let store = ACPAgentStore()
 
@@ -170,7 +175,9 @@ private struct AgentsSettingsView: View {
             }
 
             Section("ACP Agents") {
-                if agents.isEmpty {
+                // After a failed load the list is empty but the saved agents are unchanged, so the
+                // failure note speaks instead of the empty-state text.
+                if agents.isEmpty, loadFailure == nil {
                     Text("No agents configured.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -193,8 +200,11 @@ private struct AgentsSettingsView: View {
                     editingAgent = nil
                     isPresentingEditor = true
                 }
-                if let loadError {
-                    Text(loadError).font(.caption).foregroundStyle(.red)
+                if let loadFailure {
+                    FailureNote(failure: loadFailure)
+                }
+                if let actionFailure {
+                    FailureNote(failure: actionFailure)
                 }
             }
         }
@@ -209,9 +219,10 @@ private struct AgentsSettingsView: View {
                     } else {
                         try store.add(saved)
                     }
-                    reload()
+                    actionFailure = nil
+                    reload(afterChange: true)
                 } catch {
-                    loadError = String(localized: "couldn't save: \(error.localizedDescription)")
+                    actionFailure = SettingsFailure.saveAgent(saved.name, error)
                 }
                 isPresentingEditor = false
             } onCancel: {
@@ -220,12 +231,14 @@ private struct AgentsSettingsView: View {
         }
     }
 
-    private func reload() {
+    /// `afterChange`: this reload follows a save or remove that succeeded (see
+    /// `SettingsFailure.loadAgents`).
+    private func reload(afterChange: Bool = false) {
         do {
             agents = try store.load()
-            loadError = nil
+            loadFailure = nil
         } catch {
-            loadError = String(localized: "couldn't load agents: \(error.localizedDescription)")
+            loadFailure = SettingsFailure.loadAgents(error, afterChange: afterChange)
         }
     }
 
@@ -243,9 +256,10 @@ private struct AgentsSettingsView: View {
             if activeAssistantBackend == "acp:\(agent.id.uuidString)" {
                 activeAssistantBackend = "foundationModels"
             }
-            reload()
+            actionFailure = nil
+            reload(afterChange: true)
         } catch {
-            loadError = String(localized: "couldn't remove agent: \(error.localizedDescription)")
+            actionFailure = SettingsFailure.removeAgent(agent.name, error)
         }
     }
 

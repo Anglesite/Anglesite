@@ -62,3 +62,23 @@ struct FailureDetailsSheet: View {
         .accessibilityIdentifier("failure-details-sheet")
     }
 }
+
+/// A failure shown inline (#2292): a yellow warning label with the owner summary, then the raw
+/// reason under a closed Show Details disclosure when there is one.
+struct FailureNote: View {
+    let failure: OwnerFacingCopy.Failure
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Label {
+                Text(failure.summary)
+            } icon: {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
+            }
+            .font(.caption)
+            if let detail = failure.detail {
+                FailureDetailsView(detail: detail)
+            }
+        }
+    }
+}
