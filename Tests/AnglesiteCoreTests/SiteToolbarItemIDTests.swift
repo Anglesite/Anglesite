@@ -33,6 +33,7 @@ struct SiteToolbarItemIDTests {
             "websiteInspector",
             "saveStatus",
             "publishStatus",
+            "setupTasks",
         ])
     }
 
@@ -66,6 +67,7 @@ struct SiteToolbarItemIDTests {
             "websiteInspector",
             "saveStatus",
             "publishStatus",
+            "setupTasks",
         ])
         #expect(hidden == [
             "graph",
