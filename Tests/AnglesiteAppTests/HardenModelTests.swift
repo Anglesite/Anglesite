@@ -217,7 +217,7 @@ struct HardenModelTests {
         let reader = StubCloudflareReader(zoneID: "z1")
         reader.resolveZoneIDError = CloudflareError.unauthorized
         let failed = try await failedPhase(after: reader)
-        #expect(failed?.message == "Anglesite couldn't read the settings for example.com from Cloudflare. Nothing was changed. Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs permission to read zone settings and DNS. Then try again.")
+        #expect(failed?.message == "Anglesite couldn't read the settings for example.com from Cloudflare. Nothing was changed. Your Cloudflare sign-in doesn't allow this. Sign in again in Settings, then try again.")
         #expect(failed?.detail?.isEmpty == false)
     }
 

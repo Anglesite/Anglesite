@@ -2070,9 +2070,6 @@
     "Check the server name in Source, then search again." : {
 
     },
-    "Check the spelling of the domain, and check that it is in the Cloudflare account connected in Settings ▸ Advanced ▸ Credentials. Then try again." : {
-
-    },
     "Check the spelling. If the address is new, add it to Cloudflare first, or sign in again in Settings." : {
 
     },
@@ -2080,33 +2077,6 @@
 
     },
     "Check whether Siri workflows are ready for this site" : {
-
-    },
-    "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials." : {
-
-    },
-    "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs AI Search Edit permission. Then try again." : {
-
-    },
-    "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs Account Settings Read permission. Then try again." : {
-
-    },
-    "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs Registrar permission. Then try again." : {
-
-    },
-    "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs Zone Read permission. Then try again." : {
-
-    },
-    "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs permission to edit zone settings and DNS. Then try again." : {
-
-    },
-    "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs permission to read and change zone settings. Then try again." : {
-
-    },
-    "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs permission to read zone settings and DNS. Then try again." : {
-
-    },
-    "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs permission to read zones and edit DNS. Then try again." : {
 
     },
     "Check your address settings" : {

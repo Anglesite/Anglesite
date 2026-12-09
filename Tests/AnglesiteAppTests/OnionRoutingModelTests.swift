@@ -62,7 +62,7 @@ struct OnionRoutingModelTests {
         }
         // Three-part owner copy; the token-permission hint stays under Show Details (#2292).
         #expect(title == "Couldn't Check Onion Routing")
-        #expect(message == "Anglesite couldn't find missing.com in your Cloudflare account. Nothing was changed. Check the spelling of the domain, and check that it is in the Cloudflare account connected in Settings ▸ Advanced ▸ Credentials. Then try again.")
+        #expect(message == "Anglesite can't find missing.com in your Cloudflare account. Nothing was changed. Check the spelling. If the address is new, add it to Cloudflare first, or sign in again in Settings.")
         #expect(detail?.contains("Zone Read") == true)
     }
 
@@ -86,7 +86,7 @@ struct OnionRoutingModelTests {
             return
         }
         #expect(title == "Couldn't Turn On Onion Routing")
-        #expect(message == "Anglesite couldn't turn on Onion Routing for example.com. The setting is unchanged. Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs permission to read and change zone settings. Then try again.")
+        #expect(message == "Anglesite couldn't turn on Onion Routing for example.com. The setting is unchanged. Your Cloudflare sign-in doesn't allow this. Sign in again in Settings, then try again.")
         #expect(detail?.contains("unauthorized") == true)
     }
 

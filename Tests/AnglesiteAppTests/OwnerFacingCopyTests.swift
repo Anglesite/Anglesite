@@ -235,6 +235,26 @@ struct OwnerFacingCopyTests {
         #expect(OwnerFacingCopy.cloudflare(.http(status: 503)).detail?.contains("503") == true)
     }
 
+    @Test("a refused Cloudflare credential sends the owner to sign in again, never to token permissions (#2291, #2292)")
+    func refusedCredentialStepsNameTheSignIn() {
+        let steps = [
+            CloudflareFailureCopy.signInAgainStep,
+            CloudflareFailureCopy.nextStep(forCloudflare: .unauthorized, tokenStep: CloudflareFailureCopy.signInAgainStep),
+            CloudflareApplyFailure.applyTokenStep,
+            CloudflareApplyFailure.readTokenStep,
+            DomainFailureCopy.dnsTokenStep,
+            AISearchModel.lookupTokenStep,
+            AISearchModel.provisionTokenStep,
+            AgentReadinessFailure.scan(CloudflareError.unauthorized).summary,
+        ]
+        for step in steps {
+            #expect(!Self.usesCloudflareJargon(step), "leaked jargon: \(step)")
+            #expect(!Self.usesForbiddenVocabulary(step), "leaked vocabulary: \(step)")
+        }
+        // Agrees with the domain tools' shared unauthorized copy.
+        #expect(OwnerFacingCopy.cloudflare(.unauthorized).summary == CloudflareFailureCopy.signInAgainStep)
+    }
+
     // MARK: Preview (#2292)
 
     private static let previewMessages = [
