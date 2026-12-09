@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import AnglesiteCore
 
 /// Left pane: the component's structure outline plus the drag-and-drop palette (design spec
@@ -11,6 +12,8 @@ import AnglesiteCore
 struct ComponentEditorOutlinePane: View {
     @Bindable var model: ComponentEditorModel
     let onExtract: (String) -> Void
+    /// The window's undo manager, handed to the model's outline undo (#2316).
+    @Environment(\.undoManager) private var undoManager
 
     var body: some View {
         VStack(spacing: 0) {
@@ -22,6 +25,19 @@ struct ComponentEditorOutlinePane: View {
             // Edit ▸ Move Up / Move Down (⌥⌘↑/↓) for the selected node, live while this list has
             // focus (#2293). `BlockMoveMenuItems` reads it.
             .focusedValue(\.outlineMoveActions, outlineMoveActions)
+            // Edit ▸ Cut / Paste for outline nodes (#2316), live while this list has focus.
+            // Copy isn't offered: the outline can't read a node's markup without removing it.
+            // A nil Cut action leaves the modifier attached and shows Cut disabled.
+            .onCutCommand(perform: model.canCutNode(model.selectedNodeID) ? {
+                if let id = model.selectedNodeID { Task { await model.cutNode(id) } }
+                return []
+            } : nil)
+            .onPasteCommand(
+                of: [.anglesiteWYSIWYGBlockClipboard],
+                validator: { _ in model.canPasteNode() ? true : nil },
+                perform: { _ in Task { await model.pasteNode() } })
+            .onAppear { model.undoCoordinator.undoManager = undoManager }
+            .onChange(of: undoManager) { _, newValue in model.undoCoordinator.undoManager = newValue }
             Divider()
             paletteView
                 .frame(height: 160)
@@ -66,6 +82,18 @@ struct ComponentEditorOutlinePane: View {
                 }
                 Divider()
             }
+            // Cut / Paste (#2316): move a node anywhere, even to another component or a page.
+            // Paste goes after this row.
+            Button("Cut") {
+                Task { await model.cutNode(row.node.id) }
+            }
+            .disabled(!model.canCutNode(row.node.id))
+            Button("Paste") {
+                model.selectedNodeID = row.node.id
+                Task { await model.pasteNode() }
+            }
+            .disabled(!model.canPasteNode())
+            Divider()
             // The non-drag alternative to reordering by drag (#2293, WCAG 2.2 SC 2.5.7).
             // Disabled, not hidden, at the first/last place.
             Button("Move Up") {

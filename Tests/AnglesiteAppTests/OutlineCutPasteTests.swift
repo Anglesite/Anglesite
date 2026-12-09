@@ -1,0 +1,216 @@
+import Testing
+import AppKit
+import Foundation
+@testable import AnglesiteAppCore
+@testable import AnglesiteCore
+
+/// Cut / Paste and undo in the Component Editor outline (#2316): the keyboard way to move a node
+/// far, into another parent, or to another component or page, without a drag (WCAG 2.2 SC 2.5.7).
+@Suite("Component Editor outline Cut / Paste (#2316)")
+@MainActor
+struct OutlineCutPasteTests {
+    private static let componentPath = "src/components/Card.astro"
+    private let blockType = NSPasteboard.PasteboardType(WYSIWYGBlockClipboardPayload.pasteboardType)
+
+    /// Answers every write with `reply(message)` and records what it was sent.
+    final class ScriptedRouter: EditRouter {
+        var messages: [EditMessage] = []
+        var reply: (EditMessage) -> EditReply
+        init(reply: @escaping (EditMessage) -> EditReply) { self.reply = reply }
+        func apply(_ message: EditMessage) async -> EditReply {
+            messages.append(message)
+            return reply(message)
+        }
+    }
+
+    /// A flat template: n0 → one childless node per tag, numbered n1, n2, … the way the sidecar
+    /// renumbers after each write. A tag starting with an upper-case letter is a component.
+    static func freshModel(version: String, tags: [String]) throws -> ComponentModel {
+        let children = tags.enumerated().map { index, tag in
+            let kind = tag.first?.isUppercase == true ? "component" : "element"
+            return #"{"id": "n\#(index + 1)", "kind": "\#(kind)", "tag": "\#(tag)", "attrs": [], "span": [0, 0], "loc": null, "children": []}"#
+        }
+        let json = """
+        {"version": "\(version)", "path": "\(componentPath)",
+         "template": {"id": "n0", "kind": "fragment", "tag": null, "attrs": [], "span": [0, 200], "loc": null,
+          "children": [\(children.joined(separator: ","))]},
+         "frontmatter": null, "styles": [], "clientScript": null}
+        """
+        return try JSONDecoder().decode(ComponentModel.self, from: Data(json.utf8))
+    }
+
+    /// The sidecar's reversal of a delete: re-insert the raw markup with its imports.
+    static func reinsert(markup: String, imports: [JSONValue] = [], version: String = "v2") -> JSONValue {
+        .object([
+            "path": .string(componentPath), "baseVersion": .string(version), "parentId": .string("n0"), "index": .int(2),
+            "node": .object(["kind": .string("raw"), "markup": .string(markup), "imports": .array(imports)]),
+        ])
+    }
+
+    /// Fixture (`ComponentEditorModelDraftStateTests.fixtureJSON`):
+    /// n0 → [n1 section → [n2 p, n3 span], n4 aside, n5 Badge]. `siteID` is the open site.
+    private func loadedModel(router: EditRouter, siteID: String = "site-a") async -> ComponentEditorModel {
+        let json = ComponentEditorModelDraftStateTests.fixtureJSON
+        let client = ComponentModelClient(toolCaller: { _, _ in
+            MCPClient.ToolCallResult(content: [.init(type: "text", text: json)], isError: false)
+        })
+        let root = URL(fileURLWithPath: "/tmp/anglesite-outline-cut-\(UUID().uuidString)")
+        let site = CurrentSite(id: siteID, packageURL: root, sourceDirectory: root)
+        let context = ComponentEditorContext(
+            baseURL: nil, modelClient: client, sourceRoot: root, site: site, editRouter: router)
+        let file = FileRef(url: root.appending(path: Self.componentPath), group: .components, name: "Card.astro")
+        let model = ComponentEditorModel(file: file, context: context)
+        await model.load()
+        return model
+    }
+
+    /// Cutting n4 (`<aside></aside>`) answers with the tree without it and the reinsert reversal.
+    private func cutAsideRouter() throws -> ScriptedRouter {
+        let afterCut = try Self.freshModel(version: "v2", tags: ["section", "Badge"])
+        return ScriptedRouter { _ in
+            EditReply(id: "x", status: .applied, message: nil, model: afterCut,
+                      inverseOp: "insertBlock", inverseComponent: Self.reinsert(markup: "<aside></aside>"))
+        }
+    }
+
+    @Test("Cut removes the node, clears the selection, and writes its markup as text and as a block")
+    func cutWritesPasteboard() async throws {
+        let router = try cutAsideRouter()
+        let model = await loadedModel(router: router)
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        model.selectedNodeID = "n4"
+
+        let cut = await model.cutNode("n4", pasteboard: pasteboard)
+
+        #expect(cut)
+        #expect(router.messages.map(\.op) == [EditMessage.Op.removeNode])
+        #expect(model.selectedNodeID == nil)
+        #expect(pasteboard.string(forType: .string) == "<aside></aside>")
+        let payload = try #require(pasteboard.data(forType: blockType).flatMap(WYSIWYGBlockClipboardPayload.decode))
+        #expect(payload.siteID == "site-a")
+        #expect(payload.content.markup == "<aside></aside>")
+    }
+
+    @Test("the template root can't be cut, and nothing is sent")
+    func rootCantBeCut() async throws {
+        let router = try cutAsideRouter()
+        let model = await loadedModel(router: router)
+
+        #expect(!model.canCutNode("n0"))
+        #expect(!model.canCutNode(nil))
+        #expect(model.canCutNode("n4"))
+        #expect(!(await model.cutNode("n0", pasteboard: NSPasteboard.withUniqueName())))
+        #expect(router.messages.isEmpty)
+    }
+
+    @Test("a Cut whose reply has no markup says to undo, and leaves the pasteboard alone")
+    func cutWithoutMarkup() async {
+        let router = ScriptedRouter { _ in EditReply(id: "x", status: .applied, message: nil) }
+        let model = await loadedModel(router: router)
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        pasteboard.setString("before", forType: .string)
+
+        let cut = await model.cutNode("n4", pasteboard: pasteboard)
+
+        #expect(cut)
+        #expect(model.writeError != nil)
+        #expect(pasteboard.string(forType: .string) == "before")
+    }
+
+    @Test("Paste inserts the markup and imports after the selected node, and selects the new node")
+    func pasteAfterSelection() async throws {
+        let afterPaste = try Self.freshModel(version: "v3", tags: ["section", "aside", "p", "Badge"])
+        let router = ScriptedRouter { _ in EditReply(id: "x", status: .applied, message: nil, model: afterPaste) }
+        let model = await loadedModel(router: router)
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let imports: [JSONValue] = [.object(["localName": .string("Pill"), "componentPath": .string("src/components/Pill.astro")])]
+        let payload = try #require(WYSIWYGBlockClipboardPayload.cutNode(
+            kind: .element, componentName: "p",
+            deleteInverse: WireInverse(op: "insertBlock", component: Self.reinsert(markup: "<p><Pill /></p>", imports: imports)),
+            siteID: "site-a"))
+        pasteboard.clearContents()
+        pasteboard.setData(try #require(payload.encoded()), forType: blockType)
+        model.selectedNodeID = "n4"
+
+        #expect(model.canPasteNode(pasteboard: pasteboard))
+        let pasted = await model.pasteNode(pasteboard: pasteboard)
+
+        #expect(pasted)
+        let message = try #require(router.messages.last)
+        #expect(message.op == EditMessage.Op.insertNode)
+        guard case .object(let fields)? = message.component, case .object(let node)? = fields["node"] else {
+            Issue.record("insert-node has no node"); return
+        }
+        #expect(fields["parentId"] == .string("n0"))
+        #expect(fields["index"] == .int(2))
+        #expect(node["kind"] == .string("raw"))
+        #expect(node["markup"] == .string("<p><Pill /></p>"))
+        #expect(model.selectedNodeID == "n3")
+    }
+
+    @Test("Paste refuses a block from another site, and a component's own use inside itself")
+    func pasteRefusals() async throws {
+        let router = ScriptedRouter { _ in EditReply(id: "x", status: .applied, message: nil) }
+        let model = await loadedModel(router: router)
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+
+        func put(siteID: String, imports: [JSONValue]) throws {
+            let payload = try #require(WYSIWYGBlockClipboardPayload.cutNode(
+                kind: .astro, componentName: "Card",
+                deleteInverse: WireInverse(op: "insertBlock", component: Self.reinsert(markup: "<Card />", imports: imports)),
+                siteID: siteID))
+            pasteboard.clearContents()
+            pasteboard.setData(try #require(payload.encoded()), forType: blockType)
+        }
+
+        try put(siteID: "site-b", imports: [])
+        #expect(!model.canPasteNode(pasteboard: pasteboard))
+
+        try put(siteID: "site-a", imports: [.object(["localName": .string("Card"), "componentPath": .string(Self.componentPath)])])
+        #expect(!model.canPasteNode(pasteboard: pasteboard))
+        #expect(!(await model.pasteNode(pasteboard: pasteboard)))
+        #expect(router.messages.isEmpty)
+    }
+
+    @Test("Undo Cut replays the sidecar's reinsert, verbatim")
+    func undoCut() async throws {
+        let router = try cutAsideRouter()
+        let model = await loadedModel(router: router)
+        let undoManager = UndoManager()
+        undoManager.groupsByEvent = false // no run loop in a test; see WYSIWYGUndoCoordinator's doc
+        model.undoCoordinator.undoManager = undoManager
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+
+        await model.cutNode("n4", pasteboard: pasteboard)
+        #expect(undoManager.undoActionName == "Cut")
+        undoManager.undo()
+        await model.undoCoordinator.pendingPerform?.value
+
+        let replay = try #require(router.messages.last)
+        #expect(replay.op == "insertBlock")
+        #expect(replay.component == Self.reinsert(markup: "<aside></aside>"))
+        #expect(undoManager.canRedo)
+    }
+
+    @Test("a write with no undo, like a style edit, drops the outline's undo steps")
+    func plainWriteDropsUndo() async throws {
+        let router = try cutAsideRouter()
+        let model = await loadedModel(router: router)
+        let undoManager = UndoManager()
+        undoManager.groupsByEvent = false
+        model.undoCoordinator.undoManager = undoManager
+
+        await model.cutNode("n4", pasteboard: NSPasteboard.withUniqueName())
+        #expect(undoManager.canUndo)
+        router.reply = { _ in EditReply(id: "x", status: .applied, message: nil) }
+        await model.setAttr(nodeId: "n1", name: "class", value: nil)
+
+        #expect(!undoManager.canUndo)
+    }
+}
