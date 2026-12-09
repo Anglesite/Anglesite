@@ -357,6 +357,9 @@ public actor DeployCommand {
         // `.unsupported` falls back to the plain build step and gets NO post-build verification;
         // we must not claim protection that never ran.
         onProgress?(.deployBuilding)
+        // #2315: the owner's Cancel applies from here (hosting resources are created and
+        // recorded by `prepare` above) until `commitToPublish()` just before the upload.
+        PublishCancellation.current?.openForCancel()
         var wellKnownArtifactWarnings: [PreDeployCheck.ScanWarning] = []
         let buildResult: DeployStepResult
         switch await executor.runBuildWithClaimManifest(
@@ -372,9 +375,17 @@ public actor DeployCommand {
                 environment: baseEnvironment,
                 source: "deploy:\(siteID):build"
             )
+            if PublishCancellation.current?.isCanceled == true {
+                return .failed(reason: PublishCancellation.canceledReason, exitCode: nil)
+            }
         case .cancelled:
             return .failed(reason: "build was terminated", exitCode: nil)
         case .completed(let stepResult, let seamResult):
+            // #2315: a build the owner stopped was terminated; its partial findings are not a
+            // verdict, so they must not reach `onPreflight` or read as `.blocked`.
+            if PublishCancellation.current?.isCanceled == true {
+                return .failed(reason: PublishCancellation.canceledReason, exitCode: nil)
+            }
             buildResult = stepResult
             // A failed build that still reported findings is the runtime's own collision rejection
             // (`scripts/well-known.ts check` writes ONLY the blocking findings before exiting
@@ -424,6 +435,11 @@ public actor DeployCommand {
             environment: baseEnvironment,
             source: "deploy:\(siteID):preflight"
         )
+        // #2315: a preflight the owner stopped was terminated mid-scan; its partial report is
+        // not a verdict, so it must not reach `onPreflight` or read as `.blocked`.
+        if PublishCancellation.current?.isCanceled == true {
+            return .failed(reason: PublishCancellation.canceledReason, exitCode: nil)
+        }
         var preflightOutcome = Self.parseScanReport(output: preflightResult.output, exitCode: preflightResult.exitCode)
         // Swift-computed warnings, not emitted by the JS scan script — merged into the outcome
         // the same way `RouteCoverageScanner`'s `.orphanedRoute` findings always have been.
@@ -453,6 +469,12 @@ public actor DeployCommand {
             return .blocked(failures: failures, warnings: warnings)
         case .error(let reason):
             return .failed(reason: "pre-deploy scan could not run: \(reason)", exitCode: nil)
+        }
+
+        // #2315: the point after which Cancel no longer applies. Atomic with
+        // `PublishCancellation.requestCancel()`, so a Cancel and the upload never both happen.
+        if PublishCancellation.current?.commitToPublish() == false {
+            return .failed(reason: PublishCancellation.canceledReason, exitCode: nil)
         }
 
         // Hand off to the target: publish the build and perform any post-publish effects

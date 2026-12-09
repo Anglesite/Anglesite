@@ -26,9 +26,14 @@ in Chrome, so for libwebrtc the check reads OSV's Chromium advisories (the Debia
 package) whose text says "... in WebRTC in Google Chrome prior to <version>", and takes the
 milestone of that version as the fix milestone F. With the pin at milestone P and the latest
 stasel/WebRTC build at L: P < F <= L is a fix the update brings (a security update, 7-day
-deadline, as for libgit2); F > L has no build yet; F == P is reported as
-"may be missing", because a fix in a later point release of the pinned milestone may or may not
-be in the stasel build.
+deadline, as for libgit2); F > L has no build yet; F == P is a fix in a point release of the
+pinned milestone. For F == P the check reads the WebRTC branch and commit the pinned build was
+made from (its release notes, written by stasel/WebRTC's release.py from build.sh's metadata;
+GitHub API, GH_TOKEN if set) and compares the commit with the current head of that branch on
+webrtc.googlesource.com (#2435). The same commit means the build has every WebRTC fix of the
+milestone, and the advisories are reported as covered. A different commit, or a failed lookup,
+leaves them "may be missing". A fix the Chromium advisory places outside libwebrtc (e.g. Blink) is
+not in the app either way.
 
 Prints a Markdown report. Exits 0 when every lookup worked (behind or not), 1 when a lookup failed,
 so a broken check shows as a red scheduled run rather than as silence.
@@ -59,6 +64,8 @@ COMPONENTS = {
 
 STABLE_TAG_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 OSV_QUERY_URL = "https://api.osv.dev/v1/query"
+STASEL_RELEASE_URL = "https://api.github.com/repos/stasel/WebRTC/releases/tags/{tag}"
+WEBRTC_SOURCE = "https://webrtc.googlesource.com/src"
 CHROME_STABLE_URL = "https://chromiumdash.appspot.com/fetch_releases?channel=Stable&platform=Mac&num=1"
 # docs/specs/2026-12-08-native-dependency-update-lag-decision.md: libwebrtc may trail Chrome stable
 # by at most one milestone.
@@ -228,6 +235,49 @@ def osv_vulns(base_query):
             return vulns
 
 
+def parse_release_notes(body):
+    """(branch, commit) a stasel/WebRTC release was built from, from the notes its release.py writes."""
+    branch = re.search(r"WebRTC Branch: \[([^\]\s]+)\]", body or "")
+    commit = re.search(r"WebRTC Commit: `([0-9a-f]{40})`", body or "")
+    if not branch or not commit:
+        raise RuntimeError("the release notes name no WebRTC branch and commit")
+    return branch.group(1), commit.group(1)
+
+
+def apply_branch_coverage(result, branch, built_commit, branch_head):
+    """Same-milestone fixes are covered when the build is the current head of its WebRTC branch."""
+    result["webrtc_branch"] = branch
+    result["webrtc_built_commit"] = built_commit
+    result["webrtc_branch_head"] = branch_head
+    if result.get("advisories_same_milestone") and built_commit == branch_head:
+        result["advisories_same_milestone_covered"] = result["advisories_same_milestone"]
+        result["advisories_same_milestone"] = []
+    return result
+
+
+def release_notes(tag):
+    req = urllib.request.Request(STASEL_RELEASE_URL.format(tag=tag),
+                                 headers={"Accept": "application/vnd.github+json"})
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    if token:  # the Actions token avoids the shared runner IP's unauthenticated rate limit
+        req.add_header("Authorization", f"Bearer {token}")
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.load(r).get("body", "")
+
+
+def check_branch_coverage(result):
+    """Looks up the commits for apply_branch_coverage; on failure the advisories stay 'may be missing'."""
+    try:
+        branch, built = parse_release_notes(release_notes(result["pinned"]))
+        heads = git("ls-remote", WEBRTC_SOURCE, f"refs/{branch}").split()
+        if not heads:
+            raise RuntimeError(f"{WEBRTC_SOURCE} has no refs/{branch}")
+        apply_branch_coverage(result, branch, built, heads[0])
+    except Exception as e:  # narrows a warning only; never fails the check
+        result["branch_coverage_error"] = e.stderr.strip() if isinstance(e, subprocess.CalledProcessError) else str(e)
+    return result
+
+
 def submodule_commit(repo_url, revision, path):
     with tempfile.TemporaryDirectory() as d:
         git("init", "-q", d)
@@ -265,6 +315,8 @@ def check(repo_root):
                 apply_advisories(result, pinned_ids, latest_ids)
             if "osv_chromium" in c:
                 apply_webrtc_advisories(result, webrtc_fix_milestones(osv_vulns({"package": c["osv_chromium"]})))
+                if result.get("advisories_same_milestone"):
+                    check_branch_coverage(result)
         except (subprocess.CalledProcessError, RuntimeError, KeyError, ValueError, OSError) as e:
             detail = e.stderr.strip() if isinstance(e, subprocess.CalledProcessError) else str(e)
             errors.append(f"{name}: {detail}")
@@ -296,7 +348,8 @@ def report(results, errors):
                          f"{MAX_WEBRTC_MILESTONES_BEHIND} milestone behind.")
     for r in results:
         if "advisories_fixed" in r:
-            if not (r["advisories_fixed"] or r["advisories_unfixed"] or r.get("advisories_same_milestone")):
+            if not (r["advisories_fixed"] or r["advisories_unfixed"] or r.get("advisories_same_milestone")
+                    or r.get("advisories_same_milestone_covered")):
                 lines.append(f"\nOSV lists no advisory against {r['component']} {r['pinned']}.")
             if r["advisories_unfixed"]:
                 lines.append(f"\nOSV lists {', '.join(r['advisories_unfixed'])} against {r['component']} {r['pinned']} "
@@ -304,6 +357,17 @@ def report(results, errors):
             if r.get("advisories_same_milestone"):
                 lines.append(f"\nChrome fixed {', '.join(r['advisories_same_milestone'])} in a point release of the "
                              f"pinned milestone; the {r['component']} {r['pinned']} build may lack them.")
+                if r.get("webrtc_branch_head"):
+                    lines.append(f"\nThe {r['pinned']} build is WebRTC {r['webrtc_branch']} at "
+                                 f"{r['webrtc_built_commit'][:12]}; the branch head is now {r['webrtc_branch_head'][:12]}, "
+                                 f"so later commits on the branch may hold these fixes.")
+                elif r.get("branch_coverage_error"):
+                    lines.append(f"\nCould not compare the build with its WebRTC branch: {r['branch_coverage_error']}")
+            if r.get("advisories_same_milestone_covered"):
+                lines.append(f"\nChrome fixed {', '.join(r['advisories_same_milestone_covered'])} in a point release of the "
+                             f"pinned milestone. The {r['component']} {r['pinned']} build is WebRTC {r['webrtc_branch']} at "
+                             f"{r['webrtc_built_commit'][:12]}, the current head of that branch, so it has every WebRTC "
+                             f"fix of that milestone.")
     for e in errors:
         lines.append(f"\nLookup failed: {e}")
     return "\n".join(lines) + "\n"

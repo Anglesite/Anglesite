@@ -4,10 +4,12 @@ import AnglesiteCore
 
 /// Slide-up drawer that hosts a deploy in progress and its terminal result.
 ///
-/// Three states drive the body:
-///   - `.running`  → phase progress strip + the named step ("Step 2 of 4: …")
+/// Four states drive the body:
+///   - `.running`  → phase progress strip + the named step ("Step 2 of 4: …"), and Stop
+///     Publishing while the site is being built or checked (#2315)
 ///   - `.succeeded` → "Published", the public address, Share / Open buttons
 ///   - `.failed`   → reason banner + Copy Log
+///   - `.canceled` → "Publishing stopped. Nothing on your site changed. New changes wait until you choose Publish Site."
 ///
 /// The raw log is technical detail, so it sits behind Show Details (#2296; Meridian: "Technical
 /// detail lives behind Show Details") rather than always on screen.
@@ -92,6 +94,11 @@ struct DeployDrawerView: View {
                        currentMilestonePhase: model.currentMilestonePhase,
                        milestoneInProgress: model.currentMilestone != nil) {
                     Text(Self.caption(for: step)).font(.caption).foregroundStyle(.secondary)
+                }
+                // #2322 review: a Stop pressed just as the upload began can't take effect; say so.
+                if case .running = model.phase, model.stopCameTooLate {
+                    Text("Too late to stop: your changes are already going online.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 if case .succeeded = model.phase, case .dirty = model.sourceBundleStatus {
                     Text("Recent changes aren't in the copy used by CMS Mode yet.")
@@ -188,6 +195,11 @@ struct DeployDrawerView: View {
             Image(systemName: "exclamationmark.octagon.fill")
                 .foregroundStyle(.red).font(.title3)
                 .accessibilityHidden(true)
+        case .canceled:
+            // Not red: stopping removed nothing (Meridian keeps red for removing data).
+            Image(systemName: "stop.circle")
+                .foregroundStyle(.secondary).font(.title3)
+                .accessibilityHidden(true)
         case .idle, .blocked, .workerNameConflict, .webmentionPaidPlanConfirmationNeeded, .domainConfigDrift:
             Image(systemName: "shippingbox").font(.title3)
                 .accessibilityHidden(true)
@@ -199,6 +211,7 @@ struct DeployDrawerView: View {
         case .running: return "Publishing \(siteName)…"
         case .succeeded: return "Published"
         case .failed: return "Couldn't publish"
+        case .canceled: return String(localized: "Publishing stopped")
         case .idle, .blocked, .workerNameConflict, .webmentionPaidPlanConfirmationNeeded, .domainConfigDrift: return siteName
         }
     }
@@ -223,6 +236,8 @@ struct DeployDrawerView: View {
             return String(format: "Finished in %.1f seconds", duration)
         case .failed(let reason, let exit):
             return OwnerFacingCopy.operation(reason: reason, exitCode: exit).summary
+        case .canceled:
+            return String(localized: "Nothing on your site changed. New changes wait until you choose Publish Site.")
         default:
             return nil
         }
@@ -326,6 +341,7 @@ struct DeployDrawerView: View {
         case .succeeded(let url, _): return .succeeded(url: url.absoluteString)
         case .failed(let reason, let exit):
             return .failed(reason: OwnerFacingCopy.operation(reason: reason, exitCode: exit).summary)
+        case .canceled: return .canceled
         case .idle, .blocked, .workerNameConflict, .webmentionPaidPlanConfirmationNeeded, .domainConfigDrift: return .inactive
         }
     }
@@ -335,8 +351,32 @@ struct DeployDrawerView: View {
     /// since the log is still streaming.
     private var canCopyLog: Bool {
         switch model.phase {
-        case .succeeded, .failed: return true
+        case .succeeded, .failed, .canceled: return true
         case .idle, .running, .blocked, .workerNameConflict, .webmentionPaidPlanConfirmationNeeded, .domainConfigDrift: return false
+        }
+    }
+
+    /// Presses Stop Publishing; if the upload already began, VoiceOver hears why nothing stopped
+    /// (the caption under the title says the same for everyone).
+    private func stopPublishing() {
+        guard !model.cancelPublish(), model.stopCameTooLate,
+              AppSettings.shared.announcesLiveUpdates else { return }
+        AccessibilityNotification.Announcement(
+            String(localized: "Too late to stop: your changes are already going online.")).post()
+    }
+
+    /// Cancel is offered only while it can still work (#2315): a publish the owner started, while
+    /// the site is being built or checked. `runIsCancellable` goes false the moment the gate
+    /// commits to the upload — before the "Putting your site online" milestone, which can follow
+    /// a network round trip (#2322 review) — and `DeployModel.cancelPublish()` refuses a press
+    /// that still loses the race.
+    private var showsStopPublishing: Bool {
+        guard model.isRunning, model.runIsCancellable,
+              let step = DeployPanelProgress.step(currentMilestonePhase: model.currentMilestonePhase)
+        else { return false }
+        switch step.kind {
+        case .preparingPages, .checkingSite: return true
+        case .puttingOnline, .finishingUp, .notifyingOtherSites: return false
         }
     }
 
@@ -344,6 +384,17 @@ struct DeployDrawerView: View {
         HStack {
             Button(showsDetails ? "Hide Details" : "Show Details") {
                 showsDetails.toggle()
+            }
+            if model.cancelRequested {
+                Button("Stopping…") {}
+                    .disabled(true)
+            } else if showsStopPublishing {
+                // Named by outcome, and bordered: stopping removes nothing. Not the Esc
+                // shortcut — Esc keeps meaning Hide, which leaves the publish running.
+                Button("Stop Publishing") { stopPublishing() }
+                    // ⌘. is the Mac's "stop this operation" shortcut; Esc stays Hide.
+                    .keyboardShortcut(".", modifiers: .command)
+                    .help("Stop before anything goes public. Your edits stay saved.")
             }
             if canCopyLog {
                 Button("Copy Log") {

@@ -286,6 +286,29 @@ public enum ComponentStructureEditBuilder {
         )
     }
 
+    /// Builds the `duplicateBlock` message (#2351): the sidecar copies `nodeId`'s exact source
+    /// markup, children included, in again right after it, as its next sibling. The reply's
+    /// `inverse` is a `deleteBlock` of the copy, so the reply's `inverseNodeId` is the copy's id.
+    public static func duplicateBlock(
+        id: String,
+        path: String,
+        baseVersion: String,
+        nodeId: String
+    ) -> EditMessage {
+        EditMessage(
+            id: id,
+            path: path,
+            selector: nil,
+            op: EditMessage.Op.duplicateBlock,
+            component: .object([
+                "path": .string(path),
+                "baseVersion": .string(baseVersion),
+                "nodeId": .string(nodeId),
+            ]),
+            value: nil
+        )
+    }
+
     /// Builds the `editText` message: replace `textNodeId`'s rich-text runs. `runs` encodes to
     /// the sidecar's ACTUAL wire shape — `{text, marks: ("strong"|"em"|"code")[], href?}`
     /// (`apply-edit-schema.mjs`'s `runs` field, consumed by `text-run-edit.mjs`'s
@@ -308,37 +331,35 @@ public enum ComponentStructureEditBuilder {
                 "path": .string(path),
                 "baseVersion": .string(baseVersion),
                 "textNodeId": .string(textNodeId),
-                "runs": .array(runs.map(wireRun)),
+                "runs": .array(runs.flatMap { wireRuns($0) }),
             ]),
             value: nil
         )
     }
 
-    /// Maps one `RichTextRun` to the sidecar's flat `{text, marks, href?}` wire shape.
+    /// Flattens one `RichTextRun` into the sidecar's flat `{text, marks, href?}` wire runs.
     /// `.link` carries no mark of its own on the wire — the sidecar's `serializeRuns` wraps in
-    /// `<a href="...">` purely from `href`'s presence — so `.link` contributes `href` and an
-    /// empty `marks` array. `.children` (nested runs) has NO wire equivalent (the sidecar's
-    /// schema/serializer is a flat list, one level, no nesting) — deliberately dropped here
-    /// rather than mis-encoded; a run with non-empty `children` loses that nested content on the
-    /// wire, which is an honest, documented gap, not silent corruption.
-    private static func wireRun(_ run: RichTextRun) -> JSONValue {
-        var obj: [String: JSONValue] = ["text": .string(run.text)]
+    /// `<a href="...">` from `href` alone. A run with `children` (formatting inside formatting,
+    /// e.g. italic inside bold) becomes one wire run per innermost child, each with every mark
+    /// and link around it. Dropping the children instead, as this did before #2393, saved the
+    /// text with only the outer format and lost the inner one.
+    static func wireRuns(_ run: RichTextRun, marks: [String] = [], href: String? = nil) -> [JSONValue] {
+        var marks = marks
+        var href = href
         switch run.kind {
-        case .text:
-            obj["marks"] = .array([])
-        case .strong:
-            obj["marks"] = .array([.string("strong")])
-        case .em:
-            obj["marks"] = .array([.string("em")])
-        case .code:
-            obj["marks"] = .array([.string("code")])
+        case .text: break
+        case .strong, .em, .code:
+            if !marks.contains(run.kind.rawValue) { marks.append(run.kind.rawValue) }
         case .link:
-            obj["marks"] = .array([])
-            if let href = run.href {
-                obj["href"] = .string(href)
-            }
+            href = run.href ?? href
         }
-        return .object(obj)
+        if let children = run.children, !children.isEmpty {
+            return children.flatMap { wireRuns($0, marks: marks, href: href) }
+        }
+        let canonical = ["strong", "em", "code"].filter(marks.contains)
+        var obj: [String: JSONValue] = ["text": .string(run.text), "marks": .array(canonical.map(JSONValue.string))]
+        if let href { obj["href"] = .string(href) }
+        return [.object(obj)]
     }
 
     /// Builds the `setDesignToken` message: patch `token`'s value in `global.css`'s light

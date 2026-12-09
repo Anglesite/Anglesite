@@ -24,7 +24,18 @@ export interface Issue {
   /// The app uses it to point the owner at the problem. `excerpt` is masked on purpose: the scan
   /// must never copy a secret or a personal detail into its output, logs or the app.
   location?: IssueLocation;
+  /// A repair the app can make by itself for this finding (#2306). Set only where the repair is
+  /// mechanical and certain; the app offers it as a button and never applies it unasked.
+  fix?: IssueFix;
 }
+
+/**
+ * The repairs the app can make (owner decision, 2026-12-08, #2306):
+ * - `ignore-file`: add `file` to `.gitignore` and stop tracking it, so it is never pushed.
+ * - `mailto-link`: make the email at `location` a `mailto:` link, which this scan accepts as
+ *   published on purpose.
+ */
+export type IssueFix = "ignore-file" | "mailto-link";
 
 /** A 1-based line and column (UTF-16 code units, as JavaScript counts them) plus a masked excerpt. */
 export interface IssueLocation {
@@ -282,13 +293,29 @@ export function checkBlockedRoutes(content: string, file: string): Issue[] {
  * reason at directory scale. Phone/SSN patterns are unaffected by either. One issue per pattern
  * per file, matching the prior inline scan's behavior.
  */
+/** `<a … href="mailto:ADDRESS[?…]" …>TEXT</a>` where TEXT is plain text (no markup). Group 2 is
+ *  the address, group 3 the text, which `checkPII` trims before it compares them. Every part is
+ *  bounded by a delimiter it can't contain, so there is no backtracking between adjacent parts:
+ *  a `\s*` around the text would make a long whitespace run cubic (#2336 review). */
+const MAILTO_SELF_LINK =
+  /<a\s[^<>]*?href\s*=\s*(["'])mailto:([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})(?:\?[^"'<>]*)?\1[^<>]*>([^<]*)<\/a\s*>/gi;
+
+/** A built HTML page under `dist/`, the only place a `mailto-link` repair applies. */
+function isBuiltPage(file: string): boolean {
+  const normalized = file.replace(/\\/g, "/");
+  return normalized.startsWith("dist/") && normalized.toLowerCase().endsWith(".html");
+}
+
 export function checkPII(content: string, file: string): Issue[] {
   const issues: Issue[] = [];
   // Blanked to spaces, not removed, so match positions in it are positions in `content`.
-  const withoutMailtoLinks = content.replace(
-    /mailto:[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g,
-    (link) => " ".repeat(link.length),
-  );
+  // A link whose visible text is its own address (`<a href="mailto:X">X</a>`, what the
+  // `mailto-link` repair makes) is blanked whole: showing the address there is the same intent.
+  const withoutMailtoLinks = content
+    .replace(MAILTO_SELF_LINK, (link, _quote: string, target: string, text: string) =>
+      target.toLowerCase() === text.trim().toLowerCase() ? " ".repeat(link.length) : link,
+    )
+    .replace(/mailto:[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, (link) => " ".repeat(link.length));
   const normalized = file.replace(/\\/g, "/");
   const emailExempt = VENDORED_EMAIL_EXEMPT.some((dir) => dir.test(normalized));
   for (const { name, find } of PII_PATTERNS) {
@@ -302,6 +329,9 @@ export function checkPII(content: string, file: string): Issue[] {
         message: `Possible ${name} found`,
         file,
         location: locateMatch(content, match.index, match.length, name === "email" ? maskExcerpt : maskDigits),
+        // Only an email on a built page can become a link; a phone number or SSN has no safe
+        // automatic repair.
+        ...(name === "email" && isBuiltPage(file) ? { fix: "mailto-link" as const } : {}),
       });
     }
   }

@@ -53,6 +53,9 @@
         }
       }
     },
+    "%@ Replaces “%@”." : {
+
+    },
     "%@ already permits this use. Crawlers reading both your license and these signals will see them disagree." : {
 
     },
@@ -618,6 +621,9 @@
     "All types" : {
 
     },
+    "All your changes are saved." : {
+
+    },
     "Allow" : {
 
     },
@@ -783,6 +789,9 @@
     "Anglesite couldn't look up %@ on Cloudflare." : {
 
     },
+    "Anglesite couldn't make this email address a link. It's marked on the page: select it, then choose Format ▸ Add Link, or delete it." : {
+
+    },
     "Anglesite couldn't make website icons from that image." : {
 
     },
@@ -832,6 +841,9 @@
 
     },
     "Anglesite couldn't read your GitHub sign-in." : {
+
+    },
+    "Anglesite couldn't remove it. Show Details says how to fix it by hand." : {
 
     },
     "Anglesite couldn't remove the moderator." : {
@@ -892,6 +904,9 @@
 
     },
     "Anglesite couldn't save your answer." : {
+
+    },
+    "Anglesite couldn't save your changes to this file." : {
 
     },
     "Anglesite couldn't save your changes to this page." : {
@@ -1157,6 +1172,12 @@
 
     },
     "Assistant" : {
+
+    },
+    "Assistant Suggestion" : {
+
+    },
+    "Assistant Turned Off" : {
 
     },
     "Association" : {
@@ -1674,6 +1695,9 @@
     "Closes this message and opens %@." : {
 
     },
+    "Closes this message, opens %@, and makes the email address a link visitors can use." : {
+
+    },
     "Cloudflare" : {
 
     },
@@ -1957,6 +1981,9 @@
 
     },
     "Copy Style" : {
+
+    },
+    "Copy Suggestion" : {
 
     },
     "Copy URL" : {
@@ -2279,6 +2306,9 @@
     "Couldn't run the check" : {
 
     },
+    "Couldn't save" : {
+
+    },
     "Couldn't save MTA-STS policy: %@" : {
 
     },
@@ -2328,6 +2358,9 @@
 
     },
     "Couldn't save your change" : {
+
+    },
+    "Couldn't save your changes" : {
 
     },
     "Couldn't save your license choice: %@" : {
@@ -2546,10 +2579,16 @@
     "Discard %@" : {
 
     },
+    "Discard Changes" : {
+
+    },
     "Dismiss" : {
 
     },
     "Dismiss suggestion" : {
+
+    },
+    "Dismissed" : {
 
     },
     "Distribute Objects" : {
@@ -2634,6 +2673,9 @@
 
     },
     "Edit its content from the page editor, then choose what counts as a win below." : {
+
+    },
+    "Edited" : {
 
     },
     "Edited on Two Macs" : {
@@ -2912,6 +2954,9 @@
     "Fix each item below, then publish again." : {
 
     },
+    "Fixed. The file stays on this Mac, and Anglesite won't send it." : {
+
+    },
     "Flip Horizontally" : {
 
     },
@@ -3125,6 +3170,9 @@
     "Icons" : {
 
     },
+    "If you leave, the changes that couldn't be saved are lost. %@" : {
+
+    },
     "Ignore" : {
 
     },
@@ -3321,6 +3369,9 @@
     "Keep @%@" : {
 
     },
+    "Keep Editing" : {
+
+    },
     "Keep Empty" : {
 
     },
@@ -3346,6 +3397,9 @@
 
     },
     "Keep which version of %@" : {
+
+    },
+    "Keeps this file on this Mac, and stops Anglesite from sending it anywhere." : {
 
     },
     "Key Props" : {
@@ -3558,6 +3612,9 @@
 
     },
     "Mail domain" : {
+
+    },
+    "Make It a Link" : {
 
     },
     "Manage UTM Codes…" : {
@@ -3980,6 +4037,9 @@
 
     },
     "Nothing is waiting to publish — close this and click Publish Site again." : {
+
+    },
+    "Nothing on your site changed. New changes wait until you choose Publish Site." : {
 
     },
     "Nothing to sync yet — this site has no saved changes." : {
@@ -4523,6 +4583,12 @@
     "Publishing needs a one-time sign-in to your Cloudflare account." : {
 
     },
+    "Publishing paused" : {
+
+    },
+    "Publishing stopped" : {
+
+    },
     "Publishing was interrupted." : {
 
     },
@@ -4668,6 +4734,9 @@
 
     },
     "Remove Highlights and Comments" : {
+
+    },
+    "Remove It" : {
 
     },
     "Remove Link" : {
@@ -4870,6 +4939,9 @@
     "Revoke" : {
 
     },
+    "Rewrite" : {
+
+    },
     "Rewriting…" : {
       "comment" : "Block editor: shown while a suggested rewrite of the selected text is being written."
     },
@@ -4939,6 +5011,9 @@
     "Save Props" : {
 
     },
+    "Save Status" : {
+
+    },
     "Save Voice" : {
 
     },
@@ -4952,6 +5027,9 @@
 
     },
     "Save failed: %@" : {
+
+    },
+    "Save status" : {
 
     },
     "Save the imported site package." : {
@@ -4976,6 +5054,9 @@
 
     },
     "Saving the settings for %@…" : {
+
+    },
+    "Saving…" : {
 
     },
     "Scan" : {
@@ -5221,6 +5302,9 @@
     "Show chat panel" : {
 
     },
+    "Show chat to review a suggestion" : {
+
+    },
     "Show developer tools" : {
 
     },
@@ -5251,6 +5335,9 @@
     "Show the comment from %@" : {
 
     },
+    "Show the inspector to review a suggestion" : {
+
+    },
     "Show this comment" : {
 
     },
@@ -5272,7 +5359,13 @@
     "Shows what the safety check found" : {
 
     },
+    "Shows what went wrong and Try Again" : {
+
+    },
     "Shows where your site is live and when it was last published" : {
+
+    },
+    "Shows whether your changes are saved" : {
 
     },
     "Sidebar" : {
@@ -5517,6 +5610,15 @@
     "Stop" : {
 
     },
+    "Stop Publishing" : {
+
+    },
+    "Stop before anything goes public. Your edits stay saved." : {
+
+    },
+    "Stopping…" : {
+
+    },
     "Stream" : {
 
     },
@@ -5556,7 +5658,16 @@
     "Suggested image description ready in the inspector." : {
 
     },
+    "Suggested rewrite" : {
+
+    },
+    "Suggestion waiting" : {
+
+    },
     "Suggestions" : {
+
+    },
+    "Suggestions waiting for you" : {
 
     },
     "Summarizing…" : {
@@ -5656,6 +5767,9 @@
 
     },
     "The copy of this site's history in iCloud couldn't be read. Your site on this Mac is unchanged." : {
+
+    },
+    "The email address is now a link." : {
 
     },
     "The feeds you already follow are unchanged." : {
@@ -5916,6 +6030,9 @@
     "This takes a few seconds." : {
 
     },
+    "This text includes a button or a value that fills in by itself, so it can't be edited here." : {
+      "comment" : "Block editor notice, also read by VoiceOver: the owner pressed Return on text that also holds a part the editor can't keep, such as a button or a value the site fills in."
+    },
     "This will remove the file from your site. You can bring it back with Edit ▸ Undo." : {
 
     },
@@ -5941,6 +6058,9 @@
 
     },
     "Token verified" : {
+
+    },
+    "Too late to stop: your changes are already going online." : {
 
     },
     "Top" : {
@@ -6002,6 +6122,9 @@
 
     },
     "Turn on “Suggest descriptions for dropped images” in Settings, and Anglesite offers a description of each new image for people using screen readers." : {
+
+    },
+    "Turns every assistant feature on or off: chat, image descriptions, copy review, writing help, and suggested page descriptions. When off, Anglesite sends nothing to Apple Intelligence. The assistant only ever suggests; nothing changes on your site until you accept." : {
 
     },
     "Two files for the same special address" : {
@@ -6070,9 +6193,6 @@
     "Unrated" : {
 
     },
-    "Unsaved changes" : {
-
-    },
     "Unsaved changes in the editor and inspector will be discarded." : {
 
     },
@@ -6128,6 +6248,9 @@
 
     },
     "Use site license" : {
+
+    },
+    "Use the assistant" : {
 
     },
     "Use this domain as your Bluesky handle" : {
@@ -6385,6 +6508,9 @@
     "You closed the sign-in page before finishing. Sign in when you're ready." : {
 
     },
+    "You stopped publishing. New changes wait until you choose Publish Site." : {
+
+    },
     "Your Cloudflare sign-in can't read your EmDash sites, so they can't be found. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here." : {
 
     },
@@ -6395,6 +6521,15 @@
 
     },
     "Your Cloudflare sign-in has ended. Search again to sign in." : {
+
+    },
+    "Your changes are being saved." : {
+
+    },
+    "Your changes are still here. Try again." : {
+
+    },
+    "Your changes save when you leave this page, choose Save, or close the window." : {
 
     },
     "Your changes weren't published" : {
@@ -6425,6 +6560,9 @@
 
     },
     "Your latest changes are going live." : {
+
+    },
+    "Your latest changes aren't saved yet. They stay here while you try again." : {
 
     },
     "Your latest changes will go live in a moment." : {

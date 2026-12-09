@@ -165,6 +165,7 @@ export async function scanSourceTree(root: string, options: { contentDir?: strin
         message: `Environment file would be published: ${rel}`,
         file: rel,
         remediation: `Add ${rel} to .gitignore (and move any secrets it holds to Cloudflare secrets) before publishing.`,
+        fix: "ignore-file",
       });
       continue;
     }
