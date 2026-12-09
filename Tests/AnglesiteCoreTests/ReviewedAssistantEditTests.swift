@@ -16,11 +16,20 @@ struct RewriteBlockReplyDismissedTests {
 #if compiler(>=6.4) && canImport(FoundationModels)
 import FoundationModels
 
+/// Records the edits that would write. A dry run (#2344: the tool asks where the edit lands
+/// before it shows the card) gets a preview naming `landsIn`, and is counted apart.
 private actor RecordingRouter: EditRouter {
+    private let landsIn: String?
     private(set) var received: [EditMessage] = []
+    private(set) var dryRuns = 0
+    init(landsIn: String? = nil) { self.landsIn = landsIn }
     func apply(_ message: EditMessage) async -> EditReply {
+        if message.dryRun {
+            dryRuns += 1
+            return EditReply(id: message.id, status: .preview, message: nil, file: landsIn ?? message.path)
+        }
         received.append(message)
-        return EditReply(id: message.id, status: .applied, message: "ok")
+        return EditReply(id: message.id, status: .applied, message: "ok", file: landsIn ?? message.path)
     }
 }
 
@@ -87,6 +96,21 @@ struct ApplyEditToolReviewTests {
         #expect(received.count == 1)
         #expect(received.first?.value == .string("About Our Bakery"))
         #expect(out.contains("Applied"))
+    }
+
+    @Test("an edit that lands in a component snapshots that file too (#2344)")
+    func editInComponentIsSnapshotted() async throws {
+        let router = RecordingRouter(landsIn: "src/components/Hero.astro")
+        let reviewer = ScriptedReviewer(.dismiss)
+        let tool = ApplyEditTool(
+            bridge: IntentEditBridge(routerProvider: { _ in router }, makeID: { "id" }),
+            siteID: "site1", contextSelector: element, reviewer: reviewer.reviewer)
+
+        _ = try await tool.call(arguments: command)
+
+        #expect(await router.dryRuns == 1)
+        #expect(await router.received.isEmpty)
+        #expect(await reviewer.shown.first?.filePaths == ["src/pages/about.md", "src/components/Hero.astro"])
     }
 }
 
@@ -196,10 +220,15 @@ struct SetupIntegrationToolReviewTests {
     private actor Service: IntegrationOperationsService {
         private(set) var applied = 0
         private(set) var planned = 0
+        /// When true, every plan after the first also creates a file (the site changed).
+        private let laterPlansGrow: Bool
+        init(laterPlansGrow: Bool = false) { self.laterPlansGrow = laterPlansGrow }
         nonisolated func descriptors() -> [IntegrationDescriptor] { IntegrationCatalog.all }
         func plan(integrationID: IntegrationID, answers: Answers, siteID: String) async -> Result<OperationPlan, IntegrationError> {
             planned += 1
-            return .success(OperationPlan(integrationID: integrationID, steps: [.addCSP(["x"])], warnings: [PlanWarning("Check your inbox.")]))
+            var steps: [PlannedStep] = [.addCSP(["x"])]
+            if laterPlansGrow, planned > 1 { steps.append(.createFile(relativePath: "src/components/New.astro", contents: "")) }
+            return .success(OperationPlan(integrationID: integrationID, steps: steps, warnings: [PlanWarning("Check your inbox.")]))
         }
         func apply(_ plan: OperationPlan, siteID: String) async -> IntegrationScaffolder.SetupStep {
             applied += 1
@@ -218,9 +247,10 @@ struct SetupIntegrationToolReviewTests {
         #expect(reply == AssistantProposalReply.integrationDismissed)
         #expect(await service.applied == 0)
         let shown = await reviewer.shown
-        // Only the owner-worded warnings are shown, never the file steps.
+        // Only the owner-worded warnings are shown, never the file steps. The files the plan
+        // writes are snapshotted for ⌘Z (#2344): the security-policy step writes `.site-config`.
         #expect(shown.first?.text == "Check your inbox.")
-        #expect(shown.first?.filePaths.isEmpty == true)
+        #expect(shown.first?.filePaths == [".site-config"])
     }
 
     @Test("Use Suggestion applies the plan once")
@@ -234,6 +264,17 @@ struct SetupIntegrationToolReviewTests {
         // Planned again inside the accept, so a Try Again never runs a plan the site has outgrown.
         #expect(await service.planned == 2)
         #expect(reply.hasPrefix("Set up"))
+    }
+
+    @Test("a re-plan that writes files the card didn't cover applies nothing (#2356 review)")
+    func grownPlanRefused() async throws {
+        let service = Service(laterPlansGrow: true)
+        let tool = SetupIntegrationTool(service: service, siteID: "s", reviewer: ScriptedReviewer(.accept(nil)).reviewer)
+
+        let reply = try await tool.call(arguments: .init(integrationType: "giscus", provider: nil, config: nil, apply: nil))
+
+        #expect(await service.applied == 0)
+        #expect(reply == SetupIntegrationArguments.siteChangedReply)
     }
 }
 

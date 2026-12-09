@@ -1,5 +1,26 @@
 import Foundation
 
+/// Which files a reviewed assistant edit snapshots for ⌘Z (#2344). Not gated, so CI tests it.
+enum ApplyEditSnapshot {
+    /// The files to snapshot around a reviewed edit (#2344): the file the model named, plus the
+    /// file a dry run says the edit lands in when that differs. A dry run that fails or names no
+    /// file adds nothing — the edit itself then reports what went wrong. A target that is not a
+    /// plain path relative to `Source/` (absolute, or with a `..` part) is dropped too: one bad
+    /// path makes `AssistantEditSnapshot.wrap` skip every snapshot, and the named file must keep
+    /// its ⌘Z step. The edit's Debug-pane log then names the uncovered file.
+    static func paths(named filePath: String, preview: EditReply) -> [String] {
+        guard preview.status == .preview, let target = preview.file, isPlainRelative(target),
+              target != filePath else {
+            return [filePath]
+        }
+        return [filePath, target]
+    }
+
+    private static func isPlainRelative(_ path: String) -> Bool {
+        !path.isEmpty && !path.hasPrefix("/") && !path.split(separator: "/").contains("..")
+    }
+}
+
 // Gated to the Xcode-27 toolchain (FoundationModels absent at runtime on CI, #128) and to
 // canImport for genuine off-Darwin portability (cross-platform port design §5). Same pattern as
 // FoundationModelAssistant.swift / GenerableTypes.swift.
@@ -63,20 +84,26 @@ public struct ApplyEditTool: Tool, Sendable {
         let reply: EditReply
         if let reviewer {
             // #2318: the edit waits as a suggestion; it runs only on Use Suggestion, with the
-            // owner's text if they edited it. The app snapshots `filePath` around it for ⌘Z.
+            // owner's text if they edited it. The app snapshots `filePaths` around it for ⌘Z.
             let holder = ReplyHolder()
+            let filePath = arguments.filePath
+            let op = Self.opString(for: arguments.operation)
+            // #2344: the site can apply the edit in another file than the one the model named
+            // (e.g. a component). A dry run says which, so that file is snapshotted too.
+            let preview = await bridge.applyEdit(
+                siteID: siteID, filePath: filePath, selector: selector, op: op,
+                value: .string(arguments.value), dryRun: true)
+            let snapshotPaths = ApplyEditSnapshot.paths(named: filePath, preview: preview)
             let proposal = AssistantProposal(
                 kind: .pageEdit(Self.pageChange(for: arguments.operation)),
                 text: arguments.value,
-                filePaths: [arguments.filePath])
-            let filePath = arguments.filePath
-            let op = Self.opString(for: arguments.operation)
+                filePaths: snapshotPaths)
             let outcome = await reviewer(proposal) { [bridge, siteID] chosen in
                 let reply = await bridge.applyEdit(
                     siteID: siteID, filePath: filePath, selector: selector, op: op, value: .string(chosen))
-                if reply.status == .applied, let landedIn = reply.file, landedIn != filePath {
-                    // The snapshot covers the file the model named, so an edit that lands in
-                    // another file (e.g. a component) gets no ⌘Z step. Say so in the Debug pane.
+                if reply.status == .applied, let landedIn = reply.file, !snapshotPaths.contains(landedIn) {
+                    // The dry run didn't name this file, so the ⌘Z step doesn't cover it.
+                    // Say so in the Debug pane.
                     await LogCenter.shared.append(
                         source: "assistant:\(siteID)", stream: .stderr,
                         text: "Assistant edit landed in \(landedIn), not \(filePath); it has no Undo step.")
