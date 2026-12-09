@@ -103,11 +103,16 @@ private struct ScreeningModelRow: View {
                 Spacer()
                 Button("Remove Screening Model") { Task { await model.remove() } }
             }
-        case .failed:
-            HStack {
-                Text("Couldn't download the screening model.").foregroundStyle(.secondary)
+        case .failed(let action, let failure):
+            HStack(alignment: .top) {
+                FailureNote(failure: failure)
                 Spacer()
-                Button("Try Again") { model.download() }
+                Button("Try Again") {
+                    switch action {
+                    case .download: model.download()
+                    case .remove: Task { await model.remove() }
+                    }
+                }
             }
         }
     }

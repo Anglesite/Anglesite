@@ -726,6 +726,9 @@
     "Anglesite couldn't add the moderator." : {
 
     },
+    "Anglesite couldn't add “%@” to your contacts." : {
+
+    },
     "Anglesite couldn't apply this rewrite." : {
 
     },
@@ -762,7 +765,13 @@
     "Anglesite couldn't connect to Safari." : {
 
     },
+    "Anglesite couldn't delete “%@”." : {
+
+    },
     "Anglesite couldn't dismiss this report." : {
+
+    },
+    "Anglesite couldn't download the screening model." : {
 
     },
     "Anglesite couldn't find %@ in your Cloudflare account." : {
@@ -951,6 +960,9 @@
     "Anglesite couldn't remove the reported content." : {
 
     },
+    "Anglesite couldn't remove the screening model." : {
+
+    },
     "Anglesite couldn't remove the token." : {
 
     },
@@ -1035,6 +1047,9 @@
     "Anglesite couldn't save your changes to this site's CMS." : {
 
     },
+    "Anglesite couldn't save your changes to “%@”." : {
+
+    },
     "Anglesite couldn't save your content licensing." : {
 
     },
@@ -1057,6 +1072,9 @@
 
     },
     "Anglesite couldn't search %@." : {
+
+    },
+    "Anglesite couldn't search your Contacts." : {
 
     },
     "Anglesite couldn't send this site's changes to its online backup. Your site on this Mac is unchanged. Check your connection and GitHub sign-in, then try again." : {
@@ -1707,6 +1725,12 @@
     "Choose %@" : {
 
     },
+    "Choose Delete on the contact to try again." : {
+
+    },
+    "Choose Edit… on the contact to try again." : {
+
+    },
     "Choose Image" : {
 
     },
@@ -1809,6 +1833,9 @@
     "Click Add Agent… or Edit… to try again." : {
 
     },
+    "Click Add Contact… to try again." : {
+
+    },
     "Click Apply This Design again to finish." : {
 
     },
@@ -1828,6 +1855,9 @@
 
     },
     "Click Copy Rewrite and paste it in yourself, or click Done and choose Website ▸ Assistant ▸ Review Copy… for a new review." : {
+
+    },
+    "Click Find in Contacts… to try again." : {
 
     },
     "Click Load More to try again." : {
@@ -2311,9 +2341,6 @@
         }
       }
     },
-    "Couldn't download the screening model." : {
-
-    },
     "Couldn't enable Markdown for Agents for %@ — often a Cloudflare plan limit (Pro plan or higher). See the debug log for details." : {
 
     },
@@ -2372,12 +2399,6 @@
 
     },
     "Couldn't run the check" : {
-
-    },
-    "Couldn't save your change" : {
-
-    },
-    "Couldn't scan Contacts" : {
 
     },
     "Couldn't sign in to Cloudflare. Try again in a moment." : {
@@ -2969,6 +2990,9 @@
     "Free during open beta: 100 instances, 20,000 queries/month, 500 crawled pages/day. Reader queries run on Cloudflare's AI models — beyond free limits, usage is billed by Cloudflare." : {
 
     },
+    "Free up some space, then click Try Again." : {
+
+    },
     "From %@" : {
 
     },
@@ -3255,6 +3279,9 @@
 
     },
     "It is still in the list." : {
+
+    },
+    "It is still in your contacts." : {
 
     },
     "It is still saved." : {
@@ -3928,6 +3955,9 @@
 
     },
     "Nothing was changed." : {
+
+    },
+    "Nothing was installed." : {
 
     },
     "Nothing was joined." : {
@@ -5578,6 +5608,9 @@
     "The component's file may have been moved or deleted. Open it again from Components in the sidebar." : {
 
     },
+    "The contact is unchanged." : {
+
+    },
     "The contacts file may be damaged and couldn't be read. The rest of your site is unaffected." : {
 
     },
@@ -6377,6 +6410,9 @@
     "Your Cloudflare token can't manage KV namespaces — recreate it from Settings → Credentials." : {
 
     },
+    "Your Mac doesn't have enough free space for the screening model (%@)." : {
+
+    },
     "Your changes are still here in the editor." : {
 
     },
@@ -6390,6 +6426,9 @@
 
     },
     "Your community was created, but something above needs attention before it can preview. You can open it anyway and fix it from the community window." : {
+
+    },
+    "Your contacts list is unchanged." : {
 
     },
     "Your current icons are unchanged." : {
@@ -6438,6 +6477,9 @@
 
     },
     "Your other annotations are kept." : {
+
+    },
+    "Your other contacts are unchanged." : {
 
     },
     "Your own terms" : {
