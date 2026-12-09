@@ -106,8 +106,10 @@ struct EmDashSetupRow: View {
             return String(localized: "Anglesite couldn't read your EmDash sites with this Cloudflare sign-in. Your EmDash sites are unchanged. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here.")
         case .signInRefused:
             return String(localized: "Cloudflare didn't accept the saved sign-in. Your EmDash sites are unchanged. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again here.")
+        // `CloudflareAccountLookup` also answers "no account" for a network error or a Cloudflare
+        // outage, so the next step starts with trying again (#2481 review).
         case .noAccount:
-            return String(localized: "Anglesite couldn't find a Cloudflare account for this sign-in. Your EmDash sites are unchanged. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again with the account that has your EmDash site.")
+            return String(localized: "Anglesite couldn't find a Cloudflare account for this sign-in. Your EmDash sites are unchanged. Try again in a moment. If this keeps happening, sign out in Settings ▸ Advanced ▸ Credentials, then sign in again with the account that has your EmDash site.")
         case .signInFailed:
             return String(localized: "Anglesite couldn't finish signing in to Cloudflare. Your EmDash sites are unchanged. Try again in a moment.")
         case .unavailable:

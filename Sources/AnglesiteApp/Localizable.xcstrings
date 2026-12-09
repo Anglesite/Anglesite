@@ -864,7 +864,7 @@
     "Anglesite couldn't find %@ in your Cloudflare account." : {
 
     },
-    "Anglesite couldn't find a Cloudflare account for this sign-in. Your EmDash sites are unchanged. Sign out in Settings ▸ Advanced ▸ Credentials, then sign in again with the account that has your EmDash site." : {
+    "Anglesite couldn't find a Cloudflare account for this sign-in. Your EmDash sites are unchanged. Try again in a moment. If this keeps happening, sign out in Settings ▸ Advanced ▸ Credentials, then sign in again with the account that has your EmDash site." : {
 
     },
     "Anglesite couldn't find a channel to follow this feed in. Click Try Again." : {

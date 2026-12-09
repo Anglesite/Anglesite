@@ -2,6 +2,7 @@
 // is model and scaffolder logic over injected seams, and this target runs on the Linux CI leg.
 import AnglesiteSiteModel
 import Foundation
+import Synchronization
 import Testing
 @testable import AnglesiteCore
 
@@ -80,21 +81,36 @@ struct EmDashConnectWizardTests {
 
     @Test("a failed search keeps the error's technical text for Show Details, and a new search clears it (#2292)")
     func failureDetail() async {
+        // One instance, three searches: it fails with an error, then succeeds, then fails again
+        // with no underlying error (no account). Each later search must clear the earlier detail.
         let error = CloudflareError.http(status: 500)
-        let search = Self.search(installs: { throw error })
+        let attempt = Mutex(0)
+        let search = EmDashInstallSearch(
+            tokenSource: { "tok" },
+            accountIDSource: { _ in attempt.withLock { $0 } == 3 ? nil : "acct" },
+            installsSource: { _, _ in
+                if attempt.withLock({ $0 }) == 1 { throw error }
+                return []
+            })
+
+        attempt.withLock { $0 = 1 }
         await search.search()
         #expect(search.state == .failed(.unavailable))
         #expect(search.failureDetail == OwnerPhrasing.technicalDetail(for: error))
         #expect(search.failureDetail?.contains("500") == true)
 
-        let recovered = Self.search()
-        await recovered.search()
-        #expect(recovered.failureDetail == nil)
+        attempt.withLock { $0 = 2 }
+        await search.search()
+        #expect(search.state == .found([]))
+        #expect(search.failureDetail == nil)
 
-        // No underlying error: no detail.
-        let noAccount = Self.search(account: nil)
-        await noAccount.search()
-        #expect(noAccount.failureDetail == nil)
+        attempt.withLock { $0 = 1 }
+        await search.search()
+        #expect(search.failureDetail != nil)
+        attempt.withLock { $0 = 3 }
+        await search.search()
+        #expect(search.state == .failed(.noAccount))
+        #expect(search.failureDetail == nil)
 
         // The app's sign-in hands its own detail over; a reset drops it.
         let signIn = Self.search()
