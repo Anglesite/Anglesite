@@ -16,7 +16,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # event_name is part of the key so the nightly run (which owns the ~45-minute Swift analysis)
+  # never shares a group with push runs. Scheduled runs use ref refs/heads/main, so with a
+  # ref-only key any merge to main cancelled the in-flight Swift job and it uploaded an
+  # "unsuccessful execution" analysis — the only Swift coverage for that day (2026-12-08's
+  # run: Swift job cancelled at 15:45:18, 54s after a main push). Push/PR runs still cancel
+  # their own superseded runs as before.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
