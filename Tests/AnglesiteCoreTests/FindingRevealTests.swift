@@ -67,6 +67,13 @@ struct FindingRepairTests {
                               reveal: FindingReveal(kind: .phone, excerpt: "•••-••34")) == nil)
     }
 
+    @Test("a snapshot-backup fix is the current-files-only button (#2350)")
+    func snapshotBackup() {
+        #expect(FindingRepair(fix: .snapshotBackup, file: ".env", page: nil, reveal: nil) == .snapshotBackup)
+        let failure = SourcePublishGate.historyFailure(path: ".env.local")
+        #expect(FindingRepair(fix: failure.fix, file: failure.file, page: nil, reveal: nil) == .snapshotBackup)
+    }
+
     @Test("no fix, or one this build doesn't know, offers no repair")
     func noRepair() {
         #expect(FindingRepair(fix: nil, file: ".env", page: nil, reveal: nil) == nil)
