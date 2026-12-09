@@ -702,6 +702,12 @@
     "Anglesite couldn't add that site." : {
 
     },
+    "Anglesite couldn't add the image to this page." : {
+
+    },
+    "Anglesite couldn't add the license to that image." : {
+
+    },
     "Anglesite couldn't add the moderator." : {
 
     },
@@ -793,6 +799,9 @@
 
     },
     "Anglesite couldn't mark that annotation as resolved." : {
+
+    },
+    "Anglesite couldn't open that image file." : {
 
     },
     "Anglesite couldn't read this component's layout, so it can't be edited visually. It may use code Anglesite doesn't understand yet, or an edit made outside Anglesite may have left it incomplete. Your other pages and components aren't affected." : {
@@ -1578,6 +1587,9 @@
     "Choose in the preview" : {
 
     },
+    "Choose the image again, or pick a different file." : {
+
+    },
     "Choose where to save the local .anglesite file." : {
 
     },
@@ -1956,6 +1968,9 @@
     "Couldn't Follow the Feed" : {
 
     },
+    "Couldn't Insert the Image" : {
+
+    },
     "Couldn't Load Join Requests" : {
 
     },
@@ -2063,9 +2078,6 @@
           }
         }
       }
-    },
-    "Couldn't insert that image" : {
-
     },
     "Couldn't join %@: %@" : {
       "localizations" : {
@@ -5944,6 +5956,9 @@
     "Unban" : {
 
     },
+    "Uncheck “Embed a license in this file” and insert the image again, or pick a different image." : {
+
+    },
     "Unchecked code from another service" : {
 
     },
@@ -6389,6 +6404,9 @@
 
     },
     "Your own terms" : {
+
+    },
+    "Your page is unchanged." : {
 
     },
     "Your provider can't start your email until it sees this code." : {
