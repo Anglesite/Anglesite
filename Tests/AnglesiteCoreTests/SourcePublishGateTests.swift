@@ -155,8 +155,9 @@ extension SourcePublishGate {
             templateDirectory: { template }, runtime: SourcePublishGate.registryProvider(registry),
             logCenter: LogCenter(), gitCommitBatch: { _, _, _ in "sha" }, history: { _ in .found([]) })
         let outcome = await gate.check(siteID: "unopened", sourceDirectory: source, configDirectory: nil, source: "test")
-        guard case .error(let reason) = outcome else { Issue.record("expected .error, got \(outcome)"); return }
-        #expect(reason.contains("open the site in Anglesite"))
+        // Its own outcome, not `.error`, so callers can say "open the site" (#2456 review).
+        #expect(outcome == .siteNotRunning)
+        #expect(SourcePublishGate.siteNotRunningReason.contains("open the site in Anglesite"))
     }
 
     @Test func theLiveGateRoutesToTheRegisteredRuntimeAndRefusesAgainOnceItIsGone() async throws {
@@ -174,9 +175,9 @@ extension SourcePublishGate {
         #expect(scans.calls == 1)
 
         registry.unregister(siteID: "opened", generation: generation)
-        guard case .error = await gate.check(siteID: "opened", sourceDirectory: source, configDirectory: nil, source: "test") else {
-            Issue.record("an unregistered site must be refused again"); return
-        }
+        #expect(
+            await gate.check(siteID: "opened", sourceDirectory: source, configDirectory: nil, source: "test") == .siteNotRunning,
+            "an unregistered site must be refused again")
     }
 
     @Test func aDeferredUnregisterDoesNotClobberAFreshRegistrationForTheSameSiteID() async throws {
@@ -210,10 +211,10 @@ extension SourcePublishGate {
         let gate = SourcePublishGate(
             templateDirectory: { template }, runtime: SourcePublishGate.registryProvider(registry),
             logCenter: LogCenter(), gitCommitBatch: { _, _, _ in "sha" }, history: { _ in .found([]) })
-        guard case .error(let reason) = await gate.check(siteID: "booting", sourceDirectory: source, configDirectory: nil, source: "test") else {
-            Issue.record("a runtime that isn't up yet must refuse"); return
-        }
-        #expect(reason.contains("wait for its preview to start"))
+        #expect(
+            await gate.check(siteID: "booting", sourceDirectory: source, configDirectory: nil, source: "test") == .siteNotRunning,
+            "a runtime that isn't up yet must refuse")
+        #expect(SourcePublishGate.siteNotRunningReason.contains("wait for its preview to start"))
     }
 
     // MARK: Environment file in history (#2350)

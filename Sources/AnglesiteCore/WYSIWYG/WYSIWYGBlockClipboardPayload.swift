@@ -42,6 +42,49 @@ public struct WYSIWYGBlockClipboardPayload: Codable, Equatable, Sendable {
         return Self(siteID: siteID, content: content)
     }
 
+    /// Builds the payload for a node cut from the Component Editor outline (#2316). Unlike a
+    /// canvas block, an outline node has no app-side fields to rebuild it from, so this needs the
+    /// sidecar's raw delete reversal; `nil` without one.
+    public static func cutNode(
+        kind: BlockKind, componentName: String, deleteInverse: WireInverse, siteID: String?
+    ) -> Self? {
+        guard let raw = rawNode(in: deleteInverse) else { return nil }
+        let content = BlockNodeContent(
+            kind: kind, componentName: componentName, props: [:], slots: [:], sourceSpan: [0, 0],
+            markup: raw.markup, imports: raw.imports)
+        return Self(siteID: siteID, content: content)
+    }
+
+    /// Builds the payload for a node or block copied with Copy (#2316): the markup and imports the
+    /// sidecar's `get_node_source` read, which have the same shape as a Cut's.
+    public static func copied(
+        kind: BlockKind, componentName: String, source: ComponentModelClient.NodeSource, siteID: String?
+    ) -> Self {
+        let imports = source.imports.flatMap { $0.isEmpty ? nil : $0 }
+        let content = BlockNodeContent(
+            kind: kind, componentName: componentName, props: [:], slots: [:], sourceSpan: [0, 0],
+            markup: source.markup, imports: imports)
+        return Self(siteID: siteID, content: content)
+    }
+
+    /// True when pasting this into the component at `componentPath` (project-relative) would put
+    /// that component inside itself, which never ends when the page renders. Checks the imports
+    /// by path only: an alias `specifier` can't be resolved here, and the sidecar has no check.
+    /// Direct self-use only: a pasted `<B />` whose `B.astro` already uses this component also
+    /// loops, and nothing catches that yet.
+    public func wouldNest(intoComponentAt componentPath: String) -> Bool {
+        let target = Self.normalizedPath(componentPath)
+        return content.imports?.contains { $0.componentPath.map(Self.normalizedPath) == target } ?? false
+    }
+
+    /// A project-relative path without a leading `./` or `/`, so two spellings compare equal.
+    private static func normalizedPath(_ path: String) -> String {
+        var path = Substring(path)
+        while path.hasPrefix("./") { path = path.dropFirst(2) }
+        while path.hasPrefix("/") { path = path.dropFirst() }
+        return String(path)
+    }
+
     /// The content to paste into `siteID`'s page, or `nil` when the block came from another site.
     public func content(forPasteInto siteID: String?) -> BlockNodeContent? {
         guard self.siteID == siteID else { return nil }

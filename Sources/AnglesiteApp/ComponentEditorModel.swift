@@ -5,6 +5,7 @@ import Observation
 // `canImport(Darwin)` in Package.swift, so CoreGraphics (for `CGPoint` drop locations, #824's
 // moved drag/drop hit-testing) is safe to import unconditionally here.
 import CoreGraphics
+import AppKit
 
 /// Everything MainPaneEditorView needs to host a component editor; built by
 /// the site window from PreviewModel state.
@@ -518,8 +519,11 @@ final class ComponentEditorModel {
     /// Insert a new node as the child at `index` under `parentId` (the fragment root's id for
     /// a top-level insert). Returns whether the write actually applied.
     @discardableResult
-    func insertNode(parentId: String, index: Int, node: ComponentStructureEditBuilder.NodeSpec) async -> Bool {
-        await applyComponentStyleEdit(
+    func insertNode(
+        parentId: String, index: Int, node: ComponentStructureEditBuilder.NodeSpec,
+        undoActionName: String = String(localized: "Insert")
+    ) async -> Bool {
+        await applyUndoable(
             ComponentStructureEditBuilder.insertNode(
                 id: UUID().uuidString,
                 path: relativePath,
@@ -527,14 +531,15 @@ final class ComponentEditorModel {
                 parentId: parentId,
                 index: index,
                 node: node
-            )
-        )
+            ),
+            actionName: undoActionName
+        ) != nil
     }
 
     /// Reorder/reparent an existing node. Returns whether the write actually applied.
     @discardableResult
     func moveNode(nodeId: String, newParentId: String, newIndex: Int) async -> Bool {
-        await applyComponentStyleEdit(
+        await applyUndoable(
             ComponentStructureEditBuilder.moveNode(
                 id: UUID().uuidString,
                 path: relativePath,
@@ -542,8 +547,9 @@ final class ComponentEditorModel {
                 nodeId: nodeId,
                 newParentId: newParentId,
                 newIndex: newIndex
-            )
-        )
+            ),
+            actionName: String(localized: "Move")
+        ) != nil
     }
 
     /// True while an outline Move Up / Move Down write is in flight — see `moveNode(_:_:)`.
@@ -590,14 +596,209 @@ final class ComponentEditorModel {
     /// write actually applied.
     @discardableResult
     func removeNode(nodeId: String) async -> Bool {
-        await applyComponentStyleEdit(
+        await removeNodeReportingReply(nodeId: nodeId, undoActionName: String(localized: "Delete")) != nil
+    }
+
+    private func removeNodeReportingReply(nodeId: String, undoActionName: String) async -> EditReply? {
+        await applyUndoable(
             ComponentStructureEditBuilder.removeNode(
                 id: UUID().uuidString,
                 path: relativePath,
                 baseVersion: model?.version ?? "",
                 nodeId: nodeId
-            )
+            ),
+            actionName: undoActionName
         )
+    }
+
+    // MARK: - Cut / Paste (#2316)
+
+    /// True while an outline Cut, Copy, Paste or Delete is in flight. A second one (key repeat) is
+    /// dropped: it would carry the old tree's positional ids and `baseVersion`.
+    private(set) var isTransferringNode = false
+
+    /// Whether Edit ▸ Cut can take `nodeID` out: any node but the template root, with no Cut or
+    /// Paste in flight.
+    func canCutNode(_ nodeID: String?) -> Bool {
+        guard !isTransferringNode, let nodeID, let root = model?.template, nodeID != root.id else { return false }
+        return outlineRows.contains { $0.node.id == nodeID }
+    }
+
+    /// Outline Edit ▸ Cut (#2316): removes `nodeID` and puts its source markup, and the component
+    /// imports it needs, on the pasteboard — the same `WYSIWYGBlockClipboardPayload` the page
+    /// canvas writes, so a node cut here can be pasted on a page and the other way round. The
+    /// markup comes from the sidecar's own reversal of the delete. Plain text gets the markup
+    /// too. Nothing goes on the pasteboard if the delete is refused. An undo step named "Cut".
+    @discardableResult
+    func cutNode(_ nodeID: String, pasteboard: NSPasteboard = .general, snapshot: PasteboardSnapshot? = nil) async -> Bool {
+        guard canCutNode(nodeID), let node = selectedOrOutlineNode(nodeID) else { return false }
+        isTransferringNode = true
+        defer { isTransferringNode = false }
+        guard let reply = await removeNodeReportingReply(nodeId: nodeID, undoActionName: String(localized: "Cut")) else {
+            snapshot?.restore(to: pasteboard)
+            return false
+        }
+        outlineError = nil
+        // Ids are positional and the sidecar renumbers them, so after any Cut the old selected id
+        // can name a different node (the next sibling moves into its place). Clear it, so a
+        // later Paste goes at the end rather than after the wrong node.
+        selectedNodeID = nil
+        let inverse = Self.wireInverse(of: reply)
+        guard let inverse,
+              let payload = WYSIWYGBlockClipboardPayload.cutNode(
+                kind: node.kind == .component ? .astro : .element, componentName: node.tag ?? "",
+                deleteInverse: inverse, siteID: context.site?.id),
+              writePasteboard(payload, to: pasteboard)
+        else {
+            snapshot?.restore(to: pasteboard)
+            // Applied, but the reply had no markup to keep. With a reversal, `applyUndoable`
+            // registered an undo step, so Undo brings the node back; without one there is no
+            // undo step, so don't promise one.
+            reportOutlineError(inverse == nil
+                ? String(localized: "The item was removed but couldn't be copied.")
+                : String(localized: "The item was removed but couldn't be copied. Choose Edit ▸ Undo to put it back."))
+            return true
+        }
+        return true
+    }
+
+    /// Whether Edit ▸ Copy can copy `nodeID`: the same rule as Cut — any node but the template
+    /// root, with no Cut, Paste, Copy or Delete in flight — and a running site to read it from.
+    func canCopyNode(_ nodeID: String?) -> Bool {
+        context.modelClient != nil && canCutNode(nodeID)
+    }
+
+    /// Outline Edit ▸ Copy (#2316): reads `nodeID`'s markup and imports from the sidecar
+    /// (`get_node_source`, which changes nothing) and puts them on the pasteboard in the same
+    /// payload a Cut writes, so Paste treats a copy and a cut the same — here, in another
+    /// component, or on a page. No undo step: nothing changed. If the read fails, the pasteboard
+    /// keeps what it had: `snapshot` (taken by the Edit ▸ Copy handler before SwiftUI touches the
+    /// pasteboard) is put back if the pasteboard was cleared meanwhile.
+    @discardableResult
+    func copyNode(_ nodeID: String, pasteboard: NSPasteboard = .general, snapshot: PasteboardSnapshot? = nil) async -> Bool {
+        guard canCopyNode(nodeID), let client = context.modelClient, let version = model?.version,
+              let node = selectedOrOutlineNode(nodeID) else { return false }
+        isTransferringNode = true
+        defer { isTransferringNode = false }
+        let source: ComponentModelClient.NodeSource
+        do {
+            source = try await client.fetchNodeSource(path: relativePath, nodeId: nodeID, baseVersion: version)
+        } catch ComponentModelClient.ModelError.toolFailed(reason: "stale", _) {
+            // The file changed outside this editor, so the id may name another node. Reload and
+            // let the owner copy again from the fresh outline.
+            snapshot?.restore(to: pasteboard)
+            conflict = true
+            undoCoordinator.invalidateAll()
+            await load()
+            return false
+        } catch {
+            snapshot?.restore(to: pasteboard)
+            reportOutlineError(String(localized: "The item couldn't be copied."))
+            return false
+        }
+        let payload = WYSIWYGBlockClipboardPayload.copied(
+            kind: node.kind == .component ? .astro : .element, componentName: node.tag ?? "",
+            source: source, siteID: context.site?.id)
+        guard writePasteboard(payload, to: pasteboard) else {
+            snapshot?.restore(to: pasteboard)
+            reportOutlineError(String(localized: "The item couldn't be copied."))
+            return false
+        }
+        outlineError = nil
+        return true
+    }
+
+    /// A Cut or Copy problem the outline pane shows itself (#2316): `writeError` is drawn only by
+    /// the inspector panes, which can be hidden while the outline has focus. `nil` after the next
+    /// Cut or Copy that works.
+    var outlineError: String?
+
+    /// Shows `message` in the outline, beeps, and reads it out, so a failed Edit-menu command
+    /// is never silent.
+    private func reportOutlineError(_ message: String) {
+        outlineError = message
+        NSSound.beep()
+        BlockMoveAnnouncement.postProblem(message)
+    }
+
+    /// Puts a cut or copied node on `pasteboard`: its markup as plain text, for other apps, and
+    /// the payload Paste reads. Returns false, and leaves the pasteboard alone, without markup.
+    private func writePasteboard(_ payload: WYSIWYGBlockClipboardPayload, to pasteboard: NSPasteboard) -> Bool {
+        guard let data = payload.encoded(), let markup = payload.content.markup else { return false }
+        pasteboard.clearContents()
+        pasteboard.setString(markup, forType: .string)
+        pasteboard.setData(data, forType: NSPasteboard.PasteboardType(WYSIWYGBlockClipboardPayload.pasteboardType))
+        return true
+    }
+
+    /// The pasteboard's block or node, when this component can take it: cut from this site, with
+    /// markup, and not this component itself (which would put it inside itself).
+    private func pastableContent(from pasteboard: NSPasteboard) -> BlockNodeContent? {
+        guard let data = pasteboard.data(forType: NSPasteboard.PasteboardType(WYSIWYGBlockClipboardPayload.pasteboardType)),
+              let payload = WYSIWYGBlockClipboardPayload.decode(data),
+              !payload.wouldNest(intoComponentAt: relativePath),
+              let content = payload.content(forPasteInto: context.site?.id),
+              content.markup != nil
+        else { return nil }
+        return content
+    }
+
+    func canPasteNode(pasteboard: NSPasteboard = .general) -> Bool {
+        !isTransferringNode && model != nil && pastableContent(from: pasteboard) != nil
+    }
+
+    /// Outline Edit ▸ Paste (#2316): inserts the cut node or block right after the selected node,
+    /// as its sibling, or at the end of the template with nothing selected — the palette's
+    /// placement. Selects the pasted node and tells VoiceOver its place. An undo step named
+    /// "Paste".
+    @discardableResult
+    func pasteNode(pasteboard: NSPasteboard = .general) async -> Bool {
+        guard !isTransferringNode, let root = model?.template,
+              let content = pastableContent(from: pasteboard), let markup = content.markup else { return false }
+        let parentID: String
+        let index: Int
+        if let selected = selectedNodeID, let parent = self.parentID(of: selected),
+           let siblingIndex = childIndex(of: selected, underParent: parent) {
+            parentID = parent
+            index = siblingIndex + 1
+        } else {
+            parentID = root.id
+            index = root.children.count
+        }
+        isTransferringNode = true
+        defer { isTransferringNode = false }
+        let applied = await insertNode(
+            parentId: parentID, index: index, node: .raw(markup: markup, imports: content.imports ?? []),
+            undoActionName: String(localized: "Paste"))
+        guard applied, let newRoot = model?.template else { return applied }
+        // Ids are positional and the parent keeps its id, so select the new node by position.
+        if let pastedID = ComponentOutline.childID(at: index, underParent: parentID, in: newRoot) {
+            selectedNodeID = pastedID
+            let siblingCount = ComponentOutline.childCount(of: parentID, in: newRoot) ?? index + 1
+            BlockMoveAnnouncement.postPasted(newIndex: index, siblingCount: siblingCount)
+        }
+        return true
+    }
+
+    /// Whether Edit ▸ Delete can remove `nodeID`: the same rule as Cut — any node but the
+    /// template root, with no Cut, Paste or Delete in flight.
+    func canDeleteNode(_ nodeID: String?) -> Bool { canCutNode(nodeID) }
+
+    /// Outline Edit ▸ Delete and the Delete key: removes `nodeID` and its children. An undo step
+    /// named "Delete". Clears the selection, as Cut does: ids are positional, so the old id can
+    /// name another node once the sidecar renumbers the tree.
+    @discardableResult
+    func deleteNode(_ nodeID: String) async -> Bool {
+        guard canDeleteNode(nodeID) else { return false }
+        isTransferringNode = true
+        defer { isTransferringNode = false }
+        guard await removeNode(nodeId: nodeID) else { return false }
+        selectedNodeID = nil
+        return true
+    }
+
+    private func selectedOrOutlineNode(_ nodeID: String) -> ComponentModel.Node? {
+        outlineRows.first { $0.node.id == nodeID }?.node
     }
 
     /// Set (`value` non-nil) or remove (`value == nil`) an attribute/prop at the use-site.
@@ -865,7 +1066,16 @@ final class ComponentEditorModel {
     /// use this to avoid compounding a failure and to know a fresh `model` is available.
     @discardableResult
     private func applyComponentStyleEdit(_ message: EditMessage) async -> Bool {
-        guard let editRouter = context.editRouter else { return false }
+        guard await applyReportingReply(message) != nil else { return false }
+        // Not undoable, so older undo steps now carry a stale content hash.
+        undoCoordinator.invalidateAll()
+        return true
+    }
+
+    /// `applyComponentStyleEdit`'s reconcile, returning the applied reply (or `nil`) and leaving
+    /// the undo stack alone — the shared core of plain writes, undoable writes and undo replays.
+    private func applyReportingReply(_ message: EditMessage) async -> EditReply? {
+        guard let editRouter = context.editRouter else { return nil }
         let reply = await editRouter.apply(message)
         switch reply.status {
         case .applied:
@@ -876,17 +1086,59 @@ final class ComponentEditorModel {
             } else {
                 await load()
             }
-            return true
+            return reply
         case .failed where reply.reason == "stale":
             conflict = true
+            // The file changed outside this editor, so every undo step's content hash is old.
+            undoCoordinator.invalidateAll()
             await load()
-            return false
+            return nil
         default:
             // A cancelled write means the owner moved on: nothing to tell them.
             writeError = reply.failureKind == .canceled
                 ? nil : EditFailureCopy.failure(reply, subject: .component)
-            return false
+            return nil
         }
+    }
+
+    // MARK: - Undo (#2316)
+
+    /// Undo and redo for the outline's structure writes (insert, move, delete, Cut, Paste). Each
+    /// step replays the sidecar's own reversal; see `ComponentEditUndoCoordinator`. The outline
+    /// pane attaches the window's undo manager.
+    @ObservationIgnored lazy var undoCoordinator = ComponentEditUndoCoordinator { [weak self] inverse in
+        guard let self else { return .rejected }
+        return await self.replay(inverse)
+    }
+
+    /// Applies a structure write and, when the sidecar's reply carries its reversal, registers it
+    /// as one undo step named `actionName`. Returns the applied reply, or `nil`.
+    private func applyUndoable(_ message: EditMessage, actionName: String) async -> EditReply? {
+        guard let reply = await applyReportingReply(message) else { return nil }
+        if let inverse = Self.wireInverse(of: reply), let component = message.component {
+            undoCoordinator.registerApplied(
+                forward: WireInverse(op: message.op, component: component), inverse: inverse, actionName: actionName)
+        } else {
+            undoCoordinator.invalidateAll()
+        }
+        return reply
+    }
+
+    /// Replays one undo/redo step verbatim against this component.
+    private func replay(_ inverse: WireInverse) async -> ComponentEditReplayOutcome {
+        // The step came from this file's own reply; refuse one that names another file.
+        if case .object(let fields) = inverse.component, case .string(let path)? = fields["path"], path != relativePath {
+            return .rejected
+        }
+        let message = EditMessage(
+            id: UUID().uuidString, path: relativePath, selector: nil, op: inverse.op, component: inverse.component, value: nil)
+        guard let reply = await applyReportingReply(message) else { return .rejected }
+        return .applied(freshInverse: Self.wireInverse(of: reply))
+    }
+
+    private static func wireInverse(of reply: EditReply) -> WireInverse? {
+        guard let op = reply.inverseOp, let component = reply.inverseComponent else { return nil }
+        return WireInverse(op: op, component: component)
     }
 
     // MARK: - Extract into component
@@ -917,6 +1169,7 @@ final class ComponentEditorModel {
         case .applied:
             conflict = false
             writeError = nil
+            undoCoordinator.invalidateAll()
             if let freshModel = reply.model {
                 setModel(freshModel)
                 projectComponents = SiteFileTree.scan(siteRoot: context.sourceRoot)[.components] ?? []

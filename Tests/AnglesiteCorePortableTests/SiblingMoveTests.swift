@@ -62,3 +62,13 @@ struct SiblingMoveTests {
         #expect(ComponentOutline.childID(at: 0, underParent: "missing", in: tree) == nil)
     }
 }
+
+extension SiblingMoveTests {
+    @Test("childCount counts a parent's children, and is nil for a node not in the tree (#2316)")
+    func childCount() {
+        #expect(ComponentOutline.childCount(of: "n0", in: tree) == 3)
+        #expect(ComponentOutline.childCount(of: "b", in: tree) == 2)
+        #expect(ComponentOutline.childCount(of: "a", in: tree) == 0)
+        #expect(ComponentOutline.childCount(of: "zz", in: tree) == nil)
+    }
+}

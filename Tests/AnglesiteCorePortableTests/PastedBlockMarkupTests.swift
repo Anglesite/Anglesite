@@ -129,4 +129,40 @@ struct BlockClipboardPayloadTests {
         future.formatVersion = WYSIWYGBlockClipboardPayload.currentFormatVersion + 1
         #expect(WYSIWYGBlockClipboardPayload.decode(try #require(future.encoded())) == nil)
     }
+
+    @Test("an outline Cut keeps the sidecar's markup and imports, and needs a raw inverse")
+    func cutNodeFromOutline() throws {
+        let inverse = deleteInverse(node: [
+            "kind": .string("raw"), "markup": .string("<Badge />"),
+            "imports": .array([.object(["localName": .string("Badge"), "componentPath": .string("src/components/Badge.astro")])]),
+        ])
+
+        let payload = try #require(WYSIWYGBlockClipboardPayload.cutNode(
+            kind: .astro, componentName: "Badge", deleteInverse: inverse, siteID: "site-a"))
+
+        #expect(payload.siteID == "site-a")
+        #expect(payload.content.componentName == "Badge")
+        #expect(payload.content.markup == "<Badge />")
+        #expect(payload.content.imports == [.init(localName: "Badge", componentPath: "src/components/Badge.astro", specifier: nil)])
+
+        let notRaw = WireInverse(op: "deleteBlock", component: .object(["nodeId": .string("n4")]))
+        #expect(WYSIWYGBlockClipboardPayload.cutNode(kind: .element, componentName: "p", deleteInverse: notRaw, siteID: nil) == nil)
+    }
+
+    @Test("pasting a component's own use into that component would nest it; other paths don't")
+    func wouldNest() throws {
+        let inverse = deleteInverse(node: [
+            "kind": .string("raw"), "markup": .string("<Badge />"),
+            "imports": .array([.object(["localName": .string("Badge"), "componentPath": .string("src/components/Badge.astro")])]),
+        ])
+        let payload = try #require(WYSIWYGBlockClipboardPayload.cutNode(
+            kind: .astro, componentName: "Badge", deleteInverse: inverse, siteID: nil))
+
+        #expect(payload.wouldNest(intoComponentAt: "src/components/Badge.astro"))
+        #expect(payload.wouldNest(intoComponentAt: "./src/components/Badge.astro"))
+        #expect(payload.wouldNest(intoComponentAt: "/src/components/Badge.astro"))
+        #expect(!payload.wouldNest(intoComponentAt: "src/components/Card.astro"))
+        #expect(!WYSIWYGBlockClipboardPayload.cut(node, deleteInverse: nil, siteID: nil)
+            .wouldNest(intoComponentAt: "src/components/Badge.astro"))
+    }
 }
