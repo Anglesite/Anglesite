@@ -1,7 +1,7 @@
 import Testing
 import Foundation
 import AnglesiteCore
-@testable import Anglesite
+@testable import AnglesiteAppCore
 
 /// `IntegrationProblemCopy` (#2292): the wizard's localized copy for a stopped integration
 /// setup. It must stay word for word with `SetupIntegrationArguments.failureReply(for:)`, the
