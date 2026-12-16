@@ -45,9 +45,12 @@ So to take v15, the format of the staged file must change from TOML to `cloudfla
    other imports. This keeps it as safe to generate and to stage as the TOML file, and a reader
    can check it the same way.
 3. **The writer stays in Swift.** `EmDashWorkerConfig` and the social part of
-   `WorkerComposition` render `cloudflare.config.ts` instead of TOML for EmDash sites. They keep
-   the identifier checks they have now (`isPlainIdentifier` and the rest), so no value can break
-   out of a string literal.
+   `WorkerComposition` render `cloudflare.config.ts` for EmDash sites. Every string in the file,
+   including cron schedules and `[vars]` values, goes through one escaping function. It writes a
+   double-quoted literal that is also a valid JSON string, and escapes quotes, backslashes,
+   control characters, U+2028 and U+2029. A value cannot leave its string because of how it is
+   written, not because of what it holds, so item 2 holds for any value. The identifier checks
+   (`isPlainIdentifier` and the rest) stay as a second layer.
 4. **EmDash deploys move to `cf`.** `cf build` and `cf deploy` replace `wrangler deploy`. All `cf`
    calls go through the same seam as the `wrangler` calls (`WranglerInvocation`, #1821), with the
    same secret allowlist. Commands that name a resource use its ID (`cf d1 … <ID>`), not its name.
@@ -85,6 +88,16 @@ The work is done in slices. Each slice is one PR that leaves `main` deployable.
    deploy, and keeps `Config/wrangler.toml` until that deploy succeeds. Remove the Dependabot
    ignore for the major version. These go together because v15 cannot build from `wrangler.toml`, so a
    template-only PR would stop EmDash deploys.
+
+   Existing sites get the new packages through dependency sync (#1108). Since #1962 the app
+   applies the template's bumps and additions when the site opens, without asking the owner
+   (D1), so `@astrojs/cloudflare` 15 and `cf` reach `Source/package.json` and the next hydrate
+   installs them. A bump can be held back when another package's peer range excludes it (#1440).
+   So the app picks the deploy path for each site from its `Source/package.json`: adapter 15
+   and `cf` present means `cloudflare.config.ts` and `cf`; anything else means `wrangler.toml`
+   and `wrangler`, as today. A site with a held bump keeps deploying, and the owner sees the
+   held-bump notice that already exists. The Wrangler path for EmDash sites stays until #2081
+   closes.
 4. **Provisioning, secrets and D1 migrations** through `cf`, by resource ID.
 5. **Local dev** (`ContainerizationControl` workers-dev) moves from `wrangler dev` to `cf dev`.
 
