@@ -81,7 +81,7 @@ public struct WorkerBindingSet: Sendable, Equatable {
 /// Writes a Worker's `cloudflare.config.ts` (#2081).
 ///
 /// The file holds data only: one import from `cf/config` and one `defineConfig` call whose values
-/// are all literals. Every string goes through ``literal(_:)``, so no value can end its string
+/// are all literals. Every string goes through `literal(_:)`, so no value can end its string
 /// early, and binding and class names must be plain identifiers.
 public enum CloudflareConfigScript {
     /// The file name `cf` and `@astrojs/cloudflare` 15 read from the project root.
