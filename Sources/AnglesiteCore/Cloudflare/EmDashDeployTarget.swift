@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Publishes a provisioned EmDash site (#2103, decision 7 in
 /// `docs/specs/2026-09-28-external-cms-content-source-decision.md`): one Worker in the owner's
@@ -212,6 +213,9 @@ public actor EmDashDeployTarget: DeployTarget {
         let siteName = siteName
         let configDirectory = context.configDirectory
         let source = "emdash-provision:\(context.siteID)"
+        // The compose closure is synchronous, so a write failure is kept here and logged after
+        // provisioning returns, in order with the rest of the publish's log.
+        let writeFailure = CloudflareConfigWriteFailure()
         let social = makeSocial { configuration in
             let toml = try EmDashWorkerConfig.toml(workerName: siteName, resources: resources, cache: cache, social: configuration)
             // The same Worker for `cf` (#2081), written beside the TOML the caller saves.
@@ -219,11 +223,14 @@ public actor EmDashDeployTarget: DeployTarget {
                 try EmDashWorkerConfig.cloudflareConfig(
                     workerName: siteName, resources: resources, cache: cache, social: configuration)
             }) {
-                Task { await LogCenter.shared.append(source: source, stream: .stderr, text: reason) }
+                writeFailure.record(reason)
             }
             return toml
         }
         let failure = await social.provision(context: context)
+        if let reason = writeFailure.latest {
+            await LogCenter.shared.append(source: source, stream: .stderr, text: reason)
+        }
         socialResources = await social.resources
         return failure
     }
@@ -408,4 +415,14 @@ public extension EmDashDeployTarget {
     static func recordWorkersPlan(paid: Bool, configDirectory: URL) async throws {
         _ = try await SiteConfigStore(configDirectory: configDirectory).update { $0.emdashWorkersPaidPlan = paid }
     }
+}
+
+/// The last reason `EmDashDeployTarget` couldn't write `Config/cloudflare.config.ts` from inside a
+/// synchronous compose closure, read once provisioning has returned.
+private final class CloudflareConfigWriteFailure: Sendable {
+    private let reason = Mutex<String?>(nil)
+
+    func record(_ reason: String) { self.reason.withLock { $0 = reason } }
+
+    var latest: String? { reason.withLock { $0 } }
 }

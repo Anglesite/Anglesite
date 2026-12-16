@@ -75,6 +75,14 @@ public enum WranglerInvocation {
         return ["sh", "-c", script, "sh", encoded]
     }
 
+    /// The exit status of ``deployScript`` when the build is Build Output v1 but `cf` isn't installed.
+    public static let cfMissingExitCode: Int32 = 2
+
+    /// Why ``deployScript`` stopped when `cf` isn't installed: what it means for the site, not an
+    /// npm task. The site's preview installs its packages (hydrate) when it starts.
+    public static let cfMissingReason =
+        "This site's build publishes with Cloudflare's cf tool, and that tool isn't installed in the site's preview yet. Anglesite installs the site's packages when the preview starts, so restarting the preview and publishing again should fix this."
+
     /// The guest shell script the `.wrangler` step runs (#2081): `cf deploy --prebuilt` when the
     /// build left Build Output v1 (`@astrojs/cloudflare` 15), otherwise `wrangler deploy`, as
     /// before. The step's own arguments (`--message`) follow the script as `"$@"`; both commands
@@ -85,10 +93,13 @@ public enum WranglerInvocation {
     /// - No `--force`: in a non-interactive run `cf` stops on remote changes it didn't make, and
     ///   that stop is the owner's to look at.
     /// - `2>&1`: `cf` writes its whole deploy report to stderr; the step reads stdout for the
-    ///   deployed URL and version ID, as it does for wrangler.
+    ///   deployed URL and version ID, as it does for wrangler. For the same reason the missing-`cf`
+    ///   reason goes to stdout: the step's result carries stdout only.
+    /// - `--tag` and `--message`: `cf` 1.1.0 takes both, as wrangler does (`cf deploy --help`,
+    ///   and a `--prebuilt --no-provision --dry-run --tag anglesite --message …` run exits 0).
     public static let deployScript = """
         if [ -f .cloudflare/output/v1/config.json ]; then \
-        if [ ! -x node_modules/.bin/cf ]; then echo "This site was built with Cloudflare's adapter 15, but the cf command isn't installed. Install the site's packages, then publish again." >&2; exit 2; fi; \
+        if [ ! -x node_modules/.bin/cf ]; then echo "\(cfMissingReason)"; exit \(cfMissingExitCode); fi; \
         exec node_modules/.bin/cf deploy --prebuilt --no-provision "$@" 2>&1; \
         fi; \
         exec npx wrangler deploy "$@"
