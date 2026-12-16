@@ -1,5 +1,6 @@
 // An existing EmDash site's build scripts and .gitignore, moved to the files Cloudflare's
 // adapter 15 writes (#2081). Portable target: pure Foundation, run by the Linux CI leg.
+import AnglesiteSiteModel
 import Testing
 import Foundation
 @testable import AnglesiteCore
@@ -123,5 +124,125 @@ struct EmDashBuildMigrationTests {
         try "node_modules/\n".write(to: source.appendingPathComponent(".gitignore"), atomically: true, encoding: .utf8)
         #expect(EmDashBuildMigration.apply(sourceDirectory: source) == [".gitignore"])
         #expect(EmDashBuildMigration.apply(sourceDirectory: source).isEmpty)
+    }
+
+    @Test("with updatingScripts false, apply changes only the .gitignore")
+    func applyWithoutScripts() throws {
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: source) }
+        try Self.olderPackage.write(to: source.appendingPathComponent("package.json"), atomically: true, encoding: .utf8)
+        try "node_modules/\n".write(to: source.appendingPathComponent(".gitignore"), atomically: true, encoding: .utf8)
+
+        #expect(EmDashBuildMigration.apply(sourceDirectory: source, updatingScripts: false) == [".gitignore"])
+        #expect(try String(contentsOf: source.appendingPathComponent("package.json"), encoding: .utf8) == Self.olderPackage)
+    }
+
+    // MARK: - In ExistingSiteMigration: the scripts change waits for the scripts it runs
+
+    /// An EmDash package whose `Source/` holds an older overlay's package.json, a `.gitignore`
+    /// without the adapter 15 entries, and the old `scripts/validate-html.ts`.
+    private static func olderEmDashSite(in root: URL) throws -> AnglesitePackage {
+        let (package, _) = try AnglesitePackage.createSkeleton(
+            at: root.appendingPathComponent("Site.anglesite", isDirectory: true), displayName: "Site", kind: .emdash)
+        for directory in [package.sourceURL, package.configURL, package.sourceURL.appendingPathComponent("scripts")] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+        try Self.olderPackage.write(to: package.sourceURL.appendingPathComponent("package.json"), atomically: true, encoding: .utf8)
+        try "node_modules/\n".write(to: package.sourceURL.appendingPathComponent(".gitignore"), atomically: true, encoding: .utf8)
+        try "// old validate-html\n".write(
+            to: package.sourceURL.appendingPathComponent("scripts/validate-html.ts"), atomically: true, encoding: .utf8)
+        try "SECURITY_TXT_MODE=disabled\n".write(
+            to: package.sourceURL.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
+        return package
+    }
+
+    private static func tempRoot() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("emdash-build-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    private static func migrate(_ site: AnglesitePackage, template: URL?) async -> ExistingSiteMigration.Report {
+        await ExistingSiteMigration.runNoninteractively(
+            sourceDirectory: site.sourceURL, configDirectory: site.configURL, templateDirectory: template,
+            source: "test", logCenter: LogCenter(), gitCommitBatch: { _, _, _ in "sha" })
+    }
+
+    @Test("template unresolved: package.json is left as it was, and the .gitignore still gets its entries")
+    func templateUnresolvedLeavesScripts() async throws {
+        let root = try Self.tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let site = try Self.olderEmDashSite(in: root)
+
+        let report = await Self.migrate(site, template: nil)
+
+        #expect(try String(contentsOf: site.sourceURL.appendingPathComponent("package.json"), encoding: .utf8) == Self.olderPackage)
+        #expect(!report.otherTouchedPaths.contains("package.json"))
+        #expect(report.otherTouchedPaths.contains(".gitignore"))
+        let gitignore = try String(contentsOf: site.sourceURL.appendingPathComponent(".gitignore"), encoding: .utf8)
+        #expect(EmDashBuildMigration.addingIgnoreEntries(to: gitignore) == gitignore)
+    }
+
+    @Test("a template without scripts/build-output.ts leaves package.json as it was")
+    func templateWithoutBuildOutputLeavesScripts() async throws {
+        let root = try Self.tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let site = try Self.olderEmDashSite(in: root)
+        let template = root.appendingPathComponent("Template", isDirectory: true)
+        try FileManager.default.createDirectory(at: template.appendingPathComponent("scripts"), withIntermediateDirectories: true)
+        try "// new validate-html\n".write(
+            to: template.appendingPathComponent("scripts/validate-html.ts"), atomically: true, encoding: .utf8)
+
+        let report = await Self.migrate(site, template: template)
+
+        #expect(try String(contentsOf: site.sourceURL.appendingPathComponent("package.json"), encoding: .utf8) == Self.olderPackage)
+        #expect(!report.otherTouchedPaths.contains("package.json"))
+        #expect(report.otherTouchedPaths.contains(".gitignore"))
+    }
+
+    @Test("a site copy that differs from the template's isn't in place")
+    func staleCopyIsNotInPlace() throws {
+        let root = try Self.tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let site = try Self.olderEmDashSite(in: root)
+        let template = root.appendingPathComponent("Template", isDirectory: true)
+        try FileManager.default.createDirectory(at: template.appendingPathComponent("scripts"), withIntermediateDirectories: true)
+        for path in EmDashBuildMigration.scriptsTheNewBuildRuns {
+            try "// \(path)\n".write(to: template.appendingPathComponent(path), atomically: true, encoding: .utf8)
+        }
+        try "// scripts/build-output.ts\n".write(
+            to: site.sourceURL.appendingPathComponent("scripts/build-output.ts"), atomically: true, encoding: .utf8)
+
+        // validate-html.ts is still the old one.
+        #expect(!EmDashBuildMigration.scriptsInPlace(sourceDirectory: site.sourceURL, templateDirectory: template))
+        #expect(!EmDashBuildMigration.scriptsInPlace(sourceDirectory: site.sourceURL, templateDirectory: nil))
+        try "// scripts/validate-html.ts\n".write(
+            to: site.sourceURL.appendingPathComponent("scripts/validate-html.ts"), atomically: true, encoding: .utf8)
+        #expect(EmDashBuildMigration.scriptsInPlace(sourceDirectory: site.sourceURL, templateDirectory: template))
+    }
+
+    @Test("once the template sync brings both scripts, package.json gets the new build and postbuild in the same pass")
+    func templateSyncThenScripts() async throws {
+        let root = try Self.tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let site = try Self.olderEmDashSite(in: root)
+        let template = root.appendingPathComponent("Template", isDirectory: true)
+        try FileManager.default.createDirectory(at: template.appendingPathComponent("scripts"), withIntermediateDirectories: true)
+        for path in EmDashBuildMigration.scriptsTheNewBuildRuns {
+            try "// \(path)\n".write(to: template.appendingPathComponent(path), atomically: true, encoding: .utf8)
+        }
+
+        let report = await Self.migrate(site, template: template)
+
+        for path in EmDashBuildMigration.scriptsTheNewBuildRuns {
+            #expect(try String(contentsOf: site.sourceURL.appendingPathComponent(path), encoding: .utf8) == "// \(path)\n")
+            #expect(!report.failedPaths.contains(path))
+        }
+        #expect(report.otherTouchedPaths.contains("package.json"))
+        let scripts = try Self.scripts(String(contentsOf: site.sourceURL.appendingPathComponent("package.json"), encoding: .utf8))
+        for change in EmDashBuildMigration.scriptChanges {
+            #expect(scripts[change.name] == change.new)
+        }
     }
 }

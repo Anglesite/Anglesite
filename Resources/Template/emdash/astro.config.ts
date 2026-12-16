@@ -75,8 +75,9 @@ export const anglesiteSyndication = {
 /**
  * Whether the Worker config Anglesite stages before the build turns Workers Caching on. On
  * Cloudflare's adapter 15 the build reads `cloudflare.config.ts`, so its flag decides; before it,
- * `wrangler.toml`'s. The app removes a `cloudflare.config.ts` from a build on adapter 14, so a
- * stale one never decides. With neither file (local development), caching is off.
+ * `wrangler.toml`'s. The app removes a `cloudflare.config.ts` from a build on adapter 14 (the
+ * build's config staging, `WranglerInvocation.buildConfigStagingArgv` in the app), so a stale one
+ * never decides there. With neither file (local development), caching is off.
  */
 function stagedWorkerCacheEnabled(): boolean {
   const cloudflareConfig = siteFile("cloudflare.config.ts");

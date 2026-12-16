@@ -17,7 +17,8 @@ import Foundation
 ///   the build (app-owned, kept in `Config/`, D6). Both are added, additively, like
 ///   `WranglerConfigFile.addingGitignoreEntry(to:)`.
 ///
-/// Only for a site that deploys as a server-rendered EmDash Worker; the caller decides that.
+/// Only for a site that deploys as a server-rendered EmDash Worker; the caller decides that, and
+/// whether ``scriptsTheNewBuildRuns`` are in place yet (they arrive through the template sync).
 /// Best-effort, like every step of ``ExistingSiteMigration``: a file that can't be read or
 /// written is left as it was and tried again on the next open.
 public enum EmDashBuildMigration {
@@ -40,6 +41,28 @@ public enum EmDashBuildMigration {
             old: "npx pagefind --site dist/client",
             new: #"npx pagefind --site "$(npx tsx scripts/build-output.ts)""#),
     ]
+
+    /// The template scripts the new `build` and `postbuild` run: `scripts/build-output.ts`, and a
+    /// `scripts/validate-html.ts` that finds the public files itself when given no folder. Both
+    /// arrive through the template sync, so ``ExistingSiteMigration`` changes the scripts only
+    /// once ``scriptsInPlace(sourceDirectory:templateDirectory:)``.
+    public static let scriptsTheNewBuildRuns = ["scripts/build-output.ts", "scripts/validate-html.ts"]
+
+    /// Whether the site whose `Source/` is `sourceDirectory` has every file in
+    /// ``scriptsTheNewBuildRuns``, each the same as the copy the template sync takes it from.
+    /// `false` with no template: nothing can vouch for the site's copies then.
+    public static func scriptsInPlace(sourceDirectory: URL, templateDirectory: URL?) -> Bool {
+        guard let templateDirectory else { return false }
+        let appOwned = TemplateScriptsManifest.appOwnedFiles(templateRoot: templateDirectory, sourceDirectory: sourceDirectory)
+        return scriptsTheNewBuildRuns.allSatisfy { path in
+            guard let file = appOwned.first(where: { $0.sitePath == path }),
+                  let template = try? String(
+                      contentsOf: templateDirectory.appendingPathComponent(file.templatePath), encoding: .utf8),
+                  let site = try? String(contentsOf: sourceDirectory.appendingPathComponent(path), encoding: .utf8)
+            else { return false }
+            return site == template
+        }
+    }
 
     /// One `.gitignore` entry and the comment written above it. The template's own `.gitignore`
     /// carries the same entries for new sites.
@@ -110,13 +133,16 @@ public enum EmDashBuildMigration {
     }
 
     /// Applies both changes to the site whose `Source/` is `sourceDirectory`, and returns the
-    /// `Source/`-relative paths it wrote, for ``ExistingSiteMigration`` to commit. A site with no
-    /// `.gitignore` is not given one, as in `DeployStateRelocation`.
+    /// `Source/`-relative paths it wrote, for ``ExistingSiteMigration`` to commit. With
+    /// `updatingScripts` `false`, only the `.gitignore` changes: the caller found that
+    /// ``scriptsTheNewBuildRuns`` aren't in place yet. A site with no `.gitignore` is not given
+    /// one, as in `DeployStateRelocation`.
     @discardableResult
-    public static func apply(sourceDirectory: URL) -> [String] {
+    public static func apply(sourceDirectory: URL, updatingScripts: Bool = true) -> [String] {
         var touched: [String] = []
         let packageURL = sourceDirectory.appendingPathComponent("package.json")
-        if let package = try? String(contentsOf: packageURL, encoding: .utf8),
+        if updatingScripts,
+           let package = try? String(contentsOf: packageURL, encoding: .utf8),
            let updated = updatingScripts(in: package),
            (try? updated.write(to: packageURL, atomically: true, encoding: .utf8)) != nil {
             touched.append("package.json")
