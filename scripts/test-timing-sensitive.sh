@@ -27,7 +27,11 @@
 #     found, and skip otherwise.
 #
 # Usage:
-#   scripts/test-timing-sensitive.sh
+#   scripts/test-timing-sensitive.sh [extra swift test arguments]
+#
+# Extra arguments go to `swift test` unchanged. The linux-build-test lane passes
+# --enable-code-coverage, so this run reuses that lane's instrumented build instead of
+# rebuilding every module without coverage (and adds these suites to the coverage report).
 #
 set -euo pipefail
 
@@ -35,4 +39,4 @@ cd "$(dirname "$0")/.."
 source scripts/lib/timing-sensitive-tests.sh
 
 echo "Running timing-sensitive suites in isolation: $TIMING_SENSITIVE_TEST_FILTER"
-exec swift test -c debug --filter "$TIMING_SENSITIVE_TEST_FILTER"
+exec swift test -c debug --filter "$TIMING_SENSITIVE_TEST_FILTER" "$@"

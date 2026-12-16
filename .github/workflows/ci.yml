@@ -365,7 +365,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.swift == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # 20, not 10, since this lane started collecting code coverage: an instrumented build is
+    # slower, and a PR whose restored cache predates a toolchain or flag change rebuilds cold.
+    timeout-minutes: 20
     # Cross-platform port, phase 1 "purity" (2026-07-08 design §9/§10): the compiler is the
     # purity lint. Off-Darwin, Package.swift exposes only the targets that compile there —
     # AnglesiteSiteModel, AnglesiteQuickLookSupport, AnglesiteCore, AnglesiteBridgeCore, and
@@ -435,8 +437,14 @@ jobs:
             swiftpm-linux-6.3.3-noble-v2-${{ hashFiles('Package.resolved') }}-
             swiftpm-linux-6.3.3-noble-v2-
 
+      # Code coverage (#2282): every swift invocation in this job passes --enable-code-coverage.
+      # The flag changes how every module compiles, so one invocation without it would rebuild
+      # the whole package uninstrumented (and the next one with it would rebuild it again).
+      # This Linux lane is where coverage is collected because it is cheap (ubuntu runner) and
+      # already runs the portable core's tests; the macOS lanes are left alone so their runner
+      # time does not grow. Report only: no threshold fails the build.
       - name: Build (debug)
-        run: swift build -c debug
+        run: swift build -c debug --enable-code-coverage
 
       # Same split as build-test (#1344): the timing-sensitive suites assert wall-clock
       # budgets and miss them under the full `--parallel` run's thread-pool contention —
@@ -459,21 +467,52 @@ jobs:
         run: |
           set -o pipefail
           source scripts/lib/timing-sensitive-tests.sh
-          swift test -c debug --parallel --skip "$TIMING_SENSITIVE_TEST_FILTER" 2>&1 | tee "$RUNNER_TEMP/swift-test.log"
+          swift test -c debug --parallel --enable-code-coverage --skip "$TIMING_SENSITIVE_TEST_FILTER" 2>&1 | tee "$RUNNER_TEMP/swift-test.log"
 
       - name: Surface Swift errors (annotations + job summary)
         if: failure() && steps.swift-test.outcome == 'failure'
         run: scripts/annotate-swift-log.sh "$RUNNER_TEMP/swift-test.log" "linux-build-test ▸ Test"
 
+      # The next `swift test --enable-code-coverage` deletes .build/debug/codecov before it
+      # runs, so keep this run's merged data for the report below.
+      - name: Keep coverage data from the parallel run
+        run: cp .build/debug/codecov/default.profdata "$RUNNER_TEMP/coverage-parallel.profdata"
+
       - name: Test (timing-sensitive suites, isolated process)
         id: swift-test-timing-sensitive
         run: |
           set -o pipefail
-          scripts/test-timing-sensitive.sh 2>&1 | tee "$RUNNER_TEMP/swift-timing-sensitive-test.log"
+          scripts/test-timing-sensitive.sh --enable-code-coverage 2>&1 | tee "$RUNNER_TEMP/swift-timing-sensitive-test.log"
 
       - name: Surface Swift errors (annotations + job summary)
         if: failure() && steps.swift-test-timing-sensitive.outcome == 'failure'
         run: scripts/annotate-swift-log.sh "$RUNNER_TEMP/swift-timing-sensitive-test.log" "linux-build-test ▸ Test (timing-sensitive suites)"
+
+      # Merges both test runs' data, writes an lcov file, and adds a per-target table to the
+      # job summary. Uses the llvm-profdata/llvm-cov that ship in the swift image, so no
+      # third-party action or coverage service is involved.
+      - name: Code coverage report (job summary)
+        run: |
+          set -o pipefail
+          {
+            echo "### Swift code coverage (portable SwiftPM targets, Linux)"
+            echo
+            scripts/swift-coverage-report.sh "$RUNNER_TEMP/swift-coverage.lcov" \
+              "$RUNNER_TEMP/coverage-parallel.profdata" .build/debug/codecov/default.profdata
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage (lcov)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: swift-coverage-linux
+          path: ${{ runner.temp }}/swift-coverage.lcov
+          retention-days: 14
+          if-no-files-found: error
+
+      # Fixture lcov only, no toolchain: the per-target grouping and totals of the coverage
+      # summary above.
+      - name: Test swift-coverage-report.sh summary
+        run: scripts/swift-coverage-report.test.sh
 
       - name: Test install-swift-linux.sh retry/backoff loop
         run: scripts/install-swift-linux.test.sh
