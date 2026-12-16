@@ -782,6 +782,34 @@ struct ContainerDeployExecutorTests {
         #expect(script.hasSuffix("exec npx wrangler deploy \"$@\""))
     }
 
+    @Test("a Build Output v1 build with no cf installed stops with the reason on stdout, which the step's result carries")
+    func deployScriptReportsMissingCfOnStdout() throws {
+        let siteDir = FileManager.default.temporaryDirectory.appendingPathComponent("cf-missing-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: siteDir) }
+        let output = siteDir.appendingPathComponent(".cloudflare/output/v1", isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        try "{}".write(to: output.appendingPathComponent("config.json"), atomically: true, encoding: .utf8)
+
+        // The script exactly as the guest runs it, with the step's own arguments after it.
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = Array(Self.deployArgv.dropFirst()) + ["--tag", "anglesite", "--message", "m"]
+        process.currentDirectoryURL = siteDir
+        let stdout = Pipe()
+        let stderr = Pipe()
+        process.standardOutput = stdout
+        process.standardError = stderr
+        try process.run()
+        let out = String(decoding: stdout.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        let err = String(decoding: stderr.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+
+        #expect(process.terminationStatus == WranglerInvocation.cfMissingExitCode)
+        #expect(out.trimmingCharacters(in: .whitespacesAndNewlines) == WranglerInvocation.cfMissingReason)
+        #expect(err.isEmpty, "the step's result carries stdout only: \(err)")
+        #expect(!WranglerInvocation.cfMissingReason.contains("npm"), "the owner never deals with npm")
+    }
+
     @Test("wrangler step skips the staging when the host has no Config/wrangler.toml yet")
     func wranglerStepSkipsStagingWhenHostFileMissing() async {
         let fake = fakePassing()
