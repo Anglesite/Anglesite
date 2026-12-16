@@ -52,6 +52,7 @@ jobs:
       swiftMacTest: ${{ steps.filter.outputs.swiftMacTest }}
       wysiwyg: ${{ steps.filter.outputs.wysiwyg }}
       safariExt: ${{ steps.filter.outputs.safariExt }}
+      importEngine: ${{ steps.filter.outputs.importEngine }}
       emdashGate: ${{ steps.filter.outputs.emdashGate }}
       template: ${{ steps.filter.outputs.template }}
       helpBook: ${{ steps.filter.outputs.helpBook }}
@@ -116,7 +117,7 @@ jobs:
             return 1
           }
 
-          swift=false; swiftMac=false; swiftMacTsan=false; swiftMacTest=false; wysiwyg=false; safariExt=false; emdashGate=false; template=false; helpBook=false; workers=false; docsIndex=false
+          swift=false; swiftMac=false; swiftMacTsan=false; swiftMacTest=false; wysiwyg=false; safariExt=false; importEngine=false; emdashGate=false; template=false; helpBook=false; workers=false; docsIndex=false
           # `swift` is the broad group: it gates the Linux and lint lanes, which start at once on
           # ubuntu runners, so over-triggering them is cheap. The three groups below gate the four
           # macOS lanes, which share five runner slots with every other PR, so they list only
@@ -165,14 +166,15 @@ jobs:
           matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/annotate-swift-log.sh' 'scripts/check-xcodeproj-sync.sh' 'scripts/build-wysiwyg-engine.sh' 'scripts/build-import-engine.sh' '.github/workflows/ci.yml' && swiftMac=true
           matches_outside_app 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/annotate-swift-log.sh' 'scripts/test-concurrency-tsan.sh' 'scripts/check-test-userdefaults-leak.sh' '.github/workflows/ci.yml' && swiftMacTsan=true
           matches_outside_app 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/annotate-swift-log.sh' 'scripts/check-test-userdefaults-leak.sh' 'Resources/Template/**' 'Resources/Attributions/**' 'scripts/node-version.txt' 'scripts/lib/timing-sensitive-tests.sh' 'scripts/generate-npm-attributions.mjs' 'scripts/generate-container-attributions.sh' 'scripts/attributions-overrides.json' 'scripts/generate-swift-attributions.sh' 'scripts/generate-swift-attributions.test.sh' 'scripts/test-timing-sensitive.sh' 'scripts/worker-catalog.lock.json' 'scripts/check-emdash-overlay.sh' 'container/install-sidecar-deps.sh' 'container/install-sidecar-deps.test.sh' '.github/workflows/ci.yml' && swiftMacTest=true
-          matches 'JS/wysiwyg-engine/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/workflows/ci.yml' && wysiwyg=true
-          matches 'JS/safari-extension/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/workflows/ci.yml' && safariExt=true
+          matches 'JS/wysiwyg-engine/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' '.github/workflows/ci.yml' && wysiwyg=true
+          matches 'JS/safari-extension/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' '.github/workflows/ci.yml' && safariExt=true
+          matches 'JS/import-engine/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' '.github/workflows/ci.yml' && importEngine=true
           matches 'JS/anglesite-gate/**' 'Resources/Template/scripts/gate-checks.ts' 'Resources/Template/scripts/emdash-gate/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/workflows/ci.yml' && emdashGate=true
           # Resources/Template/** covers the EmDash overlay's own package.json/package-lock.json
           # (Resources/Template/emdash/), the input to the emdash-site attributions manifest.
-          matches 'Resources/Template/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' 'scripts/check-emdash-overlay.sh' 'scripts/check-emdash-gate-runtime.mjs' 'scripts/generate-npm-attributions.mjs' 'scripts/carry-forward-attribution-overrides.mjs' 'scripts/carry-forward-attribution-overrides.test.mjs' 'scripts/carry-forward-swift-attribution-overrides.py' 'scripts/test-carry-forward-swift-attribution-overrides.py' 'scripts/check-upstream-versions.py' 'scripts/test-check-upstream-versions.py' 'scripts/attributions-overrides.json' '.github/workflows/ci.yml' && template=true
+          matches 'Resources/Template/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' 'scripts/check-emdash-overlay.sh' 'scripts/check-emdash-gate-runtime.mjs' 'scripts/generate-npm-attributions.mjs' 'scripts/carry-forward-attribution-overrides.mjs' 'scripts/carry-forward-attribution-overrides.test.mjs' 'scripts/carry-forward-swift-attribution-overrides.py' 'scripts/test-carry-forward-swift-attribution-overrides.py' 'scripts/check-upstream-versions.py' 'scripts/test-check-upstream-versions.py' 'scripts/attributions-overrides.json' '.github/workflows/ci.yml' && template=true
           matches 'Resources/Anglesite.help/**' 'scripts/check-help-links.sh' '.github/workflows/ci.yml' && helpBook=true
-          matches 'Workers/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/workflows/ci.yml' && workers=true
+          matches 'Workers/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' '.github/workflows/ci.yml' && workers=true
           matches 'docs/specs/**' 'docs/superpowers/**' 'scripts/generate-docs-index.py' 'scripts/test-generate-docs-index.py' '.github/workflows/ci.yml' && docsIndex=true
 
           echo "swift=$swift" >> "$GITHUB_OUTPUT"
@@ -181,6 +183,7 @@ jobs:
           echo "swiftMacTest=$swiftMacTest" >> "$GITHUB_OUTPUT"
           echo "wysiwyg=$wysiwyg" >> "$GITHUB_OUTPUT"
           echo "safariExt=$safariExt" >> "$GITHUB_OUTPUT"
+          echo "importEngine=$importEngine" >> "$GITHUB_OUTPUT"
           echo "emdashGate=$emdashGate" >> "$GITHUB_OUTPUT"
           echo "template=$template" >> "$GITHUB_OUTPUT"
           echo "helpBook=$helpBook" >> "$GITHUB_OUTPUT"
@@ -206,7 +209,39 @@ jobs:
           directory: JS/safari-extension
       - run: npm run lint
       - run: npm run typecheck
-      - run: npm test
+      # `--coverage` turns on the v8 coverage block in vitest.config.ts (#2523); the step after
+      # puts its table in the job summary and uploads the lcov. Every JS lane does the same.
+      - run: npm test -- --coverage
+      - uses: ./.github/actions/js-coverage
+        with:
+          lcov: JS/safari-extension/coverage/lcov.info
+          title: JS coverage (safari-extension)
+          artifact-name: js-coverage-safari-extension
+
+  import-engine:
+    name: JS import-engine (lint/typecheck/test)
+    # The page-import extractor bundled into Resources/ImportEngine/ (scripts/build-import-engine.sh
+    # builds it in the macOS lanes). Until #2523 nothing ran its vitest suite in CI.
+    needs: changes
+    if: needs.changes.outputs.importEngine == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: JS/import-engine
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/npm-ci
+        with:
+          directory: JS/import-engine
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test -- --coverage
+      - uses: ./.github/actions/js-coverage
+        with:
+          lcov: JS/import-engine/coverage/lcov.info
+          title: JS coverage (import-engine)
+          artifact-name: js-coverage-import-engine
 
   anglesite-gate:
     name: JS anglesite-gate (EmDash plugin validate/typecheck/test/build)
@@ -246,7 +281,12 @@ jobs:
           directory: JS/wysiwyg-engine
       - run: npm run lint
       - run: npm run typecheck
-      - run: npm test
+      - run: npm test -- --coverage
+      - uses: ./.github/actions/js-coverage
+        with:
+          lcov: JS/wysiwyg-engine/coverage/lcov.info
+          title: JS coverage (wysiwyg-engine)
+          artifact-name: js-coverage-wysiwyg-engine
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
 
@@ -289,7 +329,18 @@ jobs:
       # node:test suite (scripts/ plus src/); `test:scripts` stays in package.json as the fast
       # scripts-only subset for local iteration, but running it here too would be redundant.
       - run: npm test
-      - run: npm run test:worker
+      # The worker suite runs on workerd (@cloudflare/vitest-pool-workers), where v8 coverage
+      # does not work, so it uses istanbul (#2523). The provider is installed here only, with
+      # --no-save, because the template's package.json ships into every new site: it must not
+      # gain a dev dependency just for this repo's CI. The version tracks the installed vitest.
+      - name: Install the istanbul coverage provider (CI only, not saved)
+        run: npm install --no-save --no-audit --no-fund "@vitest/coverage-istanbul@$(node -p 'require("vitest/package.json").version')"
+      - run: npm run test:worker -- --coverage.enabled --coverage.provider=istanbul --coverage.reporter=text --coverage.reporter=lcov '--coverage.include=worker/**/*.ts'
+      - uses: ./.github/actions/js-coverage
+        with:
+          lcov: Resources/Template/coverage/lcov.info
+          title: JS coverage (template worker, workerd)
+          artifact-name: js-coverage-template-worker
       - run: npm run build
       # Port-contract lint + per-pack chassis builds (#1179). Both are fast no-ops
       # until packs/ gains entries; once ports land, a pack that violates the
@@ -327,7 +378,12 @@ jobs:
       - uses: ./.github/actions/npm-ci
         with:
           directory: Workers/${{ matrix.project }}
-      - run: npm test
+      - run: npm test -- --coverage
+      - uses: ./.github/actions/js-coverage
+        with:
+          lcov: Workers/${{ matrix.project }}/coverage/lcov.info
+          title: Workers coverage (${{ matrix.project }})
+          artifact-name: workers-coverage-${{ matrix.project }}
 
   help-book-links:
     name: Help Book links
@@ -513,6 +569,10 @@ jobs:
       # summary above.
       - name: Test swift-coverage-report.sh summary
         run: scripts/swift-coverage-report.test.sh
+
+      # Same for the vitest coverage table the JS lanes add to their job summaries (#2523).
+      - name: Test js-coverage-report.sh summary
+        run: scripts/js-coverage-report.test.sh
 
       - name: Test install-swift-linux.sh retry/backoff loop
         run: scripts/install-swift-linux.test.sh
@@ -1519,6 +1579,7 @@ jobs:
       - changes
       - wysiwyg-engine
       - safari-extension
+      - import-engine
       - anglesite-gate
       - help-book-links
       - docs-index

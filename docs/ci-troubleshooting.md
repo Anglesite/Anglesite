@@ -582,7 +582,7 @@ trailing `# … pull_request_target` comment on a code line also fails, so move
 that comment to its own line. A red in the test step means the check script
 itself changed behaviour.
 
-## The JS/Node lanes (`wysiwyg-engine`, `safari-extension`, `template-worker`, `workers-tests`, `help-book-links`)
+## The JS/Node lanes (`wysiwyg-engine`, `safari-extension`, `import-engine`, `template-worker`, `workers-tests`, `help-book-links`)
 
 These are the straightforward `ubuntu-latest` lanes: `npm ci` +
 lint/typecheck/test (plus Playwright e2e for `wysiwyg-engine`, and
@@ -590,7 +590,7 @@ lint/typecheck/test (plus Playwright e2e for `wysiwyg-engine`, and
 special CI-only behavior beyond the standard `npm run lint && npm run
 typecheck && npm test` cycle described in `CONTRIBUTING.md` ▸ Development
 setup — a red run here reproduces locally in the corresponding directory
-(`JS/wysiwyg-engine`, `JS/safari-extension`,
+(`JS/wysiwyg-engine`, `JS/safari-extension`, `JS/import-engine`,
 `Resources/Template`, `Workers/<project>`). `template-worker`'s last step,
 `scripts/check-emdash-overlay.sh`, builds an EmDash site from the overlay
 and then boots it on workerd with a local D1
@@ -603,6 +603,22 @@ re-run only the boot with
 plain-bash link checker (`scripts/check-help-links.sh`) kept as its own
 lane so a Help Book-only change doesn't pay for a full npm
 install/lint/typecheck/test cycle just to reach it.
+
+These lanes also report test coverage (#2523), the same way `linux-build-test`
+reports Swift coverage (#2282): each vitest run passes `--coverage`, and the
+`.github/actions/js-coverage` step adds a per-directory table
+(`scripts/js-coverage-report.sh`) to the job summary and uploads the lcov as a
+`js-coverage-*` or `workers-coverage-*` artifact. It is report only; no
+threshold fails a lane. The packages use `@vitest/coverage-v8`, configured in
+each `vitest.config.ts`, so `npm test -- --coverage` reproduces the numbers
+locally. The template's worker suite is the exception: it runs on workerd,
+where v8 coverage does not work, so `template-worker` installs
+`@vitest/coverage-istanbul` with `--no-save` (the template's `package.json`
+ships into every new site) and passes the coverage options on the command
+line. `anglesite-gate` has no coverage: its tests run the plugin as a bundle
+built outside vitest, so neither provider can see its source. If the
+coverage step itself goes red with "no lcov file", the test step before it
+ran without `--coverage` or the package's `coverage.reporter` lost `lcov`.
 
 `linux-build-test` (portable SwiftPM targets, `swift:6.3.3-noble`
 container) is the Linux counterpart to `build-test`, but only compiles and
