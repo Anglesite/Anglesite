@@ -28,7 +28,7 @@
   },
   "dependencies": {
     "@astroanimate/core": "0.1.2",
-    "@astrojs/cloudflare": "15.0.0",
+    "@astrojs/cloudflare": "14.4.11",
     "@astrojs/markdown-remark": "^7.4.0",
     "@astrojs/react": "7.1.10",
     "@astrojs/rss": "^4.0.20",

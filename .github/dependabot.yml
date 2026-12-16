@@ -44,6 +44,11 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "schema-dts"
         update-types: ["version-update:semver-major"]
+      # @astrojs/cloudflare 15 no longer reads wrangler.toml and wants a cloudflare.config.ts
+      # (`npx cf migrate --bundler vite`). EmDash sites are scaffolded with wrangler.toml, so
+      # the major waits for that migration.
+      - dependency-name: "@astrojs/cloudflare"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "npm"
     directory: "/Workers/ControlWorker"
