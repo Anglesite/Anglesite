@@ -266,12 +266,19 @@ public enum WorkerComposition {
         /// ``Host/staticAssets`` composition; for ``Host/emdash``, left for `EmDashWorkerConfig`
         /// to merge with EmDash's own.
         public let cronSchedules: [String]
+        /// The same bindings as `toml`, as data, so `EmDashWorkerConfig` can also write them as
+        /// `cloudflare.config.ts` (#2081).
+        public let bindings: WorkerBindingSet
 
-        public init(toml: String, resources: ProvisionedResources, effectiveRoutes: [String], cronSchedules: [String] = []) {
+        public init(
+            toml: String, resources: ProvisionedResources, effectiveRoutes: [String], cronSchedules: [String] = [],
+            bindings: WorkerBindingSet = .init()
+        ) {
             self.toml = toml
             self.resources = resources
             self.effectiveRoutes = effectiveRoutes
             self.cronSchedules = cronSchedules
+            self.bindings = bindings
         }
     }
 
@@ -500,6 +507,18 @@ public enum WorkerComposition {
         let hasWebdav = workers.contains(where: { $0.id == webdavWorkerID })
 
         var lines: [String] = []
+        // The bindings below, recorded as data as each block is written (#2081).
+        var bindingSet = WorkerBindingSet()
+        let socialDatabaseName = "\(siteName)-social"
+        func recordD1(_ binding: String, migrationsDir: String? = nil) {
+            bindingSet.add(binding, .d1(databaseName: socialDatabaseName, id: resources.d1DatabaseID))
+            if let migrationsDir { bindingSet.d1MigrationsDirectories[binding] = migrationsDir }
+        }
+        func recordQueue(_ name: String, producerBinding: String) {
+            bindingSet.add(producerBinding, .queue(queueName: name))
+            bindingSet.queueConsumers.append(
+                .init(queueName: name, maxBatchSize: 10, maxBatchTimeout: 30, maxRetries: 3))
+        }
         if host == .staticAssets {
             lines.append("name = \"\(siteName)\"")
             lines.append("compatibility_date = \"2026-07-15\"")
@@ -534,6 +553,7 @@ public enum WorkerComposition {
         if workers.contains(where: { $0.resources.needsD1 }), host == .staticAssets {
             lines.append(contentsOf: d1Block(
                 binding: "DB", siteName: siteName, id: resources.d1DatabaseID, projectRoot: projectRoot))
+            recordD1("DB")
         }
 
         // The shared per-site D1 database, bound a fifth time under EXPERIMENTS_DB — the binding
@@ -545,6 +565,7 @@ public enum WorkerComposition {
             lines.append(contentsOf: d1Block(
                 binding: "EXPERIMENTS_DB", siteName: siteName, migrationsDir: "worker/migrations",
                 id: resources.d1DatabaseID, projectRoot: projectRoot))
+            recordD1("EXPERIMENTS_DB", migrationsDir: rooted("worker/migrations", projectRoot: projectRoot))
         }
 
         // Keep the generic DB binding above for the other @dwk packages, while binding the same
@@ -553,6 +574,7 @@ public enum WorkerComposition {
             lines.append(contentsOf: d1Block(
                 binding: "AUTH_DB", siteName: siteName, migrationsDir: "worker/migrations",
                 id: resources.d1DatabaseID, projectRoot: projectRoot))
+            recordD1("AUTH_DB", migrationsDir: rooted("worker/migrations", projectRoot: projectRoot))
         }
 
         // Same shared per-site D1 database as DB/AUTH_DB, bound a third time under
@@ -562,6 +584,7 @@ public enum WorkerComposition {
             lines.append(contentsOf: d1Block(
                 binding: "WEBMENTION_INBOX", siteName: siteName, id: resources.d1DatabaseID,
                 projectRoot: projectRoot))
+            recordD1("WEBMENTION_INBOX")
         }
 
         // Same shared per-site D1 database as DB/AUTH_DB/WEBMENTION_INBOX, bound a fourth time
@@ -571,6 +594,7 @@ public enum WorkerComposition {
             lines.append(contentsOf: d1Block(
                 binding: "MICROPUB_DB", siteName: siteName, id: resources.d1DatabaseID,
                 projectRoot: projectRoot))
+            recordD1("MICROPUB_DB")
         }
 
         // Cloudflare Queue backing @dwk/webmention's async verify step. Queues are referenced by
@@ -579,6 +603,7 @@ public enum WorkerComposition {
         if hasWebmentionReceive {
             let queueName = resources.queueName ?? "\(siteName)-webmention"
             lines.append(contentsOf: queueBlock(name: queueName, producerBinding: "WEBMENTION_QUEUE"))
+            recordQueue(queueName, producerBinding: "WEBMENTION_QUEUE")
         }
 
         // Same shared per-site D1 database, bound under WEBSUB_DB — @dwk/websub's
@@ -588,6 +613,7 @@ public enum WorkerComposition {
             lines.append(contentsOf: d1Block(
                 binding: "WEBSUB_DB", siteName: siteName, id: resources.d1DatabaseID,
                 projectRoot: projectRoot))
+            recordD1("WEBSUB_DB")
         }
 
         // Dedicated Cloudflare Queue for @dwk/websub's intent verification and per-subscriber
@@ -597,6 +623,7 @@ public enum WorkerComposition {
         if hasWebSub {
             let websubQueueName = resources.websubQueueName ?? "\(siteName)-websub"
             lines.append(contentsOf: queueBlock(name: websubQueueName, producerBinding: "WEBSUB_QUEUE"))
+            recordQueue(websubQueueName, producerBinding: "WEBSUB_QUEUE")
         }
 
         // Same shared per-site D1 database, bound under MICROSUB_DB — @dwk/microsub creates its
@@ -606,6 +633,7 @@ public enum WorkerComposition {
             lines.append(contentsOf: d1Block(
                 binding: "MICROSUB_DB", siteName: siteName, id: resources.d1DatabaseID,
                 projectRoot: projectRoot))
+            recordD1("MICROSUB_DB")
         }
 
         // Dedicated Cloudflare Queue for @dwk/microsub's feed-poll fan-out and retries.
@@ -614,6 +642,7 @@ public enum WorkerComposition {
         if hasMicrosub {
             let microsubQueueName = resources.microsubQueueName ?? "\(siteName)-microsub"
             lines.append(contentsOf: queueBlock(name: microsubQueueName, producerBinding: "MICROSUB_QUEUE"))
+            recordQueue(microsubQueueName, producerBinding: "MICROSUB_QUEUE")
         }
 
         // @dwk/microsub's poller runs off the read path on a Cron Trigger, enqueuing one poll job
@@ -647,6 +676,7 @@ public enum WorkerComposition {
             } else {
                 lines.append("id = \"\"  # filled by provisioning")
             }
+            bindingSet.add("SOCIAL_KV", .kv(id: resources.kvNamespaceID))
         }
 
         if hasMicropub {
@@ -658,6 +688,7 @@ public enum WorkerComposition {
             lines.append("[[r2_buckets]]")
             lines.append("binding = \"MEDIA\"")
             lines.append("bucket_name = \"\(bucketName)\"")
+            bindingSet.add("MEDIA", .r2(bucketName: bucketName))
         }
 
         // @dwk/solid-pod's own R2 bucket for blob bodies (binding BLOBS) — a distinct bucket
@@ -672,6 +703,7 @@ public enum WorkerComposition {
             lines.append("[[r2_buckets]]")
             lines.append("binding = \"BLOBS\"")
             lines.append("bucket_name = \"\(bucketName)\"")
+            bindingSet.add("BLOBS", .r2(bucketName: bucketName))
         }
 
         if hasActivityPub {
@@ -683,6 +715,8 @@ public enum WorkerComposition {
             lines.append("[[migrations]]")
             lines.append("tag = \"v1\"")
             lines.append("new_sqlite_classes = [\"ActivityPubObject\"]")
+            bindingSet.add("ACTOR", .durableObject(className: "ActivityPubObject"))
+            bindingSet.durableObjectClasses.append("ActivityPubObject")
         }
 
         // @dwk/solid-pod's per-pod Durable Object. @dwk/webdav reuses this same object (its
@@ -699,6 +733,8 @@ public enum WorkerComposition {
             lines.append("[[migrations]]")
             lines.append("tag = \"v2\"")
             lines.append("new_sqlite_classes = [\"SolidPodObject\"]")
+            bindingSet.add("POD", .durableObject(className: "SolidPodObject"))
+            bindingSet.durableObjectClasses.append("SolidPodObject")
         }
 
         if inboxCaptureEnabled {
@@ -710,6 +746,7 @@ public enum WorkerComposition {
             } else {
                 lines.append("id = \"\"  # filled by provisioning")
             }
+            bindingSet.add("INBOX_KV", .kv(id: inboxKVNamespaceID))
         }
 
         // #1570: /inbox submissions additionally forward to the owner's email — restricted to a
@@ -725,6 +762,7 @@ public enum WorkerComposition {
             lines.append("[[send_email]]")
             lines.append("name = \"SEND_EMAIL\"")
             lines.append("destination_address = \"\(inboxForwardEmail)\"")
+            bindingSet.add("SEND_EMAIL", .sendEmail(destinationAddress: inboxForwardEmail))
         }
 
         var varsLines: [String] = []
@@ -734,26 +772,31 @@ public enum WorkerComposition {
         // a request to derive an origin from).
         if hasWebmentionReceive || hasWebSub || hasMicrosub, let siteURL, !siteURL.isEmpty, isSafeTomlStringValue(siteURL) {
             varsLines.append("SITE_URL = \"\(siteURL)\"")
+            bindingSet.add("SITE_URL", .text(siteURL))
         }
         if hasActivityPub, let displayName, !displayName.isEmpty, isSafeTomlStringValue(displayName) {
             varsLines.append("AP_DISPLAY_NAME = \"\(displayName)\"")
+            bindingSet.add("AP_DISPLAY_NAME", .text(displayName))
         }
         // AP_USERNAME (#1239): the WebFinger-visible handle override — omitted entirely when
         // unset, exactly like AP_DISPLAY_NAME, so the composed Worker falls back to deriving it
         // from the serving hostname.
         if hasActivityPub, let apUsername, !apUsername.isEmpty, isSafeTomlStringValue(apUsername) {
             varsLines.append("AP_USERNAME = \"\(apUsername)\"")
+            bindingSet.add("AP_USERNAME", .text(apUsername))
         }
         // AP_ICON (#1771): the actor's avatar — same "only emit when there's something to say"
         // convention; the composed Worker resolves a root-relative path against its own origin.
         if hasActivityPub, let apIcon, !apIcon.isEmpty, isSafeTomlStringValue(apIcon) {
             varsLines.append("AP_ICON = \"\(apIcon)\"")
+            bindingSet.add("AP_ICON", .text(apIcon))
         }
         // Group actor config (V-5.1b, #907, design doc §4.1 D3): only "Group" ever emits a var —
         // an ordinary Person actor (the overwhelming common case) leaves both vars out entirely,
         // matching AP_DISPLAY_NAME's "only emit when there's something to say" convention.
         if hasActivityPub, activityPubActorType == "Group" {
             varsLines.append("AP_ACTOR_TYPE = \"Group\"")
+            bindingSet.add("AP_ACTOR_TYPE", .text("Group"))
             // `,` joins the list below (Wrangler vars have no native list type), so an IRI
             // containing a literal comma — legal in a URL path/query per RFC 3986 — would
             // silently collide with the delimiter and split into bogus entries downstream
@@ -764,6 +807,7 @@ public enum WorkerComposition {
             }
             if !safeModerators.isEmpty {
                 varsLines.append("AP_MODERATORS = \"\(safeModerators.joined(separator: ","))\"")
+                bindingSet.add("AP_MODERATORS", .text(safeModerators.joined(separator: ",")))
             }
         }
         // INBOX_FORWARD_EMAIL (#1570): the same address as the `[[send_email]]` block's
@@ -772,9 +816,11 @@ public enum WorkerComposition {
         // the binding to send to this one address, it doesn't supply the recipient implicitly.
         if hasInboxForwarding, let inboxForwardEmail {
             varsLines.append("INBOX_FORWARD_EMAIL = \"\(inboxForwardEmail)\"")
+            bindingSet.add("INBOX_FORWARD_EMAIL", .text(inboxForwardEmail))
         }
         if issuesEnabled, composesWorker, let issuesProof, isIssuesProof(issuesProof) {
             varsLines.append("ANGLESITE_ISSUES_PROOF = \"\(issuesProof)\"")
+            bindingSet.add("ANGLESITE_ISSUES_PROOF", .text(issuesProof))
         }
         if !varsLines.isEmpty {
             lines.append("")
@@ -819,7 +865,8 @@ public enum WorkerComposition {
             toml: lines.joined(separator: "\n"),
             resources: resources,
             effectiveRoutes: patterns.sorted(),
-            cronSchedules: cronSchedules)
+            cronSchedules: cronSchedules,
+            bindings: bindingSet)
     }
 
     /// One `[[d1_databases]]` block bound to the shared per-site `\(siteName)-social` database.

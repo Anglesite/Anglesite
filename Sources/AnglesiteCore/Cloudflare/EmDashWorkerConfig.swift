@@ -145,6 +145,44 @@ public enum EmDashWorkerConfig {
         """ : "") + (social.map { "\n# The site's social endpoints (#2162).\n" + $0.toml } ?? "")
     }
 
+    /// The same Worker as ``toml(workerName:resources:cache:social:)``, written as
+    /// `cloudflare.config.ts` for `@astrojs/cloudflare` 15 and `cf` (#2081,
+    /// `docs/specs/2026-12-16-emdash-cloudflare-config-decision.md`). Not read yet: the deploy
+    /// path still stages `wrangler.toml` until the template moves to v15.
+    ///
+    /// The social endpoints' Durable Object classes are declared in `exports` instead of
+    /// `[[migrations]]`. Both are SQLite classes already, so no data moves.
+    public static func cloudflareConfig(
+        workerName: String, resources: Resources, cache: Bool = false,
+        social: WorkerComposition.WranglerConfiguration? = nil
+    ) throws -> String {
+        guard resources.isComplete,
+              let databaseName = resources.d1DatabaseName, let databaseID = resources.d1DatabaseID,
+              let bucket = resources.mediaBucketName, let session = resources.sessionKVNamespaceID
+        else { throw ConfigError.incomplete }
+        for value in [workerName, databaseName, databaseID, bucket, session] where !isPlainIdentifier(value) {
+            throw ConfigError.invalidValue(value)
+        }
+        var bindings = WorkerBindingSet()
+        bindings.add(databaseBinding, .d1(databaseName: databaseName, id: databaseID))
+        bindings.add(mediaBinding, .r2(bucketName: bucket))
+        bindings.add(sessionBinding, .kv(id: session))
+        if resources.workerLoader == true {
+            bindings.add(workerLoaderBinding, .workerLoader)
+        }
+        if let social {
+            bindings = bindings.merged(with: social.bindings)
+        }
+        let worker = CloudflareConfigScript.Worker(
+            name: workerName, compatibilityDate: compatibilityDate, compatibilityFlags: ["nodejs_compat"],
+            entrypoint: main, observabilityEnabled: true, cacheEnabled: cache,
+            cronSchedules: [cron] + (social?.cronSchedules ?? []), bindings: bindings)
+        return try CloudflareConfigScript.render(worker, header: [
+            "Written by Anglesite for this EmDash site (#2103, #2081). App-owned: it lives in the site's",
+            "Config/, never in its repository, and is rewritten on every publish.",
+        ])
+    }
+
     /// The same compatibility date as the social Worker composition (`WorkerComposition`).
     static let compatibilityDate = "2026-07-15"
 
