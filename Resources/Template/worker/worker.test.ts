@@ -1162,8 +1162,11 @@ test("micropub: an unauthorized request (no Authorization header) is rejected", 
   expect(response.status).toBe(401);
   // RFC 9728 §5.1 discovery signal (#1665): points an agent at the protected-resource metadata
   // document straight from the failed request.
-  expect(response.headers.get("www-authenticate")).toBe(
-    'DPoP resource_metadata="https://owner.example/.well-known/oauth-protected-resource"',
+  // `@dwk/micropub` sets its own `DPoP algs="…"` challenge; the worker adds the parameter to it.
+  const challenge = response.headers.get("www-authenticate") ?? "";
+  expect(challenge.startsWith("DPoP ")).toBe(true);
+  expect(challenge).toContain(
+    'resource_metadata="https://owner.example/.well-known/oauth-protected-resource"',
   );
 });
 
@@ -1470,7 +1473,9 @@ test("micropub media: uploading without the media scope is rejected", async () =
     },
     body: form,
   }));
-  expect(response.status).toBe(403);
+  // Micropub answers insufficient_scope with 401, not RFC 6750's 403 (@dwk/micropub 1.0.0-beta.9).
+  expect(response.status).toBe(401);
+  expect(response.headers.get("www-authenticate")).toContain('error="insufficient_scope"');
 });
 
 test("micropub media: 503 when MEDIA isn't bound", async () => {
