@@ -1316,11 +1316,23 @@ async function scan(): Promise<Issue[]> {
 
   // Server-rendered: the static checks read the public files in dist/client/ (adapter 14) or
   // Build Output v1's assets/ (adapter 15), and report them under the dist/… paths they're served
-  // at, so every check below applies unchanged. `resolveBuildOutput` marks the layout by any file
-  // only a server build writes, so a renamed or missing Worker entry can't drop the build back to
-  // static mode (and past the publish-gate checks); it is a failure of its own.
+  // at, so every check below applies unchanged. `resolveBuildOutput` takes the layout from the
+  // installed adapter, or else from any file only a server build writes, so a renamed or missing
+  // Worker entry can't drop the build back to static mode (and past the publish-gate checks); it
+  // is a failure of its own.
   const output = resolveBuildOutput(process.cwd());
   const serverRendered = output.layout !== "static";
+  if (output.staleLayout !== null) {
+    // Both adapters' output on disk: the deploy could upload the tree this scan didn't read.
+    const other = output.staleLayout === "adapter-dist" ? "dist/" : ".cloudflare/output/";
+    issues.push({
+      severity: "error",
+      category: "server-build-incomplete",
+      message: `The build has the other Cloudflare adapter's output in ${other} as well, so the deploy might not upload what was scanned.`,
+      file: other,
+      remediation: "Rebuild the site; the build removes the other adapter's output.",
+    });
+  }
   if (!serverRendered) {
     try {
       await stat(DIST_DIR);
@@ -1341,6 +1353,17 @@ async function scan(): Promise<Issue[]> {
     });
   }
   const publicDir = output.publicDir;
+  if (serverRendered && !(await exists(publicDir))) {
+    const dir = relative(process.cwd(), publicDir);
+    issues.push({
+      severity: "error",
+      category: "server-build-incomplete",
+      message: `The build is server-rendered but has no public files at ${dir}.`,
+      file: dir,
+      remediation: "Rebuild the site.",
+    });
+    return issues;
+  }
   const publicRel = (file: string) => (serverRendered ? join("dist", relative(publicDir, file)) : relative(process.cwd(), file));
   const vendored = serverRendered ? vendoredPublicPaths(await readOrNull(output.buildManifest!)) : new Set<string>();
   if (serverRendered) issues.push(...(await scanServerBuild(output)));

@@ -16,20 +16,27 @@
  *   `.cloudflare/output` is fixed by `@cloudflare/build-output-utils` and can't be configured.
  *   `cf deploy --prebuilt` deploys that directory as built.
  *
+ * **The layout comes from the adapter the site has installed**, the one that built it, never
+ * from which files look newest: the deploy gate scans the tree this names, so it must be the tree
+ * the deploy uploads. Only a site with no adapter installed (a plain site, or one whose
+ * dependencies aren't installed) falls back to the files on disk.
+ *
+ * Anything the other adapter's build writes (a site that moved from adapter 14 to 15 keeps its
+ * old `dist/server/` and `dist/client/`) is reported as `staleLayout`. The build manifest integration removes them after each
+ * build, and the deploy gate refuses a build that still has them, so a deploy never ships a tree
+ * the gate didn't scan.
+ *
  * The build manifest (`anglesite-build-manifest.ts`) sits beside the server build, never inside a
  * directory that is served or uploaded: `dist/anglesite-build.json` for adapter-dist,
  * `.cloudflare/anglesite-build.json` for build-output-v1 (outside `.cloudflare/output/`, which the
  * plugin empties on every build and `cf` reads as the deploy).
- *
- * A site that moved from adapter 14 to 15 can still hold the other layout's files from an earlier
- * build, since neither build removes the other's. When both are present, the one whose marker
- * file was written last is this build's.
  */
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export type BuildLayout = "static" | "adapter-dist" | "build-output-v1";
+export type ServerLayout = Exclude<BuildLayout, "static">;
 
 export interface BuildOutput {
   layout: BuildLayout;
@@ -41,6 +48,8 @@ export interface BuildOutput {
   serverEntry: string | null;
   /** Where the build manifest is, or `null` for a static site. */
   buildManifest: string | null;
+  /** The other server layout, when files of it are on disk too; otherwise `null`. */
+  staleLayout: ServerLayout | null;
 }
 
 /** The default Worker in Build Output v1, relative to the site root. */
@@ -51,19 +60,47 @@ export const BUILD_MANIFEST_PATHS = {
   "build-output-v1": ".cloudflare/anglesite-build.json",
 } as const;
 
-function modifiedAt(path: string): number | null {
+/**
+ * Files only each server layout's build writes, relative to the site root. Bare `dist/server/` or
+ * `dist/client/` directories don't count: a static site's own /server/ page builds to
+ * `dist/server/index.html`.
+ */
+export const LAYOUT_MARKERS: Record<ServerLayout, readonly string[]> = {
+  "adapter-dist": ["dist/server/entry.mjs", "dist/server/wrangler.json", BUILD_MANIFEST_PATHS["adapter-dist"]],
+  "build-output-v1": [
+    `${BUILD_OUTPUT_V1_WORKER_DIR}/worker.config.json`,
+    ".cloudflare/output/v1/config.json",
+    BUILD_MANIFEST_PATHS["build-output-v1"],
+  ],
+};
+
+/** What each server layout's build writes, relative to the site root: removed when stale. */
+export const LAYOUT_OUTPUTS: Record<ServerLayout, readonly string[]> = {
+  "adapter-dist": ["dist/server", "dist/client", BUILD_MANIFEST_PATHS["adapter-dist"]],
+  "build-output-v1": [".cloudflare/output", BUILD_MANIFEST_PATHS["build-output-v1"]],
+};
+
+/** The major version of `@astrojs/cloudflare` installed in `root`, or `null` when none is. */
+export function installedAdapterMajor(root: string): number | null {
+  let manifest: { version?: unknown };
   try {
-    return statSync(path).mtimeMs;
+    manifest = JSON.parse(readFileSync(join(root, "node_modules/@astrojs/cloudflare/package.json"), "utf8"));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;
   }
+  const major = typeof manifest.version === "string" ? Number.parseInt(manifest.version, 10) : NaN;
+  if (!Number.isInteger(major)) throw new Error("node_modules/@astrojs/cloudflare/package.json has no usable version");
+  return major;
 }
 
-/** The newest modification time among `paths`, or `null` when none exists. */
-function newest(paths: string[]): number | null {
-  const times = paths.map(modifiedAt).filter((t): t is number => t !== null);
-  return times.length === 0 ? null : Math.max(...times);
+function marked(root: string, layout: ServerLayout): boolean {
+  return LAYOUT_MARKERS[layout].some((path) => existsSync(join(root, path)));
+}
+
+/** Whether anything `layout`'s build writes is on disk: broader than its markers, for stale files. */
+function leftBehind(root: string, layout: ServerLayout): boolean {
+  return LAYOUT_OUTPUTS[layout].some((path) => existsSync(join(root, path)));
 }
 
 /** The Build Output v1 Worker's main module name, `entry.mjs` when its config doesn't say. */
@@ -78,53 +115,62 @@ function v1MainModule(workerDir: string): string {
   return "entry.mjs";
 }
 
-/** The layout `root`'s last build used, and where its files are. */
+function serverOutput(root: string, layout: ServerLayout, staleLayout: ServerLayout | null): BuildOutput {
+  if (layout === "build-output-v1") {
+    const worker = join(root, BUILD_OUTPUT_V1_WORKER_DIR);
+    const serverDir = join(worker, "bundle");
+    return {
+      layout,
+      publicDir: join(worker, "assets"),
+      serverDir,
+      serverEntry: join(serverDir, v1MainModule(worker)),
+      buildManifest: join(root, BUILD_MANIFEST_PATHS[layout]),
+      staleLayout,
+    };
+  }
+  const serverDir = join(root, "dist", "server");
+  return {
+    layout,
+    publicDir: join(root, "dist", "client"),
+    serverDir,
+    serverEntry: join(serverDir, "entry.mjs"),
+    buildManifest: join(root, BUILD_MANIFEST_PATHS[layout]),
+    staleLayout,
+  };
+}
+
+/** The layout `root` builds to, and where its files are (see the header). */
 export function resolveBuildOutput(root: string): BuildOutput {
-  const dist = join(root, "dist");
-  const v1Worker = join(root, BUILD_OUTPUT_V1_WORKER_DIR);
-  // Any file only a server build writes marks its layout, so a renamed or missing Worker entry
-  // can't drop the build back to static mode. Bare dist/server/ or dist/client/ directories don't
-  // count: a static site's own /server/ page builds to dist/server/index.html.
-  const distMarked = newest([
-    join(dist, "server", "entry.mjs"),
-    join(dist, "server", "wrangler.json"),
-    join(root, BUILD_MANIFEST_PATHS["adapter-dist"]),
-  ]);
-  const v1Marked = newest([
-    join(v1Worker, "worker.config.json"),
-    join(root, ".cloudflare/output/v1/config.json"),
-    join(root, BUILD_MANIFEST_PATHS["build-output-v1"]),
-  ]);
-  if (v1Marked !== null && (distMarked === null || v1Marked >= distMarked)) {
-    const serverDir = join(v1Worker, "bundle");
-    return {
-      layout: "build-output-v1",
-      publicDir: join(v1Worker, "assets"),
-      serverDir,
-      serverEntry: join(serverDir, v1MainModule(v1Worker)),
-      buildManifest: join(root, BUILD_MANIFEST_PATHS["build-output-v1"]),
-    };
+  const major = installedAdapterMajor(root);
+  if (major !== null) {
+    const layout: ServerLayout = major >= 15 ? "build-output-v1" : "adapter-dist";
+    const other: ServerLayout = layout === "adapter-dist" ? "build-output-v1" : "adapter-dist";
+    return serverOutput(root, layout, leftBehind(root, other) ? other : null);
   }
-  if (distMarked !== null) {
-    const serverDir = join(dist, "server");
-    return {
-      layout: "adapter-dist",
-      publicDir: join(dist, "client"),
-      serverDir,
-      serverEntry: join(serverDir, "entry.mjs"),
-      buildManifest: join(root, BUILD_MANIFEST_PATHS["adapter-dist"]),
-    };
-  }
-  return { layout: "static", publicDir: dist, serverDir: null, serverEntry: null, buildManifest: null };
+  const dist = marked(root, "adapter-dist");
+  const v1 = marked(root, "build-output-v1");
+  // No adapter installed: go by the files. Both layouts on disk can't be told apart, so the
+  // result names the other as stale and the deploy gate refuses the build.
+  if (dist) return serverOutput(root, "adapter-dist", v1 ? "build-output-v1" : null);
+  if (v1) return serverOutput(root, "build-output-v1", null);
+  const publicDir = join(root, "dist");
+  return { layout: "static", publicDir, serverDir: null, serverEntry: null, buildManifest: null, staleLayout: null };
 }
 
-/** The public directory of `root`'s last build, for scripts that take one as their argument. */
-export function publicDirectory(root: string): string {
-  return resolveBuildOutput(root).publicDir;
+/**
+ * The public directory for a script's optional directory argument. With none, the build's own.
+ * An EmDash site's package.json may pass `dist/client`, which adapter 15 no longer writes; on
+ * that adapter it means the same thing.
+ */
+export function publicDirectoryFor(argument: string | undefined, root: string): string {
+  const output = resolveBuildOutput(root);
+  if (argument === undefined) return output.publicDir;
+  if (argument === "dist/client" && output.layout === "build-output-v1") return output.publicDir;
+  return argument;
 }
 
-// Run as `npx tsx scripts/build-output.ts`: prints the last build's public directory, relative to
-// the current directory, for commands that take it as an argument (`pagefind --site`).
+// Run as `npx tsx scripts/build-output.ts`: prints the build's public directory, relative to the
+// current directory, for commands that take it as an argument (`pagefind --site`).
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
-  process.stdout.write((relative(process.cwd(), publicDirectory(process.cwd())) || ".") + "\n");
+  process.stdout.write((relative(process.cwd(), publicDirectoryFor(undefined, process.cwd())) || ".") + "\n");
 }

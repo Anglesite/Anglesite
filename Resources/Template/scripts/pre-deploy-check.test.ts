@@ -1227,6 +1227,10 @@ async function runOnServerBuild(opts: {
   tamper?: boolean;
   noEntry?: boolean;
   layout?: "adapter-dist" | "build-output-v1";
+  /** The other adapter's output, left on disk beside this build's. */
+  staleOther?: boolean;
+  /** No public files at all. */
+  noPublic?: boolean;
 }) {
   const layout = opts.layout ?? "adapter-dist";
   const site = await mkdtemp(join(tmpdir(), "pdc-ssr-"));
@@ -1249,8 +1253,17 @@ async function runOnServerBuild(opts: {
         name: "site", manifest: { type: "partial", mainModule: "entry.mjs", modules: {} },
       });
     }
-    for (const [path, content] of Object.entries(files)) {
-      const target = join(site, laidOut(path, layout));
+    if (opts.noPublic) for (const path of Object.keys(files)) if (path.startsWith("dist/client/")) delete files[path];
+    // The installed adapter decides the layout (`build-output.ts`).
+    files["node_modules/@astrojs/cloudflare/package.json"] = JSON.stringify({
+      version: layout === "build-output-v1" ? "15.0.0" : "14.4.11",
+    });
+    if (opts.staleOther) {
+      const other = layout === "build-output-v1" ? "adapter-dist" : "build-output-v1";
+      files[`stale:${laidOut("dist/server/entry.mjs", other)}`] = "export default {};";
+    }
+    for (const [key, content] of Object.entries(files)) {
+      const target = key.startsWith("stale:") ? join(site, key.slice("stale:".length)) : join(site, laidOut(key, layout));
       await mkdir(join(target, ".."), { recursive: true });
       await writeFile(target, content);
     }
@@ -1334,5 +1347,19 @@ test("adapter 15 build: a missing Worker entry fails instead of falling back to 
   const report = await runOnServerBuild({ vendored: ["_astro/admin.js"], registerGate: true, noEntry: true, layout: "build-output-v1" });
   assert.deepEqual(report.failures.map((f) => [f.category, f.file]), [
     ["server-build-incomplete", ".cloudflare/output/v1/workers/default/bundle/entry.mjs"],
+  ]);
+});
+
+test("a build with both adapters' output on disk fails closed", async () => {
+  const moved = await runOnServerBuild({ vendored: ["_astro/admin.js"], registerGate: true, layout: "build-output-v1", staleOther: true });
+  assert.deepEqual(moved.failures.map((f) => [f.category, f.file]), [["server-build-incomplete", "dist/"]]);
+  const back = await runOnServerBuild({ vendored: ["_astro/admin.js"], registerGate: true, staleOther: true });
+  assert.deepEqual(back.failures.map((f) => [f.category, f.file]), [["server-build-incomplete", ".cloudflare/output/"]]);
+});
+
+test("adapter 15 build: missing public files are reported, not a crash", async () => {
+  const report = await runOnServerBuild({ vendored: [], registerGate: true, noPublic: true, layout: "build-output-v1" });
+  assert.deepEqual(report.failures.map((f) => [f.category, f.file]), [
+    ["server-build-incomplete", ".cloudflare/output/v1/workers/default/assets"],
   ]);
 });

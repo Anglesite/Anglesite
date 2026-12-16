@@ -25,12 +25,16 @@
  * `.cloudflare/anglesite-build.json` on adapter 15 (`build-output.ts`). It lives under `scripts/`,
  * so the D5 hash pin covers it; the overlay's `astro.config.ts` registers it, and the deploy scan
  * refuses a server build without it.
+ *
+ * After writing it, the hook removes what the other adapter's build left behind (a site that moved
+ * from adapter 14 to 15 keeps its old `dist/`), so the deploy gate scans the one tree the deploy
+ * uploads. The gate refuses a build that still has both.
  */
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BUILD_MANIFEST_PATHS, resolveBuildOutput } from "./build-output.ts";
+import { BUILD_MANIFEST_PATHS, LAYOUT_OUTPUTS, resolveBuildOutput } from "./build-output.ts";
 
 /** The gate sources a server bundle must contain, relative to the site root. */
 export const REQUIRED_GATE_MODULES = [
@@ -143,11 +147,14 @@ export default function anglesiteBuildManifest() {
           gateRegistered,
           vendoredClientChunks: [...vendoredClientChunks].sort(),
         };
-        // This build's layout is the one whose files were written last (`build-output.ts`).
+        // This build's layout is the installed adapter's (`build-output.ts`).
         const output = resolveBuildOutput(root);
         const path = output.buildManifest ?? join(root, BUILD_MANIFEST_PATHS["adapter-dist"]);
         mkdirSync(dirname(path), { recursive: true });
         writeFileSync(path, JSON.stringify(manifest, null, 2) + "\n");
+        if (output.staleLayout !== null) {
+          for (const stale of LAYOUT_OUTPUTS[output.staleLayout]) rmSync(join(root, stale), { recursive: true, force: true });
+        }
       },
     },
   };
