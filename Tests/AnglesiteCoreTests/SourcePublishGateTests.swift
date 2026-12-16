@@ -157,7 +157,13 @@ extension SourcePublishGate {
         let outcome = await gate.check(siteID: "unopened", sourceDirectory: source, configDirectory: nil, source: "test")
         // Its own outcome, not `.error`, so callers can say "open the site" (#2456 review).
         #expect(outcome == .siteNotRunning)
+    }
+
+    /// Callers with room only for a reason string show this text for `.siteNotRunning`, so it must
+    /// name the steps that work: open the site, then wait for its preview (#2456 review).
+    @Test func siteNotRunningReasonTellsTheOwnerToOpenTheSite() {
         #expect(SourcePublishGate.siteNotRunningReason.contains("open the site in Anglesite"))
+        #expect(SourcePublishGate.siteNotRunningReason.contains("wait for its preview to start"))
     }
 
     @Test func theLiveGateRoutesToTheRegisteredRuntimeAndRefusesAgainOnceItIsGone() async throws {
@@ -214,7 +220,6 @@ extension SourcePublishGate {
         #expect(
             await gate.check(siteID: "booting", sourceDirectory: source, configDirectory: nil, source: "test") == .siteNotRunning,
             "a runtime that isn't up yet must refuse")
-        #expect(SourcePublishGate.siteNotRunningReason.contains("wait for its preview to start"))
     }
 
     // MARK: Environment file in history (#2350)
