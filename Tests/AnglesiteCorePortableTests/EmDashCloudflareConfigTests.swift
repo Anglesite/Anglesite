@@ -201,7 +201,7 @@ struct EmDashCloudflareConfigTests {
     @Test("string literals can't end early")
     func literalEscaping() {
         #expect(CloudflareConfigScript.literal(#"a"b\c"#) == #""a\"b\\c""#)
-        #expect(CloudflareConfigScript.literal("a\nb\u{2028}c\u{0}") == #""a\nb c\u0000""#)
+        #expect(CloudflareConfigScript.literal("a\nb\u{2028}c\u{0}") == #""a\nb\u2028c\u0000""#)
     }
 
     @Test("binding names must be plain upper-case identifiers, and appear once")
