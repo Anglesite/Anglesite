@@ -2,6 +2,7 @@ import Foundation
 
 /// Runs every existing-site migration step — app-owned script-file sync (`scripts/`, `src/lib/`),
 /// `DeployStateRelocation` (#1960: `wrangler.toml`/deploy markers from `Source/` to `Config/`),
+/// `EmDashBuildMigration` (#2081: an EmDash site's build scripts and `.gitignore` for adapter 15),
 /// and `SecurityTxtMigrationChecker`/`Applier` — for both the windowed site-open path
 /// (`SiteWindowModel.loadAndStart()`) and the headless App Intents/Shortcuts/Siri path
 /// (`SiteOperations`). One implementation, one set of decisions (#1962, owner decision D1,
@@ -88,6 +89,13 @@ public enum ExistingSiteMigration {
         // markers) leaves `Source/` for `Config/`. Never a decision — the app knows where its own
         // state belongs — so it runs identically here and in the windowed path.
         report.otherTouchedPaths += DeployStateRelocation.apply(sourceDirectory: sourceDirectory, configDirectory: configDirectory)
+
+        // #2081: an EmDash site's build scripts and `.gitignore` move to the files Cloudflare's
+        // adapter 15 writes, before dependency sync's adapter 15 reaches its next build. The new
+        // scripts work on adapter 14 too, so this doesn't wait for the bump.
+        if SiteEditingSurfaces.forSourceDirectory(sourceDirectory).serverRenderedDeploy {
+            report.otherTouchedPaths += EmDashBuildMigration.apply(sourceDirectory: sourceDirectory)
+        }
 
         if let templateDirectory {
             let plan = TemplateScriptsSyncChecker.check(

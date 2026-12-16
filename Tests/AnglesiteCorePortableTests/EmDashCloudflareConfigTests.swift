@@ -173,8 +173,8 @@ struct EmDashCloudflareConfigTests {
     }
 
     /// The same Worker as `Fixtures/EmDash/composed-wrangler.toml`, which
-    /// `scripts/check-emdash-overlay.sh` builds with, written as `cloudflare.config.ts`. The
-    /// overlay check moves to this file when the template moves to `@astrojs/cloudflare` 15.
+    /// `scripts/check-emdash-overlay.sh` builds with, written as `cloudflare.config.ts`, which
+    /// `@astrojs/cloudflare` 15 builds the overlay check's Worker from.
     @Test("the overlay check's cloudflare.config.ts is the one Anglesite writes")
     func overlayCheckFixture() throws {
         let resources = EmDashWorkerConfig.Resources(

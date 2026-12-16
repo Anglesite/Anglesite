@@ -24,16 +24,20 @@
  * Headless EmDash: the site's `package.json` names `seed/seed.json`, which EmDash applies on the
  * first request (the `articles` collection), and its migrations run then too. EmDash's setup
  * wizard needs a passkey, so the admin user and an API token are written straight into the local
- * D1 with `wrangler d1 execute --local` (an `ec_pat_` token is stored as the base64url SHA-256
- * of itself), the same store workerd reads.
+ * D1 with `cf d1 raw --local` (an `ec_pat_` token is stored as the base64url SHA-256 of itself),
+ * the same store workerd reads.
  *
- * The site directory is left as the build made it: the adapter's `dist/server/wrangler.json`
- * (staged with the bindings for the run) is restored, and `.wrangler/state/` — the local D1, R2
- * and KV, which hold the test drafts and their secret — is removed on every exit path.
- * `.wrangler/deploy/config.json`, which the build writes and `astro preview` needs, stays.
+ * The site is built with `@astrojs/cloudflare` 15 into Cloudflare's Build Output v1
+ * (scripts/build-output.ts), from the `cloudflare.config.ts` check-emdash-overlay.sh stages: its
+ * bindings (EmDash's D1 as `DB`, R2 as `MEDIA`) are the ones the preview gives the Worker.
+ *
+ * The site directory is left as the build made it: the built Worker's `worker.config.json`
+ * (staged with the ActivityPub secrets for the run) is restored, and `.cloudflare/state/` (the
+ * local D1, R2 and KV, which hold the test drafts and their secret) and the run's `.dev.vars`
+ * are removed on every exit path.
  *
  * Usage: node scripts/check-emdash-gate-runtime.mjs <site-dir>
- *   <site-dir> is a built EmDash site (`dist/server/entry.mjs` present, dependencies installed),
+ *   <site-dir> is a built EmDash site (`.cloudflare/output/v1/` present, dependencies installed),
  *   e.g. the `Source/` under scripts/check-emdash-overlay.sh's work dir.
  *
  * The server's log is printed when a check fails.
@@ -53,9 +57,8 @@ const REQUEST_TIMEOUT_MS = 60_000;
 const STOP_GRACE_MS = 10_000;
 const KILL_GRACE_MS = 1_000;
 
-/** The bindings the overlay's astro.config.ts reads (`EMDASH_BINDINGS`). */
+/** The binding the overlay's astro.config.ts reads for EmDash's database (`EMDASH_BINDINGS`). */
 const DB_BINDING = "DB";
-const MEDIA_BINDING = "MEDIA";
 
 // Everything the exit paths read is declared before the first `fail()` can run.
 /** Everything the preview server printed, shown when a check fails. */
@@ -63,20 +66,27 @@ let serverLog = "";
 /** @type {import("node:child_process").ChildProcess | undefined} */
 let server;
 let stopped = false;
-/** The adapter's wrangler.json as the build wrote it; `undefined` until it has been read. */
-let originalWranglerConfig;
+/** The built Worker's config as the build wrote it; `undefined` until the site has been checked. */
+let originalWorkerConfig;
 
 const site = resolve(process.argv[2] ?? "");
-const wranglerConfigPath = join(site, "dist", "server", "wrangler.json");
-const localStateDir = join(site, ".wrangler", "state");
-/** Local secrets for the run: the ActivityPub keys and publish token Publish Site pushes (#2168). */
-const devVarsPath = join(site, "dist", "server", ".dev.vars");
+/** The default Worker of the build's Build Output v1 (scripts/build-output.ts). */
+const workerDir = join(site, ".cloudflare", "output", "v1", "workers", "default");
+const workerConfigPath = join(workerDir, "worker.config.json");
+const siteCloudflareConfigPath = join(site, "cloudflare.config.ts");
+/** Where `astro preview` and `cf d1 raw --local` keep local D1, R2 and KV for this site. */
+const localStateDir = join(site, ".cloudflare", "state");
+/**
+ * Local secrets for the run: the ActivityPub keys and publish token Publish Site pushes (#2168),
+ * beside the site's `cloudflare.config.ts`, where the preview reads them.
+ */
+const devVarsPath = join(site, ".dev.vars");
 const astroBin = join(site, "node_modules", "astro", "bin", "astro.mjs");
-const wranglerBin = join(site, "node_modules", "wrangler", "bin", "wrangler.js");
+const cfBin = join(site, "node_modules", "cf", "bin", "cf");
 const tsxBin = join(site, "node_modules", "tsx", "dist", "cli.mjs");
 const policyModule = join(site, "scripts", "emdash-gate", "policy.ts");
 const preDeployModule = join(site, "scripts", "pre-deploy-check.ts");
-const clientHeadersPath = join(site, "dist", "client", "_headers");
+const clientHeadersPath = join(workerDir, "assets", "_headers");
 // The value check-emdash-overlay.sh writes into the site's .site-config before building (#2133).
 const siteConfigPath = join(site, ".site-config");
 const SITE_CONFIG_THEME_COLOR = existsSync(siteConfigPath)
@@ -117,8 +127,8 @@ function signalServer(signal) {
  * validated and its config read: before that, `site` may be the working directory of a bad call.
  */
 function restoreSite() {
-  if (originalWranglerConfig === undefined) return;
-  writeFileSync(wranglerConfigPath, originalWranglerConfig);
+  if (originalWorkerConfig === undefined) return;
+  writeFileSync(workerConfigPath, originalWorkerConfig);
   rmSync(localStateDir, { recursive: true, force: true });
   rmSync(devVarsPath, { force: true });
 }
@@ -161,12 +171,25 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
 process.on("exit", killServer);
 
 if (!process.argv[2]) fail("usage: check-emdash-gate-runtime.mjs <site-dir>");
-for (const required of [join(site, "dist", "server", "entry.mjs"), wranglerConfigPath, policyModule, preDeployModule, clientHeadersPath, astroBin, wranglerBin, tsxBin]) {
+for (const required of [workerConfigPath, siteCloudflareConfigPath, policyModule, preDeployModule, clientHeadersPath, astroBin, cfBin, tsxBin]) {
   if (!existsSync(required)) fail(`not a built EmDash site: missing ${required}`);
 }
-originalWranglerConfig = readFileSync(wranglerConfigPath, "utf8");
+// The run writes .dev.vars and removes it after; it must not take the owner's with it.
+if (existsSync(devVarsPath)) fail(`the site already has ${devVarsPath}; this check writes its own`);
+/** The deployed Worker's config, as the build wrote it from the site's cloudflare.config.ts. */
+const workerConfigText = readFileSync(workerConfigPath, "utf8");
+const workerConfig = JSON.parse(workerConfigText);
+const serverEntry = join(workerDir, "bundle", workerConfig.manifest?.mainModule ?? "entry.mjs");
+if (!existsSync(serverEntry)) fail(`not a built EmDash site: missing ${serverEntry}`);
+/** EmDash's D1 database, which the run seeds with an admin user. */
+const emdashDatabase = workerConfig.env?.[DB_BINDING];
+if (emdashDatabase?.type !== "d1" || typeof emdashDatabase.id !== "string") {
+  fail(`the site's cloudflare.config.ts has no D1 database bound as ${DB_BINDING} (check-emdash-overlay.sh stages one)`);
+}
+if (!(workerConfig.compatibilityFlags ?? []).includes("nodejs_compat")) fail("the Worker config doesn't turn on nodejs_compat");
 /** Whether the build carries the social endpoints' bindings (a staged composed config, #2162). */
-const composesSocial = (JSON.parse(originalWranglerConfig).queues?.producers ?? []).some((queue) => queue.binding === "WEBMENTION_QUEUE");
+const composesSocial = workerConfig.env?.WEBMENTION_QUEUE?.type === "queue";
+originalWorkerConfig = workerConfigText;
 
 async function freePort() {
   return new Promise((resolvePort, reject) => {
@@ -179,28 +202,19 @@ async function freePort() {
   });
 }
 
-/**
- * Stages the Worker config the way the app does: EmDash's D1 and R2 bindings next to the build.
- * A build that already carries them (from a staged `wrangler.toml`, with the social bindings
- * beside them) keeps its own.
- */
-function stageWorkerConfig() {
-  const config = JSON.parse(originalWranglerConfig);
-  config.compatibility_flags = [...new Set([...(config.compatibility_flags ?? []), "nodejs_compat"])];
-  if (composesSocial) stageActivityPubSecrets();
-  if ((config.d1_databases ?? []).some((database) => database.binding === DB_BINDING)) {
-    writeFileSync(wranglerConfigPath, JSON.stringify(config));
-    return;
-  }
-  config.d1_databases = [
-    { binding: DB_BINDING, database_name: `${config.name}-social`, database_id: "00000000-0000-4000-8000-000000002089" },
-  ];
-  config.r2_buckets = [{ binding: MEDIA_BINDING, bucket_name: `${config.name}-media` }];
-  writeFileSync(wranglerConfigPath, JSON.stringify(config));
-}
+/** The secrets Publish Site pushes to a Worker that composes ActivityPub (#2168). */
+const ACTIVITYPUB_SECRETS = ["AP_PRIVATE_KEY", "AP_PUBLIC_KEY", "AP_PUBLISH_TOKEN"];
 
-/** The ActivityPub secrets, as local `.dev.vars` beside the server config, so the actor runs. */
+/**
+ * The ActivityPub secrets, as local `.dev.vars` beside the site's config, so the actor runs.
+ * The Cloudflare Vite plugin gives a Worker run locally only the `.dev.vars` values its config
+ * declares as secret bindings, and Anglesite's cloudflare.config.ts doesn't declare these (a
+ * deploy keeps a Worker's secrets), so the built Worker's config declares them for the run.
+ */
 function stageActivityPubSecrets() {
+  const staged = JSON.parse(originalWorkerConfig);
+  for (const name of ACTIVITYPUB_SECRETS) staged.env = { ...staged.env, [name]: { type: "secret" } };
+  writeFileSync(workerConfigPath, JSON.stringify(staged));
   const { privateKey, publicKey } = generateKeyPairSync("rsa", {
     modulusLength: 2048,
     publicKeyEncoding: { type: "spki", format: "pem" },
@@ -296,7 +310,7 @@ function pinnedPolicyDecision(slug, data) {
 /**
  * The site's own pinned inline checks (`checkInlineScripts`, `checkInlineHandlers` from
  * `scripts/pre-deploy-check.ts`, #2228/#2232) run on a rendered page: the policy it was served
- * with (`csp`, the response's header), else the one `dist/client/_headers` serves, as the deploy
+ * with (`csp`, the response's header), else the one the public `_headers` file serves, as the deploy
  * scan reads it. Returns that policy and the issues' messages. The page goes over stdin, since it
  * can outgrow an environment variable.
  */
@@ -375,18 +389,18 @@ function createAdminToken() {
   ].join("; ");
   const result = spawnSync(
     process.execPath,
-    [wranglerBin, "d1", "execute", DB_BINDING, "--local", "--persist-to", localStateDir, "--config", wranglerConfigPath, "--command", sql],
-    { cwd: site, encoding: "utf8", timeout: 120_000, env: { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false", FORCE_COLOR: "0", NO_COLOR: "1" } },
+    [cfBin, "d1", "raw", emdashDatabase.id, "--local", "--sql", sql],
+    { cwd: site, encoding: "utf8", timeout: 120_000, env: { ...process.env, CI: "1", FORCE_COLOR: "0", NO_COLOR: "1" } },
   );
   if (result.status !== 0) {
-    serverLog += `\n--- wrangler d1 execute ---\n${result.stdout}\n${result.stderr}\n`;
-    fail(`wrangler d1 execute --local failed (status ${result.status})`);
+    serverLog += `\n--- cf d1 raw ---\n${result.stdout}\n${result.stderr}\n`;
+    fail(`cf d1 raw --local failed (status ${result.status})`);
   }
   return token;
 }
 
 async function main() {
-  stageWorkerConfig();
+  if (composesSocial) stageActivityPubSecrets();
   // A clean local store every run: D1 (migrations + seed run again on first request), R2, KV.
   rmSync(localStateDir, { recursive: true, force: true });
 
