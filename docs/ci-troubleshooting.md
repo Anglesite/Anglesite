@@ -615,7 +615,8 @@ locally. The template's worker suite is the exception: it runs on workerd,
 where v8 coverage does not work, so `template-worker` installs
 `@vitest/coverage-istanbul` with `--no-save` (the template's `package.json`
 ships into every new site) and passes the coverage options on the command
-line. `anglesite-gate` has no coverage: its tests run the plugin as a bundle
+line, with the report written to `$RUNNER_TEMP` so nothing lands inside the
+template (`scaffold.sh` also skips any `coverage/` folder). `anglesite-gate` has no coverage: its tests run the plugin as a bundle
 built outside vitest, so neither provider can see its source. If the
 coverage step itself goes red with "no lcov file", the test step before it
 ran without `--coverage` or the package's `coverage.reporter` lost `lcov`.

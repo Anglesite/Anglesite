@@ -335,10 +335,12 @@ jobs:
       # gain a dev dependency just for this repo's CI. The version tracks the installed vitest.
       - name: Install the istanbul coverage provider (CI only, not saved)
         run: npm install --no-save --no-audit --no-fund "@vitest/coverage-istanbul@$(node -p 'require("vitest/package.json").version')"
-      - run: npm run test:worker -- --coverage.enabled --coverage.provider=istanbul --coverage.reporter=text --coverage.reporter=lcov '--coverage.include=worker/**/*.ts'
+      # The report goes to RUNNER_TEMP, not Resources/Template/coverage/: that folder ships into
+      # every new site, and scaffold.sh (run by check-emdash-overlay.sh below) would copy it.
+      - run: npm run test:worker -- --coverage.enabled --coverage.provider=istanbul --coverage.reporter=text --coverage.reporter=lcov '--coverage.include=worker/**/*.ts' "--coverage.reportsDirectory=$RUNNER_TEMP/template-coverage"
       - uses: ./.github/actions/js-coverage
         with:
-          lcov: Resources/Template/coverage/lcov.info
+          lcov: ${{ runner.temp }}/template-coverage/lcov.info
           title: JS coverage (template worker, workerd)
           artifact-name: js-coverage-template-worker
       - run: npm run build
