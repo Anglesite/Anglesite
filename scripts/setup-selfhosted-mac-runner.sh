@@ -58,7 +58,7 @@ daemon_plist() { # <home directory>
     <key>HOME</key><string>$1</string>
     <key>USER</key><string>$RUNNER_USER</string>
     <key>LOGNAME</key><string>$RUNNER_USER</string>
-    <key>PATH</key><string>/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>PATH</key><string>/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin</string>
   </dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
