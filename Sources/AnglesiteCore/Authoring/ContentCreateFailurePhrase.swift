@@ -17,8 +17,10 @@ import os
 public enum ContentCreateFailurePhrase {
     /// What is safe and what to do next, after a "Couldn’t add the page to Alpha." opener.
     ///
-    /// - Parameter field: the word for what collides on `.alreadyExists` — "name" by default,
-    ///   "slug" when the caller passed one (an AppleScript `add post … slug`).
+    /// - Parameters:
+    ///   - kind: Why the create failed.
+    ///   - field: The word for what collides on `.alreadyExists` — "name" by default,
+    ///     "slug" when the caller passed one (an AppleScript `add post … slug`).
     public static func cause(_ kind: ContentFailureKind, field: String = "name") -> String {
         switch kind {
         case .alreadyExists:

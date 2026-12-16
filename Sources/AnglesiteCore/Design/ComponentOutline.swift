@@ -170,6 +170,12 @@ public enum ComponentOutline {
         return parent.children[index].id
     }
 
+    /// How many children `parentID` has, or nil if it isn't found — the "of y" in the paste
+    /// announcement (#2316).
+    public static func childCount(of parentID: String, in root: ComponentModel.Node) -> Int? {
+        findNode(parentID, in: root)?.children.count
+    }
+
     /// Where Move Up / Move Down (#2293) puts `nodeID`: its parent and the post-removal index
     /// `move-node` takes, plus the sibling count for the VoiceOver position announcement. `nil`
     /// when `nodeID` is the root, isn't found, or is already first (`.up`) or last (`.down`)

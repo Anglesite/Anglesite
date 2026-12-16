@@ -92,10 +92,12 @@ stage_dev_image_context() {
     # (#2393) needs. v1.15.2 (sidecar #484) raises the floor again: it is the first to accept the
     # `audio`/`video`/`captions` prop editors the template's blocks.manifest.json declares (#2366).
     # An older sidecar rejects the whole manifest, so the block editor would offer no blocks.
+    # v1.16.0 (sidecar #487) adds the `get_node_source` read tool that block and outline Copy use
+    # (#2316); with an older sidecar, Copy can't give block Paste anything.
     # This is the oldest sidecar the app fully works with, not the CI sidecar pin in
     # .github/workflows/ci.yml: CI can pin a newer release without a change here. Raise it
     # only when an app feature stops working with an older sidecar.
-    require_min_sidecar_version "$sidecar_src" "1.15.2"
+    require_min_sidecar_version "$sidecar_src" "1.16.0"
 
     local sidecar_stage="$ctx/mcp-sidecar"
     echo "Staging MCP sidecar from $sidecar_src → $sidecar_stage"
