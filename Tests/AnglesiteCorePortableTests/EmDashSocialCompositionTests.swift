@@ -95,6 +95,15 @@ struct EmDashSocialCompositionTests {
         #expect(toml.contains(#"SITE_URL = "https://news.example""#))
         #expect(toml.contains(#"crons = ["* * * * *"]"#))
 
+        // The same Worker, social bindings included, for `cf` and adapter 15 (#2081).
+        let script = try #require(CloudflareConfigFile.read(configDirectory: context.configDirectory))
+        #expect(script.contains(#"DB: bindings.d1({ name: "news-cms""#))
+        for binding in ["AUTH_DB", "WEBMENTION_INBOX", "WEBMENTION_QUEUE", "SOCIAL_KV", "ACTOR"] {
+            #expect(script.contains("\(binding): bindings."))
+        }
+        #expect(script.contains("ActivityPubObject: exports.durableObject("))
+        #expect(script.contains(#"SITE_URL: bindings.text("https://news.example")"#))
+
         #expect(await target.socialResources == .init(
             d1DatabaseID: "9e8d7c6b-aaaa-bbbb-cccc-1234567890ab", kvNamespaceID: "6a6b6c6d6e6f",
             queueName: "news-webmention"))

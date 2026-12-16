@@ -8,7 +8,9 @@ public enum DeployStep: Sendable {
     case build
     /// `npx tsx scripts/pre-deploy-check.ts --json` — the bundled plugin's security scan.
     case preflight
-    /// `wrangler deploy` — publishes the built site to Cloudflare Workers.
+    /// `wrangler deploy` — publishes the built site to Cloudflare Workers. A build that left
+    /// Build Output v1 (an EmDash site on `@astrojs/cloudflare` 15, #2081) is published with
+    /// `cf deploy --prebuilt` instead; the guest picks, from the build on disk.
     case wrangler
     /// Tars `Source/` and uploads it to the site's configured R2 bucket via `wrangler r2 object
     /// put` — the code side of a future Worker-triggered bake (#799, spec §C.4). Only reached
@@ -279,7 +281,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
         if let reason = await ensureWorkTree(source: source) {
             return DeployStepResult(exitCode: nil, output: reason)
         }
-        if Self.stepReadsWranglerConfig(step), let failure = await stageWranglerConfig(source: source) {
+        if Self.stepReadsWranglerConfig(step), let failure = await stageWranglerConfig(source: source, step: step) {
             return failure
         }
         // Stream guest output to LogCenter LIVE (matching the host path) and drain fully on every
@@ -408,8 +410,15 @@ public struct ContainerDeployExecutor: DeployExecutor {
     /// ``run(step:siteDirectory:environment:source:)``), or returns the failed step result if it
     /// couldn't. No host file (a site never scaffolded for deploy) stages nothing; wrangler reports
     /// the missing configuration itself, exactly as before #1960.
-    private func stageWranglerConfig(source: String) async -> DeployStepResult? {
-        guard let syncArgv = WranglerInvocation.configStagingArgv(configDirectory: configDirectory) else { return nil }
+    private func stageWranglerConfig(source: String, step: DeployStep) async -> DeployStepResult? {
+        // The build also gets `cloudflare.config.ts` on an adapter 15 site (#2081), in the same exec.
+        let staging: [String]?
+        if case .build = step {
+            staging = WranglerInvocation.buildConfigStagingArgv(configDirectory: configDirectory)
+        } else {
+            staging = WranglerInvocation.configStagingArgv(configDirectory: configDirectory)
+        }
+        guard let syncArgv = staging else { return nil }
         do {
             // Routed through `WranglerInvocation.exec` (not a raw `control.exec` with a no-op
             // `onOutput`) so a staging failure's actual stderr -- a guest disk-full or permission
@@ -426,6 +435,10 @@ public struct ContainerDeployExecutor: DeployExecutor {
                 logCenter: logCenter,
                 source: source
             )
+            if syncResult.exitCode == WranglerInvocation.cloudflareConfigMissingExitCode, case .build = step {
+                return DeployStepResult(
+                    exitCode: nil, output: syncResult.stderr.trimmingCharacters(in: .whitespacesAndNewlines))
+            }
             guard syncResult.exitCode == 0 else {
                 return DeployStepResult(
                     exitCode: nil,
@@ -461,7 +474,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
         if let reason = await ensureWorkTree(source: source) {
             return .completed(DeployStepResult(exitCode: nil, output: reason), WellKnownBuildSeamResult())
         }
-        if Self.stepReadsWranglerConfig(.build), let failure = await stageWranglerConfig(source: source) {
+        if Self.stepReadsWranglerConfig(.build), let failure = await stageWranglerConfig(source: source, step: .build) {
             return .completed(failure, WellKnownBuildSeamResult())
         }
 
@@ -574,7 +587,9 @@ public struct ContainerDeployExecutor: DeployExecutor {
         case .preflight:
             return ["npx", "tsx", "scripts/pre-deploy-check.ts", "--json"]
         case .wrangler:
-            return ["npx", "wrangler", "deploy"]
+            // `cf deploy --prebuilt` for a Build Output v1 build (adapter 15, #2081), else
+            // `wrangler deploy`; `"sh"` fills `$0`, so the step's arguments arrive as `"$@"`.
+            return ["sh", "-c", WranglerInvocation.deployScript, "sh"]
         case .bundleUpload:
             let bucket = bundleUploadBucket(configDirectory: configDirectory) ?? ""
             // `bucket` is owner-influenceable config (`Config/settings.plist`) that must

@@ -117,6 +117,15 @@ struct EmDashDeployTargetTests {
         #expect(toml.contains("[cache]\nenabled = false"))
         #expect(secrets.pushed.map(\.name) == ["EMDASH_ENCRYPTION_KEY"])
         #expect(secrets.pushed.first?.value == "emdash_enc_v1_key")
+
+        // The same Worker for `cf` and adapter 15 (#2081), beside the TOML.
+        let script = try #require(CloudflareConfigFile.read(configDirectory: context.configDirectory))
+        #expect(script.contains(#"import { bindings, defineConfig"#))
+        #expect(script.contains(#"name: "news","#))
+        #expect(script.contains(#"DB: bindings.d1({ name: "news-cms", id: "0f2c1d3e-aaaa-bbbb-cccc-1234567890ab" })"#))
+        #expect(script.contains(#"MEDIA: bindings.r2({ name: "news-cms-media" })"#))
+        #expect(script.contains(#"SESSION: bindings.kv({ id: "5a5b5c5d5e5f" })"#))
+        #expect(script.contains("cache: { enabled: false }"))
     }
 
     @Test("a publish after a partial one creates only what's missing")
@@ -210,7 +219,21 @@ struct EmDashDeployTargetTests {
         #expect(settings.emdashResources?.d1DatabaseID == "0f2c1d3e-aaaa-bbbb-cccc-1234567890ab")
         #expect(settings.emdashResources?.mediaBucketName == nil)
         #expect(WranglerConfigFile.read(configDirectory: context.configDirectory) == nil)
+        #expect(CloudflareConfigFile.read(configDirectory: context.configDirectory) == nil)
         #expect(secrets.pushed.isEmpty)
+    }
+
+    @Test("a cloudflare.config.ts that can't be written doesn't stop the publish, and no old copy is left behind (#2081)")
+    func cloudflareConfigFailureIsLogged() throws {
+        let dir = try Self.tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try CloudflareConfigFile.write("// an older Worker\n", configDirectory: dir)
+        struct Refused: Error {}
+        let reason = EmDashDeployTarget.writeCloudflareConfig(configDirectory: dir, render: { throw Refused() })
+        #expect(reason?.hasPrefix("couldn't write cloudflare.config.ts") == true)
+        #expect(CloudflareConfigFile.read(configDirectory: dir) == nil)
+        #expect(EmDashDeployTarget.writeCloudflareConfig(configDirectory: dir, render: { "// the Worker\n" }) == nil)
+        #expect(CloudflareConfigFile.read(configDirectory: dir) == "// the Worker\n")
     }
 
     @Test("an id that isn't a plain identifier is refused, not saved")

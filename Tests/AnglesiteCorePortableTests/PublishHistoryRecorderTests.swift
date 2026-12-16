@@ -164,6 +164,16 @@ struct PublishHistoryRecorderTests {
         #expect(PublishHistoryRecorder.versionID(fromWranglerOutput: "Uploaded my-site") == nil)
     }
 
+    @Test("cf's version ID is read from inside its | log gutter (#2081)")
+    func versionIDFromCfOutput() {
+        let output = """
+        |  Deployed my-site triggers (0.85 sec)
+        |    https://my-site.example.workers.dev
+        |  Current Version ID: 0b5f1a7e-1234-4cde-8f00-0123456789ab
+        """
+        #expect(PublishHistoryRecorder.versionID(fromWranglerOutput: output) == "0b5f1a7e-1234-4cde-8f00-0123456789ab")
+    }
+
     @Test("a publish Cloudflare never shows isn't recorded")
     func staleReadGivesUp() async throws {
         let dir = try configDir()
