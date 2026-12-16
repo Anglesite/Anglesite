@@ -126,7 +126,7 @@ struct EmDashBuildMigrationTests {
         #expect(EmDashBuildMigration.apply(sourceDirectory: source).isEmpty)
     }
 
-    @Test("with updatingScripts false, apply changes only the .gitignore")
+    @Test("with changingScripts false, apply changes only the .gitignore")
     func applyWithoutScripts() throws {
         let source = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
@@ -134,7 +134,7 @@ struct EmDashBuildMigrationTests {
         try Self.olderPackage.write(to: source.appendingPathComponent("package.json"), atomically: true, encoding: .utf8)
         try "node_modules/\n".write(to: source.appendingPathComponent(".gitignore"), atomically: true, encoding: .utf8)
 
-        #expect(EmDashBuildMigration.apply(sourceDirectory: source, updatingScripts: false) == [".gitignore"])
+        #expect(EmDashBuildMigration.apply(sourceDirectory: source, changingScripts: false) == [".gitignore"])
         #expect(try String(contentsOf: source.appendingPathComponent("package.json"), encoding: .utf8) == Self.olderPackage)
     }
 

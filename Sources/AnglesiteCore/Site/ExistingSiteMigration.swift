@@ -170,7 +170,7 @@ public enum ExistingSiteMigration {
         if SiteEditingSurfaces.forSourceDirectory(sourceDirectory).serverRenderedDeploy {
             report.otherTouchedPaths += EmDashBuildMigration.apply(
                 sourceDirectory: sourceDirectory,
-                updatingScripts: EmDashBuildMigration.scriptsInPlace(
+                changingScripts: EmDashBuildMigration.scriptsInPlace(
                     sourceDirectory: sourceDirectory, templateDirectory: templateDirectory))
         }
 

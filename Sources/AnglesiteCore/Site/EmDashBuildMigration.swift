@@ -134,14 +134,14 @@ public enum EmDashBuildMigration {
 
     /// Applies both changes to the site whose `Source/` is `sourceDirectory`, and returns the
     /// `Source/`-relative paths it wrote, for ``ExistingSiteMigration`` to commit. With
-    /// `updatingScripts` `false`, only the `.gitignore` changes: the caller found that
+    /// `changingScripts` `false`, only the `.gitignore` changes: the caller found that
     /// ``scriptsTheNewBuildRuns`` aren't in place yet. A site with no `.gitignore` is not given
     /// one, as in `DeployStateRelocation`.
     @discardableResult
-    public static func apply(sourceDirectory: URL, updatingScripts: Bool = true) -> [String] {
+    public static func apply(sourceDirectory: URL, changingScripts: Bool = true) -> [String] {
         var touched: [String] = []
         let packageURL = sourceDirectory.appendingPathComponent("package.json")
-        if updatingScripts,
+        if changingScripts,
            let package = try? String(contentsOf: packageURL, encoding: .utf8),
            let updated = updatingScripts(in: package),
            (try? updated.write(to: packageURL, atomically: true, encoding: .utf8)) != nil {
