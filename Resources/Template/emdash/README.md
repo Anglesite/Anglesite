@@ -20,7 +20,8 @@ and 4):
   integration (D1 `DB`, R2 `MEDIA`). Every page that doesn't read EmDash stays prerendered.
   `anglesite-gate` is registered here, in code, so an EmDash administrator can't remove it, and
   so is `scripts/anglesite-build-manifest.ts`. The pre-deploy gate uses its
-  `dist/anglesite-build.json` to confirm the Worker was built with the gate (#2055 slice 2).
+  `anglesite-build.json` (in `dist/` on adapter 14, `.cloudflare/` on adapter 15; see
+  `scripts/build-output.ts`) to confirm the Worker was built with the gate (#2055 slice 2).
 - `src/live.config.ts`: EmDash's live content collection.
 - `src/pages/articles/`: the article index and article pages, rendered on request from the
   EmDash `articles` collection with the template's h-entry markup.

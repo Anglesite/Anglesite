@@ -11,8 +11,10 @@
  *     npx tsx scripts/asset-manifest.ts [assets-directory]
  *
  * It prints `{"version":1,"directory":…,"manifest":{"/path":{"hash","size"}}}` to stdout. With no
- * argument, the directory is the one the build pointed wrangler at: `dist/server/wrangler.json`'s
- * `assets.directory` for a server-rendered (EmDash) site, otherwise `dist`.
+ * argument, the directory is the one the build pointed the deploy at: Build Output v1's
+ * `workers/default/assets` for an EmDash site on adapter 15 (`build-output.ts`; `cf` hashes its
+ * assets the same way), `dist/server/wrangler.json`'s `assets.directory` for one on adapter 14,
+ * otherwise `dist`.
  *
  * It reproduces wrangler's own manifest (`buildAssetManifest` in wrangler 4.169.0, the version
  * the template pins exactly). A hash is the first 32 hex characters of BLAKE3 over the file's
@@ -43,6 +45,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { resolveBuildOutput } from "./build-output.ts";
 
 export interface AssetManifestEntry {
   hash: string;
@@ -188,6 +191,8 @@ export async function buildAssetManifest(directory: string): Promise<AssetManife
 
 /** The assets directory wrangler deploys from in `siteRoot` (see the header). */
 export function resolveAssetsDirectory(siteRoot: string): string {
+  const output = resolveBuildOutput(siteRoot);
+  if (output.layout === "build-output-v1") return output.publicDir;
   const serverConfig = join(siteRoot, "dist/server/wrangler.json");
   let config: { assets?: { directory?: string } } | undefined;
   try {

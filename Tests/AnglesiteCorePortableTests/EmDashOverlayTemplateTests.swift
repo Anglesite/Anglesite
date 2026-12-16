@@ -17,8 +17,9 @@ struct EmDashOverlayTemplateTests {
     private static let emdashOnlyDependencies: Set<String> = ["@astrojs/cloudflare", "@emdash-cms/cloudflare", "emdash", "kysely"]
     /// Template dev dependencies an EmDash site needs at runtime, moved to `dependencies`.
     private static let movedToRuntime: Set<String> = ["react", "react-dom", "@astrojs/react"]
-    /// Scripts the overlay changes: server output puts pages in `dist/client/`, and the overlay's
-    /// own tests are part of the template's `npm test`, not the site's.
+    /// Scripts the overlay changes: server output puts pages outside `dist/` (`dist/client/` on
+    /// adapter 14, Build Output v1 on 15), and the overlay's own tests are part of the template's
+    /// `npm test`, not the site's.
     private static let overlayScripts: Set<String> = ["build", "postbuild", "test"]
 
     private static func json(_ url: URL) throws -> [String: Any] {
@@ -65,7 +66,9 @@ struct EmDashOverlayTemplateTests {
             #expect(o[name] == script, "script \(name)")
         }
         #expect(o["test"] == t["test"]?.replacingOccurrences(of: #" "emdash/src/**/*.test.ts""#, with: ""))
-        #expect(o["build"]?.contains("dist/client") == true)
+        // The public directory comes from scripts/build-output.ts, which knows both adapters' layouts.
+        #expect(o["build"]?.hasSuffix("npx tsx scripts/validate-html.ts") == true)
+        #expect(o["postbuild"]?.contains("$(npx tsx scripts/build-output.ts)") == true)
     }
 
     @Test("the overlay's lockfile matches its package.json")

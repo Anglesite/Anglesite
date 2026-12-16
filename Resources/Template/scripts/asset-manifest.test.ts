@@ -233,6 +233,8 @@ test("exit status: 0 with a manifest, 1 only when wrangler will refuse, 2 otherw
   rmSync(join(site, "dist/.assetsignore"));
   rmSync(join(site, "dist/_worker.js"));
   copyFileSync(join(templateRoot, "scripts/asset-manifest.ts"), join(site, "asset-manifest.ts"));
+  // Synced with it, as every file under scripts/ is.
+  copyFileSync(join(templateRoot, "scripts/build-output.ts"), join(site, "build-output.ts"));
   const noModule = await new Promise<{ code: number; stderr: string }>((done) => {
     execFile(
       process.execPath,
@@ -273,4 +275,10 @@ test("the assets directory follows the server build's wrangler.json when there i
   assert.equal(resolveAssetsDirectory(site), join(site, "dist/client"));
   write(site, "dist/server/wrangler.json", JSON.stringify({ main: "entry.mjs" }));
   assert.throws(() => resolveAssetsDirectory(site), UnsupportedAssetsError);
+});
+
+test("resolveAssetsDirectory: adapter 15's Build Output v1 deploys its default Worker's assets", (t) => {
+  const site = tempDir(t);
+  write(site, ".cloudflare/output/v1/workers/default/worker.config.json", "{}");
+  assert.equal(resolveAssetsDirectory(site), join(site, ".cloudflare/output/v1/workers/default/assets"));
 });

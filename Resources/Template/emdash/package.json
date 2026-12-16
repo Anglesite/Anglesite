@@ -8,8 +8,8 @@
   "scripts": {
     "dev": "astro dev",
     "prebuild": "npx tsx scripts/well-known.ts check && npx tsx scripts/csp.ts && npx tsx scripts/edge-artifacts.ts && npx tsx scripts/experiments-artifact.ts && npx tsx scripts/mcp-artifact.ts",
-    "build": "astro check && npm run check:worker && astro build && npx tsx scripts/validate-html.ts dist/client",
-    "postbuild": "npx pagefind --site dist/client",
+    "build": "astro check && npm run check:worker && astro build && npx tsx scripts/validate-html.ts",
+    "postbuild": "npx pagefind --site \"$(npx tsx scripts/build-output.ts)\"",
     "preview": "astro preview",
     "check": "npx tsx scripts/pre-deploy-check.ts",
     "check:worker": "tsc --noEmit -p worker",

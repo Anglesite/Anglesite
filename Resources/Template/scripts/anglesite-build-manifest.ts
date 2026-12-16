@@ -20,18 +20,17 @@
  *   files. EmDash's other generated modules are built from the site's own config and seed, so a
  *   chunk containing one is never vendored.
  *
- * Written to `dist/anglesite-build.json`, beside `dist/client/` and `dist/server/` and never
- * inside either, so it is neither served nor uploaded with the Worker. It lives under `scripts/`,
+ * Written beside the server build and never inside it or the public files, so it is neither
+ * served nor uploaded with the Worker: `dist/anglesite-build.json` on adapter 14,
+ * `.cloudflare/anglesite-build.json` on adapter 15 (`build-output.ts`). It lives under `scripts/`,
  * so the D5 hash pin covers it; the overlay's `astro.config.ts` registers it, and the deploy scan
  * refuses a server build without it.
  */
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-
-/** The manifest's path, relative to the site root. */
-export const BUILD_MANIFEST_PATH = "dist/anglesite-build.json";
+import { BUILD_MANIFEST_PATHS, resolveBuildOutput } from "./build-output.ts";
 
 /** The gate sources a server bundle must contain, relative to the site root. */
 export const REQUIRED_GATE_MODULES = [
@@ -144,7 +143,11 @@ export default function anglesiteBuildManifest() {
           gateRegistered,
           vendoredClientChunks: [...vendoredClientChunks].sort(),
         };
-        writeFileSync(join(root, BUILD_MANIFEST_PATH), JSON.stringify(manifest, null, 2) + "\n");
+        // This build's layout is the one whose files were written last (`build-output.ts`).
+        const output = resolveBuildOutput(root);
+        const path = output.buildManifest ?? join(root, BUILD_MANIFEST_PATHS["adapter-dist"]);
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, JSON.stringify(manifest, null, 2) + "\n");
       },
     },
   };
