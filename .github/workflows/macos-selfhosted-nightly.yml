@@ -52,7 +52,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Anglesite/anglesite-skills
-          ref: v1.14.0
+          ref: v1.16.0
           path: anglesite-plugin
 
       - name: Set up Node (for plugin MCP server tests)
@@ -113,6 +113,11 @@ jobs:
           FAILURE_LINES: ${{ steps.diag.outputs.lines }}
         run: |
           set -euo pipefail
+          # A runner installed by scripts/setup-selfhosted-mac-runner.sh before /opt/homebrew/bin
+          # was added to its LaunchDaemon's PATH cannot find `gh`, which Homebrew installs there
+          # on Apple silicon ("gh: command not found"). Appended, not prepended, so no Homebrew
+          # tool shadows a system one in this step.
+          export PATH="$PATH:/opt/homebrew/bin"
           body=$(cat <<BODY_EOF
           The scheduled [macOS self-hosted nightly]($RUN_URL) (\`macos-selfhosted-nightly.yml\`) failed against \`main\` at \`${GITHUB_SHA:0:9}\`.
 
