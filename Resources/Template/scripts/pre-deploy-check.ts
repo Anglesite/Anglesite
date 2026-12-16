@@ -26,7 +26,8 @@
  * runners (#799), where a warning-only issue must still block an automated bake/deploy.
  *
  * A server-rendered (EmDash) build puts its public files in `dist/client/` and its Worker in
- * `dist/server/` (#2055 slice 2, the deploy layer of the re-scoped gate). The public files get
+ * `dist/server/` (#2055 slice 2, the deploy layer of the re-scoped gate), or on adapter 15 in
+ * Build Output v1 under `.cloudflare/output/v1/` (`build-output.ts`). The public files get
  * every check above, reported under the same `dist/…` paths a static site uses, since that is
  * where they are served from. The server bundle gets the secrets check, and must contain the
  * site's pinned publish gate (`checkServerBuild`). See `anglesite-build-manifest.ts`.
@@ -42,7 +43,8 @@ import { isMTAStsMarkerOwned, isSecurityTxtMarkerOwned, normalizeMTAStsMX, readL
 import { ANGLESITE_CONFIG_RECOGNIZED_VERSIONS } from "./anglesite-config";
 import { rslActive, rslFileUrl } from "../src/lib/rsl.ts";
 import { GOAL_BEACON_SCRIPT_PATH } from "./experiments-paths.ts";
-import { BUILD_MANIFEST_PATH, REQUIRED_GATE_MODULES, sha256 } from "./anglesite-build-manifest.ts";
+import { REQUIRED_GATE_MODULES, sha256 } from "./anglesite-build-manifest.ts";
+import { BUILD_MANIFEST_PATHS, resolveBuildOutput, type BuildOutput } from "./build-output.ts";
 import type { Issue } from "./gate-checks";
 import {
   checkSecrets,
@@ -90,11 +92,6 @@ const JSON_MODE = process.argv.includes("--json");
 const STRICT_MODE = process.argv.includes("--strict");
 const SOURCE_MODE = process.argv.includes("--source");
 const DIST_DIR = join(process.cwd(), "dist");
-// A server-rendered build (#2055 slice 2): dist/server/ (the Worker, entry.mjs) and dist/client/
-// (the public files the static checks read) instead of one static dist/.
-const SERVER_DIR = join(DIST_DIR, "server");
-const SERVER_ENTRY = join(SERVER_DIR, "entry.mjs");
-const CLIENT_DIR = join(DIST_DIR, "client");
 const CONFIG_FILE = join(process.cwd(), ".site-config");
 const ANGLESITE_CONFIG_FILE = join(process.cwd(), "anglesite.json");
 const SOURCE_CONTENT_DIR = join(process.cwd(), "src", "content");
@@ -1188,8 +1185,11 @@ export function checkPublicPII(content: string, rel: string, vendored: boolean):
  * - The manifest must record `gateRegistered: true`: the build saw EmDash's generated plugin list
  *   register the `anglesite-gate` descriptor, not merely a bundled plugin module.
  */
-export function checkServerBuild(manifestRaw: string | null, currentHashes: Record<string, string | null>): Issue[] {
-  const file = BUILD_MANIFEST_PATH;
+export function checkServerBuild(
+  manifestRaw: string | null,
+  currentHashes: Record<string, string | null>,
+  file: string = BUILD_MANIFEST_PATHS["adapter-dist"],
+): Issue[] {
   const issues: Issue[] = [];
   let manifest: { version?: unknown; gateModules?: unknown; gateRegistered?: unknown } | null = null;
   if (manifestRaw !== null) {
@@ -1253,9 +1253,10 @@ async function readOrNull(path: string): Promise<string | null> {
 }
 
 /** The server bundle's share of the scan: secrets in every module, and the publish gate. */
-async function scanServerBuild(): Promise<Issue[]> {
+async function scanServerBuild(output: BuildOutput): Promise<Issue[]> {
   const issues: Issue[] = [];
-  const serverFiles = await stat(SERVER_DIR).then(() => walk(SERVER_DIR), () => null);
+  const serverDir = output.serverDir!;
+  const serverFiles = await stat(serverDir).then(() => walk(serverDir), () => null);
   for await (const file of serverFiles ?? []) {
     if (!/\.(m?js|json)$/i.test(file)) continue;
     issues.push(...checkSecrets(await readFile(file, "utf-8"), relative(process.cwd(), file)));
@@ -1268,8 +1269,8 @@ async function scanServerBuild(): Promise<Issue[]> {
     );
     currentHashes[path] = bytes === null ? null : sha256(bytes);
   }
-  const manifestRaw = await readOrNull(join(process.cwd(), BUILD_MANIFEST_PATH));
-  issues.push(...checkServerBuild(manifestRaw, currentHashes));
+  const manifestRaw = await readOrNull(output.buildManifest!);
+  issues.push(...checkServerBuild(manifestRaw, currentHashes, relative(process.cwd(), output.buildManifest!)));
   return issues;
 }
 
@@ -1313,38 +1314,59 @@ async function scan(): Promise<Issue[]> {
     if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
   }
 
-  try {
-    await stat(DIST_DIR);
-  } catch {
-    issues.push({ severity: "warning", category: "missing-security-artifact", message: "No dist/ directory found — nothing to scan." });
-    return issues;
-  }
-
-  // Server-rendered: the static checks read the public files in dist/client/, and report them
-  // under the dist/… paths they're served at, so every check below applies unchanged. Any file
-  // only a server build writes marks the layout, so a renamed or missing Worker entry can't drop
-  // the build back to static mode (and past the publish-gate checks); it is a failure of its own.
-  // Bare dist/server/ or dist/client/ directories don't count: a static site's own /server/ page
-  // builds to dist/server/index.html.
-  const exists = (path: string) => stat(path).then(() => true, () => false);
-  const serverRendered = (
-    await Promise.all([SERVER_ENTRY, join(SERVER_DIR, "wrangler.json"), join(process.cwd(), BUILD_MANIFEST_PATH)].map(exists))
-  ).some(Boolean);
-  if (serverRendered && !(await exists(SERVER_ENTRY))) {
+  // Server-rendered: the static checks read the public files in dist/client/ (adapter 14) or
+  // Build Output v1's assets/ (adapter 15), and report them under the dist/… paths they're served
+  // at, so every check below applies unchanged. `resolveBuildOutput` takes the layout from the
+  // installed adapter, or else from any file only a server build writes, so a renamed or missing
+  // Worker entry can't drop the build back to static mode (and past the publish-gate checks); it
+  // is a failure of its own.
+  const output = resolveBuildOutput(process.cwd());
+  const serverRendered = output.layout !== "static";
+  if (output.staleLayout !== null) {
+    // Both adapters' output on disk: the deploy could upload the tree this scan didn't read.
+    const other = output.staleLayout === "adapter-dist" ? "dist/" : ".cloudflare/output/";
     issues.push({
       severity: "error",
       category: "server-build-incomplete",
-      message: "The build is server-rendered but has no Worker entry at dist/server/entry.mjs.",
-      file: "dist/server/entry.mjs",
-      remediation: "Rebuild the site; if the adapter now names its entry differently, update pre-deploy-check.ts.",
+      message: `The build has the other Cloudflare adapter's output in ${other} as well, so the deploy might not upload what was scanned.`,
+      file: other,
+      remediation: "Rebuild the site; the build removes the other adapter's output.",
     });
   }
-  const publicDir = serverRendered ? CLIENT_DIR : DIST_DIR;
+  if (!serverRendered) {
+    try {
+      await stat(DIST_DIR);
+    } catch {
+      issues.push({ severity: "warning", category: "missing-security-artifact", message: "No dist/ directory found — nothing to scan." });
+      return issues;
+    }
+  }
+  const exists = (path: string) => stat(path).then(() => true, () => false);
+  if (output.serverEntry !== null && !(await exists(output.serverEntry))) {
+    const entry = relative(process.cwd(), output.serverEntry);
+    issues.push({
+      severity: "error",
+      category: "server-build-incomplete",
+      message: `The build is server-rendered but has no Worker entry at ${entry}.`,
+      file: entry,
+      remediation: "Rebuild the site; if the adapter now names its entry differently, update build-output.ts.",
+    });
+  }
+  const publicDir = output.publicDir;
+  if (serverRendered && !(await exists(publicDir))) {
+    const dir = relative(process.cwd(), publicDir);
+    issues.push({
+      severity: "error",
+      category: "server-build-incomplete",
+      message: `The build is server-rendered but has no public files at ${dir}.`,
+      file: dir,
+      remediation: "Rebuild the site.",
+    });
+    return issues;
+  }
   const publicRel = (file: string) => (serverRendered ? join("dist", relative(publicDir, file)) : relative(process.cwd(), file));
-  const vendored = serverRendered
-    ? vendoredPublicPaths(await readOrNull(join(process.cwd(), BUILD_MANIFEST_PATH)))
-    : new Set<string>();
-  if (serverRendered) issues.push(...(await scanServerBuild()));
+  const vendored = serverRendered ? vendoredPublicPaths(await readOrNull(output.buildManifest!)) : new Set<string>();
+  if (serverRendered) issues.push(...(await scanServerBuild(output)));
 
   const headersContent = await readFile(join(publicDir, "_headers"), "utf-8").catch((e: NodeJS.ErrnoException) =>
     e.code === "ENOENT" ? null : Promise.reject(e),
