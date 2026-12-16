@@ -316,6 +316,24 @@ import AnglesiteTestSupport
         }
     }
 
+    /// A connection that fails before it reaches Cloudflare is not a sign-in problem, even with no
+    /// OAuth sign-in stored: the owner gets the message, not the sign-in sheet (#2454).
+    @Test func connectionFailureShowsMessageNotSignIn() async throws {
+        let ops = FakeRegistrarOps()
+        await ops.setSearchResult(.failure(.connection(detail: "The Internet connection appears to be offline.")))
+        let model = BuyDomainModel(ops: ops, signIn: { .cancelled }, hasOAuthCredential: { false })
+        model.openSheet()
+        model.queryInput = "example"
+        model.submitSearch()
+        repeat { await Task.yield() } while model.isRunning
+
+        #expect(!model.signInPresented)
+        guard case .failed = model.phase else {
+            Issue.record("expected .failed, got \(model.phase)")
+            return
+        }
+    }
+
     /// Closing the browser sign-in window is not an error: the sheet stays up, ready to retry.
     @Test func signInCancelledKeepsSheetOpenWithoutError() async throws {
         let ops = FakeRegistrarOps()
