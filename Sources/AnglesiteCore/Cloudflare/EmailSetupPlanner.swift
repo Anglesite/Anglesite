@@ -193,16 +193,64 @@ public enum EmailSetupPlanner {
         public let records: [RecordTemplate]
         /// Provider-issued values the owner pastes; each becomes one more record.
         public let providerValues: [EmailProviderValue]
+        /// Records the zone holds now that this plan replaces: the old SPF record, once its
+        /// mechanisms are merged into the plan's own (#2422). `EmailSetupExecutor` removes each
+        /// one after the adds, so the name keeps a single SPF record.
+        /// ``EmailSetupPlanner/removingExisting(_:from:domain:)`` fills this in.
+        public let staleRecords: [DNSRecord]
+        /// The zone's mail servers that belong to another service (#2423). While they stay,
+        /// senders can deliver to them instead of to this provider
+        /// ([RFC 5321 §5.1](https://www.rfc-editor.org/rfc/rfc5321#section-5.1)). Removing them
+        /// stops mail going to that service, so the owner decides:
+        /// ``replacingOldMailServers()`` moves them into ``staleRecords``.
+        /// ``EmailSetupPlanner/removingExisting(_:from:domain:)`` fills this in.
+        public let replacedMailServers: [DNSRecord]
+        /// Whether Cloudflare Email Routing receives mail for the domain now. Its mail servers
+        /// are locked while it is on, so Anglesite can't remove them
+        /// ([Cloudflare docs](https://developers.cloudflare.com/email-service/configuration/domains/#locked-dns-records));
+        /// the owner turns Email Routing off instead. They are not in ``replacedMailServers``.
+        public let usesEmailRouting: Bool
 
-        public init(provider: Provider, records: [RecordTemplate], providerValues: [EmailProviderValue]) {
+        public init(
+            provider: Provider, records: [RecordTemplate], providerValues: [EmailProviderValue],
+            staleRecords: [DNSRecord] = [], replacedMailServers: [DNSRecord] = [],
+            usesEmailRouting: Bool = false
+        ) {
             self.provider = provider
             self.records = records
             self.providerValues = providerValues
+            self.staleRecords = staleRecords
+            self.replacedMailServers = replacedMailServers
+            self.usesEmailRouting = usesEmailRouting
         }
 
         /// This plan with `extra` records appended (the records built from pasted values).
         public func adding(_ extra: [RecordTemplate]) -> DNSPlan {
-            DNSPlan(provider: provider, records: records + extra, providerValues: providerValues)
+            DNSPlan(
+                provider: provider, records: records + extra, providerValues: providerValues,
+                staleRecords: staleRecords, replacedMailServers: replacedMailServers,
+                usesEmailRouting: usesEmailRouting)
+        }
+
+        /// This plan after the owner agrees to stop mail going to the old service: each of
+        /// ``replacedMailServers`` joins ``staleRecords``, so `EmailSetupExecutor` removes it
+        /// once this provider's mail servers are in.
+        public func replacingOldMailServers() -> DNSPlan {
+            DNSPlan(
+                provider: provider, records: records, providerValues: providerValues,
+                staleRecords: staleRecords + replacedMailServers.filter { !staleRecords.contains($0) },
+                usesEmailRouting: usesEmailRouting)
+        }
+
+        /// The names of the services that receive mail now through ``replacedMailServers``, each
+        /// once, in zone order. A mail server Anglesite doesn't know adds `nil` once.
+        public var replacedMailServices: [String?] {
+            var names: [String?] = []
+            for record in replacedMailServers {
+                let name = EmailSetupPlanner.mailServiceName(forMailServer: record.content)
+                if !names.contains(name) { names.append(name) }
+            }
+            return names
         }
     }
 
@@ -340,16 +388,121 @@ public enum EmailSetupPlanner {
     ///   - existingSPFRecordContent: The domain's current apex SPF TXT record content, or `nil`
     ///     if it has none.
     public static func reconcilingExistingSPF(in plan: DNSPlan, existingSPFRecordContent: String?) -> DNSPlan {
-        guard let index = plan.records.firstIndex(where: {
-            $0.type == "TXT" && $0.name == "@" && $0.content.lowercased().hasPrefix("v=spf1")
-        }) else {
-            return plan
-        }
+        guard let index = plan.records.firstIndex(where: isApexSPF) else { return plan }
         let merged = mergedSPF(existing: existingSPFRecordContent, adding: plan.provider.spfInclude)
         guard merged != plan.records[index].content else { return plan }
         var records = plan.records
         records[index] = RecordTemplate(type: "TXT", name: "@", content: merged)
-        return DNSPlan(provider: plan.provider, records: records, providerValues: plan.providerValues)
+        return DNSPlan(
+            provider: plan.provider, records: records, providerValues: plan.providerValues,
+            staleRecords: plan.staleRecords, replacedMailServers: plan.replacedMailServers,
+            usesEmailRouting: plan.usesEmailRouting)
+    }
+
+    /// ``reconcilingExistingSPF(in:existingSPFRecordContent:)`` for a zone listing: finds the
+    /// apex SPF record in `existing` itself. Cloudflare can return TXT content in quotes, and a
+    /// long record as several quoted strings, so the value is read as DNS reads it before the
+    /// merge. `existing` names are fully qualified.
+    public static func reconcilingExistingSPF(in plan: DNSPlan, existing: [DNSRecord], domain: String) -> DNSPlan {
+        let current = apexSPFRecords(in: existing, domain: normalizedName(domain)).first
+        return reconcilingExistingSPF(in: plan, existingSPFRecordContent: current.map { unquoted($0.content) })
+    }
+
+    /// The SPF records at the zone's apex. `domain` is already normalized.
+    private static func apexSPFRecords(in existing: [DNSRecord], domain: String) -> [DNSRecord] {
+        existing.filter {
+            $0.type.uppercased() == "TXT" && normalizedName($0.name) == domain
+                && isSPF(unquoted($0.content))
+        }
+    }
+
+    /// Whether `record` is the plan's SPF record at the apex.
+    static func isApexSPF(_ record: RecordTemplate) -> Bool {
+        record.type.uppercased() == "TXT" && record.name == "@" && isSPF(unquoted(record.content))
+    }
+
+    /// Whether a TXT value is an SPF record: the version is exactly `v=spf1`, alone or followed
+    /// by a space ([RFC 7208 §4.5](https://www.rfc-editor.org/rfc/rfc7208#section-4.5)). The
+    /// same test ``mergedSPF(existing:adding:)`` applies, so `v=spf10 …` is not SPF in either.
+    private static func isSPF(_ value: String) -> Bool {
+        let value = value.lowercased()
+        return value == "v=spf1" || value.hasPrefix("v=spf1 ")
+    }
+
+    /// A TXT value as DNS reads it: a value over 255 characters comes back as several quoted
+    /// strings, which join with nothing between them.
+    private static func unquoted(_ content: String) -> String {
+        EmailProviderValue.unquoted(content)
+    }
+
+    /// What an SPF record lets send: its terms, without the version tag and the closing `all`.
+    private static func spfTerms(_ content: String) -> Set<String> {
+        Set(unquoted(content).lowercased().split(separator: " ").map(String.init).filter {
+            $0 != "v=spf1" && $0.trimmingCharacters(in: CharacterSet(charactersIn: "+-~?")) != "all"
+        })
+    }
+
+    /// The apex SPF records in `existing` that `plan`'s SPF record replaces (#2422). Two SPF
+    /// records at one name make SPF fail for every sender
+    /// ([RFC 7208 §4.5](https://www.rfc-editor.org/rfc/rfc7208#section-4.5)), so the old one
+    /// has to go once the merged one is in. A record counts only when the plan's SPF holds
+    /// every term it has: removing any other record would drop a sender the owner set up.
+    private static func staleSPFRecords(in existing: [DNSRecord], replacedBy plan: DNSPlan, domain: String) -> [DNSRecord] {
+        let planned = plan.records.filter(isApexSPF)
+        guard planned.count == 1, let content = planned.first?.content else { return [] }
+        let terms = spfTerms(content)
+        return apexSPFRecords(in: existing, domain: domain).filter {
+            unquoted($0.content) != unquoted(content) && spfTerms($0.content).isSubset(of: terms)
+        }
+    }
+
+    /// The MX records in `existing` at each name where `plan` puts mail servers, for another
+    /// service than `plan`'s (#2423). Empty when `plan` has no MX records: then the plan
+    /// doesn't change where mail goes. A server counts as the plan's own when it is one of the
+    /// plan's hosts or belongs to the same service (another region or an older host name, such
+    /// as `mx.zoho.eu` for Zoho Mail).
+    private static func mailServersOfOtherServices(in existing: [DNSRecord], by plan: DNSPlan, domain: String) -> [DNSRecord] {
+        var hosts: [String: Set<String>] = [:]
+        var services: Set<String> = []
+        for record in plan.records where record.type.uppercased() == "MX" {
+            let fqdn = record.name == "@" ? domain : "\(record.name.lowercased()).\(domain)"
+            hosts[fqdn, default: []].insert(normalizedName(record.content))
+            if let service = mailServiceName(forMailServer: record.content) { services.insert(service) }
+        }
+        return existing.filter {
+            guard $0.type.uppercased() == "MX", let planned = hosts[normalizedName($0.name)] else { return false }
+            if planned.contains(normalizedName($0.content)) { return false }
+            if let service = mailServiceName(forMailServer: $0.content), services.contains(service) { return false }
+            return true
+        }
+    }
+
+    /// Whether `host` is one of Cloudflare Email Routing's mail servers.
+    private static func isEmailRouting(_ host: String) -> Bool {
+        mailServiceName(forMailServer: host) == emailRoutingName
+    }
+
+    private static let emailRoutingName = "Cloudflare Email Routing"
+
+    /// The domains of Zoho Mail's regional data centers.
+    private static let zohoDomains = [
+        "zoho.com", "zoho.eu", "zoho.in", "zoho.com.au", "zoho.jp", "zoho.com.cn", "zoho.sa", "zohocloud.ca",
+    ]
+
+    /// The owner-facing name of the service a mail server host belongs to, or `nil` when
+    /// Anglesite doesn't know it (the caller then says "another mail service"). Matches on the
+    /// host's domain, so every server of one service gives the same name.
+    public static func mailServiceName(forMailServer host: String) -> String? {
+        let host = normalizedName(host)
+        func under(_ suffix: String) -> Bool { host == suffix || host.hasSuffix("." + suffix) }
+        if under("google.com") || under("googlemail.com") { return Provider.googleWorkspace.displayName }
+        if under("messagingengine.com") { return Provider.fastmail.displayName }
+        if under("icloud.com") { return "iCloud+" }
+        if under("protonmail.ch") { return Provider.protonMail.displayName }
+        if zohoDomains.contains(where: under) { return Provider.zohoMail.displayName }
+        if under("outlook.com") { return "Microsoft 365" }
+        if under("mx.cloudflare.net") { return emailRoutingName }
+        return nil
     }
 
     /// Merges a whole SPF policy the owner pasted (from a provider that doesn't publish one,
@@ -358,9 +511,7 @@ public enum EmailSetupPlanner {
     /// The pasted mechanisms the existing record doesn't have go in before its `all`, which stays: the
     /// owner chose it. With no existing record, the pasted policy is used as is.
     public static func mergedSPF(existing: String?, policy: String) -> String {
-        guard let existing = existing?.replacingOccurrences(of: "\"", with: "").trimmingCharacters(in: .whitespaces),
-              existing.lowercased().hasPrefix("v=spf1")
-        else { return policy }
+        guard let existing = existing.map(unquoted), isSPF(existing) else { return policy }
         var terms = existing.split(separator: " ").map(String.init)
         var have = Set(terms.map { $0.lowercased() })
         for term in policy.split(separator: " ").dropFirst().map(String.init) {
@@ -378,14 +529,9 @@ public enum EmailSetupPlanner {
     /// records built from the owner's pastes after the plan's own SPF was reconciled.
     public static func reconcilingPastedSPF(_ records: [RecordTemplate], existing: [DNSRecord], domain: String) -> [RecordTemplate] {
         let apex = normalizedName(domain)
-        let existingSPF = existing.first {
-            $0.type.uppercased() == "TXT" && normalizedName($0.name) == apex
-                && $0.content.replacingOccurrences(of: "\"", with: "").lowercased().hasPrefix("v=spf1")
-        }?.content
+        let existingSPF = apexSPFRecords(in: existing, domain: apex).first?.content
         return records.map { record in
-            guard record.type == "TXT", record.name == "@", record.content.lowercased().hasPrefix("v=spf1") else {
-                return record
-            }
+            guard isApexSPF(record) else { return record }
             return RecordTemplate(type: "TXT", name: "@", content: mergedSPF(existing: existingSPF, policy: record.content))
         }
     }
@@ -403,6 +549,15 @@ public enum EmailSetupPlanner {
     ///
     /// A provider value is dropped when ``EmailProviderValue/isSet(in:domain:purpose:)`` says the
     /// zone has it.
+    ///
+    /// The result also names, in ``DNSPlan/staleRecords``, each old apex SPF record the plan's
+    /// SPF record replaces (#2422). That holds when the plan's SPF record is already in the
+    /// zone too: an earlier run added it but could not remove the old one.
+    ///
+    /// It also names, in ``DNSPlan/replacedMailServers``, each mail server in the zone at a name
+    /// where the plan puts its own, for a host the plan doesn't use (#2423). Those stay until
+    /// the owner agrees, with ``DNSPlan/replacingOldMailServers()``. Cloudflare Email Routing's
+    /// servers are locked, so they set ``DNSPlan/usesEmailRouting`` instead.
     public static func removingExisting(_ existing: [DNSRecord], from plan: DNSPlan, domain: String) -> DNSPlan {
         let domain = normalizedName(domain)
         let have = Set(existing.map { key(type: $0.type, fqdn: $0.name, content: $0.content) })
@@ -415,7 +570,7 @@ public enum EmailSetupPlanner {
                 return !atName.isEmpty
             case "TXT":
                 let values = atName.filter { $0.type.uppercased() == "TXT" }
-                    .map { $0.content.replacingOccurrences(of: "\"", with: "").lowercased() }
+                    .map { unquoted($0.content).lowercased() }
                 let content = record.content.lowercased()
                 for tag in ["v=dmarc1", "v=dkim1"] where content.hasPrefix(tag) {
                     if values.contains(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix(tag) }) { return true }
@@ -426,10 +581,16 @@ public enum EmailSetupPlanner {
             }
         }
         let purpose = DomainRecordPurpose.Email.provider(plan.provider)
+        let stale = staleSPFRecords(in: existing, replacedBy: plan, domain: domain)
+        let others = mailServersOfOtherServices(in: existing, by: plan, domain: domain)
+        let oldServers = others.filter { !isEmailRouting($0.content) }
         return DNSPlan(
             provider: plan.provider,
             records: plan.records.filter { !isPresent($0) },
-            providerValues: plan.providerValues.filter { !$0.isSet(in: existing, domain: domain, purpose: purpose) })
+            providerValues: plan.providerValues.filter { !$0.isSet(in: existing, domain: domain, purpose: purpose) },
+            staleRecords: plan.staleRecords + stale.filter { !plan.staleRecords.contains($0) },
+            replacedMailServers: plan.replacedMailServers + oldServers.filter { !plan.replacedMailServers.contains($0) },
+            usesEmailRouting: plan.usesEmailRouting || others.contains { isEmailRouting($0.content) })
     }
 
     private static func normalizedName(_ name: String) -> String {
@@ -441,9 +602,7 @@ public enum EmailSetupPlanner {
     private static func key(type: String, fqdn: String, content: String) -> String {
         let type = type.uppercased()
         // TXT values are case-sensitive (keys, tokens) and may come back quoted; host names are not.
-        let value = type == "TXT"
-            ? content.replacingOccurrences(of: "\"", with: "").trimmingCharacters(in: .whitespaces)
-            : normalizedName(content)
+        let value = type == "TXT" ? unquoted(content) : normalizedName(content)
         return "\(type) \(normalizedName(fqdn)) \(value)"
     }
 

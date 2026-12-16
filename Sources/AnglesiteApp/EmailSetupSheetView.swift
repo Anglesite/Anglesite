@@ -47,8 +47,9 @@ struct EmailSetupSheetView: View {
         case .buildingPlan, .applying:
             ProgressView().controlSize(.small)
         case .result(let result):
-            Image(systemName: result.failures.isEmpty ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                .foregroundStyle(result.failures.isEmpty ? .green : .yellow)
+            let clean = result.failures.isEmpty && result.removalFailures.isEmpty
+            Image(systemName: clean ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                .foregroundStyle(clean ? .green : .yellow)
                 .font(.title3)
         default:
             Image(systemName: "envelope").font(.title3)
@@ -171,6 +172,13 @@ struct EmailSetupSheetView: View {
                 Text("DMARC reports go to this address so you'll hear about delivery problems.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            if model.couldNotReadDomain {
+                Label(
+                    "Anglesite couldn't read your domain's current settings. Check your internet connection and try again.",
+                    systemImage: "exclamationmark.triangle.fill"
+                )
+                .font(.callout)
+            }
         }
         .padding(16)
     }
@@ -197,6 +205,19 @@ struct EmailSetupSheetView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
                 }
+                // Asked from the pastes too: Apple Business mail servers are pasted (#2423).
+                let withPastes = model.reviewPlanWithPastes ?? plan
+                if !withPastes.replacedMailServers.isEmpty {
+                    oldMailServiceSection(withPastes)
+                }
+                if withPastes.usesEmailRouting {
+                    // Its mail servers are locked while it is on, so Anglesite can't remove them (#2423).
+                    Label(
+                        "Cloudflare Email Routing still receives some mail to \(model.domain). Turn it off in your Cloudflare account so all mail goes to \(withPastes.provider.displayName).",
+                        systemImage: "exclamationmark.triangle.fill"
+                    )
+                    .font(.callout)
+                }
                 if !plan.providerValues.isEmpty {
                     providerValuesSection(plan)
                 }
@@ -215,6 +236,16 @@ struct EmailSetupSheetView: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
+                }
+                if result.removalFailures.contains(where: { $0.record.type.uppercased() != "MX" }) {
+                    // The zone holds two SPF records until the old one is gone (#2422).
+                    Text("Your old SPF record couldn't be removed, so mail from your domain may go to spam. Open Set Up Business Email again to finish.")
+                        .font(.callout)
+                }
+                if result.removalFailures.contains(where: { $0.record.type.uppercased() == "MX" }) {
+                    // Senders can still pick the old service's mail servers (#2423).
+                    Text("Some mail can still go to your old email service. Open Set Up Business Email again to finish.")
+                        .font(.callout)
                 }
                 if !model.unfinishedValues.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
@@ -248,6 +279,29 @@ struct EmailSetupSheetView: View {
                     .font(.callout).foregroundStyle(.secondary)
             }
             .padding(16)
+        }
+    }
+
+    // MARK: - Old mail service (#2423)
+
+    /// Asks before mail stops going to the service that receives it now. Removing its mail
+    /// servers is the owner's decision, so the question names the consequence, not the records.
+    private func oldMailServiceSection(_ plan: EmailSetupPlanner.DNSPlan) -> some View {
+        let oldServices = plan.replacedMailServices
+            .map { $0 ?? String(localized: "another mail service") }
+            .formatted(.list(type: .and))
+        let newService = plan.provider.displayName
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("Mail that goes somewhere else now").font(.subheadline.weight(.semibold))
+            Toggle("Stop receiving mail at \(oldServices)", isOn: $model.removeOldMailServers)
+            // Two literals, not a ternary: a ternary makes a `String`, which isn't localized.
+            if model.removeOldMailServers {
+                Text("Mail to your addresses at \(model.domain) will stop going to \(oldServices) and go only to \(newService).")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text("Some mail to \(model.domain) can still go to \(oldServices), so you may not see it in \(newService).")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
 
