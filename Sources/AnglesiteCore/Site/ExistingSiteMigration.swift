@@ -2,6 +2,7 @@ import Foundation
 
 /// Runs every existing-site migration step — app-owned script-file sync (`scripts/`, `src/lib/`),
 /// `DeployStateRelocation` (#1960: `wrangler.toml`/deploy markers from `Source/` to `Config/`),
+/// `EmDashBuildMigration` (#2081: an EmDash site's build scripts and `.gitignore` for adapter 15),
 /// and `SecurityTxtMigrationChecker`/`Applier` — for both the windowed site-open path
 /// (`SiteWindowModel.loadAndStart()`) and the headless App Intents/Shortcuts/Siri path
 /// (`SiteOperations`). One implementation, one set of decisions (#1962, owner decision D1,
@@ -58,8 +59,9 @@ public enum ExistingSiteMigration {
     }
 
     /// Runs the migration. `templateDirectory` is `nil` when the app's template can't be resolved
-    /// (matches the existing `TemplateRuntime` guards); script-file migration is skipped in that
-    /// case, but `security.txt`/`.gitignore` migration still runs since it needs no template.
+    /// (matches the existing `TemplateRuntime` guards); script-file migration, and an EmDash
+    /// site's npm script change that depends on it, are skipped in that case, but
+    /// `security.txt`/`.gitignore` migration still runs since it needs no template.
     /// `securityTxtDecision` is only invoked for `SecurityTxtMigrationPlan.needsDecision`.
     public static func run(
         sourceDirectory: URL,
@@ -153,6 +155,23 @@ public enum ExistingSiteMigration {
                     text: "Existing-site migration left \(plan.releasedCustomized.joined(separator: ", ")) in place: the template no longer includes it, and this copy had been changed, so it is the site's own now."
                 )
             }
+        }
+
+        // #2081: an EmDash site's build scripts and `.gitignore` move to the files Cloudflare's
+        // adapter 15 writes, before dependency sync's adapter 15 reaches its next build. The new
+        // scripts work on adapter 14 too, so this doesn't wait for the bump. It runs after the
+        // template sync above, because the new scripts run the template's current
+        // `scripts/build-output.ts` and `scripts/validate-html.ts`, which arrive through that
+        // sync. The scripts change waits until the site's copies of both match the template's
+        // (``EmDashBuildMigration/scriptsInPlace(sourceDirectory:templateDirectory:)``): no
+        // template, or a file that failed to sync, leaves the old scripts, which still build on
+        // adapter 14, and the change is tried again on the next open. The `.gitignore` change
+        // needs neither file, so it always runs.
+        if SiteEditingSurfaces.forSourceDirectory(sourceDirectory).serverRenderedDeploy {
+            report.otherTouchedPaths += EmDashBuildMigration.apply(
+                sourceDirectory: sourceDirectory,
+                changingScripts: EmDashBuildMigration.scriptsInPlace(
+                    sourceDirectory: sourceDirectory, templateDirectory: templateDirectory))
         }
 
         switch SecurityTxtMigrationChecker.check(sourceDirectory: sourceDirectory) {

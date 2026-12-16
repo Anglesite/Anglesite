@@ -15,6 +15,10 @@ struct EmDashOverlayTemplateTests {
 
     /// The packages the owner approved for EmDash sites only (2026-09-29), exact-pinned.
     private static let emdashOnlyDependencies: Set<String> = ["@astrojs/cloudflare", "@emdash-cms/cloudflare", "emdash", "kysely"]
+    /// Dev dependencies the owner approved for EmDash sites only, exact-pinned: `cf`, which
+    /// deploys an adapter 15 build and whose `cf/config` the staged `cloudflare.config.ts`
+    /// imports (docs/specs/2026-12-16-emdash-cloudflare-config-decision.md, 2026-12-16).
+    private static let emdashOnlyDevDependencies: Set<String> = ["cf"]
     /// Template dev dependencies an EmDash site needs at runtime, moved to `dependencies`.
     private static let movedToRuntime: Set<String> = ["react", "react-dom", "@astrojs/react"]
     /// Scripts the overlay changes: server output puts pages outside `dist/` (`dist/client/` on
@@ -48,10 +52,15 @@ struct EmDashOverlayTemplateTests {
             }
         }
         let extras = Set(oDeps.keys).subtracting(tDeps.keys).subtracting(Self.movedToRuntime)
-            .union(Set(oDev.keys).subtracting(tDev.keys))
         #expect(extras == Self.emdashOnlyDependencies, "new packages need the owner's approval (CONTRIBUTING)")
+        #expect(Set(oDev.keys).subtracting(tDev.keys) == Self.emdashOnlyDevDependencies,
+                "new packages need the owner's approval (CONTRIBUTING)")
         for name in Self.emdashOnlyDependencies {
             let version = try #require(oDeps[name], "\(name) is a runtime dependency")
+            #expect(version.first?.isNumber == true, "\(name) is exact-pinned: \(version)")
+        }
+        for name in Self.emdashOnlyDevDependencies {
+            let version = try #require(oDev[name], "\(name) is a dev dependency")
             #expect(version.first?.isNumber == true, "\(name) is exact-pinned: \(version)")
         }
         #expect(o["overrides"] as? NSDictionary == t["overrides"] as? NSDictionary)
@@ -95,9 +104,10 @@ struct EmDashOverlayTemplateTests {
         }
         let manifest = try Self.json(Self.overlay.appendingPathComponent("package.json"))
         let pinned = Self.section(manifest, "dependencies")
+            .merging(Self.section(manifest, "devDependencies")) { runtime, _ in runtime }
         let emdashSite = try AttributionCatalog.decode(
             Data(contentsOf: attributions.appendingPathComponent("emdash-site.json")), source: .emdashSite)
-        for name in Self.emdashOnlyDependencies {
+        for name in Self.emdashOnlyDependencies.union(Self.emdashOnlyDevDependencies) {
             let version = try #require(pinned[name])
             #expect(emdashSite.contains { $0.name == name && $0.version == version }, "\(name)@\(version)")
             #expect(emdashSite.contains { $0.name == name && !$0.licenseText.isEmpty }, "\(name) license text")

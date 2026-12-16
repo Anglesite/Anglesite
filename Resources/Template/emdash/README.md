@@ -43,8 +43,9 @@ and 4):
   articles when they come due. It also runs the site's social endpoints (Webmention, IndieAuth,
   ActivityPub…) in the same Worker (#2162). A request for one of the template Worker's routes
   (`ROUTES` in `worker/worker.ts`) goes to that Worker's handler, and so do its queues and crons.
-  Everything else goes to Astro. Publish Site writes their bindings into the same
-  `Config/wrangler.toml`.
+  Everything else goes to Astro. Publish Site writes their bindings into the same Worker config
+  (`Config/cloudflare.config.ts`, and `Config/wrangler.toml` for the steps that still use
+  wrangler).
 - `src/lib/syndication-plugin.ts`: `anglesite-syndication` (#2168), a native EmDash plugin the
   config registers beside `anglesite-gate`. When an article is published, in EmDash's admin or on
   schedule, it sends the article out from the Worker:
@@ -69,5 +70,8 @@ and 4):
   is written from (#2088): regenerate it with `scripts/generate-attributions.sh` after a
   dependency change here, or CI's manifest check fails.
 
-The Worker's `wrangler` configuration is not here. Anglesite writes it from its own
-provisioning state into the site's `Config/` and stages it next to the build.
+The Worker's configuration is not here. Anglesite writes it from its own provisioning state
+into the site's `Config/` and stages it next to the build: `cloudflare.config.ts`, which
+`@astrojs/cloudflare` 15 builds the Worker from and `cf deploy --prebuilt` deploys, and
+`wrangler.toml` for the provisioning steps that still run through wrangler. The build writes
+Cloudflare's Build Output v1 to `.cloudflare/output/` (see `scripts/build-output.ts`).

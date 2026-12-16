@@ -21,7 +21,7 @@ public enum EmDashScaffold {
     /// state, and never enter a site. Only the top level: a nested `dist/` or `README.md` inside
     /// the overlay is copied like any other file. `scripts/check-emdash-overlay.sh` mirrors this
     /// list as anchored rsync excludes, and `EmDashOverlayTemplateTests` holds the two together.
-    public static let overlaySkippedNames: Set<String> = ["README.md", "node_modules", "dist", ".astro", ".wrangler", ".DS_Store"]
+    public static let overlaySkippedNames: Set<String> = ["README.md", "node_modules", "dist", ".astro", ".wrangler", ".cloudflare", ".DS_Store"]
 
     /// Errors from ``applyTemplateOverlay(templateURL:siteDirectory:fileManager:)``.
     public enum OverlayError: Error, Sendable, Equatable {
