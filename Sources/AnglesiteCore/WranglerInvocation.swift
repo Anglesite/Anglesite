@@ -105,15 +105,17 @@ public enum WranglerInvocation {
     ///   and a `--prebuilt --no-provision --dry-run --tag anglesite --message …` run exits 0).
     /// - `--secrets-file /dev/stdin` (#2081 slice 4): only when the target sends secrets in
     ///   ``deploySecretsEnvironmentKey``. Both tools read the file as JSON first, and keep every
-    ///   secret the file doesn't name. Without secrets, their input is empty. The pipe runs the
-    ///   tool in a subshell, so the `cf` branch exits with its status rather than falling through.
+    ///   secret the file doesn't name. Without secrets, their input is empty. The tool's own
+    ///   subshell unsets the variable before `exec`, so neither the tool nor anything it starts
+    ///   (npm scripts, esbuild, a site dependency) has the secrets in its environment. The `cf`
+    ///   branch exits with that subshell's status rather than falling through to wrangler.
     public static let deployScript = """
         if [ -n "$\(deploySecretsEnvironmentKey)" ]; then set -- "$@" --secrets-file /dev/stdin; fi; \
         if [ -f .cloudflare/output/v1/config.json ]; then \
         if [ ! -x node_modules/.bin/cf ]; then echo "\(cfMissingReason)"; exit \(cfMissingExitCode); fi; \
-        printf '%s' "$\(deploySecretsEnvironmentKey)" | exec node_modules/.bin/cf deploy --prebuilt --no-provision "$@" 2>&1; exit $?; \
+        printf '%s' "$\(deploySecretsEnvironmentKey)" | (unset \(deploySecretsEnvironmentKey); exec node_modules/.bin/cf deploy --prebuilt --no-provision "$@" 2>&1); exit $?; \
         fi; \
-        printf '%s' "$\(deploySecretsEnvironmentKey)" | exec npx wrangler deploy "$@"
+        printf '%s' "$\(deploySecretsEnvironmentKey)" | (unset \(deploySecretsEnvironmentKey); exec npx wrangler deploy "$@")
         """
 
     /// The exit status of ``cfSubcommandScript`` when the site doesn't publish with `cf` (its

@@ -778,10 +778,10 @@ struct ContainerDeployExecutorTests {
         let key = WranglerInvocation.deploySecretsEnvironmentKey
         #expect(script.hasPrefix("if [ -n \"$\(key)\" ]; then set -- \"$@\" --secrets-file /dev/stdin; fi; "))
         #expect(script.contains("if [ -f .cloudflare/output/v1/config.json ]; then "))
-        #expect(script.contains("| exec node_modules/.bin/cf deploy --prebuilt --no-provision \"$@\" 2>&1; exit $?;"))
+        #expect(script.contains("| (unset \(key); exec node_modules/.bin/cf deploy --prebuilt --no-provision \"$@\" 2>&1); exit $?;"))
         #expect(!script.contains("--force"))
         #expect(!script.contains("npx cf"), "never let npx fetch a cf the site didn't install")
-        #expect(script.hasSuffix("| exec npx wrangler deploy \"$@\""))
+        #expect(script.hasSuffix("| (unset \(key); exec npx wrangler deploy \"$@\")"))
     }
 
     /// Runs the `.wrangler` step's script in `siteDir` with fake `cf` and `npx` tools that print
@@ -789,7 +789,8 @@ struct ContainerDeployExecutorTests {
     private static func runDeployScript(in siteDir: URL, secrets: String?) throws -> (status: Int32, out: String) {
         let bin = siteDir.appendingPathComponent("node_modules/.bin", isDirectory: true)
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
-        let fakeTool = "#!/bin/sh\nprintf 'args:%s\\n' \"$*\"\nprintf 'stdin:'\ncat\nprintf '\\n'\n"
+        let key = WranglerInvocation.deploySecretsEnvironmentKey
+        let fakeTool = "#!/bin/sh\nprintf 'args:%s\\n' \"$*\"\nprintf 'env:%s\\n' \"${\(key)+set}\"\nprintf 'stdin:'\ncat\nprintf '\\n'\n"
         for name in ["cf", "npx"] {
             let url = bin.appendingPathComponent(name)
             try fakeTool.write(to: url, atomically: true, encoding: .utf8)
@@ -825,6 +826,7 @@ struct ContainerDeployExecutorTests {
         #expect(sent.out.contains("args:deploy --prebuilt --no-provision --tag anglesite --secrets-file /dev/stdin\n"))
         #expect(sent.out.contains("stdin:\(secrets)\n"))
         #expect(!sent.out.contains("args:wrangler"), "a cf deploy never falls through to wrangler")
+        #expect(sent.out.contains("env:\n"), "cf, and anything it starts, never has the secrets in its environment")
 
         let none = try Self.runDeployScript(in: siteDir, secrets: nil)
         #expect(none.out.contains("args:deploy --prebuilt --no-provision --tag anglesite\n"))
@@ -838,6 +840,7 @@ struct ContainerDeployExecutorTests {
         let sent = try Self.runDeployScript(in: siteDir, secrets: #"{"A":"b"}"#)
         #expect(sent.out.contains("args:wrangler deploy --tag anglesite --secrets-file /dev/stdin\n"))
         #expect(sent.out.contains(#"stdin:{"A":"b"}"#))
+        #expect(sent.out.contains("env:\n"), "wrangler, and anything it starts, never has the secrets in its environment")
     }
 
     @Test("a cf step runs the site's own cf with stdin closed, and stops with its own exit code on a site that isn't on cf")

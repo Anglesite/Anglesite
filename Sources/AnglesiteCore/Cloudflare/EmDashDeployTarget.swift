@@ -143,7 +143,11 @@ public actor EmDashDeployTarget: DeployTarget {
             let found: String?
             switch await run(tool.listDatabases(named: name), context: context, environment: environment, source: source) {
             case .failure(let failure): return failure
-            case .success(let output): found = Self.existingID(named: name, nameKey: "name", idKey: "uuid", in: output)
+            case .success(let output):
+                if tool == .cf, Self.jsonArray(in: output) == nil {
+                    return Self.unreadableList("D1 databases", output)
+                }
+                found = Self.existingID(named: name, nameKey: "name", idKey: "uuid", in: output)
             }
             let id: String
             if let found {
@@ -472,12 +476,24 @@ public actor EmDashDeployTarget: DeployTarget {
                 return .failure(NamespaceLookupFailure(result: failure))
             case .success(let output):
                 if let id = Self.existingID(named: title, nameKey: "title", idKey: "id", in: output) { return .success(id) }
-                let count = Self.jsonArray(in: output)?.count ?? 0
-                if tool == .wrangler || count < Tool.namespacesPerPage { return .success(nil) }
+                // cf always prints JSON; a list it can't read is a change in cf, not an empty
+                // account, and creating on it would end in a bare "already exists" later.
+                guard let entries = Self.jsonArray(in: output) else {
+                    if tool == .wrangler { return .success(nil) }
+                    return .failure(NamespaceLookupFailure(result: Self.unreadableList("KV namespaces", output)))
+                }
+                if tool == .wrangler || entries.count < Tool.namespacesPerPage { return .success(nil) }
             }
         }
         return .failure(NamespaceLookupFailure(result: .failed(
             reason: "couldn't look through every KV namespace on this account for \(title)", exitCode: nil)))
+    }
+
+    /// cf prints every command's result as JSON (`JSON.stringify` of the API's `result`, with
+    /// `result_info` on stderr; cf 1.1.0 has no table output to fall back to), so output that
+    /// isn't a JSON array stops the publish rather than reading as "none found".
+    static func unreadableList(_ what: String, _ output: String) -> DeployCommand.Result {
+        .failed(reason: "couldn't read cf's list of \(what): \(output.isEmpty ? "no output" : output)", exitCode: 0)
     }
 
     private struct NamespaceLookupFailure: Error {

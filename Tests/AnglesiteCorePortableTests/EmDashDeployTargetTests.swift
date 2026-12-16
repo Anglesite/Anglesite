@@ -329,6 +329,26 @@ struct EmDashDeployTargetTests {
         #expect(resources?.sessionKVNamespaceID == "kv-existing")
     }
 
+    @Test("a cf list that isn't a JSON array stops the publish instead of creating a duplicate", arguments: [
+        "cf d1 list --name news-cms", "cf kv namespaces list --per-page 100 --page 1",
+    ])
+    func unreadableCfListStops(step: String) async throws {
+        let dir = try Self.tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var outputs = Self.createdWithCf
+        outputs[step] = .init(exitCode: 0, output: #"{"unexpected":true}"#)
+        let executor = FakeExecutor(outputs)
+        let failure = await Self.cfTarget(Secrets()).prepare(context: Self.context(dir, executor: executor))
+        guard case .some(.failed(let reason, _)) = failure else {
+            Issue.record("expected a failure, got \(String(describing: failure))")
+            return
+        }
+        #expect(reason.hasPrefix("couldn't read cf's list of "))
+        #expect(reason.hasSuffix(#"{"unexpected":true}"#))
+        let create = step.hasPrefix("cf d1") ? "cf d1 create --name news-cms" : "cf kv namespaces create --title news-cms-session"
+        #expect(!executor.steps.contains(create))
+    }
+
     @Test("a cf that can't run stops the publish before anything is created")
     func cfThatCantRunStops() async throws {
         let dir = try Self.tempDir()
