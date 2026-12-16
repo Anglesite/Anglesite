@@ -268,7 +268,7 @@ Your job this run:
    > out and a fresh worktree needs: run `xcodegen generate` if you need
    > `Anglesite.xcodeproj` (it is gitignored, so a new worktree has none), and export
    > `ANGLESITE_SIDECAR_SRC=/Volumes/Files/Developer/github.com/Anglesite/anglesite-skills`
-   > if you touch anything that stages the MCP sidecar, since its `../anglesite` default
+   > if you touch anything that stages the MCP sidecar, since its `../anglesite-skills` default
    > resolves wrong from inside a worktree (the sidecar is that `anglesite-skills` checkout,
    > not any sibling `anglesite` directory). Never use the stale copy of this repo at
    > `/Users/dwk/Developer/github.com/Anglesite/Anglesite` — it is weeks behind `main`.

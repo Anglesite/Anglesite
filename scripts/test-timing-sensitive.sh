@@ -23,7 +23,7 @@
 #     script too; there the filter matches only the suites the off-Darwin manifest builds).
 #   - Optional: the sidecar e2e suites in the filter (MCPClientHTTPEndToEndTests,
 #     AppliesEditEndToEndTests, #2466) cold-start a real `node` MCP sidecar. They run when
-#     a Node 22+ binary and a sidecar checkout (ANGLESITE_PLUGIN_PATH, or ../anglesite) are
+#     a Node 22+ binary and a sidecar checkout (ANGLESITE_PLUGIN_PATH, or ../anglesite-skills) are
 #     found, and skip otherwise.
 #
 # Usage:

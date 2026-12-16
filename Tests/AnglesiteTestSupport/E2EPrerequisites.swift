@@ -15,14 +15,14 @@ public enum E2EPrerequisites {
     }
 
     /// The sibling Anglesite plugin checkout (MCP server + `node_modules`), or `nil` if absent.
-    /// Priority: explicit `ANGLESITE_PLUGIN_PATH` (CI), then `../anglesite` relative to the test's
+    /// Priority: explicit `ANGLESITE_PLUGIN_PATH` (CI), then `../anglesite-skills` relative to the test's
     /// CWD (the package root under `swift test`).
     public static func locateSiblingPlugin() -> URL? {
         let env = ProcessInfo.processInfo.environment["ANGLESITE_PLUGIN_PATH"]
         let candidate: URL = {
             if let env, !env.isEmpty { return URL(fileURLWithPath: env, isDirectory: true) }
             let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
-            return cwd.deletingLastPathComponent().appendingPathComponent("anglesite", isDirectory: true)
+            return cwd.deletingLastPathComponent().appendingPathComponent("anglesite-skills", isDirectory: true)
         }()
         // The check must reflect "can the server actually boot", not just "is there a checkout".
         // `server/apply-edit-dispatcher.mjs` eagerly imports `optimize-images.mjs`, which eagerly

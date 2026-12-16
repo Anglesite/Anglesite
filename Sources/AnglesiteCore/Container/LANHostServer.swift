@@ -10,7 +10,7 @@ public enum LANHostServerError: Error, Equatable, CustomStringConvertible {
     /// that guests treat as the site's source of truth, so it must be a clonable git repo.
     case notAGitRepo(String)
     /// No `server/index.mjs` under the resolved plugin root — the MCP sidecar entry point is
-    /// missing; pass `--plugin-path` or set `ANGLESITE_PLUGIN_SRC`.
+    /// missing; pass `--plugin-path` or set `ANGLESITE_SIDECAR_SRC`.
     case pluginServerNotFound(String)
 
     /// Operator-facing message printed by the CLI: the failing path plus the fix.
@@ -21,7 +21,7 @@ public enum LANHostServerError: Error, Equatable, CustomStringConvertible {
         case .notAGitRepo(let path):
             return "\(path) has no .git directory — the project root must be a git repo"
         case .pluginServerNotFound(let path):
-            return "no server/index.mjs found under \(path) — pass --plugin-path or set ANGLESITE_PLUGIN_SRC"
+            return "no server/index.mjs found under \(path) — pass --plugin-path or set ANGLESITE_SIDECAR_SRC"
         }
     }
 }
@@ -55,10 +55,11 @@ public enum LANHostServer {
         return projectRoot
     }
 
-    /// Resolves the sibling `anglesite` plugin repo's `server/` directory — the MCP HTTP sidecar
+    /// Resolves the sibling `anglesite-skills` repo's `server/` directory — the MCP HTTP sidecar
     /// entry point (`server/index.mjs`) staged into the container image at build time by
     /// `scripts/vendor-container-image.sh`. Resolution order:
-    /// explicit path > `ANGLESITE_PLUGIN_SRC` env > `../anglesite` sibling default.
+    /// explicit path > `ANGLESITE_SIDECAR_SRC` env > `ANGLESITE_PLUGIN_SRC` env (legacy alias) >
+    /// `../anglesite-skills` sibling default — the same order as `scripts/lib/stage-dev-image-context.sh`.
     public static func resolvePluginServerPath(
         explicit: String?,
         environment: [String: String] = ProcessInfo.processInfo.environment,
@@ -68,10 +69,10 @@ public enum LANHostServer {
         let pluginRoot: URL
         if let explicit {
             pluginRoot = URL(fileURLWithPath: explicit, isDirectory: true).standardizedFileURL
-        } else if let envPath = environment["ANGLESITE_PLUGIN_SRC"] {
+        } else if let envPath = environment["ANGLESITE_SIDECAR_SRC"] ?? environment["ANGLESITE_PLUGIN_SRC"] {
             pluginRoot = URL(fileURLWithPath: envPath, isDirectory: true).standardizedFileURL
         } else {
-            pluginRoot = currentDirectory.appendingPathComponent("../anglesite", isDirectory: true).standardizedFileURL
+            pluginRoot = currentDirectory.appendingPathComponent("../anglesite-skills", isDirectory: true).standardizedFileURL
         }
 
         let serverDir = pluginRoot.appendingPathComponent("server", isDirectory: true)
