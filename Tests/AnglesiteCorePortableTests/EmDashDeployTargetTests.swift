@@ -7,17 +7,21 @@ import Testing
 
 @Suite("EmDash provisioning (#2103)")
 struct EmDashDeployTargetTests {
-    /// Answers each step from `outputs` (keyed by the wrangler arguments) and records the order.
+    /// Answers each step from `outputs` (keyed by the wrangler arguments, or `cf` and its
+    /// arguments) and records the order and each step's environment. The `cf --version` probe
+    /// answers as a site still on adapter 14 unless `outputs` says otherwise (#2081 slice 4).
     final class FakeExecutor: DeployExecutor, @unchecked Sendable {
         private let lock = NSLock()
         private var outputs: [String: DeployStepResult]
         private(set) var steps: [String] = []
+        private(set) var environments: [String: [String: String]] = [:]
 
         init(_ outputs: [String: DeployStepResult]) { self.outputs = outputs }
 
         static func key(_ step: DeployStep) -> String {
             switch step {
             case .wranglerSubcommand(let args): return args.joined(separator: " ")
+            case .cfSubcommand(let args): return (["cf"] + args).joined(separator: " ")
             case .build: return "build"
             case .preflight: return "preflight"
             case .wrangler: return "wrangler"
@@ -30,6 +34,10 @@ struct EmDashDeployTargetTests {
             let key = Self.key(step)
             return lock.withLock {
                 steps.append(key)
+                environments[key] = environment
+                if key == "cf --version", outputs[key] == nil {
+                    return DeployStepResult(exitCode: WranglerInvocation.notCloudflareToolchainExitCode, output: "")
+                }
                 return outputs[key] ?? DeployStepResult(exitCode: 0, output: "")
             }
         }
@@ -66,6 +74,7 @@ struct EmDashDeployTargetTests {
     ]
 
     private static let freshSteps = [
+        "cf --version",
         "d1 list --json", "d1 create news-cms",
         "r2 bucket info news-cms-media --json", "r2 bucket create news-cms-media",
         "kv namespace list", "kv namespace create news-cms-session",
@@ -138,7 +147,7 @@ struct EmDashDeployTargetTests {
             $0.emdashResources = .init(d1DatabaseName: "news-cms", d1DatabaseID: "db1")
         }
         #expect(await Self.target(Secrets()).prepare(context: context) == nil)
-        #expect(executor.steps == Array(Self.freshSteps.dropFirst(2)))
+        #expect(executor.steps == ["cf --version"] + Self.freshSteps.dropFirst(3))
     }
 
     @Test("resources already on the account (an interrupted publish, lost settings) are adopted, not created again")
@@ -202,6 +211,138 @@ struct EmDashDeployTargetTests {
         #expect(EmDashDeployTarget.isWorkerNotFound(#"Worker "news" not found."#))
         #expect(EmDashDeployTarget.isWorkerNotFound(#"Worker "news" (env: production) not found."#))
         #expect(!EmDashDeployTarget.isWorkerNotFound("Authentication error"))
+    }
+
+    // MARK: - A site that publishes with cf (#2081 slice 4)
+
+    /// A fresh account for a site whose installed packages are adapter 15 and `cf`.
+    private static let createdWithCf: [String: DeployStepResult] = [
+        "cf --version": .init(exitCode: 0, output: "1.1.0"),
+        "cf d1 list --name news-cms": .init(exitCode: 0, output: "[]"),
+        "cf d1 create --name news-cms": .init(exitCode: 0, output: #"{"uuid":"0f2c1d3e-aaaa-bbbb-cccc-1234567890ab","name":"news-cms"}"#),
+        "cf r2 buckets get news-cms-media": .init(exitCode: 1, output: "[10006] The specified bucket does not exist."),
+        "cf r2 buckets create --name news-cms-media": .init(exitCode: 0, output: #"{"name":"news-cms-media"}"#),
+        "cf kv namespaces list --per-page 100 --page 1": .init(exitCode: 0, output: "[]"),
+        "cf kv namespaces create --title news-cms-session": .init(exitCode: 0, output: #"{"id":"5a5b5c5d5e5f","title":"news-cms-session"}"#),
+        "cf workers secrets list --worker news": .init(
+            exitCode: 1, output: "[10007] This Worker does not exist on your account.\n404 Not Found"),
+        "wrangler": .init(exitCode: 1, output: ""),
+    ]
+
+    private static let freshStepsWithCf = [
+        "cf --version",
+        "cf d1 list --name news-cms", "cf d1 create --name news-cms",
+        "cf r2 buckets get news-cms-media", "cf r2 buckets create --name news-cms-media",
+        "cf kv namespaces list --per-page 100 --page 1", "cf kv namespaces create --title news-cms-session",
+        "cf workers secrets list --worker news",
+    ]
+
+    private static func cfTarget(_ secrets: Secrets, key: String = "emdash_enc_v1_key") -> EmDashDeployTarget {
+        EmDashDeployTarget(
+            cloudflareTarget: CloudflareDeployTarget(tokenSource: { "tok" }, accountIDSource: { _ in "acct-1" }),
+            siteName: "news", encryptionKeySource: { _ in key }, secretRunner: secrets.runner)
+    }
+
+    @Test("a cf site's first publish creates its resources with cf, by name and id, in the resolved account")
+    func provisionsWithCf() async throws {
+        let dir = try Self.tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let executor = FakeExecutor(Self.createdWithCf)
+        let secrets = Secrets()
+        let context = Self.context(dir, executor: executor)
+
+        #expect(await Self.cfTarget(secrets).prepare(context: context) == nil)
+        #expect(executor.steps == Self.freshStepsWithCf)
+        #expect(!executor.steps.contains { !$0.hasPrefix("cf ") }, "no wrangler call on a cf site")
+        for step in Self.freshStepsWithCf.dropFirst() {
+            #expect(executor.environments[step]?["CLOUDFLARE_ACCOUNT_ID"] == "acct-1", "\(step)")
+            #expect(executor.environments[step]?["CLOUDFLARE_API_TOKEN"] == "tok", "\(step)")
+        }
+
+        let settings = try await SiteConfigStore(configDirectory: context.configDirectory).load()
+        #expect(settings.emdashResources == .init(
+            d1DatabaseName: "news-cms", d1DatabaseID: "0f2c1d3e-aaaa-bbbb-cccc-1234567890ab",
+            mediaBucketName: "news-cms-media", sessionKVNamespaceID: "5a5b5c5d5e5f"))
+        let script = try #require(CloudflareConfigFile.read(configDirectory: context.configDirectory))
+        #expect(script.contains(#"SESSION: bindings.kv({ id: "5a5b5c5d5e5f" })"#))
+        // Nothing is pushed before the build: the key goes with the deploy.
+        #expect(secrets.pushed.isEmpty)
+    }
+
+    @Test("a cf site's encryption key goes with the deploy, on stdin, never on a command line")
+    func sendsKeyWithDeploy() async throws {
+        let dir = try Self.tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let executor = FakeExecutor(Self.createdWithCf)
+        let context = Self.context(dir, executor: executor)
+        let target = Self.cfTarget(Secrets(), key: #"emdash_enc_v1_k"ey"#)
+
+        #expect(await target.prepare(context: context) == nil)
+        _ = await target.publish(context: context)
+        let environment = try #require(executor.environments["wrangler"])
+        let json = try #require(environment[WranglerInvocation.deploySecretsEnvironmentKey])
+        let sent = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: String]
+        #expect(sent == ["EMDASH_ENCRYPTION_KEY": #"emdash_enc_v1_k"ey"#])
+        #expect(!executor.steps.contains { $0.contains("emdash_enc_v1") })
+    }
+
+    @Test("a cf site whose Worker already holds the key sends no secrets with the deploy")
+    func cfKeepsWorkersKey() async throws {
+        let dir = try Self.tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var outputs = Self.createdWithCf
+        outputs["cf workers secrets list --worker news"] = .init(
+            exitCode: 0, output: #"[{"name":"EMDASH_ENCRYPTION_KEY","type":"secret_text"}]"#)
+        let executor = FakeExecutor(outputs)
+        let context = Self.context(dir, executor: executor)
+        let target = EmDashDeployTarget(
+            cloudflareTarget: CloudflareDeployTarget(tokenSource: { "tok" }), siteName: "news",
+            encryptionKeySource: { _ in
+                Issue.record("a key must not be read or made when the Worker already has one")
+                return "new-key"
+            },
+            secretRunner: Secrets().runner)
+
+        #expect(await target.prepare(context: context) == nil)
+        _ = await target.publish(context: context)
+        #expect(executor.environments["wrangler"]?[WranglerInvocation.deploySecretsEnvironmentKey] == nil)
+        // No account resolved: cf is left to pick the token's only account, or say why it can't.
+        #expect(executor.environments["cf d1 list --name news-cms"]?["CLOUDFLARE_ACCOUNT_ID"] == nil)
+    }
+
+    @Test("cf lists namespaces a page at a time, so the lookup reads on until a short page")
+    func pagesThroughNamespaces() async throws {
+        let dir = try Self.tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let full = "[" + (1...100).map { #"{"id":"other\#($0)","title":"site-\#($0)"}"# }.joined(separator: ",") + "]"
+        var outputs = Self.createdWithCf
+        outputs["cf kv namespaces list --per-page 100 --page 1"] = .init(exitCode: 0, output: full)
+        outputs["cf kv namespaces list --per-page 100 --page 2"] = .init(
+            exitCode: 0, output: #"[{"id":"kv-existing","title":"news-cms-session"}]"#)
+        let executor = FakeExecutor(outputs)
+        let context = Self.context(dir, executor: executor)
+
+        #expect(await Self.cfTarget(Secrets()).prepare(context: context) == nil)
+        #expect(!executor.steps.contains("cf kv namespaces create --title news-cms-session"))
+        #expect(!executor.steps.contains("cf kv namespaces list --per-page 100 --page 3"))
+        let resources = try await SiteConfigStore(configDirectory: context.configDirectory).load().emdashResources
+        #expect(resources?.sessionKVNamespaceID == "kv-existing")
+    }
+
+    @Test("a cf that can't run stops the publish before anything is created")
+    func cfThatCantRunStops() async throws {
+        let dir = try Self.tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var outputs = Self.createdWithCf
+        outputs["cf --version"] = .init(exitCode: 127, output: "node: not found")
+        let executor = FakeExecutor(outputs)
+        let failure = await Self.cfTarget(Secrets()).prepare(context: Self.context(dir, executor: executor))
+        #expect(failure == .failed(reason: "node: not found", exitCode: 127))
+        #expect(executor.steps == ["cf --version"])
+
+        #expect(EmDashDeployTarget.isWorkerNotFound("[10007] This Worker does not exist on your account."))
+        #expect(!EmDashDeployTarget.isWorkerNotFound("[10000] Authentication error"))
+        #expect(EmDashDeployTarget.deploySecretsJSON([:]) == nil)
     }
 
     @Test("a failed step stops the publish and keeps what was already created")

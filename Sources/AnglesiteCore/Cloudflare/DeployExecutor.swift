@@ -29,6 +29,12 @@ public enum DeployStep: Sendable {
     /// through the same executor abstraction as `.wrangler`/`.bundleUpload`, instead of a
     /// separately-injected `CommandRunner` seam.
     case wranglerSubcommand(args: [String])
+    /// A `cf <args>` subcommand (#2081 slice 4): `EmDashDeployTarget` creates and looks up its
+    /// Worker's resources with the site's own `cf` when the site publishes with it. The guest runs
+    /// it only when the site's installed packages are `@astrojs/cloudflare` 15 or later and `cf`;
+    /// otherwise the step exits with ``WranglerInvocation/notCloudflareToolchainExitCode`` and
+    /// runs nothing, which is how the target tells a site still on wrangler apart.
+    case cfSubcommand(args: [String])
 }
 
 /// The result of running a single deploy step.
@@ -321,10 +327,13 @@ public struct ContainerDeployExecutor: DeployExecutor {
         // `SocialWorkerProvisionCommand.runWrangler` relied on before this refactor (a failed wrangler
         // subcommand can write its error to stderr with empty stdout, e.g. a name-conflict on `d1
         // create`) — every other step keeps stdout-only capture, its existing behavior.
-        if case .wranglerSubcommand = step {
+        switch step {
+        case .wranglerSubcommand, .cfSubcommand:
+            // `cf` writes its errors to stderr too (#2081 slice 4).
             return DeployStepResult(exitCode: result.exitCode, output: result.stdout.isEmpty ? result.stderr : result.stdout)
+        default:
+            return DeployStepResult(exitCode: result.exitCode, output: result.stdout)
         }
-        return DeployStepResult(exitCode: result.exitCode, output: result.stdout)
     }
 
     // MARK: Publish history (#2213)
@@ -556,10 +565,19 @@ public struct ContainerDeployExecutor: DeployExecutor {
         switch step {
         case .build, .preflight:
             return [:]
-        case .wrangler, .bundleUpload:
+        case .wrangler:
+            // Plus the secrets the target sends with this version (#2081 slice 4), which the
+            // deploy script hands to `cf`/`wrangler` on stdin as `--secrets-file`.
+            return WranglerInvocation.guestEnvironment(from: hostEnvironment, scope: .tokenAndAccount)
+                .merging(hostEnvironment.filter { $0.key == WranglerInvocation.deploySecretsEnvironmentKey }) { $1 }
+        case .bundleUpload:
             return WranglerInvocation.guestEnvironment(from: hostEnvironment, scope: .tokenAndAccount)
         case .wranglerSubcommand:
             return WranglerInvocation.guestEnvironment(from: hostEnvironment, scope: .tokenOnly)
+        case .cfSubcommand:
+            // `cf` stops in a non-interactive run when the token reaches more than one account
+            // and none is named, so it gets the account the target resolved.
+            return WranglerInvocation.guestEnvironment(from: hostEnvironment, scope: .tokenAndAccount)
         case .githubPagesPublish:
             return hostEnvironment.filter { $0.key == "GITHUB_PAGES_TOKEN" }
         }
@@ -574,7 +592,8 @@ public struct ContainerDeployExecutor: DeployExecutor {
     static func stepReadsWranglerConfig(_ step: DeployStep) -> Bool {
         switch step {
         case .wrangler, .wranglerSubcommand, .build: return true
-        case .preflight, .bundleUpload, .githubPagesPublish: return false
+        // `cf` resource commands take ids and names on the command line; none reads a config.
+        case .preflight, .bundleUpload, .githubPagesPublish, .cfSubcommand: return false
         }
     }
 
@@ -643,6 +662,9 @@ public struct ContainerDeployExecutor: DeployExecutor {
             ]
         case .wranglerSubcommand(let args):
             return WranglerInvocation.argv(subcommand: args)
+        case .cfSubcommand(let args):
+            // `"sh"` fills `$0`; the arguments arrive as `"$@"`, never spliced into the script.
+            return ["sh", "-c", WranglerInvocation.cfSubcommandScript, "sh"] + args
         }
     }
 
@@ -804,6 +826,8 @@ public struct HostDeployExecutor: DeployExecutor {
             return { _ in .unavailable(reason: HostNodeRetirement.reason("GitHub Pages publish")) }
         case .wranglerSubcommand:
             return { _ in .unavailable(reason: HostNodeRetirement.reason("social worker provisioning")) }
+        case .cfSubcommand:
+            return { _ in .unavailable(reason: HostNodeRetirement.reason("EmDash provisioning")) }
         }
     }
 

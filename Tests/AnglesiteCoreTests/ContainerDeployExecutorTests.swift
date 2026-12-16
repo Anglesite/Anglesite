@@ -775,11 +775,139 @@ struct ContainerDeployExecutorTests {
     @Test("the deploy script publishes a Build Output v1 build with cf --prebuilt, never --force, and anything else with wrangler")
     func deployScriptPicksTheTool() {
         let script = WranglerInvocation.deployScript
-        #expect(script.hasPrefix("if [ -f .cloudflare/output/v1/config.json ]; then "))
-        #expect(script.contains("exec node_modules/.bin/cf deploy --prebuilt --no-provision \"$@\" 2>&1;"))
+        let key = WranglerInvocation.deploySecretsEnvironmentKey
+        #expect(script.hasPrefix("if [ -n \"$\(key)\" ]; then set -- \"$@\" --secrets-file /dev/stdin; fi; "))
+        #expect(script.contains("if [ -f .cloudflare/output/v1/config.json ]; then "))
+        #expect(script.contains("| exec node_modules/.bin/cf deploy --prebuilt --no-provision \"$@\" 2>&1; exit $?;"))
         #expect(!script.contains("--force"))
         #expect(!script.contains("npx cf"), "never let npx fetch a cf the site didn't install")
-        #expect(script.hasSuffix("exec npx wrangler deploy \"$@\""))
+        #expect(script.hasSuffix("| exec npx wrangler deploy \"$@\""))
+    }
+
+    /// Runs the `.wrangler` step's script in `siteDir` with fake `cf` and `npx` tools that print
+    /// their arguments and what they read on stdin, as the guest would run it.
+    private static func runDeployScript(in siteDir: URL, secrets: String?) throws -> (status: Int32, out: String) {
+        let bin = siteDir.appendingPathComponent("node_modules/.bin", isDirectory: true)
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        let fakeTool = "#!/bin/sh\nprintf 'args:%s\\n' \"$*\"\nprintf 'stdin:'\ncat\nprintf '\\n'\n"
+        for name in ["cf", "npx"] {
+            let url = bin.appendingPathComponent(name)
+            try fakeTool.write(to: url, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+        }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = Array(Self.deployArgv.dropFirst()) + ["--tag", "anglesite"]
+        process.currentDirectoryURL = siteDir
+        var environment = ["PATH": bin.path + ":/usr/bin:/bin"]
+        if let secrets { environment[WranglerInvocation.deploySecretsEnvironmentKey] = secrets }
+        process.environment = environment
+        let stdout = Pipe()
+        process.standardOutput = stdout
+        process.standardInput = FileHandle.nullDevice
+        try process.run()
+        let out = String(decoding: stdout.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        return (process.terminationStatus, out)
+    }
+
+    @Test("a Build Output v1 deploy reads the site's secrets from stdin, with --secrets-file /dev/stdin, never from argv")
+    func deployScriptSendsSecretsToCfOnStdin() throws {
+        let siteDir = FileManager.default.temporaryDirectory.appendingPathComponent("cf-secrets-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: siteDir) }
+        let output = siteDir.appendingPathComponent(".cloudflare/output/v1", isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        try "{}".write(to: output.appendingPathComponent("config.json"), atomically: true, encoding: .utf8)
+        let secrets = #"{"EMDASH_ENCRYPTION_KEY":"k$y'1"}"#
+
+        let sent = try Self.runDeployScript(in: siteDir, secrets: secrets)
+        #expect(sent.status == 0)
+        #expect(sent.out.contains("args:deploy --prebuilt --no-provision --tag anglesite --secrets-file /dev/stdin\n"))
+        #expect(sent.out.contains("stdin:\(secrets)\n"))
+        #expect(!sent.out.contains("args:wrangler"), "a cf deploy never falls through to wrangler")
+
+        let none = try Self.runDeployScript(in: siteDir, secrets: nil)
+        #expect(none.out.contains("args:deploy --prebuilt --no-provision --tag anglesite\n"))
+        #expect(!none.out.contains("--secrets-file"))
+    }
+
+    @Test("a wrangler deploy takes the same secrets the same way")
+    func deployScriptSendsSecretsToWranglerOnStdin() throws {
+        let siteDir = FileManager.default.temporaryDirectory.appendingPathComponent("wrangler-secrets-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: siteDir) }
+        let sent = try Self.runDeployScript(in: siteDir, secrets: #"{"A":"b"}"#)
+        #expect(sent.out.contains("args:wrangler deploy --tag anglesite --secrets-file /dev/stdin\n"))
+        #expect(sent.out.contains(#"stdin:{"A":"b"}"#))
+    }
+
+    @Test("a cf step runs the site's own cf with stdin closed, and stops with its own exit code on a site that isn't on cf")
+    func cfSubcommandArgvAndScript() throws {
+        let argv = ContainerDeployExecutorTestHook.guestArgv(
+            for: .cfSubcommand(args: ["d1", "list", "--name", "news-cms"]),
+            siteDirectory: URL(fileURLWithPath: "/tmp/site"), configDirectory: Self.noConfigDirectory)
+        #expect(argv == ["sh", "-c", WranglerInvocation.cfSubcommandScript, "sh", "d1", "list", "--name", "news-cms"])
+        #expect(WranglerInvocation.cfSubcommandScript.contains("exec node_modules/.bin/cf \"$@\" </dev/null"))
+        #expect(!WranglerInvocation.cfSubcommandScript.contains("npx"), "never let npx fetch a cf the site didn't install")
+
+        // A site with no cf installed: the script says so with its own exit code, which the
+        // EmDash target reads as "publish with wrangler".
+        let siteDir = FileManager.default.temporaryDirectory.appendingPathComponent("no-cf-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: siteDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: siteDir) }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = Array(argv.dropFirst())
+        process.currentDirectoryURL = siteDir
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        process.waitUntilExit()
+        #expect(process.terminationStatus == WranglerInvocation.notCloudflareToolchainExitCode)
+    }
+
+    @Test("a cf step carries the token and the account, stages no wrangler.toml, and falls back to stderr")
+    func cfSubcommandEnvironment() async throws {
+        let configDirectory = try makeHostConfigDirectory(wranglerToml: "name = \"my-site\"\n")
+        let fake = FakeLocalContainerControl(
+            startResult: .failure(.virtualizationUnavailable),
+            execResult: ContainerExecResult(exitCode: 1, stdout: "", stderr: "[10007] This Worker does not exist on your account.")
+        )
+        let executor = makeExecutor(fake: fake, configDirectory: configDirectory)
+        let result = await executor.run(
+            step: .cfSubcommand(args: ["workers", "secrets", "list", "--worker", "news"]),
+            siteDirectory: hostSiteDirectory,
+            environment: [
+                "CLOUDFLARE_API_TOKEN": "tok", "CLOUDFLARE_ACCOUNT_ID": "acct",
+                WranglerInvocation.deploySecretsEnvironmentKey: "{}",
+            ],
+            source: "emdash-provision:site-abc"
+        )
+        let calls = await fake.execCalls
+        #expect(calls.count == 1, "no wrangler.toml staging for a cf step")
+        #expect(calls[0].env == ["CLOUDFLARE_API_TOKEN": "tok", "CLOUDFLARE_ACCOUNT_ID": "acct"])
+        #expect(result.output == "[10007] This Worker does not exist on your account.")
+    }
+
+    @Test("only the deploy step carries the site's secrets into the guest")
+    func onlyTheDeployCarriesSecrets() async {
+        let environment = [
+            "CLOUDFLARE_API_TOKEN": "tok",
+            WranglerInvocation.deploySecretsEnvironmentKey: #"{"EMDASH_ENCRYPTION_KEY":"k"}"#,
+        ]
+        let deployFake = fakePassing()
+        _ = await makeExecutor(fake: deployFake).run(
+            step: .wrangler, siteDirectory: URL(fileURLWithPath: "/host/irrelevant"),
+            environment: environment, source: "deploy:site-abc")
+        let deployCalls = await deployFake.execCalls
+        #expect(deployCalls[0].env[WranglerInvocation.deploySecretsEnvironmentKey] == #"{"EMDASH_ENCRYPTION_KEY":"k"}"#)
+        #expect(!deployCalls[0].argv.joined(separator: " ").contains("EMDASH_ENCRYPTION_KEY"))
+
+        let uploadFake = fakePassing()
+        _ = await makeExecutor(fake: uploadFake).run(
+            step: .bundleUpload, siteDirectory: URL(fileURLWithPath: "/host/irrelevant"),
+            environment: environment, source: "deploy:site-abc")
+        let uploadCalls = await uploadFake.execCalls
+        #expect(uploadCalls.allSatisfy { $0.env[WranglerInvocation.deploySecretsEnvironmentKey] == nil })
     }
 
     @Test("a Build Output v1 build with no cf installed stops with the reason on stdout, which the step's result carries")

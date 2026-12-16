@@ -62,6 +62,7 @@ struct DeployCommandTests {
             case .bundleUpload: return "bundleUpload"
             case .githubPagesPublish: return "githubPagesPublish"
             case .wranglerSubcommand(let args): return "wranglerSubcommand:\(args.joined(separator: " "))"
+            case .cfSubcommand(let args): return "cfSubcommand:\(args.joined(separator: " "))"
             }
         }
 
@@ -1074,7 +1075,7 @@ struct DeployCommandTests {
                         return .unavailable(reason: "not exercised in this test")
                     case .githubPagesPublish:
                         return .unavailable(reason: "not exercised in this test")
-                    case .wranglerSubcommand:
+                    case .wranglerSubcommand, .cfSubcommand:
                         return .unavailable(reason: "not exercised in this test")
                     }
                 }
@@ -1110,7 +1111,7 @@ struct DeployCommandTests {
                         return .unavailable(reason: "not exercised in this test")
                     case .githubPagesPublish:
                         return .unavailable(reason: "not exercised in this test")
-                    case .wranglerSubcommand:
+                    case .wranglerSubcommand, .cfSubcommand:
                         return .unavailable(reason: "not exercised in this test")
                     }
                 }
@@ -1166,7 +1167,7 @@ struct DeployCommandTests {
                         return .unavailable(reason: "not exercised in this test")
                     case .githubPagesPublish:
                         return .unavailable(reason: "not exercised in this test")
-                    case .wranglerSubcommand:
+                    case .wranglerSubcommand, .cfSubcommand:
                         return .unavailable(reason: "not exercised in this test")
                     }
                 }

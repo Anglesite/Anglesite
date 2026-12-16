@@ -83,6 +83,12 @@ public enum WranglerInvocation {
     public static let cfMissingReason =
         "This site's build publishes with Cloudflare's cf tool, and that tool isn't installed in the site's preview yet. Anglesite installs the site's packages when the preview starts, so restarting the preview and publishing again should fix this."
 
+    /// The environment key that carries the secrets a publish sends with the new Worker
+    /// version, as one JSON object of name to value (#2081 slice 4). Only the `.wrangler` step's
+    /// guest sees it, and ``deployScript`` passes it to `cf`/`wrangler` on stdin, so a secret is
+    /// never on a command line or in a file.
+    public static let deploySecretsEnvironmentKey = "ANGLESITE_DEPLOY_SECRETS_JSON"
+
     /// The guest shell script the `.wrangler` step runs (#2081): `cf deploy --prebuilt` when the
     /// build left Build Output v1 (`@astrojs/cloudflare` 15), otherwise `wrangler deploy`, as
     /// before. The step's own arguments (`--message`) follow the script as `"$@"`; both commands
@@ -97,13 +103,29 @@ public enum WranglerInvocation {
     ///   reason goes to stdout: the step's result carries stdout only.
     /// - `--tag` and `--message`: `cf` 1.1.0 takes both, as wrangler does (`cf deploy --help`,
     ///   and a `--prebuilt --no-provision --dry-run --tag anglesite --message …` run exits 0).
+    /// - `--secrets-file /dev/stdin` (#2081 slice 4): only when the target sends secrets in
+    ///   ``deploySecretsEnvironmentKey``. Both tools read the file as JSON first, and keep every
+    ///   secret the file doesn't name. Without secrets, their input is empty. The pipe runs the
+    ///   tool in a subshell, so the `cf` branch exits with its status rather than falling through.
     public static let deployScript = """
+        if [ -n "$\(deploySecretsEnvironmentKey)" ]; then set -- "$@" --secrets-file /dev/stdin; fi; \
         if [ -f .cloudflare/output/v1/config.json ]; then \
         if [ ! -x node_modules/.bin/cf ]; then echo "\(cfMissingReason)"; exit \(cfMissingExitCode); fi; \
-        exec node_modules/.bin/cf deploy --prebuilt --no-provision "$@" 2>&1; \
+        printf '%s' "$\(deploySecretsEnvironmentKey)" | exec node_modules/.bin/cf deploy --prebuilt --no-provision "$@" 2>&1; exit $?; \
         fi; \
-        exec npx wrangler deploy "$@"
+        printf '%s' "$\(deploySecretsEnvironmentKey)" | exec npx wrangler deploy "$@"
         """
+
+    /// The exit status of ``cfSubcommandScript`` when the site doesn't publish with `cf` (its
+    /// installed packages aren't `@astrojs/cloudflare` 15 and `cf`), so nothing ran.
+    public static let notCloudflareToolchainExitCode: Int32 = 4
+
+    /// The guest shell script a `.cfSubcommand` step runs (#2081 slice 4): the site's own `cf`
+    /// with the step's arguments as `"$@"`, only when ``cloudflareToolchainTest`` passes, and
+    /// otherwise exit ``notCloudflareToolchainExitCode``. Never `npx cf`, which could fetch a `cf`
+    /// the site didn't install. Its input is empty, so `cf` never waits on a prompt.
+    public static let cfSubcommandScript =
+        "if \(cloudflareToolchainTest); then exec node_modules/.bin/cf \"$@\" </dev/null; fi; exit \(notCloudflareToolchainExitCode)"
 
     /// Filters `environment` down to the keys `scope` allows across the host→guest boundary.
     public static func guestEnvironment(from environment: [String: String], scope: EnvScope) -> [String: String] {

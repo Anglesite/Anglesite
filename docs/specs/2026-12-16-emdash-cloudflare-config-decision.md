@@ -99,6 +99,12 @@ The work is done in slices. Each slice is one PR that leaves `main` deployable.
    held-bump notice that already exists. The Wrangler path for EmDash sites stays until #2081
    closes.
 4. **Provisioning, secrets and D1 migrations** through `cf`, by resource ID.
+   - 4a: EmDash's own D1 database, R2 bucket, session KV namespace and `EMDASH_ENCRYPTION_KEY`.
+     The app runs the site's own `cf` (never `npx cf`) when the site is on adapter 15 and `cf`,
+     and `wrangler` otherwise. The key goes with the deploy as `--secrets-file /dev/stdin`
+     (`cf deploy` and `wrangler deploy` both take it), so it is never on a command line or in a
+     file. EmDash applies its own schema on first request, so 4a has no D1 migrations.
+   - 4b: the social endpoints' resources, secrets and D1 migrations (`cf d1 migrations apply`).
 5. **Local dev** (`ContainerizationControl` workers-dev) moves from `wrangler dev` to `cf dev`.
 
 Risks:

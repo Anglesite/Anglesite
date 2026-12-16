@@ -40,6 +40,9 @@ private actor GatedDeployExecutor: DeployExecutor {
         case .wranglerSubcommand(let args):
             wranglerSubcommands.append(args)
             return DeployStepResult(exitCode: 0, output: "")
+        case .cfSubcommand:
+            // A site still on adapter 14 (#2081 slice 4): provisioning stays on wrangler.
+            return DeployStepResult(exitCode: WranglerInvocation.notCloudflareToolchainExitCode, output: "")
         }
     }
 
