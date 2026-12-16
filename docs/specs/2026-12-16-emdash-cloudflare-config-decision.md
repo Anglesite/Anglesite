@@ -71,23 +71,26 @@ So to take v15, the format of the staged file must change from TOML to `cloudfla
 The work is done in slices. Each slice is one PR that leaves `main` deployable.
 
 1. **This record.**
-2. **Template.** Bump `@astrojs/cloudflare` to 15, add `cf` as a dev dependency, update
-   `@cloudflare/vitest-pool-workers` to a version that works with v15, and change the test pool
-   and `astro.config.ts` (`stagedWorkerConfig` and `src/lib/worker-cache.ts` read the cache flag
-   from `cloudflare.config.ts`). Remove the Dependabot ignore for the major version.
-3. **Writer.** `EmDashWorkerConfig` and `WorkerComposition` render `cloudflare.config.ts` for
-   EmDash sites, with snapshot tests for each binding kind (D1, R2, KV, queues, Durable Object
-   exports, Worker Loader, send email, cron triggers, cache).
-4. **Deploy path.** Stage `cloudflare.config.ts`, run `cf build` and `cf deploy`, and check that
-   the pre-deploy gate (#1958) and `DeployLogDigest` read `cf` output correctly.
-5. **Provisioning, secrets and D1 migrations** through `cf`, by resource ID.
-6. **Existing sites.** On the next deploy, the app writes `Config/cloudflare.config.ts` from the
-   site's current IDs and keeps `Config/wrangler.toml` until that deploy succeeds.
-7. **Local dev** (`ContainerizationControl` workers-dev) moves from `wrangler dev` to `cf dev`.
+2. **Writer.** `EmDashWorkerConfig` and `WorkerComposition` also render `cloudflare.config.ts`
+   for EmDash sites, with snapshot tests for each binding kind (D1, R2, KV, queues, Durable
+   Object exports, Worker Loader, send email, cron triggers, cache). Nothing reads the new file
+   yet, so deploys do not change.
+3. **Template and deploy path, together.** Bump `@astrojs/cloudflare` to 15, add `cf` as a dev
+   dependency, update `@cloudflare/vitest-pool-workers` to a version that works with v15, and
+   change the test pool and `astro.config.ts` (`stagedWorkerConfig` and
+   `src/lib/worker-cache.ts` read the cache flag from `cloudflare.config.ts`). In the same PR,
+   stage `cloudflare.config.ts`, run `cf build` and `cf deploy`, and check that the pre-deploy
+   gate (#1958) and `DeployLogDigest` read `cf` output correctly. If an EmDash site has no
+   `Config/cloudflare.config.ts` yet, the app writes it from the site's current IDs before the
+   deploy, and keeps `Config/wrangler.toml` until that deploy succeeds. Remove the Dependabot
+   ignore for the major version. These go together because v15 cannot build from `wrangler.toml`, so a
+   template-only PR would stop EmDash deploys.
+4. **Provisioning, secrets and D1 migrations** through `cf`, by resource ID.
+5. **Local dev** (`ContainerizationControl` workers-dev) moves from `wrangler dev` to `cf dev`.
 
 Risks:
 
-- The Durable Object change in step 5 of the decision is one-way. Slice 4 must test it on a
+- The Durable Object change in step 5 of the decision is one-way. Slice 3 must test it on a
   staging site before any owner site deploys with it.
 - `cf` is new. If a deploy step has no `cf` command, that slice stops and asks the owner before
   it adds a Wrangler call back for EmDash sites.
