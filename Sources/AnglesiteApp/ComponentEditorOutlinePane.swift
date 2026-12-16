@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import AnglesiteCore
 
 /// Left pane: the component's structure outline plus the drag-and-drop palette (design spec
@@ -11,9 +12,18 @@ import AnglesiteCore
 struct ComponentEditorOutlinePane: View {
     @Bindable var model: ComponentEditorModel
     let onExtract: (String) -> Void
+    /// The window's undo manager, handed to the model's outline undo (#2316).
+    @Environment(\.undoManager) private var undoManager
 
     var body: some View {
         VStack(spacing: 0) {
+            if let outlineError = model.outlineError {
+                ComponentWriteErrorBanner(
+                    model: model, failure: OwnerFacingCopy.Failure(summary: outlineError, detail: nil),
+                    dismiss: { model.outlineError = nil })
+                    .padding(.horizontal, 8)
+                    .padding(.top, 6)
+            }
             List(model.outlineRows, selection: $model.selectedNodeID) { row in
                 outlineRow(row: row)
                     .tag(row.node.id)
@@ -22,6 +32,33 @@ struct ComponentEditorOutlinePane: View {
             // Edit ▸ Move Up / Move Down (⌥⌘↑/↓) for the selected node, live while this list has
             // focus (#2293). `BlockMoveMenuItems` reads it.
             .focusedValue(\.outlineMoveActions, outlineMoveActions)
+            // Edit ▸ Cut / Copy / Paste for outline nodes (#2316), live while this list has
+            // focus. A nil action leaves the modifier attached and shows the item disabled. Cut
+            // and Copy write the pasteboard themselves once the sidecar answers, so they hand
+            // SwiftUI no item providers.
+            .onCutCommand(perform: model.canCutNode(model.selectedNodeID) ? {
+                let snapshot = PasteboardSnapshot(.general)
+                if let id = model.selectedNodeID { Task { await model.cutNode(id, snapshot: snapshot) } }
+                return []
+            } : nil)
+            .onCopyCommand(perform: model.canCopyNode(model.selectedNodeID) ? {
+                // Snapshot first: SwiftUI may clear the pasteboard before writing the zero
+                // providers returned here; see `PasteboardSnapshot`.
+                let snapshot = PasteboardSnapshot(.general)
+                if let id = model.selectedNodeID { Task { await model.copyNode(id, snapshot: snapshot) } }
+                return []
+            } : nil)
+            .onPasteCommand(
+                of: [.anglesiteWYSIWYGBlockClipboard],
+                validator: { _ in model.canPasteNode() ? true : nil },
+                perform: { _ in Task { await model.pasteNode() } })
+            // Edit ▸ Delete and the Delete key for the selected node. A nil action keeps the
+            // modifier attached and shows Delete disabled (see `onDeleteCommand(active:perform:)`).
+            .onDeleteCommand(perform: model.canDeleteNode(model.selectedNodeID) ? {
+                if let id = model.selectedNodeID { Task { await model.deleteNode(id) } }
+            } : nil)
+            .onAppear { model.undoCoordinator.undoManager = undoManager }
+            .onChange(of: undoManager) { _, newValue in model.undoCoordinator.undoManager = newValue }
             Divider()
             paletteView
                 .frame(height: 160)
@@ -66,6 +103,26 @@ struct ComponentEditorOutlinePane: View {
                 }
                 Divider()
             }
+            // Cut / Paste (#2316): move a node anywhere, even to another component or a page.
+            // Paste goes after this row.
+            Button("Cut") {
+                Task { await model.cutNode(row.node.id) }
+            }
+            .disabled(!model.canCutNode(row.node.id))
+            Button("Copy") {
+                Task { await model.copyNode(row.node.id) }
+            }
+            .disabled(!model.canCopyNode(row.node.id))
+            Button("Paste") {
+                model.selectedNodeID = row.node.id
+                Task { await model.pasteNode() }
+            }
+            .disabled(!model.canPasteNode())
+            Button("Delete") {
+                Task { await model.deleteNode(row.node.id) }
+            }
+            .disabled(!model.canDeleteNode(row.node.id))
+            Divider()
             // The non-drag alternative to reordering by drag (#2293, WCAG 2.2 SC 2.5.7).
             // Disabled, not hidden, at the first/last place.
             Button("Move Up") {

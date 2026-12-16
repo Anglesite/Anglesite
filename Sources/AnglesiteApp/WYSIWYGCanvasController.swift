@@ -506,10 +506,35 @@ final class WYSIWYGCanvasController {
     /// **not** a `Commands`-level menu button, which would duplicate the system's default Edit ▸
     /// Copy item (#989/#1423's already-solved shape). Self-guards on `selectedBlockId` like
     /// `deleteSelectedBlock()` does, so callers don't need to check first.
-    func copySelectedBlock(pasteboard: NSPasteboard = .general) {
-        guard let id = selectedBlockId, let node = model.blocks[id] else { return }
+    ///
+    /// Block Paste (#2316): the HTML and plain text go on the pasteboard at once, so Copy always
+    /// gives other apps something. Then the block's own source markup and component imports are
+    /// read from the sidecar (`get_node_source`, which changes nothing) and added to the same
+    /// pasteboard item as a `WYSIWYGBlockClipboardPayload`, the one a Cut writes, so block Paste
+    /// treats a copy and a cut the same — here, on another page, or in a component's outline. The
+    /// payload is added only while the pasteboard still holds this Copy: if anything wrote to it
+    /// meanwhile, that wins. If the read fails, Copy is still the HTML and text: block Paste stays
+    /// disabled for it, and nothing else changes. Returns the read, for tests to await.
+    @discardableResult
+    func copySelectedBlock(pasteboard: NSPasteboard = .general) -> Task<Void, Never>? {
+        guard let id = selectedBlockId, let node = model.blocks[id] else { return nil }
         Self.write(node, payload: nil, to: pasteboard)
+        guard let nodeSourceClient else { return nil }
+        let changeCount = pasteboard.changeCount
+        let path = model.path, version = model.version, siteID = siteID
+        return Task { @MainActor in
+            guard let source = try? await nodeSourceClient.fetchNodeSource(path: path, nodeId: id, baseVersion: version),
+                  pasteboard.changeCount == changeCount,
+                  let data = WYSIWYGBlockClipboardPayload.copied(
+                    kind: node.kind, componentName: node.componentName, source: source, siteID: siteID).encoded()
+            else { return }
+            pasteboard.setData(data, forType: NSPasteboard.PasteboardType(WYSIWYGBlockClipboardPayload.pasteboardType))
+        }
     }
+
+    /// Reads a copied block's source for block Paste (#2316) — see `copySelectedBlock`. Set by
+    /// `PreviewModel`; `nil` (the stub transport, tests) leaves Copy as HTML and text only.
+    var nodeSourceClient: ComponentModelClient?
 
     /// The site this canvas edits, set by `PreviewModel`. Block Paste refuses a block cut from
     /// another site (#2316) — see `WYSIWYGBlockClipboardPayload.siteID`.

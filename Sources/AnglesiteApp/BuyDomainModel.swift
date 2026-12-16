@@ -265,8 +265,7 @@ final class BuyDomainModel {
         case .noToken: return true
         case .cloudflare(.unauthorized): return !hasOAuthCredential()
         case .cloudflare: return false
-        // A failed connection or an unconfirmed registration is not a sign-in problem, so the
-        // owner gets the message from `DomainFailureCopy.registrar` instead (#2454).
+        // Offline, or a write Cloudflare didn't confirm: signing in changes neither.
         case .connection, .writeUnconfirmed: return false
         }
     }
