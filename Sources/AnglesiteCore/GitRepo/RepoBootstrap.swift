@@ -34,7 +34,7 @@ public actor RepoBootstrap {
     }
 
     /// One update from the `publish` stream. Terminal events are ``published(_:)``,
-    /// ``needsAuth``, ``blocked(failures:warnings:)``, and ``failed(reason:)`` — the stream
+    /// ``needsAuth``, ``blocked(failures:warnings:)``, and ``failed(reason:kind:)`` — the stream
     /// finishes right after emitting one.
     public enum Event: Sendable, Equatable {
         /// A stage started (or completed, for `.pushing`); `message` is user-facing progress text.
