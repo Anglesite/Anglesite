@@ -11,7 +11,7 @@
 # Requires: `swift package resolve` already run (app-binary), `npm ci` in Resources/Template
 # (website-template) and in Resources/Template/emdash (emdash-site — the EmDash overlay's own
 # lockfile, #2088), and — only for the container-image bucket — a sidecar checkout at
-# $ANGLESITE_SIDECAR_SRC (falls back to ../anglesite, same convention as
+# $ANGLESITE_SIDECAR_SRC (falls back to ../anglesite-skills, same convention as
 # scripts/lib/stage-dev-image-context.sh), which scripts/generate-container-attributions.sh
 # installs for the Linux images in a temp dir. Missing sidecar is a warning, not a failure: this
 # script must still succeed for contributors who don't have the sidecar checked out.
@@ -57,7 +57,7 @@ if [[ ! -d "$ROOT/Resources/Template/emdash/node_modules" ]]; then
 fi
 node "$ROOT/scripts/generate-npm-attributions.mjs" "$ROOT/Resources/Template/emdash/node_modules" "$WORK_DIR/emdash-site.json" "$OVERRIDES"
 
-SIDECAR_SRC="${ANGLESITE_SIDECAR_SRC:-${ANGLESITE_PLUGIN_SRC:-$(cd "$ROOT/.." && pwd)/anglesite}}"
+SIDECAR_SRC="${ANGLESITE_SIDECAR_SRC:-${ANGLESITE_PLUGIN_SRC:-$(cd "$ROOT/.." && pwd)/anglesite-skills}}"
 if [[ -f "$SIDECAR_SRC/pnpm-lock.yaml" ]]; then
     echo "==> container-image ($SIDECAR_SRC, Linux install)"
     if ! "$ROOT/scripts/generate-container-attributions.sh" "$SIDECAR_SRC" "$WORK_DIR/container-image.json"; then

@@ -9,7 +9,7 @@ import AnglesiteTestSupport
 /// and that calling it on an empty project returns `[]`.
 ///
 /// Skipped (via the `.enabled(if:)` trait) when the sibling plugin checkout / its node_modules /
-/// Node aren't present. Resolve the plugin via `ANGLESITE_PLUGIN_PATH` (default `../anglesite`);
+/// Node aren't present. Resolve the plugin via `ANGLESITE_PLUGIN_PATH` (default `../anglesite-skills`);
 /// resolve Node via `NODE_BINARY`, common paths, or `~/.nvm/versions/node/*/bin/node`.
 @Suite(.serialized)  // serial subprocess spawns — see MCPClientTests rationale (CI-flakiness fix)
 struct MCPClientHTTPEndToEndTests {
@@ -17,7 +17,7 @@ struct MCPClientHTTPEndToEndTests {
         "HTTP end-to-end: connect, list tools, call list_annotations",
         .enabled(
             if: E2EPrerequisites.prerequisitesMet,
-            "requires the sibling Anglesite plugin checkout with a complete install (ANGLESITE_PLUGIN_PATH, or ../anglesite — run `npm install` in the plugin so sharp is present) and a Node ≥22 binary"
+            "requires the sibling Anglesite plugin checkout with a complete install (ANGLESITE_PLUGIN_PATH, or ../anglesite-skills — run `npm install` in the plugin so sharp is present) and a Node ≥22 binary"
         )
     )
     func httpEndToEnd() async throws {

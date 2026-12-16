@@ -21,7 +21,7 @@
 #   PLATFORM             build arch   (default: linux/arm64). Set linux/amd64 for the
 #                        Cloudflare substrate (CF Containers are amd64-only), or a
 #                        comma list "linux/amd64,linux/arm64" for a multi-arch manifest.
-#   ANGLESITE_SIDECAR_SRC sidecar checkout (default: ../anglesite sibling)
+#   ANGLESITE_SIDECAR_SRC sidecar checkout (default: ../anglesite-skills sibling)
 #   ANGLESITE_PLUGIN_SRC  legacy alias for ANGLESITE_SIDECAR_SRC
 #
 # Distribution (decision Q-D): the Cloudflare/shared image is pushed to a registry
@@ -62,9 +62,11 @@ NODE_VERSION=$(tr -d '[:space:]' < "$VERSION_FILE")
 [[ -n "$NODE_VERSION" ]] || { echo "$VERSION_FILE is empty" >&2; exit 1; }
 
 # Resolve the sidecar source the same way scripts/lib/stage-dev-image-context.sh does.
-DEFAULT_SRC=$(cd "$REPO_ROOT/.." && pwd)/anglesite
+DEFAULT_SRC=$(cd "$REPO_ROOT/.." && pwd)/anglesite-skills
 SIDECAR_SRC="${ANGLESITE_SIDECAR_SRC:-${ANGLESITE_PLUGIN_SRC:-$DEFAULT_SRC}}"
 [[ -d "$SIDECAR_SRC" ]] || { echo "MCP sidecar source not found at $SIDECAR_SRC (set ANGLESITE_SIDECAR_SRC)" >&2; exit 1; }
+[[ ! "$SIDECAR_SRC" -ef "$REPO_ROOT" ]] \
+    || { echo "$SIDECAR_SRC is this app checkout, not the MCP sidecar (set ANGLESITE_SIDECAR_SRC to an anglesite-skills checkout)" >&2; exit 1; }
 [[ -f "$SIDECAR_SRC/server/index.mjs" && -f "$SIDECAR_SRC/package.json" ]] \
     || { echo "$SIDECAR_SRC is not an Anglesite MCP sidecar (need server/index.mjs and package.json)" >&2; exit 1; }
 TEMPLATE_DIR="$REPO_ROOT/Resources/Template"

@@ -62,15 +62,24 @@ stage_dev_image_context() {
     local root
     root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
-    # Honor $ANGLESITE_SIDECAR_SRC for the MCP-server source boundary. The sibling
-    # checkout remains the published Anglesite plugin; ANGLESITE_PLUGIN_SRC remains
-    # a compatibility alias for existing local development environments.
-    local default_sidecar_src="$(cd "$root/.." && pwd)/anglesite"
+    # Honor $ANGLESITE_SIDECAR_SRC for the MCP-server source boundary. ANGLESITE_PLUGIN_SRC
+    # remains a compatibility alias for existing local development environments. The default is
+    # the sibling anglesite-skills checkout. It is not ../anglesite: the sidecar repo was renamed
+    # from Anglesite/anglesite (#1059), and on macOS's case-insensitive file system ../anglesite
+    # is this app checkout (…/Anglesite) itself.
+    local default_sidecar_src="$(cd "$root/.." && pwd)/anglesite-skills"
     local sidecar_src="${ANGLESITE_SIDECAR_SRC:-${ANGLESITE_PLUGIN_SRC:-$default_sidecar_src}}"
 
     if [[ ! -d "$sidecar_src" ]]; then
         echo "ERROR: MCP sidecar source not found at $sidecar_src" >&2
-        echo "       Set ANGLESITE_SIDECAR_SRC or clone github.com/Anglesite/anglesite-skills as a sibling directory named 'anglesite'." >&2
+        echo "       Set ANGLESITE_SIDECAR_SRC or clone github.com/Anglesite/anglesite-skills as a sibling directory named 'anglesite-skills'." >&2
+        exit 1
+    fi
+    # -ef compares device and inode, so this also catches ../anglesite on a case-insensitive
+    # file system, where it is the same directory as this checkout.
+    if [[ "$sidecar_src" -ef "$root" ]]; then
+        echo "ERROR: $sidecar_src is this app checkout, not the MCP sidecar" >&2
+        echo "       Point ANGLESITE_SIDECAR_SRC at a checkout of github.com/Anglesite/anglesite-skills." >&2
         exit 1
     fi
     if [[ ! -f "$sidecar_src/server/index.mjs" || ! -f "$sidecar_src/package.json" ]]; then

@@ -9,7 +9,7 @@ import AnglesiteTestSupport
 ///
 /// Skipped (via the `.enabled(if:)` trait) when the sibling plugin checkout, its `node_modules`,
 /// or a Node binary aren't present — CI provides them via the `ANGLESITE_PLUGIN_PATH` env var;
-/// local dev relies on the `../anglesite` sibling layout documented in CLAUDE.md.
+/// local dev relies on the `../anglesite-skills` sibling layout documented in CLAUDE.md.
 ///
 /// A `final class` (not a `struct`) so `deinit` can tear down the temp site, mirroring the
 /// former `tearDownWithError`.
@@ -50,7 +50,7 @@ final class AppliesEditEndToEndTests {
         "Apply edit end to end mutates the file on disk",
         .enabled(
             if: E2EPrerequisites.prerequisitesMet,
-            "requires the sibling Anglesite plugin checkout with a complete install (ANGLESITE_PLUGIN_PATH, or ../anglesite — run `npm install` in the plugin so sharp is present) and a Node ≥22 binary"
+            "requires the sibling Anglesite plugin checkout with a complete install (ANGLESITE_PLUGIN_PATH, or ../anglesite-skills — run `npm install` in the plugin so sharp is present) and a Node ≥22 binary"
         )
     )
     func applyEditEndToEndMutatesTheFileOnDisk() async throws {
@@ -113,7 +113,7 @@ final class AppliesEditEndToEndTests {
         "Dry-run edit-style returns preview with color change, file unchanged on disk",
         .enabled(
             if: E2EPrerequisites.prerequisitesMet,
-            "requires the sibling Anglesite plugin checkout with a complete install (ANGLESITE_PLUGIN_PATH, or ../anglesite — run `npm install` in the plugin so sharp is present) and a Node ≥22 binary"
+            "requires the sibling Anglesite plugin checkout with a complete install (ANGLESITE_PLUGIN_PATH, or ../anglesite-skills — run `npm install` in the plugin so sharp is present) and a Node ≥22 binary"
         )
     )
     func dryRunEditStyleReturnsPreviewFileUnchanged() async throws {
@@ -179,7 +179,7 @@ final class AppliesEditEndToEndTests {
         "insertBlock end to end resolves a manifest block and lands it in the page model",
         .enabled(
             if: E2EPrerequisites.prerequisitesMet,
-            "requires the sibling Anglesite plugin checkout with a complete install (ANGLESITE_PLUGIN_PATH, or ../anglesite — run `npm install` in the plugin so sharp is present) and a Node ≥22 binary"
+            "requires the sibling Anglesite plugin checkout with a complete install (ANGLESITE_PLUGIN_PATH, or ../anglesite-skills — run `npm install` in the plugin so sharp is present) and a Node ≥22 binary"
         )
     )
     func insertBlockRoundTrip() async throws {

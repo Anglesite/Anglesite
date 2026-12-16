@@ -55,10 +55,10 @@ public enum LANHostServer {
         return projectRoot
     }
 
-    /// Resolves the sibling `anglesite` plugin repo's `server/` directory — the MCP HTTP sidecar
+    /// Resolves the sibling `anglesite-skills` repo's `server/` directory — the MCP HTTP sidecar
     /// entry point (`server/index.mjs`) staged into the container image at build time by
     /// `scripts/vendor-container-image.sh`. Resolution order:
-    /// explicit path > `ANGLESITE_PLUGIN_SRC` env > `../anglesite` sibling default.
+    /// explicit path > `ANGLESITE_PLUGIN_SRC` env > `../anglesite-skills` sibling default.
     public static func resolvePluginServerPath(
         explicit: String?,
         environment: [String: String] = ProcessInfo.processInfo.environment,
@@ -71,7 +71,7 @@ public enum LANHostServer {
         } else if let envPath = environment["ANGLESITE_PLUGIN_SRC"] {
             pluginRoot = URL(fileURLWithPath: envPath, isDirectory: true).standardizedFileURL
         } else {
-            pluginRoot = currentDirectory.appendingPathComponent("../anglesite", isDirectory: true).standardizedFileURL
+            pluginRoot = currentDirectory.appendingPathComponent("../anglesite-skills", isDirectory: true).standardizedFileURL
         }
 
         let serverDir = pluginRoot.appendingPathComponent("server", isDirectory: true)
