@@ -316,6 +316,38 @@ import AnglesiteTestSupport
         }
     }
 
+    /// A connection that fails before it reaches Cloudflare is not a sign-in problem, even with no
+    /// OAuth sign-in stored: the owner gets the message, not the sign-in sheet (#2454).
+    @Test func connectionFailureShowsMessageNotSignIn() async throws {
+        let ops = FakeRegistrarOps()
+        let error = RegistrarOperationError.connection(detail: "The Internet connection appears to be offline.")
+        await ops.setSearchResult(.failure(error))
+        let model = BuyDomainModel(ops: ops, signIn: { .cancelled }, hasOAuthCredential: { false })
+        model.openSheet()
+        model.queryInput = "example"
+        model.submitSearch()
+        repeat { await Task.yield() } while model.isRunning
+
+        #expect(!model.signInPresented)
+        #expect(model.phase == .failed(DomainFailureCopy.registrar(error, action: .search)))
+    }
+
+    /// The other #2454 case, from the availability check: still a message, never the sign-in sheet.
+    @Test func unconfirmedWriteFromCheckShowsMessageNotSignIn() async throws {
+        let ops = FakeRegistrarOps()
+        let error = RegistrarOperationError.writeUnconfirmed(detail: "The request timed out.")
+        await ops.setSearchResult(.success(["example.dev"]))
+        await ops.setCheckResult(.failure(error))
+        let model = BuyDomainModel(ops: ops, signIn: { .cancelled }, hasOAuthCredential: { false })
+        model.openSheet()
+        model.queryInput = "example"
+        model.submitSearch()
+        repeat { await Task.yield() } while model.isRunning
+
+        #expect(!model.signInPresented)
+        #expect(model.phase == .failed(DomainFailureCopy.registrar(error, action: .search)))
+    }
+
     /// Closing the browser sign-in window is not an error: the sheet stays up, ready to retry.
     @Test func signInCancelledKeepsSheetOpenWithoutError() async throws {
         let ops = FakeRegistrarOps()

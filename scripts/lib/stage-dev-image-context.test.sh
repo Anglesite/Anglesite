@@ -3,9 +3,8 @@
 # Exercises require_min_sidecar_version() in stage-dev-image-context.sh: the guard that fails
 # a container-image build loudly when the staged MCP sidecar checkout predates a protocol the
 # app's MCPClient requires (see the call site's comment, #1277) instead of silently baking a
-# broken MCP path into the image. Never runs staged_dev_image_context itself — no rsync/tar
-# side effects, just the version-compare and the guard's pass/fail behavior against a stubbed
-# package.json.
+# broken MCP path into the image, and the guard that refuses the app checkout as the sidecar.
+# stage_dev_image_context runs only up to that second guard — no rsync/tar side effects.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -82,6 +81,31 @@ run_guard_case "at minimum version" '{"name": "anglesite-skills", "version": "1.
 run_guard_case "above minimum version" '{"name": "anglesite-skills", "version": "1.15.2"}' 0
 run_guard_case "below minimum version" '{"name": "anglesite-skills", "version": "1.14.0"}' 1 "requires >= v1.15.0"
 run_guard_case "missing version field" '{"name": "anglesite-skills"}' 1 "could not read"
+
+# stage_dev_image_context must refuse a sidecar path that is the app checkout itself: on macOS's
+# case-insensitive file system the old default ../anglesite is the app checkout (…/Anglesite).
+# The guard fires before any copy, so these cases have no side effects. The symlink stands in for
+# a second spelling of the same directory, which -ef (device + inode) must also catch.
+run_self_guard_case() {
+  local name="$1" sidecar_path="$2"
+  local exit_code=0 log
+  log=$(ANGLESITE_SIDECAR_SRC="$sidecar_path" ANGLESITE_PLUGIN_SRC= \
+    bash -c "set -euo pipefail; source '$SCRIPT_DIR/stage-dev-image-context.sh'; stage_dev_image_context /nonexistent-ctx" 2>&1) \
+    || exit_code=$?
+  if [ "$exit_code" -eq 1 ] && grep -q "is this app checkout" <<<"$log"; then
+    echo "PASS [$name]: exit=1"
+  else
+    echo "FAIL [$name]: exit=$exit_code, output: $log"
+    overall_status=1
+  fi
+}
+
+app_root="$(cd "$SCRIPT_DIR/../.." && pwd)"
+link_dir=$(mktemp -d)
+ln -s "$app_root" "$link_dir/anglesite"
+run_self_guard_case "sidecar path is the app checkout" "$app_root"
+run_self_guard_case "sidecar path is another name for the app checkout" "$link_dir/anglesite"
+rm -rf "$link_dir"
 
 if [ "$overall_status" -ne 0 ]; then
   echo "stage-dev-image-context.test.sh: FAILED"

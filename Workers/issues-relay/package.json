@@ -9,10 +9,10 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261203.1",
+    "@cloudflare/workers-types": "^5.20261210.1",
     "typescript": "^7.0.2",
     "vitest": "^5",
-    "wrangler": "^4.171.0"
+    "wrangler": "^4.173.1"
   },
   "overrides": {
     "ws@8": "^8.23.1"

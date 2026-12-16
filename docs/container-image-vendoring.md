@@ -216,11 +216,15 @@ To pick up a new upstream kernel or vminit release:
 All three build scripts (via `stage_dev_image_context` for the two
 Apple-Containerization/podman scripts, and directly in
 `build-container-image.sh`) resolve the MCP sidecar checkout from
-`$ANGLESITE_SIDECAR_SRC`, falling back to `../anglesite` next to the repo root
-if unset (`ANGLESITE_PLUGIN_SRC` is a legacy alias for the same variable).
-That default resolves correctly from the main checkout, but **not** from a
-worktree under `.claude/worktrees/<name>/` — `../anglesite` from there points
-outside the parent repo entirely. Set it explicitly:
+`$ANGLESITE_SIDECAR_SRC`, falling back to `../anglesite-skills` next to the
+repo root if unset (`ANGLESITE_PLUGIN_SRC` is a legacy alias for the same
+variable). The default is not `../anglesite`: the sidecar repo was renamed from
+`Anglesite/anglesite`, and on macOS's case-insensitive file system
+`../anglesite` is this app checkout (`…/Anglesite`) itself. Staging refuses a
+sidecar path that is the app checkout. The default resolves correctly from the
+main checkout, but **not** from a worktree under `.claude/worktrees/<name>/` —
+`../anglesite-skills` from there points into `.claude/worktrees/`. Set it
+explicitly:
 
 ```sh
 export ANGLESITE_SIDECAR_SRC=/path/to/github.com/Anglesite/anglesite-skills

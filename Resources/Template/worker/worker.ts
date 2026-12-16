@@ -942,19 +942,23 @@ function handleOAuthProtectedResourceMetadata(request: Request): Response {
  * RFC 9728 §5.1: a protected resource returning `401` should point back at its own
  * protected-resource metadata via `WWW-Authenticate`'s `resource_metadata` parameter — the
  * mechanism an agent uses to find `/.well-known/oauth-protected-resource` straight from a failed
- * request, without already knowing the URL. `@dwk/micropub`/`@dwk/microsub`'s own 401s don't set
- * this header, so `handleMicropub`/`handleMicrosub` wrap their responses through this instead of
- * patching the upstream library. Scheme is `DPoP`, not `Bearer` — matching
+ * request, without already knowing the URL. `@dwk/micropub`/`@dwk/microsub`'s own 401s don't
+ * name it (micropub sets a `DPoP algs="…"` challenge without it; microsub sets no header), so
+ * `handleMicropub`/`handleMicrosub` wrap their responses through this instead of patching the
+ * upstream library. Scheme is `DPoP`, not `Bearer` — matching
  * `handleOAuthProtectedResourceMetadata`'s `dpop_bound_access_tokens_required`, since
- * `@dwk/indieauth` never issues plain Bearer tokens. A non-401 response, or one that already
- * carries its own `WWW-Authenticate`, passes through unchanged.
+ * `@dwk/indieauth` never issues plain Bearer tokens. A non-401 response, or one whose challenge
+ * already names `resource_metadata`, passes through unchanged.
  */
 function withResourceMetadataChallenge(response: Response, baseUrl: string): Response {
-  if (response.status !== 401 || response.headers.has("www-authenticate")) {
-    return response;
-  }
+  if (response.status !== 401) return response;
+  const resourceMetadata = `resource_metadata="${baseUrl}/.well-known/oauth-protected-resource"`;
+  const existing = response.headers.get("www-authenticate");
+  if (existing?.includes("resource_metadata=")) return response;
   const headers = new Headers(response.headers);
-  headers.set("www-authenticate", `DPoP resource_metadata="${baseUrl}/.well-known/oauth-protected-resource"`);
+  // `@dwk/micropub` 1.0.0-beta.9 sets its own challenge (`DPoP algs="…", error="…"`), so add
+  // the parameter to that challenge instead of replacing it.
+  headers.set("www-authenticate", existing ? `${existing}, ${resourceMetadata}` : `DPoP ${resourceMetadata}`);
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 

@@ -62,15 +62,24 @@ stage_dev_image_context() {
     local root
     root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
-    # Honor $ANGLESITE_SIDECAR_SRC for the MCP-server source boundary. The sibling
-    # checkout remains the published Anglesite plugin; ANGLESITE_PLUGIN_SRC remains
-    # a compatibility alias for existing local development environments.
-    local default_sidecar_src="$(cd "$root/.." && pwd)/anglesite"
+    # Honor $ANGLESITE_SIDECAR_SRC for the MCP-server source boundary. ANGLESITE_PLUGIN_SRC
+    # remains a compatibility alias for existing local development environments. The default is
+    # the sibling anglesite-skills checkout. It is not ../anglesite: the sidecar repo was renamed
+    # from Anglesite/anglesite (#1059), and on macOS's case-insensitive file system ../anglesite
+    # is this app checkout (…/Anglesite) itself.
+    local default_sidecar_src="$(cd "$root/.." && pwd)/anglesite-skills"
     local sidecar_src="${ANGLESITE_SIDECAR_SRC:-${ANGLESITE_PLUGIN_SRC:-$default_sidecar_src}}"
 
     if [[ ! -d "$sidecar_src" ]]; then
         echo "ERROR: MCP sidecar source not found at $sidecar_src" >&2
-        echo "       Set ANGLESITE_SIDECAR_SRC or clone github.com/Anglesite/anglesite-skills as a sibling directory named 'anglesite'." >&2
+        echo "       Set ANGLESITE_SIDECAR_SRC or clone github.com/Anglesite/anglesite-skills as a sibling directory named 'anglesite-skills'." >&2
+        exit 1
+    fi
+    # -ef compares device and inode, so this also catches ../anglesite on a case-insensitive
+    # file system, where it is the same directory as this checkout.
+    if [[ "$sidecar_src" -ef "$root" ]]; then
+        echo "ERROR: $sidecar_src is this app checkout, not the MCP sidecar" >&2
+        echo "       Point ANGLESITE_SIDECAR_SRC at a checkout of github.com/Anglesite/anglesite-skills." >&2
         exit 1
     fi
     if [[ ! -f "$sidecar_src/server/index.mjs" || ! -f "$sidecar_src/package.json" ]]; then
@@ -92,10 +101,12 @@ stage_dev_image_context() {
     # (#2393) needs. v1.15.2 (sidecar #484) raises the floor again: it is the first to accept the
     # `audio`/`video`/`captions` prop editors the template's blocks.manifest.json declares (#2366).
     # An older sidecar rejects the whole manifest, so the block editor would offer no blocks.
+    # v1.16.0 (sidecar #487) adds the `get_node_source` read tool that block and outline Copy use
+    # (#2316); with an older sidecar, Copy can't give block Paste anything.
     # This is the oldest sidecar the app fully works with, not the CI sidecar pin in
     # .github/workflows/ci.yml: CI can pin a newer release without a change here. Raise it
     # only when an app feature stops working with an older sidecar.
-    require_min_sidecar_version "$sidecar_src" "1.15.2"
+    require_min_sidecar_version "$sidecar_src" "1.16.0"
 
     local sidecar_stage="$ctx/mcp-sidecar"
     echo "Staging MCP sidecar from $sidecar_src → $sidecar_stage"

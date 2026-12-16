@@ -80,7 +80,7 @@ done
 
 Only re-vendor from scratch (`scripts/vendor-container-image.sh` +
 `scripts/vendor-container-kernel.sh`, with `ANGLESITE_SIDECAR_SRC` pointing at
-the real sidecar checkout — the default `../anglesite` resolves wrong from a
+the real sidecar checkout — the default `../anglesite-skills` resolves wrong from a
 worktree) when the image itself changed; that path needs Docker and is slow.
 
 ## Automated tests

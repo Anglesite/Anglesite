@@ -714,9 +714,10 @@ jobs:
           # v1.15.2 adds the editText fixes and editable text runs (sidecar #477-#480) that the
           # block editor's in-canvas text editing (#2393) relies on, and the `audio`/`video`/
           # `captions` prop editors (sidecar #484) that the template's blocks.manifest.json now
-          # declares (#2366) — an older sidecar rejects the whole manifest. Bump this pin again
-          # the next time a newer sidecar feature becomes load-bearing for CI.
-          ref: v1.15.2
+          # declares (#2366) — an older sidecar rejects the whole manifest. v1.16.0 adds the
+          # `get_node_source` read tool that block and outline Copy use (#2316). Bump this pin
+          # again the next time a newer sidecar feature becomes load-bearing for CI.
+          ref: v1.16.0
           path: anglesite-plugin
 
       - name: Set up Node (for plugin MCP server tests)

@@ -73,10 +73,10 @@ setup_macos() {
         note "Node not found — only needed if you work on JS/wysiwyg-engine (see scripts/node-version.txt)"
     fi
 
-    if [[ -d "$REPO_ROOT/../anglesite" ]]; then
-        ok "sibling Anglesite plugin checkout found (../anglesite) — MCP e2e tests can run (ANGLESITE_PLUGIN_PATH)"
+    if [[ -f "$REPO_ROOT/../anglesite-skills/server/index.mjs" ]]; then
+        ok "sibling MCP sidecar checkout found (../anglesite-skills) — MCP e2e tests can run (ANGLESITE_PLUGIN_PATH)"
     else
-        note "sibling Anglesite plugin repo not found at ../anglesite — MCP e2e tests will skip cleanly (optional)"
+        note "sibling MCP sidecar checkout not found at ../anglesite-skills — MCP e2e tests will skip cleanly (optional)"
     fi
 
     echo

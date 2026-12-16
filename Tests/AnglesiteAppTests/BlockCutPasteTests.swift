@@ -206,4 +206,91 @@ struct BlockCutPasteTests {
     func announcementText() {
         #expect(BlockMoveAnnouncement.pastedText(newIndex: 1, siblingCount: 3) == "Pasted. Position 2 of 3.")
     }
+
+    // MARK: - Copy (#2316)
+
+    /// A client whose `get_node_source` answers `reply`, after running `during` (to act as
+    /// another app writing the pasteboard while the read is in flight).
+    private func nodeSourceClient(
+        reply: String, isError: Bool = false, during: (@Sendable () async -> Void)? = nil
+    ) -> ComponentModelClient {
+        ComponentModelClient(toolCaller: { name, _ in
+            await during?()
+            guard name == "get_node_source" else {
+                return MCPClient.ToolCallResult(content: [.init(type: "text", text: "unexpected tool")], isError: true)
+            }
+            return MCPClient.ToolCallResult(content: [.init(type: "text", text: reply)], isError: isError)
+        })
+    }
+
+    private static let sourceReply = #"{"type":"anglesite:node-source","path":"src/pages/index.astro","nodeId":"a","version":"v0","markup":"<p>Text a</p>","imports":[]}"#
+
+    @Test("Copy writes text and HTML at once, then adds the block from the sidecar, so block Paste works")
+    func copyAddsBlockPayload() async throws {
+        let controller = controller()
+        controller.nodeSourceClient = nodeSourceClient(reply: Self.sourceReply)
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        controller.selectedBlockId = "a"
+
+        let read = controller.copySelectedBlock(pasteboard: pasteboard)
+        #expect(pasteboard.string(forType: .string) == "Text a")
+        #expect(pasteboard.data(forType: .html) != nil)
+        await read?.value
+
+        #expect(pasteboard.string(forType: .string) == "Text a")
+        let payload = try #require(pasteboard.data(forType: blockType).flatMap(WYSIWYGBlockClipboardPayload.decode))
+        #expect(payload.siteID == "site-a")
+        #expect(payload.content.markup == "<p>Text a</p>")
+        #expect(controller.model.rootIds == ["a", "b", "c"])
+        #expect(controller.canPasteBlock(pasteboard: pasteboard))
+    }
+
+    @Test("a failed read leaves Copy as text and HTML, with no block to paste")
+    func copyReadFails() async {
+        let controller = controller()
+        controller.nodeSourceClient = nodeSourceClient(
+            reply: #"{"type":"anglesite:node-source-failed","reason":"stale","detail":"changed"}"#, isError: true)
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        controller.selectedBlockId = "a"
+
+        await controller.copySelectedBlock(pasteboard: pasteboard)?.value
+
+        #expect(pasteboard.string(forType: .string) == "Text a")
+        #expect(pasteboard.data(forType: blockType) == nil)
+        #expect(!controller.canPasteBlock(pasteboard: pasteboard))
+    }
+
+    @Test("if something else writes the pasteboard while the read is in flight, Copy doesn't add to it")
+    func copyYieldsToNewerContent() async {
+        let controller = controller()
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        nonisolated(unsafe) let shared = pasteboard
+        controller.nodeSourceClient = nodeSourceClient(reply: Self.sourceReply, during: {
+            await MainActor.run {
+                shared.clearContents()
+                shared.setString("other app", forType: .string)
+            }
+        })
+        controller.selectedBlockId = "a"
+
+        await controller.copySelectedBlock(pasteboard: pasteboard)?.value
+
+        #expect(pasteboard.string(forType: .string) == "other app")
+        #expect(pasteboard.data(forType: blockType) == nil)
+    }
+
+    @Test("without a source client (the stub transport), Copy is text and HTML only")
+    func copyWithoutClient() {
+        let controller = controller()
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        controller.selectedBlockId = "a"
+
+        #expect(controller.copySelectedBlock(pasteboard: pasteboard) == nil)
+        #expect(pasteboard.string(forType: .string) == "Text a")
+        #expect(pasteboard.data(forType: blockType) == nil)
+    }
 }
