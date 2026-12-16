@@ -161,9 +161,7 @@ enum AgentReadinessFailure {
         OwnerFacingCopy.failure(
             String(localized: "Anglesite couldn't get your site's Agent Readiness score from Cloudflare."),
             safe: safe,
-            next: CloudflareFailureCopy.nextStep(
-                for: error,
-                tokenStep: String(localized: "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs Account Settings Read permission. Then try again.")),
+            next: CloudflareFailureCopy.nextStep(for: error, tokenStep: CloudflareFailureCopy.signInAgainStep),
             error: error)
     }
 }

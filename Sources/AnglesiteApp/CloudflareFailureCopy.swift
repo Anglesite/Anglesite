@@ -5,8 +5,16 @@ import AnglesiteCore
 /// that talk to Cloudflare (Onion Routing, Domain Config Audit, Harden) can't drift apart. The
 /// error itself goes only in a failure's `detail`, behind Show Details.
 enum CloudflareFailureCopy {
-    /// - `.unauthorized`: the token is fixed in Settings; `tokenStep` says which permission the
-    ///   calling sheet needs.
+    /// The next step when Cloudflare refuses the stored credential (401/403). A fresh sign-in
+    /// asks for every permission Anglesite needs, so the step names the sign-in, never a token
+    /// or a permission the owner can't pick by name (#2291). Cloudflare's reply stays in
+    /// `detail`, behind Show Details.
+    static var signInAgainStep: String {
+        String(localized: "Your Cloudflare sign-in doesn't allow this. Sign in again in Settings, then try again.")
+    }
+
+    /// - `.unauthorized`: `tokenStep`, which is ``signInAgainStep`` except where a flow has a
+    ///   better way out (Buy a Domain's `DomainFailureCopy.registrarTokenStep`).
     /// - `.api`, or a 4xx other than 429: Cloudflare refused the request, and a retry fails the
     ///   same way, so point at its reason.
     /// - 429, 5xx, or an unreadable reply: worth another try.
@@ -38,14 +46,10 @@ enum CloudflareFailureCopy {
 /// executors keep the raw error as a string (`detail`) and its `CloudflareError`, if any, for
 /// the next step.
 enum CloudflareApplyFailure {
-    /// Changing settings needs edit permission, unlike the sheets' read-only check.
-    static var applyTokenStep: String {
-        String(localized: "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs permission to edit zone settings and DNS. Then try again.")
-    }
+    /// Applying and re-checking both send the owner to sign in again (#2291).
+    static var applyTokenStep: String { CloudflareFailureCopy.signInAgainStep }
 
-    static var readTokenStep: String {
-        String(localized: "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs permission to read zone settings and DNS. Then try again.")
-    }
+    static var readTokenStep: String { CloudflareFailureCopy.signInAgainStep }
 
     /// One item that didn't apply. The row already names the change, so the copy doesn't repeat it.
     /// `oldRecordRemoved`: a DNS record replacement whose delete went through and whose add

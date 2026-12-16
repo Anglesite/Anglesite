@@ -159,7 +159,7 @@ struct DomainConfigAuditModelTests {
             return
         }
         #expect(title == "Couldn't Check Domain Settings")
-        #expect(message == "Anglesite couldn't read the settings for example.com from Cloudflare. Nothing was changed. Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials. It needs permission to read zone settings and DNS. Then try again.")
+        #expect(message == "Anglesite couldn't read the settings for example.com from Cloudflare. Nothing was changed. Your Cloudflare sign-in doesn't allow this. Sign in again in Settings, then try again.")
         #expect(detail?.isEmpty == false)
     }
 

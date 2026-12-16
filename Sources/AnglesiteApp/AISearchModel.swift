@@ -44,12 +44,8 @@ final class AISearchModel {
             next: String(localized: "Publish your site, then set up AI Search again."))
     }
 
-    /// The next step for a Cloudflare 401 on the zone lookup or while provisioning. A fresh
-    /// sign-in asks for every permission Anglesite needs, so the step names the sign-in, not a
-    /// permission (#2291).
-    static var lookupTokenStep: String {
-        String(localized: "Your Cloudflare sign-in doesn't allow this. Sign in again in Settings, then try again.")
-    }
+    /// The next step for a Cloudflare 401 on the zone lookup or while provisioning (#2291).
+    static var lookupTokenStep: String { CloudflareFailureCopy.signInAgainStep }
 
     static var provisionTokenStep: String { lookupTokenStep }
 

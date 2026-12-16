@@ -1598,7 +1598,7 @@ final class PlistEditorModel {
             inboxCaptureFailure = OwnerFacingCopy.failure(
                 String(localized: "Anglesite couldn't read your Cloudflare sign-in."),
                 safe: String(localized: "Nothing was changed."),
-                next: String(localized: "Check your Cloudflare API token in Settings ▸ Advanced ▸ Credentials."),
+                next: String(localized: "Sign in to Cloudflare in Settings, then try again."),
                 error: error)
             return
         }
