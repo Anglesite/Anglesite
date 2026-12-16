@@ -49,7 +49,7 @@ public final class PostComposerModel {
     /// A terminal send failure: what kind it is, plus the technical text for Show Details.
     public struct Failure: Equatable, Sendable {
         public enum Kind: Equatable, Sendable {
-            /// The site's answer to a Micropub request — see ``MicropubFailureKind``.
+            /// The site's answer to a Micropub request — see `MicropubFailureKind` in AnglesiteCore.
             case micropub(MicropubFailureKind)
             /// The site's current copy of this post (after a conflict) doesn't fit this type's
             /// fields, so it couldn't replace the form.

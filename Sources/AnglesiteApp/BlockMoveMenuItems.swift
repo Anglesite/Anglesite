@@ -83,4 +83,10 @@ enum BlockMoveAnnouncement {
     static func postPasted(newIndex: Int, siblingCount: Int) {
         AccessibilityNotification.Announcement(pastedText(newIndex: newIndex, siblingCount: siblingCount)).post()
     }
+
+    /// Reads out a problem with the owner's own outline command (#2316), e.g. a Copy that failed.
+    @MainActor
+    static func postProblem(_ text: String) {
+        AccessibilityNotification.Announcement(text).post()
+    }
 }

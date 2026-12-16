@@ -265,6 +265,8 @@ final class BuyDomainModel {
         case .noToken: return true
         case .cloudflare(.unauthorized): return !hasOAuthCredential()
         case .cloudflare: return false
+        // Offline, or a write Cloudflare didn't confirm: signing in changes neither.
+        case .connection, .writeUnconfirmed: return false
         }
     }
 
