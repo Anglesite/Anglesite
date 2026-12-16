@@ -202,6 +202,8 @@ struct EmDashCloudflareConfigTests {
     func literalEscaping() {
         #expect(CloudflareConfigScript.literal(#"a"b\c"#) == #""a\"b\\c""#)
         #expect(CloudflareConfigScript.literal("a\nb\u{2028}c\u{0}") == #""a\nb\u2028c\u0000""#)
+        #expect(CloudflareConfigScript.literal("a\rb\tc\u{2029}d") == #""a\rb\tc\u2029d""#)
+        #expect(CloudflareConfigScript.literal("a\u{1F}b\u{7F}c") == #""a\u001Fb\u007Fc""#)
     }
 
     @Test("binding names must be plain upper-case identifiers, and appear once")

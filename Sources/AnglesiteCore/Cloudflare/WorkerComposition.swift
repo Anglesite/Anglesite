@@ -267,12 +267,13 @@ public enum WorkerComposition {
         /// to merge with EmDash's own.
         public let cronSchedules: [String]
         /// The same bindings as `toml`, as data, so `EmDashWorkerConfig` can also write them as
-        /// `cloudflare.config.ts` (#2081).
+        /// `cloudflare.config.ts` (#2081). Required, with no default: a hand-built value with an
+        /// empty set would deploy without the social bindings and give no error.
         public let bindings: WorkerBindingSet
 
         public init(
             toml: String, resources: ProvisionedResources, effectiveRoutes: [String], cronSchedules: [String] = [],
-            bindings: WorkerBindingSet = .init()
+            bindings: WorkerBindingSet
         ) {
             self.toml = toml
             self.resources = resources
