@@ -236,6 +236,7 @@ struct OwnerFacingCopyTests {
     }
 
     @Test("a refused Cloudflare credential sends the owner to sign in again, never to token permissions (#2291, #2292)")
+    @MainActor
     func refusedCredentialStepsNameTheSignIn() {
         let steps = [
             CloudflareFailureCopy.signInAgainStep,
