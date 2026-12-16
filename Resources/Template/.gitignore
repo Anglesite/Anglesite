@@ -12,6 +12,8 @@ dist/
 # real copy lives in the site package's Config/, and a copy is staged next to the build only
 # for the duration of a deploy (#1960).
 wrangler.toml
+# The same, for `cf` and Cloudflare's adapter 15 (#2081): staged next to the build of an EmDash site.
+cloudflare.config.ts
 
 # Generated at build by scripts/edge-artifacts.ts (Expires changes every build).
 # Scoped to the one generated file so future static well-known files

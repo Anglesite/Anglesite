@@ -241,14 +241,28 @@ public struct CloudflareDeployTarget: DeployTarget {
     ///    about), fall back to a whole-output scan for a `*.workers.dev` URL — still a
     ///    distinctive, version-independent signature of a genuine deploy result, just without
     ///    anchor confirmation.
+    ///
+    /// `cf deploy` (#2081) prints the same status lines inside its log gutter (`|  Deployed …`),
+    /// so a line's leading gutter is set aside (``withoutLogGutter(_:)``) before the prefix check.
     public static func extractDeployedURL(from output: String) -> URL? {
         let anchors = ["Published", "Deployed", "Uploaded"]
         let lines = output.split(separator: "\n", omittingEmptySubsequences: false)
-        if let anchorIdx = lines.firstIndex(where: { line in anchors.contains(where: line.hasPrefix) }) {
+        if let anchorIdx = lines.firstIndex(where: { line in
+            let text = withoutLogGutter(line)
+            return anchors.contains(where: text.hasPrefix)
+        }) {
             let tail = lines[anchorIdx...].joined(separator: "\n")
             return firstURL(in: tail, requiringHostSuffix: ".workers.dev") ?? firstURL(in: tail)
         }
         return firstURL(in: output, requiringHostSuffix: ".workers.dev")
+    }
+
+    /// `line` without the log gutter `cf` draws down the left of its output: a `|` or `│` rule in
+    /// the first column and the spaces after it. Any other line, a wrangler line included, comes
+    /// back unchanged, so wrangler's output reads exactly as it did before.
+    public static func withoutLogGutter(_ line: Substring) -> Substring {
+        guard let first = line.first, first == "|" || first == "\u{2502}" else { return line }
+        return line.dropFirst().drop(while: { $0 == " " || $0 == "\t" })
     }
 
     /// The first `http(s)` URL in `text` — optionally required to have a host ending in

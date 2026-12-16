@@ -997,6 +997,26 @@ struct DeployCommandTests {
         #expect(url == URL(string: "https://example.com"))
     }
 
+    @Test("extractDeployedURL reads cf deploy's report inside its | gutter, past a bindings table that names a URL (#2081)")
+    func extractDeployedURLReadsCfGutter() {
+        // `cf deploy` prints wrangler's status lines inside its log gutter. The bindings table
+        // before them carries the site's own URL as a text binding, which must not be taken.
+        let output = """
+            ├  Deploy
+            |  Your Worker has access to the following bindings:
+            |  env.SITE_URL ("https://example.com")                    Environment Variable
+            |  Uploaded angle-app (3.10 sec)
+            |  Deployed angle-app triggers (0.52 sec)
+            |    https://www.example.com
+            |  Current Version ID: 0b5f1a7e-1234-4cde-8f00-0123456789ab
+            """
+        #expect(CloudflareDeployTarget.extractDeployedURL(from: output) == URL(string: "https://www.example.com"))
+        #expect(CloudflareDeployTarget.withoutLogGutter("|    https://www.example.com") == "https://www.example.com")
+        #expect(CloudflareDeployTarget.withoutLogGutter("\u{2502}  Deployed x") == "Deployed x")
+        #expect(CloudflareDeployTarget.withoutLogGutter("Deployed x") == "Deployed x")
+        #expect(CloudflareDeployTarget.withoutLogGutter("  Uploaded x") == "  Uploaded x", "a wrangler line reads as before")
+    }
+
     @Test("extractDeployedURL prefers the anchored workers.dev URL over an incidental one mentioned earlier")
     func extractDeployedURLIgnoresIncidentalWorkersDevBeforeAnchor() {
         // A workers.dev URL mentioned before the anchor line (e.g. an "you already have a

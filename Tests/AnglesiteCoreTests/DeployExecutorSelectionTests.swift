@@ -114,7 +114,7 @@ struct DeployExecutorSelectionTests {
         #expect(argvs[0].first == "sh")
         #expect(argvs[0].contains { $0.contains("npm run build") })
         #expect(argvs[1] == ["npx", "tsx", "scripts/pre-deploy-check.ts", "--json"])
-        #expect(argvs[2] == ["npx", "wrangler", "deploy"])
+        #expect(argvs[2] == ["sh", "-c", WranglerInvocation.deployScript, "sh"])
     }
 }
 

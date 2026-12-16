@@ -14,7 +14,8 @@ import Foundation
 ///    publish resumes where it stopped.
 /// 2. Writes the Worker config (``EmDashWorkerConfig``) to `Config/wrangler.toml`, with Workers
 ///    Caching on only when the owner said the account is on the Workers Paid plan
-///    (`SiteSettings.emdashWorkersPaidPlan`, #2116).
+///    (`SiteSettings.emdashWorkersPaidPlan`, #2116), and the same Worker for `cf` and adapter 15
+///    to `Config/cloudflare.config.ts` (#2081). The build reads whichever its adapter takes.
 /// 3. Pushes `EMDASH_ENCRYPTION_KEY`, generated once and kept in the platform secret store.
 ///
 /// The shared spine then builds and runs the pre-deploy gate (in its server-rendered mode, #2055)
@@ -188,6 +189,12 @@ public actor EmDashDeployTarget: DeployTarget {
         } catch {
             return .failed(reason: "couldn't write the EmDash Worker's configuration: \(error)", exitCode: nil)
         }
+        let workerName = siteName, provisioned = resources
+        if let reason = Self.writeCloudflareConfig(configDirectory: context.configDirectory, render: {
+            try EmDashWorkerConfig.cloudflareConfig(workerName: workerName, resources: provisioned, cache: workersPaidPlan)
+        }) {
+            await LogCenter.shared.append(source: source, stream: .stderr, text: reason)
+        }
 
         if let failure = await pushEncryptionKeyIfMissing(context: context, environment: environment, source: source) {
             return failure
@@ -203,12 +210,37 @@ public actor EmDashDeployTarget: DeployTarget {
     ) async -> DeployCommand.Result? {
         guard let makeSocial else { return nil }
         let siteName = siteName
+        let configDirectory = context.configDirectory
+        let source = "emdash-provision:\(context.siteID)"
         let social = makeSocial { configuration in
-            try EmDashWorkerConfig.toml(workerName: siteName, resources: resources, cache: cache, social: configuration)
+            let toml = try EmDashWorkerConfig.toml(workerName: siteName, resources: resources, cache: cache, social: configuration)
+            // The same Worker for `cf` (#2081), written beside the TOML the caller saves.
+            if let reason = Self.writeCloudflareConfig(configDirectory: configDirectory, render: {
+                try EmDashWorkerConfig.cloudflareConfig(
+                    workerName: siteName, resources: resources, cache: cache, social: configuration)
+            }) {
+                Task { await LogCenter.shared.append(source: source, stream: .stderr, text: reason) }
+            }
+            return toml
         }
         let failure = await social.provision(context: context)
         socialResources = await social.resources
         return failure
+    }
+
+    /// Writes `Config/cloudflare.config.ts` (#2081), the same Worker as `Config/wrangler.toml` for
+    /// `@astrojs/cloudflare` 15 and `cf`, and returns why it couldn't, or `nil`. A failure doesn't
+    /// stop the publish, because a site still on adapter 14 never reads the file; the caller logs
+    /// the reason, and any old copy is removed, so an adapter 15 build stops at staging with that
+    /// reason rather than building against an old configuration.
+    static func writeCloudflareConfig(configDirectory: URL, render: () throws -> String) -> String? {
+        do {
+            try CloudflareConfigFile.write(try render(), configDirectory: configDirectory)
+            return nil
+        } catch {
+            CloudflareConfigFile.remove(configDirectory: configDirectory)
+            return "couldn't write \(CloudflareConfigFile.filename) for Cloudflare's adapter 15: \(error)"
+        }
     }
 
     /// Pushes `EMDASH_ENCRYPTION_KEY` only when the Worker doesn't already hold it. The key lives

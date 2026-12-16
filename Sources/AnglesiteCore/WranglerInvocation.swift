@@ -36,6 +36,64 @@ public enum WranglerInvocation {
         return ["sh", "-c", "echo \(encoded) | base64 -d > \(WranglerConfigFile.filename)"]
     }
 
+    /// A shell test that succeeds when the guest's installed packages are `@astrojs/cloudflare`
+    /// 15 or later and `cf` (#2081): the site builds into Build Output v1 and reads
+    /// `cloudflare.config.ts`. Run in the site's directory.
+    static let cloudflareToolchainTest =
+        "[ -f node_modules/cf/package.json ] && node -e 'process.exit(parseInt(require(\"./node_modules/@astrojs/cloudflare/package.json\").version, 10) >= 15 ? 0 : 1)' 2>/dev/null"
+
+    /// The exit status the staging script uses when the site needs `cloudflare.config.ts` and
+    /// the host has none to stage.
+    public static let cloudflareConfigMissingExitCode: Int32 = 3
+
+    /// ``configStagingArgv(configDirectory:)`` for the build (#2081): the same `wrangler.toml`
+    /// write, then `Config/cloudflare.config.ts`, as the guest's installed packages call for:
+    ///
+    /// - adapter 15 and `cf` installed: the file is written to the working directory, or, when
+    ///   the host has none, the script exits with ``cloudflareConfigMissingExitCode`` and says so
+    ///   on stderr, because that build would publish a Worker with no bindings;
+    /// - anything else: any copy left by an earlier build is removed, because the file imports
+    ///   `cf/config` and `astro check` fails on a site without that package.
+    ///
+    /// One exec, so a build costs no more guest round trips than before. `nil` when the host has
+    /// no `wrangler.toml`, as for ``configStagingArgv(configDirectory:)``: an EmDash site always
+    /// has one by the time it builds, because `EmDashDeployTarget` writes both files first. The
+    /// `cloudflare.config.ts` content travels base64-encoded as the positional `$1`, never
+    /// spliced into the script.
+    public static func buildConfigStagingArgv(configDirectory: URL) -> [String]? {
+        guard let wrangler = configStagingArgv(configDirectory: configDirectory) else { return nil }
+        let encoded = CloudflareConfigFile.read(configDirectory: configDirectory)
+            .map { Data($0.utf8).base64EncodedString() } ?? ""
+        let file = CloudflareConfigFile.filename
+        let script = """
+            \(wrangler[2]) && \
+            if \(cloudflareToolchainTest); then \
+            if [ -z "$1" ]; then echo "This site builds with Cloudflare's adapter 15, but Anglesite has no \(file) for it. Publish again; the deploy log above says why it couldn't be written." >&2; exit \(cloudflareConfigMissingExitCode); fi; \
+            printf '%s' "$1" | base64 -d > \(file); \
+            else rm -f \(file); fi
+            """
+        return ["sh", "-c", script, "sh", encoded]
+    }
+
+    /// The guest shell script the `.wrangler` step runs (#2081): `cf deploy --prebuilt` when the
+    /// build left Build Output v1 (`@astrojs/cloudflare` 15), otherwise `wrangler deploy`, as
+    /// before. The step's own arguments (`--message`) follow the script as `"$@"`; both commands
+    /// take them.
+    ///
+    /// - `--no-provision`: the app provisions the Worker's resources itself and records their
+    ///   ids, so `cf` must never create one it doesn't know about.
+    /// - No `--force`: in a non-interactive run `cf` stops on remote changes it didn't make, and
+    ///   that stop is the owner's to look at.
+    /// - `2>&1`: `cf` writes its whole deploy report to stderr; the step reads stdout for the
+    ///   deployed URL and version ID, as it does for wrangler.
+    public static let deployScript = """
+        if [ -f .cloudflare/output/v1/config.json ]; then \
+        if [ ! -x node_modules/.bin/cf ]; then echo "This site was built with Cloudflare's adapter 15, but the cf command isn't installed. Install the site's packages, then publish again." >&2; exit 2; fi; \
+        exec node_modules/.bin/cf deploy --prebuilt --no-provision "$@" 2>&1; \
+        fi; \
+        exec npx wrangler deploy "$@"
+        """
+
     /// Filters `environment` down to the keys `scope` allows across the host→guest boundary.
     public static func guestEnvironment(from environment: [String: String], scope: EnvScope) -> [String: String] {
         let allowlist: Set<String> = {

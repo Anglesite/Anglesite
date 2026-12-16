@@ -200,11 +200,12 @@ public struct PublishHistoryRecorder: Sendable {
             && deployment.createdOn >= publish.startedAt.addingTimeInterval(-60)
     }
 
-    /// The version ID `wrangler deploy` prints (`Current Version ID: …`), or `nil`.
+    /// The version ID `wrangler deploy` or `cf deploy` prints (`Current Version ID: …`; `cf`'s
+    /// inside its `|` log gutter, #2081), or `nil`.
     public static func versionID(fromWranglerOutput output: String) -> String? {
         let prefix = "Current Version ID:"
         for line in output.split(separator: "\n") {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            let trimmed = CloudflareDeployTarget.withoutLogGutter(line).trimmingCharacters(in: .whitespaces)
             guard trimmed.hasPrefix(prefix) else { continue }
             let id = trimmed.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
             return id.isEmpty ? nil : id
