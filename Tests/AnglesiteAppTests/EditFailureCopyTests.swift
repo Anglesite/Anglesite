@@ -1,6 +1,6 @@
 import Testing
 import AnglesiteCore
-@testable import Anglesite
+@testable import AnglesiteAppCore
 
 /// `EditFailureCopy` (#2292): an edit the router didn't apply gets owner copy, and the router's
 /// raw message stays under Show Details.
