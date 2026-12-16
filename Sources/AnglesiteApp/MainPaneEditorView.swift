@@ -35,12 +35,17 @@ struct MainPaneEditorView: View {
         VStack(spacing: 0) {
             header
             Divider()
+            if let saveError = model.saveError {
+                saveFailureNotice(saveError)
+                Divider()
+            }
             Group {
                 if let loadError = model.loadError {
                     ContentUnavailableView {
                         Label("Can't open \(model.file.name)", systemImage: "exclamationmark.triangle")
                     } description: {
                         Text(loadError)
+                        if let detail = model.loadErrorDetail { FailureDetailsView(detail: detail) }
                     } actions: {
                         Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([model.file.url]) }
                     }
@@ -86,6 +91,13 @@ struct MainPaneEditorView: View {
         }
         // Load off-main when the file changes; re-fires for a new file id.
         .task(id: model.file.id) { await model.load() }
+        // Announce every failed save, a repeat included: a leave attempt (Done, a Navigator click)
+        // that fails again otherwise changes nothing on screen (#2292 review).
+        .onChange(of: model.saveFailureCount) {
+            if let saveError = model.saveError {
+                AccessibilityNotification.Announcement(saveError).post()
+            }
+        }
         // Re-check the file when the window regains focus — chat/canvas/CLI may have written it.
         .onChange(of: controlActiveState) { _, new in
             if new == .key { Task { await model.checkExternalChange() } }
@@ -136,14 +148,35 @@ struct MainPaneEditorView: View {
         }
     }
 
+    /// A failed save keeps the editor (and the unsaved text) on screen, so the failure shows as a
+    /// notice above it rather than replacing it (#2292). It clears on the next successful save,
+    /// and Discard Changes is the way out when the save keeps failing.
+    private func saveFailureNotice(_ message: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label {
+                Text(message)
+            } icon: {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
+            }
+            .font(.callout)
+            HStack {
+                Button("Discard Changes") { model.discardUnsavedChanges() }
+                    .controlSize(.small)
+                if let detail = model.saveErrorDetail { FailureDetailsView(detail: detail) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .accessibilityElement(children: .contain)
+    }
+
     private var header: some View {
         MainPaneTakeoverHeader(systemImage: "doc.text", onDone: onDone) {
             Text(verbatim: model.file.name)
         } accessory: {
-            if model.isDirty {
-                Circle().fill(.secondary).frame(width: 7, height: 7)
-                    .help("Unsaved changes")
-            }
+            // Whether the edits are saved shows in the toolbar's save status (#2289), not a
+            // color-only dot here.
             Button("Save") { Task { await model.save() } }
                 .disabled(!model.isDirty)
         }

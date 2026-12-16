@@ -144,12 +144,11 @@ struct AnglesiteLinuxApp: App {
             do {
                 site = try await model.open(packageURL: packageURL)
             } catch {
+                let failure = ShellFailureCopy.openFailed(error)
+                await Self.logDetail(failure)
                 Idle {
                     guard openGeneration == generation else { return }
-                    status = .failed(
-                        name: placeholderName,
-                        message: "Not an openable .anglesite package: \(error)"
-                    )
+                    status = .failed(name: placeholderName, message: failure.summary)
                 }
                 return
             }
@@ -160,6 +159,13 @@ struct AnglesiteLinuxApp: App {
             }
             for await state in await site.runtime.observe() {
                 if Task.isCancelled { break }
+                // The runtime's message is technical: the status page shows owner copy, and the
+                // message itself goes to the log (the launching terminal) (#2292).
+                let previewFailure: ShellFailureCopy.Failure? = {
+                    guard case .failed(_, let message) = state else { return nil }
+                    return ShellFailureCopy.preview(message: message)
+                }()
+                if let previewFailure { await Self.logDetail(previewFailure) }
                 Idle {
                     guard openGeneration == generation else { return }
                     switch state {
@@ -169,12 +175,21 @@ struct AnglesiteLinuxApp: App {
                         status = .starting(name: site.displayName)
                     case .ready(_, let url, _):
                         status = .ready(name: site.displayName, url: url.absoluteString)
-                    case .failed(_, let message):
-                        status = .failed(name: site.displayName, message: message)
+                    case .failed:
+                        status = .failed(
+                            name: site.displayName,
+                            message: previewFailure?.summary ?? "Anglesite couldn't start the preview.")
                     }
                 }
             }
         }
+    }
+
+    /// Writes a failure's technical detail to the log, which streams to the launching terminal
+    /// until the shell grows a debug pane. The status page shows only the summary.
+    static func logDetail(_ failure: ShellFailureCopy.Failure) async {
+        guard let detail = failure.detail else { return }
+        await LogCenter.shared.append(source: "shell", stream: .stderr, text: detail)
     }
 
     /// Shared teardown for the window close-box and SIGINT/SIGTERM: stop the site container

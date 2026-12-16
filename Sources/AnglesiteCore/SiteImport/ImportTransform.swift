@@ -243,7 +243,8 @@ public enum ImportTransform {
                 writtenPaths.append(emission.relativePath)
             } catch {
                 let message = "Could not write \(emission.relativePath): \(error.localizedDescription)"
-                writeProblems.append(ImportProblem(sourceURL: classifiedItem.item.sourceURL, message: message))
+                writeProblems.append(ImportProblem(
+                    sourceURL: classifiedItem.item.sourceURL, message: message, kind: .postNotSaved))
                 onStep(.warning(message))
             }
         }
@@ -279,7 +280,7 @@ public enum ImportTransform {
             } catch {
                 let message = "Could not read redirects.json, so it was left unchanged: "
                     + error.localizedDescription
-                writeProblems.append(ImportProblem(sourceURL: redirectsURL.path, message: message))
+                writeProblems.append(ImportProblem(sourceURL: redirectsURL.path, message: message, kind: .redirectsNotSaved))
                 onStep(.warning(message))
                 return
             }
@@ -292,7 +293,7 @@ public enum ImportTransform {
             try merged.write(to: redirectsURL, atomically: true, encoding: .utf8)
         } catch {
             let message = "Could not update redirects.json: \(error.localizedDescription)"
-            writeProblems.append(ImportProblem(sourceURL: redirectsURL.path, message: message))
+            writeProblems.append(ImportProblem(sourceURL: redirectsURL.path, message: message, kind: .redirectsNotSaved))
             onStep(.warning(message))
         }
     }
@@ -317,7 +318,7 @@ public enum ImportTransform {
             try updatedText.write(to: configURL, atomically: true, encoding: .utf8)
         } catch {
             let message = "Could not write .site-config: \(error.localizedDescription)"
-            writeProblems.append(ImportProblem(sourceURL: configURL.path, message: message))
+            writeProblems.append(ImportProblem(sourceURL: configURL.path, message: message, kind: .settingsNotSaved))
             onStep(.warning(message))
         }
     }

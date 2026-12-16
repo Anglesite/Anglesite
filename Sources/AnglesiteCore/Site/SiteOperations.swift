@@ -328,33 +328,32 @@ public struct SiteOperations: Sendable {
     // MARK: Dialog mapping (pure)
 
     /// Maps a deploy result onto the sentence Siri/Shortcuts speaks or shows. Pure and static so
-    /// intent tests can assert exact strings without running any operation.
+    /// intent tests can assert exact strings without running any operation. Worded for the owner
+    /// (#2291): publishing, the safety check and the site's address — never Workers, deploys or
+    /// zones. Shortcuts has no Details disclosure, so a technical reason isn't added here.
     public static func dialog(forDeploy result: DeployCommand.Result) -> String {
         switch result {
         case .succeeded(let url, _):
-            return "Deployed to \(url.absoluteString)."
+            return "Published to \(url.absoluteString)."
         case .blocked(let failures, _):
-            let count = failures.count
-            let noun = count == 1 ? "issue" : "issues"
-            return "Deploy blocked by the pre-deploy security scan (\(count) \(noun)). Resolve these in Anglesite first."
+            return "Publishing stopped: Anglesite's safety check found \(issueCount(failures.count)) to fix first. Open the site in Anglesite to see them."
         case .workerNameConflict(let name):
-            return "Deploy blocked: the Worker name \"\(name)\" is already in use on your Cloudflare account. Rename the site's Worker in Anglesite and try again."
+            return "Publishing stopped: \(nameTakenSentence(name))"
         case .domainConfigDrift(let findings):
-            let count = findings.count
-            let noun = count == 1 ? "item" : "items"
-            return "Deploy blocked: \(count) declared domain configuration \(noun) don't match your live Cloudflare setup. Review and reconcile in Anglesite's Domain Config Audit, then try again."
+            return "Publishing stopped: \(driftSentence(findings.count))"
         case .webmentionPaidPlanConfirmationNeeded:
-            return "Deploy failed: unexpected: paid-plan confirmation needed outside worker provisioning"
+            return "Publishing didn't finish. Open the site in Anglesite and publish from there."
         case .failed(let reason, _):
-            return "Deploy failed: \(reason)"
+            return "Publishing failed: \(reason)"
         }
     }
 
-    /// Backup counterpart to `dialog(forDeploy:)` — pure result-to-sentence mapping.
+    /// Backup counterpart to `dialog(forDeploy:)` — pure result-to-sentence mapping. Names the
+    /// destination as the owner knows it ("GitHub"), never the commit or the remote URL.
     public static func dialog(forBackup result: BackupCommand.Result) -> String {
         switch result {
-        case .succeeded(let sha, _, let remote):
-            return "Backed up \(sha.prefix(7)) to \(remote)."
+        case .succeeded(_, _, let remote):
+            return "Backed up to \(OwnerPhrasing.backupDestinationLabel(remote: remote))."
         case .noChanges:
             return "No changes to back up."
         case .blocked(let failures, _):
@@ -379,42 +378,59 @@ public struct SiteOperations: Sendable {
         }
     }
 
-    /// Social-worker-provision counterpart to `dialog(forDeploy:)`. Always appends the
-    /// provisioned-resource suffix, including on failure — resources (D1/KV/R2) created before
-    /// the failure survive it, and the owner should know they exist.
+    /// Social-worker-provision counterpart to `dialog(forDeploy:)`. Always appends what was
+    /// already created on the owner's Cloudflare account, including on failure — storage created
+    /// before the failure survives it, and the owner should know it exists.
     public static func dialog(forSocialWorkerProvision result: SocialWorkerProvisionCommand.Result) -> String {
         switch result {
         case .succeeded(let url, let resources, _):
-            return "Social Worker provisioned at \(url.absoluteString).\(resourceSuffix(resources))"
+            return "Social features are set up. Your site is at \(url.absoluteString).\(resourceSuffix(resources))"
         case .blocked(let failures, _, let resources):
-            let count = failures.count
-            let noun = count == 1 ? "issue" : "issues"
-            return "Social Worker provisioning blocked by the pre-deploy security scan (\(count) \(noun)).\(resourceSuffix(resources))"
+            return "Setting up social features stopped: Anglesite's safety check found \(issueCount(failures.count)) to fix first.\(resourceSuffix(resources))"
         case .workerNameConflict(let name, let resources):
-            return "Social Worker provisioning blocked: the Worker name \"\(name)\" is already in use on your Cloudflare account. Rename the site's Worker in Anglesite and try again.\(resourceSuffix(resources))"
+            return "Setting up social features stopped: \(nameTakenSentence(name))\(resourceSuffix(resources))"
         case .domainConfigDrift(let findings, let resources):
-            let count = findings.count
-            let noun = count == 1 ? "item" : "items"
-            return "Social Worker provisioning blocked: \(count) declared domain configuration \(noun) don't match your live Cloudflare setup. Review and reconcile in Anglesite's Domain Config Audit, then try again.\(resourceSuffix(resources))"
+            return "Setting up social features stopped: \(driftSentence(findings.count))\(resourceSuffix(resources))"
         case .webmentionPaidPlanConfirmationNeeded(let resources):
-            return "Social Worker provisioning paused: inbound Webmention and WebSub require the Cloudflare Workers Paid plan. Confirm this in Anglesite's deploy sheet and try again.\(resourceSuffix(resources))"
+            return "Setting up social features paused: receiving webmentions and sending feed updates need the Cloudflare Workers Paid plan. Confirm your plan in Anglesite, then try again.\(resourceSuffix(resources))"
         case .failed(let reason, _, let resources):
-            return "Social Worker provisioning failed: \(reason).\(resourceSuffix(resources))"
+            return "Setting up social features failed: \(reason).\(resourceSuffix(resources))"
         }
     }
 
-    /// Friendly dialog for a Siri/Shortcuts cancellation, mapped from `Task.isCancelled` at the
-    /// intent boundary (the command actor SIGTERMs the underlying subprocess on cancel).
+    /// "1 issue" / "3 issues".
+    private static func issueCount(_ count: Int) -> String {
+        "\(count) \(count == 1 ? "issue" : "issues")"
+    }
+
+    /// A first-publish name clash, as Shortcuts says it (#2291). The app picks a free name on
+    /// the next publish started there, so the owner is never asked to rename machinery.
+    private static func nameTakenSentence(_ name: String) -> String {
+        "another site on your Cloudflare account already uses the name “\(name)”. Publish the site once from Anglesite, and Anglesite will choose a free name."
+    }
+
+    /// Declared-vs-live address settings drift (#1173), in the owner's terms.
+    private static func driftSentence(_ count: Int) -> String {
+        let agreement = count == 1 ? "setting on Cloudflare doesn't" : "settings on Cloudflare don't"
+        return "\(count) of your address's \(agreement) match what this site expects. Open the site in Anglesite to review them."
+    }
+
     public static func canceledDialog(operation: String, siteName: String) -> String {
         "Canceled the \(operation) of \(siteName)."
     }
 
     private static func resourceSuffix(_ resources: WorkerComposition.ProvisionedResources) -> String {
         var labels: [String] = []
-        if resources.d1DatabaseID != nil { labels.append("D1") }
-        if resources.kvNamespaceID != nil { labels.append("KV") }
-        if resources.r2BucketName != nil { labels.append("R2") }
+        if resources.d1DatabaseID != nil { labels.append("a database") }
+        if resources.kvNamespaceID != nil { labels.append("a data store") }
+        if resources.r2BucketName != nil { labels.append("file storage") }
         guard !labels.isEmpty else { return "" }
-        return " Provisioned resources: \(labels.joined(separator: ", "))."
+        let list: String
+        switch labels.count {
+        case 1: list = labels[0]
+        case 2: list = "\(labels[0]) and \(labels[1])"
+        default: list = labels.dropLast().joined(separator: ", ") + ", and " + labels[labels.count - 1]
+        }
+        return " Already created on your Cloudflare account: \(list)."
     }
 }

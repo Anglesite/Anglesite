@@ -66,6 +66,22 @@ struct InspectorActivationPolicyTests {
         }
     }
 
+    /// The setup task list (#2312) is a third, mutually exclusive kind: switching to it always
+    /// shows it, pressing it again hides it, and it never asks for the website model.
+    @Test("the setup task list switches in, toggles, and never needs the website model")
+    func setupPanelActivation() {
+        for current in [ActiveSiteInspector.selection, .website] {
+            for shown in [true, false] {
+                let outcome = InspectorActivationPolicy.apply(current: current, shown: shown, target: .setup)
+                #expect(outcome == .init(armSuppress: true, needsWebsiteModel: false, active: .setup, shown: true))
+            }
+        }
+        #expect(InspectorActivationPolicy.apply(current: .setup, shown: true, target: .setup)
+            == .init(armSuppress: false, needsWebsiteModel: false, active: .setup, shown: false))
+        #expect(InspectorActivationPolicy.apply(current: .setup, shown: false, target: .website)
+            == .init(armSuppress: true, needsWebsiteModel: true, active: .website, shown: true))
+    }
+
     /// The write-back suppression exists only for the switch seam (#968/#969 through the new
     /// activation) — arming it on a plain show/hide of the already-active inspector would swallow
     /// a genuine write-back.

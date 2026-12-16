@@ -65,10 +65,11 @@ public final class ThemeApplyWizardModel: Identifiable {
     /// Terminal outcome of ``apply()`` — `nil` while the wizard is still in progress. Setter is
     /// internal: only the wizard's own apply flow may decide the outcome.
     public internal(set) var applyResult: Result<AppliedDesign, DesignApplyError>?
-    /// Owner-readable message when fetching the freedesignmd catalog failed — kept separate from
+    /// The error from fetching the freedesignmd catalog, when that failed — kept separate from
     /// ``applyResult`` because a fetch failure is recoverable (go back, retry, or pick a
-    /// built-in theme), not a terminal outcome.
-    public internal(set) var fetchError: String?
+    /// built-in theme), not a terminal outcome. The app writes the owner sentence and shows this
+    /// error only under Show Details (#2292); AnglesiteCore isn't localized.
+    public internal(set) var fetchError: (any Error)?
 
     /// The built-in theme catalog to offer — held by the model so the gallery view and
     /// ``selectedBuiltInTheme`` resolve against the same catalog instance.
@@ -164,13 +165,25 @@ public final class ThemeApplyWizardModel: Identifiable {
     }
 
     private func loadFreedesignmdCandidates() async {
+        // Clear a failure from an earlier try, so Back then Continue really tries again (#2292).
+        fetchError = nil
+        // Back stays enabled while a load runs, so Back then Continue can start a second load
+        // before the first one ends. Only the newest load may write its outcome: an older one that
+        // fails late must not show its error over a list that loaded.
+        fetchGeneration += 1
+        let generation = fetchGeneration
         do {
             let all = try await FreedesignmdCatalog.fetchSystemList(session: session)
+            guard generation == fetchGeneration else { return }
             freedesignmdCandidates = Array(FreedesignmdCatalog.rank(all, byKeywordsIn: businessType).prefix(10))
         } catch {
-            fetchError = "Couldn't reach freedesignmd.com — \((error as NSError).localizedDescription)"
+            guard generation == fetchGeneration else { return }
+            fetchError = error
         }
     }
+
+    /// Bumped by each ``loadFreedesignmdCandidates()``; see there.
+    @ObservationIgnored private var fetchGeneration = 0
 
     /// Runs the terminal apply for whichever source/selection the wizard holds, landing the
     /// outcome in ``applyResult``. A built-in theme writes its CSS vars via `DesignApplyService`;

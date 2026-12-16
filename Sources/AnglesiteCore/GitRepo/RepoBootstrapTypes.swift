@@ -99,13 +99,51 @@ public struct RemoteRepo: Sendable, Equatable {
     }
 }
 
+/// Why a publish to GitHub stopped, for owner copy (#2292). `reason` stays the full text for
+/// Show Details (it can name paths, git, or GitHub's own message); the app uses `kind` to say what
+/// happened, what is safe, and the next step.
+public enum RepoPublishFailureKind: Sendable, Equatable {
+    /// A `.env` file would have been published.
+    case secretFiles
+    /// The site has no files to commit.
+    case emptySite
+    /// No name and email to sign the site's history with.
+    case noIdentity
+    /// A local history step (git init, status, add, rm, commit) failed. Nothing left the Mac.
+    case historyFailed
+    /// The safety check couldn't run. Nothing left the Mac.
+    case safetyCheckUnavailable
+    /// The safety check needs the site open, and it isn't. Nothing left the Mac (#2456 review).
+    case siteNotRunning
+    /// No GitHub token, or the Keychain couldn't read it.
+    case noToken
+    /// GitHub rejected the token.
+    case tokenRejected
+    /// The request to create the repository may have reached GitHub, but no clear answer came
+    /// back: a lost connection or timeout, a server error, or an unreadable reply after a 2xx.
+    /// The repository may exist (#2456 review).
+    case mayHaveCreated
+    /// A repository with that name is already on the owner's GitHub account.
+    case nameTaken
+    /// GitHub refused the request or sent an unexpected reply; no repository was made.
+    case githubRefused
+    /// The repository was created on GitHub, but the push (or wiring it up) failed.
+    case createdNotPushed
+    /// Anything else.
+    case other
+}
+
 /// User-facing failure from the bootstrap pipeline.
 public struct RepoBootstrapError: LocalizedError, Equatable, Sendable {
-    /// The user-facing explanation — written for the site owner (what went wrong and what to do),
-    /// not as a git diagnostic. Surfaced verbatim via `RepoBootstrap.Event.failed`.
+    /// The full explanation, for Show Details. Surfaced via `RepoBootstrap.Event.failed`.
     public let reason: String
-    /// Wraps a user-facing failure message.
-    public init(reason: String) { self.reason = reason }
+    /// What kind of failure it is, for the owner copy (#2292).
+    public let kind: RepoPublishFailureKind
+    /// Wraps a failure message.
+    public init(reason: String, kind: RepoPublishFailureKind = .other) {
+        self.reason = reason
+        self.kind = kind
+    }
     /// `LocalizedError` conformance so `error.localizedDescription` shows `reason` rather than a
     /// generic "operation couldn't be completed".
     public var errorDescription: String? { reason }
@@ -121,6 +159,9 @@ public protocol RepoProvider: Sendable {
     func isAuthenticated() async -> Bool
     /// Create the remote repo, wire `origin` in `source`, and push. Throws `RepoBootstrapError`.
     func createAndPush(name: String, isPrivate: Bool, source: URL) async throws -> RemoteRepo
+    /// Create the remote repo and wire `origin` in `source`, without pushing. The first publish
+    /// of a site whose history holds an environment file sends a snapshot instead (#2350).
+    func create(name: String, isPrivate: Bool, source: URL) async throws -> RemoteRepo
 }
 
 /// GitHub provider backed by the `gh` CLI. Reuses `gh`'s credential store (per CLAUDE.md the app
@@ -145,13 +186,23 @@ public struct GHRepoProvider: RepoProvider {
     /// the first non-empty stderr line so the owner sees `gh`'s own explanation (name taken,
     /// scope missing, …).
     public func createAndPush(name: String, isPrivate: Bool, source: URL) async throws -> RemoteRepo {
+        try await create(name: name, isPrivate: isPrivate, source: source, push: true)
+    }
+
+    /// `gh repo create --source …` without `--push` (#2350).
+    public func create(name: String, isPrivate: Bool, source: URL) async throws -> RemoteRepo {
+        try await create(name: name, isPrivate: isPrivate, source: source, push: false)
+    }
+
+    private func create(name: String, isPrivate: Bool, source: URL, push: Bool) async throws -> RemoteRepo {
         let visibility = isPrivate ? "--private" : "--public"
         // `--` terminates flag parsing, so `name` (the positional) must come last, after all flags —
         // it guards a future caller passing a leading-hyphen name from having it read as a flag.
         // (`gh repo create -- name --private` is rejected by gh; the terminator must follow the flags.)
         let create = try await run(env,
             ["gh", "repo", "create", visibility,
-             "--source", source.path(percentEncoded: false), "--remote", "origin", "--push", "--", name],
+             "--source", source.path(percentEncoded: false), "--remote", "origin"]
+            + (push ? ["--push"] : []) + ["--", name],
             source)
         guard create.exitCode == 0 else {
             throw RepoBootstrapError(reason: Self.firstLine(create.stderr) ?? "Couldn't create the GitHub repository.")

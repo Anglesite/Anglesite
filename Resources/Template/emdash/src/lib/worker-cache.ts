@@ -5,8 +5,9 @@
  * Anglesite turns the Worker's cache on only for an account on the Workers Paid plan: caching
  * bills every request, static files included, so on the Free plan it would spend the daily
  * request limit faster. Publish Site records the owner's answer in the Worker config it writes
- * (`[cache] enabled = true|false` in `wrangler.toml`), and `astro.config.ts` reads it here: with
- * the cache on, Astro gets Cloudflare's cache provider, and EmDash purges the cached pages on
+ * (`cache: { enabled: true|false }` in `cloudflare.config.ts` for Cloudflare's adapter 15, and
+ * `[cache] enabled = true|false` in `wrangler.toml` before it), and `astro.config.ts` reads it
+ * here: with the cache on, Astro gets Cloudflare's cache provider, and EmDash purges the cached pages on
  * every publish, unpublish and edit. With it off there is no provider, so EmDash never purges a
  * cache the Worker doesn't have.
  */
@@ -41,6 +42,19 @@ export function workerCacheEnabled(toml: string | undefined): boolean {
     if (enabled) return enabled[1] === "true";
   }
   return false;
+}
+
+/**
+ * Whether `source` (the `cloudflare.config.ts` Anglesite stages for Cloudflare's adapter 15, or
+ * `undefined` when there is none) turns Workers Caching on. Only a line that is exactly
+ * `cache: { enabled: true },`, the shape `CloudflareConfigScript` writes, counts; anything else,
+ * a commented-out line included, leaves it off.
+ *
+ * Not a TypeScript parser: the file is data the app writes, one setting to a line (#2081).
+ */
+export function cloudflareConfigCacheEnabled(source: string | undefined): boolean {
+  if (!source) return false;
+  return source.split(/\r?\n/).some((line) => /^\s*cache:\s*\{\s*enabled:\s*true\s*\},?\s*$/.test(line));
 }
 
 /** What EmDash attaches to an entry or collection it returned, for the route cache. */

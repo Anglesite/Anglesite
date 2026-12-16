@@ -20,12 +20,13 @@ struct BuyDomainSheetView: View {
         .fixedSize(horizontal: false, vertical: true)
         // Stacked on top of this already-open sheet (not a sibling `.sheet` on `SiteWindow`,
         // which can't reliably present two sheets from the same presentation context at once).
-        .sheet(isPresented: $model.tokenPromptPresented) {
-            CloudflareTokenPromptView(
+        .sheet(isPresented: $model.signInPresented) {
+            CloudflareOAuthSignInView(
+                reason: String(localized: "Buying a domain needs a one-time sign-in to your Cloudflare account."),
                 tokenVerification: model.tokenVerification,
-                onSubmit: { await model.verifyAndSaveToken($0) },
-                onCancel: { model.cancelTokenPrompt() }
-            )
+                signInHint: model.signInHint,
+                onSignIn: { model.beginSignIn() },
+                onCancel: { model.cancelSignIn() })
         }
     }
 
@@ -99,7 +100,7 @@ struct BuyDomainSheetView: View {
 
         case .purchased(let hostname):
             Label("We'll connect \(hostname) on your next Publish.", systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.green)
+                .labelStyle(.status(.success))
 
         case .needsAccountSetup(let hostname):
             VStack(alignment: .leading, spacing: 8) {
@@ -117,9 +118,9 @@ struct BuyDomainSheetView: View {
                 escapeHatch
             }
 
-        case .failed(let reason):
+        case .failed(let failure):
             VStack(alignment: .leading, spacing: 8) {
-                Text(reason).foregroundStyle(.red)
+                FailureNote(failure: failure, font: .body)
                 escapeHatch
             }
         }

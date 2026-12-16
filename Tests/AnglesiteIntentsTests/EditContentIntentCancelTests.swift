@@ -140,7 +140,9 @@ extension AppIntentsTests {
         func genuineFailureDuringCancellation_surfacesError() async throws {
             let failedReply = EditReply(id: "cancel-test", status: .failed, message: "timed out", file: nil)
             let dialog = try await Self.performCancellingMidFlight(reply: failedReply)
-            #expect(dialog.contains("timed out"), "should surface the real failure message, got: \(dialog)")
+            // The dialog reports the failure in owner copy; the raw message stays out (#2292).
+            #expect(dialog.contains("Anglesite couldn't edit"), "should report the failure, got: \(dialog)")
+            #expect(!dialog.contains("timed out"), "must not quote the raw message, got: \(dialog)")
             #expect(!dialog.lowercased().contains("cancel"),
                     "must not mislabel a genuine failure as 'Canceled', got: \(dialog)")
         }

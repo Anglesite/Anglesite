@@ -31,8 +31,16 @@ public struct PageModel: Sendable, Equatable, Codable {
         /// Present only when this node is a `.component` instance resolving to a
         /// `blocks.manifest.json` entry by its local import path.
         public let block: BlockInfo?
+        /// The node's full text, when `editText` can rewrite it without loss: its whole content
+        /// is text with bold, italic, code and links (#2393). Unlike `text`, never cut short.
+        /// `nil` from a sidecar that predates the field, and on every other node.
+        public let runs: [TextRun]?
+        /// `false` when the node has its own text but also content `editText` would refuse to
+        /// rewrite (a component, a live value, a line break, …), so the canvas must not offer to
+        /// edit it (#2393). `nil` otherwise.
+        public let textEditable: Bool?
 
-        public init(id: String, kind: Kind, tag: String?, attrs: [Attr], span: Span, loc: Loc?, text: String?, children: [Node], block: BlockInfo?) {
+        public init(id: String, kind: Kind, tag: String?, attrs: [Attr], span: Span, loc: Loc?, text: String?, children: [Node], block: BlockInfo?, runs: [TextRun]? = nil, textEditable: Bool? = nil) {
             self.id = id
             self.kind = kind
             self.tag = tag
@@ -42,6 +50,8 @@ public struct PageModel: Sendable, Equatable, Codable {
             self.text = text
             self.children = children
             self.block = block
+            self.runs = runs
+            self.textEditable = textEditable
         }
 
         public init(from decoder: Decoder) throws {
@@ -55,14 +65,39 @@ public struct PageModel: Sendable, Equatable, Codable {
             text = try c.decodeIfPresent(String.self, forKey: .text)
             children = try c.decodeIfPresent([Node].self, forKey: .children) ?? []
             block = try c.decodeIfPresent(BlockInfo.self, forKey: .block)
+            runs = try c.decodeIfPresent([TextRun].self, forKey: .runs)
+            textEditable = try c.decodeIfPresent(Bool.self, forKey: .textEditable)
         }
 
         enum CodingKeys: String, CodingKey {
-            case id, kind, tag, attrs, span, loc, text, children, block
+            case id, kind, tag, attrs, span, loc, text, children, block, runs, textEditable
         }
 
         public enum Kind: String, Sendable, Codable {
             case fragment, element, component, expression, slot, text
+        }
+    }
+
+    /// One run of a node's text, in the sidecar's flat `editText` shape: the text, the inline
+    /// marks on it (`"strong"`, `"em"`, `"code"`), and the link it sits in, if any.
+    public struct TextRun: Sendable, Equatable, Codable {
+        public let text: String
+        public let marks: [String]
+        public let href: String?
+
+        public init(text: String, marks: [String] = [], href: String? = nil) {
+            self.text = text
+            self.marks = marks
+            self.href = href
+        }
+
+        enum CodingKeys: String, CodingKey { case text, marks, href }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            text = try c.decode(String.self, forKey: .text)
+            marks = try c.decodeIfPresent([String].self, forKey: .marks) ?? []
+            href = try c.decodeIfPresent(String.self, forKey: .href)
         }
     }
 

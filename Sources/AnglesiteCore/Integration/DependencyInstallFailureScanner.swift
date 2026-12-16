@@ -54,12 +54,12 @@ public final class DependencyInstallFailureScanner: @unchecked Sendable {
         defer { lock.unlock() }
         guard sawResolutionFailure else { return nil }
         if let conflict {
-            return "The site's pieces stopped fitting together: \(conflict.dependentName) needs a "
+            return "\(PreviewFailureText.dependencyConflict): \(conflict.dependentName) needs a "
                 + "different version of \(conflict.peerName) than the site now has, so the site's "
                 + "packages couldn't be installed and the preview can't start. The full details "
                 + "are in the debug log."
         }
-        return "The site's pieces stopped fitting together — two things this site depends on "
+        return "\(PreviewFailureText.dependencyConflict) — two things this site depends on "
             + "need different versions of the same package, so the site's packages couldn't be "
             + "installed and the preview can't start. The full details are in the debug log."
     }

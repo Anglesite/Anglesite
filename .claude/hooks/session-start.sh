@@ -94,8 +94,11 @@ fi
 # libFoundationXML links libxml2.so.2. Shim it with a user-level symlink (the
 # API subset FoundationXML uses survived the soname bump) — mirrors
 # scripts/setup-dev-env.sh's Linux path.
-if ! ldconfig -p 2>/dev/null | grep -qF 'libxml2.so.2 '; then
-  LIBXML2_NEW=$(ldconfig -p 2>/dev/null | awk '/libxml2\.so\.[0-9]+ /{ print $NF; exit }' || true)
+# Capture the listing, then search it: `ldconfig -p | grep -q` under pipefail fails when grep
+# exits on its match and ldconfig then dies of SIGPIPE (see scripts/release.sh).
+LDCONFIG_LIST=$(ldconfig -p 2>/dev/null || true)
+if ! grep -qF 'libxml2.so.2 ' <<<"$LDCONFIG_LIST"; then
+  LIBXML2_NEW=$(awk '/libxml2\.so\.[0-9]+ /{ print $NF; exit }' <<<"$LDCONFIG_LIST")
   if [ -n "$LIBXML2_NEW" ]; then
     SHIM_DIR="$HOME/.local/lib/anglesite-shims"
     mkdir -p "$SHIM_DIR"

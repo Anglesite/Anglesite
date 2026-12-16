@@ -77,6 +77,12 @@ public enum PublishCheckout {
 
         public init() {}
 
+        /// The commit prepared so far, or `nil` before a successful prepare.
+        public var preparedCommit: String? {
+            if case .success(let commit) = outcome { return commit }
+            return nil
+        }
+
         /// The prepared commit, preparing it with `prepare` on the first call.
         public func commit(
             prepare: @escaping @Sendable () async -> Result<String, PrepareError>

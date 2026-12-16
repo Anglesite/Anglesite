@@ -62,6 +62,10 @@ enum CompletionNotificationHub {
                 // deploy is parked rather than finished — no completion notice, just stop
                 // showing progress on the Dock tile.
                 DockProgressController.shared.clear(token: dockToken)
+            case .canceled:
+                // #2315: the owner stopped it themselves, from the drawer they are looking at —
+                // nothing finished, so no notice; just stop showing progress on the Dock tile.
+                DockProgressController.shared.clear(token: dockToken)
             case .webmentionPaidPlanConfirmationNeeded:
                 // Same reasoning as `.workerNameConflict` — the confirmation sheet (wired
                 // separately) carries the actionable info, and the deploy is parked rather than

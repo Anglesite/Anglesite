@@ -56,7 +56,8 @@ public enum AssetLocalizer {
             let n = index + 1
 
             func refuse(_ reason: String) {
-                problems.append(ImportProblem(sourceURL: url, message: "Image could not be imported: \(reason)"))
+                problems.append(ImportProblem(
+                    sourceURL: url, message: "Image could not be imported: \(reason)", kind: .imageNotCopied))
             }
 
             guard let asset = snapshot.asset(forURL: url) else {

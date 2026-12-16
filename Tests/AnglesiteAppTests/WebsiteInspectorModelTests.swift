@@ -122,4 +122,98 @@ struct WebsiteInspectorModelTests {
         #expect(!model.isDirty)
         #expect(model.lang == "fr-CA")
     }
+
+    // MARK: - Owner-facing copy (#2292)
+
+    @Test("a title save with no Info.plist says the file is damaged and keeps the edit")
+    func saveTitleWithMissingInfoPlist() async throws {
+        let pkg = try makeFixturePackage(title: "My Site", domain: nil, lang: "en")
+        let model = WebsiteInspectorModel(packageURL: pkg)
+        await model.load()
+        try FileManager.default.removeItem(at: pkg.appendingPathComponent("Info.plist"))
+        model.title = "New Title"
+
+        let saved = await model.saveTitle()
+
+        #expect(!saved)
+        #expect(model.title == "New Title")
+        #expect(model.isDirty)
+        #expect(model.saveError
+            == "Anglesite couldn't save the title because this site's information file is damaged. Your new title is still in the Title field, and your published site is unchanged.")
+        #expect(model.titleFailure?.detail == nil)
+    }
+
+    @Test("a failed language save keeps the raw error for Show Details only")
+    func saveLangFailureCopy() async throws {
+        let pkg = try makeFixturePackage(title: "My Site", domain: nil, lang: "en")
+        let model = WebsiteInspectorModel(packageURL: pkg)
+        await model.load()
+        // A directory where `.site-config` should be makes the write throw.
+        let configURL = pkg.appendingPathComponent("Source/.site-config")
+        try FileManager.default.removeItem(at: configURL)
+        try FileManager.default.createDirectory(at: configURL, withIntermediateDirectories: false)
+        model.lang = "fr"
+
+        let saved = await model.saveLang()
+
+        #expect(!saved)
+        #expect(model.lang == "fr")
+        #expect(model.saveError
+            == "Anglesite couldn't save the website language. Your new language is still in the Language field, and your published site is unchanged. Click in the Language field and press Return to try again.")
+        #expect(model.langFailure?.detail?.isEmpty == false)
+        #expect(model.saveError?.contains(".site-config") == false)
+    }
+
+    @Test("the load and Workers plan copy name a next step that works")
+    func loadAndWorkersPlanCopy() {
+        let error = CocoaError(.fileReadCorruptFile)
+        #expect(WebsiteInspectorFailure.load(error).summary
+            == "Anglesite couldn't read this site's settings. Nothing was changed. Click Try Again.")
+        #expect(WebsiteInspectorFailure.workersPlan(error).summary
+            == "Anglesite couldn't save your Workers plan choice. The switch shows the choice that is saved. Click the switch again to try again.")
+        #expect(WebsiteInspectorFailure.title(error).summary
+            == "Anglesite couldn't save the title. Your new title is still in the Title field, and your published site is unchanged. Click in the Title field and press Return to try again.")
+        #expect(WebsiteInspectorFailure.load(error).detail?.isEmpty == false)
+    }
+
+    @Test("a later successful language save keeps the title failure on screen")
+    func titleFailureSurvivesLanguageSave() async throws {
+        let pkg = try makeFixturePackage(title: "My Site", domain: nil, lang: "en")
+        let model = WebsiteInspectorModel(packageURL: pkg)
+        await model.load()
+        // No Info.plist while the title saves: that save fails.
+        let infoPlist = pkg.appendingPathComponent("Info.plist")
+        let saved = try Data(contentsOf: infoPlist)
+        model.title = "New Title"
+        try FileManager.default.removeItem(at: infoPlist)
+        #expect(await model.saveTitle() == false)
+        #expect(model.titleFailure != nil)
+        // Put the marker back so the layout still finds `Source/` for the language save.
+        try saved.write(to: infoPlist)
+        // Still dirty, so the title failure must stay while another field saves.
+        model.lang = "fr"
+        #expect(await model.saveLang())
+
+        #expect(model.langFailure == nil)
+        #expect(model.titleFailure != nil)
+        #expect(model.saveFailures.count == 1)
+        #expect(model.isDirty)
+    }
+
+    @Test("the title failure clears when the title is no longer dirty")
+    func titleFailureClearsWhenReverted() async throws {
+        let pkg = try makeFixturePackage(title: "My Site", domain: nil, lang: "en")
+        let model = WebsiteInspectorModel(packageURL: pkg)
+        await model.load()
+        let infoPlist = pkg.appendingPathComponent("Info.plist")
+        let saved = try Data(contentsOf: infoPlist)
+        model.title = "New Title"
+        try FileManager.default.removeItem(at: infoPlist)
+        #expect(await model.saveTitle() == false)
+        try saved.write(to: infoPlist)
+
+        model.title = "My Site"
+        #expect(await model.saveTitle())
+        #expect(model.titleFailure == nil)
+    }
 }

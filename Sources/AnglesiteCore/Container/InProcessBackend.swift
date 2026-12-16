@@ -479,8 +479,9 @@ public actor InProcessBackend: SupervisorBackend {
 
         var currentProcess: Process?
         /// The current incarnation's process-group ID when it is its own group leader (how
-        /// Foundation spawns it); `nil` if that couldn't be confirmed, in which case SIGKILL
-        /// escalation falls back to the leader alone. See `terminate`.
+        /// Foundation spawns it), or when the leader has already exited but its group is still
+        /// alive; `nil` if that couldn't be confirmed, in which case SIGKILL escalation falls
+        /// back to the leader alone. See `terminate`.
         var processGroupID: pid_t?
         var stdinWriter: FileHandle?
         var supervisionTask: Task<Void, Never>?
@@ -549,8 +550,19 @@ public actor InProcessBackend: SupervisorBackend {
         entry.currentProcess = process
         entry.processGroupID = nil
         #if canImport(Darwin)
-        let pgid = getpgid(process.processIdentifier)
-        if pgid == process.processIdentifier { entry.processGroupID = pgid }
+        let pid = process.processIdentifier
+        let pgid = getpgid(pid)
+        if pgid == pid {
+            entry.processGroupID = pgid
+        } else if pgid == -1, killpg(pid, 0) == 0 {
+            // The leader exited and Foundation reaped it before `getpgid` ran, so the pid has
+            // no process now. A loaded runner widens this window: a fixture such as
+            // `sh -c 'sleep 60 & exit 0'` gets here after its leader is gone (#2466). A group
+            // that still answers with the leader's pid is the group the leader made, because
+            // a pid is not reused while a group with that ID exists. Record that group, so
+            // that `terminate` can still sweep a descendant that holds the log pipes.
+            entry.processGroupID = pid
+        }
         #endif
 
         // Kick off pipe readers. The `readabilityHandler` runs on a libdispatch queue

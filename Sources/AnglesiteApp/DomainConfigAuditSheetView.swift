@@ -66,8 +66,8 @@ struct DomainConfigAuditSheetView: View {
                 return "\(result.appliedCount) change\(result.appliedCount == 1 ? "" : "s") applied"
             }
             return "\(result.appliedCount) applied, \(result.failedItems.count) failed"
-        case .failed:
-            return "Domain config audit failed"
+        case .failed(let title, _, _):
+            return title
         }
     }
 
@@ -76,9 +76,9 @@ struct DomainConfigAuditSheetView: View {
         case .results:
             return "Review the drift below. Auto-fixable changes can be applied with one click."
         case .succeeded(let result):
-            if let err = result.auditError {
-                return "Post-apply audit failed: \(err)"
-            }
+            // A failed re-check shows as a FailureNote above the lists (#2292); the header
+            // makes no claim about what is left.
+            if result.auditFailure != nil { return nil }
             let findings = result.postAuditFindings.count
             if findings == 0 { return "Post-apply audit: no remaining drift." }
             return "Post-apply audit: \(findings) remaining finding\(findings == 1 ? "" : "s")."
@@ -97,7 +97,7 @@ struct DomainConfigAuditSheetView: View {
         case .auditing:
             VStack(spacing: 8) {
                 ProgressView()
-                Text("Reading this site's domain settings and the live Cloudflare zone…")
+                Text("Comparing this site's address settings with what's live on Cloudflare…")
                     .font(.callout).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -112,14 +112,16 @@ struct DomainConfigAuditSheetView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .succeeded(let result):
             succeededView(result)
-        case .failed(let reason):
+        case .failed(_, let message, let detail):
             VStack(spacing: 12) {
                 Image(systemName: "xmark.circle.fill")
                     .foregroundStyle(.red).font(.largeTitle)
-                Text(reason)
+                Text(message)
                     .font(.callout).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 440)
+                // The raw error stays under Show Details, never in the message (#2292).
+                if let detail { FailureDetailsView(detail: detail).frame(maxWidth: 440) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -131,9 +133,9 @@ struct DomainConfigAuditSheetView: View {
             Image(systemName: "arrow.triangle.2.circlepath")
                 .font(.system(size: 40))
                 .foregroundStyle(.secondary)
-            Text("Check for domain config drift")
+            Text("Check your address settings")
                 .font(.headline)
-            Text("Compares this site's saved domain settings (domain, managed DNS records, edge hardening) against what's actually live on Cloudflare.")
+            Text("Compares the address settings this site expects with what's actually live on Cloudflare.")
                 .font(.callout).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 420)
@@ -149,7 +151,7 @@ struct DomainConfigAuditSheetView: View {
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundStyle(.green).font(.largeTitle)
                 Text("No drift found.").font(.headline)
-                Text("The live Cloudflare zone matches everything in this site's domain settings.")
+                Text("Everything live on Cloudflare matches this site's address settings.")
                     .font(.callout).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -202,9 +204,12 @@ struct DomainConfigAuditSheetView: View {
     private func succeededView(_ result: DomainConfigAuditModel.ReconcileResult) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
+                if let auditFailure = result.auditFailure {
+                    FailureNote(failure: auditFailure, font: .callout)
+                }
                 if result.appliedCount > 0 {
                     Label("\(result.appliedCount) change\(result.appliedCount == 1 ? "" : "s") applied successfully.", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
+                        .labelStyle(.status(.success))
                         .font(.callout)
                 }
 
@@ -214,7 +219,7 @@ struct DomainConfigAuditSheetView: View {
                         ForEach(Array(result.failedItems.enumerated()), id: \.offset) { _, item in
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.description).font(.callout.weight(.medium))
-                                Text(item.error).font(.caption).foregroundStyle(.red)
+                                FailureNote(failure: item.failure)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(10)
@@ -254,6 +259,10 @@ struct DomainConfigAuditSheetView: View {
                 Button("Try Again") {
                     model.retryFromFailed()
                 }
+            case .succeeded(let result) where result.auditFailure != nil || !result.failedItems.isEmpty:
+                // The failure copy's "try again" needs something to click on this screen
+                // (#2447 review): a fresh check brings back what is left as a new plan.
+                Button("Check Again") { model.runAudit() }
             default:
                 EmptyView()
             }

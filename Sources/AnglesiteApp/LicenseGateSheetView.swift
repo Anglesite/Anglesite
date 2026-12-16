@@ -97,7 +97,7 @@ struct LicenseGateSheetView: View {
                 .padding(.horizontal, 6)
 
                 row(title: "All rights reserved", permits: "Nothing without asking",
-                    aiNote: aiInterpretationLabel(LicenseCatalog.allRightsReservedInterpretation),
+                    ai: LicenseCatalog.allRightsReservedInterpretation,
                     choice: .allRightsReserved)
 
                 ForEach(LicenseCatalog.entries) { entry in
@@ -107,12 +107,12 @@ struct LicenseGateSheetView: View {
                         // lookup just falls back to the name itself.
                         title: LocalizedStringKey(entry.name),
                         permits: permitsSummary(for: entry),
-                        aiNote: aiInterpretationLabel(entry.aiInterpretation),
+                        ai: entry.aiInterpretation,
                         choice: .catalog(entry.id))
                 }
 
                 row(title: "Custom…", permits: "Your own terms",
-                    aiNote: aiInterpretationLabel(LicenseCatalog.customLicenseInterpretation), choice: .custom)
+                    ai: LicenseCatalog.customLicenseInterpretation, choice: .custom)
             }
 
             if selection.choice == .custom {
@@ -131,9 +131,10 @@ struct LicenseGateSheetView: View {
             }
 
             if let error = model.licenseGateError {
-                Label(error, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+                Label(error.summary, systemImage: "exclamationmark.triangle.fill")
+                    .labelStyle(.status(.warning))
                     .font(.callout)
+                if let detail = error.detail { FailureDetailsView(detail: detail) }
             }
 
             HStack {
@@ -169,7 +170,7 @@ struct LicenseGateSheetView: View {
     /// The columns line up because every row — including the header — states the same three
     /// explicit frame widths, which is the alignment job `Grid` used to do.
     private func row(
-        title: LocalizedStringKey, permits: LocalizedStringKey, aiNote: LocalizedStringKey,
+        title: LocalizedStringKey, permits: LocalizedStringKey, ai: LicenseCatalog.AIInterpretation,
         choice: Selection.Choice
     ) -> some View {
         Button {
@@ -181,7 +182,7 @@ struct LicenseGateSheetView: View {
                 Text(permits)
                     .font(.caption).foregroundStyle(.secondary)
                     .frame(width: Self.permitsColumnWidth, alignment: .leading)
-                Text(aiNote)
+                Label(aiInterpretationLabel(ai), systemImage: aiInterpretationSymbol(ai))
                     .font(.caption).foregroundStyle(.secondary)
                     .frame(width: Self.aiColumnWidth, alignment: .leading)
             }
@@ -226,9 +227,19 @@ struct LicenseGateSheetView: View {
     /// than a bare bool — see `LicenseCatalog.AIInterpretation`.
     func aiInterpretationLabel(_ interpretation: LicenseCatalog.AIInterpretation) -> LocalizedStringKey {
         switch interpretation {
-        case .permits: return "✅ Permits"
-        case .unclear: return "❔ Unclear"
-        case .prohibits: return "🚫 Prohibits"
+        case .permits: return "Permits"
+        case .unclear: return "Unclear"
+        case .prohibits: return "Prohibits"
+        }
+    }
+
+    /// SF Symbol shown beside `aiInterpretationLabel(_:)` (#2296) — a symbol, not an emoji in
+    /// the text, so the word alone carries the meaning to VoiceOver.
+    func aiInterpretationSymbol(_ interpretation: LicenseCatalog.AIInterpretation) -> String {
+        switch interpretation {
+        case .permits: return "checkmark.circle"
+        case .unclear: return "questionmark.circle"
+        case .prohibits: return "nosign"
         }
     }
 }

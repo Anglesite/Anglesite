@@ -1,0 +1,113 @@
+---
+import { linkAddress, sitePath } from "../lib/site-path";
+
+/**
+ * Content block (#2348): a short item set apart in a box — a service, a product, a team member, a
+ * link to another page. Put several inside `CardGrid` to show them side by side. Static HTML, no
+ * JavaScript.
+ *
+ * The title is plain text, not a heading, so a row of cards doesn't add a run of headings to the
+ * page's outline. With `href`, the title is a link and the whole card can be clicked: the link's
+ * `::after` covers the card (the "block link" pattern), so screen readers still hear one link with
+ * the title as its name, not the whole card read out as a link. Links inside the text stay
+ * clickable above it.
+ *
+ * The picture must be on this site (`/images/…`): the site's CSP allows images from this site
+ * only (`img-src 'self'`), so another site's picture would not show. As in `GalleryImage`,
+ * `imageAlt` is needed: without it the `<img>` has no `alt` at all, and the site's accessibility
+ * checks flag it until it is written.
+ */
+interface Props {
+  /** The card's name, shown in bold at the top. */
+  title?: string;
+  /** Where the card goes when it is clicked: a page on this site (`/services/`) or an `https://` address. */
+  href?: string;
+  /** A picture at the top of the card: a path on this site, such as `/images/cake.jpg`. */
+  image?: string;
+  /** What the picture shows, for people who can't see it. */
+  imageAlt?: string;
+}
+
+const { title, href, image, imageAlt } = Astro.props;
+const name = title?.trim();
+const link = linkAddress(href);
+const picture = sitePath(image);
+const alt = imageAlt?.trim();
+---
+<div class:list={["card", { "card--link": link }]}>
+  {picture && <img class="card-image" src={picture} alt={alt || undefined} loading="lazy" decoding="async" />}
+  {link ? (
+    <p class="card-title"><a class="card-link" href={link}>{name || "Learn more"}</a></p>
+  ) : (
+    name && <p class="card-title">{name}</p>
+  )}
+  <div class="card-body"><slot /></div>
+</div>
+
+<style>
+  .card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--spacing-unit) * 3);
+    padding: calc(var(--spacing-unit) * 5);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    color: var(--color-text);
+  }
+
+  .card-image {
+    display: block;
+    inline-size: calc(100% + var(--spacing-unit) * 10);
+    max-inline-size: none;
+    margin: calc(var(--spacing-unit) * -5) calc(var(--spacing-unit) * -5) 0;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border-start-start-radius: var(--radius-md);
+    border-start-end-radius: var(--radius-md);
+  }
+
+  .card-title {
+    font-family: var(--font-heading);
+    font-weight: 700;
+  }
+
+  .card-link {
+    color: inherit;
+  }
+
+  /* The block link: the title's link covers the whole card. */
+  .card-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+  }
+
+  /* The focus ring goes round the card, which is what the click target looks like. It is drawn in
+     the text colour: every theme pack keeps `--color-primary` at its light value in dark mode, where
+     it can all but vanish (Starfolio's is 1.05:1), and the text colour always stands out. */
+  .card-link:focus-visible {
+    outline: none;
+  }
+
+  .card--link:has(.card-link:focus-visible) {
+    outline: 2px solid var(--color-text);
+    outline-offset: 2px;
+  }
+
+  .card--link:hover .card-link {
+    text-decoration-thickness: 2px;
+  }
+
+  /* Links and buttons in the text stay clickable above the card's link. */
+  .card-body :global(a),
+  .card-body :global(button) {
+    position: relative;
+    z-index: 1;
+  }
+
+  .card-body > :global(* + *) {
+    margin-block-start: calc(var(--spacing-unit) * 3);
+  }
+</style>

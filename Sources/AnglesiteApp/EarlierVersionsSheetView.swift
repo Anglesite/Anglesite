@@ -1,0 +1,181 @@
+import SwiftUI
+import AnglesiteCore
+
+/// Website ▸ Earlier Versions… (#2213, design doc §2): the site's publishes, newest first, and
+/// going back to one. No confirmation step: going back is itself reversible from here (Edit ▸ Undo
+/// Go Back, or going back to the row that was live), so SC 3.3.4 is met without one.
+///
+/// Keyboard: the list takes arrow keys, and Return goes back to the selected version.
+struct EarlierVersionsSheetView: View {
+    @Bindable var model: EarlierVersionsModel
+    /// The live address, for "This changes …".
+    let siteURL: URL?
+    /// Whether the site's articles live in EmDash, so going back changes design and pages only.
+    let isEmDashSite: Bool
+    let onSignIn: () -> Void
+    /// The sheet's own undo manager: the one Edit ▸ Undo uses while the sheet is key.
+    @Environment(\.undoManager) private var undoManager
+
+    var body: some View {
+        VStack(spacing: 0) {
+            SheetHeader(
+                title: String(localized: "Earlier Versions"),
+                subtitle: String(localized: "Go back to a version you published before.")
+            ) {
+                Image(systemName: "clock.arrow.circlepath").font(.title3)
+            }
+            Divider()
+            if model.rows.isEmpty {
+                ContentUnavailableView(
+                    String(localized: "No earlier versions yet"),
+                    systemImage: "clock",
+                    description: Text("Versions appear here each time your site is published."))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                HStack(spacing: 0) {
+                    list.frame(minWidth: 260, idealWidth: 300)
+                    Divider()
+                    detail
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .padding(16)
+                }
+            }
+            Divider()
+            footer
+        }
+        .frame(minWidth: 640, idealWidth: 720, minHeight: 400, idealHeight: 480)
+        .onChange(of: model.selection) { _, _ in
+            Task { await model.loadSelectionDetail() }
+        }
+        .onChange(of: undoManager, initial: true) { _, manager in
+            model.undoManager = manager
+        }
+    }
+
+    // MARK: List
+
+    private var list: some View {
+        List(model.rows, selection: $model.selection) { row in
+            VStack(alignment: .leading, spacing: 2) {
+                HStack {
+                    Text(row.entry.publishedAt, format: .relative(presentation: .named))
+                    if row.isLive {
+                        Text("Live now")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.green)
+                    }
+                }
+                if let changes = changesSummary(row.entry.changedPages) {
+                    Text(changes)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .padding(.vertical, 2)
+            // Shown relatively, spoken absolutely (design doc §6).
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(rowLabel(row))
+            .tag(row.id)
+        }
+        .listStyle(.inset)
+        .accessibilityLabel(Text("Earlier versions"))
+    }
+
+    private func rowLabel(_ row: EarlierVersion) -> String {
+        let date = row.entry.publishedAt.formatted(.dateTime.weekday(.wide).month(.wide).day().hour().minute())
+        var parts = [date]
+        if row.isLive { parts.append(String(localized: "Live now")) }
+        if let changes = changesSummary(row.entry.changedPages) { parts.append(changes) }
+        return parts.joined(separator: ", ")
+    }
+
+    // MARK: Detail
+
+    @ViewBuilder
+    private var detail: some View {
+        if let row = model.selectedRow {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Published \(row.entry.publishedAt, format: .dateTime.weekday(.wide).month(.wide).day().hour().minute())")
+                    .font(.headline)
+                if row.isLive {
+                    Text("Visitors see this version now.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    if let pages = model.pagesChanged(goingBackTo: row) {
+                        Text(pages.isEmpty
+                             ? String(localized: "Your pages will look the same; only design or code will change.")
+                             : String(localized: "These pages will go back to how they were: \(pageList(pages))"))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let siteURL {
+                        Text("This changes \(siteURL.host() ?? siteURL.absoluteString). Your site's files stay as they are.")
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if isEmDashSite {
+                        Text("Your articles stay as they are; this changes the design and pages only.")
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Text("Automatic publishing pauses afterwards, so your newer changes don't replace it.")
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let failure = model.failure {
+                    Label(failure.ownerMessage, systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.primary)
+                        .symbolRenderingMode(.multicolor)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if failure == .signInNeeded {
+                        Button("Sign In to Cloudflare…", action: onSignIn)
+                    }
+                }
+            }
+            .font(.callout)
+        }
+    }
+
+    // MARK: Footer
+
+    private var footer: some View {
+        HStack {
+            Text("Versions older than 30 days aren't kept.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Spacer()
+            if model.isGoingBack {
+                ProgressView().controlSize(.small)
+                    .accessibilityLabel(Text("Going back"))
+            }
+            Button("Done") { model.close() }
+                .keyboardShortcut(.cancelAction)
+            Button("Go Back to This Version") {
+                Task {
+                    await model.goBackToSelection()
+                    if model.failure == nil, let live = model.liveRow {
+                        let date = live.entry.publishedAt.formatted(.dateTime.weekday(.wide).month(.wide).day().hour().minute())
+                        AccessibilityNotification.Announcement(String(localized: "Went back to the version from \(date)")).post()
+                    }
+                }
+            }
+            .keyboardShortcut(.defaultAction)
+            .disabled(model.selectedRow == nil || model.selectedRow?.isLive == true || model.isGoingBack)
+        }
+        .padding(12)
+    }
+
+    // MARK: Copy
+
+    private func changesSummary(_ routes: [String]?) -> String? {
+        guard let routes else { return nil }
+        return routes.isEmpty
+            ? String(localized: "No page changes")
+            : String(localized: "Changed \(pageList(routes))")
+    }
+
+    private func pageList(_ routes: [String]) -> String {
+        let names = routes.map { EarlierVersions.pageName(forRoute: $0) ?? String(localized: "Home") }
+        return names.formatted(.list(type: .and))
+    }
+}

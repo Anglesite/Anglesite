@@ -7,9 +7,13 @@
 # copies don't linger after the build. Source this file, then call stage_dev_image_context "$CTX".
 #
 # The EXIT trap it registers runs in the *caller's* shell (this function is sourced, not
-# subshelled) and overwrites any EXIT trap already set there — fine today since both callers
-# invoke this exactly once and set no other EXIT trap, but worth remembering if a future caller
-# needs its own EXIT cleanup too.
+# subshelled) and overwrites any EXIT trap already set there. The same cleanup command is also
+# left in STAGE_DEV_IMAGE_CLEANUP, so a caller that needs its own EXIT cleanup sets its trap
+# *after* this call and includes "$STAGE_DEV_IMAGE_CLEANUP" in it (vendor-container-image.sh
+# does, for its /tmp copy of the context).
+
+# shellcheck source=SCRIPTDIR/sidecar-manifests.sh
+source "$(dirname "${BASH_SOURCE[0]}")/sidecar-manifests.sh"
 
 # Dependency-free "x.y.z" >= "x.y.z" compare — no jq, no `sort -V` (BSD sort on macOS, this
 # script's only supported platform, doesn't have it). Non-numeric/missing components read as 0,
@@ -58,15 +62,24 @@ stage_dev_image_context() {
     local root
     root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
-    # Honor $ANGLESITE_SIDECAR_SRC for the MCP-server source boundary. The sibling
-    # checkout remains the published Anglesite plugin; ANGLESITE_PLUGIN_SRC remains
-    # a compatibility alias for existing local development environments.
-    local default_sidecar_src="$(cd "$root/.." && pwd)/anglesite"
+    # Honor $ANGLESITE_SIDECAR_SRC for the MCP-server source boundary. ANGLESITE_PLUGIN_SRC
+    # remains a compatibility alias for existing local development environments. The default is
+    # the sibling anglesite-skills checkout. It is not ../anglesite: the sidecar repo was renamed
+    # from Anglesite/anglesite (#1059), and on macOS's case-insensitive file system ../anglesite
+    # is this app checkout (…/Anglesite) itself.
+    local default_sidecar_src="$(cd "$root/.." && pwd)/anglesite-skills"
     local sidecar_src="${ANGLESITE_SIDECAR_SRC:-${ANGLESITE_PLUGIN_SRC:-$default_sidecar_src}}"
 
     if [[ ! -d "$sidecar_src" ]]; then
         echo "ERROR: MCP sidecar source not found at $sidecar_src" >&2
-        echo "       Set ANGLESITE_SIDECAR_SRC or clone github.com/Anglesite/anglesite-skills as a sibling directory named 'anglesite'." >&2
+        echo "       Set ANGLESITE_SIDECAR_SRC or clone github.com/Anglesite/anglesite-skills as a sibling directory named 'anglesite-skills'." >&2
+        exit 1
+    fi
+    # -ef compares device and inode, so this also catches ../anglesite on a case-insensitive
+    # file system, where it is the same directory as this checkout.
+    if [[ "$sidecar_src" -ef "$root" ]]; then
+        echo "ERROR: $sidecar_src is this app checkout, not the MCP sidecar" >&2
+        echo "       Point ANGLESITE_SIDECAR_SRC at a checkout of github.com/Anglesite/anglesite-skills." >&2
         exit 1
     fi
     if [[ ! -f "$sidecar_src/server/index.mjs" || ! -f "$sidecar_src/package.json" ]]; then
@@ -82,21 +95,31 @@ stage_dev_image_context() {
     # only the MCP path silently breaks. Since this staged image is a gitignored local build
     # artifact (never rebuilt automatically), a checkout that predates this requirement would
     # otherwise bake that mismatch into the image with no signal until a `tools/call` fails at
-    # runtime. Matches the CI sidecar pin in .github/workflows/ci.yml — bump both together.
-    require_min_sidecar_version "$sidecar_src" "1.9.0"
+    # runtime. v1.15.0 is the first release with the `duplicateBlock` op (sidecar #476) that the
+    # canvas's Duplicate sends for a block with child blocks (#2351), and with the editText fixes
+    # and editable text runs (sidecar #477-#480) that the block editor's in-canvas text editing
+    # (#2393) needs. v1.15.2 (sidecar #484) raises the floor again: it is the first to accept the
+    # `audio`/`video`/`captions` prop editors the template's blocks.manifest.json declares (#2366).
+    # An older sidecar rejects the whole manifest, so the block editor would offer no blocks.
+    # v1.16.0 (sidecar #487) adds the `get_node_source` read tool that block and outline Copy use
+    # (#2316); with an older sidecar, Copy can't give block Paste anything.
+    # This is the oldest sidecar the app fully works with, not the CI sidecar pin in
+    # .github/workflows/ci.yml: CI can pin a newer release without a change here. Raise it
+    # only when an app feature stops working with an older sidecar.
+    require_min_sidecar_version "$sidecar_src" "1.16.0"
 
     local sidecar_stage="$ctx/mcp-sidecar"
     echo "Staging MCP sidecar from $sidecar_src → $sidecar_stage"
     rm -rf "$sidecar_stage"
     mkdir -p "$sidecar_stage"
 
-    # Copy the sidecar's server/ directory + package manifests (no node_modules, no .git).
+    # Copy the sidecar's server/ directory + package manifest and lockfile(s) (no node_modules,
+    # no .git). container/install-sidecar-deps.sh installs from whichever lockfile it ships.
     rsync -a --delete \
         --exclude='node_modules/' \
         --exclude='.git/' \
         "$sidecar_src/server/" "$sidecar_stage/server/"
-    cp "$sidecar_src/package.json" "$sidecar_stage/"
-    cp "$sidecar_src/package-lock.json" "$sidecar_stage/"
+    stage_sidecar_manifests "$sidecar_src" "$sidecar_stage"
 
     echo "Sidecar staged: $(ls "$sidecar_stage")"
 
@@ -111,11 +134,13 @@ stage_dev_image_context() {
     cp "$root/Resources/Template/package.json" "$template_stage/"
     cp "$root/Resources/Template/package-lock.json" "$template_stage/"
     cp "$root/container/hydrate.sh" "$ctx/hydrate.sh"
+    cp "$root/container/install-sidecar-deps.sh" "$ctx/install-sidecar-deps.sh"
 
     # Clean up the staged sidecar + template + hydrate script on exit (success or failure) so
     # they don't accumulate in the build context. These are gitignored. The trap body is built
     # as a string with the paths substituted now — `local`s go out of scope with this function's
     # stack frame, so a trap naming them by variable (rather than value) would see them unbound
     # by the time EXIT actually fires.
-    trap "rm -rf '$sidecar_stage' '$template_stage' '$ctx/hydrate.sh'" EXIT
+    STAGE_DEV_IMAGE_CLEANUP="rm -rf '$sidecar_stage' '$template_stage' '$ctx/hydrate.sh' '$ctx/install-sidecar-deps.sh'"
+    trap "$STAGE_DEV_IMAGE_CLEANUP" EXIT
 }

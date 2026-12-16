@@ -258,6 +258,33 @@ import SwiftGit2
         #expect(commit.parents.count == 2)
     }
 
+    @Test("resolve() run again on the same conflict re-checks out without a second commit (#2447 review)")
+    func resolveIsIdempotent() async throws {
+        let (_, b, conflict) = try await makeConflict()
+        let resolver = SyncConflictResolver()
+
+        guard case .success = await resolver.resolve(package: b, conflict: conflict, choices: ["file0.txt": .keepMine]) else {
+            Issue.record("first resolve failed"); return
+        }
+        SwiftGit2Bootstrap.ensureInitialized
+        guard case .success(let repo) = Repository.at(b.sourceURL), case .success(let firstHead) = repo.HEAD() else {
+            Issue.record("couldn't read HEAD after the first resolve"); return
+        }
+        // What a failed checkout leaves: the resolution committed, the file on disk stale.
+        try "stale".write(to: b.sourceURL.appendingPathComponent("file0.txt"), atomically: true, encoding: .utf8)
+
+        let second = await resolver.resolve(package: b, conflict: conflict, choices: ["file0.txt": .keepMine])
+        guard case .success = second else {
+            Issue.record("expected the retry to succeed, got \(second)"); return
+        }
+        guard case .success(let secondHead) = repo.HEAD() else {
+            Issue.record("couldn't read HEAD after the retry"); return
+        }
+        #expect(secondHead.oid == firstHead.oid)
+        let content = try String(contentsOf: b.sourceURL.appendingPathComponent("file0.txt"), encoding: .utf8)
+        #expect(content == "b-version")
+    }
+
     @Test("resolve() with keepTheirs commits the other Mac's content")
     func resolveKeepTheirs() async throws {
         let (_, b, conflict) = try await makeConflict()

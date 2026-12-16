@@ -1,5 +1,6 @@
 import { elementInfoFor, type ElementInfo } from "./element-info.js";
 import { showToast } from "./toast.js";
+import { t } from "../strings.js";
 
 export const IMAGE_DROP_TARGET_CLASS = "anglesite-image-drop-target";
 export const IMAGE_DROP_ACTIVE_CLASS = "anglesite-image-drop-active";
@@ -92,8 +93,8 @@ export function wireImageDrop(transport: ImageReplaceTransport, doc: Document = 
       doc.body.appendChild(hint);
     }
     hint.textContent = targets.length > 0
-      ? "Drop onto a highlighted image to replace it, or anywhere else to add it to the page"
-      : "Drop anywhere to add this image to the page";
+      ? t("imageDrop.hint.replaceOrAdd")
+      : t("imageDrop.hint.add");
   };
 
   const clearTargets = (): void => {
@@ -150,17 +151,17 @@ export function wireImageDrop(transport: ImageReplaceTransport, doc: Document = 
     if (pendingReplacements.has(target)) {
       // A replacement for this exact image is already in flight — see the function doc comment
       // for why accepting a second one here could corrupt the first's revert.
-      showToast("Already replacing this image — wait for it to finish");
+      showToast(t("imageDrop.busy"));
       return;
     }
     if (!file) {
       // dragover recognized a file drag via the always-available types/items, but `files` can
       // still come back empty at drop time for some promise-backed drag sources.
-      if (hadFileDrag) showToast("Couldn't read the dropped file");
+      if (hadFileDrag) showToast(t("imageDrop.unreadable"));
       return;
     }
     if (!file.type.startsWith("image/")) {
-      showToast("Choose an image file to replace this image");
+      showToast(t("imageDrop.notImage"));
       return;
     }
     replaceImage(target, file);
@@ -198,13 +199,13 @@ export function wireImageDrop(transport: ImageReplaceTransport, doc: Document = 
       showToast(text);
     };
 
-    const timeoutHandle = setTimeout(() => revertWithToast("Image edit timed out"), REPLY_TIMEOUT_MS);
+    const timeoutHandle = setTimeout(() => revertWithToast(t("imageDrop.timedOut")), REPLY_TIMEOUT_MS);
 
     const reader = new FileReader();
     reader.onload = () => {
       const dataURL = reader.result;
       if (typeof dataURL !== "string") {
-        revertWithToast("Couldn't read the dropped file");
+        revertWithToast(t("imageDrop.unreadable"));
         return;
       }
       void transport
@@ -223,10 +224,10 @@ export function wireImageDrop(transport: ImageReplaceTransport, doc: Document = 
           }
           restoreOriginal();
           clearPending();
-          showToast(reply.detail ?? reply.message ?? reply.reason ?? "Image edit failed");
+          showToast(reply.detail ?? reply.message ?? reply.reason ?? t("imageDrop.failed"));
         });
     };
-    reader.onerror = () => revertWithToast("Couldn't read the dropped file");
+    reader.onerror = () => revertWithToast(t("imageDrop.unreadable"));
     reader.readAsDataURL(file);
   };
 

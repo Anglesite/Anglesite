@@ -68,11 +68,13 @@ public final class NewCommunityWizardModel {
         step == .chooser && !trimmedName.isEmpty && !isNameTaken(trimmedName)
     }
 
-    public var warnings: [String] {
-        progress.compactMap { if case .warning(_, let message) = $0 { return message } else { return nil } }
+    /// The technical detail of each non-fatal build warning — for Show Details and logs only,
+    /// never a row's text: the wizard words each warning from its `ScaffoldProblem` (#2292).
+    public var warningDetails: [String] {
+        progress.compactMap { if case .warning(_, _, let detail) = $0 { return detail } else { return nil } }
     }
 
-    public var hasWarnings: Bool { !warnings.isEmpty }
+    public var hasWarnings: Bool { !warningDetails.isEmpty }
 
     public var didCompleteCleanly: Bool { completedSiteID != nil && !hasWarnings }
 

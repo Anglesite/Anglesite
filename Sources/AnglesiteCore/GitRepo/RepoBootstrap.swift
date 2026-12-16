@@ -34,7 +34,7 @@ public actor RepoBootstrap {
     }
 
     /// One update from the `publish` stream. Terminal events are ``published(_:)``,
-    /// ``needsAuth``, ``blocked(failures:warnings:)``, and ``failed(reason:)`` — the stream
+    /// ``needsAuth``, ``blocked(failures:warnings:)``, and ``failed(reason:kind:)`` — the stream
     /// finishes right after emitting one.
     public enum Event: Sendable, Equatable {
         /// A stage started (or completed, for `.pushing`); `message` is user-facing progress text.
@@ -44,9 +44,10 @@ public actor RepoBootstrap {
         /// The site is on GitHub — either just pushed, or detected as already published (in which
         /// case no other event precedes it).
         case published(RemoteRepo)
-        /// The pipeline stopped; `reason` is the user-facing explanation (a `RepoBootstrapError`'s
-        /// reason when the failure was anticipated, a raw error description otherwise).
-        case failed(reason: String)
+        /// The pipeline stopped. `reason` is the full text for Show Details (a `RepoBootstrapError`'s
+        /// reason when the failure was anticipated, a raw error description otherwise); `kind`
+        /// is what the owner copy uses (#2292).
+        case failed(reason: String, kind: RepoPublishFailureKind = .other)
         /// The source push gate (`SourcePublishGate`, #1959) refused the push — the site's safety
         /// check had been changed, or the source scan found something that must not leave the
         /// Mac. Terminal; the local commit stays. Carries the deploy sheet's structures so the UI
@@ -57,17 +58,23 @@ public actor RepoBootstrap {
     private let provider: RepoProvider
     private let run: RepoCommandRunner
     private let gate: SourcePublishGate
+    private let snapshots: SnapshotBackup.Operations
     private let env = URL(fileURLWithPath: "/usr/bin/env")
 
     /// Injection seam for tests: pass a fake ``RepoProvider`` and ``RepoCommandRunner`` to drive
     /// the pipeline without touching GitHub or spawning processes. Production wiring comes from
     /// ``live(supervisor:logCenter:)``. `gate` runs before the first push (#1959); its default,
     /// `SourcePublishGate.live`, scans in the site's registered runtime and refuses the push when
-    /// there is none — there is no "no gate" value.
-    public init(provider: RepoProvider, run: @escaping RepoCommandRunner, gate: SourcePublishGate = .live) {
+    /// there is none — there is no "no gate" value. `snapshots` sends the current files only
+    /// when the owner chose that (#2350); tests inject fakes.
+    public init(
+        provider: RepoProvider, run: @escaping RepoCommandRunner, gate: SourcePublishGate = .live,
+        snapshots: SnapshotBackup.Operations = .live
+    ) {
         self.provider = provider
         self.run = run
         self.gate = gate
+        self.snapshots = snapshots
     }
 
     #if canImport(Darwin)
@@ -100,7 +107,7 @@ public actor RepoBootstrap {
             case .success(let created):
                 repo = created
             case .failure(let error):
-                throw RepoBootstrapError(reason: "git init failed.\n\(error.localizedDescription)")
+                throw RepoBootstrapError(reason: "git init failed.\n\(error.localizedDescription)", kind: .historyFailed)
             }
         }
 
@@ -112,7 +119,7 @@ public actor RepoBootstrap {
         // directory (e.g. config/.env.local) would be invisible to both the check below and the
         // staging loop, silently committing it.
         guard case .success(let entries) = repo.status(options: [.includeUntracked, .recurseUntrackedDirs]) else {
-            throw RepoBootstrapError(reason: "Couldn't read git status.")
+            throw RepoBootstrapError(reason: "Couldn't read git status.", kind: .historyFailed)
         }
         let dirty = !entries.isEmpty
         guard noCommits || dirty else { return }
@@ -121,7 +128,7 @@ public actor RepoBootstrap {
         // path, which reliably failed with "nothing to commit" in this case. Silently proceeding
         // would create a real (but empty) GitHub repository where publish previously refused.
         guard dirty else {
-            throw RepoBootstrapError(reason: "Nothing to commit — the site directory is empty.")
+            throw RepoBootstrapError(reason: "Nothing to commit — the site directory is empty.", kind: .emptySite)
         }
 
         // Refuse to stage likely-secret files. Staging everything would otherwise sweep
@@ -130,18 +137,18 @@ public actor RepoBootstrap {
         let secrets = Self.dotenvFiles(inStatus: entries)
         guard secrets.isEmpty else {
             throw RepoBootstrapError(reason: "Refusing to publish: \(secrets.joined(separator: ", ")) "
-                + "would be committed. Add \(secrets.count == 1 ? "it" : "them") to .gitignore first.")
+                + "would be committed. Add \(secrets.count == 1 ? "it" : "them") to .gitignore first.", kind: .secretFiles)
         }
 
         emit(.progress(step: .committing, message: "Committing your site…"))
         for entry in entries {
             if entry.status.contains(.workTreeDeleted), let path = Self.statusPath(entry) {
                 if case .failure(let error) = repo.remove(path: path) {
-                    throw RepoBootstrapError(reason: "git rm failed for \(path).\n\(error.localizedDescription)")
+                    throw RepoBootstrapError(reason: "git rm failed for \(path).\n\(error.localizedDescription)", kind: .historyFailed)
                 }
             } else if let path = Self.statusPath(entry) {
                 if case .failure(let error) = repo.add(path: path) {
-                    throw RepoBootstrapError(reason: "git add failed for \(path).\n\(error.localizedDescription)")
+                    throw RepoBootstrapError(reason: "git add failed for \(path).\n\(error.localizedDescription)", kind: .historyFailed)
                 }
             }
         }
@@ -155,10 +162,10 @@ public actor RepoBootstrap {
             await GitIdentity.logSubstitution(signatureFallback)
             signature = signatureFallback
         } else {
-            throw RepoBootstrapError(reason: "No git identity configured (user.name/user.email).")
+            throw RepoBootstrapError(reason: "No git identity configured (user.name/user.email).", kind: .noIdentity)
         }
         guard case .success = repo.commit(message: "Initial commit", signature: signature) else {
-            throw RepoBootstrapError(reason: "git commit failed.")
+            throw RepoBootstrapError(reason: "git commit failed.", kind: .historyFailed)
         }
     }
 
@@ -194,7 +201,7 @@ public actor RepoBootstrap {
         if inside?.exitCode != 0 {
             emit(.progress(step: .initializing, message: "Initializing git repository…"))
             let initR = try await run(env, ["git", "init"], source)
-            guard initR.exitCode == 0 else { throw RepoBootstrapError(reason: "git init failed.\n\(initR.stderr)") }
+            guard initR.exitCode == 0 else { throw RepoBootstrapError(reason: "git init failed.\n\(initR.stderr)", kind: .historyFailed) }
         }
 
         let head = try? await run(env, ["git", "rev-parse", "HEAD"], source)
@@ -209,14 +216,14 @@ public actor RepoBootstrap {
         let secrets = Self.dotenvFiles(inPorcelain: status.stdout)
         guard secrets.isEmpty else {
             throw RepoBootstrapError(reason: "Refusing to publish: \(secrets.joined(separator: ", ")) "
-                + "would be committed. Add \(secrets.count == 1 ? "it" : "them") to .gitignore first.")
+                + "would be committed. Add \(secrets.count == 1 ? "it" : "them") to .gitignore first.", kind: .secretFiles)
         }
 
         emit(.progress(step: .committing, message: "Committing your site…"))
         let add = try await run(env, ["git", "add", "-A"], source)
-        guard add.exitCode == 0 else { throw RepoBootstrapError(reason: "git add failed.\n\(add.stderr)") }
+        guard add.exitCode == 0 else { throw RepoBootstrapError(reason: "git add failed.\n\(add.stderr)", kind: .historyFailed) }
         let commit = try await run(env, ["git", "commit", "-m", "Initial commit"], source)
-        guard commit.exitCode == 0 else { throw RepoBootstrapError(reason: "git commit failed.\n\(commit.stderr)") }
+        guard commit.exitCode == 0 else { throw RepoBootstrapError(reason: "git commit failed.\n\(commit.stderr)", kind: .historyFailed) }
     }
 
     /// Paths in `git status --porcelain` output whose filename is a dotenv secret (`.env` or
@@ -253,7 +260,12 @@ public actor RepoBootstrap {
     /// yields `.published(existing)` with no side effects. `siteID` keys the gate's runtime lookup
     /// (#1959) — the scan runs in the site's container, on the commit `ensureCommittable` just
     /// made, so what's scanned is exactly what would be pushed.
-    public nonisolated func publish(siteID: String, source: URL, repoName: String, isPrivate: Bool) -> AsyncStream<Event> {
+    ///
+    /// `snapshot: true` (#2350) sends the current files only, as one commit, so earlier commits
+    /// that held an environment file never leave the Mac. The gate then skips its history check.
+    public nonisolated func publish(
+        siteID: String, source: URL, repoName: String, isPrivate: Bool, snapshot: Bool = false
+    ) -> AsyncStream<Event> {
         AsyncStream { continuation in
             let task = Task {
                 let emit: @Sendable (Event) -> Void = { continuation.yield($0) }
@@ -271,31 +283,62 @@ public actor RepoBootstrap {
                     try await self.ensureCommittable(source: source, emit: emit)
                     emit(.progress(step: .scanning, message: "Checking your site before it leaves this Mac…"))
                     switch await self.gate.check(
-                        siteID: siteID, sourceDirectory: source, configDirectory: nil, source: "publish:\(siteID)"
+                        siteID: siteID, sourceDirectory: source, configDirectory: nil, source: "publish:\(siteID)",
+                        includeHistory: !snapshot
                     ) {
                     case .passed:
                         break
                     case .blocked(let failures, let warnings):
                         emit(.blocked(failures: failures, warnings: warnings)); continuation.finish(); return
                     case .error(let reason):
-                        emit(.failed(reason: reason)); continuation.finish(); return
+                        emit(.failed(reason: reason, kind: .safetyCheckUnavailable)); continuation.finish(); return
+                    case .siteNotRunning:
+                        emit(.failed(reason: SourcePublishGate.siteNotRunningReason, kind: .siteNotRunning))
+                        continuation.finish(); return
                     }
                     emit(.progress(step: .creatingRepo, message: "Creating private repository on GitHub…"))
                     // Sanitize the display name: callers pass human names ("My Cool Site!"); GitHub
                     // repo names must be URL-safe slugs, so derive one via SiteSlug.
                     let slug = SiteSlug.derive(from: repoName)
-                    let created = try await self.provider.createAndPush(name: slug, isPrivate: isPrivate, source: source)
+                    let created: RemoteRepo
+                    if snapshot {
+                        created = try await self.publishSnapshot(siteID: siteID, slug: slug, isPrivate: isPrivate, source: source)
+                    } else {
+                        created = try await self.provider.createAndPush(name: slug, isPrivate: isPrivate, source: source)
+                    }
                     emit(.progress(step: .pushing, message: "Pushed to \(created.url.absoluteString)"))
                     emit(.published(created))
                 } catch let err as RepoBootstrapError {
-                    emit(.failed(reason: err.reason))
+                    emit(.failed(reason: err.reason, kind: err.kind))
                 } catch {
-                    emit(.failed(reason: "\(error)"))
+                    emit(.failed(reason: "\(error)", kind: .other))
                 }
                 continuation.finish()
             }
             continuation.onTermination = { _ in task.cancel() }
         }
+    }
+
+    /// Creates the repository, then sends one snapshot commit of the current files (#2350).
+    private func publishSnapshot(siteID: String, slug: String, isPrivate: Bool, source: URL) async throws -> RemoteRepo {
+        guard let branch = await snapshots.currentBranch(source) else {
+            throw RepoBootstrapError(reason: "Anglesite couldn't tell which version of this site to publish.")
+        }
+        let created = try await provider.create(name: slug, isPrivate: isPrivate, source: source)
+        let log = "publish:\(siteID)"
+        // The repository now exists and `origin` points at it, so a second "Publish to GitHub"
+        // reports it as published. Say how to send the site instead (#2384 review); Back Up
+        // refuses `main`, so only suggest it elsewhere.
+        func failure(_ reason: String) -> RepoBootstrapError {
+            let next = branch == "main" ? "" : " Back Up sends it there."
+            return RepoBootstrapError(
+                reason: "Created \(created.url.absoluteString), but couldn't send the site: \(reason)"
+                    + (reason.hasSuffix(".") ? "" : ".") + next)
+        }
+        if case .failed(let reason) = await snapshots.prepare(source, branch, log) { throw failure(reason) }
+        let subject = "Publish \(ISO8601DateFormatter().string(from: Date()))"
+        if case .failed(let reason) = await snapshots.push(source, branch, subject, log) { throw failure(reason) }
+        return created
     }
 
     /// Production wiring. On Darwin, repo creation + push run in-process via `HTTPRepoProvider`

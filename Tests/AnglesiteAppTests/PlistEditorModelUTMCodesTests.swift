@@ -70,7 +70,8 @@ struct PlistEditorModelUTMCodesTests {
         ]
         let saved = await model.saveUTMCodes()
         #expect(saved == false)
-        #expect(model.utmCodesError != nil)
+        #expect(model.utmCodesError == "One of your UTM campaigns isn't valid, so none were saved. Your published site is unchanged. Show Details names the campaign. Fix it, then save again.")
+        #expect(model.utmCodesErrorDetail?.isEmpty == false)
         #expect(model.isUTMCodesDirty == true)
     }
 

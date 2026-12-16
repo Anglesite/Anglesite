@@ -54,7 +54,8 @@ struct DomainSheetView: View {
         case .applying(let domain):
             return "Updating \(domain)…"
         case .failed:
-            return "Couldn't read DNS records"
+            // The body says which step failed: reading, adding or deleting (#2292).
+            return "Couldn't finish"
         }
     }
 
@@ -82,7 +83,7 @@ struct DomainSheetView: View {
         case .idle:
             domainInputForm
         case .resolvingZone:
-            progressView("Resolving zone and reading DNS records…")
+            progressView("Finding your address and reading its settings…")
         case .loaded:
             recordList
         case .addingRecord(let draft, _, _):
@@ -91,11 +92,14 @@ struct DomainSheetView: View {
             deleteConfirmation(record)
         case .applying:
             progressView("Updating DNS records…")
-        case .failed(let reason):
+        case .failed(let failure):
             VStack(spacing: 12) {
                 Image(systemName: "xmark.circle.fill").foregroundStyle(.red).font(.largeTitle)
-                Text(reason).font(.callout).foregroundStyle(.secondary)
+                Text(failure.summary).font(.callout).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center).frame(maxWidth: 420)
+                if let detail = failure.detail {
+                    FailureDetailsView(detail: detail).frame(maxWidth: 420)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -113,8 +117,8 @@ struct DomainSheetView: View {
         VStack(spacing: 16) {
             Spacer()
             Image(systemName: "globe").font(.system(size: 40)).foregroundStyle(.secondary)
-            Text("Enter the domain to manage").font(.headline)
-            Text("The domain must be managed in Cloudflare. Your API token needs Zone DNS Read and Edit permissions.")
+            Text("Enter the address to manage").font(.headline)
+            Text("The address must be in your Cloudflare account. If Anglesite can't read it, sign in to Cloudflare again in Settings.")
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 400)
             // Outside a Form, a hidden label never reaches the AX tree (verified by attribute
             // dump, #1734) — the explicit label is what VoiceOver announces.
@@ -136,7 +140,7 @@ struct DomainSheetView: View {
                 } label: {
                     Label("Use this domain as your Bluesky handle", systemImage: "at")
                 }
-                .help("Verifies via /.well-known/atproto-did when the site is published here; otherwise adds a DNS record.")
+                .help("Proves to Bluesky that this address is yours.")
                 .disabled(model.isRunning)
                 Button {
                     model.beginAddRecord(context: .google)
@@ -149,7 +153,7 @@ struct DomainSheetView: View {
                 } label: {
                     Label("Set up email", systemImage: "envelope")
                 }
-                .help("Recommend an email provider and pre-fill its DNS records")
+                .help("Recommends an email provider and fills in the settings it needs")
                 .disabled(model.isRunning)
                 Spacer()
                 Button {
@@ -157,7 +161,7 @@ struct DomainSheetView: View {
                 } label: {
                     Label("Refresh", systemImage: "arrow.clockwise")
                 }
-                .help("Reload DNS records for this domain")
+                .help("Reload this address's settings")
                 .disabled(model.isRunning)
                 Button {
                     model.beginAddRecord(context: .generic)
@@ -249,9 +253,13 @@ struct DomainSheetView: View {
             Button(role: .destructive) {
                 model.beginDelete(record)
             } label: {
-                Image(systemName: "trash")
+                Label("Delete record", systemImage: "trash")
+                    .labelStyle(.iconOnly)
+                    .minimumHitRegion()
             }
             .buttonStyle(.borderless)
+            .help("Delete record")
+            .accessibilityLabel("Delete \(DNSRecordLabeler.label(for: record))")
         }
         .padding(10)
         .background(Color.secondary.opacity(0.06))
@@ -315,7 +323,7 @@ struct DomainSheetView: View {
         HStack {
             switch model.phase {
             case .idle:
-                Button("Load records") { model.resolveAndLoad() }
+                Button("Load Records") { model.resolveAndLoad() }
                     .disabled(model.domainInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .buttonStyle(.borderedProminent)
             case .addingRecord(let draft, _, _):

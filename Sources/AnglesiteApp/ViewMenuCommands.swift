@@ -12,6 +12,10 @@ struct InspectorPanelActions {
     /// is open, unlike the selection inspector which gates on `isAvailable`.
     let isWebsiteShown: Bool
     let toggleWebsite: @MainActor () -> Void
+    /// Setup task list visibility (#2312) — the third kind sharing the panel, mutually exclusive
+    /// with the other two. Always available while a site is open.
+    let isSetupShown: Bool
+    let toggleSetup: @MainActor () -> Void
 }
 
 private struct FocusedInspectorPanelKey: FocusedValueKey { typealias Value = InspectorPanelActions }
@@ -88,6 +92,12 @@ struct ViewMenuCommands: Commands {
                 inspectorPanel?.toggleWebsite()
             }
             .keyboardShortcut("j", modifiers: [.command, .option])
+            .disabled(inspectorPanel == nil)
+
+            Button(inspectorPanel?.isSetupShown == true ? "Hide Setup Tasks" : "Show Setup Tasks") {
+                inspectorPanel?.toggleSetup()
+            }
+            .keyboardShortcut("k", modifiers: [.command, .option])
             .disabled(inspectorPanel == nil)
 
             Divider()

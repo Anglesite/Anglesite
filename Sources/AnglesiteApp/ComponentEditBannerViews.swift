@@ -19,9 +19,12 @@ struct ComponentConflictBanner: View {
             Button {
                 model.conflict = false
             } label: {
-                Image(systemName: "xmark.circle.fill")
+                Label("Dismiss", systemImage: "xmark.circle.fill")
+                    .labelStyle(.iconOnly)
+                    .minimumHitRegion()
             }
             .buttonStyle(.plain)
+            .help("Dismiss")
             .foregroundStyle(.secondary)
         }
         .padding(8)
@@ -34,15 +37,20 @@ struct ComponentConflictBanner: View {
 /// routine write failure never takes over the whole editor (see `ComponentEditorModel.writeError`).
 struct ComponentWriteErrorBanner: View {
     @Bindable var model: ComponentEditorModel
-    let message: String
+    let failure: OwnerFacingCopy.Failure
+    /// What the close button does. `nil` clears `model.writeError`.
+    var dismiss: (() -> Void)? = nil
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: "exclamationmark.triangle").foregroundStyle(.red)
-            Text(message).font(.caption)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(failure.summary).font(.caption)
+                if let detail = failure.detail { FailureDetailsView(detail: detail) }
+            }
             Spacer()
             Button {
-                model.writeError = nil
+                if let dismiss { dismiss() } else { model.writeError = nil }
             } label: {
                 Image(systemName: "xmark.circle.fill")
             }

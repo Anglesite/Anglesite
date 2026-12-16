@@ -14,7 +14,7 @@ struct ATProtoOAuthClientTests {
     private let authorizationEndpoint = URL(string: "https://pds.example/oauth/authorize")!
     private let tokenEndpoint = URL(string: "https://pds.example/oauth/token")!
     private let clientID = URL(string: "https://auth.anglesite.dwk.io/atproto/client-metadata.json")!
-    private let redirectURI = URL(string: "io.dwk.anglesite://oauth-callback")!
+    private let redirectURI = ATProtoOAuthConfiguration.redirectURI
 
     private func response(_ code: Int, url: URL, headers: [String: String] = [:]) -> HTTPURLResponse {
         HTTPURLResponse(url: url, statusCode: code, httpVersion: nil, headerFields: headers)!
@@ -66,7 +66,7 @@ struct ATProtoOAuthClientTests {
         }
         let request = try await client.pushAuthorizationRequest(
             parEndpoint: parEndpoint, authorizationEndpoint: authorizationEndpoint,
-            tokenEndpoint: tokenEndpoint, scope: "atproto transition:generic", dpopKeyPair: DPoPKeyPair())
+            tokenEndpoint: tokenEndpoint, scope: ATProtoOAuthScope.requested, dpopKeyPair: DPoPKeyPair())
 
         #expect(capturedRequest?.url == parEndpoint)
         #expect(capturedRequest?.httpMethod == "POST")
@@ -74,7 +74,10 @@ struct ATProtoOAuthClientTests {
         #expect(form["response_type"] == "code")
         #expect(form["client_id"] == clientID.absoluteString)
         #expect(form["redirect_uri"] == redirectURI.absoluteString)
-        #expect(form["scope"] == "atproto transition:generic")
+        // The granular scope carries `?`, `&`, `=`, `*` and `/` inside one form value; an unescaped
+        // `&` or `=` would split it into bogus form fields on the server (#2347).
+        #expect(form["scope"] == ATProtoOAuthScope.requested)
+        #expect(capturedBody?.contains("action=update") == false)
         #expect(form["code_challenge_method"] == "S256")
         #expect(form["code_challenge"]?.isEmpty == false)
         #expect(form["state"]?.isEmpty == false)
@@ -177,14 +180,14 @@ struct ATProtoOAuthClientTests {
     @Test("a matching state yields the code")
     func callbackMatchingState() throws {
         let request = makeRequest()
-        let callback = URL(string: "io.dwk.anglesite://oauth-callback?code=xyz&state=abc123")!
+        let callback = URL(string: "https://auth.anglesite.dwk.io/atproto-callback?code=xyz&state=abc123")!
         #expect(try ATProtoOAuthClient.authorizationCode(from: callback, matching: request) == "xyz")
     }
 
     @Test("a mismatched state throws .stateMismatch, never returns the code")
     func callbackMismatchedState() {
         let request = makeRequest()
-        let callback = URL(string: "io.dwk.anglesite://oauth-callback?code=xyz&state=WRONG")!
+        let callback = URL(string: "https://auth.anglesite.dwk.io/atproto-callback?code=xyz&state=WRONG")!
         #expect(throws: ATProtoOAuthError.stateMismatch) {
             _ = try ATProtoOAuthClient.authorizationCode(from: callback, matching: request)
         }
@@ -193,7 +196,7 @@ struct ATProtoOAuthClientTests {
     @Test("an error query param throws .callbackDenied when the state matches")
     func callbackDenied() {
         let request = makeRequest()
-        let callback = URL(string: "io.dwk.anglesite://oauth-callback?error=access_denied&state=abc123")!
+        let callback = URL(string: "https://auth.anglesite.dwk.io/atproto-callback?error=access_denied&state=abc123")!
         #expect(throws: ATProtoOAuthError.callbackDenied("access_denied")) {
             _ = try ATProtoOAuthClient.authorizationCode(from: callback, matching: request)
         }
@@ -202,7 +205,7 @@ struct ATProtoOAuthClientTests {
     @Test("an error query param with a non-matching state throws .stateMismatch, not .callbackDenied")
     func callbackErrorWithMismatchedStateIsStateMismatch() {
         let request = makeRequest()
-        let callback = URL(string: "io.dwk.anglesite://oauth-callback?error=access_denied&state=WRONG")!
+        let callback = URL(string: "https://auth.anglesite.dwk.io/atproto-callback?error=access_denied&state=WRONG")!
         #expect(throws: ATProtoOAuthError.stateMismatch) {
             _ = try ATProtoOAuthClient.authorizationCode(from: callback, matching: request)
         }
@@ -211,7 +214,7 @@ struct ATProtoOAuthClientTests {
     @Test("a matching state but missing code throws .missingAuthorizationCode")
     func callbackMissingCode() {
         let request = makeRequest()
-        let callback = URL(string: "io.dwk.anglesite://oauth-callback?state=abc123")!
+        let callback = URL(string: "https://auth.anglesite.dwk.io/atproto-callback?state=abc123")!
         #expect(throws: ATProtoOAuthError.missingAuthorizationCode) {
             _ = try ATProtoOAuthClient.authorizationCode(from: callback, matching: request)
         }

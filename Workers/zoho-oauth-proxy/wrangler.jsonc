@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Zoho OAuth token proxy (#2380). Deployed by the app maintainer. Zoho's device sign-in needs
+  // the client secret for the token and refresh calls, and a secret in the app binary could be
+  // extracted, so this Worker holds it and adds it to those two calls. It keeps no state and
+  // logs no tokens.
+  "name": "anglesite-zoho-oauth-proxy",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-07-15",
+  "observability": { "enabled": true },
+  "routes": [{ "pattern": "zoho.anglesite.dwk.io", "custom_domain": true }],
+  "vars": {
+    // The Anglesite client from the Zoho API Console ("Non-browser" type, multi-DC on, with
+    // "Use the same OAuth credentials for all data centers"). Empty until it is registered.
+    "ZOHO_CLIENT_ID": ""
+  }
+  // Secrets (`npx wrangler secret put <NAME>`):
+  //   ZOHO_CLIENT_SECRET   that client's secret
+}

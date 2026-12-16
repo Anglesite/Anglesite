@@ -30,6 +30,10 @@ struct ChatView: View {
             header
             Divider()
             messagesList
+            if let proposals = model.proposals, !proposals.pending.isEmpty {
+                Divider()
+                ProposalCardsView(inbox: proposals)
+            }
             Divider()
             inputBar
         }
@@ -72,7 +76,7 @@ struct ChatView: View {
                     // `.keyboardShortcut(.defaultAction)` (#1738's shape).
                     Button("Cancel") { model.dismissConflictPrompt() }
                         .keyboardShortcut(.cancelAction)
-                    Button("Undo anyway", role: .destructive) {
+                    Button("Undo Anyway", role: .destructive) {
                         Task { await model.confirmConflictUndo() }
                     }
                 }
@@ -98,7 +102,7 @@ struct ChatView: View {
                     .accessibilityValue(usageSummary(usage))
             }
             Menu {
-                Button("Reset conversation", role: .destructive) {
+                Button("Reset Conversation", role: .destructive) {
                     Task { await model.resetConversation() }
                 }
             } label: {
@@ -125,9 +129,9 @@ struct ChatView: View {
                     if let error = model.lastError, !model.messages.contains(where: { $0.role == .error && $0.content == error }) {
                         // Surface a one-shot inline error if the model has set lastError but
                         // didn't materialize a message for it (e.g. couldn't even spawn).
-                        Text(error)
+                        StatusLabel(error, tone: .danger)
                             .font(.callout)
-                            .foregroundStyle(.red)
+                        if let detail = model.lastErrorDetail { FailureDetailsView(detail: detail) }
                     }
                     // Sentinel for scroll-anchoring during streaming. Tracks the bottom edge
                     // even as the latest assistant message grows char-by-char.
@@ -178,13 +182,14 @@ struct ChatView: View {
                 .onSubmit(submitIfReady)
                 .disabled(model.isStreaming)
             if model.isStreaming {
-                Button("Cancel response", systemImage: "stop.fill") {
+                // Bordered, not a filled red button (#2296): stopping a reply removes no data,
+                // and Meridian keeps red for actions that do.
+                Button("Cancel Response", systemImage: "stop.fill") {
                     model.cancel()
                 }
                 .labelStyle(.iconOnly)
-                .help("Cancel response")
-                .buttonStyle(.borderedProminent)
-                .tint(.red)
+                .help("Cancel Response")
+                .buttonStyle(.bordered)
             } else {
                 Button("Send", systemImage: "paperplane.fill") {
                     submitIfReady()
@@ -206,7 +211,7 @@ struct ChatView: View {
                 Toggle(kind.rawValue.capitalized, isOn: kindBinding(for: kind))
             }
             Divider()
-            Button("Clear filter") { activeKinds = nil }
+            Button("Clear Filter") { activeKinds = nil }
                 .disabled(activeKinds == nil)
         } label: {
             Image(systemName: activeKinds != nil
@@ -571,4 +576,45 @@ private actor PreviewAssistant: ConversationalAssistant {
         assistant: PreviewAssistant()
     ))
         .frame(width: 420, height: 560)
+}
+
+/// The assistant's waiting proposals (#2318), pinned between the transcript and the input so they
+/// stay in view while the conversation scrolls. Each is a `SuggestionCard`; nothing changes on the
+/// site until the owner chooses Use Suggestion, and that change is one ⌘Z step.
+private struct ProposalCardsView: View {
+    let inbox: AssistantProposalInbox
+
+    var body: some View {
+        // Not a ScrollView: the chat waits for each decision, so there is normally one card.
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(inbox.pending) { proposal in
+                let card = AssistantProposalCopy.card(for: proposal)
+                let editable = proposal.kind.isEditable
+                SuggestionCard(
+                    label: card.label,
+                    source: SuggestionCard.onDeviceSource,
+                    detail: card.detail,
+                    suggestion: card.text,
+                    emptyExplanation: card.emptyExplanation,
+                    fieldLabel: card.fieldLabel,
+                    isBusy: inbox.applying.contains(proposal.id),
+                    canEdit: editable,
+                    failureMessage: inbox.failed.contains(proposal.id) ? AssistantProposalCopy.failedMessage : nil,
+                    // An empty proposal here *clears* the value, so it gets the normal Use
+                    // Suggestion button rather than the block inspector's Keep Empty.
+                    emptyIsCurrent: false,
+                    // A summary-only card (a theme, a plan) shows the app's wording of the
+                    // change; what runs is the tool's own change, so it gets the raw text.
+                    onUse: { text in
+                        Task { await inbox.accept(proposal.id, text: editable ? text : proposal.text) }
+                    },
+                    onDismiss: { inbox.dismiss(proposal.id) })
+                .id(proposal.id)
+            }
+        }
+        .padding(12)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("Suggestions waiting for you"))
+    }
 }

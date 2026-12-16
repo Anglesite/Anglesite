@@ -15,14 +15,14 @@ public enum E2EPrerequisites {
     }
 
     /// The sibling Anglesite plugin checkout (MCP server + `node_modules`), or `nil` if absent.
-    /// Priority: explicit `ANGLESITE_PLUGIN_PATH` (CI), then `../anglesite` relative to the test's
+    /// Priority: explicit `ANGLESITE_PLUGIN_PATH` (CI), then `../anglesite-skills` relative to the test's
     /// CWD (the package root under `swift test`).
     public static func locateSiblingPlugin() -> URL? {
         let env = ProcessInfo.processInfo.environment["ANGLESITE_PLUGIN_PATH"]
         let candidate: URL = {
             if let env, !env.isEmpty { return URL(fileURLWithPath: env, isDirectory: true) }
             let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
-            return cwd.deletingLastPathComponent().appendingPathComponent("anglesite", isDirectory: true)
+            return cwd.deletingLastPathComponent().appendingPathComponent("anglesite-skills", isDirectory: true)
         }()
         // The check must reflect "can the server actually boot", not just "is there a checkout".
         // `server/apply-edit-dispatcher.mjs` eagerly imports `optimize-images.mjs`, which eagerly
@@ -30,13 +30,20 @@ public enum E2EPrerequisites {
         // install) crashes the server on load before it ever listens. Gating on both the MCP SDK and
         // `sharp` means an incomplete install yields a *skip* with a clear reason instead of an
         // opaque connect timeout. (CI installs deps fresh, so this only bites stale local checkouts.)
-        let bootCriticalDeps = ["@modelcontextprotocol/sdk", "sharp"]
+        // The MCP SDK is `@modelcontextprotocol/sdk` in older sidecars and the split v2 packages in
+        // newer ones (v1.14.0 and later): `server/index-tools.mjs` imports `@modelcontextprotocol/server`
+        // and `server/http-server.mjs` imports `@modelcontextprotocol/node`. Accept either generation
+        // (checking only the old name would make every gated E2E test skip silently on a newer pin),
+        // but require both v2 packages so a partial install skips instead of timing out.
+        func installed(_ dep: String) -> Bool {
+            FileManager.default.fileExists(
+                atPath: candidate.appendingPathComponent("node_modules/\(dep)").path)
+        }
         guard FileManager.default.isReadableFile(
                 atPath: candidate.appendingPathComponent("server/index.mjs").path),
-              bootCriticalDeps.allSatisfy({ dep in
-                  FileManager.default.fileExists(
-                    atPath: candidate.appendingPathComponent("node_modules/\(dep)").path)
-              })
+              (installed("@modelcontextprotocol/server") && installed("@modelcontextprotocol/node"))
+                || installed("@modelcontextprotocol/sdk"),
+              installed("sharp")
         else { return nil }
         return candidate
     }

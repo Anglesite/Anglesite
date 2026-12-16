@@ -41,10 +41,14 @@ public struct CloudflareAPITokenVerifier: TokenVerifying {
         // the user's token. A genuinely invalid token comes back as 401 with `success:false`, which
         // falls through to the envelope check below and is correctly classified as `.invalidToken`.
         if http.statusCode == 429 || http.statusCode >= 500 {
-            return .failure(.unavailable("Cloudflare is unavailable right now (HTTP \(http.statusCode)). Try again in a moment."))
+            return .failure(.unavailable(
+                "Cloudflare is busy, so Anglesite couldn't check your token. Your token wasn't saved. Try again in a few minutes.",
+                detail: "Cloudflare answered HTTP \(http.statusCode) to user/tokens/verify."))
         }
         guard let envelope = try? JSONDecoder().decode(VerifyEnvelope.self, from: data) else {
-            return .failure(.unavailable("Cloudflare returned an unexpected response while checking the token."))
+            return .failure(.unavailable(
+                "Anglesite couldn't read Cloudflare's answer while it checked your token. Your token wasn't saved. Try again in a few minutes.",
+                detail: "The user/tokens/verify reply (HTTP \(http.statusCode)) isn't a token-verify envelope."))
         }
         guard envelope.success, envelope.result?.status == "active" else {
             return .failure(.invalidToken)

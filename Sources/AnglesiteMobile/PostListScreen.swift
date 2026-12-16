@@ -25,11 +25,21 @@ struct PostListScreen: View {
                 } description: {
                     Text("Your site needs you to sign in again before your posts can be shown.")
                 }
-            case .failed(let message, previous: let previous) where previous.isEmpty:
+            case .failed(let failure, previous: let previous) where previous.isEmpty:
                 ContentUnavailableView {
                     Label("Couldn't Load Posts", systemImage: "wifi.slash")
                 } description: {
-                    Text(verbatim: message)
+                    Text(verbatim: Self.summary(for: failure.kind))
+                    // The HTTP status and the site's answer stay behind Show Details (#2292).
+                    if let detail = failure.detail {
+                        DisclosureGroup("Show Details") {
+                            Text(verbatim: detail)
+                                .font(.caption.monospaced())
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .font(.caption)
+                    }
                 } actions: {
                     Button("Try Again") { Task { await model.refresh() } }
                         .buttonStyle(.borderedProminent)
@@ -42,13 +52,32 @@ struct PostListScreen: View {
         .refreshable { await model.refresh() }
     }
 
+    /// The owner sentence for a failed fetch: what happened and the next step (#2292). Loading
+    /// the list changes nothing on the site, so there is nothing to call safe. The literals stay
+    /// in this target for String Catalog extraction; the kind comes from
+    /// `MicropubError.failureKind` (AnglesiteCore).
+    private static func summary(for kind: MicropubFailureKind?) -> String {
+        switch kind {
+        case .unreachable:
+            return String(localized: "Anglesite couldn't reach your site. Check your connection, then try again.")
+        case .serverTrouble:
+            return String(localized: "Your site's server had a problem. Try again in a few minutes.")
+        case .declined, .unconfirmed:
+            return String(localized: "Anglesite couldn't read your site's list of posts. Update and redeploy your site from Anglesite on your Mac.")
+        case .signInRequired:
+            return String(localized: "Your site needs you to sign in again.")
+        case .noMediaEndpoint, .signingUnavailable, nil:
+            return String(localized: "Anglesite couldn't load your posts. Try again.")
+        }
+    }
+
     private var rows: [PostListModel.Item] { model.items(inCollection: collection) }
 
     private var list: some View {
         List(selection: $selection) {
-            if case .failed(let message, _) = model.state {
+            if case .failed(let failure, _) = model.state {
                 Label {
-                    Text(verbatim: message)
+                    Text(verbatim: Self.summary(for: failure.kind))
                 } icon: {
                     Image(systemName: "wifi.slash")
                 }

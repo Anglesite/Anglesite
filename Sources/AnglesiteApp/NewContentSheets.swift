@@ -14,6 +14,8 @@ struct NewPageSheet: View {
     @State private var template = ContentScaffold.PageTemplate.standard
     @State private var isCreating = false
     @State private var errorMessage: String?
+    /// The failed operation's own reason, under Show Details (#2292).
+    @State private var errorDetail: String?
 
     var body: some View {
         NavigationStack {
@@ -32,7 +34,7 @@ struct NewPageSheet: View {
                             Text(baseURLPrefix)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
-                            TextField("Route", text: routeBinding, prompt: Text(routePrompt))
+                            TextField("Web Address", text: routeBinding, prompt: Text(routePrompt))
                                 .labelsHidden()
                                 .multilineTextAlignment(.trailing)
                                 .textFieldStyle(.plain)
@@ -50,9 +52,11 @@ struct NewPageSheet: View {
                     }
                 }
                 if let errorMessage {
-                    Text(errorMessage)
+                    StatusLabel(errorMessage, tone: .danger)
                         .font(.callout)
-                        .foregroundStyle(.red)
+                }
+                if let errorDetail {
+                    FailureDetailsView(detail: errorDetail)
                 }
             }
             .formStyle(.grouped)
@@ -141,6 +145,7 @@ struct NewPageSheet: View {
         let cleanRoute = route.trimmingCharacters(in: .whitespacesAndNewlines)
         isCreating = true
         errorMessage = nil
+        errorDetail = nil
         Task {
             let result = await onCreate(cleanTitle, cleanRoute.isEmpty ? nil : cleanRoute, template)
             await MainActor.run {
@@ -150,8 +155,10 @@ struct NewPageSheet: View {
                     dismiss()
                 case .siteNotFound:
                     errorMessage = String(localized: "This site is no longer available.")
-                case .failed(let reason):
-                    errorMessage = reason
+                case .failed(let reason, let kind):
+                    let failure = ContentActionFailure.failure(.createPage, reason: reason, kind: kind)
+                    errorMessage = failure.summary
+                    errorDetail = failure.detail
                 }
             }
         }
@@ -172,6 +179,8 @@ struct NewCollectionEntrySheet: View {
     @State private var urlValues: [String: String] = [:]
     @State private var isCreating = false
     @State private var errorMessage: String?
+    /// The failed operation's own reason, under Show Details (#2292).
+    @State private var errorDetail: String?
 
     init(
         descriptors: [ContentTypeDescriptor],
@@ -206,7 +215,7 @@ struct NewCollectionEntrySheet: View {
                         if selectedDescriptor?.titleField != nil {
                             TextField(
                                 "Title", text: $title,
-                                prompt: selectedDescriptor?.titleIsRequired == true ? nil : Text("optional"))
+                                prompt: selectedDescriptor?.titleIsRequired == true ? nil : Text("Optional"))
                         }
                         // Field names match the inspector's labels in `TypedEntryForm`, including
                         // the " *" required suffix — every field here is schema-required (#916),
@@ -218,7 +227,9 @@ struct NewCollectionEntrySheet: View {
                                 text: urlBinding(field.name),
                                 prompt: Text(verbatim: "https://example.com/post"))
                         }
-                        TextField("Slug", text: $slug, prompt: Text("optional"))
+                        // Not "Web Address": the URL fields above take full addresses, and this takes only the
+                        // last part (#2296 review). The example shows that shape.
+                        TextField("Page Address (Optional)", text: $slug, prompt: Text(verbatim: "my-first-post"))
                         if hasMalformedURL {
                             Text("Enter an absolute URL, e.g. https://example.com/post")
                                 .font(.callout)
@@ -234,6 +245,7 @@ struct NewCollectionEntrySheet: View {
                         title = ""
                         urlValues = [:]
                         errorMessage = nil
+                        errorDetail = nil
                     }
                     if let selectedCollection {
                         Section("Destination") {
@@ -242,9 +254,11 @@ struct NewCollectionEntrySheet: View {
                     }
                 }
                 if let errorMessage {
-                    Text(errorMessage)
+                    StatusLabel(errorMessage, tone: .danger)
                         .font(.callout)
-                        .foregroundStyle(.red)
+                }
+                if let errorDetail {
+                    FailureDetailsView(detail: errorDetail)
                 }
             }
             .formStyle(.grouped)
@@ -315,6 +329,7 @@ struct NewCollectionEntrySheet: View {
         }
         isCreating = true
         errorMessage = nil
+        errorDetail = nil
         Task {
             let result = await onCreate(
                 cleanTitle, cleanSlug.isEmpty ? nil : cleanSlug, descriptor, cleanURLs)
@@ -325,8 +340,10 @@ struct NewCollectionEntrySheet: View {
                     dismiss()
                 case .siteNotFound:
                     errorMessage = String(localized: "This site is no longer available.")
-                case .failed(let reason):
-                    errorMessage = reason
+                case .failed(let reason, let kind):
+                    let failure = ContentActionFailure.failure(.createEntry, reason: reason, kind: kind)
+                    errorMessage = failure.summary
+                    errorDetail = failure.detail
                 }
             }
         }
@@ -347,6 +364,8 @@ struct NewPostSheet: View {
     @State private var restrictedAvailable = false
     @State private var isCreating = false
     @State private var errorMessage: String?
+    /// The failed operation's own reason, under Show Details (#2292).
+    @State private var errorDetail: String?
 
     private var canCreate: Bool {
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -371,7 +390,7 @@ struct NewPostSheet: View {
                         // the post — the site's authenticated read gate is a later slice of #963,
                         // and an owner shouldn't infer enforcement from the label alone.
                         if visibility == .contacts {
-                            Text("Restricted posts are stored on your site's server, not alongside your public content. Contact-only access turns on once your site's read gate ships.")
+                            Text("Restricted posts are kept on your site, apart from its public pages. Only your contacts can read them once a future Anglesite update turns this on.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -384,9 +403,11 @@ struct NewPostSheet: View {
                     }
                 }
                 if let errorMessage {
-                    Text(errorMessage)
+                    StatusLabel(errorMessage, tone: .danger)
                         .font(.callout)
-                        .foregroundStyle(.red)
+                }
+                if let errorDetail {
+                    FailureDetailsView(detail: errorDetail)
                 }
             }
             .formStyle(.grouped)
@@ -414,6 +435,7 @@ struct NewPostSheet: View {
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         isCreating = true
         errorMessage = nil
+        errorDetail = nil
         Task {
             let result = await onCreate(cleanTitle, visibility, postBody)
             await MainActor.run {
@@ -425,6 +447,9 @@ struct NewPostSheet: View {
                     errorMessage = String(localized: "This site is no longer available.")
                 case .failed(let reason):
                     errorMessage = reason
+                case .contentFailed(let failure):
+                    errorMessage = failure.summary
+                    errorDetail = failure.detail
                 }
             }
         }
@@ -435,16 +460,25 @@ struct NewPostSheet: View {
 /// Form/toolbar shape, but prompts for a bare component name passed straight through as the op's
 /// `newName` (the plugin derives the full `src/components/<Name>.astro` path itself). Validates
 /// client-side that the name starts with an uppercase letter — a UX guard, not a substitute for
-/// the plugin's own `invalid-input`/`already-exists` refusals, which surface via `errorMessage`.
+/// the plugin's own `invalid-input`/`already-exists` refusals, which surface as owner copy via `failure`.
 struct ExtractComponentSheet: View {
-    /// Called with the client-side-validated name. Returns an error message to show in-sheet, or
-    /// `nil` on success (which dismisses).
-    let onExtract: (_ name: String) async -> String?
+    /// What an extract attempt came to.
+    enum Outcome {
+        /// The component was extracted; the sheet dismisses.
+        case extracted
+        /// It failed; the sheet shows the owner copy and Show Details (#2292).
+        case failed(OwnerFacingCopy.Failure)
+        /// It was cancelled because the owner moved on; the sheet shows nothing.
+        case canceled
+    }
+
+    /// Called with the client-side-validated name.
+    let onExtract: (_ name: String) async -> Outcome
 
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var isExtracting = false
-    @State private var errorMessage: String?
+    @State private var failure: OwnerFacingCopy.Failure?
 
     var body: some View {
         NavigationStack {
@@ -457,10 +491,10 @@ struct ExtractComponentSheet: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
-                if let errorMessage {
-                    Text(errorMessage)
+                if let failure {
+                    StatusLabel(failure.summary, tone: .danger)
                         .font(.callout)
-                        .foregroundStyle(.red)
+                    if let detail = failure.detail { FailureDetailsView(detail: detail) }
                 }
             }
             .formStyle(.grouped)
@@ -493,15 +527,15 @@ struct ExtractComponentSheet: View {
 
     private func extract() {
         isExtracting = true
-        errorMessage = nil
+        failure = nil
         Task {
-            let error = await onExtract(trimmedName)
+            let outcome = await onExtract(trimmedName)
             await MainActor.run {
                 isExtracting = false
-                if let error {
-                    errorMessage = error
-                } else {
-                    dismiss()
+                switch outcome {
+                case .extracted: dismiss()
+                case .failed(let failure): self.failure = failure
+                case .canceled: break
                 }
             }
         }
@@ -515,6 +549,8 @@ struct NewComponentSheet: View {
     @State private var name = ""
     @State private var isCreating = false
     @State private var errorMessage: String?
+    /// The failed operation's own reason, under Show Details (#2292).
+    @State private var errorDetail: String?
 
     var body: some View {
         NavigationStack {
@@ -523,9 +559,11 @@ struct NewComponentSheet: View {
                     TextField("Name", text: $name, prompt: Text("MyComponent"))
                 }
                 if let errorMessage {
-                    Text(errorMessage)
+                    StatusLabel(errorMessage, tone: .danger)
                         .font(.callout)
-                        .foregroundStyle(.red)
+                }
+                if let errorDetail {
+                    FailureDetailsView(detail: errorDetail)
                 }
             }
             .formStyle(.grouped)
@@ -550,6 +588,7 @@ struct NewComponentSheet: View {
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         isCreating = true
         errorMessage = nil
+        errorDetail = nil
         Task {
             let result = await onCreate(cleanName)
             await MainActor.run {
@@ -559,8 +598,10 @@ struct NewComponentSheet: View {
                     dismiss()
                 case .siteNotFound:
                     errorMessage = String(localized: "This site is no longer available.")
-                case .failed(let reason):
-                    errorMessage = reason
+                case .failed(let reason, let kind):
+                    let failure = ContentActionFailure.failure(.createComponent, reason: reason, kind: kind)
+                    errorMessage = failure.summary
+                    errorDetail = failure.detail
                 }
             }
         }

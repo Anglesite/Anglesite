@@ -1,0 +1,81 @@
+---
+/**
+ * Content block (#2348): a small label in the line of text — "New", "Sold out", "Gluten free",
+ * "Members only". Static HTML, no JavaScript.
+ *
+ * The words are the meaning; the variant only colours the border. So a badge never relies on
+ * colour alone (WCAG 1.4.1), and its text stays in the theme's text colour on the surface colour,
+ * keeping the theme's contrast in light and dark. This is the same rule as `Callout`, with the
+ * same colour tokens.
+ *
+ * The badge's text is its default slot. It is rendered once, to a string; an empty badge renders
+ * nothing, not an empty pill.
+ */
+// The brand colours with their lightness clamped for contrast (#2432); see the file.
+import "../lib/block-colors.css";
+export type BadgeVariant = "neutral" | "success" | "warning" | "danger";
+
+interface Props {
+  /** How it is marked: neutral (default), success, warning or danger. */
+  variant?: BadgeVariant;
+}
+
+const VARIANTS: readonly BadgeVariant[] = ["neutral", "success", "warning", "danger"];
+
+const { variant: requested = "neutral" } = Astro.props;
+// An unknown value (a typo in the source) falls back to neutral rather than an unstyled badge.
+const variant: BadgeVariant = VARIANTS.includes(requested) ? requested : "neutral";
+const text = Astro.slots.has("default") ? (await Astro.slots.render("default")).trim() : "";
+---
+{text && <span class={`badge badge--${variant}`}><Fragment set:html={text} /></span>}
+
+<style>
+  .badge {
+    --badge-color: var(--color-text-muted);
+    display: inline-block;
+    padding: 0 calc(var(--spacing-unit) * 2);
+    border: 1px solid var(--badge-color);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-size: 0.85em;
+    font-weight: 600;
+    line-height: 1.6;
+    white-space: nowrap;
+    vertical-align: 0.1em;
+  }
+
+  /* Success and danger follow the theme's optional `--color-success` / `--color-danger` (#2267), as
+     Callout does; the fallbacks are the template's own values. */
+  .badge--success {
+    --badge-color: var(--color-success, #15803d);
+  }
+
+  .badge--warning {
+    --badge-color: var(--color-accent-ui);
+  }
+
+  .badge--danger {
+    --badge-color: var(--color-danger, #b91c1c);
+  }
+
+  /* Dark-scheme borders: the same two selectors Callout uses, so a forced light or dark pick
+     always wins over the system setting. */
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not([data-theme="light"])) .badge--success {
+      --badge-color: var(--color-success, #4ade80);
+    }
+
+    :global(:root:not([data-theme="light"])) .badge--danger {
+      --badge-color: var(--color-danger, #f87171);
+    }
+  }
+
+  :global(:root[data-theme="dark"]) .badge--success {
+    --badge-color: var(--color-success, #4ade80);
+  }
+
+  :global(:root[data-theme="dark"]) .badge--danger {
+    --badge-color: var(--color-danger, #f87171);
+  }
+</style>

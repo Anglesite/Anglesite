@@ -46,6 +46,12 @@ final class ProjectConventionsModel {
         sheetPresented = true
     }
 
+    /// Re-reads the engine's conventions, e.g. after an Undo or Redo of an assistant brand-voice
+    /// save changed them outside this model (#2398).
+    func refresh() async {
+        conventions = await engine.conventions(siteID: siteID)
+    }
+
     func rescan() async {
         isLearning = true
         await engine.rebuild(siteID: siteID, projectRoot: siteDirectory, forceEnrichment: true)

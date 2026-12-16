@@ -108,10 +108,15 @@ struct SiteGraphExplorerModelExplainTests {
         defer { try? FileManager.default.removeItem(at: root) }
         model.explainSelectedNode()
         await model.explainTaskForTesting?.value
-        guard case .failed = model.explainState else {
+        guard case .failed(let failure) = model.explainState else {
             Issue.record("expected .failed, got \(model.explainState)")
             return
         }
+        // Three-part owner copy, with the error only under Show Details (#2292).
+        #expect(failure == SiteGraphExplorerModel.explainFailure(BoomError()))
+        #expect(failure.summary.contains("Your site is unchanged."))
+        #expect(!failure.summary.contains("BoomError"))
+        #expect(failure.detail?.contains("BoomError") == true)
     }
 
     @Test("a graph refresh resets the explanation — its grounding snapshot is gone")

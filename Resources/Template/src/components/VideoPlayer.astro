@@ -1,0 +1,134 @@
+---
+import { sitePath } from "../lib/site-path";
+import { siteLang } from "../../scripts/config";
+
+/**
+ * Content block (#2348): a video file the visitor can play — a product demo, a walkthrough of
+ * the shop, a recorded talk. It uses the browser's own `<video controls>`, so it ships no
+ * JavaScript and the controls already work with the keyboard and screen readers in every browser.
+ *
+ * It never plays by itself: no `autoplay`, so nothing moves or makes sound until the visitor
+ * presses play, whatever their reduced-motion setting is. `preload="metadata"` gets only the
+ * length and first frame, so a page with a long video stays light. `playsinline` keeps it in the
+ * page on iPhone instead of jumping to full screen.
+ *
+ * Every file — the video, its poster picture and its captions — must be on this site
+ * (`/video/tour.mp4`): see `sitePath` for why another site's address shows no player. While the
+ * site is being edited (`astro dev`, which the app's preview runs), a missing or refused file shows
+ * a short notice, so the owner learns what to change; the published page leaves it out silently.
+ *
+ * Captions are a WebVTT file (`/video/tour.vtt`). A video with speech needs them (WCAG 1.2.2).
+ * They are in the site's language unless `captionsLanguage` says otherwise. The default slot is a
+ * transcript, shown in a closed `<details>`, for people who can neither see nor hear the video.
+ * The slot is rendered once, to a string, which is both the "is there a transcript?" test and the
+ * output, so a component inside it runs only once.
+ *
+ * The `<video>` carries `u-video`, so a post that holds the player gives the video to the post's
+ * h-entry for IndieWeb readers.
+ */
+interface Props {
+  /** The video file: a path on this site, such as `/video/tour.mp4`. */
+  src: string;
+  /** The name of the video, shown above the player. */
+  title?: string;
+  /** A picture shown before the video plays: a path on this site, such as `/images/tour.jpg`. */
+  poster?: string;
+  /** The captions file (WebVTT): a path on this site, such as `/video/tour.vtt`. */
+  captions?: string;
+  /** The captions' language as a BCP 47 tag ("en", "es-MX"). Defaults to the site's language. */
+  captionsLanguage?: string;
+  /** The video's width and height in pixels, so the page saves its space before it loads. */
+  width?: number;
+  height?: number;
+}
+
+const { src: requestedSrc, title, poster, captions, captionsLanguage, width, height } = Astro.props;
+
+const src = sitePath(requestedSrc);
+const posterSrc = sitePath(poster);
+const captionsSrc = sitePath(captions);
+const name = title?.trim();
+const dimension = (value: unknown) => (Number.isInteger(value) && (value as number) > 0 ? (value as number) : undefined);
+/** Notices for the edit preview only: what the owner gave that the published page will leave out. */
+const given = (value: unknown) => typeof value === "string" && value.trim() !== "";
+const notices: string[] = [];
+if (import.meta.env.DEV) {
+  if (!src) notices.push("This video player shows once you choose its video.");
+  if (src && given(poster) && !posterSrc) notices.push("The poster picture is left out because it isn't on your site. Choose a picture for it.");
+  if (src && given(captions) && !captionsSrc) notices.push("The captions are left out because they aren't on your site. Choose a captions file for them.");
+}
+const transcript = Astro.slots.has("default") ? (await Astro.slots.render("default")).trim() : "";
+---
+{notices.map((notice) => <p class="media-notice">{notice}</p>)}
+{src && (
+  <figure class="video-player">
+    {name && <figcaption class="video-player-title">{name}</figcaption>}
+    <video
+      class="video-player-video u-video"
+      src={src}
+      poster={posterSrc}
+      width={dimension(width)}
+      height={dimension(height)}
+      controls
+      playsinline
+      preload="metadata"
+    >
+      {captionsSrc && (
+        <track kind="captions" src={captionsSrc} srclang={captionsLanguage?.trim() || siteLang()} label="Captions" default />
+      )}
+      <a href={src}>Download the video</a>
+    </video>
+    {transcript && (
+      <details class="video-player-transcript">
+        <summary>Transcript</summary>
+        <div class="video-player-transcript-body"><Fragment set:html={transcript} /></div>
+      </details>
+    )}
+  </figure>
+)}
+
+<style>
+  .media-notice {
+    margin-block: calc(var(--spacing-unit) * 6);
+    padding: calc(var(--spacing-unit) * 3) calc(var(--spacing-unit) * 4);
+    border: 1px dashed var(--color-text-muted);
+    border-radius: var(--radius-md);
+    color: var(--color-text);
+  }
+
+  .video-player {
+    margin-block: calc(var(--spacing-unit) * 6);
+    margin-inline: 0;
+  }
+
+  .video-player-title {
+    margin-block-end: calc(var(--spacing-unit) * 3);
+    font-family: var(--font-heading);
+    font-weight: 700;
+  }
+
+  .video-player-video {
+    display: block;
+    inline-size: 100%;
+    block-size: auto;
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+  }
+
+  .video-player-transcript {
+    margin-block-start: calc(var(--spacing-unit) * 3);
+  }
+
+  .video-player-transcript > summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+
+  .video-player-transcript-body {
+    margin-block-start: calc(var(--spacing-unit) * 3);
+  }
+
+  .video-player-transcript-body > :global(* + *) {
+    margin-block-start: calc(var(--spacing-unit) * 3);
+  }
+</style>

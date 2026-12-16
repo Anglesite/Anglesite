@@ -10,9 +10,10 @@
 #
 # Requires: `swift package resolve` already run (app-binary), `npm ci` in Resources/Template
 # (website-template) and in Resources/Template/emdash (emdash-site — the EmDash overlay's own
-# lockfile, #2088), and — only for the container-image bucket — a sidecar checkout with
-# `npm ci` already run at $ANGLESITE_SIDECAR_SRC (falls back to ../anglesite, same convention as
-# scripts/lib/stage-dev-image-context.sh). Missing sidecar is a warning, not a failure: this
+# lockfile, #2088), and — only for the container-image bucket — a sidecar checkout at
+# $ANGLESITE_SIDECAR_SRC (falls back to ../anglesite-skills, same convention as
+# scripts/lib/stage-dev-image-context.sh), which scripts/generate-container-attributions.sh
+# installs for the Linux images in a temp dir. Missing sidecar is a warning, not a failure: this
 # script must still succeed for contributors who don't have the sidecar checked out.
 #
 # The two npm buckets must be generated from a darwin-arm64 install: `npm ci` resolves
@@ -56,13 +57,18 @@ if [[ ! -d "$ROOT/Resources/Template/emdash/node_modules" ]]; then
 fi
 node "$ROOT/scripts/generate-npm-attributions.mjs" "$ROOT/Resources/Template/emdash/node_modules" "$WORK_DIR/emdash-site.json" "$OVERRIDES"
 
-SIDECAR_SRC="${ANGLESITE_SIDECAR_SRC:-${ANGLESITE_PLUGIN_SRC:-$(cd "$ROOT/.." && pwd)/anglesite}}"
-if [[ -d "$SIDECAR_SRC/node_modules" ]]; then
-    echo "==> container-image ($SIDECAR_SRC/node_modules)"
-    node "$ROOT/scripts/generate-npm-attributions.mjs" "$SIDECAR_SRC/node_modules" "$WORK_DIR/container-image.json" "$OVERRIDES"
+SIDECAR_SRC="${ANGLESITE_SIDECAR_SRC:-${ANGLESITE_PLUGIN_SRC:-$(cd "$ROOT/.." && pwd)/anglesite-skills}}"
+if [[ -f "$SIDECAR_SRC/pnpm-lock.yaml" ]]; then
+    echo "==> container-image ($SIDECAR_SRC, Linux install)"
+    if ! "$ROOT/scripts/generate-container-attributions.sh" "$SIDECAR_SRC" "$WORK_DIR/container-image.json"; then
+        rm -f "$WORK_DIR/container-image.json"
+        echo "warning: Linux install of $SIDECAR_SRC failed — skipping container-image attributions." >&2
+    fi
+elif [[ -f "$SIDECAR_SRC/package.json" ]]; then
+    echo "warning: $SIDECAR_SRC has no pnpm-lock.yaml (npm-era sidecar, ≤ v1.13.0) — skipping container-image attributions." >&2
 else
-    echo "warning: $SIDECAR_SRC/node_modules not found — skipping container-image attributions." >&2
-    echo "         Set ANGLESITE_SIDECAR_SRC and run 'npm ci' there to include it." >&2
+    echo "warning: $SIDECAR_SRC/package.json not found — skipping container-image attributions." >&2
+    echo "         Set ANGLESITE_SIDECAR_SRC to a sidecar checkout to include it." >&2
 fi
 
 if [[ $CHECK -eq 1 ]]; then

@@ -86,6 +86,39 @@ struct LANHostServerTests {
         #expect(resolved.standardizedFileURL == serverDir.standardizedFileURL)
     }
 
+    @Test("ANGLESITE_SIDECAR_SRC wins over the legacy ANGLESITE_PLUGIN_SRC alias")
+    func sidecarEnvWinsOverPluginEnv() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent(
+            "lan-host-sidecar-env-\(UUID().uuidString)", isDirectory: true)
+        let serverDir = dir.appendingPathComponent("server", isDirectory: true)
+        try fm.createDirectory(at: serverDir, withIntermediateDirectories: true)
+        try Data().write(to: serverDir.appendingPathComponent("index.mjs", isDirectory: false))
+        defer { try? fm.removeItem(at: dir) }
+
+        let resolved = try LANHostServer.resolvePluginServerPath(
+            explicit: nil,
+            environment: ["ANGLESITE_SIDECAR_SRC": dir.path, "ANGLESITE_PLUGIN_SRC": "/nonexistent"])
+        #expect(resolved.standardizedFileURL == serverDir.standardizedFileURL)
+    }
+
+    @Test("falls back to the sibling anglesite-skills checkout, not ../anglesite")
+    func siblingSidecarDefault() throws {
+        let fm = FileManager.default
+        let parent = fm.temporaryDirectory.appendingPathComponent(
+            "lan-host-sibling-\(UUID().uuidString)", isDirectory: true)
+        let app = parent.appendingPathComponent("Anglesite", isDirectory: true)
+        let serverDir = parent.appendingPathComponent("anglesite-skills/server", isDirectory: true)
+        try fm.createDirectory(at: app, withIntermediateDirectories: true)
+        try fm.createDirectory(at: serverDir, withIntermediateDirectories: true)
+        try Data().write(to: serverDir.appendingPathComponent("index.mjs", isDirectory: false))
+        defer { try? fm.removeItem(at: parent) }
+
+        let resolved = try LANHostServer.resolvePluginServerPath(
+            explicit: nil, environment: [:], currentDirectory: app)
+        #expect(resolved.standardizedFileURL == serverDir.standardizedFileURL)
+    }
+
     @Test("throws pluginServerNotFound when index.mjs is missing")
     func throwsWhenPluginServerMissing() {
         let missing = FileManager.default.temporaryDirectory

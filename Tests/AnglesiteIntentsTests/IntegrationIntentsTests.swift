@@ -38,6 +38,22 @@ import AnglesiteCore
         #expect(dialog.contains("booking") || dialog.contains("Acme"))
     }
 
+    @Test func applyFailureDialogIsOwnerCopyWithoutTheDetail() async throws {
+        let intent = AddBookingIntent()
+        intent.site = SiteEntity(id: "s1", name: "Acme", creationDate: nil, modificationDate: nil)
+        intent.username = "jane"
+        intent.provider = "cal"
+        intent.style = "inline"
+        let failed = IntegrationScaffolder.SetupStep.failed(
+            step: "writingFiles", problem: .couldNotWriteFiles, detail: "src/components/Booking.astro: disk full")
+        let dialog = try await IntegrationOperationsOverride.$scoped.withValue(FakeService(terminal: failed)) {
+            try await intent.confirmAndApplyForTesting()
+        }
+        #expect(dialog == SetupIntegrationArguments.failureReply(for: .couldNotWriteFiles))
+        #expect(!dialog.contains("disk full"))
+        #expect(!dialog.contains("Booking.astro"))
+    }
+
     @Test func donationsIntentBuildsAnswersAndReportsSuccess() async throws {
         let intent = AddDonationsIntent()
         intent.site = SiteEntity(id: "s1", name: "Acme", creationDate: nil, modificationDate: nil)
@@ -63,7 +79,12 @@ import AnglesiteCore
 
     @Test func dialogsCoverSuccessAndFailure() {
         #expect(IntegrationDialogs.applied(integration: "booking", siteName: "Acme").contains("Acme"))
-        #expect(IntegrationDialogs.failed(reason: "nope", siteName: "Acme").contains("nope"))
+        #expect(IntegrationDialogs.applyFailed(.couldNotWriteFiles)
+            == SetupIntegrationArguments.failureReply(for: .couldNotWriteFiles))
+        // The same condition reads the same at the plan and apply stages (#2465 review).
+        #expect(IntegrationDialogs.planFailed(.siteNotFound, descriptor: IntegrationCatalog.all.first)
+            == SetupIntegrationArguments.failureReply(for: .siteNotFound))
+        #expect(IntegrationDialogs.planFailed(.templateUnavailable, descriptor: nil).contains("didn't change anything"))
     }
 
     @Test func addStoreIntentRoutesServiceToStripeBuyButton() async throws {

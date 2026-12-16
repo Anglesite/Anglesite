@@ -765,22 +765,27 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
         }
     }
 
+    /// The `.failed` message for a boot error. Technical, not owner copy: the shells classify it
+    /// with `OwnerPhrasing.previewKind(for:)` and show it only under Show Details (#2292). Each
+    /// opener is a `PreviewFailureText` constant, so the classification can't drift.
     static func friendlyMessage(for error: Error) -> String {
         switch error {
         case LocalContainerError.virtualizationUnavailable:
-            return "This Mac can't run a local preview — using the remote runtime instead."
+            return "\(PreviewFailureText.virtualizationUnavailable) — using the remote runtime instead."
         case LocalContainerError.imageUnavailable(let m):
-            return "The preview image isn't available: \(m)"
+            return "\(PreviewFailureText.imageUnavailable): \(m)"
+        case LocalContainerError.runtimeMissing(let m):
+            return "\(PreviewFailureText.runtimeUnavailable): \(m)"
         case LocalContainerError.bootFailed(let m):
-            return "Couldn't start the local preview: \(m)"
+            return "\(PreviewFailureText.localStartFailed): \(m)"
         case LocalContainerError.cloneFailed(let m):
-            return "Couldn't load this site into the preview: \(m)"
+            return "\(PreviewFailureText.cloneFailed): \(m)"
         case LocalContainerError.mcpHandshakeFailed(let m):
-            return "The local preview sidecar rejected the connection (\(m)). If you're developing "
+            return "\(PreviewFailureText.handshakeFailed) (\(m)). If you're developing "
                 + "this app, the bundled container image may be out of date for this build's MCP "
                 + "protocol — run scripts/vendor-container-image.sh to rebuild it."
         default:
-            return "Couldn't start the local preview: \(error)"
+            return "\(PreviewFailureText.localStartFailed): \(error)"
         }
     }
 }

@@ -114,7 +114,7 @@ final class WYSIWYGLinkPopoverPresenter: NSObject, NSPopoverDelegate {
         do {
             return try await webView.callAsyncJavaScript(script, arguments: arguments, in: nil, contentWorld: .page)
         } catch {
-            logger.error("Link edit script failed: \(error.localizedDescription, privacy: .public)")
+            logger.error("Link edit script failed: \(error.localizedDescription, privacy: .public)") // owner-error-text: not shown (log)
             return nil
         }
     }
@@ -152,9 +152,8 @@ struct WYSIWYGLinkPopoverView: View {
                 .onSubmit(onCommit)
                 .accessibilityLabel(Text("Link address for “\(selectedText)”"))
             if model.isInvalid {
-                Text("That address can’t be used as a link.")
+                StatusLabel("That address can’t be used as a link.", tone: .danger)
                     .font(.callout)
-                    .foregroundStyle(.red)
             }
             HStack {
                 Spacer()

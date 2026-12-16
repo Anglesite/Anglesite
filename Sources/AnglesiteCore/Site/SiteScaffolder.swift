@@ -14,13 +14,54 @@ public actor SiteScaffolder {
         /// dependency install (delegated to the runtime), and registry recording.
         case creatingFolder, copyingTemplate, applyingTheme, writingContent, installing, registering
         /// A step partially failed but the site is still viable (e.g. theme not applied, git init
-        /// skipped); `step` names the milestone it happened within.
-        case warning(step: String, message: String)
+        /// skipped); `step` names the milestone it happened within. `problem` is what the wizard
+        /// words for the owner; `detail` is the technical text for Show Details (#2292).
+        case warning(step: String, problem: ScaffoldProblem, detail: String)
         /// A fatal failure in `step`; nothing after it ran, and no site was registered.
-        case failed(step: String, message: String)
+        case failed(step: String, problem: ScaffoldProblem, detail: String)
         /// The pipeline finished and the package is registered; `siteID` is the recorded site's
         /// registry ID, ready to open.
         case done(siteID: String)
+    }
+
+    /// What went wrong in a ``ScaffoldStep/warning(step:problem:detail:)`` or
+    /// ``ScaffoldStep/failed(step:problem:detail:)``, in terms of its effect on the owner's site
+    /// (#2292). The wizards word each case; the step's `detail` keeps the raw error.
+    public enum ScaffoldProblem: String, Sendable, Equatable, CaseIterable {
+        // Warnings: the site was still created.
+        /// The dependency baseline wasn't saved, so dependency sync is off for this site.
+        case updateTrackingOff
+        /// `git init` failed.
+        case historyNotStarted
+        /// The initial commit failed, so a container runtime can't check the site out.
+        case firstSaveSkipped
+        /// `THIRD-PARTY-NOTICES.md` wasn't written.
+        case creditsNotWritten
+        /// The theme pack or palette wasn't applied.
+        case themeNotApplied
+        /// The catalog had no themes.
+        case noThemes
+        /// The homepage headline/blurb wasn't written.
+        case homepageNotWritten
+        /// The logo wasn't installed.
+        case logoNotAdded
+        /// `Config/wrangler.toml` wasn't written.
+        case publishSettingsNotWritten
+        /// `.site-config` wasn't written.
+        case siteSettingsNotWritten
+        /// The hero image wasn't installed.
+        case heroImageNotAdded
+        // Failures: nothing was registered.
+        /// The package skeleton couldn't be created.
+        case couldNotCreateFile
+        /// The template couldn't be copied in.
+        case couldNotCopyTemplate
+        /// The EmDash overlay or starter-content removal failed (the package is removed).
+        case couldNotSetUpEmDash
+        /// The owner's existing EmDash install couldn't be connected (the package is removed).
+        case couldNotConnectEmDash
+        /// The package exists but couldn't be added to the recents registry.
+        case couldNotAddToList
     }
 
     /// Run a command, return its result. cwd may be nil.
@@ -99,7 +140,7 @@ public actor SiteScaffolder {
         do {
             (package, _) = try AnglesitePackage.createSkeleton(
                 at: packageURL, displayName: draft.name, kind: draft.siteKind, fileManager: fileManager)
-        } catch { return emit(.failed(step: "creatingFolder", message: humanize(error))) }
+        } catch { return emit(.failed(step: "creatingFolder", problem: .couldNotCreateFile, detail: humanize(error))) }
         let siteDir = package.sourceURL   // everything below runs in Source/
 
         // 2. scaffold.sh (cwd = Source/)
@@ -109,9 +150,9 @@ public actor SiteScaffolder {
             let r = try await run(URL(fileURLWithPath: "/bin/zsh"),
                                   [scaffoldScript.path, "--yes", siteDir.path], siteDir)
             if r.exitCode != 0 {
-                return emit(.failed(step: "copyingTemplate", message: "Couldn't create the site files.\n\(r.stderr)"))
+                return emit(.failed(step: "copyingTemplate", problem: .couldNotCopyTemplate, detail: "scaffold.sh exited \(r.exitCode)\n\(r.stderr)"))
             }
-        } catch { return emit(.failed(step: "copyingTemplate", message: humanize(error))) }
+        } catch { return emit(.failed(step: "copyingTemplate", problem: .couldNotCopyTemplate, detail: humanize(error))) }
 
         // Write the dependency baseline (spec §3) and correct the ANGLESITE_VERSION
         // stamp scaffold.sh just wrote (it hardcodes a "1.0.0" placeholder — the real
@@ -128,7 +169,7 @@ public actor SiteScaffolder {
             let templateDeps = try PackageJSONDependencies.extract(from: templatePackageText)
             try DependencyBaseline.save(templateDeps, to: configDir)
         } catch {
-            emit(.warning(step: "copyingTemplate", message: "Dependency baseline not saved: \(humanize(error))"))
+            emit(.warning(step: "copyingTemplate", problem: .updateTrackingOff, detail: "Dependency baseline not saved: \(humanize(error))"))
         }
         if let currentAppVersion = appVersion() {
             let siteConfigURL = siteDir.appendingPathComponent(".site-config")
@@ -152,13 +193,17 @@ public actor SiteScaffolder {
             }
             catch {
                 try? fileManager.removeItem(at: package.url)
-                return emit(.failed(step: "copyingTemplate", message: humanize(error)))
+                return emit(.failed(step: "copyingTemplate", problem: .couldNotSetUpEmDash, detail: humanize(error)))
             }
         }
 
         // 2b. git init in Source/ (non-fatal — coordinates with #68).
+        var historyStarted = true
         do { try await gitInit(siteDir) }
-        catch { emit(.warning(step: "copyingTemplate", message: "git init skipped: \(humanize(error))")) }
+        catch {
+            historyStarted = false
+            emit(.warning(step: "copyingTemplate", problem: .historyNotStarted, detail: "git init skipped: \(humanize(error))"))
+        }
 
         // 2c. Third-party notice for the npm dependencies this site is scaffolded with — the
         // overlay's set for an EmDash site (#2088), the template's own otherwise (non-fatal, same
@@ -168,7 +213,7 @@ public actor SiteScaffolder {
             let notice = ThirdPartyNoticeRenderer.render(attributions)
             try notice.write(to: siteDir.appendingPathComponent("THIRD-PARTY-NOTICES.md"), atomically: true, encoding: .utf8)
         } catch {
-            emit(.warning(step: "copyingTemplate", message: "Third-party notice file not written: \(humanize(error))"))
+            emit(.warning(step: "copyingTemplate", problem: .creditsNotWritten, detail: "Third-party notice file not written: \(humanize(error))"))
         }
 
         // 3. Theme (non-fatal). Resolve the owner's chosen theme; fall back to the first available.
@@ -180,12 +225,12 @@ public actor SiteScaffolder {
             if let pack = theme.pack {
                 do { try PackApplier.apply(packNamed: pack, templateURL: templateURL,
                                            siteDirectory: siteDir, fileManager: fileManager) }
-                catch { emit(.warning(step: "applyingTheme", message: "Theme pack not applied: \(humanize(error))")) }
+                catch { emit(.warning(step: "applyingTheme", problem: .themeNotApplied, detail: "Theme pack not applied: \(humanize(error))")) }
             }
             do { try ThemeApplier.apply(theme, siteDirectory: siteDir, fileManager: fileManager) }
-            catch { emit(.warning(step: "applyingTheme", message: humanize(error))) }
+            catch { emit(.warning(step: "applyingTheme", problem: .themeNotApplied, detail: humanize(error))) }
         } else {
-            emit(.warning(step: "applyingTheme", message: "No themes available; left default look."))
+            emit(.warning(step: "applyingTheme", problem: .noThemes, detail: "No themes available; left default look."))
         }
 
         // 4. Homepage (non-fatal). Skipped when the draft has no content at all — the chooser
@@ -200,7 +245,7 @@ public actor SiteScaffolder {
         if hasHomepageContent {
             do { try HomepageWriter.write(headline: draft.headline, blurb: draft.blurb,
                                           tagline: metadataDescription, siteDirectory: siteDir, fileManager: fileManager) }
-            catch { emit(.warning(step: "writingContent", message: humanize(error))) }
+            catch { emit(.warning(step: "writingContent", problem: .homepageNotWritten, detail: humanize(error))) }
         }
 
         var logoPublicPath: String?
@@ -209,7 +254,7 @@ public actor SiteScaffolder {
                 logoPublicPath = try LogoAsset.install(from: logo, siteName: draft.name,
                                                        siteDirectory: siteDir, fileManager: fileManager)
             } catch {
-                emit(.warning(step: "writingContent", message: "Logo not added: \(humanize(error))"))
+                emit(.warning(step: "writingContent", problem: .logoNotAdded, detail: "Logo not added: \(humanize(error))"))
             }
         }
 
@@ -220,14 +265,14 @@ public actor SiteScaffolder {
         // Written into `Config/`, not `Source/` (#1960): it's app-owned provisioning state.
         let projectSlug = WorkerSiteName.derive(from: draft.name)
         do { try writeWranglerConfig(siteName: projectSlug, configDir: configDir) }
-        catch { emit(.warning(step: "writingContent", message: "Cloudflare Worker config not written: \(humanize(error))")) }
+        catch { emit(.warning(step: "writingContent", problem: .publishSettingsNotWritten, detail: "Cloudflare Worker config not written: \(humanize(error))")) }
 
         var siteConfigWritten = false
         do {
             try appendSiteConfig(draft, logoPublicPath: logoPublicPath, metadataDescription: metadataDescription, siteDir: siteDir, cfProjectName: projectSlug)
             siteConfigWritten = true
         }
-        catch { emit(.warning(step: "writingContent", message: "Site metadata not written: \(humanize(error))")) }
+        catch { emit(.warning(step: "writingContent", problem: .siteSettingsNotWritten, detail: "Site metadata not written: \(humanize(error))")) }
 
         // 4a. An EmDash site connected to an install the owner already has (#2106): record it so
         // the first publish deploys to that install rather than setting up a new one. Here, after
@@ -240,14 +285,14 @@ public actor SiteScaffolder {
             guard siteConfigWritten else {
                 try? fileManager.removeItem(at: package.url)
                 return emit(.failed(
-                    step: "writingContent",
-                    message: "The website's settings couldn't be saved, so it wasn't connected to \(install.workerName)."))
+                    step: "writingContent", problem: .couldNotConnectEmDash,
+                    detail: ".site-config wasn't written, so the site wasn't connected to \(install.workerName)."))
             }
             do {
                 try await EmDashConnection.connect(install, sourceDirectory: siteDir, configDirectory: configDir)
             } catch {
                 try? fileManager.removeItem(at: package.url)
-                return emit(.failed(step: "writingContent", message: humanize(error)))
+                return emit(.failed(step: "writingContent", problem: .couldNotConnectEmDash, detail: humanize(error)))
             }
         }
 
@@ -258,7 +303,7 @@ public actor SiteScaffolder {
                 try HeroImage.install(from: hero, headline: draft.headline, siteName: draft.name,
                                       siteDirectory: siteDir, fileManager: fileManager)
             } catch {
-                emit(.warning(step: "writingContent", message: "Hero image not added: \(humanize(error))"))
+                emit(.warning(step: "writingContent", problem: .heroImageNotAdded, detail: "Hero image not added: \(humanize(error))"))
             }
         }
 
@@ -267,7 +312,12 @@ public actor SiteScaffolder {
         // commits, so a container runtime that clones it and runs `git checkout HEAD` fails and
         // the site can never preview.
         do { try await gitCommit(siteDir) }
-        catch { emit(.warning(step: "writingContent", message: "Initial commit skipped: \(humanize(error))")) }
+        catch {
+            // With no history, a failed first commit is the same problem the owner was already
+            // told about: report it as such, so the wizard shows one row, not two (#2463 review).
+            emit(.warning(step: "writingContent", problem: historyStarted ? .firstSaveSkipped : .historyNotStarted,
+                          detail: "Initial commit skipped: \(humanize(error))"))
+        }
 
         // 5. Dependency install is handled by the selected runtime after scaffold.
         emit(.installing)
@@ -277,7 +327,7 @@ public actor SiteScaffolder {
         do {
             let site = try await register(package)
             emit(.done(siteID: site.id))
-        } catch { emit(.failed(step: "registering", message: humanize(error))) }
+        } catch { emit(.failed(step: "registering", problem: .couldNotAddToList, detail: humanize(error))) }
     }
 
     /// Writes a static-only `Config/wrangler.toml` (no social features) so the site is deployable
@@ -348,5 +398,6 @@ public actor SiteScaffolder {
         return base.hasSuffix(".anglesite") ? base : "\(base).anglesite"
     }
 
-    private func humanize(_ error: Error) -> String { (error as NSError).localizedDescription }
+    /// The technical text for a step's `detail` — Show Details only, never the owner's line.
+    private func humanize(_ error: Error) -> String { OwnerPhrasing.technicalDetail(for: error) }
 }

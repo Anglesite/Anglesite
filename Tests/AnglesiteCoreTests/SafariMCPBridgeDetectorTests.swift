@@ -26,6 +26,11 @@ final class SafariMCPBridgeDetectorStubURLProtocol: URLProtocol, @unchecked Send
 
 @Suite(.serialized)
 struct SafariMCPBridgeDetectorTests {
+    /// Generous for the same reason as `SafariMCPBridgeClientTests.ciTimeout` (#2466): the stub
+    /// answers at once, so the limit only has to outlast scheduler delay on a busy CI runner. The
+    /// unreachable case still ends at once, because an empty queue answers HTTP 500 immediately.
+    private let ciTimeout: TimeInterval = 30
+
     private func makeDetector() -> (SafariMCPBridgeDetector, URLSession) {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [SafariMCPBridgeDetectorStubURLProtocol.self]
@@ -42,14 +47,14 @@ struct SafariMCPBridgeDetectorTests {
         ))
         SafariMCPBridgeDetectorStubURLProtocol.queue.append(.init(status: 202, headers: [:], body: Data()))
         let (detector, _) = makeDetector()
-        let status = await detector.checkReachability(port: 8931, timeout: 10)
+        let status = await detector.checkReachability(port: 8931, timeout: ciTimeout)
         #expect(status == SafariMCPBridgeStatus(state: .reachable(serverName: "Safari"), port: 8931))
     }
 
     @Test("an unreachable port reports .unreachable") func unreachable() async throws {
         SafariMCPBridgeDetectorStubURLProtocol.reset()  // empty queue -> 500 from every request
         let (detector, _) = makeDetector()
-        let status = await detector.checkReachability(port: 8931, timeout: 10)
+        let status = await detector.checkReachability(port: 8931, timeout: ciTimeout)
         #expect(status == SafariMCPBridgeStatus(state: .unreachable, port: 8931))
     }
 }

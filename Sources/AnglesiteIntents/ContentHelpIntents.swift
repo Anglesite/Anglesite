@@ -47,7 +47,7 @@ public struct ReviewCopyIntent: AppIntent {
         // actual source directory via `AnglesitePackage` here rather than changing the entity's
         // established (and elsewhere-relied-on) semantics.
         guard let packageURL = site.directory else {
-            return IntegrationDialogs.failed(reason: "site folder unavailable", siteName: site.displayName)
+            return ContentHelpDialogs.siteFolderUnavailable(siteName: site.displayName)
         }
         let sourceDirectory = AnglesitePackage(url: packageURL).sourceURL
         guard let auditor = CopyEditAuditorFactory.makeDefault() else {
@@ -121,7 +121,7 @@ public struct PlanSocialMediaIntent: AppIntent {
         // Same `SiteEntity.directory` ground truth as `ReviewCopyIntent`: it's the package root,
         // not `Source/` — derive the source directory via `AnglesitePackage`.
         guard let packageURL = site.directory else {
-            return IntegrationDialogs.failed(reason: "site folder unavailable", siteName: site.displayName)
+            return ContentHelpDialogs.siteFolderUnavailable(siteName: site.displayName)
         }
         let sourceDirectory = AnglesitePackage(url: packageURL).sourceURL
         guard let planner = SocialMediaPlannerFactory.makeDefault() else {
@@ -200,14 +200,14 @@ public struct RepurposePostIntent: AppIntent {
         // Same `SiteEntity.directory` ground truth as `ReviewCopyIntent`/`PlanSocialMediaIntent`:
         // it's the package root, not `Source/` — derive the source directory via `AnglesitePackage`.
         guard let packageURL = site.directory else {
-            return ("", IntegrationDialogs.failed(reason: "site folder unavailable", siteName: site.displayName))
+            return ("", ContentHelpDialogs.siteFolderUnavailable(siteName: site.displayName))
         }
         let sourceDirectory = AnglesitePackage(url: packageURL).sourceURL
         guard let repurposer = PostRepurposerFactory.makeDefault() else {
             return ("", ContentHelpDialogs.assistantUnavailable(feature: "Repurposing"))
         }
         guard let post = PostSource.load(slug: slug, sourceDirectory: sourceDirectory) else {
-            return ("", IntegrationDialogs.failed(reason: "no post named \(slug)", siteName: site.displayName))
+            return ("", ContentHelpDialogs.postNotFound(slug: slug, siteName: site.displayName))
         }
         // Domain resolution mirrors `RepurposePostTool`/`RepurposeModel`: the app writes `DOMAIN`
         // (not `SITE_DOMAIN`) into `.site-config`, so this reads it via `WebsiteAnalyticsAsset.bestHost`.

@@ -26,14 +26,27 @@ extension HTTPCloudflareClient: CloudflareRegistrarWriting {
     /// than duplicating that logic a third time alongside `core.mutate`/`core.post` — the only
     /// thing this call needs beyond `send` is branching on which 2xx status came back.
     public func registerDomain(name: String, apiToken: String) async throws -> RegistrarRegistrationOutcome {
-        let accountID = try await core.resolveAccountID(apiToken: apiToken)
+        // A failed account lookup means the registration was never sent: say so, so the app
+        // doesn't warn that the purchase may have gone through (#2454 review).
+        let accountID: String
+        do {
+            accountID = try await core.resolveAccountID(apiToken: apiToken)
+        } catch {
+            throw CloudflareRequestNotSent(underlying: error)
+        }
         let (data, http) = try await core.send(
             method: "POST", "/accounts/\(accountID)/registrar/registrations",
             body: CFRegistrarRegisterRequest(domain_name: name), apiToken: apiToken)
-        if http.statusCode == 202 {
-            return try await pollRegistrationStatus(domain: name, accountID: accountID, apiToken: apiToken)
+        // Cloudflare accepted the request (2xx). An error from here on — an unreadable body, a
+        // failed poll — doesn't mean nothing was bought (#2454 review).
+        do {
+            if http.statusCode == 202 {
+                return try await pollRegistrationStatus(domain: name, accountID: accountID, apiToken: apiToken)
+            }
+            return Self.outcome(forState: try Self.decodeState(from: data))
+        } catch {
+            throw CloudflareWriteUnconfirmed(underlying: error)
         }
-        return Self.outcome(forState: try Self.decodeState(from: data))
     }
 
     private static func decodeState(from data: Data) throws -> String {

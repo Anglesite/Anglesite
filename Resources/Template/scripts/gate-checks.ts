@@ -20,6 +20,66 @@ export interface Issue {
   /// `ScanWarning`'s optional `remediation` field on the Swift side (#742/#1173). No existing
   /// check populates this yet; `checkAnglesiteConfig` is the first producer.
   remediation?: string;
+  /// Where in `file` the first match is, for a check that matches a value (PII, secrets) (#2306).
+  /// The app uses it to point the owner at the problem. `excerpt` is masked on purpose: the scan
+  /// must never copy a secret or a personal detail into its output, logs or the app.
+  location?: IssueLocation;
+  /// A repair the app can make by itself for this finding (#2306). Set only where the repair is
+  /// mechanical and certain; the app offers it as a button and never applies it unasked.
+  fix?: IssueFix;
+}
+
+/**
+ * The repairs the app can make (owner decision, 2026-12-08, #2306):
+ * - `ignore-file`: add `file` to `.gitignore` and stop tracking it, so it is never pushed.
+ * - `mailto-link`: make the email at `location` a `mailto:` link, which this scan accepts as
+ *   published on purpose.
+ */
+export type IssueFix = "ignore-file" | "mailto-link";
+
+/** A 1-based line and column (UTF-16 code units, as JavaScript counts them) plus a masked excerpt. */
+export interface IssueLocation {
+  line: number;
+  column: number;
+  excerpt: string;
+}
+
+/**
+ * Masks a matched value so the owner can recognise it without the scan output exposing it: the
+ * first two and last two characters of a value of 8 or more characters, otherwise only the
+ * first character. `"jo@example.com"` → `"jo…om"`, `"secret"` → `"s…"`. For emails and secrets;
+ * digit values (phone, SSN) use `maskDigits`, because two digits at each end give too much away.
+ */
+export function maskExcerpt(value: string): string {
+  const chars = Array.from(value);
+  if (chars.length >= 8) return `${chars.slice(0, 2).join("")}…${chars.slice(-2).join("")}`;
+  return chars.length > 0 ? `${chars[0]}…` : "…";
+}
+
+/**
+ * Masks a phone number or SSN: every digit but the last two becomes `•`, and separators stay, so
+ * the shape is still recognisable. `"123-45-6789"` → `"•••-••-••89"`.
+ */
+export function maskDigits(value: string): string {
+  const digitCount = (value.match(/\d/g) ?? []).length;
+  let seen = 0;
+  return value.replace(/\d/g, (digit) => (++seen > digitCount - 2 ? digit : "•"));
+}
+
+/** The location of `content.slice(index, index + length)`, with the excerpt masked by `mask`. */
+export function locateMatch(
+  content: string,
+  index: number,
+  length: number,
+  mask: (value: string) => string = maskExcerpt,
+): IssueLocation {
+  let line = 1;
+  let lineStart = 0;
+  for (let i = content.indexOf("\n"); i !== -1 && i < index; i = content.indexOf("\n", i + 1)) {
+    line += 1;
+    lineStart = i + 1;
+  }
+  return { line, column: index - lineStart + 1, excerpt: mask(content.slice(index, index + length)) };
 }
 
 // The restricted-posting epic's audience tier (#963 §2.2): a `visibility: contacts` value on
@@ -40,19 +100,33 @@ const EMAIL_DOMAIN_AT = /[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/y;
  * right before it and the domain part matching right after it, so this checks each `@` once.
  * Domain runs end at the next `@`, so the per-`@` checks never overlap.
  */
-function containsEmail(content: string): boolean {
+function findEmail(content: string): { index: number; length: number } | null {
   for (let at = content.indexOf("@"); at !== -1; at = content.indexOf("@", at + 1)) {
     if (at === 0 || !EMAIL_LOCAL_CHAR.test(content[at - 1])) continue;
     EMAIL_DOMAIN_AT.lastIndex = at + 1;
-    if (EMAIL_DOMAIN_AT.test(content)) return true;
+    if (EMAIL_DOMAIN_AT.test(content)) {
+      // Walk back over the local part. It stops at the previous `@` (not a local-part
+      // character), so the walks never overlap and the whole scan stays linear.
+      let start = at - 1;
+      while (start > 0 && EMAIL_LOCAL_CHAR.test(content[start - 1])) start -= 1;
+      return { index: start, length: EMAIL_DOMAIN_AT.lastIndex - start };
+    }
   }
-  return false;
+  return null;
 }
 
-const PII_PATTERNS: Array<{ name: string; matches: (content: string) => boolean }> = [
-  { name: "email", matches: containsEmail },
-  { name: "phone", matches: (content) => /\b\d{3}[-.]?\d{3}[-.]?\d{4}\b/.test(content) },
-  { name: "SSN", matches: (content) => /\b\d{3}-\d{2}-\d{4}\b/.test(content) },
+/** The first match of a non-global `pattern`, as an index and length. */
+function findPattern(pattern: RegExp): (content: string) => { index: number; length: number } | null {
+  return (content) => {
+    const m = pattern.exec(content);
+    return m ? { index: m.index, length: m[0].length } : null;
+  };
+}
+
+const PII_PATTERNS: Array<{ name: string; find: (content: string) => { index: number; length: number } | null }> = [
+  { name: "email", find: findEmail },
+  { name: "phone", find: findPattern(/\b\d{3}[-.]?\d{3}[-.]?\d{4}\b/) },
+  { name: "SSN", find: findPattern(/\b\d{3}-\d{2}-\d{4}\b/) },
 ];
 
 // Directories whose every byte is emitted by a dependency, never authored by the site owner.
@@ -164,8 +238,15 @@ export function checkSecrets(content: string, file: string): Issue[] {
   const issues: Issue[] = [];
   for (const { name, pattern } of SECRET_PATTERNS) {
     pattern.lastIndex = 0;
-    if (pattern.test(content)) {
-      issues.push({ severity: "error", category: "exposed-token", message: `Possible ${name} exposed`, file });
+    const m = pattern.exec(content);
+    if (m) {
+      issues.push({
+        severity: "error",
+        category: "exposed-token",
+        message: `Possible ${name} exposed`,
+        file,
+        location: locateMatch(content, m.index, m[0].length),
+      });
     }
   }
   return issues;
@@ -212,23 +293,45 @@ export function checkBlockedRoutes(content: string, file: string): Issue[] {
  * reason at directory scale. Phone/SSN patterns are unaffected by either. One issue per pattern
  * per file, matching the prior inline scan's behavior.
  */
+/** `<a … href="mailto:ADDRESS[?…]" …>TEXT</a>` where TEXT is plain text (no markup). Group 2 is
+ *  the address, group 3 the text, which `checkPII` trims before it compares them. Every part is
+ *  bounded by a delimiter it can't contain, so there is no backtracking between adjacent parts:
+ *  a `\s*` around the text would make a long whitespace run cubic (#2336 review). */
+const MAILTO_SELF_LINK =
+  /<a\s[^<>]*?href\s*=\s*(["'])mailto:([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})(?:\?[^"'<>]*)?\1[^<>]*>([^<]*)<\/a\s*>/gi;
+
+/** A built HTML page under `dist/`, the only place a `mailto-link` repair applies. */
+function isBuiltPage(file: string): boolean {
+  const normalized = file.replace(/\\/g, "/");
+  return normalized.startsWith("dist/") && normalized.toLowerCase().endsWith(".html");
+}
+
 export function checkPII(content: string, file: string): Issue[] {
   const issues: Issue[] = [];
-  const withoutMailtoLinks = content.replace(
-    /mailto:[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g,
-    "",
-  );
+  // Blanked to spaces, not removed, so match positions in it are positions in `content`.
+  // A link whose visible text is its own address (`<a href="mailto:X">X</a>`, what the
+  // `mailto-link` repair makes) is blanked whole: showing the address there is the same intent.
+  const withoutMailtoLinks = content
+    .replace(MAILTO_SELF_LINK, (link, _quote: string, target: string, text: string) =>
+      target.toLowerCase() === text.trim().toLowerCase() ? " ".repeat(link.length) : link,
+    )
+    .replace(/mailto:[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, (link) => " ".repeat(link.length));
   const normalized = file.replace(/\\/g, "/");
   const emailExempt = VENDORED_EMAIL_EXEMPT.some((dir) => dir.test(normalized));
-  for (const { name, matches } of PII_PATTERNS) {
+  for (const { name, find } of PII_PATTERNS) {
     if (name === "email" && emailExempt) continue;
     const haystack = name === "email" ? withoutMailtoLinks : content;
-    if (matches(haystack)) {
+    const match = find(haystack);
+    if (match) {
       issues.push({
         severity: "error",
         category: `pii-${name.toLowerCase()}`,
         message: `Possible ${name} found`,
         file,
+        location: locateMatch(content, match.index, match.length, name === "email" ? maskExcerpt : maskDigits),
+        // Only an email on a built page can become a link; a phone number or SSN has no safe
+        // automatic repair.
+        ...(name === "email" && isBuiltPage(file) ? { fix: "mailto-link" as const } : {}),
       });
     }
   }

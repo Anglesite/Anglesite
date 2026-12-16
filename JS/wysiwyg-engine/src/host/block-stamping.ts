@@ -212,9 +212,10 @@ export function countMarkable(model: BlockModel): number {
   return Object.values(model.blocks).filter((b) => isPageElement(b) || (b.componentPath && b.sourceLoc)).length;
 }
 
+/** A text block counts when it names its element (`<p>`, #2393). A bare text node has no
+ *  element of its own; its empty `componentName` fails the tag test below. */
 function isPageElement(block: BlockNode): boolean {
   return (
-    block.kind !== "text" &&
     block.kind !== "fragment" &&
     block.componentPath === undefined &&
     block.sourceLoc !== undefined &&

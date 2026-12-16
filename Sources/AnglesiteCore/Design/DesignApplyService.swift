@@ -5,8 +5,9 @@ import Foundation
 /// record why the design looks the way it does. Keeping the docs alongside the tokens means a
 /// design is never applied without its rationale landing in the repo too.
 public struct DesignApplyInput: Sendable {
-    /// CSS custom properties to upsert into `global.css`'s top-level `:root` block, keyed
-    /// *without* the `--` prefix (``DesignApplyService`` adds it). Empty means "no CSS change" —
+    /// CSS custom properties to upsert into `global.css`'s top-level `:root` block (dark-palette
+    /// keys such as `color-link-dark` go to the dark `:root` instead), keyed *without* the `--`
+    /// prefix (``DesignApplyService`` adds it). Empty means "no CSS change" —
     /// the docs are still written (see the inline note in `apply`).
     public let cssVars: [String: String]
     /// Full design rationale for `docs/DESIGN.md`; `nil` skips that file entirely (the file is
@@ -86,6 +87,18 @@ public enum DesignApplyService {
     static let designContextRelativePath = "DESIGN.md"
     static let productContextRelativePath = "PRODUCT.md"
 
+    /// The `Source/`-relative files ``apply(_:to:fileManager:)-(_,URL,_)`` may write for `input`, so a
+    /// caller can snapshot them first (an accepted assistant theme is one ⌘Z step, #2330).
+    public static func relativePaths(writtenBy input: DesignApplyInput) -> [String] {
+        var paths: [String] = []
+        if !input.cssVars.isEmpty { paths.append(globalCSSRelativePath) }
+        if input.rationaleMarkdown != nil { paths.append(rationaleRelativePath) }
+        paths.append(brandRelativePath)
+        if input.designContextMarkdown != nil { paths.append(designContextRelativePath) }
+        if input.productContextMarkdown != nil { paths.append(productContextRelativePath) }
+        return paths
+    }
+
     /// Applies `input` to a site's `Source/` directory: upserts the CSS vars into `global.css`
     /// (skipped when `cssVars` is empty — see the inline note), overwrites `docs/DESIGN.md` with
     /// the rationale, appends the brand summary to `docs/brand.md`, and (re)generates the
@@ -139,7 +152,11 @@ public enum DesignApplyService {
             try fileManager.createDirectory(at: brandURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             let existingBrand = (try? String(contentsOf: brandURL, encoding: .utf8)) ?? ""
             let entry = "\n## \(input.sourceLabel)\n\n\(input.brandSummary)\n"
-            try (existingBrand + entry).write(to: brandURL, atomically: true, encoding: .utf8)
+            // Skip a repeat of the last entry, so applying the same design again (e.g. Try Again
+            // after a later write failed) doesn't stack a duplicate.
+            if !existingBrand.hasSuffix(entry) {
+                try (existingBrand + entry).write(to: brandURL, atomically: true, encoding: .utf8)
+            }
             written.append(brandRelativePath)
 
             if let designContextMarkdown = input.designContextMarkdown {
@@ -179,11 +196,31 @@ public enum DesignApplyService {
         return nil
     }
 
+    /// Tokens that belong to the template's dark palette, `@media (prefers-color-scheme: dark)
+    /// { :root { … } }`, rather than the top-level `:root` (#2457). A built-in theme sets
+    /// `color-link-dark`, its link colour on the dark page; written into the light block it would
+    /// be dead and the dark block would keep the previous theme's value.
+    static let darkSchemeKeys: Set<String> = ["color-link-dark"]
+
     /// Replaces or appends `--<key>: <value>;` lines inside the top-level `:root { ... }` block,
-    /// leaving everything else in the file untouched. Returns `nil` if no top-level `:root` block
-    /// is found.
+    /// leaving everything else in the file untouched. Keys in `darkSchemeKeys` go to the dark
+    /// palette's `:root` instead, and are dropped when the file has none: a stylesheet without
+    /// that block has nothing that reads them. Returns `nil` if no top-level `:root` block is
+    /// found.
     static func upsertRootVars(_ vars: [String: String], in css: String) -> String? {
+        let darkVars = vars.filter { darkSchemeKeys.contains($0.key) }
+        let lightVars = vars.filter { !darkSchemeKeys.contains($0.key) }
         guard let (openBrace, closeBrace) = topLevelRootBlockRange(in: css) else { return nil }
+        let updated = upsertVars(lightVars, in: css, body: openBrace..<closeBrace)
+        guard !darkVars.isEmpty, let dark = darkRootBlockRange(in: updated) else { return updated }
+        return upsertVars(darkVars, in: updated, body: dark.open..<dark.close)
+    }
+
+    /// The replace-or-append step of `upsertRootVars(_:in:)` for one block whose body is
+    /// `bodyRange` (between its braces).
+    private static func upsertVars(_ vars: [String: String], in css: String, body bodyRange: Range<String.Index>) -> String {
+        guard !vars.isEmpty else { return css }
+        let (openBrace, closeBrace) = (bodyRange.lowerBound, bodyRange.upperBound)
 
         var body = String(css[openBrace..<closeBrace])
         var remaining = vars
@@ -213,6 +250,42 @@ public enum DesignApplyService {
         }
 
         return String(css[css.startIndex..<openBrace]) + body + String(css[closeBrace...])
+    }
+
+    /// The body range of the `:root { ... }` rule directly inside a top-level
+    /// `@media (prefers-color-scheme: dark)` block (the template's dark palette), or `nil` when
+    /// the stylesheet has none.
+    static func darkRootBlockRange(in css: String) -> (open: String.Index, close: String.Index)? {
+        var depth = 0
+        var i = css.startIndex
+        while i < css.endIndex {
+            let c = css[i]
+            if c == "{" {
+                depth += 1
+            } else if c == "}" {
+                depth -= 1
+            } else if depth == 0, css[i...].hasPrefix("@media"),
+                      let open = css[i...].firstIndex(of: "{") {
+                let prelude = css[i..<open].replacingOccurrences(of: " ", with: "")
+                guard prelude.contains("prefers-color-scheme:dark"),
+                      let close = matchingCloseBrace(in: css, openingAt: open) else {
+                    i = css.index(after: i)
+                    continue
+                }
+                let inner = String(css[css.index(after: open)..<close])
+                if let root = topLevelRootBlockRange(in: inner) {
+                    let offset = css.distance(from: css.startIndex, to: css.index(after: open))
+                    let lower = css.index(css.startIndex, offsetBy: offset + inner.distance(from: inner.startIndex, to: root.open))
+                    let upper = css.index(css.startIndex, offsetBy: offset + inner.distance(from: inner.startIndex, to: root.close))
+                    return (lower, upper)
+                }
+                // Past the whole block: its `{` was never counted, so its `}` must not be either.
+                i = css.index(after: close)
+                continue
+            }
+            i = css.index(after: i)
+        }
+        return nil
     }
 
     /// Scans `css` for the first `:root { ... }` rule declared at the top level of the

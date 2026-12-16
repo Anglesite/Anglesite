@@ -68,8 +68,9 @@ public final class EffectPlacementController {
     /// controller back out of a terminal state, so `startPlacement`'s `.idle` guard would refuse
     /// every placement after the first one for the rest of this instance's lifetime. Kept as a
     /// separate method rather than folding into `cancel()` — "cancel a pick" and "dismiss a
-    /// result" are different user actions even though both end at `.idle`. `EffectsGalleryView`
-    /// calls this once its transient success/failure banner has run its course. A no-op from any
+    /// result" are different user actions even though both end at `.idle`. `EffectPlacementHUD`
+    /// calls this once its success banner has run its course, or when the owner dismisses a
+    /// failure banner. A no-op from any
     /// other state (`.idle`, `.picking`, `.applying`).
     public func acknowledge() {
         switch state {
@@ -103,17 +104,27 @@ public final class EffectPlacementController {
                 case .applied:
                     state = .succeeded
                 case .failed, .ambiguous, .preview:
-                    state = .failed(reply.message ?? "The edit was refused.")
+                    fail(EffectPlacementFailure.refused(reply))
                 }
             case .failure(.noMatch):
-                state = .failed("Couldn't find that spot on the page — try clicking a different element.")
+                state = .failed(EffectPlacementFailure.noMatch)
             case .failure(.ambiguous):
-                state = .failed("That spot matched more than one place on the page — try a more specific element.")
+                state = .failed(EffectPlacementFailure.ambiguousMatch)
             }
-        } catch let error as PageModelClient.ModelError {
-            state = .failed(error.friendlyMessage)
         } catch {
-            state = .failed(String(describing: error))
+            fail(EffectPlacementFailure.failure(error))
+        }
+    }
+
+    /// Shows `failure.summary` on the HUD. The HUD has no Show Details, so the raw reason goes to
+    /// the Debug pane (#2292).
+    private func fail(_ failure: OwnerFacingCopy.Failure) {
+        state = .failed(failure.summary)
+        if let detail = failure.detail {
+            Task {
+                await LogCenter.shared.append(
+                    source: "effects", stream: .stderr, text: "effect placement failed: \(detail)")
+            }
         }
     }
 }

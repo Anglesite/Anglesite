@@ -84,18 +84,40 @@ struct TokenOnboardingTests {
         #expect(persistCount == 0)
     }
 
-    @Test("A persist failure surfaces as .stay, not .proceed")
+    @Test("A persist failure surfaces as .stay with owner copy and the error behind Show Details (#2292)")
     func staysWhenPersistThrows() async {
         struct Boom: Error {}
         let onboarding = TokenOnboarding(verifier: StubVerifier(result: .success(account)))
+        var connected = false
         let outcome = await onboarding.run(
             token: "tok",
             siteDirectory: tmp,
             persist: { _ in throw Boom() },
+            onConnected: { _ in connected = true },
+            delay: {},
+            isCancelled: { false }
+        )
+        guard case .stay(let message, let detail) = outcome else {
+            Issue.record("expected .stay, got \(outcome)"); return
+        }
+        #expect(message == TokenOnboarding.notSavedMessage)
+        #expect(!message.contains("Keychain"))
+        #expect(detail?.contains("Boom") == true)
+        #expect(!connected)
+    }
+
+    @Test("An unavailable verification keeps its technical detail for Show Details (#2292)")
+    func staysWithUnavailableDetail() async {
+        let error = TokenVerifyError.unavailable("Cloudflare is busy.", detail: "HTTP 503")
+        let onboarding = TokenOnboarding(verifier: StubVerifier(result: .failure(error)))
+        let outcome = await onboarding.run(
+            token: "tok",
+            siteDirectory: tmp,
+            persist: { _ in Issue.record("must not persist") },
             onConnected: { _ in },
             delay: {},
             isCancelled: { false }
         )
-        if case .stay = outcome {} else { Issue.record("expected .stay, got \(outcome)") }
+        #expect(outcome == .stay(message: "Cloudflare is busy.", detail: "HTTP 503"))
     }
 }

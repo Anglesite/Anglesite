@@ -60,10 +60,14 @@ struct GitHubAPITokenVerifierTests {
             status: 503,
             json: #"{"message":"Service unavailable"}"#))
         let result = await verifier.verify(token: "any")
-        guard case .failure(.unavailable) = result else {
+        guard case .failure(let error) = result, case .unavailable = error else {
             Issue.record("expected .unavailable, got \(result)")
             return
         }
+        // #2292: the HTTP status is for Show Details, not the owner sentence.
+        #expect(!error.userMessage.contains("HTTP"))
+        #expect(!error.userMessage.contains("503"))
+        #expect(error.technicalDetail?.contains("503") == true)
     }
 
     @Test("a 403 (rate limit or fine-grained-scope quirk) maps to .unavailable, not .invalidToken")

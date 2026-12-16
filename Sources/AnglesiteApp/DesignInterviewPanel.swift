@@ -83,10 +83,9 @@ struct DesignInterviewPanel: View {
             EmptyView()
         case .success:
             Label("Applied.", systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.green)
+                .labelStyle(.status(.success))
         case .failure(let error):
-            Label("Couldn't apply that design: \(String(describing: error))", systemImage: "exclamationmark.triangle.fill")
-                .foregroundStyle(.red)
+            FailureNote(failure: DesignApplyFailure.failure(error, surface: .designInterview), font: .callout)
         }
     }
 

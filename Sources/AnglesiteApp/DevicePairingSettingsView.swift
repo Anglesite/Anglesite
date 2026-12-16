@@ -17,7 +17,12 @@ import AnglesiteCore
 struct DevicePairingSettingsView: View {
     @State private var qrImage: NSImage?
     @State private var devices: [PairedDevice] = []
-    @State private var loadError: String?
+    /// The pairing-code failure (#2292), shown in **Pair a Device**: owner copy, raw reason under
+    /// Show Details. Kept apart from `devicesFailure` so a device reload can't hide it, and a
+    /// QR render can't hide a failed device load.
+    @State private var pairingFailure: OwnerFacingCopy.Failure?
+    /// A failed device load or revoke (#2292), shown in **Paired Devices**.
+    @State private var devicesFailure: OwnerFacingCopy.Failure?
 
     private let store = PairedDeviceStore()
 
@@ -33,7 +38,8 @@ struct DevicePairingSettingsView: View {
                                 .resizable()
                                 .frame(width: 180, height: 180)
                                 .accessibilityLabel("Pairing QR code")
-                        } else {
+                        } else if pairingFailure == nil {
+                            // No spinner once the code has failed: it would never finish.
                             ProgressView()
                                 .frame(width: 180, height: 180)
                         }
@@ -43,13 +49,15 @@ struct DevicePairingSettingsView: View {
                 Text("Open the Anglesite app on your iPhone or iPad and scan this code to pair it with this Mac. The code carries this Mac's device ID and public key — nothing leaves your iCloud account.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                if let loadError {
-                    Text(loadError).font(.caption).foregroundStyle(.red)
+                if let pairingFailure {
+                    FailureNote(failure: pairingFailure)
                 }
             }
 
             Section("Paired Devices") {
-                if devices.isEmpty {
+                // After a failed load the list is empty but the devices are still paired, so the
+                // failure note speaks instead of the empty-state text.
+                if devices.isEmpty, devicesFailure == nil {
                     Text("No devices paired yet.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -63,6 +71,9 @@ struct DevicePairingSettingsView: View {
                             Button("Revoke") { revoke(device) }
                         }
                     }
+                }
+                if let devicesFailure {
+                    FailureNote(failure: devicesFailure)
                 }
             }
         }
@@ -81,21 +92,23 @@ struct DevicePairingSettingsView: View {
         return lastConnectedAt.formatted(date: .abbreviated, time: .shortened)
     }
 
-    private func reloadDevices() {
+    /// `afterChange`: this reload follows a revoke that succeeded (see
+    /// `SettingsFailure.loadDevices`).
+    private func reloadDevices(afterChange: Bool = false) {
         do {
             devices = try store.load()
-            loadError = nil
+            devicesFailure = nil
         } catch {
-            loadError = String(localized: "couldn't load paired devices: \(error.localizedDescription)")
+            devicesFailure = SettingsFailure.loadDevices(error, afterChange: afterChange)
         }
     }
 
     private func revoke(_ device: PairedDevice) {
         do {
             try store.remove(id: device.id)
-            reloadDevices()
+            reloadDevices(afterChange: true)
         } catch {
-            loadError = String(localized: "couldn't revoke \(device.displayName): \(error.localizedDescription)")
+            devicesFailure = SettingsFailure.revokeDevice(device.displayName, error)
         }
     }
 
@@ -130,13 +143,13 @@ struct DevicePairingSettingsView: View {
             let payload = DevicePairingPayload(deviceID: Self.ownDeviceID(), publicKey: keyPair.publicKeyData)
             let payloadData = try payload.encodedJSON()
             guard let image = Self.qrCodeImage(from: payloadData) else {
-                loadError = String(localized: "couldn't render the pairing QR code.")
+                pairingFailure = SettingsFailure.pairingCode(nil)
                 return
             }
             qrImage = image
-            loadError = nil
+            pairingFailure = nil
         } catch {
-            loadError = String(localized: "couldn't prepare pairing key: \(error.localizedDescription)")
+            pairingFailure = SettingsFailure.pairingCode(error)
         }
     }
 

@@ -5,12 +5,27 @@ import Foundation
 /// `src/styles/global.css`, and the owner-facing `DESIGN.md` rationale. Pure string mapping;
 /// writing the files is the caller's job so this stays trivially testable.
 public enum DesignTokenWriter {
+    /// The OKLCH lightness range content-block decoration is clamped into on a light page and on
+    /// a dark one: `Resources/Template/src/lib/block-colors.css`'s light-rule fallbacks and its
+    /// dark rule's floor (#2432). `DesignTokenWriterTests` checks these against that file.
+    static let lightPageDecorationLightness = (min: "0", max: "0.55")
+    static let darkPageDecorationLightness = (min: "0.72", max: "1")
+
     /// Maps a generated ``DesignConfig`` onto the 12 CSS custom-property names
     /// `Resources/Template/src/styles/global.css` already declares. Tokens the engine computes but
     /// the template has no slot for (border, shadows, the xs/sm/lg/xl spacing steps) are dropped —
     /// only `spacing.md` maps, to `--spacing-unit`.
+    ///
+    /// Also writes `--ui-lightness-min` / `--ui-lightness-max`, the range block decoration is
+    /// clamped into in the light scheme (#2432). The palette lands in the top-level `:root`, which
+    /// the light scheme paints, but a dark design (``DesignPaletteGenerator``'s dark mode) makes
+    /// that page dark, so the range must follow the page's background, not the scheme. Always
+    /// written, so applying a light design after a dark one resets it.
     public static func templateCSSVars(for config: DesignConfig) -> [String: String] {
-        [
+        let darkPage = WCAGContrast.contrastRatio(config.palette.bg, "#ffffff")
+            > WCAGContrast.contrastRatio(config.palette.bg, "#000000")
+        let lightness = darkPage ? darkPageDecorationLightness : lightPageDecorationLightness
+        return [
             "color-primary": config.palette.brand,
             "color-accent": config.palette.accent,
             "color-background": config.palette.bg,
@@ -23,6 +38,8 @@ public enum DesignTokenWriter {
             "radius-sm": config.shape.radiusSm,
             "radius-md": config.shape.radiusMd,
             "radius-lg": config.shape.radiusLg,
+            "ui-lightness-min": lightness.min,
+            "ui-lightness-max": lightness.max,
         ]
     }
 

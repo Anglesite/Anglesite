@@ -77,9 +77,27 @@ public actor StubWYSIWYGHostTransport: WYSIWYGHostTransport {
             return true
         }
 
+        /// Copies `id`'s block and all its descendants under fresh ids and returns the copy's id.
+        /// An id with no block (a dangling child id) is kept as is.
+        func cloneSubtree(_ id: BlockId) -> BlockId {
+            guard var node = blocks[id] else { return id }
+            let copyId = UUID().uuidString
+            node.id = copyId
+            node.slots = node.slots.mapValues { ids in ids.map { cloneSubtree($0) } }
+            blocks[copyId] = node
+            return copyId
+        }
+
         switch op {
         case .insertBlock(let parentId, let slot, let index, let newId, let content):
-            blocks[newId] = BlockNode(id: newId, kind: content.kind, componentName: content.componentName, props: content.props, slots: content.slots, sourceSpan: content.sourceSpan, richText: content.richText, manifestName: content.manifestName)
+            var slots = content.slots
+            if content.duplicateOf != nil {
+                // A duplicate (#2351) gets its own copy of every child, with fresh ids. Reusing
+                // `content.slots` as is would make the original and the copy share children, so
+                // an edit to one would show in both.
+                slots = slots.mapValues { ids in ids.map { cloneSubtree($0) } }
+            }
+            blocks[newId] = BlockNode(id: newId, kind: content.kind, componentName: content.componentName, props: content.props, slots: slots, sourceSpan: content.sourceSpan, richText: content.richText, manifestName: content.manifestName)
             guard spliceIn(parentId: parentId, slot: slot, index: index, blockId: newId) else { return nil }
 
         case .deleteBlock(let parentId, let slot, _, let blockId, _):

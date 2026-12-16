@@ -89,6 +89,7 @@ import Testing
         #expect(result.installedPaths.isEmpty)
         #expect(result.problems.count == 1)
         #expect(result.problems[0].sourceURL == missingURL)
+        #expect(result.problems[0].kind == .imageNotCopied)
         #expect(result.problems[0].message.hasPrefix("Image could not be imported:"))
     }
 

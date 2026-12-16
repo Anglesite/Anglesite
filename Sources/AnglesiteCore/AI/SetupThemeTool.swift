@@ -62,12 +62,16 @@ public struct SetupThemeTool: Tool, Sendable {
     /// `AnglesitePackage`: the package-based overload re-derives `Source/` from a package root,
     /// and the conversation context only ever hands tools the already-resolved source directory.)
     private let sourceDirectory: URL
+    /// With a reviewer (production, #2330), the theme waits as a suggestion card and applies only
+    /// on Use Suggestion. `nil` applies at once (tests, callers with no inbox).
+    private let reviewer: AssistantProposalReviewer?
 
     /// Creates the tool bound to one site's theme catalog and resolved `Source/` directory
     /// (see the `sourceDirectory` note above for why it's a `URL`, not a package).
-    public init(catalog: ThemeCatalog, sourceDirectory: URL) {
+    public init(catalog: ThemeCatalog, sourceDirectory: URL, reviewer: AssistantProposalReviewer? = nil) {
         self.catalog = catalog
         self.sourceDirectory = sourceDirectory
+        self.reviewer = reviewer
     }
 
     /// Resolves the requested theme and applies it via `DesignApplyService`, always returning
@@ -98,7 +102,24 @@ public struct SetupThemeTool: Tool, Sendable {
                 audienceAndIntentNotes: []
             )
         )
-        let result = DesignApplyService.apply(input, to: sourceDirectory)
+        guard let reviewer else {
+            let result = DesignApplyService.apply(input, to: sourceDirectory)
+            return SetupThemeArguments.reply(for: result, themeName: theme.name)
+        }
+        // The app snapshots every file the theme writes, so the accept is one ⌘Z step.
+        let box = AssistantResultBox<Result<AppliedDesign, DesignApplyError>>()
+        let proposal = AssistantProposal(
+            kind: .theme(name: theme.name), text: theme.blurb,
+            filePaths: DesignApplyService.relativePaths(writtenBy: input))
+        let outcome = await reviewer(proposal) { [sourceDirectory] _ in
+            let result = DesignApplyService.apply(input, to: sourceDirectory)
+            await box.set(result)
+            if case .success = result { return true }
+            return false
+        }
+        guard outcome != .dismissed, let result = await box.value else {
+            return AssistantProposalReply.themeDismissed
+        }
         return SetupThemeArguments.reply(for: result, themeName: theme.name)
     }
 }

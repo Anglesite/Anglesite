@@ -4,7 +4,7 @@ import AppKit
 /// Three-panel cumulative-fill progress indicator inspired by AOL's classic sign-on animation
 /// (see docs/superpowers/specs/2026-07-28-phase-progress-panels-design.md): three fixed cells
 /// that light up left-to-right as named phases complete and *stay* lit — never a single badge
-/// that swaps in place. The third cell shows the app's own icon behind a "group" glyph, echoing
+/// that swaps in place. The third cell shows the app's own icon behind a "group" symbol, echoing
 /// the reference animation's people-gathered-at-the-logo composition.
 struct PhaseProgressStrip: View {
     /// 0...3. Cells at index `< filledCount` render filled/tinted; the rest render dimmed.
@@ -45,17 +45,20 @@ struct PhaseProgressStrip: View {
 
     var body: some View {
         HStack(spacing: size.spacing) {
-            cell(glyph: "🚶", filled: filledCount >= 1)
-            cell(glyph: "🏃", filled: filledCount >= 2)
+            cell(symbol: "figure.walk", filled: filledCount >= 1)
+            cell(symbol: "figure.run", filled: filledCount >= 2)
             groupCell(filled: filledCount >= 3)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Progress: \(filledCount) of 3 steps complete")
     }
 
-    private func cell(glyph: String, filled: Bool) -> some View {
-        Text(glyph)
+    // SF Symbols, not emoji (#2296). The cells are a fixed size, so the symbols are too; the
+    // strip is decorative — its accessibility label above carries the progress.
+    private func cell(symbol: String, filled: Bool) -> some View {
+        Image(systemName: symbol)
             .font(.system(size: size.glyphFontSize))
+            .foregroundStyle(filled ? Color.accentColor : Color.secondary)
             .opacity(filled ? 1 : 0.35)
             .frame(width: size.cellDimension, height: size.cellDimension)
             .background(cellBackground(filled: filled))
@@ -70,8 +73,9 @@ struct PhaseProgressStrip: View {
                 .aspectRatio(contentMode: .fit)
                 .frame(width: size.cellDimension * 0.7, height: size.cellDimension * 0.7)
                 .opacity(filled ? 1 : 0.35)
-            Text("👥")
-                .font(.system(size: size.glyphFontSize))
+            Image(systemName: "person.3.fill")
+                .font(.system(size: size.glyphFontSize * 0.7))
+                .foregroundStyle(filled ? Color.accentColor : Color.secondary)
                 .opacity(filled ? 1 : 0.35)
         }
         .frame(width: size.cellDimension, height: size.cellDimension)

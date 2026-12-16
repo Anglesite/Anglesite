@@ -40,13 +40,23 @@ public struct HTTPRepoProvider: RepoProvider {
     /// succeeds deliberately name the repository URL in their message: the remote now exists and
     /// the user owns it, so a bare "couldn't push" would misleadingly suggest nothing happened.
     public func createAndPush(name: String, isPrivate: Bool, source: URL) async throws -> RemoteRepo {
+        try await create(name: name, isPrivate: isPrivate, source: source, push: true)
+    }
+
+    /// Creates the remote repository and wires `origin`, without pushing (#2350): the caller
+    /// sends a snapshot of the current files instead.
+    public func create(name: String, isPrivate: Bool, source: URL) async throws -> RemoteRepo {
+        try await create(name: name, isPrivate: isPrivate, source: source, push: false)
+    }
+
+    private func create(name: String, isPrivate: Bool, source: URL, push: Bool) async throws -> RemoteRepo {
         let token = try readToken()
 
         let created: RemoteRepo
         do {
             created = try await client.createRepo(name: name, isPrivate: isPrivate, token: token)
         } catch let apiError as GitHubRepoAPIError {
-            throw RepoBootstrapError(reason: Self.message(for: apiError))
+            throw RepoBootstrapError(reason: Self.message(for: apiError), kind: Self.kind(for: apiError))
         }
 
         // The remote repository now exists — every failure past this point must say so in its
@@ -54,13 +64,14 @@ public struct HTTPRepoProvider: RepoProvider {
         // GitHub actually has a (possibly empty) repo the user now owns.
         SwiftGit2Bootstrap.ensureInitialized
         guard case .success(let repo) = Repository.at(source) else {
-            throw RepoBootstrapError(reason: "Created \(created.url.absoluteString), but \(source.path) isn't a git repository to push from.")
+            throw RepoBootstrapError(reason: "Created \(created.url.absoluteString), but \(source.path) isn't a git repository to push from.", kind: .createdNotPushed)
         }
 
         let url = remoteURL(created)
         if case .failure(let error) = repo.addRemote(named: "origin", url: url) {
-            throw RepoBootstrapError(reason: "Created \(created.url.absoluteString), but couldn't set its origin remote: \(error.localizedDescription)")
+            throw RepoBootstrapError(reason: "Created \(created.url.absoluteString), but couldn't set its origin remote: \(error.localizedDescription)", kind: .createdNotPushed)
         }
+        guard push else { return created }
 
         // `ensureCommittable` (RepoBootstrap's preflight) has already run by the time
         // `createAndPush` is called, so HEAD always resolves; "main" only guards a detached HEAD,
@@ -84,7 +95,7 @@ public struct HTTPRepoProvider: RepoProvider {
 
         let refspec = "refs/heads/\(branch):refs/heads/\(branch)"
         if case .failure(let error) = repo.push(remoteName: "origin", refspec: refspec, credentials: credentials) {
-            throw RepoBootstrapError(reason: "Created \(created.url.absoluteString), but the push failed: \(error.localizedDescription)")
+            throw RepoBootstrapError(reason: "Created \(created.url.absoluteString), but the push failed: \(error.localizedDescription)", kind: .createdNotPushed)
         }
 
         return created
@@ -95,12 +106,25 @@ public struct HTTPRepoProvider: RepoProvider {
         do {
             token = try tokenProvider()
         } catch {
-            throw RepoBootstrapError(reason: "Couldn't read the GitHub token from the Keychain: \(error)")
+            throw RepoBootstrapError(reason: "Couldn't read the GitHub token from the Keychain: \(error)", kind: .noToken)
         }
         guard let token, !token.isEmpty else {
-            throw RepoBootstrapError(reason: "No GitHub token found — add one in Settings → Advanced → Credentials.")
+            throw RepoBootstrapError(reason: "No GitHub token found — add one in Settings → Advanced → Credentials.", kind: .noToken)
         }
         return token
+    }
+
+    static func kind(for error: GitHubRepoAPIError) -> RepoPublishFailureKind {
+        switch error {
+        case .unauthorized: return .tokenRejected
+        case .nameAlreadyExists: return .nameTaken
+        // `.malformedResponse` comes only after a 2xx, so GitHub created the repository. A 5xx
+        // or a transport error (`.network` doesn't say whether the request left the Mac) may
+        // have come after GitHub created it, too (#2456 review).
+        case .network, .malformedResponse: return .mayHaveCreated
+        case .http(let status) where status >= 500: return .mayHaveCreated
+        case .http, .api: return .githubRefused
+        }
     }
 
     private static func message(for error: GitHubRepoAPIError) -> String {

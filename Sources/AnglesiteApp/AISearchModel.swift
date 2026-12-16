@@ -3,7 +3,7 @@ import AnglesiteCore
 
 /// Drives the AI Search onboarding sheet: policy preflight → zone resolution → cost
 /// confirmation → provisioning. Mirrors `HardenModel` exactly — same `@MainActor @Observable`
-/// shape, same `apiToken()`/`cloudflareErrorMessage(_:)` helpers, same
+/// shape, same `apiToken()` helper, same
 /// `inFlight: Task<Void, Never>?` cancellation pattern, and the same #1289-review fix of
 /// flipping `phase` out of its resting state synchronously (before the `Task` — and its
 /// `await apiToken()` hop — starts) so `isRunning` can never under-report while a token
@@ -18,7 +18,9 @@ final class AISearchModel {
         case awaitingCostConfirmation(domain: String, zoneID: String)
         case provisioning(domain: String)
         case succeeded(AISearchExecutor.ProvisionedResult)
-        case failed(reason: String)
+        /// `reason` is the owner sentence; `detail` is the technical text for Show Details
+        /// (#2292), `nil` when the reason already says everything.
+        case failed(reason: String, detail: String? = nil)
     }
 
     private(set) var phase: Phase = .idle
@@ -35,8 +37,17 @@ final class AISearchModel {
     /// The owner-facing fix for a sitemap that isn't live at the domain — shared by the
     /// preflight short-circuit (#1494) and the create-time 7028 mapping (#1486) so the two
     /// paths can't drift apart.
-    static let missingSitemapGuidance =
-        "Your site's sitemap isn't reachable yet. Publish the site first, then set up AI Search."
+    static var missingSitemapGuidance: String {
+        OwnerPhrasing.compose(
+            happened: String(localized: "AI Search reads your published site, and Anglesite couldn't find your site's sitemap online yet."),
+            safe: String(localized: "Nothing was set up."),
+            next: String(localized: "Publish your site, then set up AI Search again."))
+    }
+
+    /// The next step for a Cloudflare 401 on the zone lookup or while provisioning (#2291).
+    static var lookupTokenStep: String { CloudflareFailureCopy.signInAgainStep }
+
+    static var provisionTokenStep: String { lookupTokenStep }
 
     init(
         reader: any CloudflareReading = HTTPCloudflareClient(),
@@ -127,7 +138,11 @@ final class AISearchModel {
         do {
             policy = try LicensingStore(sourceDirectory: sourceDirectory).load()
         } catch {
-            setPhase(.failed(reason: "Couldn't read this site's AI usage policy: \(error.localizedDescription)"))
+            setPhase(Self.failedPhase(
+                String(localized: "Anglesite couldn't read this site's AI usage settings."),
+                safe: String(localized: "Nothing was set up."),
+                next: String(localized: "Check the AI usage settings in the Website inspector, then try again."),
+                error: error))
             return
         }
         if let reason = AISearchExecutor.policyBlockReason(for: policy) {
@@ -145,7 +160,7 @@ final class AISearchModel {
         async let sitemapReachability = preflight.checkSitemap(domain: domain)
         do {
             guard let zoneID = try await reader.resolveZoneID(domain: domain, apiToken: token) else {
-                setPhase(.failed(reason: "Zone not found for \"\(domain)\". Check the domain and ensure your API token has Zone Read permission."))
+                setPhase(Self.failedPhase(OwnerFacingCopy.addressNotOnAccount(domain)))
                 return
             }
             let reachability = await sitemapReachability
@@ -160,9 +175,16 @@ final class AISearchModel {
             }
             setPhase(.awaitingCostConfirmation(domain: domain, zoneID: zoneID))
         } catch let error as CloudflareError {
-            setPhase(.failed(reason: cloudflareErrorMessage(error)))
+            setPhase(Self.cloudflareFailure(
+                String(localized: "Anglesite couldn't look up \(domain) on Cloudflare."),
+                safe: String(localized: "Nothing was set up."),
+                tokenStep: Self.lookupTokenStep, error: error))
         } catch {
-            setPhase(.failed(reason: "Failed to resolve zone: \(error.localizedDescription)"))
+            setPhase(Self.failedPhase(
+                String(localized: "Anglesite couldn't look up \(domain) on Cloudflare."),
+                safe: String(localized: "Nothing was set up."),
+                next: String(localized: "Check your connection, then try again."),
+                error: error))
         }
     }
 
@@ -185,24 +207,64 @@ final class AISearchModel {
             // An existing AI Search instance already owns this domain's derived id but was
             // created for a different domain (#1478) — rare, but must not be reported as
             // success against someone else's instance.
-            setPhase(.failed(reason: "An AI Search instance name conflict was found for this domain. This is unusual — contact support if it persists."))
+            setPhase(.failed(
+                reason: OwnerPhrasing.compose(
+                    happened: String(localized: "Your Cloudflare account already has an AI Search setup for another site under the name Anglesite uses for \(domain)."),
+                    safe: String(localized: "Nothing was set up, and the other setup is unchanged."),
+                    next: String(localized: "If you no longer use the other setup, delete it in your Cloudflare dashboard under AI Search. Show Details has its name. Then try again.")),
+                detail: "The AI Search instance \"\(AISearchExecutor.namespaceID(for: domain))\" already exists "
+                    + "and indexes a different site (AISearchProvisionError.instanceIDCollision)."))
         } catch let error as CloudflareError {
-            setPhase(.failed(reason: cloudflareErrorMessage(error)))
+            setPhase(Self.cloudflareFailure(
+                String(localized: "Anglesite couldn't set up AI Search."),
+                safe: Self.provisionSafe(after: error),
+                tokenStep: Self.provisionTokenStep, error: error))
         } catch {
-            setPhase(.failed(reason: "Failed to provision AI Search: \(error.localizedDescription)"))
+            setPhase(Self.failedPhase(
+                String(localized: "Anglesite couldn't set up AI Search."),
+                safe: String(localized: "Your site is unchanged."),
+                next: String(localized: "Try again in a few minutes."),
+                error: error))
         }
     }
 
-    private func cloudflareErrorMessage(_ error: CloudflareError) -> String {
+    /// A `.failed` phase in the three-part owner shape, with the thrown error kept for Show
+    /// Details rather than in the sentence (#2292).
+    private static func failedPhase(_ happened: String, safe: String?, next: String?, error: any Error) -> Phase {
+        let failure = OwnerFacingCopy.failure(happened, safe: safe, next: next, error: error)
+        return .failed(reason: failure.summary, detail: failure.detail)
+    }
+
+    /// A `.failed` phase from a ready-made owner failure, its detail kept for Show Details.
+    private static func failedPhase(_ failure: OwnerFacingCopy.Failure) -> Phase {
+        .failed(reason: failure.summary, detail: failure.detail)
+    }
+
+    /// A `CloudflareError` from either step. The next step comes from `CloudflareFailureCopy`
+    /// with the permission that step needs, and the error goes behind Show Details (#2292).
+    private static func cloudflareFailure(
+        _ happened: String, safe: String, tokenStep: String, error: CloudflareError
+    ) -> Phase {
+        .failed(
+            reason: OwnerPhrasing.compose(
+                happened: happened,
+                safe: safe,
+                next: CloudflareFailureCopy.nextStep(forCloudflare: error, tokenStep: tokenStep)),
+            detail: OwnerPhrasing.technicalDetail(for: error))
+    }
+
+    /// What is safe after a `CloudflareError` while provisioning (#2473 review). A refusal (401,
+    /// an API error, another 4xx) means Cloudflare created nothing. After a 429, a 5xx or an
+    /// unreadable reply, the create may have gone through; a retry recovers it through the
+    /// fetch-or-create path (#1478), so the copy says only that a retry is safe.
+    static func provisionSafe(after error: CloudflareError) -> String {
         switch error {
-        case .unauthorized:
-            return "API token is unauthorized. Check that it has AI Search Edit permission for this account."
-        case .http(let status):
-            return "Cloudflare API returned HTTP \(status)."
-        case .api(let message):
-            return "Cloudflare API error: \(message)"
+        case .http(let status) where status == 429 || status >= 500:
+            return String(localized: "Setup didn't finish, and trying again is safe.")
         case .malformedResponse:
-            return "Unexpected response from Cloudflare API."
+            return String(localized: "Setup didn't finish, and trying again is safe.")
+        case .unauthorized, .api, .http:
+            return String(localized: "Nothing was set up.")
         }
     }
 }

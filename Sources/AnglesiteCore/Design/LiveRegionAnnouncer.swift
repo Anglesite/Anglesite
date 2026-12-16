@@ -64,6 +64,8 @@ public enum LiveRegionAnnouncer {
         case running(site: String)
         case succeeded(url: String)
         case failed(reason: String)
+        /// The owner stopped the publish before anything went public (#2315).
+        case canceled
     }
 
     /// The announcement for a deploy phase transition, or `nil`.
@@ -78,6 +80,7 @@ public enum LiveRegionAnnouncer {
         case .running(let site): return "Publishing \(site)"
         case .succeeded(let url): return "Published. \(url)"
         case .failed(let reason): return "Couldn't publish. \(reason)"
+        case .canceled: return "Publishing stopped. Nothing on your site changed. New changes wait until you choose Publish Site."
         case .inactive: return nil
         }
     }
@@ -100,6 +103,7 @@ public enum LiveRegionAnnouncer {
         case configuring
         case starting
         case running(name: String)
+        /// `reason` is a complete owner sentence (the start failure's summary), spoken as is.
         case failed(reason: String)
     }
 
@@ -109,7 +113,9 @@ public enum LiveRegionAnnouncer {
         guard old != new else { return nil }
         switch new {
         case .running: return "Your test is live. I'll tell you when there's a clear answer."
-        case .failed(let reason): return "Couldn't start your test. \(reason)"
+        // `reason` is the on-screen summary, which already says the test didn't start (#2453
+        // review): a prefix here made VoiceOver say it twice.
+        case .failed(let reason): return reason
         case .configuring, .starting, .inactive: return nil
         }
     }

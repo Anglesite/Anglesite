@@ -18,7 +18,8 @@ final class ContactsModel {
 
     enum ScanFailure: Equatable {
         case permissionDenied
-        case other(String)
+        /// Owner copy, with the thrown error under Show Details (#2292).
+        case other(OwnerFacingCopy.Failure)
     }
 
     private(set) var contacts: [Contact] = []
@@ -29,7 +30,8 @@ final class ContactsModel {
     /// Set when `add`/`update`/`remove`'s underlying `ContactStore` write throws (disk-full,
     /// `Config/` permission errors) — design doc §3 calls these out as direct user actions that
     /// expect feedback, unlike a background scan failure. Cleared on the next successful write.
-    private(set) var writeFailure: String?
+    /// Owner copy, with the thrown error under Show Details (#2292).
+    private(set) var writeFailure: OwnerFacingCopy.Failure?
 
     private var store: ContactStore?
     /// Session-scoped, like `FollowersModel.unreachableActors`: a dismissed suggestion can
@@ -99,7 +101,8 @@ final class ContactsModel {
             try await store.add(contact)
             writeFailure = nil
         } catch {
-            writeFailure = "\(error)"
+            writeFailure = ContactsFailure.add(
+                ContactsFailure.label(displayName: displayName, me: me), error)
         }
         await reload()
         firePushAllowlist()
@@ -111,7 +114,10 @@ final class ContactsModel {
             try await store.update(contact)
             writeFailure = nil
         } catch {
-            writeFailure = "\(error)"
+            // Name it as the list still shows it, not by the unsaved new name (#2443 review).
+            let current = contacts.first { $0.id == contact.id } ?? contact
+            writeFailure = ContactsFailure.update(
+                ContactsFailure.label(displayName: current.displayName, me: current.me), error)
         }
         await reload()
         firePushAllowlist()
@@ -123,7 +129,8 @@ final class ContactsModel {
             try await store.remove(id: contact.id)
             writeFailure = nil
         } catch {
-            writeFailure = "\(error)"
+            writeFailure = ContactsFailure.remove(
+                ContactsFailure.label(displayName: contact.displayName, me: contact.me), error)
         }
         await reload()
         firePushAllowlist()
@@ -147,7 +154,7 @@ final class ContactsModel {
         } catch ContactsAccessError.denied {
             scanFailure = .permissionDenied
         } catch {
-            scanFailure = .other("\(error)")
+            scanFailure = .other(ContactsFailure.scan(error))
         }
     }
 

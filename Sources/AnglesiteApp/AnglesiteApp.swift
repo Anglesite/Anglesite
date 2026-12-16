@@ -199,7 +199,9 @@ struct AnglesiteApp: App {
                             let site = try await SiteActions.registerPackage(at: url)
                             openWindow(value: site.id)
                         } catch {
-                            await LogCenter.shared.append(source: "open-url", stream: .stderr, text: "open \(url.lastPathComponent) failed: \(error.localizedDescription)")
+                            await LogCenter.shared.append(source: "open-url", stream: .stderr, text: "open \(url.lastPathComponent) failed: \(error.localizedDescription)")  // owner-error-text: not shown (Debug pane)
+                            // A Finder open that fails must not be silent (#2292).
+                            FailureAlert.present(SiteActions.ImportError(folderName: url.lastPathComponent, underlying: error))
                         }
                     }
                 }
@@ -261,7 +263,11 @@ struct AnglesiteApp: App {
                                 openWindow(value: site.id)
                             }
                         } catch {
-                            NSAlert(error: error).runModal()
+                            FailureAlert.present(error, fallbackTitle: String(localized: "Couldn't Import the Site")) {
+                                OwnerFacingCopy.failure(
+                                    String(localized: "Anglesite couldn't import that site."),
+                                    next: String(localized: "Try again."), error: $0)
+                            }
                         }
                     }
                 }
@@ -272,7 +278,11 @@ struct AnglesiteApp: App {
                                 openWindow(value: site.id)
                             }
                         } catch {
-                            NSAlert(error: error).runModal()
+                            FailureAlert.present(error, fallbackTitle: String(localized: "Couldn't Import the WordPress Export")) {
+                                OwnerFacingCopy.failure(
+                                    String(localized: "Anglesite couldn't import that WordPress export."),
+                                    next: String(localized: "Try again."), error: $0)
+                            }
                         }
                     }
                 }

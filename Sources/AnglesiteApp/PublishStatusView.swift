@@ -19,6 +19,13 @@ struct PublishStatusView: View {
     /// run), "Not published" shows the popover like every other status.
     let canShowBlockedDetails: Bool
     let onShowBlockedDetails: () -> Void
+    /// Resumes automatic publishing, from the Publishing paused popover (#2213).
+    let onResume: () -> Void
+    /// When the version visitors see was published, for the paused copy: after going back, the
+    /// version gone back to, not the newest publish (#2213).
+    var liveVersionDate: Date? = nil
+    /// Opens Earlier Versions, from the popover's "See earlier versions" link; `nil` hides it.
+    var onShowEarlierVersions: (() -> Void)? = nil
 
     @State private var popoverPresented = false
     /// The last status that isn't transient, which `shouldAnnounce` compares against.
@@ -94,10 +101,24 @@ struct PublishStatusView: View {
     private var details: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(status.title).font(.headline)
-            Text(status.explanation)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if status == .paused, let shownDate = liveVersionDate ?? lastPublished?.date {
+                Text("Your site is showing the version from \(shownDate, format: .dateTime.weekday(.wide).month(.wide).day().hour().minute()). New changes won't be published until you resume.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text(status.explanation)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if status == .paused {
+                Button("Resume Publishing") {
+                    popoverPresented = false
+                    onResume()
+                }
+                .keyboardShortcut(.defaultAction)
+            }
             if case .failed(let reason) = status, let detail = OwnerFacingCopy.operation(reason: reason, exitCode: nil).detail {
                 FailureDetailsView(detail: detail)
             }
@@ -114,6 +135,14 @@ struct PublishStatusView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            if let onShowEarlierVersions {
+                Button("See earlier versions") {
+                    popoverPresented = false
+                    onShowEarlierVersions()
+                }
+                .buttonStyle(.link)
+                .font(.callout)
+            }
         }
     }
 }
@@ -129,6 +158,7 @@ extension PublishStatus {
         case .waitingForConnection: String(localized: "Waiting for connection")
         case .blocked: String(localized: "Not published")
         case .failed: String(localized: "Couldn't publish")
+        case .paused: String(localized: "Publishing paused")
         }
     }
 
@@ -151,6 +181,8 @@ extension PublishStatus {
             String(localized: "A safety check stopped your latest changes from going live. Visitors still see the version before them.")
         case .failed(let reason):
             OwnerFacingCopy.operation(reason: reason, exitCode: nil).summary
+        case .paused:
+            String(localized: "Visitors see the last version you published. New changes won't be published until you resume.")
         }
     }
 }

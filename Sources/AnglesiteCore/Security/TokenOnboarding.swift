@@ -19,7 +19,9 @@ public struct TokenOnboarding {
         /// Token verified and persisted — the caller should start the parked deploy.
         case proceed(CloudflareAccount)
         /// Verification (or persistence) failed — the caller keeps the prompt open with `message`.
-        case stay(message: String)
+        /// `detail` is the technical text for Show Details (#2292), `nil` when `message` says
+        /// everything.
+        case stay(message: String, detail: String? = nil)
         /// The user cancelled during the flow — the caller does nothing.
         case abort
     }
@@ -49,12 +51,12 @@ public struct TokenOnboarding {
 
         switch await verifier.verify(token: trimmed, siteDirectory: siteDirectory) {
         case .failure(let error):
-            return .stay(message: error.userMessage)
+            return .stay(message: error.userMessage, detail: error.technicalDetail)
         case .success(let account):
             do {
                 try persist(trimmed)
             } catch {
-                return .stay(message: "Couldn’t save to Keychain: \(error)")
+                return .stay(message: Self.notSavedMessage, detail: OwnerPhrasing.technicalDetail(for: error))
             }
             // Let the user see which account they connected, then re-check cancellation before
             // launching a deploy behind their back.
@@ -64,4 +66,8 @@ public struct TokenOnboarding {
             return .proceed(account)
         }
     }
+
+    /// The token verified, but the Keychain write threw (#2292). The error goes in `detail`.
+    public static let notSavedMessage =
+        "Your token works, but Anglesite couldn't save it on this Mac. Your site is unchanged. Try again."
 }

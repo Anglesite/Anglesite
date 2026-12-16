@@ -14,7 +14,7 @@
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "^0.23",
-    "@cloudflare/workers-types": "^5.20261128.1",
+    "@cloudflare/workers-types": "^5.20261210.1",
     "wrangler": "^4",
     "typescript": "^7.0.2",
     "vitest": "^4",
@@ -24,6 +24,7 @@
   "overrides": {
     "sharp": "^0.35.5",
     "undici@7": "^7.30.1",
+    "ws@8": "^8.23.1",
     "zod": "^4.6.6"
   }
 }

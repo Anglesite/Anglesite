@@ -5,7 +5,7 @@ import Foundation
 import FoundationNetworking
 #endif
 
-private struct CFZone: Decodable, Sendable {
+struct CFZone: Decodable, Sendable {
     let id: String
     let name: String
     let status: String

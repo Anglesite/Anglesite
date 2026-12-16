@@ -275,6 +275,51 @@ test("validateContrast: every shipped theme pack's global.css passes too", () =>
   }
 });
 
+/** Mirrors `ThemeApplier.apply(_:toCSS:)` (Sources/AnglesiteCore/Design/ThemeApplier.swift):
+ * each theme var rewrites every `--<key>:` declaration's value file-wide, the dark block's
+ * included. The replacement is a function, so `$` and `\` in a value are inserted literally,
+ * which is what the Swift side's escaping achieves. The Swift side pins the real transforms:
+ * `ThemeCatalogTests.builtInThemesWriteTheirDarkLinkColourIntoTheDarkBlockOnly` runs every
+ * theme through both ThemeApplier and DesignApplyService on this same global.css. */
+function applyTheme(css: string, vars: Record<string, string>): string {
+  let result = css;
+  for (const [key, value] of Object.entries(vars)) {
+    const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    result = result.replace(new RegExp(`(--${escaped}:)[^;\\n]*;`, "g"), (_, name: string) => `${name} ${value};`);
+  }
+  return result;
+}
+
+test("validateContrast: every built-in theme passes on the template palette in both schemes (#2457)", () => {
+  // ThemeApplier writes a theme's light-tuned --color-primary into the dark block too, so the
+  // dark scheme's links read --color-link-dark, which each theme sets for itself.
+  const globalCss = readFileSync(join(TEMPLATE_ROOT, "src/styles/global.css"), "utf8");
+  const chassis = componentCss([...astroFiles("src/components"), ...astroFiles("src/layouts"), "src/pages/404.astro"]);
+  const themes = (JSON.parse(readFileSync(join(TEMPLATE_ROOT, "scripts/themes.json"), "utf8")) as Array<{
+    id: string;
+    pack?: string;
+    vars: Record<string, string>;
+  }>).filter((theme) => theme.pack === undefined); // packs replace global.css; checked above
+  assert.ok(themes.length >= 8, "fixture must include the built-in themes");
+  for (const theme of themes) {
+    const themed = applyTheme(globalCss, theme.vars);
+    assert.ok(themed.includes(`--color-primary: ${theme.vars["color-primary"]};`), `${theme.id}: theme not applied`);
+    assert.deepEqual(validateContrast(`${themed}\n${chassis}`), [], theme.id);
+  }
+});
+
+test("validateContrast: a theme whose dark link colour is its light primary fails (#2457)", () => {
+  // The regression the test above guards: a navy link on the dark page.
+  const globalCss = readFileSync(join(TEMPLATE_ROOT, "src/styles/global.css"), "utf8");
+  const themed = applyTheme(globalCss, { "color-primary": "#1e3a5f", "color-link-dark": "#1e3a5f" });
+  const issues = validateContrast(themed);
+  assert.ok(
+    issues.some((i) => i.severity === "error" && /^--color-link on --color-background .* @media \(prefers-color-scheme: dark\)/.test(i.message)),
+    JSON.stringify(issues),
+  );
+  assert.ok(!issues.some((i) => i.message.includes("light palette")), JSON.stringify(issues));
+});
+
 /** Every `<style>` block in the given `.astro` files (paths relative to the template root). */
 function componentCss(files: string[]): string {
   return files

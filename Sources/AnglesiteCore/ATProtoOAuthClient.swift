@@ -15,11 +15,91 @@ import CryptoKit
 public enum ATProtoOAuthConfiguration {
     /// Also the client-metadata document URL (owner-decided, 2026-09-04) — #1889's Worker route.
     public static let clientID = URL(string: "https://auth.anglesite.dwk.io/atproto/client-metadata.json")!
-    /// Custom URI scheme redirect (locked decision in the design doc): simpler than Associated
-    /// Domains, no domain-verification dependency, and the typical shape for atproto native OAuth
-    /// clients — deliberately diverges from `CloudflareOAuthConfiguration`'s universal-link choice.
-    /// Matches `SiteIndieAuthAppAuth`'s existing `io.dwk.anglesite://` scheme shape.
-    public static let redirectURI = URL(string: "io.dwk.anglesite://oauth-callback")!
+    /// The #1889 callback Worker route, reached via Apple Associated Domains — the owner's
+    /// 2026-09-04 decision on #1485, which superseded the design doc's original custom-scheme
+    /// choice and mirrors `CloudflareOAuthConfiguration.redirectURI` on the same host (#2360).
+    ///
+    /// atproto allows a native client an HTTPS redirect only on the `client_id`'s origin, and the
+    /// authorization server rejects any `redirect_uri` the client metadata doesn't declare, so
+    /// this must stay the metadata's `redirect_uris` entry; `ATProtoOAuthClientMetadataTests` checks both.
+    /// Present the sign-in with an `ASWebAuthenticationSession` `.https(host: callbackHost,
+    /// path: callbackPath)` callback. Like the Cloudflare callback, matching needs the
+    /// company-team signature (#1767): a personal-team Debug build can't complete it.
+    public static let redirectURI = URL(string: "https://auth.anglesite.dwk.io/atproto-callback")!
+    /// ``redirectURI``'s host, for `ASWebAuthenticationSession.Callback.https(host:path:)`.
+    public static var callbackHost: String { redirectURI.host ?? "" }
+    /// ``redirectURI``'s path, for `ASWebAuthenticationSession.Callback.https(host:path:)`.
+    public static var callbackPath: String { redirectURI.path }
+}
+
+/// The atproto OAuth permissions Anglesite asks for (#2347): only the repo collections it writes
+/// and image blobs, per the [atproto permission spec](https://atproto.com/specs/permission).
+///
+/// This replaces `transition:generic`, which grants the same access as an app password — write
+/// access to every record in the owner's account (posts, follows, likes, blocks, profile). A token
+/// with this scope can only do what the site's publishing features do.
+///
+/// What is deliberately absent:
+/// - **No `rpc:` grants.** Backfeed reads (`getPostThread`, `getLikes`, `getRepostedBy`) go to the
+///   public AppView without auth (`BlueskyThreadClient`), and `getRecord` is an unauthenticated
+///   read, so neither needs a permission.
+/// - **No transitional scopes.** There is no fallback to `transition:generic` for a server that
+///   rejects granular scopes: sign-in fails and is retried, never silently widened. The client
+///   metadata document declares only ``requested``, and a request's scope must be a subset of it,
+///   so the app could not widen it at runtime anyway.
+///
+/// The callback Worker's client-metadata document (`Workers/anglesite-oauth-callback/src/worker.ts`)
+/// must declare exactly ``requested`` (and ``ATProtoOAuthConfiguration/redirectURI`` as its only
+/// redirect); `ATProtoOAuthClientMetadataTests` fails when the two drift, and when
+/// the code writes a collection that ``repoGrants`` doesn't cover (or a grant no code uses).
+public enum ATProtoOAuthScope {
+    /// A record operation a `repo:` permission can allow.
+    public enum Action: String, Sendable, CaseIterable {
+        /// `com.atproto.repo.createRecord`, or `putRecord` on a new record key.
+        case create
+        /// `com.atproto.repo.putRecord` on an existing record key.
+        case update
+        /// `com.atproto.repo.deleteRecord`.
+        case delete
+    }
+
+    /// One `repo:` permission: a collection NSID and the actions the app performs on it.
+    public struct RepoGrant: Sendable, Equatable {
+        /// The record collection NSID, e.g. `app.bsky.feed.post`.
+        public let collection: String
+        /// The actions allowed. All three is written without an `action` parameter, which the
+        /// spec defines as "all operations".
+        public let actions: [Action]
+
+        /// The grant in scope-string form, e.g. `repo:app.bsky.feed.post?action=create`.
+        public var scopeToken: String {
+            if Set(actions) == Set(Action.allCases) { return "repo:\(collection)" }
+            return "repo:\(collection)?" + actions.map { "action=\($0.rawValue)" }.joined(separator: "&")
+        }
+    }
+
+    /// Every collection the app writes, with the narrowest actions its call sites need.
+    ///
+    /// `putRecord` creates a record the first time and updates it after, so a put-only collection
+    /// needs both `create` and `update`.
+    public static let repoGrants: [RepoGrant] = [
+        // POSSE syndication (`BlueskyPOSSEClient`): createRecord only. Re-publishing reads the
+        // existing post back with getRecord, which needs no permission.
+        RepoGrant(collection: "app.bsky.feed.post", actions: [.create]),
+        // Standard.site (#1231/#1234): the publication record is put, never deleted.
+        RepoGrant(collection: "site.standard.publication", actions: [.create, .update]),
+        // Standard.site documents and graph subscriptions are put, and deleted on unpublish.
+        RepoGrant(collection: "site.standard.document", actions: [.create, .update, .delete]),
+        RepoGrant(collection: "site.standard.graph.subscription", actions: [.create, .update, .delete]),
+    ]
+
+    /// The `blob:` permission: cover images and POSSE embed thumbnails, all `image/*`.
+    public static let blobGrant = "blob:image/*"
+
+    /// The full space-separated scope string, for the client-metadata document and the PAR
+    /// request. `atproto` is mandatory in every atproto OAuth session.
+    public static let requested: String =
+        (["atproto"] + repoGrants.map(\.scopeToken) + [blobGrant]).joined(separator: " ")
 }
 
 /// The PAR endpoint's response (RFC 9126 §2.2): a `request_uri` reference the authorize URL

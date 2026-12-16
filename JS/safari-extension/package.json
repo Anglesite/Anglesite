@@ -15,10 +15,10 @@
     "test:watch": "vitest"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "esbuild": "^0.28.1",
-    "jsdom": "^31.0.1",
-    "oxlint": "^1.95.0",
+    "jsdom": "^31.2.0",
+    "oxlint": "^1.97.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   },

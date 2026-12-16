@@ -101,6 +101,10 @@ mechanism. `annotations.json`, `docs/DESIGN.md`, `docs/brand.md` and
 `Attributions/` get an explicit content-or-config classification in the same
 pass.
 
+_Amended 2026-12-16:_ for EmDash sites the app-owned file in `Config/` is
+`cloudflare.config.ts`, not `wrangler.toml`, and deploys use `cf`. See
+[`2026-12-16-emdash-cloudflare-config-decision.md`](2026-12-16-emdash-cloudflare-config-decision.md) (#2081).
+
 **D7 — Anglesite infrastructure.** `auth.anglesite.dwk.io` and the catalog are
 documented first-party dependencies. `WorkerCatalogFetcher` and
 `WorkersConformanceFetcher` pin a commit (or a signed release asset) instead

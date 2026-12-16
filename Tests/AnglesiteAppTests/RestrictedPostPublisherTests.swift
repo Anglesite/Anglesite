@@ -81,29 +81,29 @@ struct RestrictedPostPublisherTests {
         #expect(reason.localizedCaseInsensitiveContains("sign in"))
     }
 
-    @Test("createPost surfaces the server's status on a plain request failure")
+    @Test("a plain request failure says the site didn't accept the post, with the status only in detail")
     func createPostRequestFailedMessage() async {
         let publisher = RestrictedPostPublisher(makeMicropubClient: { _, _ in
             MicropubClient(endpoint: Self.endpoint, accessToken: "tok", dpopKeyPair: DPoPKeyPair(),
-                transport: { _ in (Data(), Self.response(400)) })
+                transport: { _ in (Data("invalid h-entry".utf8), Self.response(400)) })
         })
         let outcome = await publisher.createPost(
             title: "Hello", body: "Body", siteID: "site-1", sourceDirectory: URL(filePath: "/tmp/site"))
-        guard case .failed(let reason) = outcome else {
-            Issue.record("expected .failed, got \(outcome)")
+        guard case .contentFailed(let failure) = outcome else {
+            Issue.record("expected .contentFailed, got \(outcome)")
             return
         }
         // The exact sentence, not just "some failure": a plain 400 (invalid mf2, an unrecognized
-        // property value, etc.) is a real, user-reachable outcome of this feature, so this is the
-        // message a site owner actually reads.
-        #expect(reason == "Publish failed: The site declined the request (HTTP 400).")
-        // `MicropubError` has no `LocalizedError` conformance — a raw `localizedDescription`
-        // would leak "AnglesiteCore.MicropubError error 3." into the composer's error text.
-        #expect(!reason.contains("MicropubError"))
-        #expect(!reason.contains("The operation couldn't be completed"))
+        // property value, etc.) is a real, user-reachable outcome of this feature (#2292).
+        #expect(failure.summary == "Your site didn't accept this post. Your post is still in this window. Check the post, then try again.")
+        #expect(!failure.summary.contains("HTTP"))
+        #expect(!failure.summary.contains("MicropubError"))
+        // The status and the site's answer go under Show Details.
+        #expect(failure.detail?.contains("HTTP 400") == true)
+        #expect(failure.detail?.contains("invalid h-entry") == true)
     }
 
-    @Test("createPost's message stays clean for a 5xx and for an unreachable site")
+    @Test("a 5xx and an unreachable site each get owner copy with no code in the summary")
     func createPostTransportFailureMessages() async {
         let serverError = RestrictedPostPublisher(makeMicropubClient: { _, _ in
             MicropubClient(endpoint: Self.endpoint, accessToken: "tok", dpopKeyPair: DPoPKeyPair(),
@@ -111,11 +111,13 @@ struct RestrictedPostPublisherTests {
         })
         let serverOutcome = await serverError.createPost(
             title: "Hello", body: "Body", siteID: "site-1", sourceDirectory: URL(filePath: "/tmp/site"))
-        guard case .failed(let serverReason) = serverOutcome else {
-            Issue.record("expected .failed, got \(serverOutcome)")
+        guard case .contentFailed(let serverFailure) = serverOutcome else {
+            Issue.record("expected .contentFailed, got \(serverOutcome)")
             return
         }
-        #expect(serverReason == "Publish failed: The site's server had trouble (HTTP 503). Try again in a moment.")
+        // A 5xx can come after the site stored the post: the copy sends the owner to check first.
+        #expect(serverFailure.summary == "Your site's server had a problem. Your post is still in this window. In a few minutes, check your site's posts before you publish it again.")
+        #expect(serverFailure.detail?.contains("HTTP 503") == true)
 
         let offline = RestrictedPostPublisher(makeMicropubClient: { _, _ in
             MicropubClient(endpoint: Self.endpoint, accessToken: "tok", dpopKeyPair: DPoPKeyPair(),
@@ -123,10 +125,17 @@ struct RestrictedPostPublisherTests {
         })
         let offlineOutcome = await offline.createPost(
             title: "Hello", body: "Body", siteID: "site-1", sourceDirectory: URL(filePath: "/tmp/site"))
-        guard case .failed(let offlineReason) = offlineOutcome else {
-            Issue.record("expected .failed, got \(offlineOutcome)")
+        guard case .contentFailed(let offlineFailure) = offlineOutcome else {
+            Issue.record("expected .contentFailed, got \(offlineOutcome)")
             return
         }
-        #expect(offlineReason == "Publish failed: The site couldn't be reached. Check your connection and try again.")
+        #expect(offlineFailure.summary == "Anglesite couldn't reach your site. Your post is still in this window. Check your connection, then try again.")
+    }
+
+    @Test("an unreadable answer to a create says the post may already be published")
+    func createPostUnconfirmedMessage() {
+        let failure = RestrictedPostPublisher.failure(for: .decodingFailed("create response had no Location header"))
+        #expect(failure.summary == "Anglesite couldn't confirm that your site published this post. Your post is still in this window. Check your site's posts before you publish it again.")
+        #expect(failure.detail?.contains("no Location header") == true)
     }
 }

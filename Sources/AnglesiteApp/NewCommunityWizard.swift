@@ -46,12 +46,15 @@ struct NewCommunityWizard: View {
     private var buildingStep: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Building your community\u{2026}").font(.title2.bold())
-            ForEach(Array(model.progress.enumerated()), id: \.offset) { _, s in
-                Text(label(for: s)).font(.callout)
-                    .accessibilityLabel(accessibilityLabel(for: s))
+            // One row per problem: a repeated warning adds only to Show Details (#2463 review).
+            let rows = ScaffoldProblemCopy.visibleRows(model.progress)
+            ForEach(Array(rows.enumerated()), id: \.offset) { index, s in
+                ScaffoldStepRow(step: s, text: label(for: s, isLatest: index == rows.count - 1),
+                                isLatest: index == rows.count - 1)
             }
-            if case .failed(_, let msg) = model.fatal {
-                Text(msg).font(.caption).foregroundStyle(.red).textSelection(.enabled)
+            if case .failed(_, let problem, _) = model.fatal {
+                let msg = ScaffoldProblemCopy.text(for: problem)
+                StatusLabel(msg, tone: .danger).font(.caption).textSelection(.enabled)
                     .accessibilityLabel("Build failed")
                     .accessibilityValue(msg)
             }
@@ -60,34 +63,29 @@ struct NewCommunityWizard: View {
                     .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                     .accessibilityLabel("Your community was created with warnings. You can open it anyway and fix it from the community window.")
             }
+            // The raw text behind each warning or failure row (#2292).
+            if let detail = ScaffoldProblemCopy.details(of: model.progress) {
+                FailureDetailsView(detail: detail)
+            }
         }.padding(24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private func label(for step: SiteScaffolder.ScaffoldStep) -> String {
+    /// The text of one progress row (#2296): past tense for finished steps, present participle
+    /// with an ellipsis for a step still going on. The row's symbol, not this text, says whether
+    /// the step warned or failed.
+    private func label(for step: SiteScaffolder.ScaffoldStep, isLatest: Bool) -> String {
         switch step {
-        case .creatingFolder: return "\u{2705} Created the community file"
-        case .copyingTemplate: return "\u{2705} Copied the template"
-        case .applyingTheme: return "\u{2705} Applied the community theme"
-        case .writingContent: return "\u{2705} Prepared the starter content"
-        case .installing: return "\u{23F3} Installing\u{2026}"
-        case .registering: return "\u{2705} Registering"
-        case .warning(_, let m): return "\u{26A0}\u{FE0F} \(m)"
-        case .failed(_, let m): return "\u{274C} \(m)"
-        case .done: return "\u{2705} Done"
-        }
-    }
-
-    private func accessibilityLabel(for step: SiteScaffolder.ScaffoldStep) -> String {
-        switch step {
-        case .creatingFolder:    return "Created the community file"
-        case .copyingTemplate:   return "Copied the template"
-        case .applyingTheme:     return "Applied the community theme"
-        case .writingContent:    return "Prepared the starter content"
-        case .installing:        return "Installing…"
-        case .registering:       return "Registering"
-        case .warning(_, let m): return "Warning: \(m)"
-        case .failed(_, let m):  return "Failed: \(m)"
-        case .done:              return "Done"
+        case .creatingFolder:    return String(localized: "Created the community file")
+        case .copyingTemplate:   return String(localized: "Copied the template")
+        case .applyingTheme:     return String(localized: "Applied the community theme")
+        case .writingContent:    return String(localized: "Prepared the starter content")
+        case .installing:        return isLatest ? String(localized: "Installing…") : String(localized: "Started installing")
+        case .registering:       return isLatest
+            ? String(localized: "Adding the community to your list…")
+            : String(localized: "Added the community to your list")
+        case .warning(_, let problem, _): return ScaffoldProblemCopy.text(for: problem)
+        case .failed(_, let problem, _):  return ScaffoldProblemCopy.text(for: problem)
+        case .done:              return String(localized: "Done")
         }
     }
 

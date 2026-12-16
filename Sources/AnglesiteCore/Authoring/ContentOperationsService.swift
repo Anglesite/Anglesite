@@ -50,6 +50,20 @@ public extension ContentOperationsService {
     }
 }
 
+/// Why a content operation failed, for owner copy (#2292). `reason` stays the full text for the
+/// assistant's tool results and Show Details; `kind` lets the app say the one thing the owner can
+/// act on without quoting a path or an error.
+public enum ContentFailureKind: Sendable, Equatable {
+    /// Something already exists where the new item would go (a page, entry, component or variant).
+    case alreadyExists
+    /// The item to change isn't there any more.
+    case notFound
+    /// The change is on disk, but committing it to the site's history failed.
+    case savedButNotCommitted
+    /// Anything else: a thrown error, or a refusal with no owner action.
+    case other
+}
+
 /// Outcome of a `create_page` / `create_post` / `create_content` call.
 public enum ContentCreateResult: Sendable, Equatable {
     /// `identifier` is the route (page) or slug (post / typed entry). `filePath` is relative to the site root.
@@ -57,7 +71,8 @@ public enum ContentCreateResult: Sendable, Equatable {
     /// The site id didn't resolve to a known site directory.
     case siteNotFound
     /// The plugin reported an error, the MCP server couldn't start, or the reply was unparseable.
-    case failed(reason: String)
+    /// `kind` defaults to `.other`, so a runtime that can't classify needs no change.
+    case failed(reason: String, kind: ContentFailureKind = .other)
 }
 
 /// Outcome of a `delete_content` call.
@@ -68,6 +83,6 @@ public enum ContentDeleteResult: Sendable, Equatable {
     /// The site id didn't resolve to a known site directory.
     case siteNotFound
     /// The file didn't exist, or the git delete+commit failed (dirty tree, no HEAD copy,
-    /// rejecting hook, git missing).
-    case failed(reason: String)
+    /// rejecting hook, git missing). `kind` defaults to `.other`.
+    case failed(reason: String, kind: ContentFailureKind = .other)
 }

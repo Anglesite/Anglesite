@@ -14,7 +14,8 @@ import AnglesiteCore
 final class EffectsGalleryModel {
     private(set) var catalog: EffectCatalog?
     private(set) var templateDirectory: URL?
-    private(set) var loadError: String?
+    /// Owner copy (#2292) when the gallery can't load; the raw reason goes only in `detail`.
+    private(set) var loadFailure: OwnerFacingCopy.Failure?
     var selectedComponent: String?
     /// The owner's plain-language search text. Non-empty switches the sidebar to a flat, ranked
     /// "Results" list (#2180).
@@ -52,10 +53,10 @@ final class EffectsGalleryModel {
     }
 
     func load() {
-        guard catalog == nil, loadError == nil else { return }
+        guard catalog == nil, loadFailure == nil else { return }
         let resolution = TemplateRuntime.resolve()
         guard let templateDirectory = resolution.url else {
-            loadError = String(localized: "The website template isn't available (\(resolution.description)).")
+            loadFailure = EffectsGalleryFailure.templateMissing(detail: resolution.description)
             return
         }
         do {
@@ -64,13 +65,36 @@ final class EffectsGalleryModel {
             self.catalog = catalog
             selectedComponent = catalog.entries.first?.component
         } catch {
-            loadError = String(localized: "Couldn't load the effects catalog: \(error.localizedDescription)")
+            loadFailure = EffectsGalleryFailure.catalog(error)
         }
     }
 
     func demoURL(for entry: EffectCatalogEntry) -> URL? {
         guard let templateDirectory else { return nil }
         return EffectCatalog.demoURL(templateDirectory: templateDirectory, component: entry.component)
+    }
+}
+
+/// Owner-facing copy for an Effects gallery that can't load (#2292). Both causes are a problem
+/// with the app's own bundled files (the website template, or its effects list), so a retry
+/// fails the same way and the next step is to reinstall, the same as a missing template when
+/// creating a site. The raw reason goes only in `detail`.
+enum EffectsGalleryFailure {
+    private static var safe: String { String(localized: "Your site is unchanged.") }
+    private static var reinstall: String { String(localized: "Reinstall Anglesite, then try again.") }
+
+    static func templateMissing(detail: String) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.Failure(
+            summary: OwnerPhrasing.compose(
+                happened: String(localized: "Anglesite can't show its effects because part of the app is missing."),
+                safe: safe, next: reinstall),
+            detail: detail)
+    }
+
+    static func catalog(_ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't load its list of effects."),
+            safe: safe, next: reinstall, error: error)
     }
 }
 
@@ -159,11 +183,13 @@ struct EffectsGalleryView: View {
     }
 
     @ViewBuilder private var galleryContent: some View {
-        if let loadError = model.loadError {
-            ContentUnavailableView(
-                "Effects Unavailable",
-                systemImage: "sparkles.slash",
-                description: Text(loadError))
+        if let loadFailure = model.loadFailure {
+            ContentUnavailableView {
+                Label("Effects Unavailable", systemImage: "sparkles.slash")
+            } description: {
+                Text(loadFailure.summary)
+                if let detail = loadFailure.detail { FailureDetailsView(detail: detail) }
+            }
         } else if let catalog = model.catalog {
             NavigationSplitView {
                 sidebar(catalog)

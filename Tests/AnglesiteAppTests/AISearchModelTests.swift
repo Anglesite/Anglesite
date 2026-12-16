@@ -173,7 +173,7 @@ struct AISearchModelTests {
         model.confirmCost()
         try await waitUntil("the provisioning to finish") { !model.isRunning }
 
-        guard case .failed(let reason) = model.phase else {
+        guard case .failed(let reason, _) = model.phase else {
             Issue.record("expected .failed, got \(model.phase)")
             return
         }
@@ -182,6 +182,45 @@ struct AISearchModelTests {
         #expect(reason.localizedCaseInsensitiveContains("sitemap"))
         #expect(!reason.contains("7028"))
         #expect(!reason.contains("HTTP 400"))
+    }
+
+    @MainActor
+    @Test("a Cloudflare error while provisioning shows owner copy, with the error behind Show Details (#2292)")
+    func cloudflareErrorKeepsRawTextOutOfTheSentence() async throws {
+        let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimSet()
+        defer { cfToken.release() }
+        let model = AISearchModel(
+            reader: StubCloudflareReader(zoneID: "z1"), writer: StubCloudflareWriter(),
+            provisioner: FailingProvisioner(throwing: CloudflareError.api(message: "quota exceeded")),
+            preflight: StubPreflight(.reachable), keychain: keychain)
+        model.domainInput = "example.com"
+        model.checkPolicyAndResolveZone(sourceDirectory: try tempSourceDirectory())
+        try await waitUntil("the policy check and zone resolve to finish") { !model.isRunning }
+
+        model.confirmCost()
+        try await waitUntil("the provisioning to finish") { !model.isRunning }
+
+        guard case .failed(let reason, let detail) = model.phase else {
+            Issue.record("expected .failed, got \(model.phase)")
+            return
+        }
+        #expect(!reason.contains("quota exceeded"))
+        #expect(!reason.contains("Cloudflare API"))
+        #expect(reason.contains("Nothing was set up."))
+        #expect(detail?.contains("quota exceeded") == true)
+    }
+
+    @MainActor
+    @Test("provisioning copy says nothing was set up only when Cloudflare refused the create (#2473 review)")
+    func provisionSafeMatchesWhatCloudflareMayHaveDone() {
+        let refused = String(localized: "Nothing was set up.")
+        let maybeCreated = String(localized: "Setup didn't finish, and trying again is safe.")
+        #expect(AISearchModel.provisionSafe(after: .unauthorized) == refused)
+        #expect(AISearchModel.provisionSafe(after: .api(message: "bad")) == refused)
+        #expect(AISearchModel.provisionSafe(after: .http(status: 400)) == refused)
+        #expect(AISearchModel.provisionSafe(after: .http(status: 429)) == maybeCreated)
+        #expect(AISearchModel.provisionSafe(after: .http(status: 503)) == maybeCreated)
+        #expect(AISearchModel.provisionSafe(after: .malformedResponse) == maybeCreated)
     }
 
     @MainActor
@@ -198,7 +237,7 @@ struct AISearchModelTests {
         try await waitUntil("the policy check and preflight to finish") { !model.isRunning }
 
         #expect(preflight.checkedDomains == ["example.com"])
-        guard case .failed(let reason) = model.phase else {
+        guard case .failed(let reason, _) = model.phase else {
             Issue.record("expected .failed before cost confirmation, got \(model.phase)")
             return
         }

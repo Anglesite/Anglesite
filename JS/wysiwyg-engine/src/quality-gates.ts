@@ -1,6 +1,7 @@
 import type { BlockId, Op, OpResult } from "./types.js";
 import type { WysiwygEngine } from "./engine.js";
 import { computeHandleRect } from "./selection.js";
+import { t, type StringKey } from "./strings.js";
 
 export type FindingCategory = "contrast" | "altText" | "headingOrder" | "linkIntegrity" | "imageWeight";
 export type FindingSeverity = "advisory" | "warning";
@@ -29,12 +30,22 @@ export const CHIP_ATTR = "data-quality-chip-id";
 /** Owner-facing label per category, used only for ARIA naming — the chip's own visible text is
  *  `finding.message` (already owner-consequence phrased); this is what lets a screen-reader user
  *  tell several simultaneous chips (and their identically-worded "Apply" buttons) apart. */
-const CATEGORY_LABELS: Record<FindingCategory, string> = {
-  contrast: "Contrast",
-  altText: "Alt text",
-  headingOrder: "Heading order",
-  linkIntegrity: "Broken link",
-  imageWeight: "Image size",
+const CATEGORY_LABELS: Record<FindingCategory, StringKey> = {
+  contrast: "qualityGate.category.contrast",
+  altText: "qualityGate.category.altText",
+  headingOrder: "qualityGate.category.headingOrder",
+  linkIntegrity: "qualityGate.category.linkIntegrity",
+  imageWeight: "qualityGate.category.imageWeight",
+};
+
+/** The "Apply" button's VoiceOver name per category: a whole sentence each, so a translation
+ *  never has to change the case of a label it was handed mid-sentence. */
+const APPLY_LABELS: Record<FindingCategory, StringKey> = {
+  contrast: "qualityGate.applyLabel.contrast",
+  altText: "qualityGate.applyLabel.altText",
+  headingOrder: "qualityGate.applyLabel.headingOrder",
+  linkIntegrity: "qualityGate.applyLabel.linkIntegrity",
+  imageWeight: "qualityGate.applyLabel.imageWeight",
 };
 
 /** One rendered chip plus what `#positionChip` needs to place it again later — a scroll/resize
@@ -208,8 +219,8 @@ export class QualityGateChips {
   }
 
   #fillChip(chip: HTMLElement, finding: Finding): void {
-    const categoryLabel = CATEGORY_LABELS[finding.category];
-    chip.setAttribute("aria-label", `${categoryLabel} issue: ${finding.message}`);
+    const categoryLabel = t(CATEGORY_LABELS[finding.category]);
+    chip.setAttribute("aria-label", t("qualityGate.chipLabel", { category: categoryLabel, message: finding.message }));
     chip.replaceChildren();
     const message = document.createElement("span");
     message.textContent = finding.message;
@@ -218,11 +229,11 @@ export class QualityGateChips {
     if (!fix) return;
     const applyButton = document.createElement("button");
     applyButton.type = "button";
-    applyButton.textContent = "Apply";
+    applyButton.textContent = t("qualityGate.apply");
     // Every chip's button reads the bare word "Apply" visually (deliberately terse), but several
     // can be on screen at once — without a distinguishing name, a screen-reader user tabbing
     // through them hears "Apply" repeated with no way to tell which finding each one fixes.
-    applyButton.setAttribute("aria-label", `Apply fix for ${categoryLabel.toLowerCase()} issue`);
+    applyButton.setAttribute("aria-label", t(APPLY_LABELS[finding.category]));
     styleApplyButton(applyButton);
     applyButton.addEventListener("click", () => {
       applyButton.disabled = true;

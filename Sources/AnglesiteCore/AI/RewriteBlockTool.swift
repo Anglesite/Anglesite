@@ -8,6 +8,8 @@ public enum RewriteBlockReply {
         case unavailable(String)
         case submitFailed
         case canvasNotOpen
+        /// The owner dismissed the suggested rewrite (#2318). Nothing changed.
+        case dismissed
     }
 
     public static func confirmation(for outcome: Outcome) -> String {
@@ -22,6 +24,8 @@ public enum RewriteBlockReply {
             return "I generated a rewrite, but couldn't apply it to the page — the document may have changed underneath it. Try again."
         case .canvasNotOpen:
             return "Turn on Site ▸ Edit Page first, then ask me to rewrite a block."
+        case .dismissed:
+            return "You dismissed the suggested rewrite, so the block is unchanged."
         }
     }
 }
@@ -70,15 +74,19 @@ public struct RewriteBlockTool: Tool, Sendable {
     private let writingHelp: (any WritingHelpAssisting)?
     private let siteID: String
     private let siteDirectory: URL
+    /// Shows the rewrite to the owner before it reaches the page (#2318). `nil` applies directly.
+    private let reviewer: AssistantProposalReviewer?
 
     public init(
         accessProvider: @escaping @Sendable () async -> (any WYSIWYGBlockTextAccess)?,
-        writingHelp: (any WritingHelpAssisting)?, siteID: String, siteDirectory: URL
+        writingHelp: (any WritingHelpAssisting)?, siteID: String, siteDirectory: URL,
+        reviewer: AssistantProposalReviewer? = nil
     ) {
         self.accessProvider = accessProvider
         self.writingHelp = writingHelp
         self.siteID = siteID
         self.siteDirectory = siteDirectory
+        self.reviewer = reviewer
     }
 
     public func call(arguments: Arguments) async throws -> String {
@@ -107,8 +115,18 @@ public struct RewriteBlockTool: Tool, Sendable {
         case .unavailable(let message):
             return RewriteBlockReply.confirmation(for: .unavailable(message))
         case .rewritten(let newText, _):
-            let applied = await access.submitRewrite(blockId: blockId, newText: newText)
-            return RewriteBlockReply.confirmation(for: applied ? .success : .submitFailed)
+            guard let reviewer else {
+                let applied = await access.submitRewrite(blockId: blockId, newText: newText)
+                return RewriteBlockReply.confirmation(for: applied ? .success : .submitFailed)
+            }
+            // #2318: the rewrite waits as a suggestion. The canvas submit registers its own ⌘Z
+            // step, so no file snapshot is needed (no `filePaths`).
+            let proposal = AssistantProposal(kind: .blockRewrite(original: text), text: newText)
+            switch await reviewer(proposal, { chosen in await access.submitRewrite(blockId: blockId, newText: chosen) }) {
+            case .applied: return RewriteBlockReply.confirmation(for: .success)
+            case .failed: return RewriteBlockReply.confirmation(for: .submitFailed)
+            case .dismissed: return RewriteBlockReply.confirmation(for: .dismissed)
+            }
         }
     }
 }

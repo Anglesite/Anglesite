@@ -34,14 +34,27 @@ public final class PostListModel {
         }
     }
 
+    /// Why a fetch failed: the Micropub kind (`nil` for any other error) and the technical text
+    /// for Show Details. Never a sentence to show as-is.
+    public struct LoadFailure: Equatable, Sendable {
+        public let kind: MicropubFailureKind?
+        public let detail: String?
+
+        public init(kind: MicropubFailureKind?, detail: String?) {
+            self.kind = kind
+            self.detail = detail
+        }
+    }
+
     /// The list's loading state.
     public enum State: Equatable {
         case loading
         /// The token was rejected — route to IndieAuth re-auth (#868).
         case authRequired
-        /// The fetch failed; carries a short description and the rows from the last good fetch
-        /// (empty on first load) so a refresh failure doesn't blank an already-shown list.
-        case failed(String, previous: [Item])
+        /// The fetch failed; carries what kind of failure it was (for the screen's owner copy,
+        /// #2292) and the rows from the last good fetch (empty on first load) so a refresh
+        /// failure doesn't blank an already-shown list.
+        case failed(LoadFailure, previous: [Item])
         case posts([Item])
     }
 
@@ -96,11 +109,11 @@ public final class PostListModel {
             if error.requiresReauthorization {
                 state = .authRequired
             } else {
-                state = .failed(Self.describe(error), previous: items)
+                state = .failed(LoadFailure(kind: error.failureKind, detail: error.technicalDetail), previous: items)
             }
         } catch {
             guard generation == refreshGeneration else { return }
-            state = .failed(error.localizedDescription, previous: items)
+            state = .failed(LoadFailure(kind: nil, detail: OwnerPhrasing.technicalDetail(for: error)), previous: items)
         }
     }
 
@@ -133,20 +146,5 @@ public final class PostListModel {
         let line = content.split(separator: "\n", omittingEmptySubsequences: true).first
             .map(String.init) ?? content
         return line.trimmingCharacters(in: .whitespaces)
-    }
-
-    private static func describe(_ error: MicropubError) -> String {
-        switch error {
-        case .unreachable:
-            return "Your site can't be reached right now."
-        case .serverError(let status, _):
-            return "Your site's server had trouble (HTTP \(status))."
-        case .requestFailed(let status, _):
-            return "The site declined the request (HTTP \(status))."
-        case .decodingFailed:
-            return "The site's response wasn't understood."
-        case .unauthorized, .mediaEndpointNotConfigured, .dpopUnavailable:
-            return "The request failed."
-        }
     }
 }

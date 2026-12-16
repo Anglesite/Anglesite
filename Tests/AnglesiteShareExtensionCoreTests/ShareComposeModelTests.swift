@@ -141,8 +141,17 @@ struct ShareComposeModelTests {
         let (failed, failedOutcome) = Self.makeModel(create: { _, _, _, _, _, _ in .failed(reason: "disk full") })
         await failed.onAppear()
         await failed.save(draft: true)
-        #expect(failed.errorMessage == "disk full")
+        // The raw reason goes under Show Details only (#2292).
+        #expect(failed.errorMessage == "Couldn't save the link post. Your other content is unchanged. Try again.")
+        #expect(failed.errorDetail == "disk full")
         #expect(failedOutcome.finished == 0)
+
+        let (taken, _) = Self.makeModel(create: { _, _, _, _, _, _ in
+            .failed(reason: "A post entry already exists at src/content/posts/x.md", kind: .alreadyExists)
+        })
+        await taken.onAppear()
+        await taken.save(draft: true)
+        #expect(taken.errorMessage == "Couldn't save the link post. Something with that name already exists. Give it a different name, then try again.")
     }
 
     @Test("a missing App Group grant shows the access layer's own message; other errors get the generic one")
@@ -153,6 +162,7 @@ struct ShareComposeModelTests {
         await noGrant.onAppear()
         await noGrant.save(draft: true)
         #expect(noGrant.errorMessage == "Open Alpha in Anglesite first.")
+        #expect(noGrant.errorDetail == nil)
 
         let (other, _) = Self.makeModel(create: { _, _, _, _, _, _ in throw URLError(.cannotOpenFile) })
         await other.onAppear()

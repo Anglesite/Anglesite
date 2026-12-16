@@ -246,7 +246,9 @@ struct SiteNavigatorView: View {
             Image(systemName: "folder")
                 .overlay(alignment: .bottomTrailing) {
                     Image(systemName: "dot.radiowaves.up.forward")
-                        .font(.system(size: 7, weight: .bold))
+                        // A text style, not a fixed 7pt, so the badge follows text size (#2296).
+                        .font(.caption2.weight(.bold))
+                        .imageScale(.small)
                         .symbolRenderingMode(.monochrome)
                         .padding(1)
                         .background(.background, in: .circle)

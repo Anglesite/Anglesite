@@ -1,6 +1,6 @@
 # Audience-limited posting — epic decision record (#963)
 
-**Status:** owner-approved decision set, 2026-08-18. Pre-implementation.
+**Status:** owner-approved decision set, 2026-08-18. Pre-implementation. §4 amended 2026-12-08 (#2349).
 **Issue:** [#963](https://github.com/Anglesite/Anglesite/issues/963).
 Related: #966 (contacts, shipped), #965 (follow approval, shipped), #72
 (git as source of truth), #369 (audience field), #365 (Microsub reader),
@@ -156,6 +156,16 @@ app/template-only and can land in parallel with the upstream work.
 - 1:1 private messaging — **email is the IndieWeb DM protocol** (decided on
   the epic). The app publishes `u-email` in the h-card and delegates to the
   user's mail client.
+
+  > **Amended 2026-12-08 (owner decision, #2349, option B).** Email stays the
+  > DM protocol: the default for everyone, and the only path for the public.
+  > One exception is allowed: an **opt-in, contacts-only** end-to-end-encrypted
+  > channel at the site's Bluesky DID, interoperating with fm.lysn
+  > (fingrr/Lysn.fm). It does not replace `u-email`, `/inbox`, or §2.6. It
+  > ships only after the gates in
+  > [`2026-12-08-fm-lysn-encrypted-messaging-design.md`](2026-12-08-fm-lysn-encrypted-messaging-design.md)
+  > §2 are met (external audit, written spec with test vectors, namespace
+  > governance). That design is the reference for its scope.
 - Groups/circles or per-post audiences (§2.2).
 - Authenticated outbound reader fetch (§2.5).
 - Any claim of W3C conformance for the restricted tier (2026-08-15

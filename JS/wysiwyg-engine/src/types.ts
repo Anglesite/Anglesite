@@ -58,6 +58,10 @@ export interface BlockNode {
    *  `src/components/Hero.astro`) — what its rendered elements name in `data-astro-source-file`.
    *  Mirrors Swift's `BlockNode.componentPath`. */
   componentPath?: string;
+  /** `true` on an element whose text can't be edited in place, because it also holds content a
+   *  text edit would lose (a component, a live value, …). Return on it explains why, in place of
+   *  starting an edit (#2393). Mirrors Swift's `BlockNode.textLocked`. */
+  textLocked?: boolean;
 }
 
 /** A 1-based line/column position in a source file. */

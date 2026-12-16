@@ -50,6 +50,9 @@ private struct PauseResumeProbeTimeout: Error {}
 //           patch and the host `public/images/` asset it references actually landed — the #1422
 //           regression, where the sidecar's `onApplied` hook silently dropped the optimized
 //           image bytes from the persisted commit even when the source patch made it through.
+//   dry-run-timing — a measurement, not a gate (#2407): boots the site repo named by
+//           ANGLESITE_PROBE_SITE and times `apply_edit` dry runs through `MCPApplyEditRouter`,
+//           the round trip a reviewed assistant edit makes before its card shows.
 
 @main
 struct AnglesiteContainerProbe {
@@ -57,7 +60,7 @@ struct AnglesiteContainerProbe {
         let args = CommandLine.arguments.dropFirst()
         guard let subcommand = args.first else {
             FileHandle.standardError.write(
-                Data("usage: anglesite-container-probe <echo|boot|workers-dev|worker-toggle|pause-resume|apply-edit|insert-image>\n".utf8))
+                Data("usage: anglesite-container-probe <echo|boot|workers-dev|worker-toggle|pause-resume|apply-edit|insert-image|dry-run-timing>\n".utf8))
             exit(2)
         }
 
@@ -77,9 +80,11 @@ struct AnglesiteContainerProbe {
             exitCode = await runApplyEdit()
         case "insert-image":
             exitCode = await runInsertImage()
+        case "dry-run-timing":
+            exitCode = await runDryRunTiming()
         default:
             FileHandle.standardError.write(
-                Data("unknown subcommand '\(subcommand)' (expected echo|boot|workers-dev|worker-toggle|pause-resume|apply-edit|insert-image)\n".utf8))
+                Data("unknown subcommand '\(subcommand)' (expected echo|boot|workers-dev|worker-toggle|pause-resume|apply-edit|insert-image|dry-run-timing)\n".utf8))
             exitCode = 2
         }
         exit(exitCode)
@@ -633,6 +638,89 @@ struct AnglesiteContainerProbe {
         await runtime.stop()
         print("APPLY-EDIT: PASS (boot: \(bootElapsed), commit: \(commit), host Source/ updated)")
         return 0
+    }
+
+    // MARK: - dry-run-timing
+
+    /// Measures the delay a reviewed assistant edit adds before its card shows (#2407 item 1):
+    /// the `apply_edit` dry run `ApplyEditTool` makes through `MCPApplyEditRouter`. Boots a real
+    /// `LocalContainerSiteRuntime` on the site repo at `ANGLESITE_PROBE_SITE` (give it a clone;
+    /// a dry run writes nothing, but the boot is not promised to leave the folder alone), then
+    /// times dry runs of a text edit that matches (`ANGLESITE_PROBE_TEXT` on page
+    /// `ANGLESITE_PROBE_PAGE`, default `/`) and of one that matches nothing. Prints the first
+    /// call apart from the rest: it includes any connection setup. A measurement, not a gate:
+    /// it fails only when the site doesn't boot or the dry run doesn't answer as expected.
+    private static func runDryRunTiming() async -> Int32 {
+        let env = ProcessInfo.processInfo.environment
+        guard let sitePath = env["ANGLESITE_PROBE_SITE"], let text = env["ANGLESITE_PROBE_TEXT"] else {
+            print("DRY-RUN-TIMING: FAIL — set ANGLESITE_PROBE_SITE (a clone of a site's Source/) and ANGLESITE_PROBE_TEXT (an element's exact text)")
+            return 2
+        }
+        let page = env["ANGLESITE_PROBE_PAGE"] ?? "/"
+        let tag = env["ANGLESITE_PROBE_TAG"] ?? "h2"
+        let runs = max(env["ANGLESITE_PROBE_RUNS"].flatMap { Int($0) } ?? 30, 1)
+
+        let runtime = LocalContainerSiteRuntime(
+            ref: "HEAD",
+            control: ContainerizationControl(),
+            mcpClient: MCPClient(supervisor: .shared))
+        let clock = ContinuousClock()
+        let bootStart = clock.now
+        await runtime.start(siteID: "dry-run-timing-probe", siteDirectory: URL(fileURLWithPath: sitePath))
+        guard case .ready = await runtime.state else {
+            print("DRY-RUN-TIMING: FAIL — expected .ready after boot, got \(await runtime.state)")
+            await runtime.stop()
+            return 1
+        }
+        print("DRY-RUN-TIMING: booted in \(clock.now - bootStart)")
+
+        let router = MCPApplyEditRouter(mcpClient: { await runtime.mcpClient }, persistEdit: { _ in })
+        let matched = await timeDryRuns(
+            "match", router: router, page: page, tag: tag, text: text, runs: runs, expect: .preview)
+        let missed = await timeDryRuns(
+            "no-match", router: router, page: page, tag: tag,
+            text: "zzz dry-run-timing probe text that is not on the page zzz", runs: runs, expect: .failed)
+        await runtime.stop()
+        guard matched, missed else { return 1 }
+        print("DRY-RUN-TIMING: PASS")
+        return 0
+    }
+
+    /// Times `runs` dry runs of a text edit for the element with `text`, and prints them.
+    /// Returns `false` when a reply's status is not `expect`.
+    private static func timeDryRuns(
+        _ label: String, router: MCPApplyEditRouter, page: String, tag: String, text: String, runs: Int,
+        expect: EditReply.Status
+    ) async -> Bool {
+        let clock = ContinuousClock()
+        func format(_ ms: Double) -> String { String(format: "%.1f", ms) }
+        var times: [Double] = []
+        for i in 0..<runs {
+            let message = EditMessage(
+                id: "dry-run-timing-\(label)-\(i)", type: .applyEdit, path: page,
+                selector: .object([
+                    "tag": .string(tag), "classes": .array([]), "nthChild": .int(1),
+                    "textContent": .string(text),
+                ]),
+                op: EditMessage.Op.replaceText, value: .string(text + " (probe)"), dryRun: true)
+            let start = clock.now
+            let reply = await router.apply(message)
+            let elapsed = (clock.now - start).components
+            times.append(Double(elapsed.seconds) * 1000 + Double(elapsed.attoseconds) / 1e15)
+            guard reply.status == expect else {
+                print("DRY-RUN-TIMING: FAIL — \(label) run \(i): status=\(reply.status) reason=\(reply.reason ?? "nil") message=\(reply.message ?? "nil")")
+                return false
+            }
+            if i == 0 {
+                print("DRY-RUN-TIMING: \(label) first reply: status=\(reply.status) file=\(reply.file ?? "nil") reason=\(reply.reason ?? "nil")")
+            }
+        }
+        let rest = times.dropFirst().sorted()
+        if let low = rest.first, let high = rest.last {
+            print("DRY-RUN-TIMING: \(label): first \(format(times[0])) ms; next \(rest.count): min \(format(low)) / median \(format(rest[rest.count / 2])) / max \(format(high)) ms")
+        }
+        print("DRY-RUN-TIMING: \(label) all ms: \(times.map(format).joined(separator: " "))")
+        return true
     }
 
     // MARK: - insert-image

@@ -138,4 +138,21 @@ import AnglesiteTestSupport
         }
     }
 }
+@Suite("HTTPRepoProvider failure kinds (#2456 review)")
+struct HTTPRepoProviderFailureKindTests {
+    @Test("an unreadable 2xx reply, a 5xx, or a transport error may have created the repository")
+    func uncertain() {
+        #expect(HTTPRepoProvider.kind(for: .malformedResponse) == .mayHaveCreated)
+        #expect(HTTPRepoProvider.kind(for: .network) == .mayHaveCreated)
+        #expect(HTTPRepoProvider.kind(for: .http(status: 502)) == .mayHaveCreated)
+    }
+
+    @Test("a refusal is certain: no repository was made")
+    func refused() {
+        #expect(HTTPRepoProvider.kind(for: .http(status: 404)) == .githubRefused)
+        #expect(HTTPRepoProvider.kind(for: .api(message: "Repository creation failed.")) == .githubRefused)
+        #expect(HTTPRepoProvider.kind(for: .unauthorized(status: 401)) == .tokenRejected)
+        #expect(HTTPRepoProvider.kind(for: .nameAlreadyExists) == .nameTaken)
+    }
+}
 #endif

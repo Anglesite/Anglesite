@@ -321,6 +321,7 @@ struct TypedEntryEditorModelCMSModeTests {
 
         let saved = await model.save()
         #expect(!saved)
-        #expect(model.loadError?.localizedCaseInsensitiveContains("sign in") == true)
+        #expect(model.saveError?.localizedCaseInsensitiveContains("sign in") == true)
+        #expect(model.isDirty)
     }
 }

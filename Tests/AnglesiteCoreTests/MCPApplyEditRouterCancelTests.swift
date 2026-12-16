@@ -42,6 +42,7 @@ struct MCPApplyEditRouterCancelTests {
         let reply = await router.apply(msg)
         #expect(reply.status == .failed)
         #expect(reply.message == "canceled")
+        #expect(reply.failureKind == .canceled)
     }
 
     @Test("a pre-cancelled apply returns canceled without calling the tool")
@@ -62,6 +63,7 @@ struct MCPApplyEditRouterCancelTests {
         let reply = await task.value
         #expect(reply.status == .failed)
         #expect(reply.message == "canceled")
+        #expect(reply.failureKind == .canceled)
         #expect(await recorder.count == 0)   // toolCaller never called
     }
 }

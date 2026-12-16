@@ -53,11 +53,11 @@ struct ApplyEditToolTests {
 
     /// The op-vocabulary bridge between #154 (`EditOperation`) and #156 (`ApplyEditTool`):
     /// every `EditOperation` case must map onto its `EditMessage.Op` string. Single source of
-    /// truth for that mapping (see the C.11 audit, #161).
-    @Test("every EditOperation maps to its EditMessage.Op string", arguments: [
+    /// truth for that mapping (see the C.11 audit, #161). `replaceImageSrc` is never sent
+    /// (#2407) — see `refusesImageEditsBeforeSending`.
+    @Test("every EditOperation that is sent maps to its EditMessage.Op string", arguments: [
         (EditOperation.replaceText, EditMessage.Op.replaceText),
         (EditOperation.replaceAttr, EditMessage.Op.replaceAttr),
-        (EditOperation.replaceImageSrc, EditMessage.Op.replaceImageSrc),
         (EditOperation.applyInstruction, EditMessage.Op.applyInstruction),
     ])
     func mapsEveryOperationToItsOpString(operation: EditOperation, expectedOp: String) async throws {
@@ -86,7 +86,7 @@ struct ApplyEditToolTests {
     /// / `getAttrSearchValue`). Sending that incomplete selector downstream was guaranteed to fail
     /// with a confusing message; refusing here up front is both correct and clearer.
     @Test("no context selector + bare-tag selector refuses ops that need the element's current text", arguments: [
-        EditOperation.replaceText, EditOperation.replaceAttr, EditOperation.replaceImageSrc,
+        EditOperation.replaceText, EditOperation.replaceAttr,
     ])
     func bareTagRefusesOpsThatNeedCurrentText(operation: EditOperation) async throws {
         let router = FakeEditRouter(reply: EditReply(id: "test-id", status: .applied, message: nil))
@@ -103,6 +103,32 @@ struct ApplyEditToolTests {
 
         #expect(await router.received == nil)
         #expect(out.contains("Select it in the preview"))
+    }
+
+    /// #2407: the sidecar's image edit needs the image's bytes, which the model can't give, so
+    /// the edit always failed after the owner accepted its card. The tool now refuses first —
+    /// with a selected element or without one — and sends nothing.
+    @Test("an image edit is refused before anything is sent", arguments: [true, false])
+    func refusesImageEditsBeforeSending(hasSelection: Bool) async throws {
+        let router = FakeEditRouter(reply: EditReply(id: "test-id", status: .applied, message: nil))
+        let element: JSONValue = .object([
+            "tag": .string("img"), "classes": .array([]), "nthChild": .int(1),
+            "textContent": .string("/images/hero.jpg"),
+        ])
+        let tool = ApplyEditTool(
+            bridge: makeBridge(router), siteID: "site1", contextSelector: hasSelection ? element : nil)
+        let cmd = GeneratedEditCommand(
+            filePath: "src/pages/index.astro",
+            selector: "img",
+            operation: .replaceImageSrc,
+            value: "/images/new.jpg",
+            explanation: "x"
+        )
+
+        let out = try await tool.call(arguments: cmd)
+
+        #expect(await router.received == nil)
+        #expect(out.contains("can't replace an image from chat"))
     }
 
     @Test("no context selector + bare-tag selector still forwards apply-instruction (no current text needed)")

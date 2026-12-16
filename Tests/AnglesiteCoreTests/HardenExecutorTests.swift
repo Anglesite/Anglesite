@@ -101,6 +101,7 @@ struct HardenExecutorTests {
         #expect(result.appliedCount == 2)
         #expect(result.failedItems.count == 1)
         #expect(result.failedItems[0].item == .enableDNSSEC)
+        #expect(result.failedItems[0].cloudflareError == .api(message: "mock failure"))
     }
 
     @Test("post-audit findings are populated from re-read state")
@@ -129,6 +130,7 @@ struct HardenExecutorTests {
         #expect(result.appliedCount == 1)
         #expect(result.postAuditFindings.isEmpty)
         #expect(result.auditError != nil)
+        #expect(result.auditCloudflareError == .malformedResponse)
     }
 
     @Test("execute writes the applied plan into anglesite.json's edge section")

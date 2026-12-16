@@ -38,7 +38,7 @@ struct SiteScaffolderPackageTests {
         var doneID: String?
         for await step in scaffolder.scaffold(.init(siteType: .business, name: "Acme")) {
             if case .done(let id) = step { doneID = id }
-            if case .failed(let s, let m) = step { Issue.record("scaffold failed at \(s): \(m)") }
+            if case .failed(let s, let problem, let detail) = step { Issue.record("scaffold failed at \(s) (\(problem)): \(detail)") }
         }
 
         let pkg = AnglesitePackage(url: root.appendingPathComponent("acme.anglesite", isDirectory: true))

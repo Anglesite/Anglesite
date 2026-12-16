@@ -49,6 +49,21 @@ struct CompletionNoticeTests {
         #expect(notice.title == "Deploy Blocked")
         #expect(notice.body == expectedBody)
         #expect(notice.isFailure)
+        #expect(notice.opensBlockedDetails)
+    }
+
+    /// #2288: only a safety-check block has a panel to open; every other outcome only focuses
+    /// the window.
+    @Test("Only a blocked deploy's notice opens the blocked-publish panel")
+    func onlyBlockedOpensDetails() {
+        let others: [CompletionNoticeBuilder.DeployOutcome] = [
+            .succeeded(url: "https://a", duration: 1),
+            .failed(reason: "x"),
+            .domainConfigDrift(findingCount: 1),
+        ]
+        for outcome in others {
+            #expect(!CompletionNoticeBuilder.deploy(siteName: "S", siteID: "s", outcome: outcome).opensBlockedDetails)
+        }
     }
 
     @Test("Deploy identifier is stable per site so newer outcomes replace older banners")

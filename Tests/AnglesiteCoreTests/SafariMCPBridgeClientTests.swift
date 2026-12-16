@@ -30,6 +30,15 @@ final class SafariMCPBridgeClientStubURLProtocol: URLProtocol, @unchecked Sendab
 
 @Suite(.serialized)
 struct SafariMCPBridgeClientTests {
+    /// The stub answers every request at once, from memory, so this limit only has to outlast
+    /// scheduler delay on a busy CI runner — not a real network round trip. It replaces the tighter
+    /// limits these tests used before (`connect(timeout: 10)` and `listTools`' 5 s
+    /// `NetworkTimeouts.mcpToolsListRequest` default): on a starved CI runner, "connect sends a
+    /// real initialize request…" took 42 s to pass and "listTools decodes the tools array" then
+    /// failed with `.timeout` (#2466). Same pattern as `SafariVerificationPassTests.ciConnectTimeout`.
+    /// The failure tests still end at once, because an empty queue answers HTTP 500 immediately.
+    private let ciTimeout: TimeInterval = 30
+
     private func makeClient(logCenter: LogCenter = LogCenter()) -> (SafariMCPBridgeClient, URLSession) {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [SafariMCPBridgeClientStubURLProtocol.self]
@@ -55,7 +64,7 @@ struct SafariMCPBridgeClientTests {
 
         let logCenter = LogCenter()
         let (client, _) = makeClient(logCenter: logCenter)
-        let info = try await client.connect(timeout: 10)
+        let info = try await client.connect(timeout: ciTimeout)
         #expect(info == SafariMCPBridgeClient.ServerInfo(name: "Safari", version: "1.0.0", protocolVersion: "2024-11-05"))
 
         // The initialize request itself must never send MCP-Protocol-Version, and the id=1
@@ -83,8 +92,8 @@ struct SafariMCPBridgeClientTests {
         ))
 
         let (client, _) = makeClient()
-        _ = try await client.connect(timeout: 10)
-        let tools = try await client.listTools()
+        _ = try await client.connect(timeout: ciTimeout)
+        let tools = try await client.listTools(timeout: ciTimeout)
         #expect(tools == [.init(name: "browser_console_messages", description: "Read console")])
         await client.close()
     }
@@ -98,7 +107,7 @@ struct SafariMCPBridgeClientTests {
         ))
         let (client, _) = makeClient()
         do {
-            _ = try await client.connect(timeout: 10)
+            _ = try await client.connect(timeout: ciTimeout)
             Issue.record("expected ClientError.rpcError to be thrown")
         } catch SafariMCPBridgeClient.ClientError.rpcError(let code, let message) {
             #expect(code == -32000)
@@ -113,7 +122,7 @@ struct SafariMCPBridgeClientTests {
         let logCenter = LogCenter()
         let (client, _) = makeClient(logCenter: logCenter)
         await #expect(throws: (any Error).self) {
-            _ = try await client.connect(timeout: 10)
+            _ = try await client.connect(timeout: ciTimeout)
         }
         let logged = await logCenter.snapshot()
         #expect(logged.contains { $0.source == "safari-mcp" && $0.stream == .stderr })
@@ -140,7 +149,7 @@ struct SafariMCPBridgeClientTests {
         ))
 
         let (client, _) = makeClient()
-        _ = try await client.connect(timeout: 10)
+        _ = try await client.connect(timeout: ciTimeout)
         let result = try await client.callTool(name: "get_page_content")
         #expect(result.content == [
             .init(type: "text", text: "hello", data: nil, mimeType: nil),
@@ -166,7 +175,7 @@ struct SafariMCPBridgeClientTests {
         ))
 
         let (client, _) = makeClient()
-        _ = try await client.connect(timeout: 10)
+        _ = try await client.connect(timeout: ciTimeout)
         do {
             _ = try await client.callTool(name: "navigate_to_url")
             Issue.record("expected ClientError.toolError to be thrown")
@@ -191,7 +200,7 @@ struct SafariMCPBridgeClientTests {
         ))
 
         let (client, _) = makeClient()
-        _ = try await client.connect(timeout: 10)
+        _ = try await client.connect(timeout: ciTimeout)
         _ = try await client.callTool(name: "get_page_content")
         #expect(SafariMCPBridgeClientStubURLProtocol.lastSessionHeaders.last == "sess-77")
         await client.close()

@@ -31,20 +31,21 @@ struct PublishSheet: View {
             HStack(spacing: 8) { ProgressView().controlSize(.small); Text(milestone).foregroundStyle(.secondary) }
         case .published(let repo):
             VStack(alignment: .leading, spacing: 8) {
-                Label("Published to GitHub", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                Label("Published to GitHub", systemImage: "checkmark.circle.fill").labelStyle(.status(.success))
                 Link(repo.url.absoluteString, destination: repo.url)
             }
-        case .failed(let reason):
+        case .failed(let failure):
             VStack(alignment: .leading, spacing: 8) {
-                Label("Couldn't publish", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                Text(reason).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                Label("Couldn't publish", systemImage: "exclamationmark.triangle.fill").labelStyle(.status(.warning))
+                Text(failure.summary).font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if let detail = failure.detail { FailureDetailsView(detail: detail) }
             }
         case .blocked:
             // Normally never on screen — `PublishModel` swaps this sheet for the blocked sheet
             // the moment the gate refuses (#1959); kept exhaustive for a re-presentation.
             Label("Anglesite's safety check stopped this publish", systemImage: "shield.lefthalf.filled")
-                .foregroundStyle(.orange)
+                .labelStyle(.status(.warning))
         }
     }
 }

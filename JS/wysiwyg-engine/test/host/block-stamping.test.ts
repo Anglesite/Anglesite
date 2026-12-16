@@ -67,6 +67,25 @@ describe("stampBlockIds (#2239)", () => {
     expect(idOf("a")).toBe("n8");
   });
 
+  it("marks a text block that names its element, and never a bare text node (#2393)", () => {
+    // `<p>Hello <strong>world</strong></p>` as one text block: its bold child is part of its
+    // runs, not a block, so only the <p> is marked.
+    document.body.innerHTML =
+      el("p", PAGE, "12:8", `Hello ${el("strong", PAGE, "12:22", "world")}`) + el("h2", PAGE, "13:9", "Next");
+    const blocks = [
+      node("n1", "p", 12, 5, { kind: "text", richText: [{ kind: "text", text: "Hello " }, { kind: "strong", text: "world" }] }),
+      node("n2", "h2", 13, 5, { kind: "text", richText: [{ kind: "text", text: "Next" }] }),
+      node("n3", "", 20, 1, { kind: "text" }), // e.g. inside a locked paragraph
+    ];
+
+    const stamped = stampBlockIds(model(blocks), document);
+
+    expect(stamped.sort()).toEqual(["n1", "n2"]);
+    expect(idOf("p")).toBe("n1");
+    expect(idOf("strong")).toBeNull();
+    expect(idOf("h2")).toBe("n2");
+  });
+
   it("leaves a block that didn't render unmarked instead of giving it its neighbour's element", () => {
     // Two <p>s in the source; the first sits in a false conditional and never rendered.
     document.body.innerHTML = el("p", PAGE, "6:8", "Second");

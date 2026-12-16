@@ -45,9 +45,22 @@ struct ShareComposeView: View {
             }
 
             if let errorMessage = model.errorMessage {
-                Text(errorMessage)
-                    .font(.callout)
-                    .foregroundStyle(.red)
+                // Only the symbol is red; the words stay `.primary` (#2294).
+                Label {
+                    Text(errorMessage)
+                } icon: {
+                    Image(systemName: "xmark.octagon.fill").foregroundStyle(.red)
+                }
+                .font(.callout)
+                if let errorDetail = model.errorDetail {
+                    DisclosureGroup("Show Details") {
+                        Text(errorDetail)
+                            .font(.caption.monospaced())
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .font(.caption)
+                }
             }
 
             Spacer()

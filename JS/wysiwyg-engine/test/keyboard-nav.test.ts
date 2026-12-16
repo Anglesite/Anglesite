@@ -77,6 +77,24 @@ describe("KeyboardNavigation (#1589)", () => {
     expect(richText.activeBlockId).toBeNull();
   });
 
+  it("Return on locked text tells the host instead of editing (#2393)", () => {
+    const model = fixtureModel();
+    model.blocks.b2 = { ...model.blocks.b2!, kind: "element", componentName: "p", textLocked: true };
+    document.body.innerHTML = `<p data-anglesite-block-id="b2"></p>`;
+    const engine = new WysiwygEngine(model, fixtureTransport());
+    const richText = new RichTextEditor(engine);
+    const locked: string[] = [];
+    new KeyboardNavigation(engine, richText, document, () => {}, (id) => locked.push(id));
+    engine.selection.select("b2");
+
+    const event = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    document.dispatchEvent(event);
+
+    expect(locked).toEqual(["b2"]);
+    expect(richText.activeBlockId).toBeNull();
+    expect(event.defaultPrevented).toBe(true);
+  });
+
   it("Escape clears block selection when not editing", () => {
     const engine = new WysiwygEngine(fixtureModel(), fixtureTransport());
     const richText = new RichTextEditor(engine);

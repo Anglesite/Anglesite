@@ -2,7 +2,8 @@ import SwiftUI
 import AnglesiteCore
 
 /// The click-to-place HUD for the Effects gallery (#768): "Click where to place this effect",
-/// the `inline` before/after toggle, Cancel, and the transient success/failure banner.
+/// the `inline` before/after toggle, Cancel, the transient success banner, and the failure banner
+/// that stays until dismissed.
 ///
 /// **Why this lives on the site window, not in `EffectsGalleryView`.** The gallery is presented as
 /// a `.sheet`, and a macOS sheet is *window-modal*: it blocks input to its parent window's content
@@ -18,9 +19,9 @@ import AnglesiteCore
 struct EffectPlacementHUD: View {
     @Bindable var controller: EffectPlacementController
 
-    /// Controls the transient success/failure banner: set true when `controller.state` becomes
-    /// `.succeeded`/`.failed`, then cleared after a short delay so the banner fades away. Once the
-    /// banner is cleared, `controller.acknowledge()` returns the controller to `.idle` — until
+    /// Controls the success/failure banner: set true when `controller.state` becomes
+    /// `.succeeded`/`.failed`. A success banner clears after a short delay; a failure banner stays
+    /// until the owner clicks Dismiss (or presses Esc). Once the banner is cleared, `controller.acknowledge()` returns the controller to `.idle` — until
     /// then "Apply to Page…" stays disabled (see `EffectPlacementController`'s `.idle` guard on
     /// `startPlacement`), which is the point: no second pick can start while this one's result is
     /// still on screen.
@@ -30,13 +31,18 @@ struct EffectPlacementHUD: View {
         content
             .onChange(of: controller.state) { _, newState in
                 switch newState {
-                case .succeeded, .failed:
+                case .succeeded:
                     showTransientBanner = true
                     Task {
                         try? await Task.sleep(for: .seconds(2.5))
                         showTransientBanner = false
                         controller.acknowledge()
                     }
+                case .failed:
+                    // A failure stays until the owner dismisses it (#2292): it says what happened,
+                    // what is safe and the next step, which can't be read — or finished by
+                    // VoiceOver — in a 2.5-second banner.
+                    showTransientBanner = true
                 default:
                     showTransientBanner = false
                 }
@@ -60,7 +66,13 @@ struct EffectPlacementHUD: View {
         case .succeeded where showTransientBanner:
             banner(message: "Effect placed.", tint: .green) { EmptyView() }
         case .failed(let message) where showTransientBanner:
-            banner(message: message, tint: .red) { EmptyView() }
+            banner(message: message, tint: .red) {
+                Button("Dismiss") {
+                    showTransientBanner = false
+                    controller.acknowledge()
+                }
+                .keyboardShortcut(.cancelAction)
+            }
         default:
             EmptyView()
         }
@@ -83,14 +95,19 @@ struct EffectPlacementHUD: View {
     private func banner<Accessory: View>(
         message: String, tint: Color, @ViewBuilder accessory: () -> Accessory
     ) -> some View {
-        HStack(spacing: 12) {
+        // A rounded rectangle, not a capsule: a failure message can wrap to several lines (#2292),
+        // and a capsule's half-circle ends cut into wrapped text.
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        return HStack(spacing: 12) {
             Text(message)
+                .fixedSize(horizontal: false, vertical: true)
             accessory()
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .background(.regularMaterial, in: Capsule())
-        .overlay(Capsule().stroke(tint, lineWidth: 1))
+        .frame(maxWidth: 560)
+        .background(.regularMaterial, in: shape)
+        .overlay(shape.stroke(tint, lineWidth: 1))
         .padding(.bottom, 24)
         .transition(.opacity)
         .animation(.default, value: showTransientBanner)

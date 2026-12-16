@@ -27,7 +27,7 @@ struct ComponentEditorView: View {
     /// .showsCodeEditors`, and turning the setting off snaps an open Source tab back to Design.
     @State private var mode: Mode = .design
     @AppStorage(AppSettings.Key.developerToolsEnabled) private var developerToolsEnabled: Bool = false
-    /// Whether the parse-failure "Details" disclosure is open — collapsed by default so the
+    /// Whether the parse-failure "Show Details" disclosure is open — collapsed by default so the
     /// compiler diagnostic never leads for an owner who didn't ask for it.
     @State private var isParseDetailsExpanded = false
     /// The harness canvas's live `WKWebView`, bubbled up from `ComponentEditorCanvasPane` — used
@@ -91,11 +91,18 @@ struct ComponentEditorView: View {
                 // Pass the bare name straight through — the plugin derives the full
                 // `src/components/<name>.astro` path itself from `newName`.
                 let applied = await model.extractComponent(nodeId: target.id, newName: name)
-                // On success the sheet dismisses (nil). On failure, surface the plugin's refusal
-                // (invalid-input / already-exists / dynamic-expression / a transient error) captured
-                // in `writeError`; a stale refusal leaves `writeError` nil, so fall back to a generic
-                // message (the conflict banner explains the reload separately).
-                return applied ? nil : (model.writeError ?? "The component couldn't be extracted.")
+                // On success the sheet dismisses. A refusal (invalid-input / already-exists /
+                // dynamic-expression / a transient error) arrives as owner copy in `writeError`.
+                // A stale refusal leaves `writeError` nil and sets `conflict` (its banner explains
+                // the reload), so the sheet shows a generic line. A cancel leaves both unset and
+                // the sheet shows nothing, the same as the banner (#2464 review).
+                if applied { return .extracted }
+                if let failure = model.writeError { return .failed(failure) }
+                if model.conflict {
+                    return .failed(OwnerFacingCopy.Failure(
+                        summary: String(localized: "Anglesite couldn't make this change. Try again."), detail: nil))
+                }
+                return .canceled
             }
         }
     }
@@ -172,7 +179,7 @@ struct ComponentEditorView: View {
                 if developerTools.showsCodeEditors {
                     Button("Show Source") { mode = .source }
                 }
-                DisclosureGroup("Details", isExpanded: $isParseDetailsExpanded) {
+                DisclosureGroup("Show Details", isExpanded: $isParseDetailsExpanded) {
                     Text(diagnostic)
                         .font(.system(.caption, design: .monospaced))
                         .textSelection(.enabled)
@@ -199,7 +206,20 @@ struct ComponentEditorView: View {
                 // "Preview Starting…" placeholder rather than an error page.
                 ContentUnavailableView("Preview Starting…", systemImage: "hourglass")
             } else {
-                ContentUnavailableView("Can't Open Component", systemImage: "exclamationmark.triangle", description: Text(error))
+                ContentUnavailableView {
+                    Label("Can't Open Component", systemImage: "exclamationmark.triangle")
+                } description: {
+                    // Same layout as MainPaneEditorView's and PageInspectorView's failure panes.
+                    Text(error)
+                    if let detail = model.loadErrorDetail { FailureDetailsView(detail: detail) }
+                } actions: {
+                    // `load()` keeps `loadError` set while it runs, so show the retry happening.
+                    if model.isLoading {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Button("Try Again") { Task { await model.load() } }
+                    }
+                }
             }
         } else if model.isLoading || model.model == nil {
             ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)

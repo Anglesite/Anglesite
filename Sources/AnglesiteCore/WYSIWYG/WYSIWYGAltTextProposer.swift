@@ -5,16 +5,15 @@ import Foundation
 // port design §5). Same pattern as `AltTextGenerator.swift` / `FoundationModelAssistant.swift`.
 #if compiler(>=6.4) && canImport(FoundationModels)
 
-/// Proposes alt text for a just-ingested WYSIWYG image-drop (design doc §3, #1227): the on-device
-/// vision model looks at the dropped image and returns a ``GeneratedAltText`` to seed the new
-/// `insertBlock` op's `alt` prop *before* it is submitted — one op, one undo entry, reviewable
-/// live in the inspector like any other prop. Unlike the legacy overlay's `AltTextGenerator`,
-/// there is no follow-up edit to apply: the caller writes the result straight into the op it's
-/// about to submit.
+/// Proposes alt text for a just-inserted WYSIWYG image-drop (design doc §3, #1227): the on-device
+/// vision model looks at the dropped image and returns a ``GeneratedAltText``. The caller turns it
+/// into an ``AssistantSuggestion`` for the owner to review (#2287) — this type never writes to the
+/// page, and neither does the drop: the image goes in with an empty description, and only the
+/// owner's **Use Suggestion** applies the text, as its own undo step.
 ///
 /// Best-effort by design: any failure (model unavailable, vision call error, timeout) yields
-/// `nil` rather than throwing, so a drop never blocks or errors on a failed proposal — the image
-/// still inserts with empty alt text exactly as it did before this feature existed.
+/// `nil` rather than throwing, so a failed proposal never errors — the owner simply gets no
+/// suggestion, and the image keeps the empty alt text it was inserted with.
 public struct WYSIWYGAltTextProposer: Sendable {
     /// Production wraps `FoundationModelAssistant.generateStructured(prompt:imageURL:context:resultType:)`.
     public typealias Producer = @Sendable (_ imageURL: URL, _ context: AssistantContext) async throws -> GeneratedAltText

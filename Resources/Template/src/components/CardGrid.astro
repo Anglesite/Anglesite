@@ -1,0 +1,28 @@
+---
+/**
+ * Content block (#2348): `Card` blocks side by side, as many to a row as fit (one on a phone). Put
+ * Card blocks inside. Static HTML, no JavaScript.
+ *
+ * With a `label`, the grid is a named group, so screen readers announce what the cards are
+ * ("Our services") before reading them.
+ */
+interface Props {
+  /** What the cards are, read to screen readers ("Our services"). Optional. */
+  label?: string;
+}
+
+const { label } = Astro.props;
+const name = label?.trim() || undefined;
+---
+<div class="card-grid" role={name ? "group" : undefined} aria-label={name}>
+  <slot />
+</div>
+
+<style>
+  .card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
+    gap: calc(var(--spacing-unit) * 4);
+    margin-block: calc(var(--spacing-unit) * 6);
+  }
+</style>

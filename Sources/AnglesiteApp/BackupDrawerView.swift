@@ -127,7 +127,7 @@ struct BackupDrawerView: View {
     private var footer: some View {
         HStack {
             if case .failed = model.phase {
-                Button("Copy log") {
+                Button("Copy Log") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(model.logText, forType: .string)
                 }

@@ -188,23 +188,17 @@ extension AppIntentsTests {
                     == "Edited h1 \u{2014} Hi.")
         }
 
-        @Test("editFailed: with reason") func editFailed_withReason() {
-            #expect(ContentDialogs.editFailed(displayName: "img \u{2014} hero.jpg", reason: "no plugin")
-                    == "Couldn’t edit img \u{2014} hero.jpg: no plugin")
+        @Test("editFailed is owner copy and never quotes the reply message (#2292)")
+        func editFailed_isOwnerCopy() {
+            let raw = EditReply(id: "x", status: .failed, message: "MCPError.timeout /Users/x", reason: "no-match")
+            let text = ContentDialogs.editFailed(raw, displayName: "img \u{2014} hero.jpg")
+            #expect(text == "Anglesite couldn't edit img \u{2014} hero.jpg. Nothing was changed. Try again.")
+            #expect(!text.contains("MCPError"))
         }
 
-        @Test("editFailed: without reason") func editFailed_withoutReason() {
-            #expect(ContentDialogs.editFailed(displayName: "img \u{2014} hero.jpg", reason: nil)
-                    == "Couldn’t edit img \u{2014} hero.jpg.")
-        }
-
-        @Test("editAmbiguous: with detail") func editAmbiguous_withDetail() {
-            #expect(ContentDialogs.editAmbiguous(displayName: "button \u{2014} Go", detail: "two matches")
-                    == "Not sure how to edit button \u{2014} Go: two matches")
-        }
-
-        @Test("editAmbiguous: without detail") func editAmbiguous_withoutDetail() {
-            #expect(ContentDialogs.editAmbiguous(displayName: "button \u{2014} Go", detail: nil)
+        @Test("editAmbiguous asks to rephrase")
+        func editAmbiguous_asksToRephrase() {
+            #expect(ContentDialogs.editAmbiguous(displayName: "button \u{2014} Go")
                     == "Not sure how to edit button \u{2014} Go — try rephrasing.")
         }
 
@@ -235,10 +229,11 @@ extension AppIntentsTests {
                     == "Edited h1 in f.astro.")
             let failed = EditReply(id: "x", status: .failed, message: "bad")
             #expect(ContentDialogs.editReply(failed, displayName: "h1")
-                    == "Couldn’t edit h1: bad")
+                    == EditIntentDialogs.editFailed(failed, change: "edit h1"))
+            #expect(!ContentDialogs.editReply(failed, displayName: "h1").contains("bad"))
             let ambig = EditReply(id: "x", status: .ambiguous, message: "two")
             #expect(ContentDialogs.editReply(ambig, displayName: "h1")
-                    == "Not sure how to edit h1: two")
+                    == "Not sure how to edit h1 — try rephrasing.")
         }
     }
 }

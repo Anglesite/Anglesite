@@ -91,7 +91,7 @@ struct LanguagePicker: View {
                 TextField("BCP 47 tag, e.g. \"pt-BR\"", text: $tag)
                     .textFieldStyle(.roundedBorder)
                 if let message = validationMessage {
-                    Text(message).font(.caption).foregroundStyle(.orange)
+                    StatusLabel(message, tone: .warning).font(.caption)
                 }
             }
         }

@@ -38,13 +38,15 @@ public struct SandboxControlOnboarding {
     }
 
     /// What the flow decided — the caller's whole contract. Three-way rather than a thrown error
-    /// so "keep the form editable" (``stay(message:)``) and "user walked away" (``abort``) can't
+    /// so "keep the form editable" (``stay(message:detail:)``) and "user walked away" (``abort``) can't
     /// be conflated: only an explicit cancellation skips the connected confirmation.
     public enum Outcome: Equatable {
         /// The Worker answered the status probe — credentials verified and persisted.
         case proceed(SandboxStatus)
         /// Verification (or persistence) failed — the caller keeps the form open with `message`.
-        case stay(message: String)
+        /// `detail` is the technical text for Show Details (#2292), `nil` when `message` says
+        /// everything.
+        case stay(message: String, detail: String? = nil)
         /// The user cancelled during the flow — the caller does nothing.
         case abort
     }
@@ -99,7 +101,9 @@ public struct SandboxControlOnboarding {
         } catch SandboxControlError.unauthorized {
             return .stay(message: "That token was rejected by the Worker.")
         } catch SandboxControlError.unreachable(let detail) {
-            return .stay(message: "Couldn’t reach the Worker: \(detail)")
+            return .stay(
+                message: "Anglesite couldn't reach the Worker. Check the Worker URL and your internet connection, then try again.",
+                detail: detail)
         } catch {
             return .stay(message: "Couldn’t verify the Worker connection. Check the URL and try again.")
         }
@@ -107,7 +111,9 @@ public struct SandboxControlOnboarding {
         do {
             try persist(Credentials(workerURLString: trimmedURLString, token: trimmedToken, siteID: trimmedSiteID))
         } catch {
-            return .stay(message: "Couldn’t save to Keychain: \(error)")
+            return .stay(
+                message: "The Worker answered, but Anglesite couldn't save the connection on this Mac. Try again.",
+                detail: OwnerPhrasing.technicalDetail(for: error))
         }
         // Let the user see the Worker answered, then re-check cancellation before confirming a
         // connection behind their back.

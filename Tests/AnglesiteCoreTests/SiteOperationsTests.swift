@@ -99,12 +99,16 @@ struct SiteOperationsTests {
         #expect(SiteOperations.dialog(forBackup: result) == "No changes to back up.")
     }
 
-    @Test("backup success dialog shows the short SHA and remote")
+    @Test("backup success dialog names the destination, not the commit or remote URL (#2291)")
     func backupSuccessDialog() {
         let result = BackupCommand.Result.succeeded(
             commitSHA: "abcdef1234567890", branch: "feature", remote: "git@example.com:me/site.git"
         )
-        #expect(SiteOperations.dialog(forBackup: result) == "Backed up abcdef1 to git@example.com:me/site.git.")
+        #expect(SiteOperations.dialog(forBackup: result) == "Backed up to example.com.")
+        let github = BackupCommand.Result.succeeded(
+            commitSHA: "abcdef1234567890", branch: "main", remote: "git@github.com:me/site.git"
+        )
+        #expect(SiteOperations.dialog(forBackup: github) == "Backed up to GitHub.")
     }
 
     @Test("audit dialog summarizes findings by severity")
@@ -117,12 +121,12 @@ struct SiteOperationsTests {
         #expect(dialog == "Audit complete: 1 critical, 2 warning, 0 info.")
     }
 
-    @Test("deploy success dialog shows the deployed URL")
+    @Test("deploy success dialog shows the published address")
     func deploySuccessDialog() {
         let url = URL(string: "https://portfolio.example.workers.dev")!
         #expect(
             SiteOperations.dialog(forDeploy: .succeeded(url: url, duration: 2))
-                == "Deployed to https://portfolio.example.workers.dev."
+                == "Published to https://portfolio.example.workers.dev."
         )
     }
 
@@ -132,7 +136,7 @@ struct SiteOperationsTests {
             category: .exposedToken, message: "API key committed", file: "src/index.md", remediation: "Remove it"
         )
         let dialog = SiteOperations.dialog(forDeploy: .blocked(failures: [failure], warnings: []))
-        #expect(dialog == "Deploy blocked by the pre-deploy security scan (1 issue). Resolve these in Anglesite first.")
+        #expect(dialog == "Publishing stopped: Anglesite's safety check found 1 issue to fix first. Open the site in Anglesite to see them.")
         #expect(!dialog.lowercased().contains("force"))
         #expect(!dialog.lowercased().contains("override"))
     }
@@ -140,14 +144,25 @@ struct SiteOperationsTests {
     @Test("deploy failure dialog surfaces the reason")
     func deployFailureDialog() {
         let dialog = SiteOperations.dialog(forDeploy: .failed(reason: "network down", exitCode: 1))
-        #expect(dialog == "Deploy failed: network down")
+        #expect(dialog == "Publishing failed: network down")
     }
 
-    @Test("deploy worker-name-conflict dialog names the taken Worker and asks for a rename")
+    @Test("deploy name-clash dialog names the taken name and says Anglesite picks a free one (#2291)")
     func deployWorkerNameConflictDialog() {
         let dialog = SiteOperations.dialog(forDeploy: .workerNameConflict(name: "taken-name"))
         #expect(dialog.contains("taken-name"))
-        #expect(dialog.lowercased().contains("rename"))
+        #expect(dialog.contains("Anglesite will choose a free name"))
+        #expect(!dialog.contains("Worker"))
+    }
+
+    @Test("deploy drift dialog agrees in number (#2291)")
+    func deployDriftDialogGrammar() {
+        let finding = DomainConfigAudit.Finding(
+            category: .dns, title: "Missing managed DNS record", detail: "detail", remediation: .informational)
+        let one = SiteOperations.dialog(forDeploy: .domainConfigDrift(findings: [finding]))
+        #expect(one.contains("1 of your address's setting on Cloudflare doesn't match"))
+        let two = SiteOperations.dialog(forDeploy: .domainConfigDrift(findings: [finding, finding]))
+        #expect(two.contains("2 of your address's settings on Cloudflare don't match"))
     }
 
     @Test("social worker provisioning runs through SiteOperations and slugifies the worker name")
@@ -276,7 +291,7 @@ struct SiteOperationsTests {
         )
         #expect(
             SiteOperations.dialog(forSocialWorkerProvision: result)
-                == "Social Worker provisioned at https://site.example.workers.dev. Provisioned resources: D1, KV."
+                == "Social features are set up. Your site is at https://site.example.workers.dev. Already created on your Cloudflare account: a database and a data store."
         )
     }
 
@@ -294,20 +309,20 @@ struct SiteOperationsTests {
             resources: .init(d1DatabaseID: "d1", kvNamespaceID: "kv", r2BucketName: "media")
         )
         let dialog = SiteOperations.dialog(forSocialWorkerProvision: result)
-        #expect(dialog == "Social Worker provisioning blocked by the pre-deploy security scan (1 issue). Provisioned resources: D1, KV, R2.")
+        #expect(dialog == "Setting up social features stopped: Anglesite's safety check found 1 issue to fix first. Already created on your Cloudflare account: a database, a data store, and file storage.")
         #expect(!dialog.lowercased().contains("force"))
         #expect(!dialog.lowercased().contains("override"))
     }
 
-    @Test("social worker provisioning worker-name-conflict dialog names the taken Worker")
+    @Test("social worker provisioning name-clash dialog names the taken name (#2291)")
     func socialWorkerProvisionWorkerNameConflictDialog() {
         let result = SocialWorkerProvisionCommand.Result.workerNameConflict(
             name: "taken-name", resources: .init(d1DatabaseID: "d1")
         )
         let dialog = SiteOperations.dialog(forSocialWorkerProvision: result)
         #expect(dialog.contains("taken-name"))
-        #expect(dialog.lowercased().contains("rename"))
-        #expect(dialog.contains("Provisioned resources: D1."))
+        #expect(dialog.contains("Anglesite will choose a free name"))
+        #expect(dialog.contains("Already created on your Cloudflare account: a database."))
     }
 
     @Test("social worker provisioning failure dialog includes partial resources")
@@ -319,7 +334,7 @@ struct SiteOperationsTests {
         )
         #expect(
             SiteOperations.dialog(forSocialWorkerProvision: result)
-                == "Social Worker provisioning failed: KV failed. Provisioned resources: D1."
+                == "Setting up social features failed: KV failed. Already created on your Cloudflare account: a database."
         )
     }
 

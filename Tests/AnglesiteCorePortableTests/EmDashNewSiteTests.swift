@@ -153,7 +153,7 @@ struct EmDashNewSiteTests {
         var site: String?
         for await step in scaffolder.scaffold(NewSiteDraft(siteType: .blog, name: "News", siteKind: kind)) {
             if case .done(let id) = step { site = id }
-            if case .failed(let at, let message) = step { Issue.record("scaffold failed at \(at): \(message)") }
+            if case .failed(let at, _, let detail) = step { Issue.record("scaffold failed at \(at): \(detail)") }
         }
 
         let package = AnglesitePackage(url: root.appendingPathComponent("news.anglesite", isDirectory: true))

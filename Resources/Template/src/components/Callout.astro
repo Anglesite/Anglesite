@@ -10,6 +10,8 @@
  * `role="note"` rather than `<aside>`: an aside is a complementary landmark, which belongs at the
  * top level of a page, not in the middle of an article.
  */
+// The brand colours with their lightness clamped for contrast (#2432); see the file.
+import "../lib/block-colors.css";
 export type CalloutVariant = "note" | "tip" | "warning" | "danger";
 
 interface Props {
@@ -39,7 +41,7 @@ const label = title?.trim() || LABELS[variant];
 
 <style>
   .callout {
-    --callout-color: var(--color-primary);
+    --callout-color: var(--color-primary-ui);
     margin-block: calc(var(--spacing-unit) * 6);
     padding: calc(var(--spacing-unit) * 4) calc(var(--spacing-unit) * 5);
     border-inline-start: calc(var(--spacing-unit) * 1) solid var(--callout-color);
@@ -55,7 +57,7 @@ const label = title?.trim() || LABELS[variant];
   }
 
   .callout--warning {
-    --callout-color: var(--color-accent);
+    --callout-color: var(--color-accent-ui);
   }
 
   .callout--danger {

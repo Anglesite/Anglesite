@@ -297,11 +297,14 @@ struct SiteScaffolderTests {
         )
         var steps: [SiteScaffolder.ScaffoldStep] = []
         for await s in scaffolder.scaffold(makeDraft()) { steps.append(s) }
-        guard case .failed(let step, _)? = steps.last else {
+        guard case .failed(let step, let problem, let detail)? = steps.last else {
             Issue.record("expected .failed")
             return
         }
         #expect(step == "copyingTemplate")
+        // The wizard words the problem; the script's exit status stays in detail (#2292).
+        #expect(problem == .couldNotCopyTemplate)
+        #expect(detail.contains("exited 1"))
     }
 
     @Test("the happy path writes a dependency baseline and stamps the real app version")
@@ -383,7 +386,7 @@ struct SiteScaffolderTests {
         for await s in scaffolder.scaffold(makeDraft()) { steps.append(s) }
 
         #expect(steps.contains {
-            if case .warning(let s, let m) = $0 { return s == "copyingTemplate" && m.contains("Third-party notice") }
+            if case .warning(let s, let problem, let m) = $0 { return s == "copyingTemplate" && problem == .creditsNotWritten && m.contains("Third-party notice") }
             return false
         })
         guard case .done? = steps.last else {
@@ -424,7 +427,7 @@ struct SiteScaffolderTests {
         var steps: [SiteScaffolder.ScaffoldStep] = []
         for await s in scaffolder.scaffold(makeDraft()) { steps.append(s) }
 
-        #expect(steps.contains { if case .warning(let s, _) = $0 { return s == "copyingTemplate" }; return false })
+        #expect(steps.contains { if case .warning(let s, _, _) = $0 { return s == "copyingTemplate" }; return false })
         let pkgURL = root.appendingPathComponent("acme-co.anglesite")
         #expect(DependencyBaseline.load(from: pkgURL.appendingPathComponent("Config")) == nil)
         guard case .done? = steps.last else {
@@ -500,7 +503,7 @@ struct SiteScaffolderTests {
         var steps: [SiteScaffolder.ScaffoldStep] = []
         for await s in scaffolder.scaffold(makeDraft()) { steps.append(s) }
         #expect(registered.withLock { $0 }, "git init failure should not block registration")
-        #expect(steps.contains { if case .warning(let s, _) = $0 { return s == "copyingTemplate" }; return false })
+        #expect(steps.contains { if case .warning(let s, _, _) = $0 { return s == "copyingTemplate" }; return false })
         guard case .done? = steps.last else {
             Issue.record("expected .done despite git init failure")
             return
@@ -524,7 +527,7 @@ struct SiteScaffolderTests {
         var steps: [SiteScaffolder.ScaffoldStep] = []
         for await s in scaffolder.scaffold(makeDraft()) { steps.append(s) }
         #expect(registered.withLock { $0 }, "initial-commit failure should not block registration")
-        #expect(steps.contains { if case .warning(let s, let m) = $0 { return s == "writingContent" && m.contains("Initial commit skipped") }; return false })
+        #expect(steps.contains { if case .warning(let s, let problem, let m) = $0 { return s == "writingContent" && problem == .firstSaveSkipped && m.contains("Initial commit skipped") }; return false })
         guard case .done? = steps.last else {
             Issue.record("expected .done despite git commit failure")
             return
@@ -603,7 +606,7 @@ struct SiteScaffolderTests {
             return
         }
         let sawPackWarning = steps.contains { step in
-            if case .warning(let s, _) = step { return s == "applyingTheme" }
+            if case .warning(let s, let problem, _) = step { return s == "applyingTheme" && problem == .themeNotApplied }
             return false
         }
         #expect(sawPackWarning, "expected a non-fatal applyingTheme warning for the missing pack")

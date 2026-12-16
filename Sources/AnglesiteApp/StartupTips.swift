@@ -25,7 +25,7 @@ enum StartupTips {
         String(localized: "Pasting from another app? ⌥⇧⌘V pastes the text without its formatting."),
         String(localized: "Drag a link from your browser onto the Sites window to start a link post."),
         String(localized: "Moving from WordPress? Choose File ▸ Import WordPress Export (WXR)… to bring your posts along."),
-        String(localized: "Turn on “Auto-generate alt text for dropped images” in Settings, and Anglesite describes new images for people using screen readers."),
+        String(localized: "Turn on “Suggest descriptions for dropped images” in Settings, and Anglesite offers a description of each new image for people using screen readers."),
         String(localized: "Choose Website ▸ Connect a Domain… to give your site its own web address."),
         String(localized: "Choose Website ▸ Apply a Theme… to try a new look for your whole site."),
         String(localized: "Choose Website ▸ Assistant ▸ Review Copy… for a second look at the writing on your pages."),

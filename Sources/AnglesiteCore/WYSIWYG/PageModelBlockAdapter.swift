@@ -21,6 +21,23 @@ public enum PageModelBlockAdapter {
         for attr in node.attrs {
             props[attr.name] = attr.value.map(PropValue.string) ?? .null
         }
+        // An element whose whole content `editText` can rewrite (#2393) is one text block: its
+        // own tag (so the canvas can find it on the page), its full runs, and no child blocks —
+        // its bold/italic/link children are part of its text, not blocks of their own. Only a
+        // plain HTML element: a component (`<Button>Buy</Button>`) renders markup of its own that
+        // stamping can't match by tag, and a manifest block keeps its own kind and inspector.
+        if let runs = node.runs, node.kind == .element, node.block == nil {
+            blocks[node.id] = BlockNode(
+                id: node.id,
+                kind: .text,
+                componentName: node.tag ?? "",
+                props: props,
+                slots: [:],
+                sourceSpan: [node.span.start ?? 0, node.span.end ?? 0],
+                richText: runs.map(richTextRun),
+                sourceLoc: node.loc)
+            return
+        }
         blocks[node.id] = BlockNode(
             id: node.id,
             kind: blockKind(for: node),
@@ -28,18 +45,33 @@ public enum PageModelBlockAdapter {
             props: props,
             slots: node.children.isEmpty ? [:] : ["default": node.children.map(\.id)],
             sourceSpan: [node.span.start ?? 0, node.span.end ?? 0],
-            // A lossy-but-honest baseline: the page model carries only a flat plain-text
-            // snapshot, no bold/italic/link marks, so a single `.text` run is the most this can
-            // ever be — but it's a strict improvement over the previous hardcoded `nil`, which
-            // made `RichTextEditor`'s undo baseline (`rich-text.ts:257`) always empty, so undoing
-            // any text edit restored to nothing rather than the original text (#1602 item 1).
+            // A bare text node: the page model carries only a trimmed, cut-short snapshot, so a
+            // single `.text` run is the most this can be. It still beats the old hardcoded `nil`,
+            // which left `RichTextEditor`'s undo baseline (`rich-text.ts`) empty (#1602 item 1).
             richText: node.text.map { [RichTextRun(kind: .text, text: $0)] },
             manifestName: node.block?.name,
             sourceLoc: node.loc,
-            componentPath: node.block?.manifestPath)
+            componentPath: node.block?.manifestPath,
+            textLocked: node.textEditable == false ? true : nil)
         for child in node.children {
             walk(child, into: &blocks)
         }
+    }
+
+    /// Nests one flat sidecar run the way the engine reads formatting back from the page
+    /// (`runsFromElement` in `rich-text.ts`): the link outermost, then bold, italic and code, each
+    /// formatted run wrapping the next. `ComponentStructureEditBuilder.wireRuns` flattens it back to
+    /// the same marks and link.
+    static func richTextRun(_ run: PageModel.TextRun) -> RichTextRun {
+        let order: [(String, RichTextRun.Kind)] = [("strong", .strong), ("em", .em), ("code", .code)]
+        var kinds = order.filter { run.marks.contains($0.0) }.map(\.1)
+        if run.href != nil { kinds.insert(.link, at: 0) }
+        guard let innermost = kinds.popLast() else { return RichTextRun(kind: .text, text: run.text) }
+        var nested = RichTextRun(kind: innermost, text: run.text, href: innermost == .link ? run.href : nil)
+        while let outer = kinds.popLast() {
+            nested = RichTextRun(kind: outer, text: run.text, href: outer == .link ? run.href : nil, children: [nested])
+        }
+        return nested
     }
 
     private static func blockKind(for node: PageModel.Node) -> BlockKind {

@@ -274,7 +274,9 @@ struct FollowersModelTests {
 
         #expect(model.state == .loaded)
         #expect(model.rows.count == 2)
-        #expect(model.loadMoreFailure != nil)
+        #expect(model.loadMoreFailure?.summary
+            == "Anglesite couldn't load more followers. The followers shown here are unchanged. Click Load More to try again.")
+        #expect(model.loadMoreFailure?.detail != nil)
     }
 
     @Test("a successful load clears a previous loadMore failure")
@@ -472,7 +474,11 @@ struct FollowersModelTests {
         await model.accept(row)
 
         #expect(model.pendingRows.count == 1)
-        #expect(model.pendingActionFailure != nil)
+        #expect(model.pendingActionFailure?.summary
+            == "Anglesite couldn't accept the follow request from \(row.displayName). The request is still waiting for you. Click Accept to try again.")
+        // The Worker's "server error" body is kept for Show Details only (#2292).
+        #expect(model.pendingActionFailure?.summary.contains("server error") == false)
+        #expect(model.pendingActionFailure?.detail != nil)
     }
 
     @Test("reject is only sent through confirmReject, after rejectConfirmation is set")
@@ -729,11 +735,13 @@ struct FollowersModelTests {
 
         await model.loadPending()
 
-        guard case .unreachable(let reason) = model.pendingState else {
+        guard case .unreachable(let failure) = model.pendingState else {
             Issue.record("expected .unreachable, got \(model.pendingState)")
             return
         }
-        #expect(!reason.isEmpty)
+        #expect(failure.summary
+            == "Anglesite couldn't check for new follow requests. No request was accepted or rejected. Anglesite checks again in a few minutes.")
+        #expect(failure.detail?.isEmpty == false)
         #expect(model.pendingRows.isEmpty)
     }
 
@@ -802,5 +810,84 @@ struct FollowersModelTests {
 
         #expect(requestsAfterWaiting == requestsBeforeStart)
         #expect(model.pendingState == .unavailable)
+    }
+
+    // MARK: - Owner-facing copy (#2292)
+
+    @Test("a server error on the main list says what is safe and keeps the body for Show Details")
+    func loadServerErrorCopy() async throws {
+        let (site, root) = try Self.makeSite(siteURL: "https://example.com")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let server = Server(routes: [:])
+        await server.fail("/users/site/followers")
+        let model = await Self.makeModel(server: server)
+
+        model.configure(site: site)
+        await model.load()
+
+        guard case .unreachable(let failure) = model.state else {
+            Issue.record("expected .unreachable, got \(model.state)")
+            return
+        }
+        #expect(failure.summary
+            == "Your site couldn't send your followers list. Your followers are unchanged. Wait a few minutes, then click Try Again.")
+        #expect(failure.detail?.contains("500") == true)
+    }
+
+    @Test("a 404 on the main list tells the owner to publish again")
+    func loadNotDeployedCopy() async throws {
+        let (site, root) = try Self.makeSite(siteURL: "https://example.com")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = await Self.makeModel(server: Server(routes: [:]))
+
+        model.configure(site: site)
+        await model.load()
+
+        guard case .unreachable(let failure) = model.state else {
+            Issue.record("expected .unreachable, got \(model.state)")
+            return
+        }
+        #expect(failure.summary
+            == "Your site doesn't have a followers list online yet. Your followers are unchanged. Publish your site again, then click Try Again.")
+    }
+
+    @Test("a transport failure on the main list points at the connection, not the raw error")
+    func loadTransportCopy() {
+        let failure = FollowersFailure.load(
+            ActivityPubFollowersError.requestFailed(status: 0, body: "The Internet connection appears to be offline."))
+        #expect(failure.summary
+            == "Anglesite couldn't reach your site to load your followers. Your followers are unchanged. Check your internet connection, then click Try Again.")
+        #expect(!failure.summary.contains("offline"))
+        #expect(failure.detail?.contains("offline") == true)
+    }
+
+    @Test("a failed reject says the request is still waiting")
+    func rejectCopy() {
+        let failure = FollowersFailure.reject(
+            "@alice@mastodon.social", CommunityMembershipError.requestFailed(status: 500, body: "server error"))
+        #expect(failure.summary
+            == "Anglesite couldn't reject the follow request from @alice@mastodon.social. The request is still waiting for you. Click Reject to try again.")
+        #expect(failure.detail?.contains("server error") == true)
+    }
+
+    @Test("a rejected publish token says to publish again, not to retry")
+    func tokenRejectedCopy() {
+        let rejected = CommunityMembershipError.requestFailed(status: 401, body: "unauthorized")
+        #expect(FollowersFailure.loadPending(rejected).summary
+            == "Anglesite couldn't check for new follow requests. No request was accepted or rejected. Publish your site again to reconnect Anglesite to it.")
+        #expect(FollowersFailure.accept("@alice@mastodon.social", rejected).summary
+            == "Anglesite couldn't accept the follow request from @alice@mastodon.social. The request is still waiting for you. Publish your site again to reconnect Anglesite to it, then click Accept.")
+        #expect(FollowersFailure.reject("@alice@mastodon.social",
+            CommunityMembershipError.requestFailed(status: 403, body: "forbidden")).summary
+            == "Anglesite couldn't reject the follow request from @alice@mastodon.social. The request is still waiting for you. Publish your site again to reconnect Anglesite to it, then click Reject.")
+    }
+
+    @Test("a transport failure on a pending request points at the connection")
+    func membershipOfflineCopy() {
+        let offline = CommunityMembershipError.requestFailed(status: 0, body: "offline")
+        #expect(FollowersFailure.loadPending(offline).summary
+            == "Anglesite couldn't check for new follow requests. No request was accepted or rejected. Check your internet connection. Anglesite checks again in a few minutes.")
+        #expect(FollowersFailure.accept("@alice@mastodon.social", offline).summary
+            == "Anglesite couldn't accept the follow request from @alice@mastodon.social. The request is still waiting for you. Check your internet connection, then click Accept to try again.")
     }
 }

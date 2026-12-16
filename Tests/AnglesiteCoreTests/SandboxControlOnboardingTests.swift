@@ -104,7 +104,13 @@ struct SandboxControlOnboardingTests {
             delay: {},
             isCancelled: { false }
         )
-        #expect(outcome == .stay(message: "Couldn’t reach the Worker: DNS lookup failed"))
+        // #2292: the transport detail goes behind Show Details, not into the sentence.
+        guard case .stay(let message, let detail) = outcome else {
+            Issue.record("expected .stay, got \(outcome)"); return
+        }
+        #expect(!message.contains("DNS lookup failed"))
+        #expect(message.contains("Worker URL"))
+        #expect(detail == "DNS lookup failed")
         #expect(persistCount == 0)
     }
 

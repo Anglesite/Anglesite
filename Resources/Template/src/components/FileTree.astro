@@ -1,0 +1,128 @@
+---
+/**
+ * Content block (#2348): a list of files and folders drawn as a tree — what is in a download, how
+ * a project is laid out, where to put a file. Written as text (`src/lib/file-tree.ts`): one name
+ * per line, indented to go inside the folder above, a trailing `/` for a folder, and ` # ` before
+ * a note. Static HTML, no JavaScript.
+ *
+ * A folder is told apart by its trailing `/` in the text itself, not by an icon or colour, so it
+ * reads the same to everyone. A folder with something in it is a native `<details open>`, so a
+ * visitor can fold it away with no JavaScript. Nested lists keep their list semantics, so screen
+ * readers say how deep each name is and how many are at that level.
+ *
+ * Each folder's contents are drawn by this same component (`Astro.self`, with `entries`), not by a
+ * helper component: the app adds a new block to an older site by copying only the block's own file
+ * (plus `src/lib/`, which it keeps current), so a block must not import another component.
+ *
+ * An empty tree renders nothing on the published page. While the site is being edited
+ * (`astro dev`, which the app's preview runs), it shows a short notice saying what to write.
+ */
+import { parseFileTree, type FileTreeEntry } from "../lib/file-tree";
+
+interface Props {
+  /** The files and folders, one per line ("public/\n  favicon.ico"). */
+  tree: string;
+  /** A line shown under the tree. */
+  caption?: string;
+  /** Internal: one folder's contents, when this component draws a level of its own tree. */
+  entries?: FileTreeEntry[];
+}
+
+const { tree = "", caption, entries: level } = Astro.props;
+const entries = level ?? parseFileTree(typeof tree === "string" ? tree : "");
+const note = caption?.trim();
+---
+{level ? (
+  <ul class="file-tree-list" role="list">
+    {level.map((entry) => (
+      <li class:list={["file-tree-item", entry.folder ? "file-tree-folder" : "file-tree-file"]}>
+        {entry.children.length > 0 ? (
+          <details open>
+            <summary>
+              <span class="file-tree-name">{entry.name}</span>
+              {entry.note && <span class="file-tree-note">{entry.note}</span>}
+            </summary>
+            <Astro.self tree="" entries={entry.children} />
+          </details>
+        ) : (
+          <>
+            <span class="file-tree-name">{entry.name}</span>
+            {entry.note && <span class="file-tree-note">{entry.note}</span>}
+          </>
+        )}
+      </li>
+    ))}
+  </ul>
+) : entries.length > 0 ? (
+  <figure class="file-tree">
+    <div class="file-tree-body">
+      <Astro.self tree="" entries={entries} />
+    </div>
+    {note && <figcaption class="file-tree-caption">{note}</figcaption>}
+  </figure>
+) : import.meta.env.DEV && (
+  <p class="file-tree-notice">This file tree shows once it has one file or folder per line, such as "public/" with "favicon.ico" indented under it.</p>
+)}
+
+<style>
+  .file-tree {
+    margin-block: calc(var(--spacing-unit) * 6);
+    margin-inline: 0;
+  }
+
+  .file-tree-body {
+    padding: calc(var(--spacing-unit) * 4);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.9em;
+    overflow-x: auto;
+  }
+
+  .file-tree-body :global(.file-tree-list) {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* Each level is indented, with a guide line down its left edge. */
+  .file-tree-body :global(.file-tree-list .file-tree-list) {
+    margin-inline-start: 0.6em;
+    padding-inline-start: 1em;
+    border-inline-start: 1px solid var(--color-text-muted);
+  }
+
+  .file-tree-body :global(.file-tree-item) {
+    padding-block: 0.1em;
+  }
+
+  .file-tree-body :global(summary) {
+    cursor: pointer;
+  }
+
+  .file-tree-body :global(.file-tree-folder > .file-tree-name),
+  .file-tree-body :global(.file-tree-folder > details > summary > .file-tree-name) {
+    font-weight: 700;
+  }
+
+  .file-tree-body :global(.file-tree-note) {
+    margin-inline-start: 1em;
+    color: var(--color-text-muted);
+    font-family: var(--font-body);
+  }
+
+  .file-tree-caption {
+    margin-block-start: calc(var(--spacing-unit) * 2);
+    color: var(--color-text-muted);
+    font-size: 0.9em;
+  }
+
+  .file-tree-notice {
+    margin-block: calc(var(--spacing-unit) * 6);
+    padding: calc(var(--spacing-unit) * 3) calc(var(--spacing-unit) * 4);
+    border: 1px dashed var(--color-text-muted);
+    border-radius: var(--radius-md);
+    color: var(--color-text);
+  }
+</style>

@@ -74,7 +74,7 @@ public struct DeploySiteIntent: AppIntent {
             #endif
         }
         if Task.isCancelled {
-            return .result(value: site, dialog: IntentDialog(stringLiteral: SiteOperations.canceledDialog(operation: "deploy", siteName: site.displayName)))
+            return .result(value: site, dialog: IntentDialog(stringLiteral: SiteOperations.canceledDialog(operation: "publish", siteName: site.displayName)))
         }
         return .result(value: site, dialog: IntentDialog(stringLiteral: SiteOperations.dialog(forDeploy: result)))
     }

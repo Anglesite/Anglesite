@@ -91,6 +91,40 @@ struct OwnerFacingCopyTests {
         #expect(withExit.detail == "audit runner crashed (exit code 3)")
     }
 
+    // MARK: Any thrown error (#2292)
+
+    private struct PathError: LocalizedError {
+        var errorDescription: String? { "“settings.plist” couldn’t be saved in the folder “Config”." }
+    }
+
+    @Test("failure(_:safe:next:error:) keeps the thrown error out of the summary")
+    func failureKeepsErrorInDetail() throws {
+        let failure = OwnerFacingCopy.failure(
+            "Anglesite couldn't save your answer.",
+            safe: "Nothing was published.",
+            next: "Try again.",
+            error: PathError())
+        #expect(failure.summary == "Anglesite couldn't save your answer. Nothing was published. Try again.")
+        #expect(!failure.summary.contains("Config"))
+        let detail = try #require(failure.detail)
+        #expect(detail.contains("settings.plist"))
+    }
+
+    @Test("failure(_:) with no error has nothing to disclose")
+    func failureWithoutError() {
+        let failure = OwnerFacingCopy.failure("Nothing is waiting to publish.")
+        #expect(failure.summary == "Nothing is waiting to publish.")
+        #expect(failure.detail == nil)
+    }
+
+    @Test("publish and build failures say what is safe")
+    func operationSummariesSayWhatIsSafe() {
+        for reason in ["npm run build failed (exit 1)", "wrangler exited with code 1"] {
+            let summary = OwnerFacingCopy.operation(reason: reason, exitCode: 1).summary
+            #expect(summary.contains("your edits are saved"), "no safe statement: \(summary)")
+        }
+    }
+
     @Test("backup destination is the host the owner knows")
     func backupDestination() {
         #expect(OwnerFacingCopy.backupDestination(remote: "https://github.com/me/site.git") == "GitHub")
@@ -161,5 +195,102 @@ struct OwnerFacingCopyTests {
         let finding = OwnerFacingCopy.gate(PreDeployCheck.ScanFailure(category: .other, message: "  ", file: nil))
         #expect(finding.page == nil)
         #expect(finding.detail == nil)
+    }
+
+    /// #2291: the domain tools' shared Cloudflare messages name the owner's address and sign-in,
+    /// never the zone, API token or permission names they used to.
+    private static let cloudflareJargon = try! NSRegularExpression(
+        pattern: #"\bzone\b|\bAPI\b|\btoken\b|\bpermissions?\b|\bHTTP\b|\bDNS\b|\bWorker\b"#,
+        options: [.caseInsensitive]
+    )
+
+    private static func usesCloudflareJargon(_ text: String) -> Bool {
+        cloudflareJargon.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
+    }
+
+    @Test("the address-not-on-account message names the address and no machinery (#2291)")
+    func addressNotOnAccount() {
+        let failure = OwnerFacingCopy.addressNotOnAccount("example.com")
+        #expect(failure.summary.contains("example.com"))
+        #expect(!Self.usesForbiddenVocabulary(failure.summary))
+        #expect(!Self.usesCloudflareJargon(failure.summary), "leaked jargon: \(failure.summary)")
+        // The technical reading survives for the Details disclosure.
+        #expect(failure.detail?.contains("zone") == true)
+    }
+
+    @Test("Cloudflare errors read in owner terms, with the technical reason kept as detail (#2291)",
+          arguments: [CloudflareError.unauthorized, .http(status: 503), .api(message: "Invalid zone identifier"), .malformedResponse])
+    func cloudflareErrors(_ error: CloudflareError) {
+        let failure = OwnerFacingCopy.cloudflare(error)
+        #expect(!failure.summary.isEmpty)
+        #expect(!Self.usesForbiddenVocabulary(failure.summary))
+        #expect(!Self.usesCloudflareJargon(failure.summary), "leaked jargon: \(failure.summary)")
+        #expect(!failure.summary.contains("Invalid zone identifier"), "Cloudflare's own wording belongs in detail")
+        #expect(failure.detail?.isEmpty == false)
+    }
+
+    @Test("Cloudflare's own API message and HTTP status land in detail (#2291)")
+    func cloudflareDetailKeepsTechnicalReason() {
+        #expect(OwnerFacingCopy.cloudflare(.api(message: "Invalid zone identifier")).detail?.contains("Invalid zone identifier") == true)
+        #expect(OwnerFacingCopy.cloudflare(.http(status: 503)).detail?.contains("503") == true)
+    }
+
+    @Test("a refused Cloudflare credential sends the owner to sign in again, never to token permissions (#2291, #2292)")
+    @MainActor
+    func refusedCredentialStepsNameTheSignIn() {
+        let steps = [
+            CloudflareFailureCopy.signInAgainStep,
+            CloudflareFailureCopy.nextStep(forCloudflare: .unauthorized, tokenStep: CloudflareFailureCopy.signInAgainStep),
+            CloudflareApplyFailure.applyTokenStep,
+            CloudflareApplyFailure.readTokenStep,
+            DomainFailureCopy.dnsTokenStep,
+            AISearchModel.lookupTokenStep,
+            AISearchModel.provisionTokenStep,
+            AgentReadinessFailure.scan(CloudflareError.unauthorized).summary,
+        ]
+        for step in steps {
+            #expect(!Self.usesCloudflareJargon(step), "leaked jargon: \(step)")
+            #expect(!Self.usesForbiddenVocabulary(step), "leaked vocabulary: \(step)")
+        }
+        // Agrees with the domain tools' shared unauthorized copy.
+        #expect(OwnerFacingCopy.cloudflare(.unauthorized).summary == CloudflareFailureCopy.signInAgainStep)
+    }
+
+    // MARK: Preview (#2292)
+
+    private static let previewMessages = [
+        "\(PreviewFailureText.imageUnavailable): ghcr.io/anglesite/dev:latest not found",
+        "\(PreviewFailureText.localStartFailed): guest process launch failed: timed out",
+        "\(PreviewFailureText.cloneFailed): fatal: not a git repository",
+        "\(PreviewFailureText.handshakeFailed) (protocol 3). If you're developing this app, the bundled container image may be out of date for this build's MCP protocol — run scripts/vendor-container-image.sh to rebuild it.",
+        "\(PreviewFailureText.localStartFailed): The macOS vmnet service reported \(PreviewFailureText.networkingMarker) (1002).",
+        "\(PreviewFailureText.dependencyConflict): @astrojs/mdx needs a different version of astro than the site now has.",
+        "\(PreviewFailureText.cloudflareUnreachable): The Internet connection appears to be offline.",
+        "\(PreviewFailureText.remoteStartFailed): HTTP 500",
+        "\(PreviewFailureText.signInRejected) Reconnect your account.",
+        "\(PreviewFailureText.runtimeUnavailable), but it is not available yet (no host runtime fallback; local container unavailable: image missing).",
+    ]
+
+    @Test("preview summaries hide the runtime's message and keep it as detail", arguments: previewMessages)
+    func previewSummaryIsOwnerPhrased(message: String) {
+        let failure = OwnerFacingCopy.preview(message: message)
+        #expect(OwnerPhrasing.previewKind(for: message) != .unknown)
+        #expect(!Self.usesForbiddenVocabulary(failure.summary), "summary leaked vocabulary: \(failure.summary)")
+        #expect(!failure.summary.contains(":"), "summary quoted the message: \(failure.summary)")
+        #expect(failure.summary.contains("Your site is unchanged."))
+        #expect(failure.detail == message)
+    }
+
+    @Test("an unrecognized preview message is shown as-is, with no detail")
+    func previewUnknownPassesThrough() {
+        let message = "Editing from this device isn't available yet."
+        #expect(OwnerFacingCopy.preview(message: message) == .init(summary: message, detail: nil))
+    }
+
+    @Test("a stuck-networking failure names the Restart Networking button the pane shows")
+    func previewNetworkingNamesTheButton() {
+        let message = "\(PreviewFailureText.localStartFailed): reported \(PreviewFailureText.networkingMarker) (1002)."
+        #expect(VmnetFailureRecovery.isRecoverable(failureMessage: message))
+        #expect(OwnerFacingCopy.preview(message: message).summary.contains("Restart Networking & Retry"))
     }
 }

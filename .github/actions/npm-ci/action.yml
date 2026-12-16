@@ -1,0 +1,56 @@
+name: Set up Node and npm ci
+description: >-
+  Installs the Node version this repo pins, then runs `npm ci` in one project directory with the
+  npm download cache restored on every run but saved only from `main`.
+
+# Why not setup-node's own `cache: npm`: it saves a cache from every ref, and a cache saved on a
+# pull request's ref can only be read by that same pull request. Measured on 2026-12-08, each PR
+# that ran the JS lanes left about 950 MB of npm caches nobody else could use, four such PRs put
+# the repo at 9.5 GB of its 10 GB cache cap, and the eviction that followed took the
+# ThreadSanitizer lane's SwiftPM cache with it. This is the same restore-everywhere,
+# save-on-main split the SwiftPM caches in ci.yml use (#1865): `main`'s cache is the only one
+# every PR can read, so it is the only one worth the space.
+
+inputs:
+  directory:
+    description: Project directory holding package.json and package-lock.json, relative to the repo root.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: scripts/node-version.txt
+        # No `cache:` input, and no automatic caching from a package.json `packageManager`
+        # field either: both would save from every ref (see above).
+        package-manager-cache: false
+
+    - name: Locate the npm download cache
+      id: npm-cache-dir
+      shell: bash
+      run: echo "dir=$(npm config get cache)" >> "$GITHUB_OUTPUT"
+
+    # A PR whose lockfile differs from main's (a Dependabot bump, say) falls back to this
+    # project's newest cache and downloads only what changed. `main` takes an exact match or
+    # nothing, so the cache it saves holds only what the current lockfile needs instead of
+    # growing with every bump.
+    - name: Restore npm download cache
+      id: npm-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.npm-cache-dir.outputs.dir }}
+        key: npm-${{ runner.os }}-${{ runner.arch }}-${{ inputs.directory }}-${{ hashFiles(format('{0}/package-lock.json', inputs.directory)) }}
+        restore-keys: ${{ github.ref != 'refs/heads/main' && format('npm-{0}-{1}-{2}-', runner.os, runner.arch, inputs.directory) || '' }}
+
+    - name: npm ci
+      shell: bash
+      working-directory: ${{ inputs.directory }}
+      run: npm ci --no-audit --no-fund
+
+    - name: Save npm download cache (main only)
+      if: github.ref == 'refs/heads/main' && steps.npm-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.npm-cache-dir.outputs.dir }}
+        key: ${{ steps.npm-cache.outputs.cache-primary-key }}

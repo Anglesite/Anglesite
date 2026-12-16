@@ -26,6 +26,8 @@ enum AssistantSessionAssembler {
         semanticRanker: SemanticRanker?,
         conventionsEngine: ProjectConventionsEngine,
         integrationService: any IntegrationOperationsService,
+        proposals: AssistantProposalInbox? = nil,
+        editReviewer: AssistantProposalReviewer? = nil,
         graphSnapshotProvider: @escaping SiteAssistantSessionFactory.GraphSnapshotProvider
     ) -> SiteAssistantSession {
         let mcpClient: @Sendable () async -> MCPClient? = { [preview] in
@@ -61,6 +63,8 @@ enum AssistantSessionAssembler {
             integrationService: integrationService,
             themeCatalog: themeCatalog,
             wysiwygBlockAccess: wysiwygBlockAccess,
+            proposals: proposals,
+            editReviewer: editReviewer,
             graphSnapshotProvider: graphSnapshotProvider
         )
     }

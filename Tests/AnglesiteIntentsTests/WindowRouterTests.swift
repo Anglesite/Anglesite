@@ -14,6 +14,7 @@ struct WindowRouterTests {
         for id in ["siteA", "siteB", "siteC"] {
             _ = router.consumeNavigation(for: id)
             _ = router.consumeDesignInterviewRequest(for: id)
+            _ = router.consumeBlockedPublishDetailsRequest(for: id)
         }
         return router
     }
@@ -73,5 +74,16 @@ struct WindowRouterTests {
         router.requestDesignInterview(siteID: "siteA")
         #expect(!router.consumeDesignInterviewRequest(for: "siteB"))
         #expect(router.consumeDesignInterviewRequest(for: "siteA"))
+    }
+
+    @Test("requestBlockedPublishDetails sets the open trigger and records a per-site request once (#2288)")
+    func requestBlockedPublishDetailsSetsPendingRequest() {
+        let router = freshRouter()
+        router.requestBlockedPublishDetails(siteID: "siteA")
+        #expect(router.requested == "siteA")
+        #expect(!router.consumeBlockedPublishDetailsRequest(for: "siteB"))
+        #expect(router.consumeBlockedPublishDetailsRequest(for: "siteA"))
+        #expect(!router.consumeBlockedPublishDetailsRequest(for: "siteA"))   // consumed once → false
+        #expect(router.consumeNavigation(for: "siteA") == nil)               // the preview route is untouched
     }
 }

@@ -2,6 +2,7 @@
 import Testing
 import Foundation
 import AnglesiteTestSupport
+import SwiftGit2
 @testable import AnglesiteCore
 
 /// `InProcessGit` executes `BackupCommand`'s exact git vocabulary via SwiftGit2 (in-process
@@ -273,6 +274,34 @@ import AnglesiteTestSupport
         )
         #expect(exit != 0)
         #expect(!stderr.contains(secretToken), "push failure stderr must never echo the raw token: \(stderr)")
+    }
+
+    // MARK: - Server timeouts (#2406)
+
+    @Test("bootstrap sets libgit2's server timeouts")
+    func bootstrapSetsServerTimeouts() throws {
+        SwiftGit2Bootstrap.ensureInitialized
+        #expect(try SwiftGit2ServerTimeouts().get() == SwiftGit2Bootstrap.serverTimeouts)
+    }
+
+    @Test("a timed-out push says the connection stopped answering, not that the token is bad")
+    func timeoutFailureDetail() {
+        let error = NSError(
+            domain: libGit2ErrorDomain, code: -37 /* GIT_TIMEOUT */,
+            userInfo: [NSLocalizedDescriptionKey: "failed to read: operation timed out (auth pending)"])
+        let detail = InProcessGit.pushFailureDetail(error, remoteURL: "https://github.com/o/r.git")
+        #expect(detail.contains("stopped answering"))
+        #expect(!detail.contains("token"))
+    }
+
+    @Test("an auth failure on an https remote still gets the token hint")
+    func authFailureDetail() {
+        let error = NSError(
+            domain: libGit2ErrorDomain, code: -16 /* GIT_EAUTH */,
+            userInfo: [NSLocalizedDescriptionKey: "authentication required but no callback set"])
+        let detail = InProcessGit.pushFailureDetail(error, remoteURL: "https://github.com/o/r.git")
+        #expect(detail.contains("token"))
+        #expect(!detail.contains("stopped answering"))
     }
 }
 #endif

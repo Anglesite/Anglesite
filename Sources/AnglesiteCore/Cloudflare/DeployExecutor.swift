@@ -8,7 +8,9 @@ public enum DeployStep: Sendable {
     case build
     /// `npx tsx scripts/pre-deploy-check.ts --json` — the bundled plugin's security scan.
     case preflight
-    /// `wrangler deploy` — publishes the built site to Cloudflare Workers.
+    /// `wrangler deploy` — publishes the built site to Cloudflare Workers. A build that left
+    /// Build Output v1 (an EmDash site on `@astrojs/cloudflare` 15, #2081) is published with
+    /// `cf deploy --prebuilt` instead; the guest picks, from the build on disk.
     case wrangler
     /// Tars `Source/` and uploads it to the site's configured R2 bucket via `wrangler r2 object
     /// put` — the code side of a future Worker-triggered bake (#799, spec §C.4). Only reached
@@ -91,6 +93,16 @@ public protocol DeployExecutor: Sendable {
         source: String,
         claimManifest: WellKnownClaimManifest
     ) async -> WellKnownBuildSeamOutcome
+
+    /// The static-asset manifest the next `.wrangler` step will upload, from the template's
+    /// `scripts/asset-manifest.ts` run on the built site (#2213). `nil` when it couldn't be
+    /// recorded; the publish goes ahead either way, with no manifest in its history entry.
+    /// Defaults to `nil`.
+    func assetManifest(siteDirectory: URL, source: String) async -> AssetManifest?
+
+    /// The commit this executor publishes, once its steps have run, or `nil` when it doesn't know
+    /// (#2213 records it in the publish history). Defaults to `nil`.
+    func publishedCommit() async -> String?
 }
 
 public extension DeployExecutor {
@@ -109,6 +121,29 @@ public extension DeployExecutor {
         claimManifest: WellKnownClaimManifest
     ) async -> WellKnownBuildSeamOutcome {
         .unsupported
+    }
+
+    /// Default: no manifest, so a publish through this executor is recorded without one.
+    func assetManifest(siteDirectory: URL, source: String) async -> AssetManifest? { nil }
+
+    /// Default: unknown.
+    func publishedCommit() async -> String? { nil }
+}
+
+/// The deploy summary `wrangler deploy` attaches to the version it makes (`--message`), passed to
+/// the `.wrangler` step in its environment under ``DeployVersionMessage/environmentKey`` (#2213).
+/// The environment is the channel per-publish values already take into that step (the token and
+/// account id), and it keeps the step's shape unchanged. `ContainerDeployExecutor` turns it into
+/// `--tag anglesite --message <text>`; it never reaches the guest's environment.
+public enum DeployVersionMessage {
+    public static let environmentKey = "ANGLESITE_DEPLOY_MESSAGE"
+    /// Marks the versions the app made, in Cloudflare's own version list.
+    public static let tag = "anglesite"
+
+    /// The arguments `wrangler deploy` gets for `environment`: none when it carries no message.
+    public static func arguments(from environment: [String: String]) -> [String] {
+        guard let message = environment[environmentKey], !message.isEmpty else { return [] }
+        return ["--tag", tag, "--message", message]
     }
 }
 
@@ -246,7 +281,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
         if let reason = await ensureWorkTree(source: source) {
             return DeployStepResult(exitCode: nil, output: reason)
         }
-        if Self.stepReadsWranglerConfig(step), let failure = await stageWranglerConfig(source: source) {
+        if Self.stepReadsWranglerConfig(step), let failure = await stageWranglerConfig(source: source, step: step) {
             return failure
         }
         // Stream guest output to LogCenter LIVE (matching the host path) and drain fully on every
@@ -254,7 +289,8 @@ public struct ContainerDeployExecutor: DeployExecutor {
         // AsyncStream/detached-task mechanics now, so there's no local `continuation`/`drain` to
         // finish here; a `catch` below must NOT attempt to drain again. Never log the environment
         // dict — CLOUDFLARE_API_TOKEN stays off disk and out of logs.
-        let argv = Self.guestArgv(for: step, siteDirectory: siteDirectory, configDirectory: configDirectory)
+        var argv = Self.guestArgv(for: step, siteDirectory: siteDirectory, configDirectory: configDirectory)
+        if case .wrangler = step { argv += DeployVersionMessage.arguments(from: environment) }
         let result: ContainerExecResult
         do {
             result = try await WranglerInvocation.exec(
@@ -291,6 +327,70 @@ public struct ContainerDeployExecutor: DeployExecutor {
         return DeployStepResult(exitCode: result.exitCode, output: result.stdout)
     }
 
+    // MARK: Publish history (#2213)
+
+    /// The command that prints the built site's asset manifest (`Resources/Template/scripts/asset-manifest.ts`).
+    static let assetManifestArgv = ["npx", "tsx", "scripts/asset-manifest.ts"]
+
+    /// Runs the template's `scripts/asset-manifest.ts` in the checkout the publish builds from,
+    /// after the build. Exit 0 carries the manifest; any other status means none is recorded
+    /// (the script's header lists them). Only the script's stderr goes to the deploy log: its
+    /// stdout is the manifest itself, one line per file, which would bury the rest of the log.
+    public func assetManifest(siteDirectory: URL, source: String) async -> AssetManifest? {
+        if await ensureWorkTree(source: source) != nil { return nil }
+        let logCenter = logCenter
+        let (lines, continuation) = AsyncStream<String>.makeStream(bufferingPolicy: .unbounded)
+        let drain = Task.detached(priority: .utility) {
+            for await line in lines { await logCenter.append(source: source, stream: .stderr, text: line) }
+        }
+        let result: ContainerExecResult
+        do {
+            result = try await control.exec(
+                siteID: siteID, argv: Self.assetManifestArgv, environment: [:],
+                workingDirectory: guestDirectory,
+                onOutput: { line, stream in if stream == .stderr { continuation.yield(line) } })
+            continuation.finish()
+            _ = await drain.value
+        } catch {
+            continuation.finish()
+            _ = await drain.value
+            await logCenter.append(source: source, stream: .stderr,
+                                   text: "\(Self.noManifestPrefix)couldn't run scripts/asset-manifest.ts: \(error)")
+            return nil
+        }
+        guard result.exitCode == 0 else {
+            await logCenter.append(source: source, stream: .stderr,
+                                   text: "\(Self.noManifestPrefix)scripts/asset-manifest.ts exited with code \(result.exitCode)")
+            return nil
+        }
+        guard let manifest = Self.parseAssetManifest(result.stdout) else {
+            await logCenter.append(source: source, stream: .stderr,
+                                   text: "\(Self.noManifestPrefix)scripts/asset-manifest.ts printed something other than a manifest")
+            return nil
+        }
+        return manifest
+    }
+
+    static let noManifestPrefix = "this publish can't be gone back to: its file list wasn't recorded. "
+
+    /// The `manifest` of the script's JSON output, or `nil` if the output isn't that.
+    static func parseAssetManifest(_ stdout: String) -> AssetManifest? {
+        struct Output: Decodable {
+            let version: Int
+            let manifest: AssetManifest
+        }
+        guard let data = stdout.trimmingCharacters(in: .whitespacesAndNewlines).data(using: .utf8),
+              let output = try? JSONDecoder().decode(Output.self, from: data),
+              output.version == 1
+        else { return nil }
+        return output.manifest
+    }
+
+    public func publishedCommit() async -> String? {
+        guard workTree == .committed else { return nil }
+        return await checkoutPin.preparedCommit
+    }
+
     // MARK: Well-known claim manifest seam (#748)
 
     /// Marks the boundary in `.build` stdout between ordinary build output and the seam's JSON
@@ -310,8 +410,15 @@ public struct ContainerDeployExecutor: DeployExecutor {
     /// ``run(step:siteDirectory:environment:source:)``), or returns the failed step result if it
     /// couldn't. No host file (a site never scaffolded for deploy) stages nothing; wrangler reports
     /// the missing configuration itself, exactly as before #1960.
-    private func stageWranglerConfig(source: String) async -> DeployStepResult? {
-        guard let syncArgv = WranglerInvocation.configStagingArgv(configDirectory: configDirectory) else { return nil }
+    private func stageWranglerConfig(source: String, step: DeployStep) async -> DeployStepResult? {
+        // The build also gets `cloudflare.config.ts` on an adapter 15 site (#2081), in the same exec.
+        let staging: [String]?
+        if case .build = step {
+            staging = WranglerInvocation.buildConfigStagingArgv(configDirectory: configDirectory)
+        } else {
+            staging = WranglerInvocation.configStagingArgv(configDirectory: configDirectory)
+        }
+        guard let syncArgv = staging else { return nil }
         do {
             // Routed through `WranglerInvocation.exec` (not a raw `control.exec` with a no-op
             // `onOutput`) so a staging failure's actual stderr -- a guest disk-full or permission
@@ -328,6 +435,10 @@ public struct ContainerDeployExecutor: DeployExecutor {
                 logCenter: logCenter,
                 source: source
             )
+            if syncResult.exitCode == WranglerInvocation.cloudflareConfigMissingExitCode, case .build = step {
+                return DeployStepResult(
+                    exitCode: nil, output: syncResult.stderr.trimmingCharacters(in: .whitespacesAndNewlines))
+            }
             guard syncResult.exitCode == 0 else {
                 return DeployStepResult(
                     exitCode: nil,
@@ -363,7 +474,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
         if let reason = await ensureWorkTree(source: source) {
             return .completed(DeployStepResult(exitCode: nil, output: reason), WellKnownBuildSeamResult())
         }
-        if Self.stepReadsWranglerConfig(.build), let failure = await stageWranglerConfig(source: source) {
+        if Self.stepReadsWranglerConfig(.build), let failure = await stageWranglerConfig(source: source, step: .build) {
             return .completed(failure, WellKnownBuildSeamResult())
         }
 
@@ -476,7 +587,9 @@ public struct ContainerDeployExecutor: DeployExecutor {
         case .preflight:
             return ["npx", "tsx", "scripts/pre-deploy-check.ts", "--json"]
         case .wrangler:
-            return ["npx", "wrangler", "deploy"]
+            // `cf deploy --prebuilt` for a Build Output v1 build (adapter 15, #2081), else
+            // `wrangler deploy`; `"sh"` fills `$0`, so the step's arguments arrive as `"$@"`.
+            return ["sh", "-c", WranglerInvocation.deployScript, "sh"]
         case .bundleUpload:
             let bucket = bundleUploadBucket(configDirectory: configDirectory) ?? ""
             // `bucket` is owner-influenceable config (`Config/settings.plist`) that must

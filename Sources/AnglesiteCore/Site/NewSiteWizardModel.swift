@@ -144,13 +144,14 @@ public final class NewSiteWizardModel {
         draft.themeID = candidates.contains { $0.id == preferred } ? preferred : (candidates.first?.id ?? "")
     }
 
-    /// Non-fatal build warnings (e.g. a failed install), surfaced so a failure isn't hidden behind a dead-end preview (#229).
-    public var warnings: [String] {
-        progress.compactMap { if case .warning(_, let message) = $0 { return message } else { return nil } }
+    /// The technical detail of each non-fatal build warning (#229) — for Show Details and logs
+    /// only, never a row's text: the wizard words each warning from its `ScaffoldProblem` (#2292).
+    public var warningDetails: [String] {
+        progress.compactMap { if case .warning(_, _, let detail) = $0 { return detail } else { return nil } }
     }
 
-    /// Convenience over ``warnings`` for the chooser's "finished with warnings" branch.
-    public var hasWarnings: Bool { !warnings.isEmpty }
+    /// Convenience over ``warningDetails`` for the chooser's "finished with warnings" branch.
+    public var hasWarnings: Bool { !warningDetails.isEmpty }
 
     /// Site registered with no warnings — only then may the chooser open it immediately (else it stays put so warnings are read) (#229).
     public var didCompleteCleanly: Bool { completedSiteID != nil && !hasWarnings }

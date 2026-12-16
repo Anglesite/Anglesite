@@ -91,7 +91,7 @@ public struct NativeContentOperations: ContentOperationsService {
         let relPath = ContentScaffold.pageRelativePath(normalizedRoute: normalized)
         let abs = root.appendingPathComponent(relPath)
         if fileManager.fileExists(atPath: abs.path) {
-            return .failed(reason: "A page already exists at \(relPath)")
+            return .failed(reason: "A page already exists at \(relPath)", kind: .alreadyExists)
         }
 
         onProgress?(.createCallingPlugin)
@@ -159,7 +159,7 @@ public struct NativeContentOperations: ContentOperationsService {
         let relPath = ContentScaffold.postRelativePath(collection: coll, slug: finalSlug)
         let abs = root.appendingPathComponent(relPath)
         if fileManager.fileExists(atPath: abs.path) {
-            return .failed(reason: "A \(coll) entry already exists at \(relPath)")
+            return .failed(reason: "A \(coll) entry already exists at \(relPath)", kind: .alreadyExists)
         }
 
         onProgress?(.createCallingPlugin)
@@ -257,7 +257,7 @@ public struct NativeContentOperations: ContentOperationsService {
         let relPath = ContentScaffold.postRelativePath(collection: collection, slug: finalSlug)
         let abs = root.appendingPathComponent(relPath)
         if fileManager.fileExists(atPath: abs.path) {
-            return .failed(reason: "A \(collection) entry already exists at \(relPath)")
+            return .failed(reason: "A \(collection) entry already exists at \(relPath)", kind: .alreadyExists)
         }
 
         // No `.createCallingPlugin` here: this is a native Swift write with no plugin involved.
@@ -308,7 +308,7 @@ public struct NativeContentOperations: ContentOperationsService {
         // two concurrent calls for the same site don't occur in practice. If that assumption ever
         // changes, make this atomic with an O_CREAT|O_EXCL create rather than this check.
         if fileManager.fileExists(atPath: abs.path) {
-            return .failed(reason: "A site identity already exists at \(relPath)")
+            return .failed(reason: "A site identity already exists at \(relPath)", kind: .alreadyExists)
         }
 
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -330,7 +330,7 @@ public struct NativeContentOperations: ContentOperationsService {
         guard let root = await siteDirectory(siteID) else { return .siteNotFound }
         let abs = root.appendingPathComponent(relativePath)
         guard fileManager.fileExists(atPath: abs.path) else {
-            return .failed(reason: "No file exists at \(relativePath)")
+            return .failed(reason: "No file exists at \(relativePath)", kind: .notFound)
         }
         guard await gitDelete(root, relativePath, "anglesite: delete \(relativePath)") != nil else {
             return .failed(reason: "Couldn't delete \(relativePath). Try again in a moment.")
@@ -356,7 +356,7 @@ public struct NativeContentOperations: ContentOperationsService {
         do { try write(contents, to: abs) }
         catch { return .failed(reason: "\(error)") }
         guard await gitCommit(root, relativePath, "anglesite: restore \(relativePath)") != nil else {
-            return .failed(reason: "Restored \(relativePath), but couldn't save it to your site's history. Try again in a moment.")
+            return .failed(reason: "Restored \(relativePath), but couldn't save it to your site's history. Try again in a moment.", kind: .savedButNotCommitted)
         }
         return .created(filePath: relativePath, identifier: relativePath)
     }
@@ -399,7 +399,7 @@ public struct NativeContentOperations: ContentOperationsService {
         catch { return .failed(reason: "\(error)") }
 
         guard await gitCommit(root, relativePath, message) != nil else {
-            return .failed(reason: "Published \(relativePath), but couldn't save it to your site's history. Try again in a moment.")
+            return .failed(reason: "Published \(relativePath), but couldn't save it to your site's history. Try again in a moment.", kind: .savedButNotCommitted)
         }
         return .created(filePath: relativePath, identifier: slug)
     }
@@ -431,7 +431,7 @@ public struct NativeContentOperations: ContentOperationsService {
 
         let slug = abs.deletingPathExtension().lastPathComponent
         guard await gitCommit(root, relativePath, "anglesite: unpublish \(descriptor.id) \(slug)") != nil else {
-            return .failed(reason: "Unpublished \(relativePath), but couldn't save it to your site's history. Try again in a moment.")
+            return .failed(reason: "Unpublished \(relativePath), but couldn't save it to your site's history. Try again in a moment.", kind: .savedButNotCommitted)
         }
         return .created(filePath: relativePath, identifier: slug)
     }
@@ -445,7 +445,7 @@ public struct NativeContentOperations: ContentOperationsService {
         guard let root = await siteDirectory(siteID) else { return .siteNotFound }
         let sourceAbs = root.appendingPathComponent(relativePath)
         guard fileManager.fileExists(atPath: sourceAbs.path) else {
-            return .failed(reason: "No page exists at \(relativePath)")
+            return .failed(reason: "No page exists at \(relativePath)", kind: .notFound)
         }
         let contents: String
         do { contents = try FileDocumentIO.load(sourceAbs, fileManager: fileManager).contents }
@@ -503,7 +503,7 @@ public struct NativeContentOperations: ContentOperationsService {
         guard let root = await siteDirectory(siteID) else { return .siteNotFound }
         let sourceAbs = root.appendingPathComponent(relativePath)
         guard fileManager.fileExists(atPath: sourceAbs.path) else {
-            return .failed(reason: "No page exists at \(relativePath)")
+            return .failed(reason: "No page exists at \(relativePath)", kind: .notFound)
         }
         let contents: String
         do { contents = try FileDocumentIO.load(sourceAbs, fileManager: fileManager).contents }
@@ -517,7 +517,7 @@ public struct NativeContentOperations: ContentOperationsService {
         let servedRoute = ContentScaffold.servedRoute(route)
         let relPath = ContentScaffold.pageRelativePath(normalizedRoute: route)
         guard !fileManager.fileExists(atPath: root.appendingPathComponent(relPath).path) else {
-            return .failed(reason: "A variant page already exists at \(relPath)")
+            return .failed(reason: "A variant page already exists at \(relPath)", kind: .alreadyExists)
         }
 
         // `pre-deploy-check.ts` compares the built variant's `rel="canonical"` pathname against the
@@ -535,7 +535,12 @@ public struct NativeContentOperations: ContentOperationsService {
         do {
             robotsChanged = try RobotsConfigFile.apply(
                 source: .page(file: relPath), noindex: true, disallowCrawl: false, path: servedRoute, under: root)
-        } catch { return .failed(reason: "\(error)") }
+        } catch {
+            // Take the variant file back out, so the scaffold is all-or-nothing. Left on disk, it
+            // made every retry fail with "A variant page already exists" (#2448 review).
+            try? fileManager.removeItem(at: root.appendingPathComponent(relPath))
+            return .failed(reason: "\(error)")
+        }
 
         _ = await gitCommit(root, relPath, "anglesite: scaffold experiment variant \(servedRoute)")
         if robotsChanged {
@@ -588,7 +593,7 @@ public struct NativeContentOperations: ContentOperationsService {
         let variantRelativePath = ContentScaffold.pageRelativePath(servedRoute: experiment.variant.page)
         let variantAbs = root.appendingPathComponent(variantRelativePath)
         guard fileManager.fileExists(atPath: variantAbs.path) else {
-            return .failed(reason: "No variant page exists at \(variantRelativePath)")
+            return .failed(reason: "No variant page exists at \(variantRelativePath)", kind: .notFound)
         }
         let variantContents: String
         do { variantContents = try FileDocumentIO.load(variantAbs, fileManager: fileManager).contents }
@@ -599,10 +604,10 @@ public struct NativeContentOperations: ContentOperationsService {
         catch { return .failed(reason: "\(error)") }
 
         guard await gitCommit(root, controlRelativePath, "anglesite: promote experiment variant into \(controlRelativePath)") != nil else {
-            return .failed(reason: "Updated the page, but couldn't save it to your site's history. Try again in a moment.")
+            return .failed(reason: "Updated the page, but couldn't save it to your site's history. Try again in a moment.", kind: .savedButNotCommitted)
         }
 
-        if case .failed(let reason) = await deleteContent(siteID: siteID, relativePath: variantRelativePath) {
+        if case .failed(let reason, _) = await deleteContent(siteID: siteID, relativePath: variantRelativePath) {
             return .failed(reason: "Promoted the variant, but couldn't remove its now-unused page (\(reason)). You can delete \(variantRelativePath) by hand.")
         }
         await clearVariantRobotsEntry(root: root, experiment: experiment)
@@ -646,7 +651,7 @@ public struct NativeContentOperations: ContentOperationsService {
         guard let root = await siteDirectory(siteID) else { return .siteNotFound }
         let sourceAbs = root.appendingPathComponent(relativePath)
         guard fileManager.fileExists(atPath: sourceAbs.path) else {
-            return .failed(reason: "No \(collection) entry exists at \(relativePath)")
+            return .failed(reason: "No \(collection) entry exists at \(relativePath)", kind: .notFound)
         }
         let contents: String
         do { contents = try FileDocumentIO.load(sourceAbs, fileManager: fileManager).contents }
@@ -696,7 +701,7 @@ public struct NativeContentOperations: ContentOperationsService {
         guard let root = await siteDirectory(siteID) else { return .siteNotFound }
         let sourceAbs = root.appendingPathComponent(relativePath)
         guard fileManager.fileExists(atPath: sourceAbs.path) else {
-            return .failed(reason: "No component exists at \(relativePath)")
+            return .failed(reason: "No component exists at \(relativePath)", kind: .notFound)
         }
         let contents: String
         do { contents = try FileDocumentIO.load(sourceAbs, fileManager: fileManager).contents }
@@ -743,7 +748,7 @@ public struct NativeContentOperations: ContentOperationsService {
         let relPath = "src/components/\(fileName).astro"
         let abs = root.appendingPathComponent(relPath)
         if fileManager.fileExists(atPath: abs.path) {
-            return .failed(reason: "A component already exists at \(relPath)")
+            return .failed(reason: "A component already exists at \(relPath)", kind: .alreadyExists)
         }
 
         let contents = ContentScaffold.renderComponent(name: fileName)

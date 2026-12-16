@@ -43,11 +43,13 @@ ENV ANGLESITE_HOME=/opt/anglesite \
 # (@modelcontextprotocol/sdk, sharp, and the SDK's hoisted zod) — so the runtime
 # substrates can start it with no network install. Deps are installed against the
 # committed lockfile before the source is copied so this layer caches well.
-COPY mcp-sidecar/package.json mcp-sidecar/package-lock.json ${ANGLESITE_HOME}/mcp-sidecar/
-RUN cd ${ANGLESITE_HOME}/mcp-sidecar \
- && ( npm ci --omit=dev \
-      || { echo "WARN: sidecar lockfile out of sync — falling back to npm install" >&2; \
-           npm install --omit=dev; } )
+# The sidecar ships package-lock.json (≤ v1.13.0) or pnpm-lock.yaml +
+# pnpm-workspace.yaml (later); the trailing `*` keeps whichever is absent from
+# failing the COPY, and install-sidecar-deps.sh picks npm or pnpm to match.
+COPY install-sidecar-deps.sh /usr/local/bin/
+COPY mcp-sidecar/package.json mcp-sidecar/package-lock.json* mcp-sidecar/pnpm-lock.yaml* \
+     mcp-sidecar/pnpm-workspace.yaml* ${ANGLESITE_HOME}/mcp-sidecar/
+RUN install-sidecar-deps.sh --allow-drift ${ANGLESITE_HOME}/mcp-sidecar
 COPY mcp-sidecar/ ${ANGLESITE_HOME}/mcp-sidecar/
 ENV ANGLESITE_MCP_ENTRY=${ANGLESITE_HOME}/mcp-sidecar/server/index.mjs
 

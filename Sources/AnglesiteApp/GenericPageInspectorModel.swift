@@ -24,10 +24,16 @@ final class GenericPageInspectorModel: InspectorEditorModel {
     private var savedDisallowCrawlEnabled = false
 
     private(set) var isSaving = false
-    /// Nothing here can fail to *load* (this model reads no page file of its own), but a failed
-    /// robots-config write has to reach `InspectorChrome` somehow — same `"Save failed: …"` channel
-    /// `PageMetadataModel`/`TypedEntryEditorModel` use.
-    private(set) var loadError: String?
+    /// Nothing here can fail to *load* (this model reads no page file of its own), so
+    /// `loadFailure` stays `nil` unless that changes; it backs `loadError`/`loadErrorDetail` (#2292).
+    private(set) var loadFailure: OwnerFacingCopy.Failure?
+    var loadError: String? { loadFailure?.summary }
+    var loadErrorDetail: String? { loadFailure?.detail }
+    /// The latest failed robots-config write, or `nil` — the same `saveFailure` channel
+    /// `PageMetadataModel`/`TypedEntryEditorModel` use (#2289).
+    private(set) var saveFailure: OwnerFacingCopy.Failure?
+    var saveError: String? { saveFailure?.summary }
+    var saveErrorDetail: String? { saveFailure?.detail }
     private(set) var isLoading = false
     var conflictDiskContents: String? {
         get { nil }
@@ -51,7 +57,8 @@ final class GenericPageInspectorModel: InspectorEditorModel {
     func load() async {
         isLoading = true
         defer { isLoading = false }
-        loadError = nil
+        loadFailure = nil
+        saveFailure = nil
         let flags = RobotsConfigFile.flags(for: robotsSource, under: sourceDirectory)
         noindexEnabled = flags.noindex
         savedNoindexEnabled = flags.noindex
@@ -76,7 +83,10 @@ final class GenericPageInspectorModel: InspectorEditorModel {
             }
             return true
         } catch {
-            loadError = String(localized: "Save failed: \(error.localizedDescription)")
+            saveFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save your changes to this page."),
+                safe: String(localized: "Your published site is unchanged."),
+                error: error)
             return false
         }
     }

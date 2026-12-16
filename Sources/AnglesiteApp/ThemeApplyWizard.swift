@@ -70,7 +70,7 @@ struct ThemeApplyWizard: View {
     private var browseFreedesignmdStep: some View {
         Group {
             if let error = model.fetchError {
-                Text(error).foregroundStyle(.secondary)
+                FailureNote(failure: DesignApplyFailure.fetchFailure(error), font: .callout)
             } else if model.freedesignmdCandidates.isEmpty {
                 ProgressView("Searching freedesignmd.com…")
             } else {
@@ -139,11 +139,10 @@ struct ThemeApplyWizard: View {
                 ProgressView("Applying…")
             case .success:
                 Label("Theme applied.", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
+                    .labelStyle(.status(.success))
                 Button("Done") { onDone() }
             case .failure(let error):
-                Label("Couldn't apply that theme: \(String(describing: error))", systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.red)
+                FailureNote(failure: DesignApplyFailure.failure(error, surface: .themeWizard), font: .callout)
             }
         }
     }

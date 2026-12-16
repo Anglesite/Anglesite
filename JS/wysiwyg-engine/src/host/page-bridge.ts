@@ -8,6 +8,7 @@
 
 import { installComponentCanvas, isHarnessPage } from "./component-canvas.js";
 import { installGoalPickMode, installPlacementPickMode } from "./pick-modes.js";
+import { installRevealFinding } from "./reveal-finding.js";
 import { installVisibleElementsReporter } from "./visible-elements.js";
 
 const INSTALLED_FLAG = "__anglesitePageBridgeInstalled" as const;
@@ -25,6 +26,7 @@ export function installPageBridge(win: Window & typeof globalThis = window): voi
   installVisibleElementsReporter();
   installPlacementPickMode(win);
   installGoalPickMode(win);
+  installRevealFinding(win);
 }
 
 /** Runs `installPageBridge` once the DOM is parsed. The bundle is injected at `atDocumentEnd`,

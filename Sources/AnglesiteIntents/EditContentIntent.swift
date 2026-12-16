@@ -86,7 +86,7 @@ public struct EditContentIntent: AppIntent {
         }
         guard let resolved = interpreted.resolveOp() else {
             return .result(dialog: IntentDialog(stringLiteral:
-                ContentDialogs.editAmbiguous(displayName: element.displayName, detail: nil)))
+                ContentDialogs.editAmbiguous(displayName: element.displayName)))
         }
 
         // 2. Dry-run: compute the would-be change without writing.
@@ -99,9 +99,13 @@ public struct EditContentIntent: AppIntent {
             dryRun: true
         )
         if preview.status != .preview {
-            // Refusal / ambiguous / failed surfaced by the plugin -- relay it, no apply.
+            // Refusal / ambiguous / failed surfaced by the plugin -- relay it, no apply. A dry-run
+            // wrote nothing, so the dialog says so; the technical text goes to the Debug pane.
+            if let detail = preview.technicalDetail {
+                await EditIntentDialogs.logFailure("dry run of the edit to \(element.displayName) failed: \(detail)", siteID: element.siteID)
+            }
             return .result(dialog: IntentDialog(stringLiteral:
-                ContentDialogs.editReply(preview, displayName: element.displayName)))
+                ContentDialogs.editReply(preview, displayName: element.displayName, wrote: false)))
         }
 
         // 3. Confirm (decline -> exit before apply; tree untouched).
@@ -131,12 +135,16 @@ public struct EditContentIntent: AppIntent {
             op: resolved.op,
             value: resolved.value
         )
-        // Cancellation is self-describing: `MCPApplyEditRouter` maps an interrupted edit to a
-        // `.failed` reply whose message is exactly "canceled". Key off that, not `Task.isCancelled`
-        // -- otherwise a genuine plugin failure that coincides with cancellation would be
-        // mislabelled "Canceled" and the real error swallowed.
-        if reply.status == .failed, reply.message == "canceled" {
+        // Cancellation is self-describing: `MCPApplyEditRouter` tags an interrupted edit with the
+        // `canceled` reason and the message "canceled" (a bridge without the reason sends only
+        // the message). Key off the reply, not `Task.isCancelled` -- otherwise a genuine plugin
+        // failure that coincides with cancellation would be mislabelled "Canceled" and the real
+        // error swallowed.
+        if reply.failureKind == .canceled || (reply.status == .failed && reply.message == "canceled") {
             return .result(dialog: IntentDialog(stringLiteral: "Canceled the edit to \(element.displayName)."))
+        }
+        if reply.status != .applied, let detail = reply.technicalDetail {
+            await EditIntentDialogs.logFailure("the edit to \(element.displayName) failed: \(detail)", siteID: element.siteID)
         }
         return .result(dialog: IntentDialog(stringLiteral:
             ContentDialogs.editReply(reply, displayName: element.displayName)))
@@ -171,22 +179,18 @@ extension ContentDialogs {
         return "Edited \(displayName)."
     }
 
-    /// `.failed`-status dialog. The plugin's reason (when present) is the most useful thing to
-    /// say back to the user. Fall through to a generic phrasing otherwise.
-    public static func editFailed(displayName: String, reason: String?) -> String {
-        if let reason, !reason.isEmpty {
-            return "Couldn\u{2019}t edit \(displayName): \(reason)"
-        }
-        return "Couldn\u{2019}t edit \(displayName)."
+    /// `.failed`/`.preview`-status dialog (#2292): owner copy from `EditIntentDialogs`, which
+    /// switches on the reply's failure kind and never quotes the plugin's or router's message.
+    /// `wrote` is `false` for a dry-run reply (see `EditIntentDialogs.editFailed`).
+    public static func editFailed(_ reply: EditReply, displayName: String, wrote: Bool = true) -> String {
+        EditIntentDialogs.editFailed(reply, change: "edit \(displayName)", wrote: wrote)
     }
 
-    /// `.ambiguous`-status dialog. Distinct from `.failed` because the user can rephrase and try
-    /// again -- wording acknowledges the ambiguity rather than blaming a hard error.
-    public static func editAmbiguous(displayName: String, detail: String?) -> String {
-        if let detail, !detail.isEmpty {
-            return "Not sure how to edit \(displayName): \(detail)"
-        }
-        return "Not sure how to edit \(displayName) \u{2014} try rephrasing."
+    /// `.ambiguous`-status dialog, and the dialog when the interpreter couldn't resolve an op.
+    /// Distinct from `.failed` because the user can rephrase and try again. It doesn't quote the
+    /// plugin's detail, which is free-form server prose (#2292).
+    public static func editAmbiguous(displayName: String) -> String {
+        "Not sure how to edit \(displayName) \u{2014} try rephrasing."
     }
 
     /// When the entity's stored selector won't decode back into the structured shape
@@ -224,15 +228,15 @@ extension ContentDialogs {
     }
 
     /// Dispatch on the reply status. Single entry point the intent's `perform()` uses.
-    public static func editReply(_ reply: EditReply, displayName: String) -> String {
+    public static func editReply(_ reply: EditReply, displayName: String, wrote: Bool = true) -> String {
         switch reply.status {
         case .applied: return editApplied(displayName: displayName, file: reply.file)
-        case .failed: return editFailed(displayName: displayName, reason: reply.message)
-        case .ambiguous: return editAmbiguous(displayName: displayName, detail: reply.message)
+        case .failed: return editFailed(reply, displayName: displayName, wrote: wrote)
+        case .ambiguous: return editAmbiguous(displayName: displayName)
         case .preview:
             // editReply is called on the final apply -- .preview here means dry-run leaked through;
             // treat conservatively as not applied.
-            return editFailed(displayName: displayName, reason: "unexpected preview reply")
+            return editFailed(reply, displayName: displayName, wrote: wrote)
         }
     }
 }

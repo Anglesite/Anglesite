@@ -66,7 +66,7 @@ scripts/build-container-image.sh
 scripts/build-container-image.sh --push
 ```
 
-Env overrides: `IMAGE_REPO` (default `ghcr.io/anglesite/anglesite-devserver`), `IMAGE_TAG` (default `dev`), and `ANGLESITE_SIDECAR_SRC` (default `../anglesite`; `ANGLESITE_PLUGIN_SRC` remains a compatibility alias).
+Env overrides: `IMAGE_REPO` (default `ghcr.io/anglesite/anglesite-devserver`), `IMAGE_TAG` (default `dev`), and `ANGLESITE_SIDECAR_SRC` (default `../anglesite-skills`; `ANGLESITE_PLUGIN_SRC` remains a compatibility alias).
 
 The script stages a clean build context (MCP sidecar + template manifests + helper scripts), so the `Dockerfile` is **not** buildable on its own — build through the script.
 

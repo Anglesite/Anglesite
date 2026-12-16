@@ -22,11 +22,29 @@
 #                     line, so it's resolved from that and the duplicates
 #                     collapse via the file:line:message dedupe.
 #
+# Failing Swift Testing tests are annotated too (#2405). Swift Testing prints each
+# recorded issue on one line, with a bare file name (not a path) as its location:
+#
+#   ✘ Test "name" recorded an issue at File.swift:16:9: Expectation failed: …
+#   ✘ Test "name" recorded an issue with 1 argument n → 2 at File.swift:6:31: …
+#   ✘ Test "name" recorded an issue: <message>            (no source location)
+#   ✘ Test plainName() recorded an issue at File.swift:2:27: …    (no display name)
+#   ✘ Test probe(n:) recorded an issue with 1 argument n → 2 at File.swift:5:56: …
+#
+# A test name is quoted only when the test has a display name (`@Test("…")`);
+# a plain `@Test func` prints its bare function name, which has no spaces.
+# The file name is resolved to a repo-relative path when exactly one file under
+# the workspace has that name; otherwise the annotation has no file location.
+# Compiler errors take the annotation slots first, because a compile error
+# means no test ran.
+#
 # A problem matcher can't do this: matchers only join *consecutive* lines in a
 # fixed order, and the location note's distance/direction from the `error:`
 # line differs between the two shapes.
 #
 # Usage: annotate-swift-log.sh <log-file> [label]
+#
+# Test: scripts/annotate-swift-log.test.sh (runs in CI's linux-build-test lane).
 #
 # Always exits 0 — this script only reports; the step that produced the log
 # already failed the job. Must run on the runner's /bin/bash 3.2 (no bash-4
@@ -66,8 +84,12 @@ esc_prop() {
 # matches: those are `warning:` lines whose text ends "this is an error in the
 # Swift 6 language mode" — no colon after that "error". SwiftPM's trailing
 # `error: fatalError` sentinel is excluded here and explained in the digest
-# instead. Capped: past a couple hundred candidates nothing new is learned.
-candidates="$(grep -nE '(^|[[:space:]])error: ' "$LOG" | grep -vE 'error: fatalError$' | head -200 || true)"
+# instead. Swift Testing issue lines are excluded too: a test that throws prints
+# "… recorded an issue at F.swift:7:6: Caught error: …", which is a test failure
+# (handled below), not a compiler error (#2405). Capped: past a couple hundred
+# candidates nothing new is learned.
+candidates="$(grep -nE '(^|[[:space:]])error: ' "$LOG" | grep -vE 'error: fatalError$' |
+  grep -v ' recorded an issue' | head -200 || true)"
 
 sentinel=false
 grep -qE '(^|[[:space:]])error: fatalError$' "$LOG" && sentinel=true
@@ -156,6 +178,88 @@ done <<EOF
 $candidates
 EOF
 
+# --- Failing Swift Testing tests (#2405) -------------------------------------
+
+# resolve_swift_file <File.swift> — sets RESOLVED to the repo-relative path when
+# exactly one file under the workspace has that name, else to "". Results are
+# cached in $resolved_cache ("name=path" lines), so each name is searched once.
+# Sets a global instead of printing, because a $(…) subshell would lose the cache.
+resolved_cache=$'\n'
+RESOLVED=""
+resolve_swift_file() {
+  local name="$1" hit matches count
+  case "$resolved_cache" in
+  *$'\n'"${name}="*)
+    hit="${resolved_cache#*$'\n'"${name}="}"
+    RESOLVED="${hit%%$'\n'*}"
+    return
+    ;;
+  esac
+  matches="$(find "$WORKSPACE" \( -name .build -o -name .git -o -name node_modules \) -prune \
+    -o -type f -name "$name" -print 2>/dev/null || true)"
+  count="$(printf '%s\n' "$matches" | grep -c . || true)"
+  RESOLVED=""
+  if [ "$count" = 1 ]; then
+    RESOLVED="${matches#"$WORKSPACE"/}"
+  fi
+  resolved_cache="${resolved_cache}${name}=${RESOLVED}"$'\n'
+}
+
+test_candidates="$(grep -nE ' recorded an issue( with .+)?(: | at )' "$LOG" | head -200 || true)"
+test_loc_re='Test ("[^"]*"|[^ "]+) recorded an issue( with .+)? at ([^ /:]+\.swift):([0-9]+):([0-9]+): (.*)$'
+test_noloc_re='Test ("[^"]*"|[^ "]+) recorded an issue( with .+)?: (.*)$'
+
+tests=0
+test_list=""
+
+while IFS= read -r cand; do
+  [ -n "$cand" ] || continue
+  logline="${cand%%:*}"
+  content="${cand#*:}"
+  name="" args="" fname="" fline="" fcol="" msg=""
+  if [[ "$content" =~ $test_loc_re ]]; then
+    name="${BASH_REMATCH[1]}"
+    args="${BASH_REMATCH[2]}"
+    fname="${BASH_REMATCH[3]}"
+    fline="${BASH_REMATCH[4]}"
+    fcol="${BASH_REMATCH[5]}"
+    msg="${BASH_REMATCH[6]}"
+  elif [[ "$content" =~ $test_noloc_re ]]; then
+    name="${BASH_REMATCH[1]}"
+    args="${BASH_REMATCH[2]}"
+    msg="${BASH_REMATCH[3]}"
+  else
+    continue
+  fi
+
+  key="test:${name}${args}:${fname}:${fline}:${msg}"
+  case "$seen" in *$'\n'"$key"$'\n'*) continue ;; esac
+  seen="${seen}${key}"$'\n'
+  tests=$((tests + 1))
+
+  where=""
+  [ -n "$fname" ] && where=" (${fname}:${fline})"
+  test_list="${test_list}- Test ${name}${args}${where}: ${msg}"$'\n'
+
+  if [ "$annotated" -lt "$MAX_ANNOTATIONS" ]; then
+    annotated=$((annotated + 1))
+    text="Test ${name}${args}: ${msg}"
+    RESOLVED=""
+    if [ -n "$fname" ]; then
+      resolve_swift_file "$fname"
+    fi
+    if [ -n "$RESOLVED" ]; then
+      echo "::error file=$(esc_prop "$RESOLVED"),line=${fline},col=${fcol},title=Test failed::$(esc_msg "$text")"
+    elif [ -n "$fname" ]; then
+      echo "::error title=$(esc_prop "Test failed (${fname}:${fline}; log line ${logline})")::$(esc_msg "$text")"
+    else
+      echo "::error title=Test failed (log line ${logline})::$(esc_msg "$text")"
+    fi
+  fi
+done <<EOF
+$test_candidates
+EOF
+
 {
   echo "## Swift \`error:\` digest — ${LABEL}"
   echo
@@ -173,8 +277,20 @@ EOF
       echo
       echo "…only the first ${MAX_BLOCKS} excerpted; search the raw log for \`error: \` for the rest."
     fi
-  else
-    echo "No \`error:\` compiler diagnostics found — likely a test failure or other non-compiler error. Last 40 log lines:"
+  fi
+  if [ "$tests" -gt 0 ]; then
+    if [ "$errors" -gt 0 ]; then echo; fi
+    echo "**${tests} failing test issue(s)** recorded by Swift Testing:"
+    echo
+    printf '%s' "$test_list"
+  fi
+  if [ "$errors" -eq 0 ]; then
+    if [ "$tests" -gt 0 ]; then
+      echo
+      echo "Last 40 log lines:"
+    else
+      echo "No \`error:\` compiler diagnostics or failing tests found — some other error. Last 40 log lines:"
+    fi
     echo
     echo '```text'
     tail -n 40 "$LOG"
@@ -182,4 +298,4 @@ EOF
   fi
 } >>"$SUMMARY"
 
-echo "Annotated ${annotated} of ${errors} distinct error(s) from ${LOG}."
+echo "Annotated ${annotated} of ${errors} distinct error(s) and ${tests} failing test issue(s) from ${LOG}."

@@ -15,23 +15,26 @@
  *   carries the `anglesite-gate` descriptor. A bundled but unregistered plugin module doesn't.
  * - **Which public scripts are entirely a dependency's code.** EmDash's admin UI ships as chunks
  *   under `_astro/` carrying placeholder addresses and numeric constants. A chunk whose every
- *   module comes from `node_modules/`, or is one of the two admin-UI registries EmDash generates
+ *   module comes from `node_modules/`, or is one of the admin-UI modules EmDash generates
  *   (`VENDOR_VIRTUAL_MODULES`), is listed, so the deploy scan treats it like Pagefind's vendored
  *   files. EmDash's other generated modules are built from the site's own config and seed, so a
  *   chunk containing one is never vendored.
  *
- * Written to `dist/anglesite-build.json`, beside `dist/client/` and `dist/server/` and never
- * inside either, so it is neither served nor uploaded with the Worker. It lives under `scripts/`,
+ * Written beside the server build and never inside it or the public files, so it is neither
+ * served nor uploaded with the Worker: `dist/anglesite-build.json` on adapter 14,
+ * `.cloudflare/anglesite-build.json` on adapter 15 (`build-output.ts`). It lives under `scripts/`,
  * so the D5 hash pin covers it; the overlay's `astro.config.ts` registers it, and the deploy scan
  * refuses a server build without it.
+ *
+ * After writing it, the hook removes what the other adapter's build left behind (a site that moved
+ * from adapter 14 to 15 keeps its old `dist/`), so the deploy gate scans the one tree the deploy
+ * uploads. The gate refuses a build that still has both.
  */
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-
-/** The manifest's path, relative to the site root. */
-export const BUILD_MANIFEST_PATH = "dist/anglesite-build.json";
+import { BUILD_MANIFEST_PATHS, LAYOUT_OUTPUTS, resolveBuildOutput } from "./build-output.ts";
 
 /** The gate sources a server bundle must contain, relative to the site root. */
 export const REQUIRED_GATE_MODULES = [
@@ -53,10 +56,18 @@ export interface BuildManifest {
 }
 
 /**
- * EmDash's generated modules that hold only its admin UI's own registries (plugin admin pages and
- * sign-in providers), never site content.
+ * EmDash's generated modules that hold only its admin UI's own code, never site content: the
+ * registries of plugin admin pages and sign-in providers, and (EmDash 1.7+) the loader and entry
+ * stubs that lazy-load the plugin registry. Those stubs' bodies depend only on whether a plugin has
+ * admin pages (and on build vs dev), never on site config, seed or content. When bumping EmDash,
+ * re-check each module's `load()` body in `emdash/dist/astro/index.mjs` still holds to that.
  */
-export const VENDOR_VIRTUAL_MODULES = new Set(["\0virtual:emdash/admin-registry", "\0virtual:emdash/auth-providers"]);
+export const VENDOR_VIRTUAL_MODULES = new Set([
+  "\0virtual:emdash/admin-registry",
+  "\0virtual:emdash/auth-providers",
+  "\0virtual:emdash/admin-loader",
+  "\0virtual:emdash/admin-entry",
+]);
 
 /** The generated module EmDash compiles the site's `plugins: []` into. */
 export const EMDASH_PLUGINS_MODULE = "\0virtual:emdash/plugins";
@@ -136,7 +147,14 @@ export default function anglesiteBuildManifest() {
           gateRegistered,
           vendoredClientChunks: [...vendoredClientChunks].sort(),
         };
-        writeFileSync(join(root, BUILD_MANIFEST_PATH), JSON.stringify(manifest, null, 2) + "\n");
+        // This build's layout is the installed adapter's (`build-output.ts`).
+        const output = resolveBuildOutput(root);
+        const path = output.buildManifest ?? join(root, BUILD_MANIFEST_PATHS["adapter-dist"]);
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, JSON.stringify(manifest, null, 2) + "\n");
+        if (output.staleLayout !== null) {
+          for (const stale of LAYOUT_OUTPUTS[output.staleLayout]) rmSync(join(root, stale), { recursive: true, force: true });
+        }
       },
     },
   };

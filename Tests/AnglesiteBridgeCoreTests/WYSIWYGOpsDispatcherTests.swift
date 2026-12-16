@@ -102,6 +102,23 @@ struct WYSIWYGOpsDispatcherTests {
         #expect(blockId == nil)
     }
 
+    @Test("dispatch decodes a text-editing-changed message, and rejects one without a Bool (#2316)")
+    func decodesTextEditingChanged() async {
+        for editing in [true, false] {
+            let result = await WYSIWYGOpsDispatcher.dispatch(body: ["type": "text-editing-changed", "editing": editing], via: nil)
+            guard case .textEditingChanged(let decoded) = result else {
+                Issue.record("expected .textEditingChanged, got \(result)")
+                return
+            }
+            #expect(decoded == editing)
+        }
+        let bad = await WYSIWYGOpsDispatcher.dispatch(body: ["type": "text-editing-changed", "editing": "yes"], via: nil)
+        guard case .rejected = bad else {
+            Issue.record("expected .rejected, got \(bad)")
+            return
+        }
+    }
+
     @Test("dispatch decodes a focus-inspector message requesting forward direction (#1616)")
     func decodesFocusInspectorForward() async {
         let transport = RecordingTransport(reply: .applied(model: BlockModel(path: "p", version: "v", rootIds: [], blocks: [:])))

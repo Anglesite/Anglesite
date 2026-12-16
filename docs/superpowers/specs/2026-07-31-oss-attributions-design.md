@@ -98,6 +98,8 @@ Two scripts, because the two ecosystems need different tooling:
 
 If a package has **neither** an auto-detected license **nor** an override entry, generation **fails** (non-zero exit, package name printed) rather than emitting an entry with an empty or placeholder license. This is a legal-disclosure list; a silent gap is worse than a loud one. Fixing a failure means either the package genuinely lacks a discoverable license (add an override once a human confirms the correct text) or the extraction heuristic missed a real file (fix the script).
 
+On Dependabot's PRs, `.github/workflows/dependabot-attributions.yml` regenerates the manifests the PR affects (the npm ones for template lockfile bumps, `app-binary.json` for `Package.swift`/`Package.resolved` bumps). For the npm manifests it first runs `scripts/carry-forward-attribution-overrides.mjs`: a new version of a package that already has an override gets a copy of the latest earlier entry, but only when its `package.json` license declaration is identical to the one the npm registry reports for that earlier version. The workflow lists each carried entry in its commit message, and the PR's reviewer is the human who confirms it before merge. For `app-binary.json` it runs `scripts/carry-forward-swift-attribution-overrides.py`, which applies the same rule to Swift pins; since a Swift package has no license field, the test is that no license-declaring file (LICENSE/COPYING/NOTICE/README, `*.podspec`, `Package*.swift`) changed in the package's git history since the earlier version's tag. Every other gap still fails generation (#2337).
+
 ### Wrapper script and CI drift check
 
 `scripts/generate-attributions.sh`:

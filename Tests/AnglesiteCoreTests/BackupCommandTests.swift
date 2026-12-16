@@ -22,7 +22,7 @@ struct BackupCommandTests {
         streamer: @escaping BackupCommand.GitStreamer = { _, _, _ in (0, "") },
         gate: SourcePublishGate = .passing
     ) -> BackupCommand {
-        BackupCommand(runner: runner, streamer: streamer, clock: fixedClock, gate: gate)
+        BackupCommand(runner: runner, streamer: streamer, clock: fixedClock, gate: gate, snapshots: .unused)
     }
 
     /// Fake runner that dispatches on the first git argument so each test can script multiple

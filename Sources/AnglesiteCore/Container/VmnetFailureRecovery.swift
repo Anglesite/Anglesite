@@ -11,7 +11,7 @@ import Foundation
 public enum VmnetFailureRecovery {
     /// Substring both `message(for:)` and `isRecoverable(failureMessage:)` key off of, kept in one
     /// place so the two can't drift out of sync.
-    private static let recoveryMarker = "VMNET_MEM_FAILURE"
+    private static let recoveryMarker = PreviewFailureText.networkingMarker
 
     /// Returns a stable, named recovery message for known vmnet creation failures.
     public static func message(for errorDescription: String) -> String? {

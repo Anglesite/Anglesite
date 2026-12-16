@@ -39,17 +39,52 @@ final class CommunitiesModel {
     /// same target before the first call's result lands in `joined`.
     private(set) var isJoining = false
     var joinHandleText = ""
-    var errorMessage: String?
+    /// The failure the alert shows (#2292): an owner-phrased three-part `summary` (what
+    /// happened, what is safe, the next step) and the thrown error as `detail`, which the alert's
+    /// Show Details button opens. Set through ``showError(_:_:)``; cleared by ``dismissError()``.
+    var errorFailure: OwnerFacingCopy.Failure?
+    /// The alert title: what couldn't be done, in the owner's terms, not a generic "Error".
+    private(set) var errorTitle = String(localized: "Couldn't Finish That")
+    /// The owner summary of `errorFailure`; `errorMessageDetail` holds its Show Details text.
+    var errorMessage: String? { errorFailure?.summary }
+    var errorMessageDetail: String? { errorFailure?.detail }
+
+    /// The alert's Try Again action, when the failure has one that works in place (#2387
+    /// review): a timeline load, whose only other retry — selecting the community again — is
+    /// impossible with one joined community. `nil` hides the button.
+    private(set) var errorRetry: (@MainActor () async -> Void)?
+    var canRetryError: Bool { errorRetry != nil }
+
+    func dismissError() {
+        errorFailure = nil
+        errorRetry = nil
+    }
+
+    /// The alert's Try Again button: closes the alert, then runs the failed action again.
+    func retryAfterError() async {
+        let retry = errorRetry
+        dismissError()
+        await retry?()
+    }
+
+    private func showError(
+        _ title: String, _ failure: OwnerFacingCopy.Failure, retry: (@MainActor () async -> Void)? = nil
+    ) {
+        errorTitle = title
+        errorFailure = failure
+        errorRetry = retry
+    }
     /// Drives the Discovery sheet (V-5.4, #371) — the join flow's "Find a community" browse/search
     /// step, opened from a button beside the existing handle/URL join bar.
     var discoveryPresented = false
     var discoveryQuery = ""
     private(set) var discoveryResults: [CommunitySearchResult] = []
     private(set) var isSearchingDiscovery = false
-    /// Separate from `errorMessage`: a failed search is a recoverable, in-panel state (try a
-    /// different query or instance), not the alert-worthy failure `errorMessage`'s `.alert` binds
-    /// to — the owner is still mid-search, not stuck on a blocking dialog.
-    var discoveryErrorMessage: String?
+    /// Separate from `errorFailure`: a failed search is a recoverable, in-panel state (try a
+    /// different query or instance), not the alert-worthy failure `errorFailure`'s `.alert` binds
+    /// to — the owner is still mid-search, not stuck on a blocking dialog. Owner copy, with the
+    /// thrown error only under Show Details (#2292).
+    private(set) var discoveryFailure: OwnerFacingCopy.Failure?
     /// Non-nil ⟺ the "Leave this community?" confirmation is showing — mirrors
     /// `SiteWindowModel.deleteConfirmation`'s item-based-confirmation pattern.
     var leaveConfirmation: JoinedCommunity?
@@ -65,7 +100,7 @@ final class CommunitiesModel {
     /// `isLoadingTimeline`) once it finally lands — mirrors `FollowersModel.generation`.
     private var timelineGeneration = 0
     /// Bumped at the top of every `searchDiscovery()` call, checked before writing
-    /// `discoveryResults`/`discoveryErrorMessage`/`isSearchingDiscovery` — otherwise a search for
+    /// `discoveryResults`/`discoveryFailure`/`isSearchingDiscovery` — otherwise a search for
     /// an earlier, now-stale query (or a slower response from an earlier request) could land after
     /// a newer one and silently overwrite its results. Mirrors `timelineGeneration`.
     private var discoveryGeneration = 0
@@ -147,10 +182,10 @@ final class CommunitiesModel {
 
     // MARK: - Join
 
-    /// Every failure path here must set `errorMessage` — `joinFromDiscovery(_:)` below has no
+    /// Every failure path here must set `errorFailure` — `joinFromDiscovery(_:)` below has no
     /// other way to tell a failed join from a successful one, since it reuses this method rather
     /// than getting its own return value. A future early-return added here without setting
-    /// `errorMessage` would silently make Discovery report success for a join that didn't happen.
+    /// `errorFailure` would silently make Discovery report success for a join that didn't happen.
     func join() async {
         let input = joinHandleText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !input.isEmpty else { return }
@@ -161,10 +196,10 @@ final class CommunitiesModel {
         isJoining = true
         defer { isJoining = false }
         guard let ownActorURL, let publishToken else {
-            errorMessage = String(localized: "This site has no known public URL yet — publish it at least once first.")
+            showError(CommunitiesFailure.joinTitle, CommunitiesFailure.notConnected(safe: CommunitiesFailure.nothingJoined))
             return
         }
-        errorMessage = nil
+        dismissError()
         do {
             let resolved = try await CommunityActorResolver(transport: resolverTransport).resolve(input)
             // Already joined: `CommunitiesLedger.record(_:)` would no-op on the duplicate
@@ -188,15 +223,14 @@ final class CommunitiesModel {
             do {
                 try persist(ledger)
             } catch {
-                errorMessage = String(
-                    localized:
-                        "Joined \(community.displayName ?? input), but couldn't save it locally: \(error). It may not appear after restarting the app."
-                )
+                showError(
+                    String(localized: "Couldn't Save the Community"),
+                    CommunitiesFailure.joinNotSaved(community.displayName ?? input, error))
             }
             joinHandleText = ""
             state = .loaded
         } catch {
-            errorMessage = String(localized: "Couldn't join \(input): \(error.localizedDescription)")
+            showError(CommunitiesFailure.joinTitle, CommunitiesFailure.join(input, error))
         }
     }
 
@@ -214,12 +248,12 @@ final class CommunitiesModel {
         let query = discoveryQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else {
             discoveryResults = []
-            discoveryErrorMessage = nil
+            discoveryFailure = nil
             isSearchingDiscovery = false
             return
         }
         isSearchingDiscovery = true
-        discoveryErrorMessage = nil
+        discoveryFailure = nil
         do {
             let client = CommunitySearchClient(transport: searchTransport)
             let results = try await client.search(query: query, instance: discoveryInstance)
@@ -232,7 +266,7 @@ final class CommunitiesModel {
         } catch {
             guard token == discoveryGeneration else { return }
             discoveryResults = []
-            discoveryErrorMessage = String(localized: "Couldn't search \(discoveryInstance): \(error.localizedDescription)")
+            discoveryFailure = CommunitiesFailure.search(discoveryInstance, error)
             isSearchingDiscovery = false
         }
     }
@@ -270,9 +304,10 @@ final class CommunitiesModel {
         // this set for the duration of the network round-trip below let SwiftUI re-present the
         // same alert and fire a second `unfollow` before the first completed.
         leaveConfirmation = nil
-        errorMessage = nil
+        dismissError()
+        let name = community.displayName ?? community.id
         guard let ownActorURL, let publishToken else {
-            errorMessage = String(localized: "This site has no known public URL yet — publish it at least once first.")
+            showError(CommunitiesFailure.leaveTitle, CommunitiesFailure.notConnected(safe: CommunitiesFailure.stillMember))
             return
         }
         do {
@@ -286,10 +321,9 @@ final class CommunitiesModel {
             do {
                 try persist(ledger)
             } catch {
-                errorMessage = String(
-                    localized:
-                        "Left \(community.displayName ?? community.id), but couldn't update the local record: \(error). It may still appear after restarting the app."
-                )
+                showError(
+                    String(localized: "Couldn't Update the Community List"),
+                    CommunitiesFailure.leaveNotSaved(name, error))
             }
             if selectedCommunityID == community.id {
                 selectedCommunityID = nil
@@ -300,7 +334,7 @@ final class CommunitiesModel {
                 timelineGeneration &+= 1
             }
         } catch {
-            errorMessage = String(localized: "Couldn't leave \(community.displayName ?? community.id): \(error.localizedDescription)")
+            showError(CommunitiesFailure.leaveTitle, CommunitiesFailure.leave(name, error))
         }
     }
 
@@ -331,7 +365,7 @@ final class CommunitiesModel {
             return
         }
         let token = timelineGeneration
-        errorMessage = nil
+        dismissError()
         isLoadingTimeline = true
         let client = GroupTimelineClient(transport: timelineTransport)
         do {
@@ -350,8 +384,127 @@ final class CommunitiesModel {
             isLoadingTimeline = false
         } catch {
             guard token == timelineGeneration else { return }
-            errorMessage = String(localized: "Couldn't load \(community.displayName ?? community.id)'s timeline: \(error.localizedDescription)")
+            showError(
+                String(localized: "Couldn't Load Posts"),
+                CommunitiesFailure.timeline(community.displayName ?? community.id, error),
+                retry: { [weak self] in await self?.loadTimeline() })
             isLoadingTimeline = false
+        }
+    }
+}
+
+/// The Communities pane's owner-facing failure copy (#2292): what happened, what is safe, and
+/// the next step. The thrown error goes only in `detail` (Show Details); it can hold a remote
+/// server's response body, which is untrusted text.
+enum CommunitiesFailure {
+    static var joinTitle: String { String(localized: "Couldn't Join the Community") }
+    static var leaveTitle: String { String(localized: "Couldn't Leave the Community") }
+    static var nothingJoined: String { String(localized: "Nothing was joined.") }
+    static var stillMember: String { String(localized: "You are still a member of this community.") }
+
+    /// No actor URL or no publish token: the site isn't published with the Fediverse on yet.
+    static func notConnected(safe: String) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "This site isn't connected to the Fediverse yet."),
+            safe: safe,
+            next: String(localized: "Turn on the Fediverse in Settings ▸ Workers, then publish again."))
+    }
+
+    static func join(_ input: String, _ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't join \(input)."),
+            safe: nothingJoined,
+            next: isTokenRejected(error)
+                ? reconnect
+                : isAddressProblem(error)
+                    ? String(localized: "Check the community's address, then try again.")
+                    : String(localized: "Check your internet connection, then try again."),
+            error: error)
+    }
+
+    /// The remote Follow worked; only the local list didn't save.
+    static func joinNotSaved(_ name: String, _ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "You joined \(name), but Anglesite couldn't save it in its list on this Mac."),
+            safe: String(localized: "Your membership is active."),
+            next: String(localized: "If the community is missing after you restart Anglesite, join it again."),
+            error: error)
+    }
+
+    static func leave(_ name: String, _ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't leave \(name)."),
+            safe: stillMember,
+            next: isTokenRejected(error)
+                ? reconnect
+                : String(localized: "Check your internet connection, then try again."),
+            error: error)
+    }
+
+    /// The remote Undo worked; only the local list didn't save.
+    static func leaveNotSaved(_ name: String, _ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "You left \(name), but Anglesite couldn't remove it from its list on this Mac."),
+            safe: String(localized: "You are no longer a member."),
+            next: String(localized: "If the community still shows after you restart Anglesite, leave it again."),
+            error: error)
+    }
+
+    /// The alert for this failure has a Try Again button (`errorRetry`), because
+    /// `selectCommunity(_:)` ignores the current selection and the sidebar can't deselect.
+    static func timeline(_ name: String, _ error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't load the posts from \(name)."),
+            safe: String(localized: "Your membership is unchanged."),
+            next: String(localized: "Click Try Again."),
+            error: error)
+    }
+
+    /// Shown inside the Find a Community sheet, not in an alert.
+    static func search(_ source: String, _ error: any Error) -> OwnerFacingCopy.Failure {
+        let next: String
+        switch error {
+        case CommunitySearchError.invalidInstance, CommunitySearchError.insecureURL:
+            next = String(localized: "Check the server name in Source, then search again.")
+        default:
+            next = String(localized: "Check your internet connection or try a different source, then search again.")
+        }
+        return OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't search \(source)."),
+            next: next,
+            error: error)
+    }
+
+    /// Join and leave send the site's publish token to its own Worker. Publishing runs
+    /// `SocialWorkerProvisionCommand`, which sends this Mac's token again, so a 401/403 is fixed
+    /// by publishing, not by retrying (#2386 review).
+    private static var reconnect: String {
+        String(localized: "Publish your site again to reconnect Anglesite to it, then try again.")
+    }
+
+    private static func isTokenRejected(_ error: any Error) -> Bool {
+        switch error {
+        case CommunityMembershipError.requestFailed(status: 401, body: _),
+             CommunityMembershipError.requestFailed(status: 403, body: _):
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Resolver failures that mean the typed address is wrong, not that the network is down.
+    private static func isAddressProblem(_ error: any Error) -> Bool {
+        switch error {
+        case CommunityActorResolverError.invalidHandle,
+             CommunityActorResolverError.insecureURL,
+             CommunityActorResolverError.noActorLink,
+             CommunityActorResolverError.webfingerFailed(status: 404, body: _),
+             CommunityActorResolverError.webfingerFailed(status: 410, body: _),
+             CommunityActorResolverError.requestFailed(status: 404, body: _),
+             CommunityActorResolverError.requestFailed(status: 410, body: _):
+            return true
+        default:
+            return false
         }
     }
 }

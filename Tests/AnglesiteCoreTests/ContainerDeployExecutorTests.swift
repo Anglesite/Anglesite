@@ -21,6 +21,10 @@ struct ContainerDeployExecutorTests {
 
     private static let noConfigDirectory = URL(fileURLWithPath: "/host/no-config", isDirectory: true)
 
+    /// The `.wrangler` step's argv (#2081): the guest script that picks `cf deploy --prebuilt` or
+    /// `wrangler deploy` from the build's layout, with `$0` filled.
+    private static let deployArgv = ["sh", "-c", WranglerInvocation.deployScript, "sh"]
+
     private func fakePassing(lines: [String] = []) -> FakeLocalContainerControl {
         FakeLocalContainerControl(
             startResult: .failure(.virtualizationUnavailable),
@@ -43,7 +47,72 @@ struct ContainerDeployExecutorTests {
         )
         let calls = await fake.execCalls
         #expect(calls.count == 1)
-        #expect(calls[0].argv == ["npx", "wrangler", "deploy"])
+        #expect(calls[0].argv == Self.deployArgv)
+    }
+
+    // MARK: - Publish history (#2213)
+
+    @Test("wrangler step carries the deploy message as --tag and --message, and the env key stays out of the guest")
+    func wranglerArgvCarriesDeployMessage() async {
+        let fake = fakePassing()
+        let executor = makeExecutor(fake: fake)
+        _ = await executor.run(
+            step: .wrangler,
+            siteDirectory: URL(fileURLWithPath: "/host/irrelevant"),
+            environment: ["CLOUDFLARE_API_TOKEN": "tok123", DeployVersionMessage.environmentKey: "Changed /, /menu/"],
+            source: "deploy:site-abc"
+        )
+        let calls = await fake.execCalls
+        #expect(calls.count == 1)
+        #expect(calls[0].argv == Self.deployArgv + ["--tag", "anglesite", "--message", "Changed /, /menu/"])
+        #expect(calls[0].env[DeployVersionMessage.environmentKey] == nil)
+    }
+
+    @Test("only the wrangler step gets the deploy message")
+    func buildArgvIgnoresDeployMessage() async {
+        let fake = fakePassing()
+        let executor = makeExecutor(fake: fake)
+        _ = await executor.run(
+            step: .build,
+            siteDirectory: URL(fileURLWithPath: "/host/irrelevant"),
+            environment: [DeployVersionMessage.environmentKey: "Changed /"],
+            source: "deploy:site-abc:build"
+        )
+        #expect(await fake.execCalls.first?.argv == ["npm", "run", "build"])
+    }
+
+    @Test("assetManifest runs the template script and reads its manifest, keeping it out of the log")
+    func assetManifestSuccess() async {
+        let json = #"{"version":1,"directory":"dist","manifest":{"/index.html":{"hash":"abc","size":12}}}"#
+        let fake = FakeLocalContainerControl(
+            startResult: .failure(.virtualizationUnavailable),
+            execResult: ContainerExecResult(exitCode: 0, stdout: json, stderr: ""),
+            execStdoutLines: [json]
+        )
+        let logCenter = LogCenter()
+        let executor = makeExecutor(fake: fake, logCenter: logCenter)
+        let manifest = await executor.assetManifest(
+            siteDirectory: URL(fileURLWithPath: "/host/irrelevant"), source: "deploy:site-abc")
+        #expect(manifest == ["/index.html": AssetManifestFile(hash: "abc", size: 12)])
+        #expect(await fake.execCalls.first?.argv == ContainerDeployExecutor.assetManifestArgv)
+        #expect(await logCenter.snapshot().allSatisfy { !$0.text.contains("\"manifest\"") })
+    }
+
+    @Test("assetManifest logs why a publish has no manifest", arguments: [
+        ContainerExecResult(exitCode: 2, stdout: "", stderr: "hash-wasm is missing"),
+        ContainerExecResult(exitCode: 1, stdout: "", stderr: "_worker.js with no .assetsignore"),
+        ContainerExecResult(exitCode: 0, stdout: "not json", stderr: ""),
+    ])
+    func assetManifestFailureIsLogged(result: ContainerExecResult) async {
+        let fake = FakeLocalContainerControl(
+            startResult: .failure(.virtualizationUnavailable), execResult: result)
+        let logCenter = LogCenter()
+        let executor = makeExecutor(fake: fake, logCenter: logCenter)
+        let manifest = await executor.assetManifest(
+            siteDirectory: URL(fileURLWithPath: "/host/irrelevant"), source: "deploy:site-abc")
+        #expect(manifest == nil)
+        let log = await logCenter.snapshot().map(\.text)
+        #expect(log.contains { $0.hasPrefix(ContainerDeployExecutor.noManifestPrefix) })
     }
 
     @Test("build step sends correct argv")
@@ -297,7 +366,7 @@ struct ContainerDeployExecutorTests {
         // Then every step in this attempt's own checkout.
         #expect(executor.checkoutPath.hasPrefix("/workspace/publish/"))
         #expect(calls.dropFirst().map(\.cwd) == Array(repeating: executor.checkoutPath, count: 3))
-        #expect(calls.dropFirst().map(\.argv) == [["npm", "run", "build"], ["npx", "tsx", "scripts/pre-deploy-check.ts", "--json"], ["npx", "wrangler", "deploy"]])
+        #expect(calls.dropFirst().map(\.argv) == [["npm", "run", "build"], ["npx", "tsx", "scripts/pre-deploy-check.ts", "--json"], Self.deployArgv])
     }
 
     @Test("a committed executor refuses to run when the checkout can't be prepared")
@@ -592,7 +661,7 @@ struct ContainerDeployExecutorTests {
         #expect(decoded == freshToml)
 
         // Second call: the actual deploy, unchanged.
-        #expect(calls[1].argv == ["npx", "wrangler", "deploy"])
+        #expect(calls[1].argv == Self.deployArgv)
         #expect(result.exitCode == 0)
     }
 
@@ -645,6 +714,102 @@ struct ContainerDeployExecutorTests {
         #expect(calls[0].argv[2].contains("base64 -d > wrangler.toml"))
     }
 
+    // MARK: - cf and adapter 15 (#2081)
+
+    @Test("the build's staging also carries Config/cloudflare.config.ts, base64-encoded as $1, for the guest to write only on adapter 15")
+    func buildStagingCarriesCloudflareConfig() async throws {
+        let configDirectory = try makeHostConfigDirectory(wranglerToml: "name = \"my-site\"\n")
+        let script = "import { defineConfig } from \"cf/config\";\nexport default defineConfig({ worker: { name: \"my-site\" } });\n"
+        try CloudflareConfigFile.write(script, configDirectory: configDirectory)
+        let fake = fakePassing()
+        let executor = makeExecutor(fake: fake, configDirectory: configDirectory)
+
+        _ = await executor.run(step: .build, siteDirectory: hostSiteDirectory, environment: [:], source: "src")
+
+        let calls = await fake.execCalls
+        #expect(calls.count == 2, "still one staging exec before the build")
+        let staging = calls[0].argv
+        #expect(staging.count == 5)
+        #expect(Array(staging.prefix(2)) == ["sh", "-c"])
+        #expect(staging[2].contains("base64 -d > wrangler.toml"))
+        #expect(staging[2].contains(WranglerInvocation.cloudflareToolchainTest))
+        #expect(staging[2].contains("base64 -d > cloudflare.config.ts"))
+        #expect(staging[2].contains("else rm -f cloudflare.config.ts"))
+        #expect(!staging[2].contains("defineConfig"), "content must travel base64-encoded, never spliced in literally")
+        #expect(staging[3] == "sh")
+        #expect(Data(base64Encoded: staging[4]).flatMap { String(data: $0, encoding: .utf8) } == script)
+        #expect(calls[1].argv == ["npm", "run", "build"])
+    }
+
+    @Test("with no Config/cloudflare.config.ts the build's staging passes an empty $1, which the guest refuses on adapter 15")
+    func buildStagingWithoutCloudflareConfig() async throws {
+        let configDirectory = try makeHostConfigDirectory(wranglerToml: "name = \"my-site\"\n")
+        let fake = fakePassing()
+        let executor = makeExecutor(fake: fake, configDirectory: configDirectory)
+
+        _ = await executor.runBuildWithClaimManifest(
+            siteDirectory: hostSiteDirectory, environment: [:], source: "src", claimManifest: WellKnownClaimManifest())
+
+        let calls = await fake.execCalls
+        #expect(calls[0].argv.last == "")
+        #expect(calls[0].argv[2].contains("exit \(WranglerInvocation.cloudflareConfigMissingExitCode)"))
+    }
+
+    @Test("an adapter 15 build with no cloudflare.config.ts stops before the build, with the guest's reason")
+    func missingCloudflareConfigStopsBuild() async throws {
+        let configDirectory = try makeHostConfigDirectory(wranglerToml: "name = \"my-site\"\n")
+        let reason = "This site builds with Cloudflare's adapter 15, but Anglesite has no cloudflare.config.ts for it."
+        let fake = FakeLocalContainerControl(
+            startResult: .failure(.virtualizationUnavailable),
+            execResult: ContainerExecResult(
+                exitCode: WranglerInvocation.cloudflareConfigMissingExitCode, stdout: "", stderr: reason + "\n"))
+        let executor = makeExecutor(fake: fake, configDirectory: configDirectory)
+
+        let result = await executor.run(step: .build, siteDirectory: hostSiteDirectory, environment: [:], source: "src")
+
+        #expect(await fake.execCalls.count == 1, "must not run the build")
+        #expect(result.exitCode == nil)
+        #expect(result.output == reason)
+    }
+
+    @Test("the deploy script publishes a Build Output v1 build with cf --prebuilt, never --force, and anything else with wrangler")
+    func deployScriptPicksTheTool() {
+        let script = WranglerInvocation.deployScript
+        #expect(script.hasPrefix("if [ -f .cloudflare/output/v1/config.json ]; then "))
+        #expect(script.contains("exec node_modules/.bin/cf deploy --prebuilt --no-provision \"$@\" 2>&1;"))
+        #expect(!script.contains("--force"))
+        #expect(!script.contains("npx cf"), "never let npx fetch a cf the site didn't install")
+        #expect(script.hasSuffix("exec npx wrangler deploy \"$@\""))
+    }
+
+    @Test("a Build Output v1 build with no cf installed stops with the reason on stdout, which the step's result carries")
+    func deployScriptReportsMissingCfOnStdout() throws {
+        let siteDir = FileManager.default.temporaryDirectory.appendingPathComponent("cf-missing-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: siteDir) }
+        let output = siteDir.appendingPathComponent(".cloudflare/output/v1", isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        try "{}".write(to: output.appendingPathComponent("config.json"), atomically: true, encoding: .utf8)
+
+        // The script exactly as the guest runs it, with the step's own arguments after it.
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = Array(Self.deployArgv.dropFirst()) + ["--tag", "anglesite", "--message", "m"]
+        process.currentDirectoryURL = siteDir
+        let stdout = Pipe()
+        let stderr = Pipe()
+        process.standardOutput = stdout
+        process.standardError = stderr
+        try process.run()
+        let out = String(decoding: stdout.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        let err = String(decoding: stderr.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+
+        #expect(process.terminationStatus == WranglerInvocation.cfMissingExitCode)
+        #expect(out.trimmingCharacters(in: .whitespacesAndNewlines) == WranglerInvocation.cfMissingReason)
+        #expect(err.isEmpty, "the step's result carries stdout only: \(err)")
+        #expect(!WranglerInvocation.cfMissingReason.contains("npm"), "the owner never deals with npm")
+    }
+
     @Test("wrangler step skips the staging when the host has no Config/wrangler.toml yet")
     func wranglerStepSkipsStagingWhenHostFileMissing() async {
         let fake = fakePassing()
@@ -659,7 +824,7 @@ struct ContainerDeployExecutorTests {
 
         let calls = await fake.execCalls
         #expect(calls.count == 1)
-        #expect(calls[0].argv == ["npx", "wrangler", "deploy"])
+        #expect(calls[0].argv == Self.deployArgv)
     }
 
     @Test("a failed wrangler.toml staging fails the step without ever attempting `wrangler deploy`")

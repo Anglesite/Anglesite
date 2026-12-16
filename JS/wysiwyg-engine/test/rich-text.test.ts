@@ -216,6 +216,25 @@ function makeTextModel(): BlockModel {
 }
 
 describe("RichTextEditor", () => {
+  it("reports text-session start and end through onEditingChange, once each (#2316)", () => {
+    document.body.innerHTML = `<div ${BLOCK_ID_ATTR}="t1">Hello</div>`;
+    const model = makeTextModel();
+    const engine = new WysiwygEngine(model, new FixtureHost(model));
+    const changes: boolean[] = [];
+    const editor = new RichTextEditor(engine, { onEditingChange: (editing) => changes.push(editing) });
+
+    editor.exit(); // no session yet: nothing to report
+    editor.enter("t1");
+    editor.enter("t1"); // same element: a no-op, not a second start
+    editor.exit();
+    editor.exit(); // already ended
+    expect(changes).toEqual([true, false]);
+
+    editor.enter("t1");
+    editor.dispose();
+    expect(changes).toEqual([true, false, true, false]);
+  });
+
   it("enter() makes the block contenteditable; exit() reverts it", () => {
     document.body.innerHTML = `<div ${BLOCK_ID_ATTR}="t1">Hello</div>`;
     const model = makeTextModel();
