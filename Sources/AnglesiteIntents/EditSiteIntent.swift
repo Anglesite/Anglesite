@@ -25,7 +25,7 @@ public struct EditSiteIntent: AppIntent {
     /// Shortcuts editor sentence: "Edit *site*".
     public static var parameterSummary: some ParameterSummary { Summary("Edit \(\.$site)") }
 
-    /// Routes through ``EditSessionRouter`` because an intent can't present SwiftUI covers;
+    /// Routes through `EditSessionRouter` because an intent can't present SwiftUI covers;
     /// the shell observes the router and presents the session. `@MainActor` since the router is.
     /// On iOS every entity id is a package UUID string (`SiteEntityUbiquitySource`); a
     /// non-UUID id would mean a stale Spotlight donation, answered honestly rather than crashed on.
