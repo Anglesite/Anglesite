@@ -264,7 +264,7 @@ final class BuyDomainModel {
         switch error {
         case .noToken: return true
         case .cloudflare(.unauthorized): return !hasOAuthCredential()
-        case .cloudflare: return false
+        case .cloudflare, .connection, .writeUnconfirmed: return false
         }
     }
 
