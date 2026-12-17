@@ -43,6 +43,14 @@ struct FrontmatterFieldMinimalDiffTests {
 
         """
 
+    /// `source` with `needle` replaced. Fails the test when `needle` isn't in `source`, so a stale
+    /// needle can't turn the expected output into the unedited input (which a writer that does
+    /// nothing would then match).
+    private func replacing(_ needle: String, with replacement: String, in source: String) -> String {
+        #expect(source.contains(needle), "needle not in fixture: \(needle)")
+        return source.replacingOccurrences(of: needle, with: replacement)
+    }
+
     /// Indices of the lines that differ between two texts with the same number of lines (the
     /// `git diff --numstat` view of an in-place edit); `nil` when the line count changed.
     private func changedLines(_ before: String, _ after: String) -> [Int]? {
@@ -58,7 +66,7 @@ struct FrontmatterFieldMinimalDiffTests {
         var edited = current
         edited.description = "Open every day."
         let out = PageMetadataEditor.write(edited, into: page)
-        #expect(out == page.replacingOccurrences(of: "description: \"Open daily.\"", with: "description: \"Open every day.\""))
+        #expect(out == replacing("description: \"Open daily.\"", with: "description: \"Open every day.\"", in: page))
         #expect(changedLines(page, out) == [3])
     }
 
@@ -67,7 +75,7 @@ struct FrontmatterFieldMinimalDiffTests {
         var edited = PageMetadataEditor.read(page)
         edited.title = "Opening hours"
         let out = PageMetadataEditor.write(edited, into: page)
-        #expect(out == page.replacingOccurrences(of: "title: 'Our hours'", with: "title: \"Opening hours\""))
+        #expect(out == replacing("title: 'Our hours'", with: "title: \"Opening hours\"", in: page))
         #expect(changedLines(page, out) == [2])
     }
 
@@ -77,7 +85,8 @@ struct FrontmatterFieldMinimalDiffTests {
         var edited = PageMetadataEditor.read(crlf)
         edited.description = "Open every day."
         let out = PageMetadataEditor.write(edited, into: crlf)
-        #expect(out == crlf.replacingOccurrences(of: "description: \"Open daily.\"", with: "description: \"Open every day.\""))
+        #expect(out == replacing("description: \"Open daily.\"", with: "description: \"Open every day.\"", in: crlf))
+        #expect(changedLines(crlf, out) == [3])
     }
 
     @Test("TypedContentEditor: a number edit changes only that line")
@@ -85,7 +94,7 @@ struct FrontmatterFieldMinimalDiffTests {
         var values = TypedContentEditor.read(reviewSource, descriptor: review)
         values["rating"] = .number(4)
         let out = TypedContentEditor.write(values, into: reviewSource, descriptor: review)
-        #expect(out == reviewSource.replacingOccurrences(of: "rating: 5", with: "rating: 4"))
+        #expect(out == replacing("rating: 5", with: "rating: 4", in: reviewSource))
         #expect(changedLines(reviewSource, out) == [3])
     }
 
@@ -94,7 +103,31 @@ struct FrontmatterFieldMinimalDiffTests {
         var values = TypedContentEditor.read(reviewSource, descriptor: review)
         values["itemReviewed"] = .text("Gadget")
         let out = TypedContentEditor.write(values, into: reviewSource, descriptor: review)
-        #expect(out == reviewSource.replacingOccurrences(of: "itemReviewed: 'Widget'", with: "itemReviewed: \"Gadget\""))
+        #expect(out == replacing("itemReviewed: 'Widget'", with: "itemReviewed: \"Gadget\"", in: reviewSource))
         #expect(changedLines(reviewSource, out) == [1])
+    }
+
+    @Test("PageMetadataEditor: a missing key is added as one line before the closing fence")
+    func pageAddsMissingKey() {
+        var edited = PageMetadataEditor.read(page)
+        edited.lang = "en"
+        let out = PageMetadataEditor.write(edited, into: page)
+        // The minimum structure the edit needs: one new line at the end of the block, nothing else.
+        #expect(out == replacing("  - visit\n---\n", with: "  - visit\nlang: \"en\"\n---\n", in: page))
+        var lines = out.components(separatedBy: "\n")
+        #expect(lines.remove(at: 9) == "lang: \"en\"")
+        #expect(lines.joined(separator: "\n") == page)
+    }
+
+    /// Records today's behaviour, which is wider than the edit: a list re-renders as a whole, so
+    /// changing one item re-quotes every item of that key. The test pins the blast radius to the
+    /// list's own item lines; narrowing it to the changed item is a follow-up under #2362.
+    @Test("FrontmatterDocument: a list edit changes only that list's item lines")
+    func listEditStaysInsideTheList() {
+        var doc = FrontmatterDocument.parse(page)
+        doc.set(.array(["hours", "visiting"]), for: "tags")
+        let out = doc.serialized()
+        #expect(out == replacing("  - hours\n  - visit\n", with: "  - \"hours\"\n  - \"visiting\"\n", in: page))
+        #expect(changedLines(page, out) == [7, 8])
     }
 }
