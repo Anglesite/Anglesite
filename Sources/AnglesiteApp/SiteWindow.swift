@@ -2150,7 +2150,7 @@ struct SiteWindow: View {
                     }
             } else if case .plist(let plistEditorModel) = model.activeEditor {
                 PlistEditorView(model: plistEditorModel, onDone: { model.returnToCanvas() }) { title in
-                    Task { await model.saveWebsiteTitle(title) }
+                    await model.saveWebsiteTitle(title)
                 }
             } else {
                 previewPane(for: site)

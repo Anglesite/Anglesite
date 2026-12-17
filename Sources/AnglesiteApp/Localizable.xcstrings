@@ -1213,6 +1213,9 @@
     "Anglesite couldn't remove “%@” from its list." : {
 
     },
+    "Anglesite couldn't rename your site in the Sites list." : {
+
+    },
     "Anglesite couldn't rename your site." : {
 
     },
@@ -6826,6 +6829,9 @@
     "The most recent safety check found no issues." : {
 
     },
+    "The new title is saved on the site itself." : {
+
+    },
     "The original is unchanged." : {
 
     },
@@ -7184,6 +7190,9 @@
 
     },
     "Title, description, and body can't be edited for this page type yet." : {
+
+    },
+    "To try again, click in the Title field and press Return." : {
 
     },
     "To try again, import the same export again. That makes another new site, so this one stays as it is. Show Details lists what went wrong." : {

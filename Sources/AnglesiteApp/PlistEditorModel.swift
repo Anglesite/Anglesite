@@ -28,6 +28,11 @@ final class PlistEditorModel {
     /// The owner summary of `loadFailure`; `loadErrorDetail` holds its Show Details text (#2292).
     var loadError: String? { loadFailure?.summary }
     var loadErrorDetail: String? { loadFailure?.detail }
+    /// Set when the title saved but renaming the site in the Sites list didn't (#2430).
+    private(set) var titleRenameFailure: OwnerFacingCopy.Failure?
+    /// The owner summary of `titleRenameFailure`; `titleRenameErrorDetail` holds its Show Details text.
+    var titleRenameError: String? { titleRenameFailure?.summary }
+    var titleRenameErrorDetail: String? { titleRenameFailure?.detail }
     private(set) var iconFailure: OwnerFacingCopy.Failure?
     /// The owner summary of `iconFailure`; `iconErrorDetail` holds its Show Details text (#2292).
     var iconError: String? { iconFailure?.summary }
@@ -609,6 +614,21 @@ final class PlistEditorModel {
                 next: String(localized: "Try a different image."),
                 error: error)
         }
+    }
+
+    /// Records how renaming the site in the Sites list went after the title saved (#2430):
+    /// `nil` clears an earlier note.
+    func recordTitleRename(error: (any Error)?) {
+        titleRenameFailure = error.map(Self.titleRenameFailure(for:))
+    }
+
+    /// The note for a rename that failed after the title itself saved (#2430).
+    static func titleRenameFailure(for error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't rename your site in the Sites list."),
+            safe: String(localized: "The new title is saved on the site itself."),
+            next: String(localized: "To try again, click in the Title field and press Return."),
+            error: error)
     }
 
     @discardableResult

@@ -35,7 +35,9 @@ struct PlistEditorView: View {
     @Bindable var model: PlistEditorModel
     /// Returns the main pane to the canvas (#714 v2 slice 2's Done chrome).
     var onDone: () -> Void = {}
-    let onWebsiteTitleSaved: (String) -> Void
+    /// Renames the site in the Sites list after its title saved; returns the error when that
+    /// failed, so the field can say so (#2430).
+    let onWebsiteTitleSaved: @MainActor (String) async -> (any Error)?
 
     @Environment(\.controlActiveState) private var controlActiveState
     @State private var selectedTab: SettingsTab = .website
@@ -270,10 +272,13 @@ struct PlistEditorView: View {
                     GridRow {
                         Text("Title")
                             .frame(minWidth: 160, alignment: .leading)
-                        TextField("Title", text: $model.websiteTitle)
-                            .focused($titleFocused)
-                            .onSubmit { Task { await saveWebsiteTitle() } }
-                            .frame(minWidth: 220)
+                        VStack(alignment: .leading, spacing: 4) {
+                            TextField("Title", text: $model.websiteTitle)
+                                .focused($titleFocused)
+                                .onSubmit { Task { await saveWebsiteTitle() } }
+                                .frame(minWidth: 220)
+                            inTabError(model.titleRenameError, detail: model.titleRenameErrorDetail)
+                        }
                     }
                     GridRow {
                         Text("Language")
@@ -1374,7 +1379,7 @@ struct PlistEditorView: View {
     private func saveWebsiteTitle() async {
         guard model.validationMessage == nil else { return }
         if await model.save() {
-            onWebsiteTitleSaved(model.websiteTitle)
+            model.recordTitleRename(error: await onWebsiteTitleSaved(model.websiteTitle))
         }
     }
 
