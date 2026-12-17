@@ -39,29 +39,28 @@ public struct StandardSitePublishLog: Equatable, Sendable {
         self.entries = entries
     }
 
-    private struct Envelope: Codable { let publicationURI: String?; let entries: [Entry] }
+    private struct Envelope: Codable, Sendable { let publicationURI: String?; let entries: [Entry] }
+
+    /// The ledger's file in `configDirectory`, with `CodableFileStore.json`'s defaults
+    /// (pretty-printed, sorted keys, ISO 8601 dates) — the settings it has always been written
+    /// with (#2541).
+    private static func fileStore(in configDirectory: URL) -> CodableFileStore<Envelope> {
+        .json(fileURL: configDirectory.appendingPathComponent(filename))
+    }
 
     /// Loads the ledger from `configDirectory`, or `nil` if the file is missing or unreadable.
     /// Deliberately non-throwing: a missing or corrupt ledger degrades to "never published"
     /// rather than blocking the deploy pipeline — deterministic rkeys make every record safe to
     /// re-put regardless.
     public static func load(from configDirectory: URL) -> StandardSitePublishLog? {
-        guard let data = try? Data(contentsOf: configDirectory.appendingPathComponent(filename)) else { return nil }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        guard let envelope = try? decoder.decode(Envelope.self, from: data) else { return nil }
+        guard let envelope = try? fileStore(in: configDirectory).load() else { return nil }
         return StandardSitePublishLog(publicationURI: envelope.publicationURI, entries: envelope.entries)
     }
 
     /// Atomically writes the ledger (creating `configDirectory` if needed). Pretty-printed with
     /// sorted keys so the file diffs cleanly when a user inspects Config/ by hand.
     public func save(to configDirectory: URL) throws {
-        try FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = try encoder.encode(Envelope(publicationURI: publicationURI, entries: entries))
-        try data.write(to: configDirectory.appendingPathComponent(Self.filename), options: .atomic)
+        try Self.fileStore(in: configDirectory).save(Envelope(publicationURI: publicationURI, entries: entries))
     }
 
     /// Records or replaces the ledgered entry for `entry.path` — a re-publish overwrites the

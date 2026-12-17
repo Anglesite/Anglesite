@@ -24,23 +24,22 @@ public struct StandardSiteGraphPublishLog: Equatable, Sendable {
         self.entries = entries
     }
 
-    private struct Envelope: Codable { let entries: [Entry] }
+    private struct Envelope: Codable, Sendable { let entries: [Entry] }
+
+    /// The ledger's file in `configDirectory`, with `CodableFileStore.json`'s defaults
+    /// (pretty-printed, sorted keys, ISO 8601 dates) — the settings it has always been written
+    /// with (#2541).
+    private static func fileStore(in configDirectory: URL) -> CodableFileStore<Envelope> {
+        .json(fileURL: configDirectory.appendingPathComponent(filename))
+    }
 
     public static func load(from configDirectory: URL) -> StandardSiteGraphPublishLog? {
-        guard let data = try? Data(contentsOf: configDirectory.appendingPathComponent(filename)) else { return nil }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        guard let envelope = try? decoder.decode(Envelope.self, from: data) else { return nil }
+        guard let envelope = try? fileStore(in: configDirectory).load() else { return nil }
         return StandardSiteGraphPublishLog(entries: envelope.entries)
     }
 
     public func save(to configDirectory: URL) throws {
-        try FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = try encoder.encode(Envelope(entries: entries))
-        try data.write(to: configDirectory.appendingPathComponent(Self.filename), options: .atomic)
+        try Self.fileStore(in: configDirectory).save(Envelope(entries: entries))
     }
 
     public mutating func record(_ entry: Entry) {

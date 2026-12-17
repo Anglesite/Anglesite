@@ -123,26 +123,44 @@ public struct ImportReport: Codable, Sendable, Equatable {
         self.writeProblems = writeProblems
     }
 
+    /// The report's file in `configDirectory`. `CodableFileStore.json`'s defaults (pretty-printed,
+    /// sorted keys) are what this file has always been written with (#2541); the report holds no
+    /// `Date`, so the default ISO 8601 date strategy changes no bytes either.
+    private static func fileStore(in configDirectory: URL) -> CodableFileStore<ImportReport> {
+        .json(fileURL: configDirectory.appendingPathComponent(fileName))
+    }
+
     /// Saves the report as pretty-printed, sorted-keys JSON to
     /// `configDirectory/import-report.json`.
     /// - Parameter configDirectory: The site's `Config/` directory.
-    /// - Throws: Any error `JSONEncoder` raises encoding the report, or from writing the file.
+    /// - Throws: `CocoaError(.fileNoSuchFile)` if `configDirectory` is missing, or any error from
+    ///   encoding the report or writing the file.
     public func save(to configDirectory: URL) throws {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = try encoder.encode(self)
-        // Atomic: a report half-written by an interrupted run would fail `load(from:)` outright,
-        // leaving the owner with no record of an import that did happen.
-        try data.write(to: configDirectory.appendingPathComponent(Self.fileName), options: .atomic)
+        // Atomic (CodableFileStore always is): a report half-written by an interrupted run would
+        // fail `load(from:)` outright, leaving the owner with no record of an import that did happen.
+        // It has always thrown when `Config/` is gone (the site moved or was trashed mid-import);
+        // `CodableFileStore.save` would recreate it and leave a stray package directory behind.
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: configDirectory.path, isDirectory: &isDirectory),
+              isDirectory.boolValue
+        else {
+            throw CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: configDirectory.path])
+        }
+        try Self.fileStore(in: configDirectory).save(self)
     }
 
     /// Loads a previously saved report from `configDirectory/import-report.json`.
     /// - Parameter configDirectory: The site's `Config/` directory.
     /// - Returns: The decoded report.
-    /// - Throws: Any error from reading the file, or `DecodingError` if its contents aren't a
-    ///   valid encoded ``ImportReport``.
+    /// - Throws: `CocoaError(.fileReadNoSuchFile)` if there is no report, any other error from
+    ///   reading the file, or `DecodingError` if its contents aren't a valid encoded ``ImportReport``.
     public static func load(from configDirectory: URL) throws -> ImportReport {
-        let data = try Data(contentsOf: configDirectory.appendingPathComponent(Self.fileName))
-        return try JSONDecoder().decode(ImportReport.self, from: data)
+        let store = fileStore(in: configDirectory)
+        guard let report = try store.load() else {
+            // `CodableFileStore.load()` reports a missing file as `nil`; this API has always
+            // thrown for it, as `Data(contentsOf:)` did.
+            throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: store.url.path])
+        }
+        return report
     }
 }

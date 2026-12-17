@@ -75,19 +75,22 @@ public struct CommunitiesLedger: Codable, Equatable, Sendable {
         communities.removeAll { $0.actorID == actorID }
     }
 
-    private struct Envelope: Codable {
+    private struct Envelope: Codable, Sendable {
         let communities: [JoinedCommunity]
+    }
+
+    /// The ledger's file in `configDirectory`, with `CodableFileStore.json`'s defaults
+    /// (pretty-printed, sorted keys, ISO 8601 dates) — the settings it has always been written
+    /// with (#2541).
+    private static func fileStore(in configDirectory: URL) -> CodableFileStore<Envelope> {
+        .json(fileURL: configDirectory.appendingPathComponent(filename))
     }
 
     /// Reads the ledger from `configDirectory`, or `nil` when the file is absent or undecodable —
     /// callers treat both as "no communities yet" rather than failing, since a fresh site
     /// legitimately has no ledger file.
     public static func load(from configDirectory: URL) -> CommunitiesLedger? {
-        let url = configDirectory.appendingPathComponent(filename)
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        guard let envelope = try? decoder.decode(Envelope.self, from: data) else { return nil }
+        guard let envelope = try? fileStore(in: configDirectory).load() else { return nil }
         return CommunitiesLedger(communities: envelope.communities)
     }
 
@@ -96,11 +99,6 @@ public struct CommunitiesLedger: Codable, Equatable, Sendable {
     /// keys so successive saves diff cleanly — the same crash-safety contract as
     /// `ActivityPubOutboxLedger`.
     public func save(to configDirectory: URL) throws {
-        try FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = try encoder.encode(Envelope(communities: communities))
-        try data.write(to: configDirectory.appendingPathComponent(Self.filename), options: .atomic)
+        try Self.fileStore(in: configDirectory).save(Envelope(communities: communities))
     }
 }
