@@ -54,9 +54,9 @@ public struct TemplateScriptsBaseline: Codable, Equatable, Sendable {
     /// throw, since silently losing a just-reconciled baseline would re-prompt the owner about
     /// divergences they already resolved.
     ///
-    /// Creates `configDirectory` if it doesn't exist yet.
+    /// Throws if `configDirectory` is missing rather than recreating it.
     public func save(to configDirectory: URL) throws {
-        try Self.fileStore(in: configDirectory).save(self)
+        try Self.fileStore(in: configDirectory).saveIntoExistingDirectory(self)
     }
 
     /// The record file, written compact with unsorted keys as a plain `JSONEncoder()` always

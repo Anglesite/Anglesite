@@ -34,9 +34,9 @@ public struct ExistingSiteMigrationPendingCommit: Codable, Equatable, Sendable {
     /// throw, since silently losing a just-recorded pending list would mean a failed commit's
     /// files are never retried.
     ///
-    /// Creates `configDirectory` if it doesn't exist yet.
+    /// Throws if `configDirectory` is missing rather than recreating it.
     public func save(to configDirectory: URL) throws {
-        try Self.fileStore(in: configDirectory).save(self)
+        try Self.fileStore(in: configDirectory).saveIntoExistingDirectory(self)
     }
 
     /// The record file, written compact with unsorted keys as a plain `JSONEncoder()` always

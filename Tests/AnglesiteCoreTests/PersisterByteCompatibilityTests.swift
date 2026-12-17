@@ -294,30 +294,23 @@ struct PersisterByteCompatibilityTests {
 
     // MARK: Saving into a missing `Config/`
 
-    /// These used to fail when `Config/` didn't exist yet; `CodableFileStore.save` creates it.
-    @Test func savesCreateAMissingConfigDirectory() throws {
+    /// These threw when `Config/` was gone before #2541 and still do: `CodableFileStore.save`
+    /// would recreate it, leaving a stray package directory behind if the owner moved or
+    /// trashed the site mid-save.
+    @Test func savesStillFailWithoutConfigDirectory() throws {
         let parent = try makeConfigDirectory()
         defer { try? FileManager.default.removeItem(at: parent) }
+        let missing = parent.appendingPathComponent("Moved.anglesite/Config", isDirectory: true)
 
-        let webmentions = parent.appendingPathComponent("webmentions", isDirectory: true)
-        try WebmentionSentLog(sent: []).save(to: webmentions)
-        #expect(FileManager.default.fileExists(
-            atPath: webmentions.appendingPathComponent(WebmentionSentLog.filename).path))
-
-        let routes = parent.appendingPathComponent("routes", isDirectory: true)
-        try DeployedRoutesSnapshot.save(["/"], to: routes)
-        #expect(DeployedRoutesSnapshot.load(from: routes) == ["/"])
-
-        let dependencies = parent.appendingPathComponent("dependencies", isDirectory: true)
-        try DependencyBaseline.save(["astro": "^5.0.0"], to: dependencies)
-        #expect(DependencyBaseline.load(from: dependencies) == ["astro": "^5.0.0"])
-
-        let scripts = parent.appendingPathComponent("scripts", isDirectory: true)
-        try TemplateScriptsBaseline(files: ["scripts/a.ts": .init(baselineHash: "1")]).save(to: scripts)
-        #expect(TemplateScriptsBaseline.load(from: scripts).files.count == 1)
-
-        let migration = parent.appendingPathComponent("migration", isDirectory: true)
-        try ExistingSiteMigrationPendingCommit(pendingPaths: ["a.md"]).save(to: migration)
-        #expect(ExistingSiteMigrationPendingCommit.load(from: migration).pendingPaths == ["a.md"])
+        #expect(throws: CocoaError.self) { try WebmentionSentLog(sent: []).save(to: missing) }
+        #expect(throws: CocoaError.self) { try DeployedRoutesSnapshot.save(["/"], to: missing) }
+        #expect(throws: CocoaError.self) { try DependencyBaseline.save(["astro": "^5.0.0"], to: missing) }
+        #expect(throws: CocoaError.self) {
+            try TemplateScriptsBaseline(files: ["scripts/a.ts": .init(baselineHash: "1")]).save(to: missing)
+        }
+        #expect(throws: CocoaError.self) {
+            try ExistingSiteMigrationPendingCommit(pendingPaths: ["a.md"]).save(to: missing)
+        }
+        #expect(!FileManager.default.fileExists(atPath: parent.appendingPathComponent("Moved.anglesite").path))
     }
 }

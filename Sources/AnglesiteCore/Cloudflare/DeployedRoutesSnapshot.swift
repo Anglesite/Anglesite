@@ -17,10 +17,10 @@ public enum DeployedRoutesSnapshot {
 
     /// Writes the route set, deduplicated and sorted so identical route sets always produce
     /// byte-identical files (stable diffs), and atomically so a crash mid-write can't leave a
-    /// torn snapshot for the next ``load(from:)`` to misread as "no prior deploy." Creates
-    /// `configDirectory` if it doesn't exist yet.
+    /// torn snapshot for the next ``load(from:)`` to misread as "no prior deploy." Throws if
+    /// `configDirectory` is missing rather than recreating it.
     public static func save(_ routes: [String], to configDirectory: URL) throws {
-        try fileStore(in: configDirectory).save(Array(Set(routes)).sorted())
+        try fileStore(in: configDirectory).saveIntoExistingDirectory(Array(Set(routes)).sorted())
     }
 
     /// The snapshot file, written compact (no pretty-printing) as a plain `JSONEncoder()` always

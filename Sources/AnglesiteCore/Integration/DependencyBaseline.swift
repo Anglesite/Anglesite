@@ -18,10 +18,10 @@ public enum DependencyBaseline {
 
     /// Atomically replaces the baseline with `packages`. Written at scaffold time and again by
     /// ``DependencySyncApplier`` after an accepted update, so the *next* 3-way diff treats the
-    /// just-applied ranges as "never touched by the user" rather than re-offering them. Creates
-    /// `configDirectory` if it doesn't exist yet.
+    /// just-applied ranges as "never touched by the user" rather than re-offering them. Throws
+    /// if `configDirectory` is missing rather than recreating it.
     public static func save(_ packages: [String: String], to configDirectory: URL) throws {
-        try fileStore(in: configDirectory).save(packages)
+        try fileStore(in: configDirectory).saveIntoExistingDirectory(packages)
     }
 
     /// The baseline file, written compact with unsorted keys as a plain `JSONEncoder()` always

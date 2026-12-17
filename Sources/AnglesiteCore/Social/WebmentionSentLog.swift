@@ -69,11 +69,11 @@ public struct WebmentionSentLog: Equatable, Sendable {
         return WebmentionSentLog(sent: envelope.sent)
     }
 
-    /// Writes the log atomically, creating `configDirectory` if needed. Losing this file is
+    /// Writes the log atomically; throws if `configDirectory` is missing. Losing this file is
     /// safe — the worst case is re-sending webmentions the targets already received, which the
     /// protocol treats as an update.
     public func save(to configDirectory: URL) throws {
-        try Self.fileStore(in: configDirectory).save(Envelope(sent: sent))
+        try Self.fileStore(in: configDirectory).saveIntoExistingDirectory(Envelope(sent: sent))
     }
 
     /// Pairs from `plan`'s entries not already recorded as sent.
