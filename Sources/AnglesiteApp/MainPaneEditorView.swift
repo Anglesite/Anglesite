@@ -150,11 +150,17 @@ struct MainPaneEditorView: View {
 
     /// A failed save keeps the editor (and the unsaved text) on screen, so the failure shows as a
     /// notice above it rather than replacing it (#2292). It clears on the next successful save,
-    /// and Discard Changes is the way out when the save keeps failing.
+    /// and Discard Changes is the way out when the save keeps failing. Same "Couldn't Save
+    /// Changes" headline as the inspector's `SaveFailureBanner` (#2317).
     private func saveFailureNotice(_ message: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Label {
-                Text(message)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Couldn't Save Changes").bold()
+                    Text(message)
+                }
+                // One VoiceOver item: "Couldn't Save Changes. <message>".
+                .accessibilityElement(children: .combine)
             } icon: {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
             }

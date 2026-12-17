@@ -26,6 +26,8 @@ struct SaveFailureBanner: View {
                         .font(.callout)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                // One VoiceOver item: "Couldn't Save Changes. <summary>", then Try Again.
+                .accessibilityElement(children: .combine)
                 Spacer()
                 Button("Try Again", action: onTryAgain)
             }
