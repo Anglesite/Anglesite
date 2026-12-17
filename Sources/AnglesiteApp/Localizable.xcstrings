@@ -784,6 +784,9 @@
     "Anglesite can't show its effects because part of the app is missing." : {
 
     },
+    "Anglesite can't show or change these settings because this site's information file is damaged." : {
+
+    },
     "Anglesite can't tell where this EmDash site keeps its images, so it can't connect it." : {
 
     },
@@ -1264,6 +1267,9 @@
     "Anglesite couldn't save the token." : {
 
     },
+    "Anglesite couldn't save the website language because this site's information file is damaged." : {
+
+    },
     "Anglesite couldn't save the website language." : {
 
     },
@@ -1283,6 +1289,9 @@
 
     },
     "Anglesite couldn't save your UTM campaigns." : {
+
+    },
+    "Anglesite couldn't save your Workers plan choice because this site's information file is damaged." : {
 
     },
     "Anglesite couldn't save your Workers plan choice." : {
