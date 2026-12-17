@@ -48,15 +48,23 @@ public struct SemanticIndexCache: Sendable {
     /// Acceptable while the cache is unwired in production; move the read off-actor when the
     /// per-site cache is enabled (see `SemanticRanker.persist`).
     public func load(expectedDimension: Int) -> [String: Entry] {
-        guard let data = try? Data(contentsOf: fileURL),
-              let entries = try? JSONDecoder().decode([LenientEntry].self, from: data) else {
-            return [:]
-        }
         var out: [String: Entry] = [:]
-        for entry in entries.compactMap(\.entry) where entry.dimension == expectedDimension {
+        for entry in store.loadOrDefault([]) where entry.dimension == expectedDimension {
             out[entry.docID] = entry
         }
         return out
+    }
+
+    /// The cache file, written with a plain `JSONEncoder()` (compact, unsorted keys) as it always
+    /// has been (#2541) — the entries carry no `Date`, so only the output formatting needs to
+    /// override `CodableFileStore.json`'s default. Decoding goes through ``LenientEntry`` so one
+    /// malformed entry is dropped rather than failing the whole file.
+    private var store: CodableFileStore<[Entry]> {
+        CodableFileStore(
+            fileURL: fileURL,
+            encode: { entries in try JSONEncoder().encode(entries) },
+            decode: { data in try JSONDecoder().decode([LenientEntry].self, from: data).compactMap(\.entry) }
+        )
     }
 
     /// Decodes an array element to `Entry?`, swallowing a per-element decode failure so one bad
@@ -70,9 +78,6 @@ public struct SemanticIndexCache: Sendable {
 
     /// Atomically writes the entries, creating the parent directory if needed.
     public func save(_ entries: [String: Entry]) throws {
-        try FileManager.default.createDirectory(
-            at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let data = try JSONEncoder().encode(entries.values.sorted { $0.docID < $1.docID })
-        try data.write(to: fileURL, options: .atomic)
+        try store.save(entries.values.sorted { $0.docID < $1.docID })
     }
 }

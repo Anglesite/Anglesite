@@ -47,19 +47,21 @@ public struct TemplateScriptsBaseline: Codable, Equatable, Sendable {
     /// Never fails — an absent or corrupt baseline file reads as "no baseline recorded for any
     /// file yet," which is exactly the legacy-site case the checker already handles explicitly.
     public static func load(from configDirectory: URL) -> TemplateScriptsBaseline {
-        let url = configDirectory.appendingPathComponent(filename)
-        guard let data = try? Data(contentsOf: url),
-              let decoded = try? JSONDecoder().decode(TemplateScriptsBaseline.self, from: data)
-        else { return TemplateScriptsBaseline() }
-        return decoded
+        fileStore(in: configDirectory).loadOrDefault(TemplateScriptsBaseline())
     }
 
     /// Writes the baseline atomically into `configDirectory` — unlike ``load(from:)`` this does
     /// throw, since silently losing a just-reconciled baseline would re-prompt the owner about
     /// divergences they already resolved.
+    ///
+    /// Throws if `configDirectory` is missing rather than recreating it.
     public func save(to configDirectory: URL) throws {
-        let url = configDirectory.appendingPathComponent(Self.filename)
-        let data = try JSONEncoder().encode(self)
-        try data.write(to: url, options: .atomic)
+        try Self.fileStore(in: configDirectory).saveIntoExistingDirectory(self)
+    }
+
+    /// The record file, written compact with unsorted keys as a plain `JSONEncoder()` always
+    /// wrote it, so existing files keep the same bytes (#2541). It holds no dates.
+    private static func fileStore(in configDirectory: URL) -> CodableFileStore<TemplateScriptsBaseline> {
+        .json(fileURL: configDirectory.appendingPathComponent(filename), outputFormatting: [])
     }
 }

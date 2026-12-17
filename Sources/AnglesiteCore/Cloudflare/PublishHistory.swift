@@ -94,13 +94,13 @@ public actor PublishHistoryStore {
     /// Every this-many-th stored manifest is written whole rather than as changes.
     public static let fullManifestInterval = 20
 
-    private struct HistoryFile: Codable {
+    private struct HistoryFile: Codable, Sendable {
         var version = 1
         var entries: [PublishHistoryEntry] = []
     }
 
     /// A stored manifest: `full`, or `set`/`removed` relative to the manifest stored as `base`.
-    private struct StoredManifest: Codable, Equatable {
+    private struct StoredManifest: Codable, Equatable, Sendable {
         var base: String?
         /// Distance from the nearest full map (0 for a full map).
         var depth: Int
@@ -124,27 +124,20 @@ public actor PublishHistoryStore {
     private var sizesURL: URL { manifestsURL.appendingPathComponent("files.json") }
     private func manifestURL(_ key: String) -> URL { manifestsURL.appendingPathComponent("\(key).json") }
 
-    private static func encoder() -> JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        encoder.dateEncodingStrategy = .iso8601
-        return encoder
+    /// The store for one of this type's files (the history, a stored manifest, or the sizes
+    /// map). They have always been written compact with sorted keys (#2541), so this passes
+    /// `[.sortedKeys]` instead of `CodableFileStore.json`'s pretty-printed default; ISO 8601
+    /// dates match the default.
+    private func fileStore<T: Codable & Sendable>(_ type: T.Type, at url: URL) -> CodableFileStore<T> {
+        .json(fileURL: url, fileManager: fileManager, outputFormatting: [.sortedKeys])
     }
 
-    private static func decoder() -> JSONDecoder {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return decoder
+    private func read<T: Codable & Sendable>(_ type: T.Type, from url: URL) throws -> T? {
+        try fileStore(type, at: url).load()
     }
 
-    private func read<T: Decodable>(_ type: T.Type, from url: URL) throws -> T? {
-        guard fileManager.fileExists(atPath: url.path) else { return nil }
-        return try Self.decoder().decode(type, from: Data(contentsOf: url))
-    }
-
-    private func write<T: Encodable>(_ value: T, to url: URL) throws {
-        try fileManager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Self.encoder().encode(value).write(to: url, options: .atomic)
+    private func write<T: Codable & Sendable>(_ value: T, to url: URL) throws {
+        try fileStore(T.self, at: url).save(value)
     }
 
     /// Every entry, oldest first. Empty when nothing has been recorded or the file can't be read.

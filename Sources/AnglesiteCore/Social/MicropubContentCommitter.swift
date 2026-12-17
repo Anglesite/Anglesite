@@ -20,14 +20,23 @@ public enum MicropubContentCommitter {
 
     private static let stateFileName = "micropubSync.json"
 
+    /// The state file in `configDirectory`. It has always been written compact with sorted keys
+    /// (#2541), so it passes `[.sortedKeys]` instead of `CodableFileStore.json`'s pretty-printed
+    /// default. The state holds no `Date`, so the date strategies change nothing.
+    private static func syncStateStore(
+        in configDirectory: URL, fileManager: FileManager = .default
+    ) -> CodableFileStore<SyncState> {
+        .json(
+            fileURL: configDirectory.appendingPathComponent(stateFileName),
+            fileManager: fileManager,
+            outputFormatting: [.sortedKeys]
+        )
+    }
+
     /// Reads the persisted post-URL → `Source/`-relative-path mapping from
     /// `configDirectory/micropubSync.json`, or `[:]` if the file is missing or unreadable.
     public static func readSyncState(from configDirectory: URL) -> SyncState {
-        let url = configDirectory.appendingPathComponent(stateFileName)
-        guard let data = try? Data(contentsOf: url),
-              let state = try? JSONDecoder().decode(SyncState.self, from: data)
-        else { return [:] }
-        return state
+        syncStateStore(in: configDirectory).loadOrDefault([:])
     }
 
     /// Writes `state` to `configDirectory/micropubSync.json`, creating `configDirectory` if
@@ -43,12 +52,7 @@ public enum MicropubContentCommitter {
     public static func writeSyncState(
         _ state: SyncState, to configDirectory: URL, fileManager: FileManager = .default
     ) throws {
-        let url = configDirectory.appendingPathComponent(stateFileName)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        let data = try encoder.encode(state)
-        try fileManager.createDirectory(at: configDirectory, withIntermediateDirectories: true)
-        try data.write(to: url, options: .atomic)
+        try syncStateStore(in: configDirectory, fileManager: fileManager).save(state)
     }
 
     /// Resolves the relative path a post should be written to: the path already recorded in

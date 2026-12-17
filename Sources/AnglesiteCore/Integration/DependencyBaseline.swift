@@ -13,17 +13,20 @@ public enum DependencyBaseline {
     /// `nil` (not a throw) when the file is absent or unreadable — that's the
     /// normal "no baseline yet" case the 3-way diff's legacy fallback handles.
     public static func load(from configDirectory: URL) -> [String: String]? {
-        let url = configDirectory.appendingPathComponent(filename)
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode([String: String].self, from: data)
+        try? fileStore(in: configDirectory).load()
     }
 
     /// Atomically replaces the baseline with `packages`. Written at scaffold time and again by
     /// ``DependencySyncApplier`` after an accepted update, so the *next* 3-way diff treats the
-    /// just-applied ranges as "never touched by the user" rather than re-offering them.
+    /// just-applied ranges as "never touched by the user" rather than re-offering them. Throws
+    /// if `configDirectory` is missing rather than recreating it.
     public static func save(_ packages: [String: String], to configDirectory: URL) throws {
-        let url = configDirectory.appendingPathComponent(filename)
-        let data = try JSONEncoder().encode(packages)
-        try data.write(to: url, options: .atomic)
+        try fileStore(in: configDirectory).saveIntoExistingDirectory(packages)
+    }
+
+    /// The baseline file, written compact with unsorted keys as a plain `JSONEncoder()` always
+    /// wrote it (#2541). It holds no dates.
+    private static func fileStore(in configDirectory: URL) -> CodableFileStore<[String: String]> {
+        .json(fileURL: configDirectory.appendingPathComponent(filename), outputFormatting: [])
     }
 }

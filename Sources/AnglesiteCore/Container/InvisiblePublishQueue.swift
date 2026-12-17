@@ -61,7 +61,7 @@ public actor InvisiblePublishQueue {
     /// racing a real timer against actor scheduling under CI load (#762).
     public typealias Sleep = @Sendable (Duration) async throws -> Void
 
-    private struct Record: Codable {
+    private struct Record: Codable, Sendable {
         static let currentVersion = 1
 
         let version: Int
@@ -75,7 +75,10 @@ public actor InvisiblePublishQueue {
     /// directory (never inside the `Source/` git repo — see the type doc).
     public static let filename = "invisible-publish-queue.json"
 
-    private let recordURL: URL
+    /// The pending-marker file. Written compact, with unsorted keys and `Date`'s default
+    /// (seconds since 2001) encoding, as a plain `JSONEncoder()` always wrote it, so a marker left
+    /// by an earlier build still reads back the same (#2541).
+    private let recordStore: CodableFileStore<Record>
     private let debounce: Duration
     private let publisher: Publisher
     private let onStateChange: StateObserver?
@@ -110,7 +113,11 @@ public actor InvisiblePublishQueue {
         now: @escaping @Sendable () -> Date = { Date.now },
         sleep: @escaping Sleep = { try await Task.sleep(for: $0) }
     ) {
-        self.recordURL = configDirectory.appendingPathComponent(Self.filename)
+        self.recordStore = .json(
+            fileURL: configDirectory.appendingPathComponent(Self.filename),
+            outputFormatting: [],
+            dateEncodingStrategy: .deferredToDate,
+            dateDecodingStrategy: .deferredToDate)
         self.debounce = debounce
         self.publisher = publisher
         self.onStateChange = onStateChange
@@ -307,20 +314,17 @@ public actor InvisiblePublishQueue {
     /// paused), so a published, unpaused site leaves no file behind.
     private func persistRecord() {
         guard isPending || isPaused else {
-            try? FileManager.default.removeItem(at: recordURL)
+            try? FileManager.default.removeItem(at: recordStore.url)
             return
         }
         let record = Record(
             version: Record.currentVersion, pending: isPending, lastEditedAt: lastEditedAt,
             paused: isPaused ? true : nil)
-        guard let data = try? JSONEncoder().encode(record) else { return }
-        try? FileManager.default.createDirectory(at: recordURL.deletingLastPathComponent(),
-                                                 withIntermediateDirectories: true)
-        try? data.write(to: recordURL, options: .atomic)
+        // Best effort, as before: a failed write only loses the "publish when back online" hint.
+        try? recordStore.save(record)
     }
 
     private func loadRecord() -> Record? {
-        guard let data = try? Data(contentsOf: recordURL) else { return nil }
-        return try? JSONDecoder().decode(Record.self, from: data)
+        try? recordStore.load()
     }
 }
