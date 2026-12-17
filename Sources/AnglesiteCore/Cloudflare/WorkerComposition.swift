@@ -56,6 +56,11 @@ public enum WorkerComposition {
     /// silently diverge from another.
     public static let indieauthWorkerID = "indieauth"
 
+    /// Where the social endpoints' D1 migrations live in the site (`AUTH_DB` and `EXPERIMENTS_DB`),
+    /// relative to its root: the `migrations_dir` wrangler reads, and the directory `cf d1
+    /// migrations apply` is given (#2081).
+    public static let socialMigrationsDirectory = "worker/migrations"
+
     /// `@dwk/webmention`'s catalog id — like `indieauthWorkerID`, composition keys off this
     /// directly for the receiver's three bespoke bindings (`WEBMENTION_INBOX`, the Queue,
     /// `SITE_URL`), since those binding names are part of `@dwk/webmention`'s public composition
@@ -564,18 +569,18 @@ public enum WorkerComposition {
         // migrations-apply call) still gets the experiments schema applied.
         if hasRunningExperiment {
             lines.append(contentsOf: d1Block(
-                binding: "EXPERIMENTS_DB", siteName: siteName, migrationsDir: "worker/migrations",
+                binding: "EXPERIMENTS_DB", siteName: siteName, migrationsDir: socialMigrationsDirectory,
                 id: resources.d1DatabaseID, projectRoot: projectRoot))
-            recordD1("EXPERIMENTS_DB", migrationsDir: rooted("worker/migrations", projectRoot: projectRoot))
+            recordD1("EXPERIMENTS_DB", migrationsDir: rooted(socialMigrationsDirectory, projectRoot: projectRoot))
         }
 
         // Keep the generic DB binding above for the other @dwk packages, while binding the same
         // per-site D1 database under AUTH_DB for authorization codes and issued-token state.
         if hasIndieauth {
             lines.append(contentsOf: d1Block(
-                binding: "AUTH_DB", siteName: siteName, migrationsDir: "worker/migrations",
+                binding: "AUTH_DB", siteName: siteName, migrationsDir: socialMigrationsDirectory,
                 id: resources.d1DatabaseID, projectRoot: projectRoot))
-            recordD1("AUTH_DB", migrationsDir: rooted("worker/migrations", projectRoot: projectRoot))
+            recordD1("AUTH_DB", migrationsDir: rooted(socialMigrationsDirectory, projectRoot: projectRoot))
         }
 
         // Same shared per-site D1 database as DB/AUTH_DB, bound a third time under

@@ -244,14 +244,19 @@ public actor EmDashDeployTarget: DeployTarget {
         if let failure = await pushEncryptionKeyIfMissing(tool: tool, context: context, environment: environment, source: source) {
             return failure
         }
-        return await provisionSocial(context: context, resources: resources, cache: workersPaidPlan)
+        let socialTool: SocialWorkerProvisionTarget.Tool =
+            tool == .cf ? .cf(accountID: environment["CLOUDFLARE_ACCOUNT_ID"]) : .wrangler
+        return await provisionSocial(context: context, resources: resources, cache: workersPaidPlan, tool: socialTool)
     }
 
     /// Provisions the site's social endpoints into this Worker (#2162), after EmDash's own
     /// resources, so every write of the config carries both. Their resources, secrets and D1
     /// migrations are the social Worker's, and are created the same way; only the config differs.
+    /// With `cf` (#2081) they're created with the same tool as EmDash's own, and their secrets go
+    /// with the deploy beside EmDash's key.
     private func provisionSocial(
-        context: DeployTargetContext, resources: EmDashWorkerConfig.Resources, cache: Bool
+        context: DeployTargetContext, resources: EmDashWorkerConfig.Resources, cache: Bool,
+        tool: SocialWorkerProvisionTarget.Tool
     ) async -> DeployCommand.Result? {
         guard let makeSocial else { return nil }
         let siteName = siteName
@@ -271,11 +276,17 @@ public actor EmDashDeployTarget: DeployTarget {
             }
             return toml
         }
-        let failure = await social.provision(context: context)
+        var failure = await social.provision(context: context, tool: tool)
         if let reason = writeFailure.latest {
             await LogCenter.shared.append(source: source, stream: .stderr, text: reason)
         }
         socialResources = await social.resources
+        let socialSecrets = await social.deploySecrets
+        deploySecrets.merge(socialSecrets) { own, _ in own }
+        if case .cf = tool, accountUnresolved, case .failed(let reason, let exitCode)? = failure,
+           Self.mentionsAccount(reason) {
+            failure = .failed(reason: reason + "\n\n" + Self.accountHint, exitCode: exitCode)
+        }
         return failure
     }
 
