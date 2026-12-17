@@ -59,7 +59,21 @@ struct ConfigLedgerByteCompatibilityTests {
     @Test func importReportMissingFileStillThrows() throws {
         let dir = try makeConfigDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
-        #expect(throws: (any Error).self) { try ImportReport.load(from: dir) }
+        let error = #expect(throws: CocoaError.self) { try ImportReport.load(from: dir) }
+        #expect(error?.code == .fileReadNoSuchFile)
+    }
+
+    /// Saving into a missing `Config/` still throws, as `Data.write` did, rather than recreating
+    /// it (which would leave a stray package directory behind a moved or trashed site).
+    @Test func importReportSaveWithoutConfigDirectoryStillThrows() throws {
+        let parent = try makeConfigDirectory()
+        defer { try? FileManager.default.removeItem(at: parent) }
+        let missing = parent.appendingPathComponent("Moved.anglesite/Config", isDirectory: true)
+        let report = ImportReport(plan: ImportPlan(counts: [:], imageCount: 0, problems: [], skippedURLs: [],
+                                                   rungBreakdown: [:], seeds: SiteConfigSeeds(siteName: "Site")),
+                                  writtenPaths: [], installedImagePaths: [], redirects: [], writeProblems: [])
+        #expect(throws: CocoaError.self) { try report.save(to: missing) }
+        #expect(!FileManager.default.fileExists(atPath: parent.appendingPathComponent("Moved.anglesite").path))
     }
 
     @Test func standardSitePublishLog() throws {

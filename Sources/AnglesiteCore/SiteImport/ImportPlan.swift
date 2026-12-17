@@ -131,12 +131,21 @@ public struct ImportReport: Codable, Sendable, Equatable {
     }
 
     /// Saves the report as pretty-printed, sorted-keys JSON to
-    /// `configDirectory/import-report.json`, creating `configDirectory` if needed.
+    /// `configDirectory/import-report.json`.
     /// - Parameter configDirectory: The site's `Config/` directory.
-    /// - Throws: Any error `JSONEncoder` raises encoding the report, or from writing the file.
+    /// - Throws: `CocoaError(.fileNoSuchFile)` if `configDirectory` is missing, or any error from
+    ///   encoding the report or writing the file.
     public func save(to configDirectory: URL) throws {
         // Atomic (CodableFileStore always is): a report half-written by an interrupted run would
         // fail `load(from:)` outright, leaving the owner with no record of an import that did happen.
+        // It has always thrown when `Config/` is gone (the site moved or was trashed mid-import);
+        // `CodableFileStore.save` would recreate it and leave a stray package directory behind.
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: configDirectory.path, isDirectory: &isDirectory),
+              isDirectory.boolValue
+        else {
+            throw CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: configDirectory.path])
+        }
         try Self.fileStore(in: configDirectory).save(self)
     }
 
