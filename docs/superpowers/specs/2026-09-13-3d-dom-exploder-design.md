@@ -257,14 +257,18 @@ exploder until the next rebuild.
   disabled until `hasWebView`.
 - **`PreviewModel.toggleDomExploder()`** evaluates
   `window.__anglesiteDomExploder?.toggle()` on the web view. The model keeps
-  an `isDomExploderOpen` mirror, reset to `false` on every navigation
-  (`didFinish`), because a reload discards the injected stage anyway.
+  an `isDomExploderOpen` mirror, reset to `false` on every committed
+  navigation (`didCommit`), because a reload discards the injected stage
+  anyway. Commit, not finish: a navigation that commits and then fails never
+  finishes, but the old page and its stage are already gone.
 - **JS → native.** A dedicated `WKScriptMessageHandler` namespace,
   `domExploder`, added to `WebViewBridge.localDevConfiguration` as a third
   optional `domExploderHandler:` parameter (defaulting to `nil`, like the
-  existing two). `PreviewView` passes it **unconditionally** — not tied to
-  edit mode the way `wysiwygHandler` is — so the exploder is available
-  whenever the main preview is. The other two call sites,
+  existing two). `PreviewView` passes it whenever the Debug Pane menu is
+  visible — not tied to edit mode the way `wysiwygHandler` is — so the
+  exploder is available whenever the main preview is. With the Debug Pane
+  hidden it passes none, so a page can't write lines into the Debug Pane
+  log through a channel no menu item uses. The other two call sites,
   `ComponentEditorCanvasPane.swift` and `AnglesiteMobile/EditSiteScreen.swift`,
   keep passing only `handler:` and are deliberately out of v1: they get the
   inert JS global from the shared bundle but nothing native ever calls

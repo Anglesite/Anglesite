@@ -19,11 +19,11 @@ struct PreviewModelDomExploderTests {
         #expect(!model.isDomExploderOpen)
     }
 
-    @Test("a finished navigation resets the mirror, since the new page starts closed")
+    @Test("a committed navigation resets the mirror, since the new page starts closed")
     func navigationResets() {
         let model = PreviewModel(runtime: UnavailableSiteRuntime(reason: "test"))
         model.domExploderStateChanged(open: true)
-        model.previewDidNavigate()
+        model.previewDidCommitNavigation()
         #expect(!model.isDomExploderOpen)
     }
 

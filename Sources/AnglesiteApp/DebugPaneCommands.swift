@@ -39,3 +39,9 @@ struct DebugPaneCommands: Commands {
         focusedPreview?.isDomExploderOpen == true ? "Collapse DOM" : "Explode DOM"
     }
 }
+
+extension EnvironmentValues {
+    /// `AnglesiteApp.debugPaneMenuVisible`, published to each site window. The 3D DOM exploder's
+    /// page channel follows it, so a hidden Debug Pane also means no `domExploder` handler (#1999).
+    @Entry var debugPaneEnabled: Bool = false
+}

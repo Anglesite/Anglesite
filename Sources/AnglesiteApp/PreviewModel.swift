@@ -702,11 +702,11 @@ final class PreviewModel {
     /// Collapse DOM reads for its title. Fed by the exploder's own `state` messages
     /// (`domExploderStateChanged(open:)`), never set optimistically by the toggle, because the
     /// exploder can also close itself (Escape, its close button) and the toggle no-ops when the
-    /// engine bundle isn't on the page. Reset to `false` on every finished navigation and when
+    /// engine bundle isn't on the page. Reset to `false` on every committed navigation and when
     /// the web view goes away: a new page starts with the exploder closed.
     private(set) var isDomExploderOpen = false
 
-    /// View ▸ Explode DOM / Collapse DOM (⌥⌘E). Asks the page to open or close the exploder; the
+    /// View ▸ Explode DOM / Collapse DOM (⌃⌥⌘E). Asks the page to open or close the exploder; the
     /// page answers with a `state` message. No-ops when the web view doesn't exist yet.
     func toggleDomExploder() {
         webView?.evaluateJavaScript("void window.__anglesiteDomExploder?.toggle()")
@@ -717,9 +717,12 @@ final class PreviewModel {
         isDomExploderOpen = open
     }
 
-    /// Called from `PreviewView`'s finished-navigation callback: the page's injected JS, the
-    /// exploder included, was just thrown away and came back closed.
-    func previewDidNavigate() {
+    /// Called from `PreviewView`'s committed-navigation callback: the old page's injected JS, the
+    /// exploder included, was just thrown away, and the new page starts with it closed. Commit,
+    /// not finish, is the point where that happens: a navigation that commits and then fails
+    /// (`didFail`) never finishes, but the old page is already gone, so a reset on finish alone
+    /// would leave the title on Collapse DOM (#2543 review).
+    func previewDidCommitNavigation() {
         isDomExploderOpen = false
     }
 

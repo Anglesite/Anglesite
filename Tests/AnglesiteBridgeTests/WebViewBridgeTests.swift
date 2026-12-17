@@ -47,16 +47,26 @@ struct WebViewBridgeTests {
         config.userContentController.add(handler, name: WebViewBridge.scriptMessageNamespace)
     }
 
-    @Test("localDevConfiguration registers the DOM exploder handler under its own namespace (#1999)")
-    func localDevConfigurationRegistersDomExploderNamespace() {
-        let handler = DomExploderScriptHandler()
-        let config = WebViewBridge.localDevConfiguration(domExploderHandler: handler)
+    @Test("localDevConfiguration exposes the DOM exploder handler to page script (#1999)")
+    func localDevConfigurationExposesDomExploderHandler() async throws {
         #expect(WebViewBridge.domExploderMessageNamespace == "domExploder")
-        // Same proof as above: the re-add only succeeds because the name was registered and then
-        // removed.
-        config.userContentController.removeScriptMessageHandler(forName: WebViewBridge.domExploderMessageNamespace)
-        config.userContentController.add(handler, name: WebViewBridge.domExploderMessageNamespace)
+        // A page only sees a handler that was really registered, so this fails if
+        // `localDevConfiguration` drops the registration (#2543 review). A remove-then-add check
+        // can't: removing a name that was never added is a silent no-op.
+        let config = WebViewBridge.localDevConfiguration(domExploderHandler: DomExploderScriptHandler())
+        #expect(try await PageProbe.evaluate(Self.domExploderProbe, in: config) == "function")
     }
+
+    @Test("localDevConfiguration leaves the DOM exploder handler out when none is given (#1999)")
+    func localDevConfigurationOmitsDomExploderHandler() async throws {
+        // The Release gate: with the Debug Pane hidden the app passes no handler, and the page
+        // must have no `domExploder` channel at all.
+        let config = WebViewBridge.localDevConfiguration()
+        #expect(try await PageProbe.evaluate(Self.domExploderProbe, in: config) == "undefined")
+    }
+
+    private static let domExploderProbe =
+        "typeof window.webkit?.messageHandlers?.domExploder?.postMessage"
 
     @available(macOS 15.0, *)
     @Test("Enable Writing Tools opts the configuration into the complete behavior (#91)")
@@ -101,3 +111,47 @@ struct WebViewBridgeTests {
 /// Anchors `Bundle(for:)` to the test bundle. Swift Testing suites are structs, so there's no
 /// `XCTestCase` subclass to hand to `Bundle(for:)` — this class stands in for that.
 private final class BundleAnchor {}
+
+/// Loads a blank page in a `WKWebView` built from a configuration, then evaluates a script that
+/// returns a string. Fails, rather than hanging the run, when WebKit never finishes the load.
+@MainActor
+private final class PageProbe: NSObject, WKNavigationDelegate {
+    private var loaded: CheckedContinuation<Bool, Never>?
+
+    struct LoadFailed: Error {}
+
+    static func evaluate(_ script: String, in configuration: WKWebViewConfiguration) async throws -> String? {
+        let probe = PageProbe()
+        let webView = WKWebView(frame: .zero, configuration: configuration)
+        webView.navigationDelegate = probe
+        let didLoad = await withCheckedContinuation { continuation in
+            probe.loaded = continuation
+            webView.loadHTMLString("<!doctype html><title>probe</title>", baseURL: nil)
+            Task { @MainActor [weak probe] in
+                try? await Task.sleep(for: .seconds(30))
+                probe?.finish(false)
+            }
+        }
+        guard didLoad else { throw LoadFailed() }
+        return try await webView.evaluateJavaScript(script) as? String
+    }
+
+    private func finish(_ didLoad: Bool) {
+        loaded?.resume(returning: didLoad)
+        loaded = nil
+    }
+
+    nonisolated func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        Task { @MainActor in finish(true) }
+    }
+
+    nonisolated func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        Task { @MainActor in finish(false) }
+    }
+
+    nonisolated func webView(
+        _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error
+    ) {
+        Task { @MainActor in finish(false) }
+    }
+}

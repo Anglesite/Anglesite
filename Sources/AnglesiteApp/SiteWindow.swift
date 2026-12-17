@@ -104,6 +104,8 @@ struct SiteWindow: View {
     /// The window's undo manager, published into the model so structural content operations and
     /// block-canvas edits register with Edit ▸ Undo (⌘Z) — see `SiteWindowModel.windowUndoManager`.
     @Environment(\.undoManager) private var undoManager
+    /// `AnglesiteApp.debugPaneMenuVisible`, which also gates the 3D DOM exploder's page channel.
+    @Environment(\.debugPaneEnabled) private var debugPaneEnabled
 
     init(
         siteID: String?,
@@ -2231,9 +2233,16 @@ struct SiteWindow: View {
                 // `SiteWindowModel.syncEditMode(afterNavigationTo:)`).
                 onPreviewNavigated: { url in
                     model.effectPlacementController.cancel()
-                    model.preview.previewDidNavigate()
                     model.syncEditMode(afterNavigationTo: url)
                 },
+                // The old page, with any open 3D DOM exploder, is gone once a navigation commits
+                // (#1999). Commit rather than finish, so a navigation that fails after commit
+                // still resets View ▸ Collapse DOM to Explode DOM.
+                onPreviewCommitted: { [preview = model.preview] in
+                    preview.previewDidCommitNavigation()
+                },
+                // Hidden with the Debug Pane menu: no handler, no exploder messages (#1999).
+                domExploderEnabled: debugPaneEnabled,
                 // The 3D DOM exploder's open/closed reports (#1999), which keep View ▸ Explode
                 // DOM / Collapse DOM truthful when the exploder closes itself (Escape).
                 onDomExploderStateChanged: { [preview = model.preview] open in

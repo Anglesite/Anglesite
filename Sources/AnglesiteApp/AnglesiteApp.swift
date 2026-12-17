@@ -347,6 +347,7 @@ struct AnglesiteApp: App {
                 runtimeFactory: LiveSiteRuntimeFactory(),
                 contentIndexerStore: appDelegate.contentIndexerStore
             )
+                .environment(\.debugPaneEnabled, debugPaneMenuVisible)
                 .frame(minWidth: 960, minHeight: 600)
         }
         .windowStyle(.titleBar)
