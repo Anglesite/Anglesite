@@ -1503,11 +1503,13 @@ final class DeployModel {
             // #2095 slice 3: register/renew (or revoke) the site with the Workers Issues relay to
             // match what this publish deployed. Best-effort — its outcome goes to the Debug pane
             // and `Config/settings.plist`, never into the publish result.
+            let issuesSecrets: any SecretStore = presentation == .foreground ? keychain : keychain.withoutUserInteraction
             await WorkerIssuesReconciler.reconcileAfterPublish(
                 siteID: siteID, configDirectory: configDirectory, siteURL: communityActorSiteURL,
                 configStore: configStore,
-                secrets: presentation == .foreground ? keychain : keychain.withoutUserInteraction,
-                logCenter: logCenter)
+                secrets: issuesSecrets,
+                logCenter: logCenter,
+                automation: .live(secrets: issuesSecrets))
         } else {
             websubProvisioned = false
         }

@@ -1821,7 +1821,9 @@ final class PlistEditorModel {
 
     /// Whether the one-time Cloudflare automation step is still owed (#2095 slice 3): the site is
     /// registered with the relay, but the owner hasn't confirmed pointing an automation at it with
-    /// the current secret. Cloudflare has no documented API for automations yet (design §8 Q1).
+    /// the current secret. Publishing normally makes the automation itself
+    /// (`WorkerIssuesAutomationProvisioner`), which marks this done; the step stays as the fallback
+    /// when the Cloudflare sign-in can't manage alerts.
     var workerIssuesSetupPending: Bool {
         guard let workerIssuesRelay else { return false }
         return !workerIssuesRelay.automationConfirmed

@@ -60,4 +60,13 @@ struct AnglesiteTokenTemplateTests {
         #expect(!AnglesiteTokenTemplate.oauthScope
             .contains(AnglesiteTokenTemplate.artifactsPermissionGroup.key))
     }
+
+    /// #2095: same rule as Artifacts — the Observability key stays out of the live template until
+    /// it's verified; without it the Worker error reports automation falls back to the dashboard.
+    @Test("observabilityPermissionGroup is defined but not yet requested")
+    func observabilityPermissionGroupIsDefinedButNotYetRequested() {
+        #expect(AnglesiteTokenTemplate.observabilityPermissionGroup.type == "edit")
+        #expect(!AnglesiteTokenTemplate.permissionGroups
+            .contains { $0.key == AnglesiteTokenTemplate.observabilityPermissionGroup.key })
+    }
 }
