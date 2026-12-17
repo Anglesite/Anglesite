@@ -123,7 +123,7 @@ public enum WranglerInvocation {
     public static let notCloudflareToolchainExitCode: Int32 = 4
 
     /// The guest shell script a `.cfSubcommand` step runs (#2081 slice 4): the site's own `cf`
-    /// with the step's arguments as `"$@"`, only when ``cloudflareToolchainTest`` passes, and
+    /// with the step's arguments as `"$@"`, only when the internal `cloudflareToolchainTest` passes, and
     /// otherwise exit ``notCloudflareToolchainExitCode``. Never `npx cf`, which could fetch a `cf`
     /// the site didn't install. Its input is empty, so `cf` never waits on a prompt.
     public static let cfSubcommandScript =
