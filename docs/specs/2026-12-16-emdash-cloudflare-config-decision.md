@@ -109,7 +109,15 @@ The work is done in slices. Each slice is one PR that leaves `main` deployable.
      the EmDash key, and `cf d1 migrations apply <DATABASE_ID> --dir worker/migrations` runs once
      for `AUTH_DB` and `EXPERIMENTS_DB`, which are one database. Like the wrangler path, the social
      resources are created without a lookup by name first.
-5. **Local dev** (`ContainerizationControl` workers-dev) moves from `wrangler dev` to `cf dev`.
+5. **Local dev.** `cf dev` can't stand in for the separate `wrangler dev --local --config …`
+   session: it has no `--config` flag, reads only `cloudflare.config.ts` in its working
+   directory, and starts the project's framework dev command, which is `astro dev`. On adapter
+   15 that `astro dev` already runs the site's own Worker (`src/worker.ts`, which routes the
+   social endpoints) with the bindings in `cloudflare.config.ts`. So on a site with adapter 15
+   and `cf`, the preview stages `Config/cloudflare.config.ts` into its clone before `astro dev`
+   (`PreviewDevServer`), the local Worker URL is the preview URL, and no separate session
+   starts. Every other site keeps the `wrangler dev` session. The bindings stay local: the
+   Vite plugin simulates each one unless the config marks it remote, and the writer never does.
 
 Risks:
 

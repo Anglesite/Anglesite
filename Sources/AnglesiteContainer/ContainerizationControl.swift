@@ -77,6 +77,19 @@ public struct ContainerizationControl: LocalContainerControl {
         ref: String,
         onOutput: @escaping @Sendable (String, LogCenter.Stream) -> Void
     ) async throws -> LocalContainerSession {
+        try await start(siteID: siteID, sourceRepo: sourceRepo, ref: ref, previewWorkerConfig: nil, onOutput: onOutput)
+    }
+
+    /// See `LocalContainerControl.start(siteID:sourceRepo:ref:previewWorkerConfig:onOutput:)`:
+    /// the steps above, with `previewWorkerConfig` staged into the clone between the package
+    /// install and `astro dev` (#2081 slice 5).
+    public func start(
+        siteID: String,
+        sourceRepo: URL,
+        ref: String,
+        previewWorkerConfig: String?,
+        onOutput: @escaping @Sendable (String, LogCenter.Stream) -> Void
+    ) async throws -> LocalContainerSession {
         if let paused = await PausedContainerRegistry.shared.reclaim(siteID: siteID) {
             if let session = try? await resumeSession(siteID: siteID, entry: paused, onOutput: onOutput) {
                 return session
@@ -137,8 +150,12 @@ public struct ContainerizationControl: LocalContainerControl {
         do {
             // Hydrate deps from the image's baked toolchain (zero-install hardlink when the site's
             // lockfile matches the template; offline-first npm ci otherwise), then start astro.
-            try await runDetached(container, id: "astro", label: "astro", onOutput: onOutput, ["sh", "-lc",
-                "/usr/local/bin/anglesite-hydrate /workspace/site && cd /workspace/site && npx astro dev --port \(Self.previewPort) --host 127.0.0.1"])
+            // On a site with Cloudflare's adapter 15 and `cf`, `Config/cloudflare.config.ts` is
+            // staged after the install, so `astro dev` runs the site's own Worker (#2081 slice 5).
+            try await runDetached(container, id: "astro", label: "astro", onOutput: onOutput,
+                PreviewDevServer.launchArgv(
+                    siteDirectory: "/workspace/site", port: Int(Self.previewPort), host: "127.0.0.1",
+                    cloudflareConfig: previewWorkerConfig))
 
             // MCP sidecar: baked into the image at /usr/local/lib/anglesite-mcp/ by the two-stage
             // Dockerfile (scripts/vendor-container-image.sh stages the plugin's server/ dir into the

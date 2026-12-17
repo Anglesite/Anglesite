@@ -159,6 +159,22 @@ public protocol LocalContainerControl: Sendable {
         onOutput: @escaping @Sendable (String, LogCenter.Stream) -> Void
     ) async throws -> LocalContainerSession
 
+    /// Like `start(siteID:sourceRepo:ref:onOutput:)`, and stages `previewWorkerConfig`, the
+    /// site's app-owned `Config/cloudflare.config.ts`, into the guest clone before `astro dev`
+    /// starts (#2081 slice 5, `PreviewDevServer`). On a site with `@astrojs/cloudflare` 15 and
+    /// `cf`, the preview then runs the site's own Worker with its bindings, so its social
+    /// endpoints answer there. A resumed (paused) VM keeps the copy it staged when it booted.
+    ///
+    /// Defaults below to the 4-parameter `start`, ignoring the config, for conformers whose
+    /// preview has no Worker to run (the Podman control, test fakes).
+    func start(
+        siteID: String,
+        sourceRepo: URL,
+        ref: String,
+        previewWorkerConfig: String?,
+        onOutput: @escaping @Sendable (String, LogCenter.Stream) -> Void
+    ) async throws -> LocalContainerSession
+
     /// Stops the named container and every guest process it hosts. Teardown paths typically
     /// `try?` this — a stop that fails because the container is already gone isn't actionable.
     /// Keyed by `siteID`, not by container instance: a stale caller can stop a newer container
@@ -255,6 +271,17 @@ public protocol LocalContainerControl: Sendable {
 }
 
 extension LocalContainerControl {
+    /// Default for conformers that don't stage a Worker config: a plain `start`.
+    public func start(
+        siteID: String,
+        sourceRepo: URL,
+        ref: String,
+        previewWorkerConfig: String?,
+        onOutput: @escaping @Sendable (String, LogCenter.Stream) -> Void
+    ) async throws -> LocalContainerSession {
+        try await start(siteID: siteID, sourceRepo: sourceRepo, ref: ref, onOutput: onOutput)
+    }
+
     /// Default no-op — per the requirement's doc, only `ContainerizationControl`'s
     /// vmnet-backed network has shared state worth resetting; every other conformer inherits
     /// this and does nothing.

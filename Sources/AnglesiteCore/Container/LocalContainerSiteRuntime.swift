@@ -29,6 +29,9 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
     /// Local wrangler-dev URLs learned per site — lets a supervisor-driven post-restart
     /// `.running` re-attach the URL `startWorkersDev` returned (#699).
     private var workersDevURLs: [String: URL] = [:]
+    /// Sites whose last boot was handed a Worker config to stage (#2081 slice 5). Only these are
+    /// checked for a preview that runs its own Worker.
+    private var stagedPreviewWorkerConfig: Set<String> = []
     private var fileWatcher: (any SiteFileWatching)?
     /// What `HostSourceSync` last wrote into the guest, per path (#2242) — so a guest file that
     /// differs from its `HEAD` only because of an earlier sync still counts as untouched. Reset on
@@ -161,7 +164,11 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
     /// Output lands under its own `worker:<siteID>` source (not the container's shared
     /// `container:<siteID>`) so the Debug Pane's Source picker can isolate it, and status
     /// transitions are published to `statusCenter` under the package's display name (#699).
-    private func startWorkersDevIfActive(siteID: String, siteDirectory: URL) async -> URL? {
+    ///
+    /// On a site whose preview already runs its own Worker (#2081 slice 5,
+    /// `PreviewDevServer.servesWorkerTest`), no separate session starts: the local Worker URL is
+    /// `previewURL`, where `astro dev` answers the social endpoints too.
+    private func startWorkersDevIfActive(siteID: String, siteDirectory: URL, previewURL: URL?) async -> URL? {
         let packageURL = AnglesitePackage.packageRoot(fromSourceURL: siteDirectory)
         let configDirectory = AnglesitePackage(url: packageURL).configURL
         let settings = (try? await SiteConfigStore(configDirectory: configDirectory).load()) ?? SiteSettings()
@@ -173,6 +180,17 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
         let statusCenter = self.statusCenter
         let source = "worker:\(siteID)"
         let displayName = (try? AnglesitePackage(url: packageURL).readMarker().displayName) ?? siteID
+        if let previewURL, await previewServesWorker(siteID: siteID) {
+            // A session from before (an update after a staging change) would answer the same
+            // endpoints from stale code, so it goes.
+            try? await control.stopWorkersDev(siteID: siteID)
+            await logCenter.append(
+                source: source, stream: .stdout,
+                text: "the site's Worker runs in the preview (cloudflare.config.ts), so no separate local Worker session starts")
+            workersDevURLs[siteID] = previewURL
+            await statusCenter.update(siteID: siteID, displayName: displayName, status: .running(url: previewURL))
+            return previewURL
+        }
         await statusCenter.update(siteID: siteID, displayName: displayName, status: .starting)
         do {
             let url = try await control.startWorkersDev(
@@ -196,6 +214,18 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
             await statusCenter.update(siteID: siteID, displayName: displayName, status: .failed(reason: "\(error)"))
             return nil
         }
+    }
+
+    /// Whether this site's preview runs its own Worker (#2081 slice 5): only when the boot staged
+    /// a Worker config, then checked in the guest (`PreviewDevServer.servesWorkerTest`), because
+    /// only the guest knows whether its installed packages read the file. A failed check reads
+    /// as no, which keeps the separate session as before.
+    private func previewServesWorker(siteID: String) async -> Bool {
+        guard stagedPreviewWorkerConfig.contains(siteID) else { return false }
+        let result = try? await control.exec(
+            siteID: siteID, argv: ["sh", "-c", PreviewDevServer.servesWorkerTest],
+            environment: [:], workingDirectory: "/workspace/site", onOutput: { _, _ in })
+        return result?.exitCode == 0
     }
 
     /// Maps supervisor-driven transitions (#699) into `statusCenter` rows. `.running` re-attaches
@@ -244,7 +274,10 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
             await statusCenter.remove(siteID: siteID)
             workersDevURL = nil
         } else {
-            workersDevURL = await startWorkersDevIfActive(siteID: siteID, siteDirectory: siteDirectory)
+            var previewURL: URL?
+            if case .ready(let readySiteID, let url, _) = stateMachine.state, readySiteID == siteID { previewURL = url }
+            workersDevURL = await startWorkersDevIfActive(
+                siteID: siteID, siteDirectory: siteDirectory, previewURL: previewURL)
         }
         guard stateMachine.isCurrent(gen), activeSiteID == siteID else { return }
         if case .ready(let readySiteID, let url, _) = stateMachine.state, readySiteID == siteID {
@@ -440,13 +473,25 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
 
         var containerStarted = false
         do {
+            // The app-owned Worker config (#2081 slice 5): staged into the guest clone so an
+            // adapter 15 + `cf` site's `astro dev` runs its own Worker. `nil` until the first
+            // publish writes it, and for every site that isn't EmDash.
+            let packageURL = AnglesitePackage.packageRoot(fromSourceURL: siteDirectory)
+            let previewWorkerConfig = CloudflareConfigFile.read(
+                configDirectory: AnglesitePackage(url: packageURL).configURL)
             let session = try await control.start(
                 siteID: siteID, sourceRepo: siteDirectory, ref: ref,
+                previewWorkerConfig: previewWorkerConfig,
                 onOutput: { line, stream in
                     installFailureScanner.ingest(line: line)
                     continuation.yield((line, stream))
                 })
             containerStarted = true
+            if previewWorkerConfig != nil {
+                stagedPreviewWorkerConfig.insert(siteID)
+            } else {
+                stagedPreviewWorkerConfig.remove(siteID)
+            }
             guard stateMachine.isCurrent(gen) else { await abandonSupersededAttempt(); return }
             do {
                 try await connect(mcpClient, session.mcpURL)
@@ -486,7 +531,8 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
             // toggle yet (no Workers tab exists to trigger one — #700c). A start failure here
             // degrades to `workersDevURL: nil` rather than failing the whole runtime — wrangler-
             // dev is an add-on capability, unlike the MCP connection above.
-            let workersDevURL = await self.startWorkersDevIfActive(siteID: siteID, siteDirectory: siteDirectory)
+            let workersDevURL = await self.startWorkersDevIfActive(
+                siteID: siteID, siteDirectory: siteDirectory, previewURL: session.previewURL)
             // Unlike every earlier `stateMachine.isCurrent(gen)` guard in this method,
             // `activeSiteID`/`activeSiteDirectory`/`containerTerminationLease` are already assigned
             // above by the time this await returns — a superseding stop()/start() during it
@@ -587,6 +633,7 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
             // Explicit, not just supervisor-event-driven: the fake controls in tests never emit
             // .stopped, and a real teardown must never leave a stale row either way (#699).
             workersDevURLs[id] = nil
+            stagedPreviewWorkerConfig.remove(id)
             await statusCenter.remove(siteID: id)
         }
         containerTerminationLease?.release()

@@ -11,6 +11,9 @@ public actor FakeLocalContainerControl: LocalContainerControl {
     public private(set) var stopped: [String] = []
     public private(set) var suspended: [String] = []
     public private(set) var startedRepos: [(siteID: String, repo: URL, ref: String)] = []
+    /// The `previewWorkerConfig` each `start` was handed (#2081 slice 5), `nil` for the
+    /// 4-parameter overload.
+    public private(set) var previewWorkerConfigs: [String?] = []
     /// Overrides `LocalContainerControl`'s default no-op so tests can assert
     /// `resetNetworking()` calls actually reach the control, not just that the call compiles.
     public private(set) var resetNetworkingCallCount = 0
@@ -71,6 +74,11 @@ public actor FakeLocalContainerControl: LocalContainerControl {
         startWorkersDevStdoutLines = lines
     }
 
+    /// Actor-isolated setter, same reason as `setStartWorkersDevResult`.
+    public func setExecResult(_ result: ContainerExecResult) {
+        execResult = result
+    }
+
     /// `startResult` defaults to a fixed successful session — `AnglesiteRemoteTests`' bare
     /// `FakeLocalContainerControl()` never configures it.
     public init(
@@ -99,8 +107,21 @@ public actor FakeLocalContainerControl: LocalContainerControl {
         onOutput: @escaping @Sendable (String, LogCenter.Stream) -> Void
     ) async throws -> LocalContainerSession {
         startedRepos.append((siteID, sourceRepo, ref))
+        previewWorkerConfigs.append(nil)
         for line in startStdoutLines { onOutput(line, .stdout) }
         return try startResult.get()
+    }
+
+    public func start(
+        siteID: String,
+        sourceRepo: URL,
+        ref: String,
+        previewWorkerConfig: String?,
+        onOutput: @escaping @Sendable (String, LogCenter.Stream) -> Void
+    ) async throws -> LocalContainerSession {
+        let session = try await start(siteID: siteID, sourceRepo: sourceRepo, ref: ref, onOutput: onOutput)
+        previewWorkerConfigs[previewWorkerConfigs.count - 1] = previewWorkerConfig
+        return session
     }
 
     public func stop(siteID: String) async throws { stopped.append(siteID) }
