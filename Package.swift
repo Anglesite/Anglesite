@@ -495,23 +495,25 @@ packageDependencies.append(
 // pinning to anglesite/main's tip would silently pick up unreviewed future commits. Bump
 // deliberately.
 //
-// Fork-tracking plan (#1804): `anglesite/main` carries 10 substantive commits beyond upstream's
+// Fork-tracking plan (#1804): `anglesite/main` carries 11 substantive commits beyond upstream's
 // `develop` — the unborn-HEAD commit fix, defaultSignature(), remove/headHasEntry/
 // restorePathFromHEAD (delete+undo), push/addAll/aheadBehind/addRemote (backup/publish),
 // sandboxed remote/credential/error hardening, the #994 GIT_THREADS threading fix, git-bundle
-// read support (#988), the libgit2 1.9.7 security bump (Anglesite/SwiftGit2#5), and the
-// server-timeout wrapper for the variadic `git_libgit2_opts` (#2406, Anglesite/SwiftGit2#6) — none
+// read support (#988), the libgit2 1.9.7 security bump (Anglesite/SwiftGit2#5), the
+// server-timeout wrapper for the variadic `git_libgit2_opts` (#2406, Anglesite/SwiftGit2#6), and
+// the libgit2 1.9.8 security bump (#2514, Anglesite/SwiftGit2#7) — none
 // offered upstream yet, though mbernson/SwiftGit2 is actively maintained (pushed as recently as
-// 2026-08), not dead. libgit2 itself is a vendored submodule inside the fork, pinned at v1.9.7
-// (moved from v1.9.4 for CVE-2026-53584..53587); nothing automated watches it for security
-// releases — Dependabot's swift-ecosystem entry only sees this revision pin, not the submodule
-// two hops down — so a libgit2 CVE reaches this app only via a manual rebase by whoever's doing
-// dependency maintenance. Drop the fork once upstream tags an SPM release (blocked on its own
-// PR #1) that carries equivalents of at least the unborn-HEAD and GIT_THREADS fixes — the two
-// that are correctness/safety fixes rather than added convenience API. See #1804 for the full
-// commit-by-commit accounting.
+// 2026-08), not dead. libgit2 itself is a vendored submodule inside the fork, pinned at v1.9.8
+// (moved from v1.9.7 for that release's security fixes, #2514). Dependabot's swift-ecosystem
+// entry only sees this revision pin, not the submodule two hops down; the weekly
+// upstream-versions workflow watches libgit2 instead and opens an issue for each new release
+// (docs/specs/2026-12-08-native-dependency-update-lag-decision.md), so a libgit2 CVE still
+// reaches this app only via a manual bump here and in the fork. Drop the fork once upstream
+// tags an SPM release (blocked on its own PR #1) that carries equivalents of at least the
+// unborn-HEAD and GIT_THREADS fixes — the two that are correctness/safety fixes rather than added
+// convenience API. See #1804 for the full commit-by-commit accounting.
 packageDependencies.append(
-    .package(url: "https://github.com/Anglesite/SwiftGit2.git", revision: "612b2d824f82aa8fef4ad5080c577fd6542e2a6f")
+    .package(url: "https://github.com/Anglesite/SwiftGit2.git", revision: "f0c209c90b62414fa79b1f3f4d7193c582080c87")
 )
 
 // Anywhere runtime (#1208): prebuilt libwebrtc for the P2P transport core.
