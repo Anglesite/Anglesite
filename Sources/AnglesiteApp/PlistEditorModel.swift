@@ -28,6 +28,13 @@ final class PlistEditorModel {
     /// The owner summary of `loadFailure`; `loadErrorDetail` holds its Show Details text (#2292).
     var loadError: String? { loadFailure?.summary }
     var loadErrorDetail: String? { loadFailure?.detail }
+    /// Set when the title saved but renaming the site in the Sites list didn't (#2430).
+    private(set) var titleRenameFailure: OwnerFacingCopy.Failure?
+    /// The owner summary of `titleRenameFailure`; `titleRenameErrorDetail` holds its Show Details text.
+    var titleRenameError: String? { titleRenameFailure?.summary }
+    var titleRenameErrorDetail: String? { titleRenameFailure?.detail }
+    /// Set when the owner edits the title; cleared once a rename in the Sites list works (#2430).
+    private(set) var titleAwaitingRename = false
     private(set) var iconFailure: OwnerFacingCopy.Failure?
     /// The owner summary of `iconFailure`; `iconErrorDetail` holds its Show Details text (#2292).
     var iconError: String? { iconFailure?.summary }
@@ -332,6 +339,7 @@ final class PlistEditorModel {
         }
         set {
             guard let index = entries.firstIndex(where: Self.isWebsiteTitleEntry) else { return }
+            if entries[index].value != .string(newValue) { titleAwaitingRename = true }
             entries[index].value = .string(newValue)
         }
     }
@@ -609,6 +617,37 @@ final class PlistEditorModel {
                 next: String(localized: "Try a different image."),
                 error: error)
         }
+    }
+
+    /// Records how renaming the site in the Sites list went after the title saved (#2430):
+    /// `nil` clears an earlier note.
+    func recordTitleRename(error: (any Error)?) {
+        titleRenameFailure = error.map(Self.makeTitleRenameFailure(for:))
+        if error == nil { titleAwaitingRename = false }
+    }
+
+    /// Renames the site in the Sites list before the owner leaves Settings, after
+    /// ``flushBeforeLeaving()`` saved an edited title (#2430). Leaving with Done or a sidebar
+    /// click doesn't wait for the Title field's own rename, so its note could land on an editor
+    /// that is gone. Returns whether the owner may leave: not when the rename fails the first
+    /// time, so the Title field can say so; yes once that note is showing, because the title is
+    /// saved on the site and a second try changes nothing for them.
+    func finishTitleRenameBeforeLeaving(rename: @MainActor (String) async -> (any Error)?) async -> Bool {
+        guard titleAwaitingRename,
+              !websiteTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return true }
+        let noteShowing = titleRenameFailure != nil
+        let error = await rename(websiteTitle)
+        recordTitleRename(error: error)
+        return error == nil || noteShowing
+    }
+
+    /// The note for a rename that failed after the title itself saved (#2430).
+    static func makeTitleRenameFailure(for error: any Error) -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't rename your site in the Sites list."),
+            safe: String(localized: "The new title is saved on the site itself."),
+            next: String(localized: "To try again, click in the Title field and press Return."),
+            error: error)
     }
 
     @discardableResult

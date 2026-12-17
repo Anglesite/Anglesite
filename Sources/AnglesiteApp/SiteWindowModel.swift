@@ -1778,7 +1778,8 @@ final class SiteWindowModel {
             await model.load()
             return true
         case .plist(let model):
-            return await model.flushBeforeLeaving()
+            guard await model.flushBeforeLeaving() else { return false }
+            return await model.finishTitleRenameBeforeLeaving { title in await saveWebsiteTitle(title) }
         case nil:
             return true
         }
@@ -2733,16 +2734,22 @@ final class SiteWindowModel {
     nonisolated static let healthAssistantPrompt =
         "Audit this site for issues and suggest improvements to make it deploy-ready. Review the available site content and call out concrete files or sections when relevant."
 
-    func saveWebsiteTitle(_ title: String) async {
-        guard let id = site?.id else { return }
+    /// Renames the site in the Sites list, the window title and Open Recent after Website
+    /// Settings saved its title. Returns the error when that failed, for the Title field's note
+    /// (#2430); the Debug pane gets it too.
+    @discardableResult
+    func saveWebsiteTitle(_ title: String) async -> (any Error)? {
+        guard let id = site?.id else { return nil }
         do {
-            guard let updated = try await SiteStore.shared.setDisplayName(title, for: id) else { return }
+            guard let updated = try await SiteStore.shared.setDisplayName(title, for: id) else { return nil }
             site = updated
+            return nil
         } catch {
             await LogCenter.shared.append(
                 source: "editor", stream: .stderr,
                 text: "Saving website title failed: \(OwnerPhrasing.technicalDetail(for: error))"
             )
+            return error
         }
     }
 
