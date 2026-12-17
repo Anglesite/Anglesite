@@ -139,4 +139,52 @@ struct PublishStatusTests {
         #expect(settings.lastPublished?.date == Self.t0)
         #expect(settings.displayName == "Bakery")
     }
+
+    /// A finding shaped like the scan's PII report: masked excerpt, the mailto fix (#2306/#2323).
+    private static let maskedFailure = PreDeployCheck.ScanFailure(
+        category: .piiEmail, message: "Possible email address found", file: "dist/about/index.html",
+        location: .init(line: 12, column: 5, excerpt: "jo…om"), fix: .mailtoLink)
+
+    @Test("a blocked publish is stored as the scan reported it, and outlives a fresh read (#2490)")
+    func recordsLastBlockedPublish() async throws {
+        let config = FileManager.default.temporaryDirectory.appendingPathComponent("publish-status-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: config) }
+        try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
+        let store = SiteConfigStore(configDirectory: config)
+        try await store.save(SiteSettings(displayName: "Bakery"))
+        let warning = PreDeployCheck.ScanWarning(category: .mixedContent, message: "Mixed content", file: "dist/index.html")
+
+        let recorded = await PublishStatus.recordBlocked(
+            failures: [Self.maskedFailure], warnings: [warning], at: Self.t0, configDirectory: config)
+
+        // A new store reads the file back, as a window opened after the block would.
+        let settings = try await SiteConfigStore(configDirectory: config).load()
+        #expect(settings.lastBlockedPublish == recorded)
+        #expect(settings.lastBlockedPublish?.failures == [Self.maskedFailure])
+        #expect(settings.lastBlockedPublish?.warnings == [warning])
+        #expect(settings.lastBlockedPublish?.date == Self.t0)
+        #expect(settings.displayName == "Bakery")
+        // Only the masked excerpt is kept: the scan never reports the matched value.
+        #expect(settings.lastBlockedPublish?.failures.first?.location?.excerpt == "jo…om")
+    }
+
+    @Test("a later block replaces the stored one, and a successful publish drops it (#2490)")
+    func successfulPublishDropsBlockedPublish() async throws {
+        let config = FileManager.default.temporaryDirectory.appendingPathComponent("publish-status-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: config) }
+        try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
+        let store = SiteConfigStore(configDirectory: config)
+        let later = PreDeployCheck.ScanFailure(category: .keystaticRoute, message: "Keystatic admin route found")
+
+        await PublishStatus.recordBlocked(failures: [Self.maskedFailure], warnings: [], at: Self.t0, configDirectory: config)
+        await PublishStatus.recordBlocked(
+            failures: [later], warnings: [], at: Self.t0.addingTimeInterval(60), configDirectory: config)
+        #expect(try await store.load().lastBlockedPublish?.failures == [later])
+
+        await PublishStatus.recordPublished(
+            url: URL(string: "https://bakery.example")!, at: Self.t0.addingTimeInterval(120), configDirectory: config)
+        let settings = try await store.load()
+        #expect(settings.lastBlockedPublish == nil)
+        #expect(settings.lastPublished?.url.absoluteString == "https://bakery.example")
+    }
 }

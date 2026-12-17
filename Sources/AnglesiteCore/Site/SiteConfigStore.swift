@@ -212,6 +212,29 @@ public struct SiteSettings: Sendable, Codable, Equatable {
         }
     }
 
+    /// What the safety check found the last time it stopped a publish (#2490), foreground or
+    /// background. A click on the "Not published" notification opens these findings even in a
+    /// window opened after the block, when nothing is left in memory. Holds only what the scan
+    /// reported (its excerpts are already masked, #2323), never a matched value. Cleared by the
+    /// next successful publish, so an old block never shows after the site went live.
+    public var lastBlockedPublish: LastBlockedPublish?
+
+    /// One publish the safety check stopped: its findings and when it happened.
+    public struct LastBlockedPublish: Sendable, Codable, Equatable {
+        /// The blockers, as the scan reported them.
+        public var failures: [PreDeployCheck.ScanFailure]
+        /// The advisories reported with them.
+        public var warnings: [PreDeployCheck.ScanWarning]
+        /// When the publish was stopped.
+        public var date: Date
+
+        public init(failures: [PreDeployCheck.ScanFailure], warnings: [PreDeployCheck.ScanWarning], date: Date) {
+            self.failures = failures
+            self.warnings = warnings
+            self.date = date
+        }
+    }
+
     /// Memberwise creation. Every parameter defaults to `nil`, matching the type-level
     /// forward-compat rule that all fields stay optional — `SiteSettings()` is the canonical
     /// "no settings yet" value ``SiteConfigStore/load()`` falls back to.
@@ -245,7 +268,8 @@ public struct SiteSettings: Sendable, Codable, Equatable {
         externalLinkCheckEnabled: Bool? = nil,
         imageOptimisationDisabled: Bool? = nil,
         workerIssuesRelay: WorkerIssuesRelayState? = nil,
-        lastPublished: LastPublished? = nil
+        lastPublished: LastPublished? = nil,
+        lastBlockedPublish: LastBlockedPublish? = nil
     ) {
         self.displayName = displayName
         self.mastodonBaseURL = mastodonBaseURL
@@ -277,6 +301,7 @@ public struct SiteSettings: Sendable, Codable, Equatable {
         self.imageOptimisationDisabled = imageOptimisationDisabled
         self.workerIssuesRelay = workerIssuesRelay
         self.lastPublished = lastPublished
+        self.lastBlockedPublish = lastBlockedPublish
     }
 }
 

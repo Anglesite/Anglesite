@@ -98,6 +98,10 @@ final class DeployModel {
     /// Whether this site has ever published (`SiteSettings.workerDeployed`), so a site published
     /// before ``lastPublished`` was recorded still shows as live (#2212).
     private(set) var hasPublishedBefore = false
+    /// The last publish the safety check stopped, as recorded in the site's settings (#2490).
+    /// Loaded when the site opens and updated by every block and success, so a window opened
+    /// after the block (the owner closed the one that saw it) can still show the findings.
+    private(set) var storedBlocked: SiteSettings.LastBlockedPublish?
 
     /// Bound to a custom slide-up drawer in `SiteWindow`. The view sets this back to false
     /// when the user clicks "Dismiss" (we never auto-close — users want to read the URL).
@@ -968,18 +972,39 @@ final class DeployModel {
         blockedPresented = true
     }
 
-    /// Whether the most recent outcome was a block, so ``presentBlocked()`` has findings to show.
-    var hasBlockedDetails: Bool {
-        if case .blocked = phase { return true }
-        return false
+    /// ``presentBlocked()`` for a click on a "Not published" notification (#2490). A window
+    /// opened by that click has no outcome in memory yet, and may not have read the site's
+    /// settings yet either, so this reads the stored findings first when it has none.
+    func presentBlocked(configDirectory: URL) async {
+        if !hasBlockedDetails { await loadLastPublished(configDirectory: configDirectory) }
+        presentBlocked()
     }
 
-    /// Reads this site's last successful publish from its settings (#2212). Called when the site
-    /// opens; a missing or unreadable settings file just means "not published yet".
+    /// Whether the most recent outcome was a block, so ``presentBlocked()`` has findings to show.
+    var hasBlockedDetails: Bool { blockedFindings != nil }
+
+    /// The findings the blocked-publish sheet shows: the block this window saw, or else, before
+    /// this window has published at all, the block stored in the site's settings (#2490). Once a
+    /// publish runs here, only its own outcome counts: a stored block is older than it.
+    var blockedFindings: (failures: [PreDeployCheck.ScanFailure], warnings: [PreDeployCheck.ScanWarning])? {
+        switch phase {
+        case .blocked(let failures, let warnings):
+            return (failures, warnings)
+        case .idle:
+            return storedBlocked.map { ($0.failures, $0.warnings) }
+        default:
+            return nil
+        }
+    }
+
+    /// Reads this site's last successful publish, and the last blocked one (#2490), from its
+    /// settings (#2212). Called when the site opens; a missing or unreadable settings file just
+    /// means "not published yet".
     func loadLastPublished(configDirectory: URL) async {
         let settings = try? await SiteConfigStore(configDirectory: configDirectory).load()
         lastPublished = settings?.lastPublished
         hasPublishedBefore = settings?.workerDeployed == true
+        storedBlocked = settings?.lastBlockedPublish
     }
 
     /// What `credentialAvailability(allowingUserInteraction:)` found. Split out from the plain
@@ -1635,6 +1660,7 @@ final class DeployModel {
             }
             lastPublished = await PublishStatus.recordPublished(url: displayURL, configDirectory: configDirectory)
             hasPublishedBefore = true
+            storedBlocked = nil
             transition(siteID: siteID, to: .succeeded(url: displayURL, duration: duration))
         case .failed(let reason, let exit):
             workerNameConflictPresented = false
@@ -1664,6 +1690,10 @@ final class DeployModel {
             webmentionPaidPlanConfirmationPresented = false
             activityPubHandleRenameConfirmationPresented = false
             blockedPresented = presentation == .foreground
+            // Kept beyond this window (#2490): the "Not published" notice can be clicked after
+            // the owner closed it, and the window that click opens needs the findings.
+            storedBlocked = await PublishStatus.recordBlocked(
+                failures: failures, warnings: warnings, configDirectory: configDirectory)
         case .workerNameConflict(let name):
             // Parks the provider, not the resolved `containerControl` snapshot above — the
             // rename-and-retry re-invokes it, so it sees the runtime's state at retry time.
