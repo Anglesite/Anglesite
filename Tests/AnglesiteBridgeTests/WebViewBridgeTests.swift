@@ -3,6 +3,7 @@ import Foundation
 import WebKit
 @testable import AnglesiteBridge
 import AnglesiteCore
+import AnglesiteTestSupport
 
 /// `@MainActor` because `WebViewBridge.makeEngineUserScript` builds a `WKUserScript`, and WebKit
 /// types must be created on the main thread. XCTest ran these on the main thread implicitly; Swift
@@ -113,10 +114,12 @@ struct WebViewBridgeTests {
 private final class BundleAnchor {}
 
 /// Loads a blank page in a `WKWebView` built from a configuration, then evaluates a script that
-/// returns a string. Fails, rather than hanging the run, when WebKit never finishes the load.
+/// returns a string. `waitUntil`'s deadline makes a WebKit that never finishes the load fail the
+/// test rather than hang the run.
 @MainActor
 private final class PageProbe: NSObject, WKNavigationDelegate {
-    private var loaded: CheckedContinuation<Bool, Never>?
+    /// `nil` until the load ends; then whether it finished (`didFinish`) or failed.
+    private var didLoad: Bool?
 
     struct LoadFailed: Error {}
 
@@ -124,34 +127,23 @@ private final class PageProbe: NSObject, WKNavigationDelegate {
         let probe = PageProbe()
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = probe
-        let didLoad = await withCheckedContinuation { continuation in
-            probe.loaded = continuation
-            webView.loadHTMLString("<!doctype html><title>probe</title>", baseURL: nil)
-            Task { @MainActor [weak probe] in
-                try? await Task.sleep(for: .seconds(30))
-                probe?.finish(false)
-            }
-        }
-        guard didLoad else { throw LoadFailed() }
+        webView.loadHTMLString("<!doctype html><title>probe</title>", baseURL: nil)
+        try await waitUntil("the probe page to load") { probe.didLoad != nil }
+        guard probe.didLoad == true else { throw LoadFailed() }
         return try await webView.evaluateJavaScript(script) as? String
     }
 
-    private func finish(_ didLoad: Bool) {
-        loaded?.resume(returning: didLoad)
-        loaded = nil
-    }
-
     nonisolated func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        Task { @MainActor in finish(true) }
+        Task { @MainActor in didLoad = true }
     }
 
     nonisolated func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        Task { @MainActor in finish(false) }
+        Task { @MainActor in didLoad = false }
     }
 
     nonisolated func webView(
         _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error
     ) {
-        Task { @MainActor in finish(false) }
+        Task { @MainActor in didLoad = false }
     }
 }
