@@ -1889,14 +1889,25 @@ final class SiteWindowModel {
     /// Apply (and clear) a pending blocked-publish request for `siteID` (#2288): the owner clicked
     /// the notification for a publish the safety check stopped, so show the findings. Same
     /// cold/warm calling convention as `applyPendingDesignInterviewRequest`. A window opened
-    /// fresh has no blocked outcome in memory, so there it only focuses the window.
+    /// fresh has no blocked outcome in memory, so there the findings come from the site's
+    /// settings, where every block is recorded until a later publish succeeds (#2490).
+    ///
+    /// - Returns: The task that reads the stored findings on that cold path, so a caller (a test)
+    ///   can wait for it; `nil` when the findings were in memory or there was no request.
     @MainActor
-    func applyPendingBlockedPublishRequest(for siteID: String) {
-        guard router.consumeBlockedPublishDetailsRequest(for: siteID) else { return }
+    @discardableResult
+    func applyPendingBlockedPublishRequest(for siteID: String) -> Task<Void, Never>? {
+        guard router.consumeBlockedPublishDetailsRequest(for: siteID) else { return nil }
         // Deploy only: it is the one operation that posts a blocked notice with
         // `opensBlockedDetails` (`CompletionNoticeBuilder.deploy`). If Publish to GitHub or Backup
         // start to post one, route it to that model's `blockedPresented` here.
-        deploy.presentBlocked()
+        if deploy.hasBlockedDetails {
+            deploy.presentBlocked()
+        } else if let site, site.id == siteID {
+            let configDirectory = site.configDirectory
+            return Task { [deploy] in await deploy.presentBlocked(configDirectory: configDirectory) }
+        }
+        return nil
     }
 
     /// Route a navigator selection: pages/posts switch to preview and navigate; files open the editor.

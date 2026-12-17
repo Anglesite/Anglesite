@@ -193,13 +193,35 @@ public enum PublishStatus: Equatable, Sendable {
     }
 
     /// Records a successful publish in the site's settings, for ``SiteSettings/lastPublished``.
+    /// Drops ``SiteSettings/lastBlockedPublish`` in the same write (#2490): the site is live with
+    /// the latest work, so an earlier block's findings must never show again.
     /// Best effort: a settings write must never turn a successful publish into a failed one.
     ///
     /// - Returns: What was recorded, so the caller can show it without reading it back.
     @discardableResult
     public static func recordPublished(url: URL, at date: Date = .now, configDirectory: URL) async -> SiteSettings.LastPublished {
         let record = SiteSettings.LastPublished(url: url, date: date)
-        _ = try? await SiteConfigStore(configDirectory: configDirectory).update { $0.lastPublished = record }
+        _ = try? await SiteConfigStore(configDirectory: configDirectory).update {
+            $0.lastPublished = record
+            $0.lastBlockedPublish = nil
+        }
+        return record
+    }
+
+    /// Records a publish the safety check stopped, for ``SiteSettings/lastBlockedPublish``
+    /// (#2490), so its findings outlive the site window. Stores exactly what the scan reported,
+    /// whose excerpts are already masked. Best effort, like ``recordPublished(url:at:configDirectory:)``.
+    ///
+    /// - Returns: What was recorded.
+    @discardableResult
+    public static func recordBlocked(
+        failures: [PreDeployCheck.ScanFailure],
+        warnings: [PreDeployCheck.ScanWarning],
+        at date: Date = .now,
+        configDirectory: URL
+    ) async -> SiteSettings.LastBlockedPublish {
+        let record = SiteSettings.LastBlockedPublish(failures: failures, warnings: warnings, date: date)
+        _ = try? await SiteConfigStore(configDirectory: configDirectory).update { $0.lastBlockedPublish = record }
         return record
     }
 }

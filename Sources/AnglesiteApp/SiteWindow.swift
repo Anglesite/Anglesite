@@ -1393,9 +1393,9 @@ struct SiteWindow: View {
         }
         .sheet(isPresented: $bindableModel.deploy.blockedPresented,
                onDismiss: { model.showPendingBlockedFindingPage() }) {
-            if case .blocked(let failures, let warnings) = model.deploy.phase {
+            if let findings = model.deploy.blockedFindings {
                 BlockedDeploySheetView(
-                    failures: failures, warnings: warnings,
+                    failures: findings.failures, warnings: findings.warnings,
                     onShowPage: { target in
                         model.pendingBlockedFinding = target
                         model.deploy.dismissBlocked()
