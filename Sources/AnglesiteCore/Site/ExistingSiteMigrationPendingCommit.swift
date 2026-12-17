@@ -27,19 +27,21 @@ public struct ExistingSiteMigrationPendingCommit: Codable, Equatable, Sendable {
     /// on next migration rather than lost, since the underlying files are still on disk either
     /// way).
     public static func load(from configDirectory: URL) -> ExistingSiteMigrationPendingCommit {
-        let url = configDirectory.appendingPathComponent(filename)
-        guard let data = try? Data(contentsOf: url),
-              let decoded = try? JSONDecoder().decode(ExistingSiteMigrationPendingCommit.self, from: data)
-        else { return ExistingSiteMigrationPendingCommit() }
-        return decoded
+        fileStore(in: configDirectory).loadOrDefault(ExistingSiteMigrationPendingCommit())
     }
 
     /// Writes the record atomically into `configDirectory` — unlike ``load(from:)`` this does
     /// throw, since silently losing a just-recorded pending list would mean a failed commit's
     /// files are never retried.
+    ///
+    /// Creates `configDirectory` if it doesn't exist yet.
     public func save(to configDirectory: URL) throws {
-        let url = configDirectory.appendingPathComponent(Self.filename)
-        let data = try JSONEncoder().encode(self)
-        try data.write(to: url, options: .atomic)
+        try Self.fileStore(in: configDirectory).save(self)
+    }
+
+    /// The record file, written compact with unsorted keys as a plain `JSONEncoder()` always
+    /// wrote it, so existing files keep the same bytes (#2541). It holds no dates.
+    private static func fileStore(in configDirectory: URL) -> CodableFileStore<ExistingSiteMigrationPendingCommit> {
+        .json(fileURL: configDirectory.appendingPathComponent(filename), outputFormatting: [])
     }
 }

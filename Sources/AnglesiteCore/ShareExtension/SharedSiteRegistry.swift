@@ -33,10 +33,8 @@ public enum SharedSiteRegistry {
     /// means the extension has nothing to list, not a broken app.
     public static func publish(_ sites: [SharedSite], to directory: URL, fileManager: FileManager = .default) {
         do {
-            try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-            let sorted = sites.sorted { $0.lastSeen > $1.lastSeen }
-            let data = try encoder.encode(sorted)
-            try data.write(to: directory.appendingPathComponent(manifestFilename), options: [.atomic])
+            try manifestStore(in: directory, fileManager: fileManager)
+                .save(sites.sorted { $0.lastSeen > $1.lastSeen })
         } catch {
             // Best-effort (#1450, mirrors LinkPostImageCapture's rule): sharing is a bonus
             // feature, never a reason to fail whatever bookmark mutation triggered this publish.
@@ -47,21 +45,17 @@ public enum SharedSiteRegistry {
     /// extension shows "no sites" rather than crashing when the app hasn't published yet, or the
     /// App Group isn't provisioned.
     public static func read(from directory: URL, fileManager: FileManager = .default) -> [SharedSite] {
-        let url = directory.appendingPathComponent(manifestFilename)
-        guard let data = try? Data(contentsOf: url) else { return [] }
-        return (try? decoder.decode([SharedSite].self, from: data)) ?? []
+        manifestStore(in: directory, fileManager: fileManager).loadOrDefault([])
     }
 
-    private static var encoder: JSONEncoder {
-        let e = JSONEncoder()
-        e.outputFormatting = [.sortedKeys]
-        e.dateEncodingStrategy = .iso8601
-        return e
-    }
-
-    private static var decoder: JSONDecoder {
-        let d = JSONDecoder()
-        d.dateDecodingStrategy = .iso8601
-        return d
+    /// The manifest file in `directory`. It has always been written compact with sorted keys
+    /// (#2541), so it passes `[.sortedKeys]` instead of `CodableFileStore.json`'s pretty-printed
+    /// default; ISO 8601 dates match the default.
+    private static func manifestStore(in directory: URL, fileManager: FileManager) -> CodableFileStore<[SharedSite]> {
+        .json(
+            fileURL: directory.appendingPathComponent(manifestFilename),
+            fileManager: fileManager,
+            outputFormatting: [.sortedKeys]
+        )
     }
 }

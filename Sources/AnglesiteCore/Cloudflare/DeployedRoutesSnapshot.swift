@@ -12,17 +12,20 @@ public enum DeployedRoutesSnapshot {
     /// `nil` (not a throw) when the file is absent or unreadable — the normal "no prior deploy
     /// yet" case, which `RouteCoverageScanner` treats as "nothing to diff against."
     public static func load(from configDirectory: URL) -> [String]? {
-        let url = configDirectory.appendingPathComponent(filename)
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode([String].self, from: data)
+        try? fileStore(in: configDirectory).load()
     }
 
     /// Writes the route set, deduplicated and sorted so identical route sets always produce
     /// byte-identical files (stable diffs), and atomically so a crash mid-write can't leave a
-    /// torn snapshot for the next ``load(from:)`` to misread as "no prior deploy."
+    /// torn snapshot for the next ``load(from:)`` to misread as "no prior deploy." Creates
+    /// `configDirectory` if it doesn't exist yet.
     public static func save(_ routes: [String], to configDirectory: URL) throws {
-        let url = configDirectory.appendingPathComponent(filename)
-        let data = try JSONEncoder().encode(Array(Set(routes)).sorted())
-        try data.write(to: url, options: .atomic)
+        try fileStore(in: configDirectory).save(Array(Set(routes)).sorted())
+    }
+
+    /// The snapshot file, written compact (no pretty-printing) as a plain `JSONEncoder()` always
+    /// wrote it, so existing files keep the same bytes (#2541). It holds no dates.
+    private static func fileStore(in configDirectory: URL) -> CodableFileStore<[String]> {
+        .json(fileURL: configDirectory.appendingPathComponent(filename), outputFormatting: [])
     }
 }

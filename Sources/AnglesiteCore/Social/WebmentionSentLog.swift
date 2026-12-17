@@ -52,28 +52,28 @@ public struct WebmentionSentLog: Equatable, Sendable {
     /// On-disk filename inside the site's `Config/` directory.
     public static let filename = "webmention-sent.json"
 
-    private struct Envelope: Codable {
+    private struct Envelope: Codable, Sendable {
         let sent: [Entry]
+    }
+
+    /// The log's file in `configDirectory`. It has always been written compact, with unsorted
+    /// keys (#2541), so it opts out of `CodableFileStore.json`'s pretty-printed, sorted-keys
+    /// default; ISO 8601 dates match the default.
+    private static func fileStore(in configDirectory: URL) -> CodableFileStore<Envelope> {
+        .json(fileURL: configDirectory.appendingPathComponent(filename), outputFormatting: [])
     }
 
     /// `nil` when the file is absent or unreadable — the normal "no prior sends yet" case.
     public static func load(from configDirectory: URL) -> WebmentionSentLog? {
-        let url = configDirectory.appendingPathComponent(filename)
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        guard let envelope = try? decoder.decode(Envelope.self, from: data) else { return nil }
+        guard let envelope = try? fileStore(in: configDirectory).load() else { return nil }
         return WebmentionSentLog(sent: envelope.sent)
     }
 
-    /// Writes the log atomically. Losing this file is safe — the worst case is re-sending
-    /// webmentions the targets already received, which the protocol treats as an update.
+    /// Writes the log atomically, creating `configDirectory` if needed. Losing this file is
+    /// safe — the worst case is re-sending webmentions the targets already received, which the
+    /// protocol treats as an update.
     public func save(to configDirectory: URL) throws {
-        let url = configDirectory.appendingPathComponent(Self.filename)
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        let data = try encoder.encode(Envelope(sent: sent))
-        try data.write(to: url, options: .atomic)
+        try Self.fileStore(in: configDirectory).save(Envelope(sent: sent))
     }
 
     /// Pairs from `plan`'s entries not already recorded as sent.
