@@ -43,16 +43,17 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
     public private(set) var resources: WorkerComposition.ProvisionedResources
 
     /// The secrets a `cf` run of ``provision(context:tool:)`` kept for the deploy to send, by name
-    /// (#2081). Empty after a `wrangler` run, which pushes each secret itself.
-    public private(set) var deploySecrets: [String: String] = [:]
+    /// (#2081). Empty after a `wrangler` run, which pushes each secret itself. Internal, so the
+    /// plaintext keys stay off the module's public interface; `EmDashDeployTarget` reads them.
+    private(set) var deploySecrets: [String: String] = [:]
 
     /// Which tool ``provision(context:tool:)`` runs (#2081).
     public enum Tool: Sendable, Equatable {
         /// `wrangler`, as every site did before `cf`.
         case wrangler
         /// The site's own `cf`, in the account found for the token, or with no account named, for
-        /// `cf` to pick the token's only one. Secrets go with the deploy, in ``deploySecrets``,
-        /// rather than being pushed before it.
+        /// `cf` to pick the token's only one. Secrets go with the deploy rather than being pushed
+        /// before it.
         case cf(accountID: String?)
     }
 
@@ -159,8 +160,8 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
     }
 
     /// ``provision(context:)`` with `tool` (#2081): an EmDash site that publishes with `cf` creates
-    /// its social endpoints' resources with `cf` too, keeps their secrets in ``deploySecrets`` for
-    /// the deploy, and applies the D1 migrations by the database's id.
+    /// its social endpoints' resources with `cf` too, keeps their secrets for the deploy to send,
+    /// and applies the D1 migrations by the database's id.
     public func provision(context: DeployTargetContext, tool: Tool) async -> DeployCommand.Result? {
         deploySecrets = [:]
         var environment = context.baseEnvironment
@@ -392,7 +393,10 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
         let hasIndieAuth = workers.contains(where: { $0.id == WorkerComposition.indieauthWorkerID })
         if case .cf = tool {
             // `cf` applies migrations to a database by its id, from the directory it's given
-            // (#2081), and keeps the same `d1_migrations` record wrangler does. AUTH_DB and
+            // (#2081), and keeps the same `d1_migrations` record wrangler does. Unlike
+            // `wrangler d1 migrations apply`, it works on the remote database by default: only the
+            // global `--local` flag (default false) turns to local state, so no `--remote` is
+            // needed. Its "continue?" prompt answers yes when there's no terminal. AUTH_DB and
             // EXPERIMENTS_DB are one database with one migrations directory, so one run covers both.
             if hasIndieAuth || hasRunningExperiment {
                 guard let databaseID = resources.d1DatabaseID else {
