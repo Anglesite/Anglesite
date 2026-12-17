@@ -32,8 +32,10 @@ final class GenericPageInspectorModel: InspectorEditorModel {
     /// The latest failed robots-config write, or `nil` — the same `saveFailure` channel
     /// `PageMetadataModel`/`TypedEntryEditorModel` use (#2289).
     private(set) var saveFailure: OwnerFacingCopy.Failure?
-    var saveError: String? { saveFailure?.summary }
-    var saveErrorDetail: String? { saveFailure?.detail }
+    /// Shown only while edits are unsaved, like `FileEditorModel.saveError`: editing back to the
+    /// saved values never leaves a notice that asks for a disabled Save (#2317).
+    var saveError: String? { isDirty ? saveFailure?.summary : nil }
+    var saveErrorDetail: String? { isDirty ? saveFailure?.detail : nil }
     private(set) var isLoading = false
     var conflictDiskContents: String? {
         get { nil }
@@ -81,6 +83,9 @@ final class GenericPageInspectorModel: InspectorEditorModel {
             if robotsChanged {
                 _ = await gitCommit(sourceDirectory, RobotsConfigFile.relativePath, "anglesite: update robots-config.json")
             }
+            // A good save ends the failure, so the next edit doesn't bring back a stale
+            // "Couldn't Save Changes" banner (#2317).
+            saveFailure = nil
             return true
         } catch {
             saveFailure = OwnerFacingCopy.failure(
