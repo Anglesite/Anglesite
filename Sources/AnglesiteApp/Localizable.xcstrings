@@ -745,6 +745,9 @@
     "Anglesite can't add a redirect for this address." : {
 
     },
+    "Anglesite can't add that kind of file to a page." : {
+
+    },
     "Anglesite can't check your site safely until its settings can be read." : {
 
     },
@@ -790,6 +793,9 @@
     "Anglesite can't tell where this EmDash site keeps its images, so it can't connect it." : {
 
     },
+    "Anglesite can't use that file as an image." : {
+
+    },
     "Anglesite checks again in a few minutes." : {
 
     },
@@ -799,6 +805,12 @@
     "Anglesite couldn't accept the follow request from %@." : {
 
     },
+    "Anglesite couldn't add the block here." : {
+
+    },
+    "Anglesite couldn't add the image here." : {
+
+    },
     "Anglesite couldn't add the image to this page." : {
 
     },
@@ -806,6 +818,12 @@
 
     },
     "Anglesite couldn't add the moderator." : {
+
+    },
+    "Anglesite couldn't add the sound here." : {
+
+    },
+    "Anglesite couldn't add the video here." : {
 
     },
     "Anglesite couldn't add “%@” to your contacts." : {
@@ -1133,6 +1151,9 @@
 
     },
     "Anglesite couldn't read the DNS records for %@." : {
+
+    },
+    "Anglesite couldn't read the image you dropped." : {
 
     },
     "Anglesite couldn't read the redirects already saved for this site." : {
@@ -3204,8 +3225,14 @@
     "Drag a link from your browser onto the Sites window to start a link post." : {
 
     },
+    "Drop an image, a sound or a video file instead." : {
+
+    },
     "Drop anywhere to add this image to the page" : {
       "comment" : "Block editor: hint while the owner drags an image file over a page with no images."
+    },
+    "Drop it again, or pick a different image." : {
+
     },
     "Drop onto a highlighted image to replace it, or anywhere else to add it to the page" : {
       "comment" : "Block editor: hint while the owner drags an image file over a page that has images."
@@ -7536,6 +7563,9 @@
 
     },
     "Wait a few minutes, then click Try Again." : {
+
+    },
+    "Wait until the page finishes loading, then drop it again." : {
 
     },
     "Wait until the preview shows your site, then try again." : {

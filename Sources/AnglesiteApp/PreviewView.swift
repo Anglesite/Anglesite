@@ -343,10 +343,32 @@ struct PreviewView: NSViewRepresentable {
 
 /// Structural insertion target for a palette drop, decoded from the mounted engine's
 /// `window.__anglesiteWysiwygMount.dropTargetAt` (Task 10) — matches its JS return shape.
-struct WYSIWYGDropTargetPayload: Decodable {
+struct WYSIWYGDropTargetPayload: Decodable, Equatable {
     let parentId: String
     let slot: String
     let index: Int
+}
+
+/// Why a drop on the canvas found no place to go (#2334). Each case keeps its technical reason
+/// for the Debug pane and Show Details; `WYSIWYGDropFailure` turns it into owner copy.
+enum WYSIWYGDropTargetFailure: Error, Equatable {
+    /// The page couldn't be asked where the drop goes (the JavaScript call threw) — for example
+    /// while the page is still loading.
+    case pageUnreachable(String)
+    /// The page answered, but has no block editor on it yet: `window.__anglesiteWysiwygMount` is
+    /// missing, so the `?? null` in the query stringifies to `"null"`.
+    case editorNotReady
+    /// The editor answered with something that isn't an insertion target.
+    case unreadableAnswer(String)
+
+    /// The reason in technical terms, for the Debug pane and Show Details.
+    var technicalDetail: String {
+        switch self {
+        case .pageUnreachable(let reason): "dropTargetAt evaluation failed: \(reason)"
+        case .editorNotReady: "dropTargetAt returned null — no block editor mounted on the page"
+        case .unreadableAnswer(let reason): "could not decode dropTargetAt payload: \(reason)"
+        }
+    }
 }
 
 /// Resolves a screen location to a structural insertion target via the mounted engine's
@@ -354,61 +376,95 @@ struct WYSIWYGDropTargetPayload: Decodable {
 /// (`performWYSIWYGPaletteDrop`'s palette-row drag, and Task 13's Finder/Photos `.onDrop`) so the
 /// JS-evaluate-and-decode step isn't duplicated per call site.
 ///
-/// Every `nil` return logs its reason to `LogCenter` first (the plan's Global Constraints: "no
-/// silent failure paths — every bridge rejection/drop logs"). The drop still no-ops for the owner;
-/// the point is that "I dragged an image in and nothing happened" is diagnosable from the debug
-/// pane rather than invisible inside a `try?`.
+/// Every failure is logged to `LogCenter` first (the plan's Global Constraints: "no silent
+/// failure paths — every bridge rejection/drop logs") and returned as a reason, so the caller can
+/// tell the owner the drop didn't work (#2334) instead of doing nothing.
 @MainActor
 func resolveWYSIWYGDropTarget(
     at location: CGPoint, webView: WKWebView, logCenter: LogCenter = .shared
-) async -> WYSIWYGDropTargetPayload? {
+) async -> Result<WYSIWYGDropTargetPayload, WYSIWYGDropTargetFailure> {
+    await resolveWYSIWYGDropTarget(at: location, logCenter: logCenter) { script in
+        try await webView.evaluateJavaScript(script)
+    }
+}
+
+/// `resolveWYSIWYGDropTarget(at:webView:logCenter:)` with the JavaScript call passed in, so tests
+/// can stand in for the page.
+@MainActor
+func resolveWYSIWYGDropTarget(
+    at location: CGPoint, logCenter: LogCenter = .shared,
+    evaluate: (String) async throws -> Any?
+) async -> Result<WYSIWYGDropTargetPayload, WYSIWYGDropTargetFailure> {
     let script = "JSON.stringify(window.__anglesiteWysiwygMount?.dropTargetAt?.(\(location.x), \(location.y)) ?? null)"
-    let evaluated: Any?
+    let failure: WYSIWYGDropTargetFailure
     do {
-        evaluated = try await webView.evaluateJavaScript(script)
+        let evaluated = try await evaluate(script)
+        // `?? null` above means a page with no mounted engine stringifies to the literal "null" —
+        // i.e. a drop landed on the preview before the page's block editor was there.
+        if let json = evaluated as? String, json != "null", let data = json.data(using: .utf8) {
+            do {
+                return .success(try JSONDecoder().decode(WYSIWYGDropTargetPayload.self, from: data))
+            } catch {
+                failure = .unreadableAnswer("\(json): \(OwnerPhrasing.technicalDetail(for: error))")
+            }
+        } else {
+            failure = .editorNotReady
+        }
     } catch {
-        await logCenter.append(
-            source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
-            text: "dropTargetAt evaluation failed at (\(location.x), \(location.y)): \(error.localizedDescription)") // owner-error-text: not shown (Debug pane)
-        return nil
+        failure = .pageUnreachable(OwnerPhrasing.technicalDetail(for: error))
     }
-    // `?? null` above means a page with no mounted engine stringifies to the literal "null" —
-    // i.e. a drop landed on the preview while edit mode wasn't actually mounted.
-    guard let json = evaluated as? String, let data = json.data(using: .utf8) else {
-        await logCenter.append(
-            source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
-            text: "dropTargetAt returned a non-string result — no engine mounted?")
-        return nil
-    }
-    do {
-        return try JSONDecoder().decode(WYSIWYGDropTargetPayload.self, from: data)
-    } catch {
-        await logCenter.append(
-            source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
-            text: "could not decode dropTargetAt payload \(json): \(error.localizedDescription)") // owner-error-text: not shown (Debug pane)
-        return nil
-    }
+    await logCenter.append(
+        source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
+        text: "\(failure.technicalDetail) (at \(location.x), \(location.y))") // owner-error-text: not shown (Debug pane)
+    return .failure(failure)
 }
 
 /// Resolves a palette drop's screen location to a structural insertion target via the mounted
 /// engine's `dropTargetAt` (Task 10), then submits the resulting `insertBlock` — the WYSIWYG
-/// analog of `ComponentEditorCanvasPane.performCanvasDrop`.
+/// analog of `ComponentEditorCanvasPane.performCanvasDrop`. A drop that finds no place, or whose
+/// insert is refused, shows the owner a message on the canvas (#2334).
 @MainActor
 func performWYSIWYGPaletteDrop(
     payload: WYSIWYGPaletteDragPayload, location: CGPoint, webView: WKWebView,
     controller: WYSIWYGCanvasController, logCenter: LogCenter = .shared
 ) async {
-    guard let target = await resolveWYSIWYGDropTarget(at: location, webView: webView, logCenter: logCenter) else {
+    await performWYSIWYGPaletteDrop(payload: payload, controller: controller, logCenter: logCenter) {
+        await resolveWYSIWYGDropTarget(at: location, webView: webView, logCenter: logCenter)
+    }
+}
+
+/// `performWYSIWYGPaletteDrop(payload:location:webView:controller:logCenter:)` with the target
+/// lookup passed in, so tests can stand in for the page.
+@MainActor
+func performWYSIWYGPaletteDrop(
+    payload: WYSIWYGPaletteDragPayload, controller: WYSIWYGCanvasController, logCenter: LogCenter = .shared,
+    resolveTarget: () async -> Result<WYSIWYGDropTargetPayload, WYSIWYGDropTargetFailure>
+) async {
+    let target: WYSIWYGDropTargetPayload
+    switch await resolveTarget() {
+    case .success(let resolved):
+        target = resolved
+    case .failure(let reason):
         // `resolveWYSIWYGDropTarget` already logged *why*; this records what was lost with it, so
         // the debug pane names the block the owner was trying to add rather than only the failure.
         await logCenter.append(
             source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
             text: "palette drop of \(payload.componentName) discarded — no insertion target")
+        controller.reportDropFailure(WYSIWYGDropFailure.noPlace(reason, subject: .block))
         return
     }
     let newId = UUID().uuidString
     let content = BlockNodeContent(kind: payload.kind, componentName: payload.componentName, props: [:], slots: [:], sourceSpan: [0, 0])
-    await controller.submit(.insertBlock(parentId: target.parentId, slot: target.slot, index: target.index, newId: newId, block: content))
+    let result = await controller.submit(.insertBlock(parentId: target.parentId, slot: target.slot, index: target.index, newId: newId, block: content))
+    switch result {
+    case .applied:
+        controller.dismissDropFailure()
+    case .rejected(let reason, let message, _):
+        await logCenter.append(
+            source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
+            text: "palette drop of \(payload.componentName) was refused: \(reason.rawValue) — \(message ?? "no detail")")
+        controller.reportDropFailure(WYSIWYGDropFailure.refused(reason: reason, message: message, subject: .block))
+    }
 }
 
 /// Watches whether the preview `WKWebView` holds real AppKit keyboard focus, so

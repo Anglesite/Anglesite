@@ -9,13 +9,14 @@ import AnglesiteCore
 ///
 /// The drop target is resolved **before** anything is copied, so a drop with nowhere to land
 /// writes nothing. Every refusal is logged to `LogCenter` (the drop pipeline's "no silent failure
-/// paths" rule), under the same `"wysiwyg-drop"` source as a picture drop. `resolveTarget` is
-/// `resolveWYSIWYGDropTarget(at:webView:)` in the app; tests pass a fixed target.
+/// paths" rule), under the same `"wysiwyg-drop"` source as a picture drop, and shown to the owner
+/// on the canvas's drop-failure banner (#2334). `resolveTarget` is
+/// `resolveWYSIWYGDropTarget(at:webView:)` in the app; tests pass a fixed result.
 @MainActor
 func insertDroppedMedia(
     _ url: URL, kind: WYSIWYGMediaFileKind, canvas: WYSIWYGCanvasController, siteDirectory: URL,
     logCenter: LogCenter = .shared,
-    resolveTarget: () async -> WYSIWYGDropTargetPayload?
+    resolveTarget: () async -> Result<WYSIWYGDropTargetPayload, WYSIWYGDropTargetFailure>
 ) async {
     guard let entry = WYSIWYGCanvasController.mediaPlayerEntry(for: kind),
           let srcProp = entry.props.first(where: { $0.fileKind == kind })?.name
@@ -25,10 +26,15 @@ func insertDroppedMedia(
             text: "no player block for a dropped \(kind.rawValue) file — ignoring drop")
         return
     }
-    guard let target = await resolveTarget() else {
+    let target: WYSIWYGDropTargetPayload
+    switch await resolveTarget() {
+    case .success(let resolved):
+        target = resolved
+    case .failure(let reason):
         await logCenter.append(
             source: WYSIWYGMediaAssetImporter.logSource, stream: .stderr,
             text: "dropped \(url.lastPathComponent) had no place on the page to go — nothing added")
+        canvas.reportDropFailure(WYSIWYGDropFailure.noPlace(reason, subject: .init(kind)))
         return
     }
     let path: String
@@ -43,6 +49,7 @@ func insertDroppedMedia(
         await logCenter.append(
             source: WYSIWYGMediaAssetImporter.logSource, stream: .stderr,
             text: "failed to add dropped \(url.lastPathComponent) to the site: \(error.localizedDescription)") // owner-error-text: not shown (Debug pane)
+        canvas.reportDropFailure(WYSIWYGDropFailure.notSaved(error, subject: .init(kind)))
         return
     }
     canvas.trackMedia([path])
@@ -52,10 +59,14 @@ func insertDroppedMedia(
     let result = await canvas.insertBlockAndSelect(
         parentId: target.parentId, slot: target.slot, index: target.index, newId: UUID().uuidString,
         block: content, undoActionName: actionName)
-    guard case .rejected(let reason, let message, _) = result else { return }
+    guard case .rejected(let reason, let message, _) = result else {
+        canvas.dismissDropFailure()
+        return
+    }
     await logCenter.append(
         source: WYSIWYGMediaAssetImporter.logSource, stream: .stderr,
         text: "inserting a \(entry.componentName) block for dropped \(url.lastPathComponent) was refused: \(reason.rawValue) — \(message ?? "no detail")")
     // Nothing uses the copy now: take it back out of the published site.
     await canvas.reconcileMedia()
+    canvas.reportDropFailure(WYSIWYGDropFailure.refused(reason: reason, message: message, subject: .init(kind)))
 }

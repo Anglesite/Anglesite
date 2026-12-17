@@ -8,9 +8,9 @@ import AnglesiteCore
 /// `public.file-url` (a plain file drag) read straight off disk.
 ///
 /// Every `nil` return is logged to `LogCenter` first (the plan's Global Constraints: "no silent
-/// failure paths — every bridge rejection/drop logs"). A drop that can't produce bytes still
-/// no-ops from the owner's point of view, but the reason is at least readable in the debug pane
-/// instead of vanishing into a `try?`.
+/// failure paths — every bridge rejection/drop logs"). The caller (`insertDroppedImage`) turns a
+/// `nil` into a short owner message on the canvas (#2334, `WYSIWYGDropFailure.unreadableImage`);
+/// the technical reason stays here, in the debug pane.
 @MainActor
 enum WYSIWYGImageDropHandler {
     /// `LogCenter` source string for the whole Finder/Photos drop pipeline — matches

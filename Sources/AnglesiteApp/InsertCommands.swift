@@ -254,9 +254,9 @@ enum InsertImageFailure {
 
     /// The edit router didn't apply the insert. No "what is safe" sentence: the router may have
     /// copied the image into the site before the page edit failed, so "your page is unchanged"
-    /// can't be promised. A retry can then leave a second, unused copy in `public/images`;
-    /// #2334 makes the insert leave no file behind when it fails, and this copy stays "Try
-    /// again." until then.
+    /// can't be promised. A retry can then leave a second, unused copy in `public/images`.
+    /// #2334 removed that leftover copy for a picture dragged onto the preview
+    /// (`insertDroppedImage`); this menu's copy is made by the edit router, which still keeps it.
     static func notApplied(_ reply: EditReply) -> OwnerFacingCopy.Failure {
         OwnerFacingCopy.Failure(
             summary: OwnerPhrasing.compose(

@@ -95,6 +95,13 @@ final class WYSIWYGCanvasController {
         suggestions.remove(id: suggestion.id)
     }
 
+    /// The message for the last drop onto this canvas that didn't work (#2334) — a palette block,
+    /// a picture, a sound or a video file that found no place, couldn't be read or saved, or
+    /// whose insert was refused. `WYSIWYGDropFailureBanner` shows it over the preview until the
+    /// owner dismisses it or a later drop works. A new canvas (another page) starts with none.
+    /// Set through `reportDropFailure(_:)` and `dismissDropFailure()` (`WYSIWYGDropFailure.swift`).
+    var dropFailure: OwnerFacingCopy.Failure?
+
     /// Whether the WYSIWYG find bar is showing (#1588 Task 19) — `EditMenuSkeletonCommands`'s
     /// Edit ▸ Find dispatch flips this on; `WYSIWYGFindBar` flips it off.
     var isFindBarPresented = false
