@@ -47,7 +47,24 @@ public enum WebViewBridge {
         domExploderHandler: WKScriptMessageHandler? = nil,
         bundle: Bundle = .main
     ) -> WKWebViewConfiguration {
+        localDevConfiguration(
+            handler: handler, domExploderHandler: domExploderHandler, bundle: bundle,
+            userContentController: WKUserContentController())
+    }
+
+    /// The same configuration, built around a given `WKUserContentController`. A test seam: the
+    /// controller has no public way to list its handlers, and a `WKWebView` can't load a page
+    /// under `swift test`, so tests pass a subclass that records each `add(_:name:)` (#2543
+    /// review).
+    @MainActor
+    static func localDevConfiguration(
+        handler: WKScriptMessageHandler?,
+        domExploderHandler: WKScriptMessageHandler?,
+        bundle: Bundle,
+        userContentController: WKUserContentController
+    ) -> WKWebViewConfiguration {
         let config = WKWebViewConfiguration()
+        config.userContentController = userContentController
         #if DEBUG
         config.websiteDataStore = .nonPersistent()
         #endif

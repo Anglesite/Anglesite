@@ -3,7 +3,6 @@ import Foundation
 import WebKit
 @testable import AnglesiteBridge
 import AnglesiteCore
-import AnglesiteTestSupport
 
 /// `@MainActor` because `WebViewBridge.makeEngineUserScript` builds a `WKUserScript`, and WebKit
 /// types must be created on the main thread. XCTest ran these on the main thread implicitly; Swift
@@ -48,26 +47,29 @@ struct WebViewBridgeTests {
         config.userContentController.add(handler, name: WebViewBridge.scriptMessageNamespace)
     }
 
-    @Test("localDevConfiguration exposes the DOM exploder handler to page script (#1999)")
-    func localDevConfigurationExposesDomExploderHandler() async throws {
+    @Test("localDevConfiguration registers the DOM exploder handler under its own namespace (#1999)")
+    func localDevConfigurationRegistersDomExploderHandler() {
         #expect(WebViewBridge.domExploderMessageNamespace == "domExploder")
-        // A page only sees a handler that was really registered, so this fails if
-        // `localDevConfiguration` drops the registration (#2543 review). A remove-then-add check
-        // can't: removing a name that was never added is a silent no-op.
-        let config = WebViewBridge.localDevConfiguration(domExploderHandler: DomExploderScriptHandler())
-        #expect(try await PageProbe.evaluate(Self.domExploderProbe, in: config) == "function")
+        // A recording controller, because a remove-then-add check can't fail: removing a name that
+        // was never added is a silent no-op (#2543 review).
+        let controller = RecordingUserContentController()
+        let handler = DomExploderScriptHandler()
+        _ = WebViewBridge.localDevConfiguration(
+            handler: nil, domExploderHandler: handler, bundle: .main, userContentController: controller)
+        #expect(controller.registered.map(\.name) == ["domExploder"])
+        #expect(controller.registered.first?.handler === handler)
     }
 
     @Test("localDevConfiguration leaves the DOM exploder handler out when none is given (#1999)")
-    func localDevConfigurationOmitsDomExploderHandler() async throws {
-        // The Release gate: with the Debug Pane hidden the app passes no handler, and the page
-        // must have no `domExploder` channel at all.
-        let config = WebViewBridge.localDevConfiguration()
-        #expect(try await PageProbe.evaluate(Self.domExploderProbe, in: config) == "undefined")
+    func localDevConfigurationOmitsDomExploderHandler() {
+        // The Release gate: with the Debug Pane hidden the app passes no handler, so the page gets
+        // no `domExploder` channel at all.
+        let controller = RecordingUserContentController()
+        _ = WebViewBridge.localDevConfiguration(
+            handler: WYSIWYGScriptHandler(transport: nil), domExploderHandler: nil, bundle: .main,
+            userContentController: controller)
+        #expect(controller.registered.map(\.name) == [WebViewBridge.scriptMessageNamespace])
     }
-
-    private static let domExploderProbe =
-        "typeof window.webkit?.messageHandlers?.domExploder?.postMessage"
 
     @available(macOS 15.0, *)
     @Test("Enable Writing Tools opts the configuration into the complete behavior (#91)")
@@ -113,37 +115,14 @@ struct WebViewBridgeTests {
 /// `XCTestCase` subclass to hand to `Bundle(for:)` — this class stands in for that.
 private final class BundleAnchor {}
 
-/// Loads a blank page in a `WKWebView` built from a configuration, then evaluates a script that
-/// returns a string. `waitUntil`'s deadline makes a WebKit that never finishes the load fail the
-/// test rather than hang the run.
+/// Records every handler registered through `add(_:name:)`, which `WKUserContentController` has
+/// no public way to list.
 @MainActor
-private final class PageProbe: NSObject, WKNavigationDelegate {
-    /// `nil` until the load ends; then whether it finished (`didFinish`) or failed.
-    private var didLoad: Bool?
+private final class RecordingUserContentController: WKUserContentController {
+    private(set) var registered: [(name: String, handler: any WKScriptMessageHandler)] = []
 
-    struct LoadFailed: Error {}
-
-    static func evaluate(_ script: String, in configuration: WKWebViewConfiguration) async throws -> String? {
-        let probe = PageProbe()
-        let webView = WKWebView(frame: .zero, configuration: configuration)
-        webView.navigationDelegate = probe
-        webView.loadHTMLString("<!doctype html><title>probe</title>", baseURL: nil)
-        try await waitUntil("the probe page to load") { probe.didLoad != nil }
-        guard probe.didLoad == true else { throw LoadFailed() }
-        return try await webView.evaluateJavaScript(script) as? String
-    }
-
-    nonisolated func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        Task { @MainActor in didLoad = true }
-    }
-
-    nonisolated func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        Task { @MainActor in didLoad = false }
-    }
-
-    nonisolated func webView(
-        _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error
-    ) {
-        Task { @MainActor in didLoad = false }
+    override func add(_ scriptMessageHandler: any WKScriptMessageHandler, name: String) {
+        registered.append((name, scriptMessageHandler))
+        super.add(scriptMessageHandler, name: name)
     }
 }
