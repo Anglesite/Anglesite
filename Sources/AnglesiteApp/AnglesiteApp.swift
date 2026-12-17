@@ -316,15 +316,9 @@ struct AnglesiteApp: App {
             // once direct-download distribution was retired, leaving the command permanently dead.
             PreviewNavigationCommands()
             // Debug pane lives off the View menu — `⌥⌘D` keeps it discoverable without crowding
-            // the primary commands. Hidden in Release unless explicitly enabled (see init()).
-            CommandGroup(after: .toolbar) {
-                if debugPaneMenuVisible {
-                    Button("Show Debug Pane") {
-                        openWindow(id: "debug")
-                    }
-                    .keyboardShortcut("d", modifiers: [.command, .option])
-                }
-            }
+            // the primary commands — with the 3D DOM exploder toggle ⌃⌥⌘E below it (#1999).
+            // Both hidden in Release unless explicitly enabled (see init()).
+            DebugPaneCommands(menuVisible: debugPaneMenuVisible, openWindow: openWindow)
 
             CommandGroup(after: .help) {
                 PlannedItem("What's New in Anglesite")
@@ -353,6 +347,7 @@ struct AnglesiteApp: App {
                 runtimeFactory: LiveSiteRuntimeFactory(),
                 contentIndexerStore: appDelegate.contentIndexerStore
             )
+                .environment(\.debugPaneEnabled, debugPaneMenuVisible)
                 .frame(minWidth: 960, minHeight: 600)
         }
         .windowStyle(.titleBar)

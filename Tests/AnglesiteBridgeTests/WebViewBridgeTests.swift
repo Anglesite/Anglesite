@@ -47,6 +47,30 @@ struct WebViewBridgeTests {
         config.userContentController.add(handler, name: WebViewBridge.scriptMessageNamespace)
     }
 
+    @Test("localDevConfiguration registers the DOM exploder handler under its own namespace (#1999)")
+    func localDevConfigurationRegistersDomExploderHandler() {
+        #expect(WebViewBridge.domExploderMessageNamespace == "domExploder")
+        // A recording controller, because a remove-then-add check can't fail: removing a name that
+        // was never added is a silent no-op (#2543 review).
+        let controller = RecordingUserContentController()
+        let handler = DomExploderScriptHandler()
+        _ = WebViewBridge.localDevConfiguration(
+            handler: nil, domExploderHandler: handler, bundle: .main, userContentController: controller)
+        #expect(controller.registered.map(\.name) == ["domExploder"])
+        #expect(controller.registered.first?.handler === handler)
+    }
+
+    @Test("localDevConfiguration leaves the DOM exploder handler out when none is given (#1999)")
+    func localDevConfigurationOmitsDomExploderHandler() {
+        // The Release gate: with the Debug Pane hidden the app passes no handler, so the page gets
+        // no `domExploder` channel at all.
+        let controller = RecordingUserContentController()
+        _ = WebViewBridge.localDevConfiguration(
+            handler: WYSIWYGScriptHandler(transport: nil), domExploderHandler: nil, bundle: .main,
+            userContentController: controller)
+        #expect(controller.registered.map(\.name) == [WebViewBridge.scriptMessageNamespace])
+    }
+
     @available(macOS 15.0, *)
     @Test("Enable Writing Tools opts the configuration into the complete behavior (#91)")
     func enableWritingToolsSetsCompleteBehavior() {
@@ -90,3 +114,15 @@ struct WebViewBridgeTests {
 /// Anchors `Bundle(for:)` to the test bundle. Swift Testing suites are structs, so there's no
 /// `XCTestCase` subclass to hand to `Bundle(for:)` — this class stands in for that.
 private final class BundleAnchor {}
+
+/// Records every handler registered through `add(_:name:)`, which `WKUserContentController` has
+/// no public way to list.
+@MainActor
+private final class RecordingUserContentController: WKUserContentController {
+    private(set) var registered: [(name: String, handler: any WKScriptMessageHandler)] = []
+
+    override func add(_ scriptMessageHandler: any WKScriptMessageHandler, name: String) {
+        registered.append((name, scriptMessageHandler))
+        super.add(scriptMessageHandler, name: name)
+    }
+}

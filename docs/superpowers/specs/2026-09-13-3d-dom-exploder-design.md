@@ -249,22 +249,26 @@ exploder until the next rebuild.
 - **Menu.** The Debug Pane `CommandGroup` in `AnglesiteApp.swift` (the one
   reading the private `debugPaneMenuVisible`) gains, under the same gate and
   directly below "Show Debug Pane", a toggle whose title flips between
-  **Explode DOM** and **Collapse DOM**. Proposed shortcut ⌥⌘E — no `E`-based
-  shortcut exists in the app today (checked against every
-  `keyboardShortcut(` call in `Sources/AnglesiteApp/`); final choice is an
-  open question (§13). Reaches the preview through the existing
+  **Explode DOM** and **Collapse DOM**. Shortcut ⌃⌥⌘E. (⌥⌘E, proposed
+  first, is reserved for Insert ▸ Equation… in the menu-bar spec §2.4 and
+  already shows on that planned item, so the host PR took the next free
+  `E` chord — §13.) Reaches the preview through the existing
   `\.preview` focused value (`PreviewNavigationCommands.swift`), and is
   disabled until `hasWebView`.
 - **`PreviewModel.toggleDomExploder()`** evaluates
   `window.__anglesiteDomExploder?.toggle()` on the web view. The model keeps
-  an `isDomExploderOpen` mirror, reset to `false` on every navigation
-  (`didFinish`), because a reload discards the injected stage anyway.
+  an `isDomExploderOpen` mirror, reset to `false` on every committed
+  navigation (`didCommit`), because a reload discards the injected stage
+  anyway. Commit, not finish: a navigation that commits and then fails never
+  finishes, but the old page and its stage are already gone.
 - **JS → native.** A dedicated `WKScriptMessageHandler` namespace,
   `domExploder`, added to `WebViewBridge.localDevConfiguration` as a third
   optional `domExploderHandler:` parameter (defaulting to `nil`, like the
-  existing two). `PreviewView` passes it **unconditionally** — not tied to
-  edit mode the way `wysiwygHandler` is — so the exploder is available
-  whenever the main preview is. The other two call sites,
+  existing two). `PreviewView` passes it whenever the Debug Pane menu is
+  visible — not tied to edit mode the way `wysiwygHandler` is — so the
+  exploder is available whenever the main preview is. With the Debug Pane
+  hidden it passes none, so a page can't write lines into the Debug Pane
+  log through a channel no menu item uses. The other two call sites,
   `ComponentEditorCanvasPane.swift` and `AnglesiteMobile/EditSiteScreen.swift`,
   keep passing only `handler:` and are deliberately out of v1: they get the
   inert JS global from the shared bundle but nothing native ever calls
@@ -374,8 +378,8 @@ editor landed before slice 4 wired them into the app.
   "collapse pass-through wrappers" toggle (a node with one element child and
   the same rect) is cheap in the model; deferred until the plain view has
   been used on a few real themes.
-- **Shortcut.** ⌥⌘E is proposed; confirm against the menu-bar spec's
-  reservations before the host PR.
+- ~~**Shortcut.**~~ Resolved in the host PR: ⌥⌘E is reserved for
+  Insert ▸ Equation… (Pages parity), so the toggle uses ⌃⌥⌘E.
 - **Pick logging.** Whether `pick` should also copy the CSS path to the
   clipboard automatically, or only on ⌘C as specified.
 

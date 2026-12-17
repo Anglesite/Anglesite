@@ -2498,6 +2498,9 @@
     "Code: %@" : {
 
     },
+    "Collapse DOM" : {
+
+    },
     "Collection" : {
 
     },
@@ -3406,6 +3409,9 @@
 
     },
     "Explicitly not included" : {
+
+    },
+    "Explode DOM" : {
 
     },
     "Explore pages, layouts, components, collections, and assets" : {

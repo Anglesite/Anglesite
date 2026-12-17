@@ -74,6 +74,25 @@ struct PreviewView: NSViewRepresentable {
     /// owner clicked *inside* the preview, which `PreviewModel.activeRoute` never learns about.
     var onPreviewNavigated: (URL?) -> Void = { _ in }
 
+    /// Called every time a navigation commits in the preview: the moment the old page, and all of
+    /// its injected JS state, is thrown away. Unlike `onPreviewNavigated` this also fires for a
+    /// navigation that commits and then fails (`didFail`), which never finishes. The 3D DOM
+    /// exploder's open/closed mirror resets here (#1999, #2543 review). Defaults to a no-op.
+    var onPreviewCommitted: () -> Void = {}
+
+    /// Whether to register the 3D DOM exploder's `domExploder` message handler (#1999). Same gate
+    /// as its View-menu item (`DebugPaneVisibility`): with the Debug Pane hidden, no menu item can
+    /// open the exploder, so the page gets no channel to write lines into the Debug Pane log
+    /// either (#2543 review). Read once in `makeNSView`, since it can't change while the app runs.
+    var domExploderEnabled = false
+
+    /// Called with each 3D DOM exploder `state` message (#1999): `true` when it opens, `false`
+    /// when it closes, so View ▸ Explode DOM / Collapse DOM reads truthfully. The exploder's
+    /// `domExploder` handler is registered for the web view's whole life, unlike edit mode's, and
+    /// is built once in `makeNSView` — the closure should capture only things that outlive the
+    /// web view (the owning `PreviewModel`). Defaults to a no-op.
+    var onDomExploderStateChanged: @MainActor (Bool) -> Void = { _ in }
+
     /// Called with the `WKWebView` once it's created, so the owning `PreviewModel` can hold a weak
     /// reference and drive the View-menu preview commands (reload/history/zoom).
     /// Defaults to a no-op for callers (e.g. tests) that don't need it.
@@ -106,7 +125,10 @@ struct PreviewView: NSViewRepresentable {
         // resolve their own "needs the view, doesn't exist yet" problem below: a weak capture of
         // `context.coordinator`, whose `webView` is set immediately after construction.
         let handler = makeWYSIWYGHandler(for: wysiwygController, coordinator: context.coordinator)
-        let configuration = WebViewBridge.localDevConfiguration(handler: handler)
+        let configuration = WebViewBridge.localDevConfiguration(
+            handler: handler,
+            domExploderHandler: domExploderEnabled
+                ? DomExploderScriptHandler(onStateChange: onDomExploderStateChanged) : nil)
         let webView = WKWebView(frame: .zero, configuration: configuration)
         context.coordinator.webView = webView
         context.coordinator.wysiwygController = wysiwygController
@@ -124,6 +146,7 @@ struct PreviewView: NSViewRepresentable {
         // for this very first navigation too, not just later ones.
         webView.navigationDelegate = context.coordinator
         context.coordinator.onNavigated = onPreviewNavigated
+        context.coordinator.onCommitted = onPreviewCommitted
         webView.load(URLRequest(url: url))
         context.coordinator.loadedURL = url
         // Stashed on the coordinator because `dismantleNSView` is static — it has no access to
@@ -241,6 +264,7 @@ struct PreviewView: NSViewRepresentable {
     func updateNSView(_ webView: WKWebView, context: Context) {
         context.coordinator.onDismantle = onWebViewDismantled
         context.coordinator.onNavigated = onPreviewNavigated
+        context.coordinator.onCommitted = onPreviewCommitted
 
         // `makeNSView` only ever registers the handler / mounts the JS engine once, at
         // construction — a `PreviewView` whose `wysiwygTransport` flips from nil to non-nil (Site ▸
@@ -338,6 +362,15 @@ struct PreviewView: NSViewRepresentable {
         /// page bridge's placement-pick mode included — has just been discarded, and which URL
         /// the web view now shows.
         var onNavigated: ((URL?) -> Void)?
+
+        /// The old page is gone as soon as a navigation commits, even if it then fails and never
+        /// finishes, so state that mirrors the old page's JS resets here, not in `didFinish`.
+        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+            onCommitted?()
+        }
+
+        /// Set from `makeNSView`/`updateNSView` (the represented view's `onPreviewCommitted`).
+        var onCommitted: (() -> Void)?
     }
 }
 

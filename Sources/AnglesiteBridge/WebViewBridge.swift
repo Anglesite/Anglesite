@@ -17,6 +17,11 @@ public enum WebViewBridge {
     /// without needing a direct `AnglesiteBridgeCore` package dependency.
     public static let scriptMessageNamespace = WYSIWYGOpsDispatcher.scriptMessageNamespace
 
+    /// The 3D DOM exploder's script-message namespace (#1999) — see `DomExploderMessage`.
+    /// Separate from `scriptMessageNamespace` so the exploder, a development aid, adds nothing to
+    /// the block editor's own message schema.
+    public static let domExploderMessageNamespace = DomExploderMessage.scriptMessageNamespace
+
     /// A `WKWebViewConfiguration` tuned for previewing a local Astro dev server. In Debug builds it
     /// uses a non-persistent data store so nothing is cached between launches (the dev server moves
     /// fast); in Release it uses the default store. When `handler` is provided it is registered on
@@ -33,18 +38,42 @@ public enum WebViewBridge {
     /// `WKUserContentController`, `WKWebsiteDataStore`, `WKUserScript`) is main-actor isolated
     /// in modern SDKs. This matches the existing call sites: SwiftUI view bodies and the
     /// `WKScriptMessageHandler` delegate, both of which are already on the main actor.
+    ///
+    /// `domExploderHandler`, when provided, is registered under the `domExploder` namespace — the
+    /// 3D DOM exploder's state and pick reports (#1999). Only the preview passes one.
     @MainActor
     public static func localDevConfiguration(
         handler: WKScriptMessageHandler? = nil,
+        domExploderHandler: WKScriptMessageHandler? = nil,
         bundle: Bundle = .main
     ) -> WKWebViewConfiguration {
+        localDevConfiguration(
+            handler: handler, domExploderHandler: domExploderHandler, bundle: bundle,
+            userContentController: WKUserContentController())
+    }
+
+    /// The same configuration, built around a given `WKUserContentController`. A test seam: the
+    /// controller has no public way to list its handlers, and a `WKWebView` can't load a page
+    /// under `swift test`, so tests pass a subclass that records each `add(_:name:)` (#2543
+    /// review).
+    @MainActor
+    static func localDevConfiguration(
+        handler: WKScriptMessageHandler?,
+        domExploderHandler: WKScriptMessageHandler?,
+        bundle: Bundle,
+        userContentController: WKUserContentController
+    ) -> WKWebViewConfiguration {
         let config = WKWebViewConfiguration()
+        config.userContentController = userContentController
         #if DEBUG
         config.websiteDataStore = .nonPersistent()
         #endif
         enableWritingTools(on: config)
         if let handler {
             config.userContentController.add(handler, name: scriptMessageNamespace)
+        }
+        if let domExploderHandler {
+            config.userContentController.add(domExploderHandler, name: domExploderMessageNamespace)
         }
         if let script = makeEngineUserScript(in: bundle) {
             config.userContentController.addUserScript(script)
