@@ -143,6 +143,62 @@ struct WebsiteInspectorModelTests {
         #expect(model.titleFailure?.detail == nil)
     }
 
+    @Test("with an unreadable Info.plist the inspector loads nothing and says the file is damaged")
+    func loadWithMissingInfoPlist() async throws {
+        let pkg = try makeFixturePackage(title: "My Site", domain: "example.com", lang: "fr")
+        try FileManager.default.removeItem(at: pkg.appendingPathComponent("Info.plist"))
+        let model = WebsiteInspectorModel(packageURL: pkg)
+
+        await model.load()
+
+        #expect(model.loadError
+            == "Anglesite can't show or change these settings because this site's information file is damaged. Nothing was changed.")
+        #expect(model.loadFailure?.detail == nil)
+        // Nothing from the package root's fallback layout is shown as the site's settings (#2396).
+        #expect(model.lang == "en")
+        #expect(model.domain == nil)
+        #expect(model.workersPaidPlan == nil)
+    }
+
+    @Test("an Info.plist that can't be parsed reads as damaged too")
+    func loadWithUnparseableInfoPlist() async throws {
+        let pkg = try makeFixturePackage(title: "My Site", domain: nil, lang: "en")
+        try Data("not a plist".utf8).write(to: pkg.appendingPathComponent("Info.plist"))
+        let model = WebsiteInspectorModel(packageURL: pkg)
+
+        await model.load()
+
+        #expect(model.loadFailure == WebsiteInspectorFailure.loadFileDamaged())
+    }
+
+    @Test("a language save after the Info.plist goes away writes nothing and says why")
+    func saveLangWithMissingInfoPlist() async throws {
+        let pkg = try makeFixturePackage(title: "My Site", domain: nil, lang: "en")
+        let model = WebsiteInspectorModel(packageURL: pkg)
+        await model.load()
+        try FileManager.default.removeItem(at: pkg.appendingPathComponent("Info.plist"))
+        model.lang = "fr"
+
+        let saved = await model.saveLang()
+
+        #expect(!saved)
+        #expect(model.lang == "fr")
+        #expect(model.isDirty)
+        #expect(model.saveError
+            == "Anglesite couldn't save the website language because this site's information file is damaged. Your new language is still in the Language field, and your published site is unchanged.")
+        // No stray settings file in the package root, and the real one is unchanged (#2396).
+        #expect(!FileManager.default.fileExists(atPath: pkg.appendingPathComponent(".site-config").path))
+        let config = try String(contentsOf: pkg.appendingPathComponent("Source/.site-config"), encoding: .utf8)
+        #expect(config.contains("LANG=en"))
+    }
+
+    @Test("the Workers plan copy for a damaged file names what is safe")
+    func workersPlanFileDamagedCopy() {
+        #expect(WebsiteInspectorFailure.workersPlanFileDamaged().summary
+            == "Anglesite couldn't save your Workers plan choice because this site's information file is damaged. The switch shows the choice that is saved.")
+        #expect(WebsiteInspectorFailure.workersPlanFileDamaged().detail == nil)
+    }
+
     @Test("a failed language save keeps the raw error for Show Details only")
     func saveLangFailureCopy() async throws {
         let pkg = try makeFixturePackage(title: "My Site", domain: nil, lang: "en")

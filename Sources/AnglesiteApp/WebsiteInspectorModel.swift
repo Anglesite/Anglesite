@@ -71,6 +71,12 @@ final class WebsiteInspectorModel {
         }
     }
 
+    /// The package's `Info.plist` marker can't be read (missing, or present but unparseable), so
+    /// `SiteFileTree.layout(for:)` falls back to treating the package root as `Source/` (#2396).
+    /// Nothing in that layout is the site's real settings, so the inspector neither shows nor
+    /// saves any of them.
+    private struct MarkerUnreadable: Error {}
+
     private struct LoadResult: Sendable {
         let title: String
         let lang: String
@@ -103,19 +109,22 @@ final class WebsiteInspectorModel {
             domain = result.domain
             workersPaidPlan = result.workersPaidPlan
             stylesheets = result.stylesheets
+        } catch is MarkerUnreadable {
+            loadFailure = WebsiteInspectorFailure.loadFileDamaged()
         } catch {
             loadFailure = WebsiteInspectorFailure.load(error)
         }
     }
 
     private nonisolated static func loadFromDisk(layout: SiteFileTree.Layout, packageURL: URL) throws -> LoadResult {
+        // Without the marker, `layout.sourceDir` is the package root, so `.site-config` below
+        // would be read from (and a language save would write to) the wrong place (#2396).
+        guard let infoPlistURL = layout.infoPlist else { throw MarkerUnreadable() }
         var title = ""
-        if let infoPlistURL = layout.infoPlist {
-            let loaded = try PlistDocumentIO.load(infoPlistURL)
-            if let entry = loaded.entries.first(where: PlistEditorModel.isWebsiteTitleEntry),
-               case .string(let value) = entry.value {
-                title = value
-            }
+        let loaded = try PlistDocumentIO.load(infoPlistURL)
+        if let entry = loaded.entries.first(where: PlistEditorModel.isWebsiteTitleEntry),
+           case .string(let value) = entry.value {
+            title = value
         }
         let configURL = layout.sourceDir.appendingPathComponent(".site-config")
         let config = (try? String(contentsOf: configURL, encoding: .utf8)) ?? ""
@@ -179,9 +188,13 @@ final class WebsiteInspectorModel {
     /// Records a changed Workers plan answer for an EmDash site. Saved at once, like a toggle; the
     /// Worker picks it up at the next publish, which writes its config from the answer.
     func saveWorkersPaidPlan(_ paid: Bool) async {
-        guard workersPaidPlan != nil, workersPaidPlan != paid,
-              let configDir = SiteFileTree.layout(for: packageURL).configDir else { return }
+        guard workersPaidPlan != nil, workersPaidPlan != paid else { return }
         workersPlanFailure = nil
+        // `configDir` is nil only when the marker can't be read (#2396): say so, don't skip quietly.
+        guard let configDir = SiteFileTree.layout(for: packageURL).configDir else {
+            workersPlanFailure = WebsiteInspectorFailure.workersPlanFileDamaged()
+            return
+        }
         do {
             try await EmDashDeployTarget.recordWorkersPlan(paid: paid, configDirectory: configDir)
             workersPaidPlan = paid
@@ -200,7 +213,14 @@ final class WebsiteInspectorModel {
         isSavingLang = true
         langFailure = nil
         defer { isSavingLang = false }
-        let sourceDir = SiteFileTree.layout(for: packageURL).sourceDir
+        // The marker can go away after a good load. Without it `sourceDir` is the package root,
+        // and the write would leave a stray `.site-config` there and change nothing (#2396).
+        let layout = SiteFileTree.layout(for: packageURL)
+        guard layout.infoPlist != nil else {
+            langFailure = WebsiteInspectorFailure.languageFileDamaged()
+            return false
+        }
+        let sourceDir = layout.sourceDir
         let settings = SiteLanguageAsset.Settings(lang: lang)
         do {
             try await Task.detached(priority: .userInitiated) {
@@ -226,6 +246,29 @@ enum WebsiteInspectorFailure {
             safe: String(localized: "Nothing was changed."),
             next: String(localized: "Click Try Again."),
             error: error)
+    }
+
+    /// `Info.plist` is missing or unreadable (#2396). No field can be shown or saved, and a retry
+    /// can't fix the file, so there is no next step to offer; Try Again stays for a file that
+    /// comes back (a sync that finishes, a restore).
+    static func loadFileDamaged() -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite can't show or change these settings because this site's information file is damaged."),
+            safe: String(localized: "Nothing was changed."))
+    }
+
+    /// The marker went away after the inspector loaded (#2396).
+    static func languageFileDamaged() -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't save the website language because this site's information file is damaged."),
+            safe: String(localized: "Your new language is still in the Language field, and your published site is unchanged."))
+    }
+
+    /// The marker went away after the inspector loaded (#2396).
+    static func workersPlanFileDamaged() -> OwnerFacingCopy.Failure {
+        OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't save your Workers plan choice because this site's information file is damaged."),
+            safe: String(localized: "The switch shows the choice that is saved."))
     }
 
     /// `Info.plist` is missing, or has no title entry. A retry can't fix that, so there is no
