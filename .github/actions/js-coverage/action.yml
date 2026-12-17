@@ -1,0 +1,40 @@
+name: Report vitest coverage
+description: >-
+  Adds a per-directory coverage table for one vitest `--coverage` run to the job summary and
+  uploads its lcov file as an artifact (#2523), the JS counterpart of the Swift coverage report
+  in linux-build-test (#2282). Report only: nothing here fails a build on a low number.
+
+inputs:
+  lcov:
+    description: The lcov file the run wrote, relative to the repo root (e.g. JS/wysiwyg-engine/coverage/lcov.info).
+    required: true
+  title:
+    description: Heading for the job summary section.
+    required: true
+  artifact-name:
+    description: Name of the uploaded lcov artifact.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Coverage report (job summary)
+      shell: bash
+      env:
+        LCOV: ${{ inputs.lcov }}
+        TITLE: ${{ inputs.title }}
+      run: |
+        set -o pipefail
+        {
+          echo "### $TITLE"
+          echo
+          scripts/js-coverage-report.sh "$LCOV"
+        } | tee -a "$GITHUB_STEP_SUMMARY"
+
+    - name: Upload coverage (lcov)
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ inputs.lcov }}
+        retention-days: 14
+        if-no-files-found: error
