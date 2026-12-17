@@ -39,9 +39,17 @@ public enum PreviewDevServer {
     /// set and the installed packages are adapter 15 and `cf`. On any other site the file would
     /// import `cf/config`, which isn't installed. A fresh clone has no copy, because the file is
     /// never in the site's repository (D6).
+    ///
+    /// The text is decoded to a side file and moved into place, so a failed decode or write
+    /// leaves no `cloudflare.config.ts` behind: a partial one would break `astro dev` and pass
+    /// ``servesWorkerTest``.
     public static let configStagingScript =
         "if [ -n \"$1\" ] && \(WranglerInvocation.cloudflareToolchainTest); then "
-        + "printf '%s' \"$1\" | base64 -d > \(CloudflareConfigFile.filename); fi"
+        + "printf '%s' \"$1\" | base64 -d > \(partialFilename) && mv -f \(partialFilename) \(CloudflareConfigFile.filename) "
+        + "|| { rm -f \(partialFilename); false; }; fi"
+
+    /// Where ``configStagingScript`` decodes the file before moving it into place.
+    static let partialFilename = "\(CloudflareConfigFile.filename).partial"
 
     /// Exits 0, run in the guest clone, when the preview's dev server runs the site's own Worker:
     /// `cloudflare.config.ts` was staged and the installed packages read it. The runtime then

@@ -82,7 +82,34 @@ struct PreviewDevServerTests {
 
         let staged = try String(contentsOf: dir.appendingPathComponent(CloudflareConfigFile.filename), encoding: .utf8)
         #expect(staged == Self.config)
+        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent(PreviewDevServer.partialFilename).path))
         #expect(try Self.run(["sh", "-c", PreviewDevServer.servesWorkerTest], in: dir).exitCode == 0)
+    }
+
+    /// Whether these tests run on Linux, where `base64` is GNU's, as in the guest. Other decoders
+    /// may accept a cut-off group instead of failing.
+    private static let isLinux: Bool = {
+        #if os(Linux)
+        true
+        #else
+        false
+        #endif
+    }()
+
+    @Test("an argument that doesn't decode fails and leaves no file behind",
+          .enabled(if: PreviewDevServerTests.hasNode && PreviewDevServerTests.isLinux))
+    func failedDecodeLeavesNoFile() throws {
+        let dir = try Self.clone(adapter: "15.0.2", cf: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        // Valid base64 cut off in the middle of a group: the decoder writes part of it, then fails.
+        let cut = String(PreviewDevServer.configArgument(Self.config).dropLast(3))
+
+        let result = try Self.run(["sh", "-c", PreviewDevServer.configStagingScript, "sh", cut], in: dir)
+
+        #expect(result.exitCode != 0)
+        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent(CloudflareConfigFile.filename).path))
+        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent(PreviewDevServer.partialFilename).path))
+        #expect(try Self.run(["sh", "-c", PreviewDevServer.servesWorkerTest], in: dir).exitCode != 0)
     }
 
     @Test("adapter 14: nothing is written, and the separate session stays", .enabled(if: PreviewDevServerTests.hasNode))

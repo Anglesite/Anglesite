@@ -29,9 +29,10 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
     /// Local wrangler-dev URLs learned per site — lets a supervisor-driven post-restart
     /// `.running` re-attach the URL `startWorkersDev` returned (#699).
     private var workersDevURLs: [String: URL] = [:]
-    /// Sites whose last boot was handed a Worker config to stage (#2081 slice 5). Only these are
-    /// checked for a preview that runs its own Worker.
-    private var stagedPreviewWorkerConfig: Set<String> = []
+    /// Sites whose local Worker URL is the preview, because `astro dev` runs the site's own
+    /// Worker (#2081 slice 5). No wrangler-dev session belongs to them, so a state event that
+    /// still arrives for one comes from a superseded session and is ignored.
+    private var previewRunsWorker: Set<String> = []
     private var fileWatcher: (any SiteFileWatching)?
     /// What `HostSourceSync` last wrote into the guest, per path (#2242) — so a guest file that
     /// differs from its `HEAD` only because of an earlier sync still counts as untouched. Reset on
@@ -181,6 +182,9 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
         let source = "worker:\(siteID)"
         let displayName = (try? AnglesitePackage(url: packageURL).readMarker().displayName) ?? siteID
         if let previewURL, await previewServesWorker(siteID: siteID) {
+            // Marked before the stop below: that stop's `.stopped`, delivered late on this
+            // reentrant actor, must not remove the row written after it.
+            previewRunsWorker.insert(siteID)
             // A session from before (an update after a staging change) would answer the same
             // endpoints from stale code, so it goes.
             try? await control.stopWorkersDev(siteID: siteID)
@@ -191,6 +195,7 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
             await statusCenter.update(siteID: siteID, displayName: displayName, status: .running(url: previewURL))
             return previewURL
         }
+        previewRunsWorker.remove(siteID)
         await statusCenter.update(siteID: siteID, displayName: displayName, status: .starting)
         do {
             let url = try await control.startWorkersDev(
@@ -216,12 +221,11 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
         }
     }
 
-    /// Whether this site's preview runs its own Worker (#2081 slice 5): only when the boot staged
-    /// a Worker config, then checked in the guest (`PreviewDevServer.servesWorkerTest`), because
-    /// only the guest knows whether its installed packages read the file. A failed check reads
-    /// as no, which keeps the separate session as before.
+    /// Whether this site's preview runs its own Worker (#2081 slice 5), checked in the guest
+    /// (`PreviewDevServer.servesWorkerTest`) every time: only the guest knows what it staged
+    /// (a resumed VM keeps the copy from its boot, whatever the host holds now) and whether its
+    /// installed packages read it. A failed check reads as no, which keeps the separate session.
     private func previewServesWorker(siteID: String) async -> Bool {
-        guard stagedPreviewWorkerConfig.contains(siteID) else { return false }
         let result = try? await control.exec(
             siteID: siteID, argv: ["sh", "-c", PreviewDevServer.servesWorkerTest],
             environment: [:], workingDirectory: "/workspace/site", onOutput: { _, _ in })
@@ -234,6 +238,8 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
     /// Captured `siteID`/`displayName` (not `activeSiteID`) keep late supervisor events attributed
     /// to the session that produced them, mirroring `startWorkersDevIfActive`'s log-source capture.
     private func handleWorkersDevState(_ state: WorkersDevProcessState, siteID: String, displayName: String) async {
+        // The preview runs this site's Worker, so the session this event came from is gone (#2081).
+        guard !previewRunsWorker.contains(siteID) else { return }
         switch state {
         case .running:
             await statusCenter.update(siteID: siteID, displayName: displayName, status: .running(url: workersDevURLs[siteID]))
@@ -269,6 +275,7 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
         let workers = WorkerActivation.activeDescriptors(catalog: catalog, activeIDs: effectiveActiveIDs)
         let workersDevURL: URL?
         if workers.isEmpty {
+            previewRunsWorker.remove(siteID)
             try? await control.stopWorkersDev(siteID: siteID)
             workersDevURLs[siteID] = nil
             await statusCenter.remove(siteID: siteID)
@@ -487,11 +494,6 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
                     continuation.yield((line, stream))
                 })
             containerStarted = true
-            if previewWorkerConfig != nil {
-                stagedPreviewWorkerConfig.insert(siteID)
-            } else {
-                stagedPreviewWorkerConfig.remove(siteID)
-            }
             guard stateMachine.isCurrent(gen) else { await abandonSupersededAttempt(); return }
             do {
                 try await connect(mcpClient, session.mcpURL)
@@ -633,7 +635,7 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
             // Explicit, not just supervisor-event-driven: the fake controls in tests never emit
             // .stopped, and a real teardown must never leave a stale row either way (#699).
             workersDevURLs[id] = nil
-            stagedPreviewWorkerConfig.remove(id)
+            previewRunsWorker.remove(id)
             await statusCenter.remove(siteID: id)
         }
         containerTerminationLease?.release()

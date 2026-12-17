@@ -74,9 +74,14 @@ public actor FakeLocalContainerControl: LocalContainerControl {
         startWorkersDevStdoutLines = lines
     }
 
+    /// Whether the fake guest's preview runs the site's own Worker (#2081 slice 5): the answer
+    /// to `PreviewDevServer.servesWorkerTest`, which `exec` gives apart from `execResult`.
+    /// `false` by default, like a guest that staged no `cloudflare.config.ts`.
+    public private(set) var guestServesWorker = false
+
     /// Actor-isolated setter, same reason as `setStartWorkersDevResult`.
-    public func setExecResult(_ result: ContainerExecResult) {
-        execResult = result
+    public func setGuestServesWorker(_ serves: Bool) {
+        guestServesWorker = serves
     }
 
     /// `startResult` defaults to a fixed successful session — `AnglesiteRemoteTests`' bare
@@ -162,6 +167,9 @@ public actor FakeLocalContainerControl: LocalContainerControl {
         onOutput: @escaping @Sendable (String, LogCenter.Stream) -> Void
     ) async throws -> ContainerExecResult {
         execCalls.append((siteID: siteID, argv: argv, env: environment, cwd: workingDirectory))
+        if argv == ["sh", "-c", PreviewDevServer.servesWorkerTest] {
+            return ContainerExecResult(exitCode: guestServesWorker ? 0 : 1, stdout: "", stderr: "")
+        }
         for line in execStdoutLines { onOutput(line, .stdout) }
         if let execError { throw execError }
         return execResult
