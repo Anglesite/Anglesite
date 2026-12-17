@@ -45,6 +45,19 @@ jobs:
     env:
       TRACKING_TITLE: 'CI: macOS self-hosted nightly failing (Xcode 27 + container suites)'
     steps:
+      # First, before any checkout: keychain, pasteboard and security-scoped bookmark tests need the runner account's own
+      # logged-in session: a LaunchDaemon (the old setup) has no login keychain (errSecWrPerm,
+      # -61), no pasteboard server and no ScopedBookmarksAgent, and ~60 tests fail for that alone.
+      - name: Require a logged-in session
+        run: |
+          set -euo pipefail
+          session=$(launchctl managername)
+          echo "launchd session: $session"
+          if [ "$session" != Aqua ]; then
+            echo "::error title=Runner not in a logged-in session::The runner runs in the '$session' session, not Aqua. Log in to the runner's account and reinstall it with scripts/setup-selfhosted-mac-runner.sh (docs/ci-troubleshooting.md ▸ \"Self-hosted Mac runner\")."
+            exit 1
+          fi
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
@@ -65,19 +78,6 @@ jobs:
 
       - name: Install plugin dependencies
         run: container/install-sidecar-deps.sh anglesite-plugin
-
-      # Keychain, pasteboard and security-scoped bookmark tests need the runner account's own
-      # logged-in session: a LaunchDaemon (the old setup) has no login keychain (errSecWrPerm,
-      # -61), no pasteboard server and no ScopedBookmarksAgent, and ~60 tests fail for that alone.
-      - name: Require a logged-in session
-        run: |
-          set -euo pipefail
-          session=$(launchctl managername)
-          echo "launchd session: $session"
-          if [ "$session" != Aqua ]; then
-            echo "::error title=Runner not in a logged-in session::The runner runs in the '$session' session, not Aqua. Log in to the runner's account and reinstall it with scripts/setup-selfhosted-mac-runner.sh (docs/ci-troubleshooting.md ▸ \"Self-hosted Mac runner\")."
-            exit 1
-          fi
 
       - name: Require Swift 6.4 or later
         run: |

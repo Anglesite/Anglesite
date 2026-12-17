@@ -374,9 +374,11 @@ packageTargets.append(
 // apple/containerization dependency and only links on Apple-Silicon dev machines with the
 // virtualization entitlement. A bare `swift test` (CI) must NEVER compile it — so, mirroring
 // the `#if compiler(>=6.4)` conditional-append above, the target is added only when
-// ANGLESITE_CONTAINER_TESTS=1 is set in the build environment. Every test inside it also guards
-// on ANGLESITE_CONTAINER_E2E at runtime. Run locally with:
-//   ANGLESITE_CONTAINER_TESTS=1 ANGLESITE_CONTAINER_E2E=1 swift test --filter ContainerizationControlTests
+// ANGLESITE_CONTAINER_TESTS=1 is set in the build environment. Its end-to-end suites
+// (ContainerizationControlTests, VsockEchoEndToEndTests, WorkerToggleEndToEndTests) are also
+// gated on ANGLESITE_CONTAINER_E2E at runtime, and need the virtualization entitlement, which
+// `swift test`'s runner cannot carry: run them with scripts/run-container-probe.sh. The rest
+// runs under `ANGLESITE_CONTAINER_TESTS=1 swift test --filter AnglesiteContainerLocalTests`.
 if includeContainer && ProcessInfo.processInfo.environment["ANGLESITE_CONTAINER_TESTS"] == "1" {
     packageTargets.append(
         .testTarget(

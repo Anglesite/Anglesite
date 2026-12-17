@@ -28,11 +28,13 @@
 # about 60 keychain, pasteboard and bookmark tests fail there. This script removes that daemon.)
 # If the account is logged in now, the runner starts at once; otherwise at its next login. Safe
 # to run again: an already registered runner is left registered and only the agent is
-# reinstalled (no token needed then; pass `< /dev/null`).
+# reinstalled (no token needed then; pass `< /dev/null`). Running it again stops any job the
+# runner is in the middle of.
 #
-# To remove: log in as the account and run `launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/io.dwk.anglesite.ci-runner.plist`,
-# delete that plist, remove the runner under the repository's Settings ▸ Actions ▸ Runners,
-# and delete the account.
+# To remove, from an admin account while anglesite-ci is logged in:
+#   sudo launchctl bootout gui/$(id -u anglesite-ci) /Users/anglesite-ci/Library/LaunchAgents/io.dwk.anglesite.ci-runner.plist
+# (or log the account out instead), delete that plist, remove the runner under the
+# repository's Settings ▸ Actions ▸ Runners, and delete the account.
 #
 # `--print-plist` prints the LaunchAgent it would install (for `plutil -lint`) and exits.
 set -euo pipefail
@@ -132,6 +134,10 @@ fi
 # process holds the registration.
 if [ -f "$OLD_DAEMON_PLIST" ]; then
   launchctl bootout system "$OLD_DAEMON_PLIST" 2>/dev/null || true
+  for _ in $(seq 1 30); do
+    launchctl print "system/$AGENT_LABEL" >/dev/null 2>&1 || break
+    sleep 1
+  done
   rm -f "$OLD_DAEMON_PLIST"
   echo "Removed the old LaunchDaemon $OLD_DAEMON_PLIST."
 fi
@@ -146,6 +152,12 @@ chmod 644 "$agent_path"
 # gui/<uid> exists only while the account is logged in (at the screen or behind Fast User Switching).
 if launchctl print "gui/$uid" >/dev/null 2>&1; then
   launchctl bootout "gui/$uid" "$agent_path" 2>/dev/null || true
+  # bootout can return before the old job has finished exiting (run.sh may be mid-job), and
+  # bootstrapping the same label too soon fails with 5 (I/O error) or 37 (in progress).
+  for _ in $(seq 1 30); do
+    launchctl print "gui/$uid/$AGENT_LABEL" >/dev/null 2>&1 || break
+    sleep 1
+  done
   launchctl bootstrap "gui/$uid" "$agent_path" \
     || die "could not start the agent in the running session; log out of '$RUNNER_USER' and log in again to start it."
   echo "Runner installed and started in $RUNNER_USER's login session."
