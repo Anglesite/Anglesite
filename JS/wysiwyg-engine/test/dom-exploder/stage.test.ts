@@ -67,6 +67,17 @@ describe("DomExploder (jsdom)", () => {
     expect(document.querySelector(".box.selected")).not.toBeNull();
   });
 
+  it("logs one pick, not two, for a double-click", () => {
+    exploder.open();
+    const index = exploder.model!.nodes.find((n) => n.id === "second")!.index;
+    const box = document.querySelector<HTMLElement>(`#${EXPLODER_ID} .box[data-index="${index}"]`)!;
+    box.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    box.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 }));
+    box.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, detail: 2 }));
+    expect(messages.filter((m) => m.type === "pick")).toHaveLength(1);
+    expect(exploder.model!.root.id).toBe("second");
+  });
+
   it("re-roots with D and pops back with Backspace", () => {
     exploder.open();
     press("ArrowRight");

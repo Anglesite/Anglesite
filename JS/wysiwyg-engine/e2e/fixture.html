@@ -10,6 +10,9 @@
          mark, and a display:none subtree it must skip. Neither takes up space on the page. -->
     <div id="zero-wrapper" style="overflow: hidden; height: 0"><p>Clipped away</p></div>
     <div id="hidden-subtree" style="display: none"><span>Never shown</span><span>Also never shown</span></div>
+    <!-- Like a hydrated Astro island: a display:contents wrapper has no box of its own, but what is
+         inside it must still get boxes. -->
+    <astro-island style="display: contents"><div id="island-child">Island content</div></astro-island>
     <script src="./.generated/fixture-bundle.js"></script>
   </body>
 </html>

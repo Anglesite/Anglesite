@@ -669,6 +669,9 @@ export class DomExploder {
         this.#suppressClick = false;
         return;
       }
+      // A double-click's second click (`detail` 2) is the re-root gesture, not a second pick: one
+      // double-click must log one pick, not two.
+      if (event.detail > 1) return;
       const index = this.#boxIndex(event.target);
       if (index !== null) this.#pick(index);
     });

@@ -74,6 +74,30 @@ describe("buildLayerModel", () => {
     expect(model.nodes[2]!.collapsed).toBe(2);
   });
 
+  it("walks through display: contents wrappers without drawing them", () => {
+    // Like Astro's islands: the wrapper has no box, so `checkVisibility()` says false for it.
+    page(`<astro-island style="display: contents" data-anglesite-block-id="b9"><div id="inner"><p></p></div></astro-island>
+      <div id="sibling"></div>`);
+    stubRects({});
+    const chromiumLike = (el: Element) => !["none", "contents"].includes((el as HTMLElement).style.display);
+    const model = buildLayerModel(document.body, { isVisible: chromiumLike, scroll: NO_SCROLL });
+    expect(model.nodes.map((n) => n.id ?? n.tag)).toEqual(["body", "inner", "sibling", "p"]);
+    const inner = model.nodes[1]!;
+    expect(inner.parent).toBe(0);
+    expect(inner.depth).toBe(1);
+    expect(inner.blockId).toBe("b9");
+    expect(model.nodes[3]!.blockId).toBe("b9");
+  });
+
+  it("counts what is inside a display: contents wrapper when the cap drops it", () => {
+    page(`<div id="a"><astro-island style="display: contents"><p></p><p></p></astro-island></div>`);
+    stubRects({});
+    const chromiumLike = (el: Element) => !["none", "contents"].includes((el as HTMLElement).style.display);
+    const model = buildLayerModel(document.body, { cap: 2, isVisible: chromiumLike, scroll: NO_SCROLL });
+    expect(model.nodes[1]!.collapsed).toBe(2);
+    expect(model.total).toBe(4);
+  });
+
   it("keeps the first three classes and the full count", () => {
     page(`<div class="a b c d e"></div>`);
     stubRects({});

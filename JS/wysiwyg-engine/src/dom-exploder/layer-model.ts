@@ -70,6 +70,10 @@ export interface BuildLayerModelOptions {
   isVisible?: (el: Element) => boolean;
   /** Scroll offset added to every viewport rect. Defaults to the element's window. */
   scroll?: { x: number; y: number };
+  /** Whether an element that `isVisible` rejects is a `display: contents` pass-through: it draws
+   *  no box of its own but its children do (Astro's `astro-island` / `astro-slot`). Asked only for
+   *  elements `isVisible` rejects, so the common case costs no style read. Injectable for jsdom. */
+  isPassThrough?: (el: Element) => boolean;
 }
 
 /** Whether `el` is never drawn as a box, nor walked into: non-rendering tags, app chrome, and
@@ -84,6 +88,22 @@ function defaultIsVisible(el: Element): boolean {
   // a missing one (jsdom, very old engines) means "assume visible" rather than "skip everything".
   const check = (el as Element & { checkVisibility?: () => boolean }).checkVisibility;
   return typeof check === "function" ? check.call(el) : true;
+}
+
+function defaultIsPassThrough(el: Element): boolean {
+  const view = el.ownerDocument.defaultView;
+  return view?.getComputedStyle(el).display === "contents";
+}
+
+/** What a walk does with one child: skip it (and its subtree), draw it, or — for a
+ *  `display: contents` element, which `checkVisibility()` reports as invisible because it has no
+ *  box — draw nothing for it but walk straight into its children. */
+type ChildKind = "skip" | "draw" | "pass-through";
+
+function classifyChild(el: Element, isVisible: (el: Element) => boolean, isPassThrough: (el: Element) => boolean): ChildKind {
+  if (isSkippedElement(el)) return "skip";
+  if (isVisible(el)) return "draw";
+  return isPassThrough(el) ? "pass-through" : "skip";
 }
 
 function documentRect(el: Element, scroll: { x: number; y: number }): LayerRect {
@@ -101,28 +121,40 @@ function documentRect(el: Element, scroll: { x: number; y: number }): LayerRect 
 export function buildLayerModel(root: Element, options: BuildLayerModelOptions = {}): LayerModel {
   const cap = Math.max(1, options.cap ?? DEFAULT_NODE_CAP);
   const isVisible = options.isVisible ?? defaultIsVisible;
+  const isPassThrough = options.isPassThrough ?? defaultIsPassThrough;
   const view = root.ownerDocument.defaultView;
   const scroll = options.scroll ?? { x: view?.scrollX ?? 0, y: view?.scrollY ?? 0 };
 
   const nodes: LayerNode[] = [];
   let truncated = false;
   let total = 0;
-  const queue: { el: Element; parent: number | null; depth: number }[] = [{ el: root, parent: null, depth: 0 }];
-  const rootBlockId = blockIdForElement(root) ?? undefined;
+  // `blockId` is what the entry inherits: its parent node's, or a pass-through wrapper's own.
+  const queue: { el: Element; parent: number | null; depth: number; blockId: string | undefined }[] = [
+    { el: root, parent: null, depth: 0, blockId: blockIdForElement(root) ?? undefined },
+  ];
+  // Queues `el`'s children under `parent`, walking through any `display: contents` wrappers.
+  const enqueueChildren = (el: Element, parent: number, depth: number, blockId: string | undefined) => {
+    for (const child of Array.from(el.children)) {
+      const kind = classifyChild(child, isVisible, isPassThrough);
+      if (kind === "draw") queue.push({ el: child, parent, depth, blockId });
+      else if (kind === "pass-through") {
+        enqueueChildren(child, parent, depth, child.getAttribute(BLOCK_ID_ATTR) || blockId);
+      }
+    }
+  };
 
   // Index-walked rather than `shift()`ed: shift is O(n) per call, which turns a 2,000-node page
   // into millions of moves.
   for (let head = 0; head < queue.length; head++) {
     const item = queue[head]!;
     if (nodes.length >= cap && item.parent !== null) {
-      const dropped = countSubtree(item.el, isVisible);
+      const dropped = countSubtree(item.el, isVisible, isPassThrough);
       nodes[item.parent]!.collapsed += dropped;
       total += dropped;
       truncated = true;
       continue;
     }
     const el = item.el;
-    const parentNode = item.parent === null ? undefined : nodes[item.parent];
     const ownBlockId = el.getAttribute(BLOCK_ID_ATTR) || undefined;
     const classes = Array.from(el.classList);
     const index = nodes.length;
@@ -138,24 +170,27 @@ export function buildLayerModel(root: Element, options: BuildLayerModelOptions =
       element: el,
     };
     if (el.id) node.id = el.id;
-    const blockId = ownBlockId ?? (parentNode ? parentNode.blockId : rootBlockId);
+    const blockId = ownBlockId ?? item.blockId;
     if (blockId) node.blockId = blockId;
     nodes.push(node);
     total += 1;
-    for (const child of Array.from(el.children)) {
-      if (isSkippedElement(child) || !isVisible(child)) continue;
-      queue.push({ el: child, parent: index, depth: item.depth + 1 });
-    }
+    enqueueChildren(el, index, item.depth + 1, blockId);
   }
   return { nodes, root, truncated, total };
 }
 
-/** Counts `el` and every walkable descendant — the same skip rules as the build. */
-function countSubtree(el: Element, isVisible: (el: Element) => boolean): number {
-  let count = 1;
+/** Counts `el` and every node a build would draw below it — the same rules as the build, so a
+ *  pass-through wrapper adds its children but not itself. */
+function countSubtree(el: Element, isVisible: (el: Element) => boolean, isPassThrough: (el: Element) => boolean): number {
+  return 1 + countChildren(el, isVisible, isPassThrough);
+}
+
+function countChildren(el: Element, isVisible: (el: Element) => boolean, isPassThrough: (el: Element) => boolean): number {
+  let count = 0;
   for (const child of Array.from(el.children)) {
-    if (isSkippedElement(child) || !isVisible(child)) continue;
-    count += countSubtree(child, isVisible);
+    const kind = classifyChild(child, isVisible, isPassThrough);
+    if (kind === "draw") count += countSubtree(child, isVisible, isPassThrough);
+    else if (kind === "pass-through") count += countChildren(child, isVisible, isPassThrough);
   }
   return count;
 }

@@ -20,15 +20,17 @@ async function open(page: Page): Promise<void> {
 async function expectedElementCount(page: Page): Promise<number> {
   return page.evaluate(() => {
     const skipped = new Set(["head", "script", "style", "template", "noscript", "astro-dev-toolbar"]);
-    const count = (el: Element): number => {
-      let n = 1;
+    // Elements drawn below `el`; a display:contents wrapper draws nothing but its children do.
+    const below = (el: Element): number => {
+      let n = 0;
       for (const child of Array.from(el.children)) {
-        if (skipped.has(child.localName) || child.id.startsWith("__anglesite-") || !child.checkVisibility()) continue;
-        n += count(child);
+        if (skipped.has(child.localName) || child.id.startsWith("__anglesite-")) continue;
+        if (child.checkVisibility()) n += 1 + below(child);
+        else if (getComputedStyle(child).display === "contents") n += below(child);
       }
       return n;
     };
-    return count(document.body);
+    return 1 + below(document.body);
   });
 }
 
@@ -78,6 +80,21 @@ test("a zero-size clipping wrapper gets a marker; a display:none subtree gets no
     return { hasWrapper: !!wrapper, markerClass: box?.classList.contains("zero") ?? false, hidden: hidden.length };
   });
   expect(result).toEqual({ hasWrapper: true, markerClass: true, hidden: 0 });
+});
+
+test("a display:contents island draws no box of its own but its content does", async ({ page }) => {
+  await open(page);
+  const result = await page.evaluate(() => {
+    const model = window.__domExploder.model;
+    if (!model) throw new Error("exploder has no model");
+    const child = model.nodes.find((n) => n.id === "island-child");
+    return {
+      islandDrawn: model.nodes.some((n) => n.tag === "astro-island"),
+      childParentTag: child && child.parent !== null ? model.nodes[child.parent]?.tag : null,
+      childDepth: child?.depth,
+    };
+  });
+  expect(result).toEqual({ islandDrawn: false, childParentTag: "body", childDepth: 1 });
 });
 
 test("dragging rotates the stage, 0 resets it, and the wheel zooms", async ({ page }) => {
