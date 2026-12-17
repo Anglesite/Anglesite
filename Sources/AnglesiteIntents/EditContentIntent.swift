@@ -98,6 +98,11 @@ public struct EditContentIntent: AppIntent {
             value: resolved.value,
             dryRun: true
         )
+        if Self.isCanceled(preview) {
+            // Cancelled while the dry run was in flight: nothing was written, and the owner asked
+            // to stop, so say so instead of reporting a failure to try again.
+            return .result(dialog: IntentDialog(stringLiteral: "Canceled the edit to \(element.displayName)."))
+        }
         if preview.status != .preview {
             // Refusal / ambiguous / failed surfaced by the plugin -- relay it, no apply. A dry-run
             // wrote nothing, so the dialog says so; the technical text goes to the Debug pane.
@@ -140,7 +145,7 @@ public struct EditContentIntent: AppIntent {
         // the message). Key off the reply, not `Task.isCancelled` -- otherwise a genuine plugin
         // failure that coincides with cancellation would be mislabelled "Canceled" and the real
         // error swallowed.
-        if reply.failureKind == .canceled || (reply.status == .failed && reply.message == "canceled") {
+        if Self.isCanceled(reply) {
             return .result(dialog: IntentDialog(stringLiteral: "Canceled the edit to \(element.displayName)."))
         }
         if reply.status != .applied, let detail = reply.technicalDetail {
@@ -148,6 +153,13 @@ public struct EditContentIntent: AppIntent {
         }
         return .result(dialog: IntentDialog(stringLiteral:
             ContentDialogs.editReply(reply, displayName: element.displayName)))
+    }
+
+    /// Whether `reply` reports an interrupted edit rather than a real failure. `MCPApplyEditRouter`
+    /// tags a cancellation with the `canceled` reason and the message "canceled"; a bridge without
+    /// the reason sends only the message. Applies to the dry run and to the real apply alike.
+    static func isCanceled(_ reply: EditReply) -> Bool {
+        reply.failureKind == .canceled || (reply.status == .failed && reply.message == "canceled")
     }
 }
 

@@ -39,7 +39,10 @@ extension AppIntentsTests {
             let dialog = await DomainOperationsOverride.$scoped.withValue(fake) {
                 await intent.performForTesting()
             }
-            #expect(dialog.contains("Couldn't"))
+            // Owner copy from the shared failure dialog (#2292): it names the missing sign-in
+            // and where to fix it.
+            #expect(dialog == DomainDialogs.failed(.noToken, action: .list, domain: "example.com"))
+            #expect(dialog.contains("signed in to Cloudflare"))
         }
 
         @Test("AddDNSRecordIntent adds the record and reports success")
