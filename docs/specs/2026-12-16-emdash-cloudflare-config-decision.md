@@ -104,7 +104,11 @@ The work is done in slices. Each slice is one PR that leaves `main` deployable.
      and `wrangler` otherwise. The key goes with the deploy as `--secrets-file /dev/stdin`
      (`cf deploy` and `wrangler deploy` both take it), so it is never on a command line or in a
      file. EmDash applies its own schema on first request, so 4a has no D1 migrations.
-   - 4b: the social endpoints' resources, secrets and D1 migrations (`cf d1 migrations apply`).
+   - 4b: the social endpoints' resources, secrets and D1 migrations, with the same tool as 4a.
+     On `cf`, their secrets (`AP_*`, `OIDC_SIGNING_KEY`, `WEBDAV_PEPPER`) go with the deploy beside
+     the EmDash key, and `cf d1 migrations apply <DATABASE_ID> --dir worker/migrations` runs once
+     for `AUTH_DB` and `EXPERIMENTS_DB`, which are one database. Like the wrangler path, the social
+     resources are created without a lookup by name first.
 5. **Local dev** (`ContainerizationControl` workers-dev) moves from `wrangler dev` to `cf dev`.
 
 Risks:

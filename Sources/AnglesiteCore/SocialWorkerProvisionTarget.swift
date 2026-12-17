@@ -42,6 +42,21 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
     private let composeInto: ComposeInto?
     public private(set) var resources: WorkerComposition.ProvisionedResources
 
+    /// The secrets a `cf` run of ``provision(context:tool:)`` kept for the deploy to send, by name
+    /// (#2081). Empty after a `wrangler` run, which pushes each secret itself. Internal, so the
+    /// plaintext keys stay off the module's public interface; `EmDashDeployTarget` reads them.
+    private(set) var deploySecrets: [String: String] = [:]
+
+    /// Which tool ``provision(context:tool:)`` runs (#2081).
+    public enum Tool: Sendable, Equatable {
+        /// `wrangler`, as every site did before `cf`.
+        case wrangler
+        /// The site's own `cf`, in the account found for the token, or with no account named, for
+        /// `cf` to pick the token's only one. Secrets go with the deploy rather than being pushed
+        /// before it.
+        case cf(accountID: String?)
+    }
+
     public init(
         cloudflareTarget: CloudflareDeployTarget,
         siteName: String,
@@ -141,16 +156,26 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
     /// stopped them. `EmDashDeployTarget` runs it from its `prepare`, before the build, because
     /// an EmDash site's build copies these bindings into its server bundle (#2162).
     public func provision(context: DeployTargetContext) async -> DeployCommand.Result? {
+        await provision(context: context, tool: .wrangler)
+    }
+
+    /// ``provision(context:)`` with `tool` (#2081): an EmDash site that publishes with `cf` creates
+    /// its social endpoints' resources with `cf` too, keeps their secrets for the deploy to send,
+    /// and applies the D1 migrations by the database's id.
+    public func provision(context: DeployTargetContext, tool: Tool) async -> DeployCommand.Result? {
+        deploySecrets = [:]
         var environment = context.baseEnvironment
         environment["CLOUDFLARE_API_TOKEN"] = context.credential
+        if case .cf(let accountID?) = tool {
+            environment["CLOUDFLARE_ACCOUNT_ID"] = accountID
+        }
         let source = "worker-provision:\(context.siteID)"
         let hasRunningExperiment = experiments.contains(where: { $0.status == "running" })
 
         if workers.contains(where: { $0.resources.needsD1 }) || hasRunningExperiment {
             if resources.d1DatabaseID == nil {
                 let name = "\(siteName)-social"
-                let result = await runWranglerSubcommand(
-                    context: context, arguments: ["d1", "create", name], environment: environment, source: source)
+                let result = await run(tool.createDatabase(named: name), context: context, environment: environment, source: source)
                 let output: String
                 switch result {
                 case .success(let value):
@@ -159,7 +184,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
                     return failure
                 }
                 guard let id = SocialWorkerProvisionCommand.extractResourceID(from: output) else {
-                    return .failed(reason: "wrangler created D1 database \(name) but no database id was found", exitCode: 0)
+                    return .failed(reason: "\(tool.name) created D1 database \(name) but no database id was found", exitCode: 0)
                 }
                 resources.d1DatabaseID = id
                 if let failure = persistConfig(context: context) {
@@ -171,8 +196,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
         if workers.contains(where: { $0.resources.needsKV }) || mcpEnabled {
             if resources.kvNamespaceID == nil {
                 let name = "\(siteName)-social"
-                let result = await runWranglerSubcommand(
-                    context: context, arguments: ["kv", "namespace", "create", name], environment: environment, source: source)
+                let result = await run(tool.createNamespace(titled: name), context: context, environment: environment, source: source)
                 let output: String
                 switch result {
                 case .success(let value):
@@ -181,7 +205,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
                     return failure
                 }
                 guard let id = SocialWorkerProvisionCommand.extractResourceID(from: output) else {
-                    return .failed(reason: "wrangler created KV namespace \(name) but no namespace id was found", exitCode: 0)
+                    return .failed(reason: "\(tool.name) created KV namespace \(name) but no namespace id was found", exitCode: 0)
                 }
                 resources.kvNamespaceID = id
                 if let failure = persistConfig(context: context) {
@@ -193,8 +217,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
         if workers.contains(where: { $0.id == WorkerComposition.micropubWorkerID }) {
             if resources.r2BucketName == nil {
                 let name = "\(siteName)-media"
-                let result = await runWranglerSubcommand(
-                    context: context, arguments: ["r2", "bucket", "create", name], environment: environment, source: source)
+                let result = await run(tool.createBucket(named: name), context: context, environment: environment, source: source)
                 if case .failure(let failure) = result {
                     return failure
                 }
@@ -211,8 +234,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
         if hasSolidPodOrWebdav {
             if resources.podBlobsR2BucketName == nil {
                 let name = "\(siteName)-pod-blobs"
-                let result = await runWranglerSubcommand(
-                    context: context, arguments: ["r2", "bucket", "create", name], environment: environment, source: source)
+                let result = await run(tool.createBucket(named: name), context: context, environment: environment, source: source)
                 if case .failure(let failure) = result {
                     return failure
                 }
@@ -234,8 +256,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
             // that already exists.
             if resources.inboxKVNamespaceID == nil {
                 let name = "\(siteName)-inbox"
-                let result = await runWranglerSubcommand(
-                    context: context, arguments: ["kv", "namespace", "create", name], environment: environment, source: source)
+                let result = await run(tool.createNamespace(titled: name), context: context, environment: environment, source: source)
                 let output: String
                 switch result {
                 case .success(let value):
@@ -244,7 +265,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
                     return failure
                 }
                 guard let id = SocialWorkerProvisionCommand.extractResourceID(from: output) else {
-                    return .failed(reason: "wrangler created KV namespace \(name) but no namespace id was found", exitCode: 0)
+                    return .failed(reason: "\(tool.name) created KV namespace \(name) but no namespace id was found", exitCode: 0)
                 }
                 resources.inboxKVNamespaceID = id
             }
@@ -278,14 +299,8 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
                 ("AP_PUBLIC_KEY", keys.publicKeyPem),
                 ("AP_PUBLISH_TOKEN", keys.publishToken),
             ] {
-                do {
-                    let secretResult = try await secretRunner(context.siteDirectory, name, value, environment, source)
-                    guard secretResult.exitCode == 0 else {
-                        let output = secretResult.stdout.isEmpty ? secretResult.stderr : secretResult.stdout
-                        return .failed(reason: "couldn't push \(name): \(output)", exitCode: secretResult.exitCode)
-                    }
-                } catch {
-                    return .failed(reason: "couldn't push \(name): \(error)", exitCode: nil)
+                if let failure = await sendSecret(name, value, tool: tool, context: context, environment: environment, source: source) {
+                    return failure
                 }
             }
         }
@@ -298,14 +313,9 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
             } catch {
                 return .failed(reason: "couldn't prepare Solid-OIDC signing key: \(error)", exitCode: nil)
             }
-            do {
-                let secretResult = try await secretRunner(context.siteDirectory, "OIDC_SIGNING_KEY", signingKeyJWK, environment, source)
-                guard secretResult.exitCode == 0 else {
-                    let output = secretResult.stdout.isEmpty ? secretResult.stderr : secretResult.stdout
-                    return .failed(reason: "couldn't push OIDC_SIGNING_KEY: \(output)", exitCode: secretResult.exitCode)
-                }
-            } catch {
-                return .failed(reason: "couldn't push OIDC_SIGNING_KEY: \(error)", exitCode: nil)
+            if let failure = await sendSecret(
+                "OIDC_SIGNING_KEY", signingKeyJWK, tool: tool, context: context, environment: environment, source: source) {
+                return failure
             }
         }
 
@@ -317,14 +327,9 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
             } catch {
                 return .failed(reason: "couldn't prepare WebDAV pepper: \(error)", exitCode: nil)
             }
-            do {
-                let secretResult = try await secretRunner(context.siteDirectory, "WEBDAV_PEPPER", pepper, environment, source)
-                guard secretResult.exitCode == 0 else {
-                    let output = secretResult.stdout.isEmpty ? secretResult.stderr : secretResult.stdout
-                    return .failed(reason: "couldn't push WEBDAV_PEPPER: \(output)", exitCode: secretResult.exitCode)
-                }
-            } catch {
-                return .failed(reason: "couldn't push WEBDAV_PEPPER: \(error)", exitCode: nil)
+            if let failure = await sendSecret(
+                "WEBDAV_PEPPER", pepper, tool: tool, context: context, environment: environment, source: source) {
+                return failure
             }
         }
 
@@ -341,8 +346,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
         }
         if needsWebmentionQueue {
             let name = "\(siteName)-webmention"
-            let result = await runWranglerSubcommand(
-                context: context, arguments: ["queues", "create", name], environment: environment, source: source)
+            let result = await run(tool.createQueue(named: name), context: context, environment: environment, source: source)
             switch result {
             case .success:
                 resources.queueName = name
@@ -356,8 +360,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
 
         if needsWebSubQueue {
             let name = "\(siteName)-websub"
-            let result = await runWranglerSubcommand(
-                context: context, arguments: ["queues", "create", name], environment: environment, source: source)
+            let result = await run(tool.createQueue(named: name), context: context, environment: environment, source: source)
             switch result {
             case .success:
                 resources.websubQueueName = name
@@ -371,8 +374,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
 
         if needsMicrosubQueue {
             let name = "\(siteName)-microsub"
-            let result = await runWranglerSubcommand(
-                context: context, arguments: ["queues", "create", name], environment: environment, source: source)
+            let result = await run(tool.createQueue(named: name), context: context, environment: environment, source: source)
             switch result {
             case .success:
                 resources.microsubQueueName = name
@@ -388,6 +390,28 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
             return failure
         }
 
+        let hasIndieAuth = workers.contains(where: { $0.id == WorkerComposition.indieauthWorkerID })
+        if case .cf = tool {
+            // `cf` applies migrations to a database by its id, from the directory it's given
+            // (#2081), and keeps the same `d1_migrations` record wrangler does. Unlike
+            // `wrangler d1 migrations apply`, it works on the remote database by default: only the
+            // global `--local` flag (default false) turns to local state, so no `--remote` is
+            // needed. Its "continue?" prompt answers yes when there's no terminal. AUTH_DB and
+            // EXPERIMENTS_DB are one database with one migrations directory, so one run covers both.
+            if hasIndieAuth || hasRunningExperiment {
+                guard let databaseID = resources.d1DatabaseID else {
+                    return .failed(reason: "cf has no D1 database to apply the social endpoints' migrations to", exitCode: nil)
+                }
+                let step = DeployStep.cfSubcommand(args: [
+                    "d1", "migrations", "apply", databaseID, "--dir", WorkerComposition.socialMigrationsDirectory,
+                ])
+                if case .failure(let failure) = await run(step, context: context, environment: environment, source: source) {
+                    return failure
+                }
+            }
+            return nil
+        }
+
         // Composed into an EmDash Worker (#2162), a previous build's `.wrangler/deploy/config.json`
         // would redirect wrangler to that build's server config, which may not have these bindings
         // yet: name the config this run just wrote instead.
@@ -396,10 +420,9 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
         // @dwk/indieauth deliberately keeps schema deployment outside its request handler. Apply
         // the committed D1 migrations after wrangler.toml contains the concrete database id and
         // before publishing code that can receive authorization requests.
-        if workers.contains(where: { $0.id == WorkerComposition.indieauthWorkerID }) {
-            let result = await runWranglerSubcommand(
-                context: context, arguments: ["d1", "migrations", "apply", "AUTH_DB", "--remote"] + configArguments, environment: environment, source: source)
-            if case .failure(let failure) = result {
+        if hasIndieAuth {
+            let step = DeployStep.wranglerSubcommand(args: ["d1", "migrations", "apply", "AUTH_DB", "--remote"] + configArguments)
+            if case .failure(let failure) = await run(step, context: context, environment: environment, source: source) {
                 return failure
             }
         }
@@ -409,9 +432,8 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
         // run, or already known from a prior run) and before publishing code that can record
         // experiment events.
         if hasRunningExperiment {
-            let result = await runWranglerSubcommand(
-                context: context, arguments: ["d1", "migrations", "apply", "EXPERIMENTS_DB", "--remote"] + configArguments, environment: environment, source: source)
-            if case .failure(let failure) = result {
+            let step = DeployStep.wranglerSubcommand(args: ["d1", "migrations", "apply", "EXPERIMENTS_DB", "--remote"] + configArguments)
+            if case .failure(let failure) = await run(step, context: context, environment: environment, source: source) {
                 return failure
             }
         }
@@ -419,30 +441,52 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
         return nil
     }
 
-    // MARK: - Wrangler subcommand seam
+    // MARK: - Subcommand seam
 
     private enum StepResult {
         case success(String)
         case failure(DeployCommand.Result)
     }
 
-    /// Runs one arbitrary `wrangler <arguments>` subcommand (`d1 create`, `kv namespace create`,
-    /// `queues create`, `d1 migrations apply`, etc.) through `context.executor`, translating a
-    /// non-zero (or missing) exit code into a `DeployCommand.Result.failed`. `result.output`
-    /// already carries the stdout-or-stderr fallback for this step
-    /// (`ContainerDeployExecutor.run`'s `.wranglerSubcommand` case), so no fallback is needed here.
-    private func runWranglerSubcommand(
-        context: DeployTargetContext, arguments: [String], environment: [String: String], source: String
+    /// Runs one `wrangler` or `cf` subcommand (`d1 create`, `queues create`, `d1 migrations apply`,
+    /// etc.) through `context.executor`, translating a non-zero (or missing) exit code into a
+    /// `DeployCommand.Result.failed`. `result.output` already carries the stdout-or-stderr
+    /// fallback for this step (`ContainerDeployExecutor.run`), so no fallback is needed here.
+    private func run(
+        _ step: DeployStep, context: DeployTargetContext, environment: [String: String], source: String
     ) async -> StepResult {
         let result = await context.executor.run(
-            step: .wranglerSubcommand(args: arguments),
-            siteDirectory: context.siteDirectory, environment: environment, source: source)
+            step: step, siteDirectory: context.siteDirectory, environment: environment, source: source)
         guard let exitCode = result.exitCode, exitCode == 0 else {
+            var tool = "wrangler"
+            if case .cfSubcommand = step { tool = "cf" }
             return .failure(.failed(
-                reason: result.output.isEmpty ? "wrangler exited with code \(String(describing: result.exitCode))" : result.output,
+                reason: result.output.isEmpty ? "\(tool) exited with code \(String(describing: result.exitCode))" : result.output,
                 exitCode: result.exitCode))
         }
         return .success(result.output)
+    }
+
+    /// Pushes one secret with `wrangler secret put`, or, with `cf`, keeps it in `deploySecrets`
+    /// for the deploy to send on stdin, never on a command line (#2081).
+    private func sendSecret(
+        _ name: String, _ value: String, tool: Tool, context: DeployTargetContext,
+        environment: [String: String], source: String
+    ) async -> DeployCommand.Result? {
+        if case .cf = tool {
+            deploySecrets[name] = value
+            return nil
+        }
+        do {
+            let secretResult = try await secretRunner(context.siteDirectory, name, value, environment, source)
+            guard secretResult.exitCode == 0 else {
+                let output = secretResult.stdout.isEmpty ? secretResult.stderr : secretResult.stdout
+                return .failed(reason: "couldn't push \(name): \(output)", exitCode: secretResult.exitCode)
+            }
+        } catch {
+            return .failed(reason: "couldn't push \(name): \(error)", exitCode: nil)
+        }
+        return nil
     }
 
     // MARK: - Config persistence
@@ -514,5 +558,33 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
         } catch {
             return .failed(reason: "couldn't write wrangler.toml: \(error)", exitCode: nil)
         }
+    }
+}
+
+extension SocialWorkerProvisionTarget.Tool {
+    var name: String { self == .wrangler ? "wrangler" : "cf" }
+
+    func createDatabase(named name: String) -> DeployStep {
+        self == .wrangler
+            ? .wranglerSubcommand(args: ["d1", "create", name])
+            : .cfSubcommand(args: ["d1", "create", "--name", name])
+    }
+
+    func createNamespace(titled title: String) -> DeployStep {
+        self == .wrangler
+            ? .wranglerSubcommand(args: ["kv", "namespace", "create", title])
+            : .cfSubcommand(args: ["kv", "namespaces", "create", "--title", title])
+    }
+
+    func createBucket(named name: String) -> DeployStep {
+        self == .wrangler
+            ? .wranglerSubcommand(args: ["r2", "bucket", "create", name])
+            : .cfSubcommand(args: ["r2", "buckets", "create", "--name", name])
+    }
+
+    func createQueue(named name: String) -> DeployStep {
+        self == .wrangler
+            ? .wranglerSubcommand(args: ["queues", "create", name])
+            : .cfSubcommand(args: ["queues", "create", "--queue-name", name])
     }
 }

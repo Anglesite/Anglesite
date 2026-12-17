@@ -112,6 +112,101 @@ struct EmDashSocialCompositionTests {
         #expect(siteConfig.contains("WEBMENTION_RECEIVE_ENABLED=true"))
     }
 
+    /// A fresh account for a site that publishes with `cf` (#2081): EmDash's resources, then the
+    /// social endpoints'.
+    private static let createdWithCf: [String: DeployStepResult] = [
+        "cf --version": .init(exitCode: 0, output: "1.1.0"),
+        "cf d1 list --name news-cms": .init(exitCode: 0, output: "[]"),
+        "cf d1 create --name news-cms": .init(exitCode: 0, output: #"{"uuid":"0f2c1d3e-aaaa-bbbb-cccc-1234567890ab","name":"news-cms"}"#),
+        "cf r2 buckets get news-cms-media": .init(exitCode: 1, output: "[10006] The specified bucket does not exist."),
+        "cf kv namespaces list --per-page 100 --page 1": .init(exitCode: 0, output: "[]"),
+        "cf kv namespaces create --title news-cms-session": .init(exitCode: 0, output: #"{"id":"5a5b5c5d5e5f","title":"news-cms-session"}"#),
+        "cf workers secrets list --worker news": .init(
+            exitCode: 1, output: "[10007] This Worker does not exist on your account.\n404 Not Found"),
+        "cf d1 create --name news-social": .init(exitCode: 0, output: #"{"uuid":"9e8d7c6b-aaaa-bbbb-cccc-1234567890ab","name":"news-social"}"#),
+        "cf kv namespaces create --title news-social": .init(exitCode: 0, output: #"{"id":"6a6b6c6d6e6f","title":"news-social"}"#),
+        "wrangler": .init(exitCode: 1, output: ""),
+    ]
+
+    private static func cfTarget(
+        _ secrets: Secrets, workers: [WorkerDescriptor], accountID: String? = "acct-1"
+    ) -> EmDashDeployTarget {
+        let cloudflareTarget = CloudflareDeployTarget(tokenSource: { "tok" }, accountIDSource: { _ in accountID })
+        return EmDashDeployTarget(
+            cloudflareTarget: cloudflareTarget, siteName: "news",
+            encryptionKeySource: { _ in "emdash_enc_v1_key" }, secretRunner: secrets.runner,
+            social: { composeInto in
+                SocialWorkerProvisionTarget(
+                    cloudflareTarget: cloudflareTarget, siteName: "news", workers: workers,
+                    siteURL: "https://news.example", displayName: "News", acknowledgesPaidPlan: true,
+                    keyPairSource: { _ in .init(privateKeyPem: "private", publicKeyPem: "public", publishToken: "publish") },
+                    solidOidcSigningKeySource: { _ in "jwk" }, webdavPepperSource: { _ in "pepper" },
+                    secretRunner: secrets.runner, accountIDSource: { _ in nil }, composeInto: composeInto)
+            })
+    }
+
+    @Test("a cf site's social endpoints are created with cf, in the same account, and their secrets go with the deploy")
+    func provisionsSocialWithCf() async throws {
+        let dir = try Self.tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let executor = FakeExecutor(Self.createdWithCf)
+        let secrets = Secrets()
+        let context = Self.context(dir, executor: executor)
+        let target = Self.cfTarget(secrets, workers: [Self.webmention, Self.indieauth, Self.activitypub])
+
+        #expect(await target.prepare(context: context) == nil)
+        #expect(!executor.steps.contains { !$0.hasPrefix("cf ") }, "no wrangler call on a cf site")
+        let socialSteps = [
+            "cf d1 create --name news-social",
+            "cf kv namespaces create --title news-social",
+            "cf queues create --queue-name news-webmention",
+            "cf d1 migrations apply 9e8d7c6b-aaaa-bbbb-cccc-1234567890ab --dir worker/migrations",
+        ]
+        #expect(Array(executor.steps.suffix(socialSteps.count)) == socialSteps)
+        for step in socialSteps {
+            #expect(executor.environments[step]?["CLOUDFLARE_ACCOUNT_ID"] == "acct-1", "\(step)")
+            #expect(executor.environments[step]?["CLOUDFLARE_API_TOKEN"] == "tok", "\(step)")
+        }
+        // Nothing is pushed before the build, and no secret is on a command line.
+        #expect(secrets.pushed.isEmpty)
+        #expect(!executor.steps.contains { $0.contains("private") || $0.contains("publish") })
+
+        let script = try #require(CloudflareConfigFile.read(configDirectory: context.configDirectory))
+        #expect(script.contains("AUTH_DB: bindings.d1("))
+        #expect(script.contains(#"id: "9e8d7c6b-aaaa-bbbb-cccc-1234567890ab""#))
+        #expect(await target.socialResources == .init(
+            d1DatabaseID: "9e8d7c6b-aaaa-bbbb-cccc-1234567890ab", kvNamespaceID: "6a6b6c6d6e6f",
+            queueName: "news-webmention"))
+
+        _ = await target.publish(context: context)
+        let json = try #require(executor.environments["wrangler"]?[WranglerInvocation.deploySecretsEnvironmentKey])
+        let sent = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: String]
+        #expect(sent == [
+            "EMDASH_ENCRYPTION_KEY": "emdash_enc_v1_key",
+            "AP_PRIVATE_KEY": "private", "AP_PUBLIC_KEY": "public", "AP_PUBLISH_TOKEN": "publish",
+        ])
+    }
+
+    @Test("a cf site's social endpoint that cf can't create for want of an account gets the same hint as EmDash's own")
+    func socialAccountHintWithCf() async throws {
+        let dir = try Self.tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var outputs = Self.createdWithCf
+        outputs["cf d1 create --name news-social"] = .init(
+            exitCode: 1, output: "More than one account available, but no account ID was given.")
+        let executor = FakeExecutor(outputs)
+        let target = Self.cfTarget(Secrets(), workers: [Self.webmention], accountID: nil)
+
+        let result = await target.prepare(context: Self.context(dir, executor: executor))
+        guard case .failed(let reason, _)? = result else {
+            Issue.record("expected a failure, got \(String(describing: result))")
+            return
+        }
+        #expect(reason.hasPrefix("More than one account available"))
+        #expect(reason.hasSuffix(EmDashDeployTarget.accountHint))
+        #expect(executor.environments["cf d1 create --name news-social"]?["CLOUDFLARE_ACCOUNT_ID"] == nil)
+    }
+
     @Test("the social crons join EmDash's, which keeps its own")
     func mergesCrons() throws {
         let resources = EmDashWorkerConfig.Resources(
