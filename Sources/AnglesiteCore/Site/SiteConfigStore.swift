@@ -194,6 +194,12 @@ public struct SiteSettings: Sendable, Codable, Equatable {
     /// Provisioned infrastructure state, hence `Config/`; the webhook secret is secret-store only.
     public var workerIssuesRelay: WorkerIssuesRelayState?
 
+    /// Cloudflare objects Anglesite made for Worker error reports but couldn't remove when the
+    /// owner turned reports off (no sign-in, or Cloudflare refused). The next publish tries again,
+    /// so nothing is left in the owner's account and a later re-enable doesn't make a second
+    /// automation beside it. `nil` when there's nothing left to remove.
+    public var workerIssuesCloudflareCleanup: WorkerIssuesCloudflareAutomation?
+
     /// Where and when the site last went live (#2212), from any successful publish, foreground or
     /// background. The site window's publish status shows it. `nil` until the first publish
     /// after this field existed.
@@ -268,6 +274,7 @@ public struct SiteSettings: Sendable, Codable, Equatable {
         externalLinkCheckEnabled: Bool? = nil,
         imageOptimisationDisabled: Bool? = nil,
         workerIssuesRelay: WorkerIssuesRelayState? = nil,
+        workerIssuesCloudflareCleanup: WorkerIssuesCloudflareAutomation? = nil,
         lastPublished: LastPublished? = nil,
         lastBlockedPublish: LastBlockedPublish? = nil
     ) {
@@ -300,6 +307,7 @@ public struct SiteSettings: Sendable, Codable, Equatable {
         self.externalLinkCheckEnabled = externalLinkCheckEnabled
         self.imageOptimisationDisabled = imageOptimisationDisabled
         self.workerIssuesRelay = workerIssuesRelay
+        self.workerIssuesCloudflareCleanup = workerIssuesCloudflareCleanup
         self.lastPublished = lastPublished
         self.lastBlockedPublish = lastBlockedPublish
     }

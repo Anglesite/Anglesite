@@ -244,21 +244,55 @@ public enum WorkerIssuesReconciler {
         configStore: SiteConfigStore,
         secrets: any SecretStore,
         logCenter: LogCenter = .shared,
-        client: WorkerIssuesRelayClient = WorkerIssuesRelayClient()
+        client: WorkerIssuesRelayClient = WorkerIssuesRelayClient(),
+        automation: WorkerIssuesAutomationDependencies? = nil
     ) async -> Outcome {
+        let previousSettings = try? await configStore.load()
+        let previous = previousSettings?.workerIssuesRelay
+        // Objects a revoke couldn't remove are treated as stale leftovers: removed on the next
+        // publish, or replaced if reports were turned back on.
+        let existing = previous?.cloudflareAutomation ?? previousSettings?.workerIssuesCloudflareCleanup?.stale
         let outcome = await reconcile(
             siteID: siteID,
             issuesEnabled: issuesEnabled(inWranglerToml: WranglerConfigFile.read(configDirectory: configDirectory)),
             siteURL: siteURL, secrets: secrets, client: client)
-        _ = try? await configStore.update { $0.workerIssuesRelay = apply(outcome, to: $0.workerIssuesRelay) }
-        if let message = logMessage(for: outcome) {
+        let automationResult: WorkerIssuesAutomationProvisioner.Result?
+        if let automation {
+            automationResult = await WorkerIssuesAutomationProvisioner.sync(
+                relayOutcome: outcome,
+                existing: existing,
+                ownerConfirmed: previous?.automationConfirmed ?? false,
+                siteID: siteID,
+                workerName: PublishHistoryRecorder.workerName(configDirectory: configDirectory),
+                secrets: secrets,
+                dependencies: automation)
+        } else {
+            automationResult = nil
+        }
+        _ = try? await configStore.update {
+            var state = apply(outcome, to: $0.workerIssuesRelay)
+            if let automationResult {
+                state = WorkerIssuesAutomationProvisioner.apply(automationResult, to: state)
+                $0.workerIssuesCloudflareCleanup = WorkerIssuesAutomationProvisioner.cleanup(
+                    after: automationResult, relayState: state)
+            }
+            $0.workerIssuesRelay = state
+        }
+        let provisioned = automationResult?.automation != nil
+        if let message = logMessage(for: outcome, automationProvisioned: provisioned) {
+            await logCenter.append(source: "deploy:\(siteID)", stream: .stdout, text: message)
+        }
+        if let automationResult, let message = WorkerIssuesAutomationProvisioner.logMessage(for: automationResult.outcome) {
             await logCenter.append(source: "deploy:\(siteID)", stream: .stdout, text: message)
         }
         return outcome
     }
 
     /// Debug-pane text for an outcome; `nil` when there's nothing worth saying.
-    public static func logMessage(for outcome: Outcome) -> String? {
+    ///
+    /// When Anglesite made the Cloudflare automation itself (`automationProvisioned`), a fresh
+    /// registration needs no dashboard step, so the line doesn't ask for one.
+    public static func logMessage(for outcome: Outcome, automationProvisioned: Bool = false) -> String? {
         switch outcome {
         case .inactive:
             return nil
@@ -268,6 +302,9 @@ public enum WorkerIssuesReconciler {
             return "Worker error reports: waiting for the site's first public address before registering with the relay."
         case .registered(let hookURL, let expiresAt, let rotated):
             let expiry = ISO8601DateFormatter().string(from: expiresAt)
+            if rotated, automationProvisioned {
+                return "Worker error reports: registered with the relay (\(hookURL.absoluteString)). Renews on each publish; lapses \(expiry)."
+            }
             return rotated
                 ? "Worker error reports: registered with the relay (\(hookURL.absoluteString)); finish the one-time Cloudflare automation step in the site's Workers settings. Renews on each publish; lapses \(expiry)."
                 : "Worker error reports: relay registration renewed until \(expiry)."
@@ -289,7 +326,8 @@ public enum WorkerIssuesReconciler {
         case .registered(let hookURL, let expiresAt, let rotated):
             return WorkerIssuesRelayState(
                 hookURL: hookURL, expiresAt: expiresAt,
-                automationConfirmed: rotated ? false : (state?.automationConfirmed ?? false))
+                automationConfirmed: rotated ? false : (state?.automationConfirmed ?? false),
+                cloudflareAutomation: state?.cloudflareAutomation)
         case .revoked, .inactive:
             return nil
         case .proofNotPublished, .noHostname, .secretStoreUnavailable, .failed:
@@ -304,15 +342,22 @@ public struct WorkerIssuesRelayState: Sendable, Codable, Equatable {
     /// Where the site's Workers Issues automation must deliver.
     public var hookURL: URL
     public var expiresAt: Date
-    /// Whether the owner confirmed they created the Cloudflare automation for the current secret.
-    /// Automations have no documented public API yet (design §8 Q1), so this is a one-time guided
-    /// dashboard step rather than something Anglesite provisions itself.
+    /// Whether a Cloudflare automation delivers to `hookURL` with the current secret: either
+    /// Anglesite made it (``cloudflareAutomation``) or the owner confirmed the one-time dashboard
+    /// step, the fallback when the Cloudflare sign-in can't manage alerts.
     public var automationConfirmed: Bool
+    /// The Cloudflare objects Anglesite made for this site (``WorkerIssuesAutomationProvisioner``),
+    /// or `nil` when it made none (not tried yet, no permission, or the owner set it up by hand).
+    public var cloudflareAutomation: WorkerIssuesCloudflareAutomation?
 
-    public init(hookURL: URL, expiresAt: Date, automationConfirmed: Bool) {
+    public init(
+        hookURL: URL, expiresAt: Date, automationConfirmed: Bool,
+        cloudflareAutomation: WorkerIssuesCloudflareAutomation? = nil
+    ) {
         self.hookURL = hookURL
         self.expiresAt = expiresAt
         self.automationConfirmed = automationConfirmed
+        self.cloudflareAutomation = cloudflareAutomation
     }
 }
 

@@ -128,6 +128,52 @@ struct TypedEntryEditorModelRobotsSettingsTests {
         _ = await model.save()
         #expect(spy.paths() == ["src/content/notes/my-note.md"])
     }
+
+    /// After a failed save, a good retry ends the failure: the next edit must not bring back a
+    /// stale "Couldn't Save Changes" banner, and editing back to the saved values hides it (#2317).
+    @Test("save: a good retry clears the save failure, so the next edit shows no stale banner")
+    func retryClearsSaveFailure() async throws {
+        let (model, dir) = try makeModel()
+        await model.load()
+        // A regular file where `src/data/` needs to be makes the robots-config write throw.
+        let blocker = dir.appendingPathComponent("src/data")
+        try FileManager.default.createDirectory(at: dir.appendingPathComponent("src"), withIntermediateDirectories: true)
+        try "not a directory".write(to: blocker, atomically: true, encoding: .utf8)
+
+        model.noindexBinding().wrappedValue = true
+        let failed = await model.save()
+        #expect(!failed)
+        #expect(model.saveError != nil)
+        #expect(model.loadError == nil)
+
+        try FileManager.default.removeItem(at: blocker)
+        let retried = await model.save()
+        #expect(retried)
+        #expect(model.saveError == nil)
+        #expect(model.saveErrorDetail == nil)
+
+        model.boolBinding("draft").wrappedValue = true
+        #expect(model.isDirty)
+        #expect(model.saveError == nil)
+    }
+
+    @Test("save failure: editing back to the saved values hides the failure")
+    func editingBackHidesSaveFailure() async throws {
+        let (model, dir) = try makeModel()
+        await model.load()
+        try FileManager.default.createDirectory(at: dir.appendingPathComponent("src"), withIntermediateDirectories: true)
+        try "not a directory".write(to: dir.appendingPathComponent("src/data"), atomically: true, encoding: .utf8)
+
+        model.noindexBinding().wrappedValue = true
+        let saved = await model.save()
+        #expect(!saved)
+        #expect(model.saveError != nil)
+
+        model.noindexBinding().wrappedValue = false
+        #expect(!model.isDirty)
+        #expect(model.saveError == nil)
+        #expect(model.saveErrorDetail == nil)
+    }
 }
 
 /// Records the `(relPath, message)` pairs a model hands its injected `gitCommit`, matching the

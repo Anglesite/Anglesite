@@ -234,11 +234,13 @@ public struct SiteOperations: Sendable {
         // #2095 slice 3: mirrors DeployModel.runDeploy. This headless path never prompts, so the
         // keychain is read without user interaction.
         if case .succeeded(let deployedURL, _, _) = provisionResult {
+            let issuesSecrets = PlatformSecretStore.make().withoutUserInteraction
             await WorkerIssuesReconciler.reconcileAfterPublish(
                 siteID: site.id, configDirectory: site.configDirectory,
                 siteURL: DeployCoordinator.resolveSiteURL(siteDirectory: siteDirectory).flatMap { URL(string: $0) } ?? deployedURL,
                 configStore: configStore,
-                secrets: PlatformSecretStore.make().withoutUserInteraction)
+                secrets: issuesSecrets,
+                automation: .live(secrets: issuesSecrets))
         }
 
         return provisionResult.asDeployCommandResult
