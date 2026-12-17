@@ -12,13 +12,13 @@ import AnglesiteTestSupport
 /// booted container.
 ///
 /// This whole *target* is excluded from CI's `swift test` (it's appended to `packageTargets` in
-/// Package.swift only when `ANGLESITE_CONTAINER_TESTS=1`), and this test body additionally
+/// Package.swift only when `ANGLESITE_CONTAINER_TESTS=1`), and the suite additionally
 /// requires `ANGLESITE_CONTAINER_E2E=1` so it is skipped unless explicitly run on an entitled
 /// Apple-Silicon Mac with the vendored boot artifacts present (mirrors
 /// `ContainerizationControlTests`'s gating).
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["ANGLESITE_CONTAINER_E2E"] == "1",
+                 "set ANGLESITE_CONTAINER_E2E=1 on an entitled Apple-Silicon Mac"))
 struct WorkerToggleEndToEndTests {
-    private var enabled: Bool { ProcessInfo.processInfo.environment["ANGLESITE_CONTAINER_E2E"] == "1" }
-
     /// The single settings-activated fixture worker used throughout the suite (mirrors
     /// `LocalContainerSiteRuntimeTests`'s "indieauth" fixture and the `workers-dev` probe's own).
     private static let indieAuthCatalog: [WorkerDescriptor] = [
@@ -29,8 +29,6 @@ struct WorkerToggleEndToEndTests {
 
     @Test("updateActiveWorkers toggles local wrangler-dev on and off for a running container")
     func toggleRestartsLocalWranglerDev() async throws {
-        try #require(enabled, "set ANGLESITE_CONTAINER_E2E=1 on an entitled Apple-Silicon Mac")
-
         let siteID = "worker-toggle-e2e"
         let package = try makeThrowawayPackage()
         defer { try? FileManager.default.removeItem(at: package) }

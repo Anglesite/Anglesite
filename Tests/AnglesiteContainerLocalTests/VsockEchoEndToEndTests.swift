@@ -11,18 +11,14 @@ import Testing
 /// is the upstream repro; if it passes, the failure lives in Anglesite's full boot flow.
 ///
 /// Local-only, entitlement-gated: this whole *target* is excluded from CI's `swift test` (see
-/// `ContainerizationControlTests`'s header), and this test body additionally requires
+/// `ContainerizationControlTests`'s header), and the suite additionally requires
 /// `ANGLESITE_CONTAINER_E2E=1` so it only runs when explicitly invoked on an entitled
 /// Apple-Silicon Mac with the vendored boot artifacts present.
-@Suite struct VsockEchoEndToEndTests {
-    private var enabled: Bool {
-        ProcessInfo.processInfo.environment["ANGLESITE_CONTAINER_E2E"] == "1"
-    }
-
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["ANGLESITE_CONTAINER_E2E"] == "1",
+                 "set ANGLESITE_CONTAINER_E2E=1 on an entitled Apple-Silicon Mac"))
+struct VsockEchoEndToEndTests {
     @Test("host dialVsock reaches a guest vsock listener and bytes round-trip")
     func vsockEchoRoundTrip() async throws {
-        try #require(enabled, "set ANGLESITE_CONTAINER_E2E=1 on an entitled Apple-Silicon Mac")
-
         let control = ContainerizationControl()
         let container = try await control.makeBareContainer(siteID: "vsock-echo-e2e")
         do {

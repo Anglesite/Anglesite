@@ -6,10 +6,15 @@
 # The runner executes whatever a workflow in this repository tells it to, so it runs as a
 # dedicated *standard* account, never as an admin or as the machine owner's own account: a
 # job can then read that account's files and nothing else. It still has the network the Mac
-# has. Create the account first (it asks for a new password; the account never needs to log
-# in):
+# has. Create the account first (it asks for a new password):
 #
 #   sudo sysadminctl -addUser anglesite-ci -fullName "Anglesite CI" -password -
+#
+# The account must stay logged in. The test suite needs what only a login session gives it: a
+# login keychain, the pasteboard and security-scoped bookmarks. Log in to it once from the
+# login window (its first login creates its keychain), then switch back with Fast User
+# Switching and leave it logged in. After a restart, log it in again: FileVault turns off
+# automatic login, and the runner starts only when the account logs in.
 #
 # Then run this script as an admin, with a fresh registration token on stdin (tokens expire
 # after an hour, and piping keeps it off the screen and out of shell history):
@@ -18,16 +23,20 @@
 #     | sudo bash scripts/setup-selfhosted-mac-runner.sh
 #
 # It unpacks the pinned runner release into the account's ~/actions-runner, registers it, and
-# installs a LaunchDaemon that runs it as that account from boot. A LaunchDaemon rather than
-# the runner's own `svc.sh` LaunchAgent, because an agent only runs while its user is logged
-# in at the screen. Safe to run again: an already registered runner is left registered and
-# only the daemon is reinstalled (no token needed then; pass `< /dev/null`).
+# installs a LaunchAgent in the account's ~/Library/LaunchAgents that runs it in the account's
+# login session. (An earlier version installed a LaunchDaemon, which runs with no login session;
+# about 60 keychain, pasteboard and bookmark tests fail there. This script removes that daemon.)
+# If the account is logged in now, the runner starts at once; otherwise at its next login. Safe
+# to run again: an already registered runner is left registered and only the agent is
+# reinstalled (no token needed then; pass `< /dev/null`). Running it again stops any job the
+# runner is in the middle of.
 #
-# To remove: `sudo launchctl bootout system /Library/LaunchDaemons/io.dwk.anglesite.ci-runner.plist`,
-# delete that plist, remove the runner under the repository's Settings ▸ Actions ▸ Runners,
-# and delete the account.
+# To remove, from an admin account while anglesite-ci is logged in:
+#   sudo launchctl bootout gui/$(id -u anglesite-ci) /Users/anglesite-ci/Library/LaunchAgents/io.dwk.anglesite.ci-runner.plist
+# (or log the account out instead), delete that plist, remove the runner under the
+# repository's Settings ▸ Actions ▸ Runners, and delete the account.
 #
-# `--print-plist` prints the LaunchDaemon it would install (for `plutil -lint`) and exits.
+# `--print-plist` prints the LaunchAgent it would install (for `plutil -lint`) and exits.
 set -euo pipefail
 
 RUNNER_USER="${ANGLESITE_CI_USER:-anglesite-ci}"
@@ -38,18 +47,19 @@ RUNNER_VERSION=2.338.2
 RUNNER_SHA256=25a065af409ffa317ab4d5a3b614dd15fc9c40f2172bc1b35a1b1258e919a388
 REPO_URL=https://github.com/Anglesite/Anglesite
 RUNNER_LABEL=anglesite-ci
-DAEMON_LABEL=io.dwk.anglesite.ci-runner
-DAEMON_PLIST="/Library/LaunchDaemons/$DAEMON_LABEL.plist"
+AGENT_LABEL=io.dwk.anglesite.ci-runner
+# Where the earlier versions of this script put the runner. Removed on install.
+OLD_DAEMON_PLIST="/Library/LaunchDaemons/$AGENT_LABEL.plist"
 tarball="actions-runner-osx-arm64-$RUNNER_VERSION.tar.gz"
 
-daemon_plist() { # <home directory>
+agent_plist() { # <home directory>
   cat <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>Label</key><string>$DAEMON_LABEL</string>
-  <key>UserName</key><string>$RUNNER_USER</string>
+  <key>Label</key><string>$AGENT_LABEL</string>
+  <key>LimitLoadToSessionType</key><string>Aqua</string>
   <key>WorkingDirectory</key><string>$1/actions-runner</string>
   <key>ProgramArguments</key>
   <array><string>$1/actions-runner/run.sh</string></array>
@@ -71,14 +81,14 @@ PLIST
 }
 
 if [ "${1:-}" = --print-plist ]; then
-  daemon_plist "/Users/$RUNNER_USER"
+  agent_plist "/Users/$RUNNER_USER"
   exit 0
 fi
 
 die() { echo "error: $*" >&2; exit 1; }
 
 [ "$(uname -s)-$(uname -m)" = Darwin-arm64 ] || die "this installs the Apple-silicon macOS runner; this machine is $(uname -s) $(uname -m)."
-[ "$(id -u)" = 0 ] || die "run with sudo (it installs a LaunchDaemon and acts as the '$RUNNER_USER' account)."
+[ "$(id -u)" = 0 ] || die "run with sudo (it acts as the '$RUNNER_USER' account and removes the old system LaunchDaemon)."
 id "$RUNNER_USER" >/dev/null 2>&1 || die "no '$RUNNER_USER' account. Create it first: sudo sysadminctl -addUser $RUNNER_USER -fullName \"Anglesite CI\" -password -"
 if dseditgroup -o checkmember -m "$RUNNER_USER" admin >/dev/null 2>&1; then
   die "'$RUNNER_USER' is an administrator. CI jobs would run with admin rights; use a standard account."
@@ -120,12 +130,40 @@ else
       --labels "$RUNNER_LABEL" --work _work --replace)
 fi
 
-daemon_plist "$home" > "$DAEMON_PLIST"
-chown root:wheel "$DAEMON_PLIST"
-chmod 644 "$DAEMON_PLIST"
-launchctl bootout system "$DAEMON_PLIST" 2>/dev/null || true
-launchctl bootstrap system "$DAEMON_PLIST"
+# The LaunchDaemon from earlier versions: stop it before the agent starts, so only one runner
+# process holds the registration.
+if [ -f "$OLD_DAEMON_PLIST" ]; then
+  launchctl bootout system "$OLD_DAEMON_PLIST" 2>/dev/null || true
+  for _ in $(seq 1 30); do
+    launchctl print "system/$AGENT_LABEL" >/dev/null 2>&1 || break
+    sleep 1
+  done
+  rm -f "$OLD_DAEMON_PLIST"
+  echo "Removed the old LaunchDaemon $OLD_DAEMON_PLIST."
+fi
 
-echo "Runner installed and started as '$RUNNER_USER'."
+uid=$(id -u "$RUNNER_USER")
+agent_dir="$home/Library/LaunchAgents"
+agent_path="$agent_dir/$AGENT_LABEL.plist"
+as_runner mkdir -p "$agent_dir"
+agent_plist "$home" | as_runner tee "$agent_path" >/dev/null
+chmod 644 "$agent_path"
+
+# gui/<uid> exists only while the account is logged in (at the screen or behind Fast User Switching).
+if launchctl print "gui/$uid" >/dev/null 2>&1; then
+  launchctl bootout "gui/$uid" "$agent_path" 2>/dev/null || true
+  # bootout can return before the old job has finished exiting (run.sh may be mid-job), and
+  # bootstrapping the same label too soon fails with 5 (I/O error) or 37 (in progress).
+  for _ in $(seq 1 30); do
+    launchctl print "gui/$uid/$AGENT_LABEL" >/dev/null 2>&1 || break
+    sleep 1
+  done
+  launchctl bootstrap "gui/$uid" "$agent_path" \
+    || die "could not start the agent in the running session; log out of '$RUNNER_USER' and log in again to start it."
+  echo "Runner installed and started in $RUNNER_USER's login session."
+else
+  echo "Runner installed. It starts when '$RUNNER_USER' logs in: log in to that account once"
+  echo "from the login window, then switch back with Fast User Switching and leave it logged in."
+fi
 echo "Check it is online:  gh api repos/Anglesite/Anglesite/actions/runners --jq '.runners[] | \"\\(.name) \\(.status)\"'"
 echo "Its log:             $home/actions-runner/launchd.out.log and $home/actions-runner/_diag/"
