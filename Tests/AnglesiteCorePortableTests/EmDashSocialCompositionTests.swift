@@ -77,7 +77,7 @@ struct EmDashSocialCompositionTests {
 
         // EmDash's resources first, then the social endpoints'; the migration names the config
         // just written rather than a previous build's.
-        #expect(executor.steps.prefix(5) == ["d1 list --json", "d1 create news-cms", "r2 bucket info news-cms-media --json", "r2 bucket create news-cms-media", "kv namespace list"])
+        #expect(executor.steps.prefix(6) == ["cf --version", "d1 list --json", "d1 create news-cms", "r2 bucket info news-cms-media --json", "r2 bucket create news-cms-media", "kv namespace list"])
         #expect(executor.steps.contains("queues create news-webmention"))
         #expect(executor.steps.last == "d1 migrations apply AUTH_DB --remote --config wrangler.toml")
         #expect(secrets.pushed.map(\.name) == ["EMDASH_ENCRYPTION_KEY", "AP_PRIVATE_KEY", "AP_PUBLIC_KEY", "AP_PUBLISH_TOKEN"])

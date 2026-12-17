@@ -647,6 +647,7 @@ private actor SocialWorkerRecorder: DeployExecutor {
         case .bundleUpload: return "bundleUpload"
         case .githubPagesPublish: return "githubPagesPublish"
         case .wranglerSubcommand(let args): return "wranglerSubcommand:\(args.joined(separator: " "))"
+        case .cfSubcommand(let args): return "cfSubcommand:\(args.joined(separator: " "))"
         }
     }
 
@@ -668,6 +669,8 @@ private actor SocialWorkerRecorder: DeployExecutor {
             return DeployStepResult(exitCode: 0, output: "Published site (0.1 sec)\n  https://blue-bottle-cafe.example.workers.dev")
         case .bundleUpload, .githubPagesPublish:
             return DeployStepResult(exitCode: 0, output: "")
+        case .cfSubcommand:
+            return DeployStepResult(exitCode: WranglerInvocation.notCloudflareToolchainExitCode, output: "")
         case .wranglerSubcommand(let args):
             seenArguments.append(args)
             if args.first == "d1" {
@@ -703,6 +706,8 @@ private actor FlakyKVRecorder: DeployExecutor {
             return DeployStepResult(exitCode: 0, output: "Published site (0.1 sec)\n  https://blue-bottle-cafe.example.workers.dev")
         case .bundleUpload, .githubPagesPublish:
             return DeployStepResult(exitCode: 0, output: "")
+        case .cfSubcommand:
+            return DeployStepResult(exitCode: WranglerInvocation.notCloudflareToolchainExitCode, output: "")
         case .wranglerSubcommand(let args):
             seenArguments.append(args)
             if args.first == "d1" {

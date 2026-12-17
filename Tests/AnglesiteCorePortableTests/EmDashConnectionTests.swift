@@ -179,7 +179,7 @@ struct EmDashConnectionTests {
             siteID: "news", siteDirectory: source, configDirectory: config, currentRoutes: [], credential: "tok",
             baseEnvironment: [:], executor: executor, onDomainAttach: nil, onMarkdownForAgents: nil, onProgress: nil)
         #expect(await target.prepare(context: context) == nil)
-        #expect(executor.steps == ["kv namespace list", "kv namespace create news_room-cms-session", "secret list --format json"])
+        #expect(executor.steps == ["cf --version", "kv namespace list", "kv namespace create news_room-cms-session", "secret list --format json"])
 
         let toml = try #require(WranglerConfigFile.read(configDirectory: config))
         #expect(toml.contains(#"name = "news_room""#))

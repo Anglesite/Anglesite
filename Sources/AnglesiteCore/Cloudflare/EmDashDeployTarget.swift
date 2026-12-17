@@ -19,6 +19,11 @@ import Synchronization
 ///    to `Config/cloudflare.config.ts` (#2081). The build reads whichever its adapter takes.
 /// 3. Pushes `EMDASH_ENCRYPTION_KEY`, generated once and kept in the platform secret store.
 ///
+/// A site that publishes with `cf` (its installed packages are `@astrojs/cloudflare` 15 and `cf`,
+/// #2081 slice 4) does steps 1 and 3 with `cf`: resources by name and id, and the key sent with the
+/// deploy itself (`cf deploy --secrets-file`), since `cf` has no command that sets one secret
+/// without putting its value on the command line. A site still on adapter 14 keeps `wrangler`.
+///
 /// The shared spine then builds and runs the pre-deploy gate (in its server-rendered mode, #2055)
 /// before ``publish(context:)`` runs `wrangler deploy` through `CloudflareDeployTarget` and records
 /// where Open EmDash goes. EmDash applies its own database migrations on first request, and the
@@ -38,6 +43,14 @@ public actor EmDashDeployTarget: DeployTarget {
     private let encryptionKeySource: EncryptionKeySource
     private let secretRunner: SocialWorkerProvisionCommand.SecretRunner
     private let makeSocial: SocialProvisioner?
+
+    /// The secrets `prepare` found missing on a `cf` site's Worker, which `publish` sends with the
+    /// new version (#2081 slice 4). Empty for a site on wrangler, which pushes them in `prepare`.
+    private var deploySecrets: [String: String] = [:]
+    /// True for this publish when the Cloudflare account couldn't be looked up, so `cf` runs without
+    /// `CLOUDFLARE_ACCOUNT_ID` (PR #2522 review). A failed `cf` step that names an account then
+    /// gets `accountHint` added to its reason.
+    private var accountUnresolved = false
 
     /// The social endpoints' resources once `prepare` has provisioned them (#2162), recorded by
     /// the caller as `SiteSettings.provisionedWorkerResources`. `nil` for a site with none.
@@ -108,29 +121,60 @@ public actor EmDashDeployTarget: DeployTarget {
             return .failed(reason: "couldn't read this site's settings: \(error)", exitCode: nil)
         }
 
+        // #2081 slice 4: the site's own `cf` when it publishes with `cf`, else wrangler, as before.
+        deploySecrets = [:]
+        accountUnresolved = false
+        let tool: Tool
+        let probe = await context.executor.run(
+            step: .cfSubcommand(args: ["--version"]),
+            siteDirectory: context.siteDirectory, environment: environment, source: source)
+        switch probe.exitCode {
+        case 0:
+            tool = .cf
+            // `cf` stops when the token reaches more than one account and none is named.
+            // A lookup that fails doesn't stop the publish: a token that reaches one account is the
+            // common case, and cf picks that account by itself. If cf then stops on the account,
+            // its reason gets `accountHint`.
+            if let accountID = await cloudflareTarget.accountIDSource(context.credential) {
+                environment["CLOUDFLARE_ACCOUNT_ID"] = accountID
+            } else {
+                accountUnresolved = true
+            }
+        case WranglerInvocation.notCloudflareToolchainExitCode:
+            tool = .wrangler
+        default:
+            return .failed(
+                reason: probe.output.isEmpty ? "couldn't run this site's cf tool" : probe.output,
+                exitCode: probe.exitCode)
+        }
+
         if resources.d1DatabaseID == nil {
             let name = EmDashWorkerConfig.databaseName(siteName: siteName)
             let found: String?
-            switch await run(["d1", "list", "--json"], context: context, environment: environment, source: source) {
+            switch await run(tool.listDatabases(named: name), context: context, environment: environment, source: source) {
             case .failure(let failure): return failure
-            case .success(let output): found = Self.existingID(named: name, nameKey: "name", idKey: "uuid", in: output)
+            case .success(let output):
+                if tool == .cf, Self.jsonArray(in: output) == nil {
+                    return Self.unreadableList("D1 databases", output)
+                }
+                found = Self.existingID(named: name, nameKey: "name", idKey: "uuid", in: output)
             }
             let id: String
             if let found {
                 id = found
             } else {
-                switch await run(["d1", "create", name], context: context, environment: environment, source: source) {
+                switch await run(tool.createDatabase(named: name), context: context, environment: environment, source: source) {
                 case .failure(let failure):
                     return failure
                 case .success(let output):
                     guard let created = SocialWorkerProvisionCommand.extractResourceID(from: output) else {
-                        return .failed(reason: "wrangler created D1 database \(name) but no database id was found", exitCode: 0)
+                        return .failed(reason: "\(tool.name) created D1 database \(name) but no database id was found", exitCode: 0)
                     }
                     id = created
                 }
             }
             guard EmDashWorkerConfig.isPlainIdentifier(id) else {
-                return .failed(reason: "wrangler created D1 database \(name) but no database id was found", exitCode: 0)
+                return .failed(reason: "\(tool.name) created D1 database \(name) but no database id was found", exitCode: 0)
             }
             resources.d1DatabaseName = name
             resources.d1DatabaseID = id
@@ -142,12 +186,12 @@ public actor EmDashDeployTarget: DeployTarget {
             guard WorkerSiteName.isValidR2BucketName(name) else {
                 return .failed(reason: "invalid R2 bucket name: \(name)", exitCode: nil)
             }
-            // Bucket names are per account, so a bucket `info` finds is this site's own.
+            // Bucket names are per account, so a bucket the lookup finds is this site's own.
             let exists = await context.executor.run(
-                step: .wranglerSubcommand(args: ["r2", "bucket", "info", name, "--json"]),
+                step: tool.getBucket(named: name),
                 siteDirectory: context.siteDirectory, environment: environment, source: source).exitCode == 0
             if !exists {
-                switch await run(["r2", "bucket", "create", name], context: context, environment: environment, source: source) {
+                switch await run(tool.createBucket(named: name), context: context, environment: environment, source: source) {
                 case .failure(let failure): return failure
                 case .success: break
                 }
@@ -159,26 +203,26 @@ public actor EmDashDeployTarget: DeployTarget {
         if resources.sessionKVNamespaceID == nil {
             let title = EmDashWorkerConfig.sessionNamespaceTitle(siteName: siteName)
             let found: String?
-            switch await run(["kv", "namespace", "list"], context: context, environment: environment, source: source) {
-            case .failure(let failure): return failure
-            case .success(let output): found = Self.existingID(named: title, nameKey: "title", idKey: "id", in: output)
+            switch await findNamespace(titled: title, tool: tool, context: context, environment: environment, source: source) {
+            case .failure(let failure): return failure.result
+            case .success(let id): found = id
             }
             let id: String
             if let found {
                 id = found
             } else {
-                switch await run(["kv", "namespace", "create", title], context: context, environment: environment, source: source) {
+                switch await run(tool.createNamespace(titled: title), context: context, environment: environment, source: source) {
                 case .failure(let failure):
                     return failure
                 case .success(let output):
                     guard let created = SocialWorkerProvisionCommand.extractResourceID(from: output) else {
-                        return .failed(reason: "wrangler created KV namespace \(title) but no namespace id was found", exitCode: 0)
+                        return .failed(reason: "\(tool.name) created KV namespace \(title) but no namespace id was found", exitCode: 0)
                     }
                     id = created
                 }
             }
             guard EmDashWorkerConfig.isPlainIdentifier(id) else {
-                return .failed(reason: "wrangler created KV namespace \(title) but no namespace id was found", exitCode: 0)
+                return .failed(reason: "\(tool.name) created KV namespace \(title) but no namespace id was found", exitCode: 0)
             }
             resources.sessionKVNamespaceID = id
             await save(resources, to: store)
@@ -197,7 +241,7 @@ public actor EmDashDeployTarget: DeployTarget {
             await LogCenter.shared.append(source: source, stream: .stderr, text: reason)
         }
 
-        if let failure = await pushEncryptionKeyIfMissing(context: context, environment: environment, source: source) {
+        if let failure = await pushEncryptionKeyIfMissing(tool: tool, context: context, environment: environment, source: source) {
             return failure
         }
         return await provisionSocial(context: context, resources: resources, cache: workersPaidPlan)
@@ -256,13 +300,15 @@ public actor EmDashDeployTarget: DeployTarget {
     /// unreadable. So the Worker's own secret list decides: already there, nothing is pushed and
     /// no key is made here. A Worker that doesn't exist yet (the first publish) gets the key;
     /// `wrangler secret put` creates it as a draft, non-interactively, for the deploy to replace.
+    /// On a `cf` site the key instead goes with the deploy (#2081 slice 4): `publish` sends it as
+    /// `cf deploy --secrets-file`, which keeps every secret the file doesn't name.
     /// If the list can't be read, the publish stops rather than risk replacing the key.
     private func pushEncryptionKeyIfMissing(
-        context: DeployTargetContext, environment: [String: String], source: String
+        tool: Tool, context: DeployTargetContext, environment: [String: String], source: String
     ) async -> DeployCommand.Result? {
         let name = EmDashWorkerConfig.encryptionKeySecretName
         let listed = await context.executor.run(
-            step: .wranglerSubcommand(args: ["secret", "list", "--format", "json"]),
+            step: tool.listSecrets(worker: siteName),
             siteDirectory: context.siteDirectory, environment: environment, source: source)
         if listed.exitCode == 0 {
             guard let names = Self.jsonArray(in: listed.output)?.compactMap({ $0["name"] as? String }) else {
@@ -281,6 +327,10 @@ public actor EmDashDeployTarget: DeployTarget {
         } catch {
             return .failed(reason: "couldn't prepare EmDash's encryption key: \(error)", exitCode: nil)
         }
+        if tool == .cf {
+            deploySecrets[name] = key
+            return nil
+        }
         do {
             let result = try await secretRunner(context.siteDirectory, name, key, environment, source)
             guard result.exitCode == 0 else {
@@ -293,9 +343,21 @@ public actor EmDashDeployTarget: DeployTarget {
         return nil
     }
 
-    /// `wrangler secret list`'s refusal for a Worker that hasn't been deployed yet.
+    /// A Worker that hasn't been deployed yet, as `wrangler secret list` says it, or as `cf`
+    /// prints the API's error code for it (`[10007]`, "This Worker does not exist on your
+    /// account").
     static func isWorkerNotFound(_ output: String) -> Bool {
         output.range(of: #"Worker "[^"]*"( \(env: [^)]*\))? not found"#, options: .regularExpression) != nil
+            || output.contains("[10007]")
+    }
+
+    /// The JSON object `publish` hands the deploy step as ``WranglerInvocation/deploySecretsEnvironmentKey``,
+    /// or `nil` when there's nothing to send.
+    static func deploySecretsJSON(_ secrets: [String: String]) -> String? {
+        guard !secrets.isEmpty,
+              let data = try? JSONSerialization.data(withJSONObject: secrets, options: [.sortedKeys])
+        else { return nil }
+        return String(decoding: data, as: UTF8.self)
     }
 
     /// The JSON array in a wrangler command's output, which may carry warnings (`▲ [WARNING] …`)
@@ -321,6 +383,10 @@ public actor EmDashDeployTarget: DeployTarget {
     /// `wrangler deploy` and its post-publish effects through `CloudflareDeployTarget`, then, on
     /// success, where Open EmDash goes: EmDash's admin on the URL the site was published at.
     public func publish(context: DeployTargetContext) async -> DeployCommand.Result {
+        var context = context
+        if let secrets = Self.deploySecretsJSON(deploySecrets) {
+            context = context.adding(environment: [WranglerInvocation.deploySecretsEnvironmentKey: secrets])
+        }
         let result = await cloudflareTarget.publish(context: context)
         if case .succeeded(let url, _) = result, let adminURL = Self.adminURL(siteURL: url) {
             let store = SiteConfigStore(configDirectory: context.configDirectory)
@@ -350,21 +416,128 @@ public actor EmDashDeployTarget: DeployTarget {
 
     // MARK: - Helpers
 
+    /// Which tool provisions the site's resources (#2081 slice 4), and its arguments for each step.
+    enum Tool: Equatable {
+        /// The site's own `cf`: it publishes with `@astrojs/cloudflare` 15 and `cf`.
+        case cf
+        /// `wrangler`, for a site still on adapter 14.
+        case wrangler
+
+        var name: String { self == .cf ? "cf" : "wrangler" }
+
+        /// Namespaces `cf` asks for at a time; Cloudflare's own default is 20.
+        static let namespacesPerPage = 100
+
+        func listDatabases(named name: String) -> DeployStep {
+            self == .cf
+                ? .cfSubcommand(args: ["d1", "list", "--name", name])
+                : .wranglerSubcommand(args: ["d1", "list", "--json"])
+        }
+
+        func createDatabase(named name: String) -> DeployStep {
+            self == .cf
+                ? .cfSubcommand(args: ["d1", "create", "--name", name])
+                : .wranglerSubcommand(args: ["d1", "create", name])
+        }
+
+        func getBucket(named name: String) -> DeployStep {
+            self == .cf
+                ? .cfSubcommand(args: ["r2", "buckets", "get", name])
+                : .wranglerSubcommand(args: ["r2", "bucket", "info", name, "--json"])
+        }
+
+        func createBucket(named name: String) -> DeployStep {
+            self == .cf
+                ? .cfSubcommand(args: ["r2", "buckets", "create", "--name", name])
+                : .wranglerSubcommand(args: ["r2", "bucket", "create", name])
+        }
+
+        /// One page of namespaces for `cf`, which lists a page at a time; wrangler lists them all.
+        func listNamespaces(page: Int) -> DeployStep {
+            self == .cf
+                ? .cfSubcommand(args: ["kv", "namespaces", "list", "--per-page", "\(Self.namespacesPerPage)", "--page", "\(page)"])
+                : .wranglerSubcommand(args: ["kv", "namespace", "list"])
+        }
+
+        func createNamespace(titled title: String) -> DeployStep {
+            self == .cf
+                ? .cfSubcommand(args: ["kv", "namespaces", "create", "--title", title])
+                : .wranglerSubcommand(args: ["kv", "namespace", "create", title])
+        }
+
+        func listSecrets(worker: String) -> DeployStep {
+            self == .cf
+                ? .cfSubcommand(args: ["workers", "secrets", "list", "--worker", worker])
+                : .wranglerSubcommand(args: ["secret", "list", "--format", "json"])
+        }
+    }
+
+    /// The most pages of namespaces `findNamespace` reads before it stops looking.
+    static let maxNamespacePages = 100
+
+    /// The id of the namespace titled `title`, or `nil` when none is. `cf` lists a page at a time,
+    /// so it reads pages until one is short.
+    private func findNamespace(
+        titled title: String, tool: Tool, context: DeployTargetContext, environment: [String: String], source: String
+    ) async -> Result<String?, NamespaceLookupFailure> {
+        for page in 1...Self.maxNamespacePages {
+            switch await run(tool.listNamespaces(page: page), context: context, environment: environment, source: source) {
+            case .failure(let failure):
+                return .failure(NamespaceLookupFailure(result: failure))
+            case .success(let output):
+                if let id = Self.existingID(named: title, nameKey: "title", idKey: "id", in: output) { return .success(id) }
+                // cf always prints JSON; a list it can't read is a change in cf, not an empty
+                // account, and creating on it would end in a bare "already exists" later.
+                guard let entries = Self.jsonArray(in: output) else {
+                    if tool == .wrangler { return .success(nil) }
+                    return .failure(NamespaceLookupFailure(result: Self.unreadableList("KV namespaces", output)))
+                }
+                if tool == .wrangler || entries.count < Tool.namespacesPerPage { return .success(nil) }
+            }
+        }
+        return .failure(NamespaceLookupFailure(result: .failed(
+            reason: "couldn't look through every KV namespace on this account for \(title)", exitCode: nil)))
+    }
+
+    /// cf prints every command's result as JSON (`JSON.stringify` of the API's `result`, with
+    /// `result_info` on stderr; cf 1.1.0 has no table output to fall back to), so output that
+    /// isn't a JSON array stops the publish rather than reading as "none found".
+    static func unreadableList(_ what: String, _ output: String) -> DeployCommand.Result {
+        .failed(reason: "couldn't read cf's list of \(what): \(output.isEmpty ? "no output" : output)", exitCode: 0)
+    }
+
+    /// Added to a failed `cf` step's reason when Anglesite couldn't look up the Cloudflare account
+    /// and cf's own message is about the account (PR #2522 review), so the owner knows what to do.
+    static let accountHint = "Anglesite couldn't find which Cloudflare account to use. If your Cloudflare API token can reach more than one account, make a token for this site's account only, then publish again."
+
+    /// Whether `output` talks about a Cloudflare account, the way cf does when it can't pick one.
+    static func mentionsAccount(_ output: String) -> Bool {
+        output.range(of: "account", options: .caseInsensitive) != nil
+    }
+
+    private struct NamespaceLookupFailure: Error {
+        let result: DeployCommand.Result
+    }
+
     private enum StepResult {
         case success(String)
         case failure(DeployCommand.Result)
     }
 
     private func run(
-        _ arguments: [String], context: DeployTargetContext, environment: [String: String], source: String
+        _ step: DeployStep, context: DeployTargetContext, environment: [String: String], source: String
     ) async -> StepResult {
         let result = await context.executor.run(
-            step: .wranglerSubcommand(args: arguments),
-            siteDirectory: context.siteDirectory, environment: environment, source: source)
+            step: step, siteDirectory: context.siteDirectory, environment: environment, source: source)
         guard let exitCode = result.exitCode, exitCode == 0 else {
-            return .failure(.failed(
-                reason: result.output.isEmpty ? "wrangler exited with code \(String(describing: result.exitCode))" : result.output,
-                exitCode: result.exitCode))
+            var tool = "wrangler"
+            var isCf = false
+            if case .cfSubcommand = step { tool = "cf"; isCf = true }
+            var reason = result.output.isEmpty ? "\(tool) exited with code \(String(describing: result.exitCode))" : result.output
+            if isCf, accountUnresolved, Self.mentionsAccount(result.output) {
+                reason += "\n\n" + Self.accountHint
+            }
+            return .failure(.failed(reason: reason, exitCode: result.exitCode))
         }
         return .success(result.output)
     }

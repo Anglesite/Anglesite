@@ -82,6 +82,19 @@ public struct DeployTargetContext: Sendable {
     }
 }
 
+extension DeployTargetContext {
+    /// This context with `environment` added to ``baseEnvironment``, for a target that hands the
+    /// shared publish more than its credential (`EmDashDeployTarget`'s deploy secrets, #2081).
+    func adding(environment: [String: String]) -> DeployTargetContext {
+        DeployTargetContext(
+            siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory,
+            currentRoutes: currentRoutes, credential: credential,
+            baseEnvironment: baseEnvironment.merging(environment) { $1 }, executor: executor,
+            onDomainAttach: onDomainAttach, onMarkdownForAgents: onMarkdownForAgents,
+            onProgress: onProgress, publishOrigin: publishOrigin)
+    }
+}
+
 /// A publishable destination for a site's built static output — the seam that lets
 /// `DeployCommand` support hosts beyond Cloudflare (#1015). Each conformer owns everything
 /// specific to its provider: credential resolution, any target-specific pre-checks, the actual

@@ -61,6 +61,7 @@ struct SocialWorkerProvisionCommandTests {
             case .bundleUpload: return "bundleUpload"
             case .githubPagesPublish: return "githubPagesPublish"
             case .wranglerSubcommand(let args): return "wranglerSubcommand:\(args.joined(separator: " "))"
+            case .cfSubcommand(let args): return "cfSubcommand:\(args.joined(separator: " "))"
             }
         }
 
