@@ -192,6 +192,40 @@ struct WebsiteInspectorModelTests {
         #expect(config.contains("LANG=en"))
     }
 
+    @Test("on an EmDash site whose Info.plist is gone, a Workers plan change says so and writes nothing")
+    func saveWorkersPaidPlanWithMissingInfoPlist() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("WebsiteInspectorModelTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (package, _) = try AnglesitePackage.createSkeleton(
+            at: root.appendingPathComponent("News.anglesite"), displayName: "News", kind: .emdash)
+        let model = WebsiteInspectorModel(packageURL: package.url)
+        await model.load()
+        let saved = try #require(model.workersPaidPlan)
+        let configBefore = try Self.contents(of: package.configURL)
+
+        try FileManager.default.removeItem(at: package.url.appendingPathComponent("Info.plist"))
+        await model.saveWorkersPaidPlan(!saved)
+
+        #expect(model.workersPlanFailure == WebsiteInspectorFailure.workersPlanFileDamaged())
+        #expect(model.workersPaidPlan == saved)
+        #expect(try Self.contents(of: package.configURL) == configBefore)
+    }
+
+    /// Every file under `directory`, by relative path, with its bytes.
+    private static func contents(of directory: URL) throws -> [String: Data] {
+        var result: [String: Data] = [:]
+        let base = directory.standardizedFileURL.path
+        guard let walker = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: [.isRegularFileKey]) else {
+            return result
+        }
+        for case let url as URL in walker where (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
+            result[String(url.standardizedFileURL.path.dropFirst(base.count))] = try Data(contentsOf: url)
+        }
+        return result
+    }
+
     @Test("the Workers plan copy for a damaged file names what is safe")
     func workersPlanFileDamagedCopy() {
         #expect(WebsiteInspectorFailure.workersPlanFileDamaged().summary
