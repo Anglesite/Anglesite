@@ -37,8 +37,10 @@ final class PageMetadataModel: InspectorEditorModel {
     /// toolbar's save status reads "Couldn't save" (#2289). Owner summary as `saveError`, the
     /// thrown error under Show Details as `saveErrorDetail` (#2292).
     private(set) var saveFailure: OwnerFacingCopy.Failure?
-    var saveError: String? { saveFailure?.summary }
-    var saveErrorDetail: String? { saveFailure?.detail }
+    /// Shown only while edits are unsaved, like `FileEditorModel.saveError`: editing back to the
+    /// saved values never leaves a notice that asks for a disabled Save (#2317).
+    var saveError: String? { isDirty ? saveFailure?.summary : nil }
+    var saveErrorDetail: String? { isDirty ? saveFailure?.detail : nil }
     private(set) var isLoading = false
     /// The site's default language tag (from `.site-config`'s `LANG` key), shown as the "Use site
     /// default" label in `LanguagePicker`. Defaults to `"en"` when the file is absent or has no
@@ -113,6 +115,9 @@ final class PageMetadataModel: InspectorEditorModel {
             savedDisallowCrawlEnabled = disallowCrawlEnabled
             await commit()
             if robotsChanged { await commitRobotsConfig() }
+            // A good save ends the failure, so the next edit doesn't bring back a stale
+            // "Couldn't Save Changes" banner (#2317).
+            saveFailure = nil
             return true
         } catch {
             saveFailure = OwnerFacingCopy.failure(
