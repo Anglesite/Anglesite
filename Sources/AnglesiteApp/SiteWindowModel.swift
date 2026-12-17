@@ -1778,7 +1778,8 @@ final class SiteWindowModel {
             await model.load()
             return true
         case .plist(let model):
-            return await model.flushBeforeLeaving()
+            guard await model.flushBeforeLeaving() else { return false }
+            return await model.finishTitleRenameBeforeLeaving { title in await saveWebsiteTitle(title) }
         case nil:
             return true
         }
