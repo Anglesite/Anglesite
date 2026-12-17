@@ -17,6 +17,11 @@ public enum WebViewBridge {
     /// without needing a direct `AnglesiteBridgeCore` package dependency.
     public static let scriptMessageNamespace = WYSIWYGOpsDispatcher.scriptMessageNamespace
 
+    /// The 3D DOM exploder's script-message namespace (#1999) — see `DomExploderMessage`.
+    /// Separate from `scriptMessageNamespace` so the exploder, a development aid, adds nothing to
+    /// the block editor's own message schema.
+    public static let domExploderMessageNamespace = DomExploderMessage.scriptMessageNamespace
+
     /// A `WKWebViewConfiguration` tuned for previewing a local Astro dev server. In Debug builds it
     /// uses a non-persistent data store so nothing is cached between launches (the dev server moves
     /// fast); in Release it uses the default store. When `handler` is provided it is registered on
@@ -33,9 +38,13 @@ public enum WebViewBridge {
     /// `WKUserContentController`, `WKWebsiteDataStore`, `WKUserScript`) is main-actor isolated
     /// in modern SDKs. This matches the existing call sites: SwiftUI view bodies and the
     /// `WKScriptMessageHandler` delegate, both of which are already on the main actor.
+    ///
+    /// `domExploderHandler`, when provided, is registered under the `domExploder` namespace — the
+    /// 3D DOM exploder's state and pick reports (#1999). Only the preview passes one.
     @MainActor
     public static func localDevConfiguration(
         handler: WKScriptMessageHandler? = nil,
+        domExploderHandler: WKScriptMessageHandler? = nil,
         bundle: Bundle = .main
     ) -> WKWebViewConfiguration {
         let config = WKWebViewConfiguration()
@@ -45,6 +54,9 @@ public enum WebViewBridge {
         enableWritingTools(on: config)
         if let handler {
             config.userContentController.add(handler, name: scriptMessageNamespace)
+        }
+        if let domExploderHandler {
+            config.userContentController.add(domExploderHandler, name: domExploderMessageNamespace)
         }
         if let script = makeEngineUserScript(in: bundle) {
             config.userContentController.addUserScript(script)

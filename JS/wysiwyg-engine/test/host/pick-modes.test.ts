@@ -57,6 +57,18 @@ describe("placement-pick mode", () => {
     expect(bubbled).not.toHaveBeenCalled();
   });
 
+  it("leaves a click inside the app's own chrome alone (#1999)", () => {
+    const doc = freshDocument(`<div id="__anglesite-dom-exploder"><div class="box" id="box">layer</div></div>`);
+    const { win, posted } = makeWin();
+    const controls = installPlacementPickMode(win, doc);
+    controls.enter();
+    const reached = vi.fn();
+    doc.addEventListener("click", reached);
+    (doc.getElementById("box") as HTMLElement).click();
+    expect(posted).toHaveLength(0);
+    expect(reached).toHaveBeenCalledTimes(1);
+  });
+
   it("exposes window.anglesite._enterPlacementMode/_exitPlacementMode for native", () => {
     const doc = freshDocument(`<div id="target">hi</div>`);
     const { win, posted } = makeWin();
@@ -121,6 +133,30 @@ describe("goal-pick mode", () => {
     const p = doc.querySelector("p")!;
     p.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
     expect(p.classList.contains(GOAL_PICK_HOVER_CLASS)).toBe(false);
+  });
+
+  it("neither outlines nor reports elements inside the app's own chrome (#1999)", () => {
+    const chromeDoc = freshDocument(
+      `<p id="page">Great product</p><div id="__anglesite-dom-exploder"><div id="box">layer</div></div>`,
+    );
+    const { win, posted } = makeWin();
+    const controls = installGoalPickMode(win, chromeDoc);
+    controls.enter();
+    const page = chromeDoc.getElementById("page")!;
+    const box = chromeDoc.getElementById("box")!;
+
+    page.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    expect(page.classList.contains(GOAL_PICK_HOVER_CLASS)).toBe(true);
+    // Moving onto the chrome clears the page outline rather than leaving it stranded.
+    box.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    expect(page.classList.contains(GOAL_PICK_HOVER_CLASS)).toBe(false);
+    expect(box.classList.contains(GOAL_PICK_HOVER_CLASS)).toBe(false);
+
+    const reached = vi.fn();
+    chromeDoc.addEventListener("click", reached);
+    box.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(posted).toHaveLength(0);
+    expect(reached).toHaveBeenCalledTimes(1);
   });
 
   it("exposes window.anglesite._enterGoalPickMode/_exitGoalPickMode", () => {

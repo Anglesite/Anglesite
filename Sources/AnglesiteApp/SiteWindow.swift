@@ -2231,7 +2231,13 @@ struct SiteWindow: View {
                 // `SiteWindowModel.syncEditMode(afterNavigationTo:)`).
                 onPreviewNavigated: { url in
                     model.effectPlacementController.cancel()
+                    model.preview.previewDidNavigate()
                     model.syncEditMode(afterNavigationTo: url)
+                },
+                // The 3D DOM exploder's open/closed reports (#1999), which keep View ▸ Explode
+                // DOM / Collapse DOM truthful when the exploder closes itself (Escape).
+                onDomExploderStateChanged: { [preview = model.preview] open in
+                    preview.domExploderStateChanged(open: open)
                 },
                 onWebView: { [preview = model.preview] webView in
                     preview.webView = webView

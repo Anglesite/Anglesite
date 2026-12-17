@@ -47,6 +47,17 @@ struct WebViewBridgeTests {
         config.userContentController.add(handler, name: WebViewBridge.scriptMessageNamespace)
     }
 
+    @Test("localDevConfiguration registers the DOM exploder handler under its own namespace (#1999)")
+    func localDevConfigurationRegistersDomExploderNamespace() {
+        let handler = DomExploderScriptHandler()
+        let config = WebViewBridge.localDevConfiguration(domExploderHandler: handler)
+        #expect(WebViewBridge.domExploderMessageNamespace == "domExploder")
+        // Same proof as above: the re-add only succeeds because the name was registered and then
+        // removed.
+        config.userContentController.removeScriptMessageHandler(forName: WebViewBridge.domExploderMessageNamespace)
+        config.userContentController.add(handler, name: WebViewBridge.domExploderMessageNamespace)
+    }
+
     @available(macOS 15.0, *)
     @Test("Enable Writing Tools opts the configuration into the complete behavior (#91)")
     func enableWritingToolsSetsCompleteBehavior() {

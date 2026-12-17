@@ -74,6 +74,13 @@ struct PreviewView: NSViewRepresentable {
     /// owner clicked *inside* the preview, which `PreviewModel.activeRoute` never learns about.
     var onPreviewNavigated: (URL?) -> Void = { _ in }
 
+    /// Called with each 3D DOM exploder `state` message (#1999): `true` when it opens, `false`
+    /// when it closes, so View ▸ Explode DOM / Collapse DOM reads truthfully. The exploder's
+    /// `domExploder` handler is registered for the web view's whole life, unlike edit mode's, and
+    /// is built once in `makeNSView` — the closure should capture only things that outlive the
+    /// web view (the owning `PreviewModel`). Defaults to a no-op.
+    var onDomExploderStateChanged: @MainActor (Bool) -> Void = { _ in }
+
     /// Called with the `WKWebView` once it's created, so the owning `PreviewModel` can hold a weak
     /// reference and drive the View-menu preview commands (reload/history/zoom).
     /// Defaults to a no-op for callers (e.g. tests) that don't need it.
@@ -106,7 +113,9 @@ struct PreviewView: NSViewRepresentable {
         // resolve their own "needs the view, doesn't exist yet" problem below: a weak capture of
         // `context.coordinator`, whose `webView` is set immediately after construction.
         let handler = makeWYSIWYGHandler(for: wysiwygController, coordinator: context.coordinator)
-        let configuration = WebViewBridge.localDevConfiguration(handler: handler)
+        let configuration = WebViewBridge.localDevConfiguration(
+            handler: handler,
+            domExploderHandler: DomExploderScriptHandler(onStateChange: onDomExploderStateChanged))
         let webView = WKWebView(frame: .zero, configuration: configuration)
         context.coordinator.webView = webView
         context.coordinator.wysiwygController = wysiwygController

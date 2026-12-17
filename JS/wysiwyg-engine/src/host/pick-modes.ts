@@ -42,6 +42,21 @@ interface PickModeWindow extends WebKitWindow {
   };
 }
 
+/** The app's own on-page chrome (the 3D DOM exploder, toasts, toolbars) carries an id starting
+ *  `__anglesite-`. A pick mode leaves clicks and hovers inside it alone: they belong to that
+ *  chrome, not to the owner's page, so they are neither reported nor swallowed (#1999 — without
+ *  this, a capture-phase pick listener took a click on an exploder box away from the exploder). */
+const APP_CHROME_SELECTOR = '[id^="__anglesite-"]';
+
+/** The element a pick-mode event should act on, or `null` when it should leave the event alone:
+ *  no element target, or a target inside the app's own chrome. */
+function pickTarget(event: Event): Element | null {
+  const target = event.target as Element | null;
+  if (!target || target.nodeType !== 1) return null;
+  if (target.closest(APP_CHROME_SELECTOR)) return null;
+  return target;
+}
+
 let messageCounter = 0;
 /** Monotonic-ish per-tab message ID. Tab refresh resets the sequence; native correlates by full id. */
 export function nextMessageID(): string {
@@ -74,8 +89,8 @@ export function installPlacementPickMode(
 
   const handler = (event: MouseEvent) => {
     if (!active) return;
-    const target = event.target as Element | null;
-    if (!target || target.nodeType !== 1) return;
+    const target = pickTarget(event);
+    if (!target) return;
     event.preventDefault();
     event.stopPropagation();
     post(
@@ -118,8 +133,11 @@ export function installGoalPickMode(
 
   doc.addEventListener("mouseover", (event) => {
     if (!active) return;
-    const target = event.target as Element | null;
-    if (!target || target.nodeType !== 1) return;
+    const target = pickTarget(event);
+    if (!target) {
+      clearHover();
+      return;
+    }
     if (hovered && hovered !== target) hovered.classList.remove(GOAL_PICK_HOVER_CLASS);
     target.classList.add(GOAL_PICK_HOVER_CLASS);
     hovered = target;
@@ -131,8 +149,8 @@ export function installGoalPickMode(
 
   const clickHandler = (event: MouseEvent) => {
     if (!active) return;
-    const target = event.target as Element | null;
-    if (!target || target.nodeType !== 1) return;
+    const target = pickTarget(event);
+    if (!target) return;
     event.preventDefault();
     event.stopPropagation();
     clearHover();

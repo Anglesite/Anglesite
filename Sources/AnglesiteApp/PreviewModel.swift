@@ -653,6 +653,7 @@ final class PreviewModel {
         guard webView === dismantled || webView == nil else { return }
         webView = nil
         observeNavigationState()
+        isDomExploderOpen = false
     }
 
     /// Reload the current preview page (View ▸ Reload Preview, ⌘R). No-ops when the web view
@@ -693,6 +694,33 @@ final class PreviewModel {
     private func setZoomLevel(_ level: Double) {
         zoomLevel = level
         webView?.pageZoom = CGFloat(level)
+    }
+
+    // MARK: 3D DOM exploder (#1999)
+
+    /// Whether the 3D DOM exploder is open on the current page — what View ▸ Explode DOM /
+    /// Collapse DOM reads for its title. Fed by the exploder's own `state` messages
+    /// (`domExploderStateChanged(open:)`), never set optimistically by the toggle, because the
+    /// exploder can also close itself (Escape, its close button) and the toggle no-ops when the
+    /// engine bundle isn't on the page. Reset to `false` on every finished navigation and when
+    /// the web view goes away: a new page starts with the exploder closed.
+    private(set) var isDomExploderOpen = false
+
+    /// View ▸ Explode DOM / Collapse DOM (⌥⌘E). Asks the page to open or close the exploder; the
+    /// page answers with a `state` message. No-ops when the web view doesn't exist yet.
+    func toggleDomExploder() {
+        webView?.evaluateJavaScript("void window.__anglesiteDomExploder?.toggle()")
+    }
+
+    /// Called by the preview's `DomExploderScriptHandler` with each `state` message.
+    func domExploderStateChanged(open: Bool) {
+        isDomExploderOpen = open
+    }
+
+    /// Called from `PreviewView`'s finished-navigation callback: the page's injected JS, the
+    /// exploder included, was just thrown away and came back closed.
+    func previewDidNavigate() {
+        isDomExploderOpen = false
     }
 
     /// (Re)install the KVO mirrors of the web view's history state. `canGoBack`/`canGoForward`
