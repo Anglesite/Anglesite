@@ -239,16 +239,27 @@ owner-facing consent copy that is explicit about what leaves their account.
      is unreachable, its 30-day expiry cleans up.
    - **Never fails the publish.** Every outcome becomes one Debug-pane line with no secrets.
      Headless publishes read the keychain without prompting.
-   - **Automation (§8 Q1): a guided dashboard step.** Cloudflare still documents no API for
-     creating automations. While the owner hasn't confirmed the step for the current secret, the
-     site's Workers tab shows a one-time guide: **Open Cloudflare** (the new
-     `WorkerDashboardLinks.issuesURL`), **Copy Address**, **Copy Secret**, then **Done**. A rotated
-     secret resets it. The step is acceptable for the `*.dwk.io` rollout but not for owners (D1),
-     so replacing it with API provisioning gates slice 5.
-4. **Token.** No Cloudflare API calls are needed while automations are a dashboard step, so the
-   token template is unchanged. When an automations API appears, add its permission group to
-   `AnglesiteTokenTemplate` (key verified live, like `ai_search`), and have
-   `CloudflareCapabilityProber` show *"Reconnect Cloudflare to turn this on"* when it's missing.
+   - **Automation (§8 Q1): made by the app, with a dashboard fallback.** After the relay
+     registration, `WorkerIssuesAutomationProvisioner` makes three Cloudflare objects with the
+     owner's token: a webhook destination (`POST …/alerting/v3/destinations/webhooks`, hook URL
+     and secret; Cloudflare sends the secret in `cf-webhook-auth`), a notification policy with
+     alert type `workers_observability_real_time_issue`, and a Workers Issues automation
+     (`POST …/workers/observability/issues/automations`, beta) for the site's Worker that runs
+     after 1 occurrence. Their ids live in `WorkerIssuesRelayState.cloudflareAutomation`. A
+     destination's secret can't be changed, so a rotated secret or a new hook replaces all three;
+     turning Issues off removes them. If a step fails, the steps before it are undone. Objects
+     that no longer match the current secret or hook are kept as stale ids (the setup guide shows
+     meanwhile) and replaced on the next publish; objects a revoke couldn't remove are kept in
+     `SiteSettings.workerIssuesCloudflareCleanup` and removed on the next publish.
+     When the token can't manage alerts (401/403), there's no sign-in, or the owner already did
+     the dashboard step by hand, the one-time guide in the site's Workers tab stays as before:
+     **Open Cloudflare** (`WorkerDashboardLinks.issuesURL`), **Copy Address**, **Copy Secret**,
+     then **Done**.
+4. **Token.** "Observability Write" alone covers all three endpoints (Cloudflare's API schema).
+   `AnglesiteTokenTemplate.observabilityPermissionGroup` holds the best-guess prefill key, but it
+   stays out of `permissionGroups` until the key is checked against a live token-creation form,
+   because an unknown key breaks token creation for everyone. Until then, tokens without it get
+   the dashboard fallback.
 4. **Token.** Add the Issues and Notifications permission groups to `AnglesiteTokenTemplate`
    (keys to be verified live, like `ai_search`). `CloudflareCapabilityProber` degrades gracefully:
    when the token lacks them, the setting shows *"Reconnect Cloudflare to turn this on."*
@@ -264,15 +275,17 @@ owner-facing consent copy that is explicit about what leaves their account.
 | 0 | **Spike, blocks slice 2:** capture a real generic-webhook payload with the spike kit (removed from the tree; the notes say how to restore it) and confirm it carries the stack and fingerprint (§8 Q2). Runbook and findings are in [`../../specs/2026-09-30-workers-issues-payload-spike-notes.md`](../../specs/2026-09-30-workers-issues-payload-spike-notes.md). | Anglesite (throwaway) |
 | 1 | `[observability.issues]` in composition + the developer setting (no filing yet; the owner can already see Issues in the dashboard) | Anglesite |
 | 2 | *(built, not deployed)* `Workers/issues-relay`, allowlist of `*.dwk.io` only. It covers authorized registration, webhook verification, attribution to `@dwk/*` only (no template routing), redaction, fingerprinting, and filing through a GitHub App to `davidwkeith/workers`. Payload parsing is confined to `src/extract.ts` and accepts any frame encoding, so slice 0's findings only ever touch that file. | Anglesite |
-| 3 | *(shipped)* App registration, renewal and revocation after every publish. The automation is a guided one-time dashboard step (§8 Q1 has no API). | Anglesite |
+| 3 | *(shipped)* App registration, renewal and revocation after every publish. The app makes the Cloudflare automation by API (§8 Q1), with the one-time dashboard step as a fallback. | Anglesite |
 | 4 | *(in review: [davidwkeith/workers#530](https://github.com/davidwkeith/workers/pull/530))* A `claude-code-action` workflow runs on relay-authored `source:anglesite-issues` issues. It reproduces the error with a failing test, then either opens a fix PR for review or comments a diagnosis (`agent:needs-human`, or a recommended `config` label). | workers |
-| 5 | *(partly shipped)* The following are done:<br>• the domain proof replaces the access code;<br>• the owner must consent before reports start (`WorkerIssuesConsent`, versioned);<br>• the [privacy review](../../specs/2026-10-01-worker-issues-privacy-review.md) is written;<br>• the privacy manifest declares Other Diagnostic Data.<br>**Still gated:** widening (setting `ALLOWED_HOST_SUFFIXES` to `*`) waits for an Issues-automations API (§8 Q1). | Anglesite |
+| 5 | *(partly shipped)* The following are done:<br>• the domain proof replaces the access code;<br>• the owner must consent before reports start (`WorkerIssuesConsent`, versioned);<br>• the [privacy review](../../specs/2026-10-01-worker-issues-privacy-review.md) is written;<br>• the privacy manifest declares Other Diagnostic Data.<br>**Still gated:** widening (setting `ALLOWED_HOST_SUFFIXES` to `*`) waits for the Observability permission key to be verified and added to the token template, so owners get the automation without the dashboard step. | Anglesite |
 
 ## 8. Open questions
 
-1. **Can automations be created by API?** The blog says the `cf` CLI can do it, but the docs show
-   only the dashboard. If there is no public endpoint, slice 3 becomes a guided dashboard step.
-   That step is acceptable for the `*.dwk.io` rollout, but not for owners (D1).
+1. **Can automations be created by API?** *Answered (Dec 2026):* yes.
+   `/accounts/{id}/workers/observability/issues/automations` is in Cloudflare's API schema
+   (marked beta) and takes a notification policy id, so the app makes the destination, the
+   policy and the automation itself (see Registration, slice 3). Still open: the token prefill key for
+   "Observability Write".
 2. **Payload shape (blocking, see slice 0).** Confirm that the generic-webhook payload carries the
    stack and fingerprint. The alternative is a link that the relay must dereference with a token,
    and the relay holds no owner token by design. The fallback rule is **no stack, no filing**: a
