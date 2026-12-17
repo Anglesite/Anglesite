@@ -2415,9 +2415,10 @@ struct SiteWindow: View {
                 }
             }
             // #2334: the message for a drop that didn't work. Renders nothing unless the canvas
-            // holds a `dropFailure`, so it is inert outside edit mode and after a good drop.
+            // holds a `dropFailure`, so it is inert outside edit mode and after a good drop. Held
+            // back while the effect placement HUD is up: that HUD uses the same bottom spot.
             .overlay(alignment: .bottom) {
-                if let canvas = model.preview.wysiwygCanvas {
+                if let canvas = model.preview.wysiwygCanvas, model.effectPlacementController.state == .idle {
                     WYSIWYGDropFailureBanner(controller: canvas)
                 }
             }

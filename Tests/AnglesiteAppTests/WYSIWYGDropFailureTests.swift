@@ -248,6 +248,27 @@ struct WYSIWYGDropFailureTests {
         #expect(WYSIWYGDropFailure.Subject(.image) == .image)
     }
 
+    @Test("any later edit that applies clears an old message")
+    func laterEditClears() async {
+        let controller = Self.makeController()
+        controller.reportDropFailure(WYSIWYGDropFailure.unsupportedFile)
+
+        _ = await controller.submit(.setDesignToken(tokenName: "t", value: "a", previousValue: "b"))
+
+        #expect(controller.dropFailure == nil)
+    }
+
+    @Test("a refused edit leaves the message up")
+    func refusedEditKeepsMessage() async {
+        let controller = Self.makeController()
+        controller.reportDropFailure(WYSIWYGDropFailure.unsupportedFile)
+        controller.forceTargetVersion = "stale"
+
+        _ = await controller.submit(.setDesignToken(tokenName: "t", value: "a", previousValue: "b"))
+
+        #expect(controller.dropFailure == WYSIWYGDropFailure.unsupportedFile)
+    }
+
     @Test("dismissing the message clears it")
     func dismissClears() {
         let controller = Self.makeController()

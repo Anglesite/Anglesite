@@ -116,16 +116,18 @@ extension WYSIWYGCanvasController {
         AccessibilityNotification.Announcement(failure.summary).post()
     }
 
-    /// Clears the drop-failure banner: the owner dismissed it, or a later drop worked.
+    /// Clears the drop-failure banner: the owner dismissed it, or a later drop worked. Any other
+    /// edit that applies clears it too (`absorb(_:)`).
     func dismissDropFailure() {
         dropFailure = nil
     }
 }
 
 /// The drop-failure message over the edit preview (#2334), bottom-aligned like the effect
-/// placement HUD. It stays until the owner dismisses it (Dismiss or Esc) or a later drop works:
-/// a three-part message can't be read — or finished by VoiceOver — in a banner that times out
-/// (#2292). With no failure it renders nothing and takes no space.
+/// placement HUD. It stays until the owner dismisses it or a later edit to the page applies
+/// (`WYSIWYGCanvasController.absorb(_:)`): a three-part message can't be read — or finished by
+/// VoiceOver — in a banner that times out (#2292). With no failure it renders nothing and takes no
+/// space. `SiteWindow` hides it while the effect placement HUD is up, which uses the same spot.
 struct WYSIWYGDropFailureBanner: View {
     let controller: WYSIWYGCanvasController
 
@@ -143,8 +145,10 @@ struct WYSIWYGDropFailureBanner: View {
                         FailureDetailsView(detail: detail)
                     }
                 }
+                // No Esc shortcut: the banner stays up, and a window-wide Esc would take the key
+                // from the block editor, which uses it to leave text editing and clear the
+                // selection.
                 Button("Dismiss") { controller.dismissDropFailure() }
-                    .keyboardShortcut(.cancelAction)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
