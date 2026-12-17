@@ -10,6 +10,8 @@ import type { WritingHelpTransport } from "../src/host/selection-toolbar.js";
 import type { HandleRect } from "../src/selection.js";
 import type { BlockModel, OpResult, RichTextRun, BlockNode, OpEnvelope, WritingHelpReply } from "../src/types.js";
 import type { DropTarget } from "../src/drag-drop.js";
+import { DomExploder } from "../src/dom-exploder/stage.js";
+import type { DomExploderMessage } from "../src/dom-exploder/stage.js";
 import type { FormatKind } from "../src/rich-text.js";
 import type { Finding } from "../src/quality-gates.js";
 
@@ -202,11 +204,26 @@ declare global {
     __pushQualityFindings: (findings: Finding[]) => void;
     __selectionToolbar: SelectionToolbar;
     __resolveWritingHelp: (reply: WritingHelpReply) => void;
+    __domExploder: DomExploder;
+    __createDomExploder: (cap?: number) => DomExploder;
+    __exploderMessages: DomExploderMessage[];
   }
 }
 
 window.__engine = engine;
 window.__host = host;
+// The 3D DOM exploder (#1999) over this fixture, driving this page's engine the way mount.ts
+// wires it to the real one; its native messages are collected for e2e/dom-exploder.spec.ts.
+window.__exploderMessages = [];
+window.__createDomExploder = (cap?: number) => {
+  const options: ConstructorParameters<typeof DomExploder>[0] = {
+    engine: () => engine,
+    post: (message) => window.__exploderMessages.push(message),
+  };
+  if (cap !== undefined) options.cap = cap;
+  return new DomExploder(options);
+};
+window.__domExploder = window.__createDomExploder();
 window.__richText = richText;
 window.__dragReorder = dragReorder;
 window.__dropIndicator = null;

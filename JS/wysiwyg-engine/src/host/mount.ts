@@ -16,6 +16,8 @@ import { setStrings, t } from "../strings.js";
 import { computeHandleRect, findBlockElement } from "../selection.js";
 import { BLOCK_ID_ATTR } from "../hit-test.js";
 import { ROOT_PARENT_ID } from "../types.js";
+import { DomExploder, createDomExploderApi } from "../dom-exploder/stage.js";
+import type { DomExploderApi } from "../dom-exploder/stage.js";
 import type { BlockId, BlockModel } from "../types.js";
 import type { DropTarget } from "../drag-drop.js";
 
@@ -40,6 +42,7 @@ declare global {
       unmount: () => void;
       dropTargetAt: (x: number, y: number) => { parentId: string; slot: string; index: number };
     };
+    __anglesiteDomExploder?: DomExploderApi;
   }
 }
 
@@ -378,6 +381,14 @@ bootPageBridge();
 // Adds whatever is still annotated to the template's head-inline capture (#2239). The capture is
 // what reliably beats Astro's dev toolbar to the attributes; this only fills in after it.
 snapshotSourceAnnotations(document);
+
+// The 3D DOM exploder (#1999, design doc 2026-09-13 §4): its own global, separate from the
+// engine's `mount()`, so the debug view works with edit mode off. Inert until the native View
+// menu calls `toggle()` — nothing is observed or walked while it is closed. When the engine *is*
+// mounted, a pick selects the block through it, and `wireSelection` relays that to native.
+window.__anglesiteDomExploder ??= createDomExploderApi(
+  new DomExploder({ engine: () => window.__anglesiteWysiwygEngine }),
+);
 
 // Injected as a WKUserScript (Task 6); the engine can't self-construct at injection time because
 // WysiwygEngine needs an initialModel, which is only known once the native host has fetched one —
