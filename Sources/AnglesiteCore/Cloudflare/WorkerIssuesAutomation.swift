@@ -11,13 +11,28 @@ public struct WorkerIssuesCloudflareAutomation: Sendable, Codable, Equatable {
     public var automationID: String
     /// The relay hook the webhook destination sends to.
     public var hookURL: URL
+    /// Whether these objects deliver with the site's current secret and hook. `false` once the
+    /// relay rotated the secret (or moved the hook) and Anglesite couldn't replace them yet: the
+    /// ids are kept only so a later publish can remove them, and the setup guide shows meanwhile.
+    public var current: Bool
 
-    public init(accountID: String, webhookID: String, policyID: String, automationID: String, hookURL: URL) {
+    public init(
+        accountID: String, webhookID: String, policyID: String, automationID: String, hookURL: URL,
+        current: Bool = true
+    ) {
         self.accountID = accountID
         self.webhookID = webhookID
         self.policyID = policyID
         self.automationID = automationID
         self.hookURL = hookURL
+        self.current = current
+    }
+
+    /// The same objects, marked as no longer delivering with the current secret.
+    public var stale: Self {
+        var copy = self
+        copy.current = false
+        return copy
     }
 }
 
@@ -75,7 +90,9 @@ public enum WorkerIssuesAutomationProvisioner {
 
     public struct Result: Equatable, Sendable {
         public var outcome: Outcome
-        /// The objects that exist after this step, as far as Anglesite knows.
+        /// The objects that exist after this step, as far as Anglesite knows. Objects that no
+        /// longer match the current secret or hook come back with `current == false`, kept only so
+        /// a later publish can remove them.
         public var automation: WorkerIssuesCloudflareAutomation?
 
         public init(outcome: Outcome, automation: WorkerIssuesCloudflareAutomation?) {
@@ -103,9 +120,12 @@ public enum WorkerIssuesAutomationProvisioner {
     ) async -> Result {
         switch relayOutcome {
         case .registered(let hookURL, _, let rotated):
-            if let existing, !rotated, existing.hookURL == hookURL {
+            if let existing, existing.current, !rotated, existing.hookURL == hookURL {
                 return Result(outcome: .unchanged, automation: existing)
             }
+            // From here on, anything already there no longer delivers: keep its ids (for removal
+            // on a later publish) but never report it as current.
+            let existing = existing?.stale
             if existing == nil, ownerConfirmed, !rotated {
                 return Result(outcome: .ownerManaged, automation: nil)
             }
@@ -142,16 +162,17 @@ public enum WorkerIssuesAutomationProvisioner {
             }
 
         case .revoked, .inactive:
-            guard let existing else { return Result(outcome: .unchanged, automation: nil) }
+            guard let existing = existing?.stale else { return Result(outcome: .unchanged, automation: nil) }
+            // On any failure the ids come back, so the caller can keep them and retry the removal
+            // on the next publish rather than leave the objects in the owner's account.
             guard let apiToken = await dependencies.apiToken() else {
-                return Result(outcome: .notReady("not signed in to Cloudflare"), automation: nil)
+                return Result(outcome: .notReady("not signed in to Cloudflare"), automation: existing)
             }
             do {
                 try await remove(existing, api: dependencies.api, apiToken: apiToken)
                 return Result(outcome: .removed, automation: nil)
             } catch {
-                // The relay registration is gone, so anything left only gets refused there.
-                return Result(outcome: failure(error), automation: nil)
+                return Result(outcome: failure(error), automation: existing)
             }
 
         case .proofNotPublished, .noHostname, .secretStoreUnavailable, .failed:
@@ -180,18 +201,26 @@ public enum WorkerIssuesAutomationProvisioner {
     }
 
     /// Folds a result into the relay state that ``WorkerIssuesReconciler/apply(_:to:)`` produced.
-    /// An automation Anglesite made also counts as the dashboard step done, so the guide goes away.
+    /// A current automation Anglesite made counts as the dashboard step done, so the guide goes
+    /// away. A stale one, or losing Anglesite's automation, brings the guide back. When Anglesite
+    /// never made one (the owner did the step by hand), the reconciler's value stands.
     public static func apply(_ result: Result, to state: WorkerIssuesRelayState?) -> WorkerIssuesRelayState? {
         guard var state else { return nil }
         let wasManaged = state.cloudflareAutomation != nil
         state.cloudflareAutomation = result.automation
-        if result.automation != nil {
-            state.automationConfirmed = true
+        if let automation = result.automation {
+            state.automationConfirmed = automation.current
         } else if wasManaged {
-            // Anglesite's automation is gone and none replaced it, so the dashboard step is back.
             state.automationConfirmed = false
         }
         return state
+    }
+
+    /// What to keep in ``SiteSettings/workerIssuesCloudflareCleanup`` after a publish: objects
+    /// still in the owner's account once the relay state is gone (reports off and the removal
+    /// couldn't finish). While the relay state exists, its own ids cover them.
+    public static func cleanup(after result: Result, relayState: WorkerIssuesRelayState?) -> WorkerIssuesCloudflareAutomation? {
+        relayState == nil ? result.automation?.stale : nil
     }
 
     static func name(workerName: String) -> String { "Anglesite error reports: \(workerName)" }

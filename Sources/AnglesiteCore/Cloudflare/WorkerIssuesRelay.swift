@@ -247,7 +247,11 @@ public enum WorkerIssuesReconciler {
         client: WorkerIssuesRelayClient = WorkerIssuesRelayClient(),
         automation: WorkerIssuesAutomationDependencies? = nil
     ) async -> Outcome {
-        let previous = (try? await configStore.load())?.workerIssuesRelay
+        let previousSettings = try? await configStore.load()
+        let previous = previousSettings?.workerIssuesRelay
+        // Objects a revoke couldn't remove are treated as stale leftovers: removed on the next
+        // publish, or replaced if reports were turned back on.
+        let existing = previous?.cloudflareAutomation ?? previousSettings?.workerIssuesCloudflareCleanup?.stale
         let outcome = await reconcile(
             siteID: siteID,
             issuesEnabled: issuesEnabled(inWranglerToml: WranglerConfigFile.read(configDirectory: configDirectory)),
@@ -256,7 +260,7 @@ public enum WorkerIssuesReconciler {
         if let automation {
             automationResult = await WorkerIssuesAutomationProvisioner.sync(
                 relayOutcome: outcome,
-                existing: previous?.cloudflareAutomation,
+                existing: existing,
                 ownerConfirmed: previous?.automationConfirmed ?? false,
                 siteID: siteID,
                 workerName: PublishHistoryRecorder.workerName(configDirectory: configDirectory),
@@ -269,6 +273,8 @@ public enum WorkerIssuesReconciler {
             var state = apply(outcome, to: $0.workerIssuesRelay)
             if let automationResult {
                 state = WorkerIssuesAutomationProvisioner.apply(automationResult, to: state)
+                $0.workerIssuesCloudflareCleanup = WorkerIssuesAutomationProvisioner.cleanup(
+                    after: automationResult, relayState: state)
             }
             $0.workerIssuesRelay = state
         }

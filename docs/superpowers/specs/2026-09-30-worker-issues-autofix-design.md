@@ -247,7 +247,10 @@ owner-facing consent copy that is explicit about what leaves their account.
      (`POST …/workers/observability/issues/automations`, beta) for the site's Worker that runs
      after 1 occurrence. Their ids live in `WorkerIssuesRelayState.cloudflareAutomation`. A
      destination's secret can't be changed, so a rotated secret or a new hook replaces all three;
-     turning Issues off removes them. If a step fails, the steps before it are undone.
+     turning Issues off removes them. If a step fails, the steps before it are undone. Objects
+     that no longer match the current secret or hook are kept as stale ids (the setup guide shows
+     meanwhile) and replaced on the next publish; objects a revoke couldn't remove are kept in
+     `SiteSettings.workerIssuesCloudflareCleanup` and removed on the next publish.
      When the token can't manage alerts (401/403), there's no sign-in, or the owner already did
      the dashboard step by hand, the one-time guide in the site's Workers tab stays as before:
      **Open Cloudflare** (`WorkerDashboardLinks.issuesURL`), **Copy Address**, **Copy Secret**,

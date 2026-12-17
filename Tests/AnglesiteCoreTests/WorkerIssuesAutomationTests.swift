@@ -248,6 +248,84 @@ import AnglesiteTestSupport
         #expect(api.calls == ["deleteAutomation oldAuto", "deletePolicy oldPol", "deleteWebhook oldWH"])
     }
 
+    @Test("after a rotation, an automation that couldn't be replaced never counts as set up")
+    func staleAutomationShowsTheGuide() async {
+        let rotated = WorkerIssuesReconciler.Outcome.registered(hookURL: Self.hook, expiresAt: Self.expiry, secretRotated: true)
+        let confirmed = WorkerIssuesRelayState(
+            hookURL: Self.hook, expiresAt: Self.expiry, automationConfirmed: true, cloudflareAutomation: Self.existing)
+
+        let refused = FakeAPI()
+        refused.failOn = "deleteAutomation"
+        let noToken = FakeAPI()
+        let results = [
+            await Self.sync(rotated, existing: Self.existing, api: refused),
+            await Self.sync(rotated, existing: Self.existing, api: noToken, token: nil),
+        ]
+        for result in results {
+            #expect(result.automation?.current == false)
+            #expect(result.automation?.automationID == "oldAuto")
+            let folded = WorkerIssuesAutomationProvisioner.apply(
+                result, to: WorkerIssuesReconciler.apply(rotated, to: confirmed))
+            #expect(folded?.automationConfirmed == false)
+            #expect(folded?.cloudflareAutomation?.current == false)
+        }
+    }
+
+    @Test("a new hook that couldn't be applied brings the guide back too")
+    func staleHookShowsTheGuide() async {
+        let moved = WorkerIssuesReconciler.Outcome.registered(hookURL: Self.newHook, expiresAt: Self.expiry, secretRotated: false)
+        let confirmed = WorkerIssuesRelayState(
+            hookURL: Self.hook, expiresAt: Self.expiry, automationConfirmed: true, cloudflareAutomation: Self.existing)
+        let result = await Self.sync(moved, existing: Self.existing, api: FakeAPI(), token: nil)
+        let folded = WorkerIssuesAutomationProvisioner.apply(result, to: WorkerIssuesReconciler.apply(moved, to: confirmed))
+        #expect(folded?.automationConfirmed == false)
+    }
+
+    @Test("a stale automation is replaced on the next publish, not kept")
+    func staleIsReplacedLater() async {
+        let api = FakeAPI()
+        let result = await Self.sync(
+            .registered(hookURL: Self.hook, expiresAt: Self.expiry, secretRotated: false),
+            existing: Self.existing.stale, api: api)
+        #expect(result.outcome == .replaced)
+        #expect(result.automation?.current == true)
+        #expect(api.calls.first == "deleteAutomation oldAuto")
+    }
+
+    @Test("objects that couldn't be removed when reports went off are kept for another try")
+    func failedRevokeKeepsIDs() async {
+        let refused = FakeAPI()
+        refused.failOn = "deletePolicy"
+        let noToken = FakeAPI()
+        let results = [
+            await Self.sync(.revoked, existing: Self.existing, api: refused),
+            await Self.sync(.revoked, existing: Self.existing, api: noToken, token: nil),
+        ]
+        for result in results {
+            #expect(result.automation?.automationID == "oldAuto")
+            // Reports are off, so the relay state is gone: the ids move to the cleanup slot.
+            let relayState = WorkerIssuesAutomationProvisioner.apply(result, to: WorkerIssuesReconciler.apply(.revoked, to: nil))
+            #expect(relayState == nil)
+            #expect(WorkerIssuesAutomationProvisioner.cleanup(after: result, relayState: relayState)?.automationID == "oldAuto")
+        }
+        // The next publish, still off, removes them and clears the slot.
+        let retry = FakeAPI()
+        let removed = await Self.sync(.inactive, existing: Self.existing.stale, api: retry)
+        #expect(removed == .init(outcome: .removed, automation: nil))
+        #expect(WorkerIssuesAutomationProvisioner.cleanup(after: removed, relayState: nil) == nil)
+        #expect(retry.calls == ["deleteAutomation oldAuto", "deletePolicy oldPol", "deleteWebhook oldWH"])
+    }
+
+    @Test("turning reports back on replaces a leftover instead of adding a second automation")
+    func reenableReplacesLeftover() async {
+        let api = FakeAPI()
+        let result = await Self.sync(
+            .registered(hookURL: Self.hook, expiresAt: Self.expiry, secretRotated: true),
+            existing: Self.existing.stale, api: api)
+        #expect(result.outcome == .replaced)
+        #expect(Array(api.calls.prefix(3)) == ["deleteAutomation oldAuto", "deletePolicy oldPol", "deleteWebhook oldWH"])
+    }
+
     @Test("a relay failure leaves the automation as it was")
     func relayFailureKeepsAutomation() async {
         let api = FakeAPI()
