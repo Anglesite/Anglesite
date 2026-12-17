@@ -39,17 +39,20 @@ public struct ActorProfileCache: Equatable, Sendable {
         profiles[profile.actor.absoluteString] = profile
     }
 
-    private struct Envelope: Codable { let profiles: [ActorProfile] }
+    private struct Envelope: Codable, Sendable { let profiles: [ActorProfile] }
+
+    /// The cache's file in `configDirectory`, with `CodableFileStore.json`'s defaults
+    /// (pretty-printed, sorted keys, ISO 8601 dates) — the settings it has always been written
+    /// with (#2541).
+    private static func fileStore(in configDirectory: URL) -> CodableFileStore<Envelope> {
+        .json(fileURL: configDirectory.appendingPathComponent(filename))
+    }
 
     /// Loads the cache from `configDirectory`, or `nil` when the file is missing or corrupt —
     /// a bad cache costs only re-fetches, so it's discarded silently rather than surfaced as an
     /// error the owner can't act on.
     public static func load(from configDirectory: URL) -> ActorProfileCache? {
-        guard let data = try? Data(contentsOf: configDirectory.appendingPathComponent(filename))
-        else { return nil }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        guard let envelope = try? decoder.decode(Envelope.self, from: data) else { return nil }
+        guard let envelope = try? fileStore(in: configDirectory).load() else { return nil }
         return ActorProfileCache(profiles: envelope.profiles)
     }
 
@@ -61,15 +64,9 @@ public struct ActorProfileCache: Equatable, Sendable {
     /// on a debounce while enrichment streams in, so this runs repeatedly — see
     /// `FollowersModel.scheduleCacheSave`, which also keeps it off the MainActor.
     public func save(to configDirectory: URL, now: Date = Date()) throws {
-        try FileManager.default.createDirectory(
-            at: configDirectory, withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let fresh = profiles.values
             .filter { now.timeIntervalSince($0.fetchedAt) < Self.timeToLive }
             .sorted { $0.actor.absoluteString < $1.actor.absoluteString }
-        let data = try encoder.encode(Envelope(profiles: fresh))
-        try data.write(to: configDirectory.appendingPathComponent(Self.filename), options: .atomic)
+        try Self.fileStore(in: configDirectory).save(Envelope(profiles: fresh))
     }
 }

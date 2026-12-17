@@ -51,29 +51,28 @@ public struct POSSESyndicationLog: Equatable, Sendable {
     /// Creates a ledger; empty by default, matching a site that has never syndicated.
     public init(entries: [Entry] = []) { self.entries = entries }
 
-    private struct Envelope: Codable { let entries: [Entry] }
+    private struct Envelope: Codable, Sendable { let entries: [Entry] }
+
+    /// The ledger's file in `configDirectory`, with `CodableFileStore.json`'s defaults
+    /// (pretty-printed, sorted keys, ISO 8601 dates) — the settings it has always been written
+    /// with (#2541).
+    private static func fileStore(in configDirectory: URL) -> CodableFileStore<Envelope> {
+        .json(fileURL: configDirectory.appendingPathComponent(filename))
+    }
 
     /// Loads the ledger from `configDirectory`, or `nil` if the file is missing or unreadable.
     /// Deliberately non-throwing: a missing or corrupt ledger degrades to "never syndicated"
     /// rather than blocking the deploy pipeline, and the posting side's stable
     /// idempotency/record keys blunt the resulting re-post attempts.
     public static func load(from configDirectory: URL) -> POSSESyndicationLog? {
-        guard let data = try? Data(contentsOf: configDirectory.appendingPathComponent(filename)) else { return nil }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        guard let envelope = try? decoder.decode(Envelope.self, from: data) else { return nil }
+        guard let envelope = try? fileStore(in: configDirectory).load() else { return nil }
         return POSSESyndicationLog(entries: envelope.entries)
     }
 
     /// Atomically writes the ledger (creating `configDirectory` if needed). Pretty-printed with
     /// sorted keys so the file diffs cleanly when a user inspects Config/ by hand.
     public func save(to configDirectory: URL) throws {
-        try FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = try encoder.encode(Envelope(entries: entries))
-        try data.write(to: configDirectory.appendingPathComponent(Self.filename), options: .atomic)
+        try Self.fileStore(in: configDirectory).save(Envelope(entries: entries))
     }
 
     /// Whether this post has already been syndicated to this platform — the guard that makes a
