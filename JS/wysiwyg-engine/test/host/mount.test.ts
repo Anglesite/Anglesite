@@ -254,3 +254,15 @@ describe("wysiwyg engine host mount entry point (#1225)", () => {
     expect(engine.selection.current).toBe("b1");
   });
 });
+
+describe("DOM exploder global (#1999)", () => {
+  it("mount.ts installs window.__anglesiteDomExploder, closed until the host opens it", () => {
+    const api = window.__anglesiteDomExploder!;
+    expect(api.isOpen()).toBe(false);
+    api.open();
+    expect(api.isOpen()).toBe(true);
+    expect(document.getElementById("__anglesite-dom-exploder")).not.toBeNull();
+    api.close();
+    expect(document.getElementById("__anglesite-dom-exploder")).toBeNull();
+  });
+});
