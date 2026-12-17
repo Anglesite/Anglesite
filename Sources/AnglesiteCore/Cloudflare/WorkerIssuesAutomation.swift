@@ -104,11 +104,16 @@ public enum WorkerIssuesAutomationProvisioner {
     /// Brings the Cloudflare automation in line with `relayOutcome`.
     ///
     /// - Parameters:
+    ///   - relayOutcome: what ``WorkerIssuesReconciler`` did with the relay on this publish.
     ///   - existing: what an earlier publish made, from the site's saved state.
     ///   - ownerConfirmed: whether the owner finished the dashboard step by hand for the secret
     ///     the site had before this publish. When they did and the secret didn't change, nothing
     ///     is made, so the Worker doesn't get two automations.
+    ///   - siteID: the site's UUID, which names its relay secret in `secrets`.
     ///   - workerName: the Worker's script name (`Config/wrangler.toml`'s `name`).
+    ///   - secrets: where the relay secret is read; pass a store that never prompts for background
+    ///     publishes.
+    ///   - dependencies: the Cloudflare token and API.
     public static func sync(
         relayOutcome: WorkerIssuesReconciler.Outcome,
         existing: WorkerIssuesCloudflareAutomation?,
