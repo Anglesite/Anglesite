@@ -675,6 +675,122 @@ struct LocalContainerSiteRuntimeTests {
         #expect(await control.startWorkersDevCalls.isEmpty)
     }
 
+    // MARK: - Preview runs the site's Worker (#2081 slice 5)
+
+    /// A package with one active worker and an app-owned `Config/cloudflare.config.ts`.
+    private func cfPackage() async throws -> URL {
+        let package = try temporaryPackage()
+        let configDirectory = AnglesitePackage(url: package).configURL
+        try await SiteConfigStore(configDirectory: configDirectory).save(SiteSettings(activeWorkerIDs: ["indieauth"]))
+        try CloudflareConfigFile.write("export default {};\n", configDirectory: configDirectory)
+        return package
+    }
+
+    @Test("start hands the site's cloudflare.config.ts to the control to stage")
+    func startStagesWorkerConfig() async throws {
+        let control = FakeLocalContainerControl(startResult: .success(Self.ok))
+        let package = try await cfPackage()
+        let rt = LocalContainerSiteRuntime(
+            ref: "HEAD", control: control, mcpClient: MCPClient(supervisor: .shared),
+            connect: { _, _ in }, workerCatalog: Self.indieAuthCatalog)
+
+        await rt.start(siteID: "s1", siteDirectory: AnglesitePackage(url: package).sourceURL)
+
+        #expect(await control.previewWorkerConfigs == ["export default {};\n"])
+    }
+
+    @Test("a site without cloudflare.config.ts stages nothing, and the guest's answer starts the session")
+    func noWorkerConfigStagesNothing() async throws {
+        let control = FakeLocalContainerControl(startResult: .success(Self.ok))
+        let package = try temporaryPackage()
+        try await SiteConfigStore(configDirectory: AnglesitePackage(url: package).configURL)
+            .save(SiteSettings(activeWorkerIDs: ["indieauth"]))
+        let rt = LocalContainerSiteRuntime(
+            ref: "HEAD", control: control, mcpClient: MCPClient(supervisor: .shared),
+            connect: { _, _ in }, workerCatalog: Self.indieAuthCatalog)
+
+        await rt.start(siteID: "s1", siteDirectory: AnglesitePackage(url: package).sourceURL)
+
+        #expect(await control.previewWorkerConfigs == [nil])
+        // The guest is asked even so: a resumed VM keeps what its boot staged, whatever the host
+        // holds now. This fake guest staged nothing, so it answers no.
+        #expect(await control.execCalls.filter { $0.argv == ["sh", "-c", PreviewDevServer.servesWorkerTest] }.count == 1)
+        #expect(await control.startWorkersDevCalls.map(\.siteID) == ["s1"])
+    }
+
+    @Test("when the preview runs the site's Worker, its URL is the local Worker URL and no session starts")
+    func previewServesWorker() async throws {
+        let control = FakeLocalContainerControl(startResult: .success(Self.ok))
+        await control.setGuestServesWorker(true)
+        let statusCenter = WorkersDevStatusCenter()
+        let package = try await cfPackage()
+        let rt = LocalContainerSiteRuntime(
+            ref: "HEAD", control: control, mcpClient: MCPClient(supervisor: .shared),
+            connect: { _, _ in }, workerCatalog: Self.indieAuthCatalog, statusCenter: statusCenter)
+
+        await rt.start(siteID: "s1", siteDirectory: AnglesitePackage(url: package).sourceURL)
+
+        guard case .ready(_, let url, let workersDevURL) = await rt.state else {
+            Issue.record("expected .ready, got \(await rt.state)")
+            return
+        }
+        #expect(workersDevURL == url)
+        #expect(await control.startWorkersDevCalls.isEmpty)
+        let checks = await control.execCalls.filter { $0.argv == ["sh", "-c", PreviewDevServer.servesWorkerTest] }
+        #expect(checks.count == 1)
+        #expect(checks.first?.cwd == "/workspace/site")
+        #expect(await statusCenter.snapshot() == [WorkersDevSession(
+            siteID: "s1", displayName: "s1", status: .running(url: Self.ok.previewURL))])
+    }
+
+    @Test("when the guest's packages don't read the staged config, the separate session starts")
+    func previewDoesNotServeWorker() async throws {
+        let control = FakeLocalContainerControl(startResult: .success(Self.ok))
+        let package = try await cfPackage()
+        let rt = LocalContainerSiteRuntime(
+            ref: "HEAD", control: control, mcpClient: MCPClient(supervisor: .shared),
+            connect: { _, _ in }, workerCatalog: Self.indieAuthCatalog)
+
+        await rt.start(siteID: "s1", siteDirectory: AnglesitePackage(url: package).sourceURL)
+
+        guard case .ready(_, _, let workersDevURL) = await rt.state else {
+            Issue.record("expected .ready, got \(await rt.state)")
+            return
+        }
+        #expect(workersDevURL == URL(string: "http://127.0.0.1:51003")!)
+        #expect(await control.startWorkersDevCalls.map(\.siteID) == ["s1"])
+    }
+
+    @Test("a late .stopped from the replaced session leaves the preview's row alone")
+    func lateStoppedAfterPreviewTakesOver() async throws {
+        let control = FakeLocalContainerControl(startResult: .success(Self.ok))
+        let statusCenter = WorkersDevStatusCenter()
+        let package = try await cfPackage()
+        let rt = LocalContainerSiteRuntime(
+            ref: "HEAD", control: control, mcpClient: MCPClient(supervisor: .shared),
+            connect: { _, _ in }, workerCatalog: Self.indieAuthCatalog, statusCenter: statusCenter)
+        // First the guest's packages don't read the staged config, so a wrangler-dev session runs.
+        await rt.start(siteID: "s1", siteDirectory: AnglesitePackage(url: package).sourceURL)
+        let onState = try #require(await control.lastWorkersDevOnState)
+
+        // Then they do: the next update hands the Worker to the preview and stops that session.
+        await control.setGuestServesWorker(true)
+        await rt.updateActiveWorkers(SiteSettings(activeWorkerIDs: ["indieauth"]))
+        #expect(await control.stopWorkersDevCalls == ["s1"])
+
+        // The stopped session's `.stopped` arrives after the preview's row was written.
+        await onState(.stopped)
+        await onState(.running)
+
+        #expect(await statusCenter.snapshot() == [WorkersDevSession(
+            siteID: "s1", displayName: "s1", status: .running(url: Self.ok.previewURL))])
+        guard case .ready(_, let url, let workersDevURL) = await rt.state else {
+            Issue.record("expected .ready, got \(await rt.state)")
+            return
+        }
+        #expect(workersDevURL == url)
+    }
+
     @Test("teardown stops workers-dev via the ordinary control.stop(siteID:) path")
     func teardownStopsWorkersDev() async throws {
         let control = FakeLocalContainerControl(startResult: .success(Self.ok))

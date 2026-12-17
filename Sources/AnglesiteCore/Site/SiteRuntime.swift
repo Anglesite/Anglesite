@@ -7,8 +7,9 @@ public enum SiteRuntimeState: Sendable, Equatable {
     /// Boot in progress (container start, hydration, dev-server launch). Carries the site ID so
     /// observers can drop transitions belonging to a superseded site.
     case starting(siteID: String)
-    /// `workersDevURL` is the local `wrangler dev --local` endpoint, present only when the site's
-    /// effective active-worker set was non-empty at start time (#708) — `nil` for a static-only
+    /// `workersDevURL` is the local Worker endpoint, present only when the site's effective
+    /// active-worker set was non-empty at start time (#708): the `wrangler dev --local` session,
+    /// or `url` itself when the preview runs the site's own Worker (#2081) — `nil` for a static-only
     /// site, and always `nil` for `RemoteSandboxSiteRuntime`/`UnavailableSiteRuntime` (a
     /// local-container-only capability for v1). Defaulted so every existing `.ready(siteID:url:)`
     /// construction site keeps compiling unchanged.

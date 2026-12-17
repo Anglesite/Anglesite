@@ -11,6 +11,9 @@ public actor FakeLocalContainerControl: LocalContainerControl {
     public private(set) var stopped: [String] = []
     public private(set) var suspended: [String] = []
     public private(set) var startedRepos: [(siteID: String, repo: URL, ref: String)] = []
+    /// The `previewWorkerConfig` each `start` was handed (#2081 slice 5), `nil` for the
+    /// 4-parameter overload.
+    public private(set) var previewWorkerConfigs: [String?] = []
     /// Overrides `LocalContainerControl`'s default no-op so tests can assert
     /// `resetNetworking()` calls actually reach the control, not just that the call compiles.
     public private(set) var resetNetworkingCallCount = 0
@@ -71,6 +74,16 @@ public actor FakeLocalContainerControl: LocalContainerControl {
         startWorkersDevStdoutLines = lines
     }
 
+    /// Whether the fake guest's preview runs the site's own Worker (#2081 slice 5): the answer
+    /// to `PreviewDevServer.servesWorkerTest`, which `exec` gives apart from `execResult`.
+    /// `false` by default, like a guest that staged no `cloudflare.config.ts`.
+    public private(set) var guestServesWorker = false
+
+    /// Actor-isolated setter, same reason as `setStartWorkersDevResult`.
+    public func setGuestServesWorker(_ serves: Bool) {
+        guestServesWorker = serves
+    }
+
     /// `startResult` defaults to a fixed successful session — `AnglesiteRemoteTests`' bare
     /// `FakeLocalContainerControl()` never configures it.
     public init(
@@ -99,8 +112,21 @@ public actor FakeLocalContainerControl: LocalContainerControl {
         onOutput: @escaping @Sendable (String, LogCenter.Stream) -> Void
     ) async throws -> LocalContainerSession {
         startedRepos.append((siteID, sourceRepo, ref))
+        previewWorkerConfigs.append(nil)
         for line in startStdoutLines { onOutput(line, .stdout) }
         return try startResult.get()
+    }
+
+    public func start(
+        siteID: String,
+        sourceRepo: URL,
+        ref: String,
+        previewWorkerConfig: String?,
+        onOutput: @escaping @Sendable (String, LogCenter.Stream) -> Void
+    ) async throws -> LocalContainerSession {
+        let session = try await start(siteID: siteID, sourceRepo: sourceRepo, ref: ref, onOutput: onOutput)
+        previewWorkerConfigs[previewWorkerConfigs.count - 1] = previewWorkerConfig
+        return session
     }
 
     public func stop(siteID: String) async throws { stopped.append(siteID) }
@@ -141,6 +167,9 @@ public actor FakeLocalContainerControl: LocalContainerControl {
         onOutput: @escaping @Sendable (String, LogCenter.Stream) -> Void
     ) async throws -> ContainerExecResult {
         execCalls.append((siteID: siteID, argv: argv, env: environment, cwd: workingDirectory))
+        if argv == ["sh", "-c", PreviewDevServer.servesWorkerTest] {
+            return ContainerExecResult(exitCode: guestServesWorker ? 0 : 1, stdout: "", stderr: "")
+        }
         for line in execStdoutLines { onOutput(line, .stdout) }
         if let execError { throw execError }
         return execResult
