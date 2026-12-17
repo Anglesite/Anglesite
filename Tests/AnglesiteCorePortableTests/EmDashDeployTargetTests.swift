@@ -365,6 +365,34 @@ struct EmDashDeployTargetTests {
         #expect(EmDashDeployTarget.deploySecretsJSON([:]) == nil)
     }
 
+    @Test("when the account can't be looked up, cf runs without one, and an account error from cf gets a hint the owner can act on")
+    func unresolvedAccountHint() async throws {
+        let accountError = "More than one account available but unable to select one in non-interactive mode."
+        func publish(accountID: String?, d1ListOutput: String) async throws -> (DeployCommand.Result?, FakeExecutor) {
+            let dir = try Self.tempDir()
+            defer { try? FileManager.default.removeItem(at: dir) }
+            var outputs = Self.createdWithCf
+            outputs["cf d1 list --name news-cms"] = .init(exitCode: 1, output: d1ListOutput)
+            let executor = FakeExecutor(outputs)
+            let target = EmDashDeployTarget(
+                cloudflareTarget: CloudflareDeployTarget(tokenSource: { "tok" }, accountIDSource: { _ in accountID }),
+                siteName: "news", encryptionKeySource: { _ in "emdash_enc_v1_key" }, secretRunner: Secrets().runner)
+            return (await target.prepare(context: Self.context(dir, executor: executor)), executor)
+        }
+
+        let (unresolved, executor) = try await publish(accountID: nil, d1ListOutput: accountError)
+        #expect(unresolved == .failed(reason: accountError + "\n\n" + EmDashDeployTarget.accountHint, exitCode: 1))
+        #expect(executor.environments["cf d1 list --name news-cms"]?["CLOUDFLARE_ACCOUNT_ID"] == nil)
+
+        // A failure that isn't about the account keeps cf's own reason only.
+        let (otherFailure, _) = try await publish(accountID: nil, d1ListOutput: "[10000] Authentication error")
+        #expect(otherFailure == .failed(reason: "[10000] Authentication error", exitCode: 1))
+
+        // With the account known, cf's reason is passed on as it is.
+        let (resolved, _) = try await publish(accountID: "acct-1", d1ListOutput: accountError)
+        #expect(resolved == .failed(reason: accountError, exitCode: 1))
+    }
+
     @Test("a failed step stops the publish and keeps what was already created")
     func failureKeepsProgress() async throws {
         let dir = try Self.tempDir()

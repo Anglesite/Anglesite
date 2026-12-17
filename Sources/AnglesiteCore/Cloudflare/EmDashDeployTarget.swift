@@ -47,6 +47,10 @@ public actor EmDashDeployTarget: DeployTarget {
     /// The secrets `prepare` found missing on a `cf` site's Worker, which `publish` sends with the
     /// new version (#2081 slice 4). Empty for a site on wrangler, which pushes them in `prepare`.
     private var deploySecrets: [String: String] = [:]
+    /// True for this publish when the Cloudflare account couldn't be looked up, so `cf` runs without
+    /// `CLOUDFLARE_ACCOUNT_ID` (PR #2522 review). A failed `cf` step that names an account then
+    /// gets `accountHint` added to its reason.
+    private var accountUnresolved = false
 
     /// The social endpoints' resources once `prepare` has provisioned them (#2162), recorded by
     /// the caller as `SiteSettings.provisionedWorkerResources`. `nil` for a site with none.
@@ -119,6 +123,7 @@ public actor EmDashDeployTarget: DeployTarget {
 
         // #2081 slice 4: the site's own `cf` when it publishes with `cf`, else wrangler, as before.
         deploySecrets = [:]
+        accountUnresolved = false
         let tool: Tool
         let probe = await context.executor.run(
             step: .cfSubcommand(args: ["--version"]),
@@ -127,8 +132,13 @@ public actor EmDashDeployTarget: DeployTarget {
         case 0:
             tool = .cf
             // `cf` stops when the token reaches more than one account and none is named.
+            // A lookup that fails doesn't stop the publish: a token that reaches one account is the
+            // common case, and cf picks that account by itself. If cf then stops on the account,
+            // its reason gets `accountHint`.
             if let accountID = await cloudflareTarget.accountIDSource(context.credential) {
                 environment["CLOUDFLARE_ACCOUNT_ID"] = accountID
+            } else {
+                accountUnresolved = true
             }
         case WranglerInvocation.notCloudflareToolchainExitCode:
             tool = .wrangler
@@ -496,6 +506,15 @@ public actor EmDashDeployTarget: DeployTarget {
         .failed(reason: "couldn't read cf's list of \(what): \(output.isEmpty ? "no output" : output)", exitCode: 0)
     }
 
+    /// Added to a failed `cf` step's reason when Anglesite couldn't look up the Cloudflare account
+    /// and cf's own message is about the account (PR #2522 review), so the owner knows what to do.
+    static let accountHint = "Anglesite couldn't find which Cloudflare account to use. If your Cloudflare API token can reach more than one account, make a token for this site's account only, then publish again."
+
+    /// Whether `output` talks about a Cloudflare account, the way cf does when it can't pick one.
+    static func mentionsAccount(_ output: String) -> Bool {
+        output.range(of: "account", options: .caseInsensitive) != nil
+    }
+
     private struct NamespaceLookupFailure: Error {
         let result: DeployCommand.Result
     }
@@ -512,10 +531,13 @@ public actor EmDashDeployTarget: DeployTarget {
             step: step, siteDirectory: context.siteDirectory, environment: environment, source: source)
         guard let exitCode = result.exitCode, exitCode == 0 else {
             var tool = "wrangler"
-            if case .cfSubcommand = step { tool = "cf" }
-            return .failure(.failed(
-                reason: result.output.isEmpty ? "\(tool) exited with code \(String(describing: result.exitCode))" : result.output,
-                exitCode: result.exitCode))
+            var isCf = false
+            if case .cfSubcommand = step { tool = "cf"; isCf = true }
+            var reason = result.output.isEmpty ? "\(tool) exited with code \(String(describing: result.exitCode))" : result.output
+            if isCf, accountUnresolved, Self.mentionsAccount(result.output) {
+                reason += "\n\n" + Self.accountHint
+            }
+            return .failure(.failed(reason: reason, exitCode: result.exitCode))
         }
         return .success(result.output)
     }
