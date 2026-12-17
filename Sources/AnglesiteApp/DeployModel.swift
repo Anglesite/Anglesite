@@ -980,7 +980,8 @@ final class DeployModel {
         presentBlocked()
     }
 
-    /// Whether the most recent outcome was a block, so ``presentBlocked()`` has findings to show.
+    /// Whether there are findings to show: this window's own block, or a stored one before this
+    /// window has published (#2490). Also what the toolbar's `canShowBlockedDetails` receives.
     var hasBlockedDetails: Bool { blockedFindings != nil }
 
     /// The findings the blocked-publish sheet shows: the block this window saw, or else, before
@@ -1682,6 +1683,11 @@ final class DeployModel {
             failureSummary = summary
             summarizing = false
         case .blocked(let failures, let warnings):
+            // Saved before the transition posts the "Not published" notice (#2490): the notice
+            // can be clicked after the owner closed this window, and the window that click opens
+            // reads the findings from the site's settings.
+            storedBlocked = await PublishStatus.recordBlocked(
+                failures: failures, warnings: warnings, configDirectory: configDirectory)
             transition(siteID: siteID, to: .blocked(failures: failures, warnings: warnings))
             // For the blocked outcome the modal sheet carries the actionable info; the
             // streaming-log drawer would just be noise.
@@ -1690,10 +1696,6 @@ final class DeployModel {
             webmentionPaidPlanConfirmationPresented = false
             activityPubHandleRenameConfirmationPresented = false
             blockedPresented = presentation == .foreground
-            // Kept beyond this window (#2490): the "Not published" notice can be clicked after
-            // the owner closed it, and the window that click opens needs the findings.
-            storedBlocked = await PublishStatus.recordBlocked(
-                failures: failures, warnings: warnings, configDirectory: configDirectory)
         case .workerNameConflict(let name):
             // Parks the provider, not the resolved `containerControl` snapshot above — the
             // rename-and-retry re-invokes it, so it sees the runtime's state at retry time.
