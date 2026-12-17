@@ -7,17 +7,15 @@ import AnglesiteTestSupport
 /// Local-only, entitlement-gated integration test for the real Apple-Containerization driver.
 ///
 /// This whole *target* is excluded from CI's `swift test` (it's appended to `packageTargets` in
-/// Package.swift only when `ANGLESITE_CONTAINER_TESTS=1`), and every test *body* additionally
+/// Package.swift only when `ANGLESITE_CONTAINER_TESTS=1`), and the suite additionally
 /// requires `ANGLESITE_CONTAINER_E2E=1` so it is skipped unless explicitly run on an entitled
 /// Apple-Silicon Mac with the vendored boot artifacts present (image + kernel + initfs — see
 /// BundledImage; set the ANGLESITE_CONTAINER_* overrides only when testing custom local artifacts).
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["ANGLESITE_CONTAINER_E2E"] == "1",
+                 "set ANGLESITE_CONTAINER_E2E=1 on an entitled Apple-Silicon Mac"))
 struct ContainerizationControlTests {
-    private var enabled: Bool { ProcessInfo.processInfo.environment["ANGLESITE_CONTAINER_E2E"] == "1" }
-
     @Test("boots a container, hydrates a repo, and serves a loadable preview URL")
     func bootsAndServes() async throws {
-        try #require(enabled, "set ANGLESITE_CONTAINER_E2E=1 on an entitled Apple-Silicon Mac")
-
         let control = ContainerizationControl()
         let repo = try makeThrowawayAstroRepo()
         defer { try? FileManager.default.removeItem(at: repo) }
@@ -42,7 +40,6 @@ struct ContainerizationControlTests {
 
     @Test("suspend pauses the VM without deleting its ext4 artifacts")
     func suspendPausesWithoutDeletingArtifacts() async throws {
-        try #require(enabled, "set ANGLESITE_CONTAINER_E2E=1 on an entitled Apple-Silicon Mac")
         let control = ContainerizationControl()
         let siteID = "suspend-test-\(UUID().uuidString.prefix(8))"
         let repo = try makeThrowawayAstroRepo()
@@ -63,7 +60,6 @@ struct ContainerizationControlTests {
 
     @Test("start resumes a paused container instead of cold-booting")
     func startResumesAPausedContainerInsteadOfColdBooting() async throws {
-        try #require(enabled, "set ANGLESITE_CONTAINER_E2E=1 on an entitled Apple-Silicon Mac")
         let control = ContainerizationControl()
         let siteID = "resume-test-\(UUID().uuidString.prefix(8))"
         let repo = try makeThrowawayAstroRepo()
@@ -89,8 +85,6 @@ struct ContainerizationControlTests {
 
     @Test("execInteractive echoes what's written to its stdin back out through onOutput")
     func execInteractiveEchoesStdin() async throws {
-        try #require(enabled, "set ANGLESITE_CONTAINER_E2E=1 on an entitled Apple-Silicon Mac")
-
         let control = ContainerizationControl()
         let repo = try makeThrowawayAstroRepo()
         defer { try? FileManager.default.removeItem(at: repo) }
@@ -116,8 +110,6 @@ struct ContainerizationControlTests {
 
     @Test("startWorkersDev boots a reachable local wrangler-dev endpoint for an active worker")
     func startsWorkersDevForActiveWorker() async throws {
-        try #require(enabled, "set ANGLESITE_CONTAINER_E2E=1 on an entitled Apple-Silicon Mac")
-
         let siteID = "workers-dev-e2e"
         let control = ContainerizationControl()
         let repo = try makeThrowawayAstroRepo()

@@ -676,9 +676,11 @@ One Apple-silicon Mac, registered to this repository with the label
 - **`macos-selfhosted-nightly.yml`**: the full `scripts/swift-test.sh` run
   under Xcode 27 with the container suites enabled, against `main`, every
   night and on manual runs. It is the only place `AnglesiteAppTests`,
-  `AnglesiteIntentsTests` and the `ANGLESITE_CONTAINER_TESTS` /
-  `ANGLESITE_CONTAINER_E2E` suites execute
-  ([#1822](https://github.com/Anglesite/Anglesite/issues/1822)). It never
+  `AnglesiteIntentsTests` and the `ANGLESITE_CONTAINER_TESTS` suites execute
+  ([#1822](https://github.com/Anglesite/Anglesite/issues/1822)). The
+  `ANGLESITE_CONTAINER_E2E` cases are left off: `swift test`'s runner cannot
+  carry the virtualization entitlement, so they run only through
+  `scripts/run-container-probe.sh`. It never
   blocks a PR; a failure opens or updates the issue titled "CI: macOS
   self-hosted nightly failing (Xcode 27 + container suites)".
 - **Any of `ci.yml`'s four macOS jobs that the `SELFHOSTED_MAC_JOBS`
@@ -718,6 +720,23 @@ job would close that; until then, treat push access to this repository as
 access to that account. Do not put
 secrets in that account, and do not relax the fork-approval setting while
 the runner is registered.
+
+**The runner needs a logged-in session.** It runs as a LaunchAgent in the
+`anglesite-ci` account's own login session, and that account stays logged in
+behind Fast User Switching. The keychain, pasteboard and security-scoped
+bookmark tests need that session: without it the login keychain does not
+exist (`errSecWrPerm`, -61), the pasteboard reads back nothing and bookmark
+creation fails. The nightly's "Require a logged-in session" step stops the
+run with an error when `launchctl managername` is not `Aqua`. If it fails,
+log in to the account again (after every restart, because FileVault turns off
+automatic login) and, if the runner was installed as a LaunchDaemon by an
+older version of the setup script, run that script again with `< /dev/null`;
+it removes the daemon and installs the agent.
+
+**The tests need OpenSSL 3.** macOS's own `/usr/bin/openssl` is LibreSSL, and
+its `pkey` has no `-check`, which `ActivityPubKeyProvisioningTests` uses. The
+nightly's test step puts `/opt/homebrew/opt/openssl@3/bin` first on `PATH`
+and stops if it is missing; `brew install openssl@3` on the Mac fixes that.
 
 **Setup and removal:** `scripts/setup-selfhosted-mac-runner.sh` (usage at the
 top of the file).
