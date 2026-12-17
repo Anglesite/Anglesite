@@ -78,15 +78,18 @@ private actor GatedRouter: EditRouter {
 }
 
 /// Returns its reply without gating — for cases that don't need to cancel mid-flight. The dry
-/// run gets a preview unless `dryRunReply` says otherwise.
+/// run gets a preview unless `dryRunReply` says otherwise. Records every message it gets, so a
+/// test can show which steps ran.
 private actor ImmediateRouter: EditRouter {
     private let reply: EditReply
     private let dryRunReply: EditReply?
+    private(set) var received: [EditMessage] = []
     init(reply: EditReply, dryRunReply: EditReply? = nil) {
         self.reply = reply
         self.dryRunReply = dryRunReply
     }
     func apply(_ message: EditMessage) async -> EditReply {
+        received.append(message)
         if message.dryRun { return dryRunReply ?? previewReply(for: message) }
         return reply
     }
@@ -120,7 +123,9 @@ extension AppIntentsTests {
 
         /// The dialog text of a `perform()` result. The result type is opaque, so the text comes
         /// from its description, which escapes quote marks ("couldn\'t"). Undo that, so tests
-        /// can look for the owner copy as written.
+        /// can look for the owner copy as written. The description wraps the dialog, so tests
+        /// check that it contains the copy, not that it equals it. A `String`-returning seam like
+        /// `DomainIntents`' `performForTesting()` would remove this; that is a follow-up.
         private static func dialogText(_ result: Any) -> String {
             "\(result)"
                 .replacingOccurrences(of: "\\'", with: "'")
@@ -191,7 +196,7 @@ extension AppIntentsTests {
             intent.instruction = "change the color"
 
             let dialog = try await Self.performConfirmed(intent, bridge: bridge)
-            #expect(dialog.contains("Canceled the edit to h1"),
+            #expect(dialog.contains(ContentDialogs.editCanceled(displayName: "h1 \u{2014} Welcome")),
                     "a 'canceled' reply should produce the Canceled dialog, got: \(dialog)")
         }
 
@@ -200,16 +205,22 @@ extension AppIntentsTests {
         @Test("canceled dry run: perform() returns the Canceled dialog")
         func canceledDryRun_showsCanceledDialog() async throws {
             let canceledReply = EditReply(id: "cancel-test", status: .failed, message: "canceled", file: nil)
-            let bridge = Self.bridge(router: ImmediateRouter(reply: canceledReply, dryRunReply: canceledReply))
+            // The real apply would report a write, so a run that went past the dry run shows up.
+            let applied = EditReply(id: "cancel-test", status: .applied, message: nil, file: "src/pages/about.astro")
+            let router = ImmediateRouter(reply: applied, dryRunReply: canceledReply)
+            let bridge = Self.bridge(router: router)
 
             let intent = EditContentIntent()
             intent.element = Self.fixture()
             intent.instruction = "change the color"
 
             let dialog = try await Self.performConfirmed(intent, bridge: bridge)
-            #expect(dialog.contains("Canceled the edit to h1"),
+            #expect(dialog.contains(ContentDialogs.editCanceled(displayName: "h1 \u{2014} Welcome")),
                     "a canceled dry run should produce the Canceled dialog, got: \(dialog)")
-            #expect(!dialog.contains("couldn't"), "must not read as a failure, got: \(dialog)")
+            // The owner asked to stop: only the dry run reached the router, never the real apply.
+            let received = await router.received
+            #expect(received.count == 1 && received.first?.dryRun == true,
+                    "a canceled dry run must not go on to the apply, got \(received.count) calls")
         }
 
         /// An `.applied` reply wins even if the task was cancelled mid-flight: the edit landed, so
