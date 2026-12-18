@@ -62,15 +62,19 @@ public enum AnglesiteTokenTemplate {
     ]
 
     /// The OAuth scope ID for each ``permissionGroups`` key. Cloudflare's OAuth scopes are a
-    /// separate vocabulary from the token form's keys: the ID is the permission group's label
-    /// with dashes and a dotted access level (`workers_routes` + `edit` → `workers-routes.write`).
-    /// The IDs come from Cloudflare's List OAuth scopes endpoint, matched by permission name on
-    /// Dec 18, 2026 (#2536). Sending the token form's keys failed every sign-in with
-    /// `invalid_scope` (#1826).
+    /// separate vocabulary from the token form's keys, and the IDs don't follow one pattern
+    /// (`challenge_widgets` is `challenge-widgets.write`, named Turnstile Sites Write; `zaraz` is
+    /// `zaraz.write`, named Zaraz Admin). Copy a new ID from Cloudflare's List OAuth scopes
+    /// endpoint (`GET /client/v4/oauth/scopes`); don't derive it from a name or label. These were
+    /// matched by permission name on Dec 18, 2026 (#2536). Sending the token form's keys failed
+    /// every sign-in with `invalid_scope` (#1826).
     ///
-    /// `page_shield` has no entry: no OAuth scope is named "Page Shield Write", so sign-in leaves
-    /// it out rather than guess. When a key changes here, update
-    /// `CloudflareOAuthSignInView.accessExplanation` too, so the consent text stays true.
+    /// `page_shield` has no entry. The OAuth Page Shield scopes are `page.shield`,
+    /// `page-shield.read`, `domain-page.shield` and `domain-page-shield.read`, and none of them is
+    /// needed: Cloudflare's API schema accepts Zone Settings Write (`zone-settings.write`, above)
+    /// for both `GET` and `PUT /zones/{id}/page_shield`, the two calls Harden makes. When a key
+    /// changes here, update `CloudflareOAuthSignInView.accessExplanation` too, so the consent text
+    /// stays true.
     static let oauthScopeIDs: [String: String] = [
         "account_settings": "account-settings.read",
         "workers_routes": "workers-routes.write",
