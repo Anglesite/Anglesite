@@ -19,11 +19,14 @@ struct MCPClientTests {
     private actor FakeMCPServerTransport: MCPTransport {
         private var continuation: AsyncStream<JSONValue>.Continuation?
         private let stream: AsyncStream<JSONValue>
+        /// When set, every `tools/list` page points at the same `nextCursor`, like a buggy server.
+        private let loopingCursor: Bool
 
-        init() {
+        init(loopingCursor: Bool = false) {
             var cont: AsyncStream<JSONValue>.Continuation!
             stream = AsyncStream { cont = $0 }
             continuation = cont
+            self.loopingCursor = loopingCursor
         }
 
         func open() async throws {}
@@ -45,19 +48,21 @@ struct MCPClientTests {
             case "server/discover":
                 continuation?.yield(MCPClientTests.discoverResponse(id: id))
             case "tools/list":
+                var result: [String: JSONValue] = ["tools": .array([
+                    .object([
+                        "name": .string("echo"),
+                        "description": .string("Echoes back"),
+                        "inputSchema": .object([
+                            "type": .string("object"),
+                            "properties": .object(["text": .object(["type": .string("string")])]),
+                        ]),
+                    ]),
+                ])]
+                if loopingCursor { result["nextCursor"] = .string("same") }
                 continuation?.yield(.object([
                     "jsonrpc": .string("2.0"),
                     "id": id,
-                    "result": .object(["tools": .array([
-                        .object([
-                            "name": .string("echo"),
-                            "description": .string("Echoes back"),
-                            "inputSchema": .object([
-                                "type": .string("object"),
-                                "properties": .object(["text": .object(["type": .string("string")])]),
-                            ]),
-                        ]),
-                    ])]),
+                    "result": .object(result),
                 ]))
             case "tools/call":
                 if case .string(let name)? = params["name"], name == "needs-input" {
@@ -234,8 +239,8 @@ struct MCPClientTests {
         return URL(fileURLWithPath: "/usr/bin/python3")
     }()
 
-    private func makeFakeClient() async throws -> (MCPClient, FakeMCPServerTransport) {
-        let transport = FakeMCPServerTransport()
+    private func makeFakeClient(loopingCursor: Bool = false) async throws -> (MCPClient, FakeMCPServerTransport) {
+        let transport = FakeMCPServerTransport(loopingCursor: loopingCursor)
         let client = MCPClient(supervisor: .shared)
         try await client.startWithTransport(transport, readyTimeout: 5, clientName: "test", clientVersion: "0")
         return (client, transport)
@@ -264,6 +269,15 @@ struct MCPClientTests {
         #expect(tools.first?.name == "echo")
         #expect(tools.first?.description == "Echoes back")
         #expect(tools.first?.inputSchema != nil)
+    }
+
+    @Test("List tools stops when the server repeats a cursor") func listToolsStopsOnRepeatedCursor() async throws {
+        let (client, _) = try await makeFakeClient(loopingCursor: true)
+        defer { Task { await client.stop() } }
+
+        await #expect(throws: MCPClient.MCPError.invalidResponse("tools/list pagination did not terminate")) {
+            _ = try await client.listTools()
+        }
     }
 
     @Test("Call tool returns text content") func callToolReturnsTextContent() async throws {

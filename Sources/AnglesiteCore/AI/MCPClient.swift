@@ -354,17 +354,31 @@ public actor MCPClient {
         }
     }
 
-    /// Fetches the server's tool catalog, following `nextCursor` pages.
+    /// The most `tools/list` pages ``listTools()`` follows before it gives up.
+    static let maxToolPages = 50
+
+    /// Fetches the server's tool catalog, following `nextCursor` pages. A cursor that repeats,
+    /// or more than ``maxToolPages`` pages, throws ``MCPError/invalidResponse(_:)`` rather than
+    /// paging until the timeout.
     public func listTools() async throws -> [ToolDescriptor] {
         try await perform(timeout: NetworkTimeouts.mcpToolsListRequest) { client in
             var tools: [ToolDescriptor] = []
             var cursor: String?
+            var seenCursors: Set<String> = []
+            var pages = 0
             repeat {
+                pages += 1
+                guard pages <= Self.maxToolPages else {
+                    throw MCPError.invalidResponse("tools/list pagination did not terminate")
+                }
                 let page = try await client.listTools(cursor: cursor)
                 tools += page.tools.map {
                     ToolDescriptor(name: $0.name, description: $0.description, inputSchema: JSONValue($0.inputSchema))
                 }
                 cursor = page.nextCursor
+                if let next = cursor, !seenCursors.insert(next).inserted {
+                    throw MCPError.invalidResponse("tools/list pagination did not terminate")
+                }
             } while cursor != nil
             return tools
         }
