@@ -73,11 +73,11 @@ public actor SafariMCPBridgeClient {
         }
     }
 
-    /// Failures this client reports. A JSON-RPC error becomes ``rpcError``. That is usually an
+    /// Failures this client reports. A JSON-RPC error becomes ``rpcError(code:message:)``. That is usually an
     /// error response the server sent, but the SDK can also raise a JSON-RPC-coded error itself
     /// (for example, `internalError` when the server picks a protocol version the SDK doesn't
     /// speak), and the SDK doesn't mark which is which. A result the SDK can't decode becomes
-    /// ``invalidResponse``. A transport failure (connection refused, an HTTP error status) passes
+    /// ``invalidResponse(_:)``. A transport failure (connection refused, an HTTP error status) passes
     /// through as the SDK's `MCPError` unchanged.
     public enum ClientError: Error, Sendable, Equatable {
         case invalidResponse(String)
@@ -166,7 +166,7 @@ public actor SafariMCPBridgeClient {
     /// prior successful ``connect(clientName:clientVersion:timeout:)``. `timeout` covers every
     /// page together and is injectable like `connect`'s, so tests can outlast CI scheduling
     /// contention. The bridge is unauthenticated and user-configured, so a cursor that repeats,
-    /// or more than ``maxToolPages`` pages, ends with ``ClientError/invalidResponse(_:)`` rather
+    /// or more than `maxToolPages` pages, ends with ``ClientError/invalidResponse(_:)`` rather
     /// than paging until the timeout.
     public func listTools(timeout: TimeInterval = NetworkTimeouts.mcpToolsListRequest) async throws -> [ToolDescriptor] {
         let client = try connectedClient()
