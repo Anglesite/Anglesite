@@ -56,7 +56,9 @@ struct MCPClientCancellationTests {
     private func makeInitializedClient() async throws -> (MCPClient, HangingTransport) {
         let transport = HangingTransport()
         let client = MCPClient(supervisor: .shared)
-        try await client.startWithTransport(transport, readyTimeout: 5, clientName: "test", clientVersion: "0")
+        // A loaded CI runner can take many seconds to schedule the connect; these tests are
+        // about cancellation, so the start deadline stays out of the way.
+        try await client.startWithTransport(transport, readyTimeout: 120, clientName: "test", clientVersion: "0")
         return (client, transport)
     }
 

@@ -74,8 +74,11 @@ struct ComponentModelEndToEndTests {
             arguments: [serverPath.path],
             environment: ["ANGLESITE_PROJECT_ROOT": projectRoot.path],
             source: "mcp:e2e-component-model",
-            readyTimeout: 15
+            // A loaded CI runner can take most of a minute to boot Node and answer; this test
+            // checks the round trip, not the deadlines.
+            readyTimeout: 120
         )
+        await mcp.setToolCallTimeout(120)
         return mcp
     }
 }
