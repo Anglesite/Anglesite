@@ -54,7 +54,15 @@ public enum AnglesiteTokenTemplate {
         // `response_compression`/`page_shield` above) — Cloudflare's dashboard doesn't document
         // an AI Search permission-group key yet; confirm against a live token-creation form.
         ("ai_search", "edit"),
+        // Worker error reports (#2095): the Notifications webhook, alert policy and Workers Issues
+        // automation. Verified Dec 17, 2026: the key fills in Observability: Edit on the live form.
+        observabilityPermissionGroup,
     ]
+
+    /// Keys the dashboard prefill accepts that aren't yet confirmed as scopes on the registered
+    /// OAuth client. ``oauthScope`` leaves them out, because an unknown scope fails the whole
+    /// sign-in with `invalid_scope`. A key leaves this set once the client lists its scope.
+    static let tokenOnlyKeys: Set<String> = [observabilityPermissionGroup.key]
 
     /// The Artifacts permission group (#1266) — deliberately **not** in ``permissionGroups`` yet.
     /// The key is an unverified private-beta assumption, and an unknown key in the dashboard
@@ -62,20 +70,19 @@ public enum AnglesiteTokenTemplate {
     /// which extends ``oauthScope`` and ``createTokenURL`` automatically.
     public static let artifactsPermissionGroup: (key: String, type: String) = ("artifacts", "edit")
 
-    /// The Observability permission group (#2095) — deliberately **not** in ``permissionGroups``
-    /// yet. "Observability Write" alone covers all three objects
-    /// ``WorkerIssuesAutomationProvisioner`` makes (notification webhook, notification policy,
-    /// Workers Issues automation), per Cloudflare's API schema. The prefill key is an unverified
-    /// guess, and an unknown key would break token creation for everyone, so until it's checked
-    /// against a live token-creation form, a token without it gets 403 and the site falls back to
-    /// the one-time dashboard step.
+    /// The Observability permission group (#2095). "Observability Write" alone covers all three
+    /// objects ``WorkerIssuesAutomationProvisioner`` makes (notification webhook, notification
+    /// policy, Workers Issues automation), per Cloudflare's API schema. The key was checked
+    /// against the live token-creation form on Dec 17, 2026 (#2536). It's in the token template
+    /// but not yet in ``oauthScope``: see ``tokenOnlyKeys``.
     public static let observabilityPermissionGroup: (key: String, type: String) = ("observability", "edit")
 
-    /// The OAuth `scope` string covering every permission group above. Cloudflare's self-managed
-    /// OAuth scope names equal API-token permission-group names, so this is the same list,
-    /// space-joined per OAuth's multi-scope convention — not a separately maintained vocabulary.
+    /// The OAuth `scope` string covering every permission group above except ``tokenOnlyKeys``.
+    /// Cloudflare's self-managed OAuth scope names equal API-token permission-group names, so this
+    /// is the same list, space-joined per OAuth's multi-scope convention — not a separately
+    /// maintained vocabulary.
     public static var oauthScope: String {
-        permissionGroups.map(\.key).joined(separator: " ")
+        permissionGroups.map(\.key).filter { !tokenOnlyKeys.contains($0) }.joined(separator: " ")
     }
 
     /// The dashboard deep link that pre-fills the whole template: name, all accounts/zones (the

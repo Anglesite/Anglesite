@@ -42,11 +42,13 @@ struct AnglesiteTokenTemplateTests {
         #expect(permissions.contains(#""key":"registrar""#))
     }
 
-    @Test("oauthScope space-joins every permission group key, one scope per group, no duplicates")
+    @Test("oauthScope space-joins every permission group key except token-only ones, no duplicates")
     func oauthScopeMatchesPermissionGroups() {
         let scopeKeys = AnglesiteTokenTemplate.oauthScope.split(separator: " ").map(String.init)
-        #expect(Set(scopeKeys) == Set(AnglesiteTokenTemplate.permissionGroups.map(\.key)))
-        #expect(scopeKeys.count == AnglesiteTokenTemplate.permissionGroups.count)
+        let expected = AnglesiteTokenTemplate.permissionGroups.map(\.key)
+            .filter { !AnglesiteTokenTemplate.tokenOnlyKeys.contains($0) }
+        #expect(scopeKeys == expected)
+        #expect(Set(scopeKeys).count == scopeKeys.count)
     }
 
     /// #1266 slices 1–2 must not touch the live token template: an unverified permission-group
@@ -61,12 +63,19 @@ struct AnglesiteTokenTemplateTests {
             .contains(AnglesiteTokenTemplate.artifactsPermissionGroup.key))
     }
 
-    /// #2095: same rule as Artifacts — the Observability key stays out of the live template until
-    /// it's verified; without it the Worker error reports automation falls back to the dashboard.
-    @Test("observabilityPermissionGroup is defined but not yet requested")
-    func observabilityPermissionGroupIsDefinedButNotYetRequested() {
-        #expect(AnglesiteTokenTemplate.observabilityPermissionGroup.type == "edit")
-        #expect(!AnglesiteTokenTemplate.permissionGroups
-            .contains { $0.key == AnglesiteTokenTemplate.observabilityPermissionGroup.key })
+    /// #2095 / #2536: the Observability key was verified against the live token form, so the
+    /// template requests it. It stays out of the OAuth scope until the registered client lists it.
+    @Test("observabilityPermissionGroup is in the token template but not the OAuth scope")
+    func observabilityPermissionGroupIsRequestedByTokenOnly() throws {
+        let group = AnglesiteTokenTemplate.observabilityPermissionGroup
+        #expect(group.key == "observability")
+        #expect(group.type == "edit")
+        #expect(AnglesiteTokenTemplate.permissionGroups.contains { $0 == group })
+        let components = try #require(URLComponents(url: AnglesiteTokenTemplate.createTokenURL,
+                                                     resolvingAgainstBaseURL: false))
+        let permissions = components.queryItems?.first { $0.name == "permissionGroupKeys" }?.value ?? ""
+        #expect(permissions.contains(#"{"key":"observability","type":"edit"}"#))
+        let scopeKeys = AnglesiteTokenTemplate.oauthScope.split(separator: " ").map(String.init)
+        #expect(!scopeKeys.contains(group.key))
     }
 }
