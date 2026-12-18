@@ -16,11 +16,13 @@ public enum AnglesiteTokenTemplate {
 
     /// Dashboard permission-group keys with their access level. Order is display order.
     ///
-    /// `response_compression` and the `page_shield` access level are best-known and unverified
-    /// against the live dashboard (same degrade-gracefully caveat as the rest): Harden's Zstandard
-    /// write targets the `http_response_compression` ruleset phase, which is governed by the
-    /// Response Compression permission group, not `zone_waf`; and Page Shield needs write access
-    /// because Harden enables the script monitor via a `PUT`, not just reads its state.
+    /// Every key was checked against the live token-creation form on Dec 18, 2026 (#2547): all 20
+    /// fill in. The dashboard matches a key to a permission group's label minus its access suffix
+    /// (`email_routing_rule_write` → `email_routing_rule` + `edit`), and drops any other key
+    /// quietly, so check a new key on the live form. Harden's Zstandard write targets the
+    /// `http_response_compression` ruleset phase, which is governed by the Response Compression
+    /// permission group, not `zone_waf`; and Page Shield needs write access because Harden enables
+    /// the script monitor via a `PUT`, not just reads its state.
     public static let permissionGroups: [(key: String, type: String)] = [
         // Deploy (the original "Edit Cloudflare Workers" set), plus Account Settings: Read
         // (#1853) — `wrangler deploy` (and this app's own account-id lookups, e.g.
@@ -46,48 +48,73 @@ public enum AnglesiteTokenTemplate {
         ("analytics", "read"),
         // Integration wizards (slices 1, 2, 5, 7)
         ("challenge_widgets", "edit"),
-        ("email_routing_rules", "edit"),
-        ("email_routing_addresses", "edit"),
+        // Singular keys: the plural `email_routing_rules`/`email_routing_addresses` filled in
+        // nothing (#2547).
+        ("email_routing_rule", "edit"),
+        ("email_routing_address", "edit"),
         ("zaraz", "edit"),
-        ("registrar", "edit"),
-        // Best-guess key pending live verification (same degrade-gracefully caveat as
-        // `response_compression`/`page_shield` above) — Cloudflare's dashboard doesn't document
-        // an AI Search permission-group key yet; confirm against a live token-creation form.
+        // Registrar: Domains has Read and Admin levels, no Edit. Buy a Domain needs Admin.
+        ("registrar_domains", "admin"),
         ("ai_search", "edit"),
         // Worker error reports (#2095): the Notifications webhook, alert policy and Workers Issues
         // automation. Verified Dec 17, 2026: the key fills in Observability: Edit on the live form.
         observabilityPermissionGroup,
     ]
 
-    /// Keys the dashboard prefill accepts that aren't yet confirmed as scopes on the registered
-    /// OAuth client. ``oauthScope`` leaves them out, because an unknown scope fails the whole
-    /// sign-in with `invalid_scope`. A key leaves this set once the client lists its scope. When
-    /// one does, update `CloudflareOAuthSignInView.accessExplanation` too, so the consent text
-    /// names what the new scope is for.
-    static let tokenOnlyKeys: Set<String> = [observabilityPermissionGroup.key]
+    /// The OAuth scope ID for each ``permissionGroups`` key. Cloudflare's OAuth scopes are a
+    /// separate vocabulary from the token form's keys: the ID is the permission group's label
+    /// with dashes and a dotted access level (`workers_routes` + `edit` → `workers-routes.write`).
+    /// The IDs come from Cloudflare's List OAuth scopes endpoint, matched by permission name on
+    /// Dec 18, 2026 (#2536). Sending the token form's keys failed every sign-in with
+    /// `invalid_scope` (#1826).
+    ///
+    /// `page_shield` has no entry: no OAuth scope is named "Page Shield Write", so sign-in leaves
+    /// it out rather than guess. When a key changes here, update
+    /// `CloudflareOAuthSignInView.accessExplanation` too, so the consent text stays true.
+    static let oauthScopeIDs: [String: String] = [
+        "account_settings": "account-settings.read",
+        "workers_routes": "workers-routes.write",
+        "workers_scripts": "workers-scripts.write",
+        "workers_kv_storage": "workers-kv-storage.write",
+        "workers_tail": "workers-tail.read",
+        "workers_r2": "workers-r2.write",
+        "d1": "d1.write",
+        "zone_settings": "zone-settings.write",
+        "dns": "dns.write",
+        "zone_waf": "zone-waf.write",
+        "response_compression": "response-compression.write",
+        "analytics": "analytics.read",
+        "challenge_widgets": "challenge-widgets.write",
+        "email_routing_rule": "email-routing-rule.write",
+        "email_routing_address": "email-routing-address.write",
+        "zaraz": "zaraz.write",
+        "registrar_domains": "registrar-domains.admin",
+        "ai_search": "ai-search.write",
+        "observability": "observability.write",
+    ]
 
     /// The Artifacts permission group (#1266) — deliberately **not** in ``permissionGroups`` yet.
     /// The key is an unverified private-beta assumption. On the live token-creation form (checked
     /// Dec 17, 2026), keys the form didn't fill in were skipped quietly and the rest still loaded,
-    /// so in the prefill an unknown key only leaves the token without that permission. But
-    /// ``oauthScope`` is built from the same list, and an unknown scope fails the whole OAuth
-    /// sign-in with `invalid_scope`. Slice 3 appends this once verified, which extends
-    /// ``oauthScope`` and ``createTokenURL`` automatically.
+    /// so in the prefill an unknown key only leaves the token without that permission. But an
+    /// unknown OAuth scope fails the whole sign-in with `invalid_scope`. Slice 3 appends this
+    /// once verified, which extends ``createTokenURL`` automatically, and adds its OAuth scope ID
+    /// to `oauthScopeIDs` to extend ``oauthScope``.
     public static let artifactsPermissionGroup: (key: String, type: String) = ("artifacts", "edit")
 
     /// The Observability permission group (#2095). "Observability Write" alone covers all three
     /// objects ``WorkerIssuesAutomationProvisioner`` makes (notification webhook, notification
     /// policy, Workers Issues automation), per Cloudflare's API schema. The key was checked
-    /// against the live token-creation form on Dec 17, 2026 (#2536). It's in the token template
-    /// but not yet in ``oauthScope``: see `tokenOnlyKeys`.
+    /// against the live token-creation form on Dec 17, 2026 (#2536). Its OAuth scope is
+    /// `observability.write`.
     public static let observabilityPermissionGroup: (key: String, type: String) = ("observability", "edit")
 
-    /// The OAuth `scope` string covering every permission group above except `tokenOnlyKeys`.
-    /// Cloudflare's self-managed OAuth scope names equal API-token permission-group names, so this
-    /// is the same list, space-joined per OAuth's multi-scope convention — not a separately
-    /// maintained vocabulary.
+    /// The OAuth `scope` string: the OAuth scope ID of every permission group above that has one
+    /// (see `oauthScopeIDs`), in the same order, space-joined per OAuth's multi-scope convention.
+    /// The registered OAuth client must allow every one of these, or Cloudflare refuses the whole
+    /// sign-in.
     public static var oauthScope: String {
-        permissionGroups.map(\.key).filter { !tokenOnlyKeys.contains($0) }.joined(separator: " ")
+        permissionGroups.compactMap { oauthScopeIDs[$0.key] }.joined(separator: " ")
     }
 
     /// The dashboard deep link that pre-fills the whole template: name, all accounts/zones (the

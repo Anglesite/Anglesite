@@ -20,14 +20,14 @@ struct CloudflareOAuthSignInView: View {
 
     /// What Anglesite does with the Cloudflare access it asks for. Meridian rule: before sending
     /// the owner to another company's sign-in, say why *and* what the app will do with access.
-    /// Kept in step with `AnglesiteTokenTemplate.permissionGroups` — publishing (Workers, storage),
+    /// Kept in step with `AnglesiteTokenTemplate.oauthScope` — publishing (Workers, storage),
     /// the address (DNS, Registrar), email (Email Routing), protection (zone settings, WAF,
-    /// Turnstile) and visitor numbers (Analytics). Registrar purchases only ever happen after the
+    /// Turnstile), visitor numbers (Analytics) and error reports (Observability). Registrar purchases only ever happen after the
     /// owner confirms a price in Buy a Domain.
     static let accessExplanation = String(localized: """
         Anglesite uses this access to put your website online, connect its address and email, \
-        protect it, and show its visitor numbers. Anglesite buys nothing unless you approve the \
-        price first. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ \
+        protect it, show its visitor numbers, and report its errors. Anglesite buys nothing unless \
+        you approve the price first. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ \
         Advanced ▸ Credentials.
         """)
 
