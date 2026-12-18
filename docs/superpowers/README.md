@@ -228,7 +228,7 @@ Architecture decision records (ADRs): specs named `…-decision.md` / `…-decis
 |---|---|---|---|
 | 2026-10-01 | [EmDash import rung (Portable Text → Markdown) — plan](plans/2026-10-01-emdash-import-rung-plan.md) | [#2051](https://github.com/Anglesite/Anglesite/issues/2051), [#2050](https://github.com/Anglesite/Anglesite/issues/2050) | current |
 | 2026-09-28 | [Kev-0.5B on-device scorer — implementation plan](plans/2026-09-28-kev-coreml-scorer-plan.md) | [#2059](https://github.com/Anglesite/Anglesite/issues/2059), [#2058](https://github.com/Anglesite/Anglesite/issues/2058) | current |
-| 2026-09-06 | [Safari MCP: Sessionful HTTP Transport + Detect/Connect Implementation Plan](plans/2026-09-06-safari-mcp-sessionful-transport.md) | — | current |
+| 2026-09-06 | [Safari MCP: Sessionful HTTP Transport + Detect/Connect Implementation Plan](plans/2026-09-06-safari-mcp-sessionful-transport.md) | [#2548](https://github.com/Anglesite/Anglesite/issues/2548) | superseded by [#2548](https://github.com/Anglesite/Anglesite/issues/2548) |
 | 2026-09-04 | [Worker Provisioning Deploy Spine Implementation Plan](plans/2026-09-04-worker-provisioning-deploy-spine-plan.md) | — | current |
 | 2026-09-04 | [Cloudflare Core Transport Unification (Phase 1 of #1818) Implementation Plan](plans/2026-09-04-cloudflare-core-transport-unification.md) | [#1818](https://github.com/Anglesite/Anglesite/issues/1818) | historical |
 | 2026-09-04 | [AppKit Shell Slice 2 (owned toolbar) Implementation Plan](plans/2026-09-04-appkit-shell-slice2-1699.md) | [#1699](https://github.com/Anglesite/Anglesite/issues/1699) | current |

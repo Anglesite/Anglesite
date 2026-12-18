@@ -1,5 +1,5 @@
 {
-  "originHash" : "f056ddb887ca348eec063cfd7d4a76976a8838cdb2a1e05d5284254eeccaef3d",
+  "originHash" : "829c9da7d30136c556e899502526838bdc4dd9f79998d4f7d05424094c7c0283",
   "pins" : [
     {
       "identity" : "async-http-client",
@@ -184,8 +184,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-crypto.git",
       "state" : {
-        "revision" : "95ba0316a9b733e92bb6b071255ff46263bbe7dc",
-        "version" : "3.15.1"
+        "revision" : "da9d28d69ebe3894b18376c8f2395c2f37b8448f",
+        "version" : "4.5.2"
       }
     },
     {
@@ -313,6 +313,14 @@
       }
     },
     {
+      "identity" : "swift-sdk",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/modelcontextprotocol/swift-sdk.git",
+      "state" : {
+        "revision" : "b91d1f08f156dafb5028e59f652b02a2ead029fa"
+      }
+    },
+    {
       "identity" : "swift-service-context",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-service-context.git",
@@ -380,6 +388,15 @@
       "location" : "https://github.com/stasel/WebRTC.git",
       "state" : {
         "revision" : "bd2581ba9b7303ce058fc29bf8b387736991a930"
+      }
+    },
+    {
+      "identity" : "yams",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/jpsim/Yams.git",
+      "state" : {
+        "revision" : "ec58c1dfc0eed69642d2a68458449e72edcdcabf",
+        "version" : "6.4.1"
       }
     },
     {

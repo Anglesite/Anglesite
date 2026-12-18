@@ -6,20 +6,17 @@ import Foundation
 /// `SafariMCPBridgeClientStubURLProtocol` (Task 2): a separate type/instance so this suite can
 /// never race with `SafariMCPBridgeClientTests` (or any other suite's stub) when Swift Testing
 /// runs suites concurrently. See `Tests/AnglesiteCoreTests/ACPHTTPTransportTests.swift:5-8`.
+/// Request handling is shared with the other bridge suites in `MCPBridgeStub`.
 final class SafariMCPBridgeDetectorStubURLProtocol: URLProtocol, @unchecked Sendable {
-    struct Response { let status: Int; let headers: [String: String]; let body: Data }
-    nonisolated(unsafe) static var queue: [Response] = []
+    nonisolated(unsafe) static var queue: [MCPBridgeStub.Response] = []
 
     static func reset() { queue = [] }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
-        let r = Self.queue.isEmpty ? Response(status: 500, headers: [:], body: Data()) : Self.queue.removeFirst()
-        let http = HTTPURLResponse(url: request.url!, statusCode: r.status, httpVersion: "HTTP/1.1", headerFields: r.headers)!
-        client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
-        if !r.body.isEmpty { client?.urlProtocol(self, didLoad: r.body) }
-        client?.urlProtocolDidFinishLoading(self)
+        let message = MCPBridgeStub.message(of: request)
+        MCPBridgeStub.send(MCPBridgeStub.reply(to: request, message: message, queue: &Self.queue), for: request, on: self)
     }
     override func stopLoading() {}
 }
@@ -40,12 +37,7 @@ struct SafariMCPBridgeDetectorTests {
 
     @Test("a reachable bridge reports .reachable with the server name") func reachable() async throws {
         SafariMCPBridgeDetectorStubURLProtocol.reset()
-        SafariMCPBridgeDetectorStubURLProtocol.queue.append(.init(
-            status: 200,
-            headers: ["Content-Type": "application/json", "Mcp-Session-Id": "sess-1"],
-            body: #"{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2024-11-05","serverInfo":{"name":"Safari"}}}"#.data(using: .utf8)!
-        ))
-        SafariMCPBridgeDetectorStubURLProtocol.queue.append(.init(status: 202, headers: [:], body: Data()))
+        SafariMCPBridgeDetectorStubURLProtocol.queue.append(MCPBridgeStub.initialize())
         let (detector, _) = makeDetector()
         let status = await detector.checkReachability(port: 8931, timeout: ciTimeout)
         #expect(status == SafariMCPBridgeStatus(state: .reachable(serverName: "Safari"), port: 8931))

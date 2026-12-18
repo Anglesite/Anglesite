@@ -58,7 +58,12 @@ let includeContainer = false
 // entry, and the App Sandbox problem it solves doesn't exist off-macOS in the first place.
 // GitInitRunner/NativeContentOperations keep the plain subprocess-git path as their
 // #if !canImport(Darwin) branch, which is correct there, not just a fallback.
-var anglesiteCoreDependencies: [Target.Dependency] = ["AnglesiteSiteModel"]
+// Official Swift SDK for MCP (#2548): the app's MCP client (container sidecar + Safari bridge)
+// runs on its `Client`. Portable, so it is in the Linux set too.
+var anglesiteCoreDependencies: [Target.Dependency] = [
+    "AnglesiteSiteModel",
+    .product(name: "MCP", package: "swift-sdk"),
+]
 #if canImport(Darwin)
 anglesiteCoreDependencies.append(.product(name: "SwiftGit2", package: "SwiftGit2"))
 #endif
@@ -487,6 +492,16 @@ var packageDependencies: [Package.Dependency] = []
 // (#774/#781/#783), so every dependency here is bumped deliberately.
 packageDependencies.append(
     .package(url: "https://github.com/swiftlang/swift-docc-plugin.git", revision: "647c708be89f834fa6a6d4945442793a77ddf5b6")
+)
+
+// Official Swift SDK for MCP (#2548; dependency approved by the owner in that issue). Gives the
+// app's MCP client protocol-version negotiation (stateless 2026-07-28 plus the 2025-11-25-and-older
+// `initialize` handshake), so the container sidecar and Safari's mcp-proxy share one client. Brings
+// swift-crypto 4.x (from 3.x), Yams, and — on Linux, where containerization never enters the
+// graph — swift-nio/swift-log/swift-system. Pinned to tag 1.0.0's commit, matching the revision-pin
+// policy below (SwiftGit2 / STTextView): deliberate bumps only.
+packageDependencies.append(
+    .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", revision: "b91d1f08f156dafb5028e59f652b02a2ead029fa")
 )
 
 #if canImport(Darwin)
