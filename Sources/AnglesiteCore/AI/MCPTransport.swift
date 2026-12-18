@@ -2,7 +2,7 @@ import Foundation
 
 /// A duplex channel for MCP JSON-RPC messages as ``JSONValue``: a write side plus one inbound
 /// stream of decoded messages. ``HTTPTransport`` conforms, so `LoopbackMCPBridge` can relay raw
-/// messages through it, and ``MCPClient`` drives it through ``MCPTransportBridge``. The stdio and
+/// messages through it, and ``MCPClient`` drives it through `MCPTransportBridge`. The stdio and
 /// WebRTC transports conform to the Swift MCP SDK's `Transport` protocol instead (#2548).
 ///
 /// Conformers own mutable connection state, so each is an `actor`.
