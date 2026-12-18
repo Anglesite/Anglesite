@@ -504,7 +504,7 @@ packageDependencies.append(
 // `initialize` handshake), so the container sidecar and Safari's mcp-proxy share one client. Brings
 // swift-crypto 4.x (from 3.x), Yams, and — on Linux, where containerization never enters the
 // graph — swift-nio/swift-log/swift-system. Pinned to tag 1.0.0's commit, matching the revision-pin
-// policy above: deliberate bumps only.
+// policy below (SwiftGit2 / STTextView): deliberate bumps only.
 packageDependencies.append(
     .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", revision: "b91d1f08f156dafb5028e59f652b02a2ead029fa")
 )

@@ -73,9 +73,12 @@ public actor SafariMCPBridgeClient {
         }
     }
 
-    /// Failures this client reports. A JSON-RPC error from the server becomes ``rpcError``; a
-    /// transport failure (connection refused, an HTTP error status) passes through as the SDK's
-    /// `MCPError` unchanged.
+    /// Failures this client reports. A JSON-RPC error becomes ``rpcError``. That is usually an
+    /// error response the server sent, but the SDK can also raise a JSON-RPC-coded error itself
+    /// (for example, `internalError` when the server picks a protocol version the SDK doesn't
+    /// speak), and the SDK doesn't mark which is which. A result the SDK can't decode becomes
+    /// ``invalidResponse``. A transport failure (connection refused, an HTTP error status) passes
+    /// through as the SDK's `MCPError` unchanged.
     public enum ClientError: Error, Sendable, Equatable {
         case invalidResponse(String)
         case rpcError(code: Int, message: String)
@@ -127,14 +130,17 @@ public actor SafariMCPBridgeClient {
             configuration: sessionConfiguration,
             opensStandaloneStream: false
         )
-        self.client = client
         do {
             let connection = try await Self.withTimeout(timeout) {
                 try await client.connect(transport: transport)
             }
+            // Publish the client only once the handshake is done, so a request that arrives
+            // during it (the actor is re-entrant across the await) can't use a half-set-up client.
+            self.client = client
+            let version = connection.serverInfo.map { Self.sanitize($0.version) }
             let info = ServerInfo(
                 name: connection.serverInfo.map { Self.sanitize($0.name) } ?? "MCP server",
-                version: connection.serverInfo.map { Self.sanitize($0.version) },
+                version: version?.isEmpty == false ? version : nil,
                 protocolVersion: connection.protocolVersion
             )
             await logCenter.append(
@@ -147,24 +153,39 @@ public actor SafariMCPBridgeClient {
                 source: "safari-mcp", stream: .stderr,
                 text: "Failed to connect to Safari MCP bridge at \(endpoint.absoluteString): \(error)"
             )
-            await self.close()
+            self.client = nil
+            await client.disconnect()
             throw error
         }
     }
 
+    /// The most `tools/list` pages ``listTools(timeout:)`` follows before it gives up.
+    static let maxToolPages = 50
+
     /// Fetches the server's tool catalog, following `nextCursor` until the last page. Requires a
     /// prior successful ``connect(clientName:clientVersion:timeout:)``. `timeout` covers every
     /// page together and is injectable like `connect`'s, so tests can outlast CI scheduling
-    /// contention.
+    /// contention. The bridge is unauthenticated and user-configured, so a cursor that repeats,
+    /// or more than ``maxToolPages`` pages, ends with ``ClientError/invalidResponse(_:)`` rather
+    /// than paging until the timeout.
     public func listTools(timeout: TimeInterval = NetworkTimeouts.mcpToolsListRequest) async throws -> [ToolDescriptor] {
         let client = try connectedClient()
         return try await Self.withTimeout(timeout) {
             var tools: [ToolDescriptor] = []
             var cursor: String?
+            var seenCursors: Set<String> = []
+            var pages = 0
             repeat {
+                pages += 1
+                guard pages <= Self.maxToolPages else {
+                    throw ClientError.invalidResponse("tools/list pagination did not terminate")
+                }
                 let page = try await client.listTools(cursor: cursor)
                 tools += page.tools.map { ToolDescriptor(name: $0.name, description: $0.description) }
                 cursor = page.nextCursor
+                if let next = cursor, !seenCursors.insert(next).inserted {
+                    throw ClientError.invalidResponse("tools/list pagination did not terminate")
+                }
             } while cursor != nil
             return tools
         }
@@ -209,8 +230,10 @@ public actor SafariMCPBridgeClient {
     }
 
     /// Runs `operation` under the SDK's structured timeout and maps the SDK's errors onto
-    /// ``ClientError``: its timeout becomes ``ClientError/timeout``, and an error the server sent
-    /// as a JSON-RPC error response becomes ``ClientError/rpcError(code:message:)``.
+    /// ``ClientError``: its timeout becomes ``ClientError/timeout``, a result it can't decode
+    /// becomes ``ClientError/invalidResponse(_:)``, and a JSON-RPC-coded error becomes
+    /// ``ClientError/rpcError(code:message:)`` (see ``ClientError`` for why that is not always
+    /// one the server sent).
     private static func withTimeout<T: Sendable>(
         _ timeout: TimeInterval,
         _ operation: @escaping @Sendable () async throws -> T
@@ -219,13 +242,15 @@ public actor SafariMCPBridgeClient {
             return try await MCP.Client.withTimeout(.milliseconds(Int64(max(timeout, 0) * 1000)), operation: operation)
         } catch is RequestTimeoutError {
             throw ClientError.timeout
+        } catch let error as ResultDecodingError {
+            throw ClientError.invalidResponse(error.description)
         } catch let error as MCPError {
             throw rpcError(from: error) ?? error
         }
     }
 
-    /// The ``ClientError/rpcError(code:message:)`` for an `MCPError` that carries a server's
-    /// JSON-RPC error, or nil for the SDK's local and transport failures, which pass through.
+    /// The ``ClientError/rpcError(code:message:)`` for an `MCPError` that carries a JSON-RPC
+    /// error code, or nil for the SDK's connection and transport failures, which pass through.
     private static func rpcError(from error: MCPError) -> ClientError? {
         switch error {
         case .connectionClosed, .transportError, .notConnected, .alreadyConnected, .requestFinished:

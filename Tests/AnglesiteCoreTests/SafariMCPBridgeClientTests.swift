@@ -133,6 +133,34 @@ struct SafariMCPBridgeClientTests {
         await client.close()
     }
 
+    @Test("listTools stops when the bridge repeats a cursor") func listToolsStopsOnRepeatedCursor() async throws {
+        SafariMCPBridgeClientStubURLProtocol.reset()
+        SafariMCPBridgeClientStubURLProtocol.queue.append(MCPBridgeStub.initialize())
+        for _ in 0..<3 {
+            SafariMCPBridgeClientStubURLProtocol.queue.append(Self.json(
+                #"{"jsonrpc":"2.0","id":0,"result":{"tools":[{"name":"a","inputSchema":{"type":"object"}}],"nextCursor":"same"}}"#
+            ))
+        }
+
+        let client = makeClient()
+        _ = try await client.connect(timeout: ciTimeout)
+        await #expect(throws: SafariMCPBridgeClient.ClientError.invalidResponse("tools/list pagination did not terminate")) {
+            _ = try await client.listTools(timeout: ciTimeout)
+        }
+        await client.close()
+    }
+
+    @Test("connect treats an empty server version as absent") func connectTreatsEmptyVersionAsAbsent() async throws {
+        SafariMCPBridgeClientStubURLProtocol.reset()
+        SafariMCPBridgeClientStubURLProtocol.queue.append(Self.json(
+            #"{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":"2024-11-05","capabilities":{},"serverInfo":{"name":"Safari","version":""}}}"#
+        ))
+        let client = makeClient()
+        let info = try await client.connect(timeout: ciTimeout)
+        #expect(info.version == nil)
+        await client.close()
+    }
+
     @Test("a JSON-RPC error response surfaces as ClientError.rpcError") func rpcErrorSurfaces() async throws {
         SafariMCPBridgeClientStubURLProtocol.reset()
         SafariMCPBridgeClientStubURLProtocol.queue.append(Self.json(

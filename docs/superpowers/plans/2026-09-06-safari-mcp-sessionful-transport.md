@@ -1,4 +1,4 @@
-**Status:** current
+**Status:** superseded by #2548
 
 # Safari MCP: Sessionful HTTP Transport + Detect/Connect Implementation Plan
 
