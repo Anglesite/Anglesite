@@ -3,9 +3,23 @@ import Foundation
 import AnglesiteCore
 import AnglesiteP2P
 import AnglesiteRemote
+import MCP
 #if canImport(CloudKit)
 import CloudKit
 #endif
+
+/// `WebRTCTransport` speaks the MCP SDK's `Data` frames (#2548); these helpers keep the raw
+/// JSON-RPC exchanges below in `JSONValue`.
+private extension WebRTCTransport {
+    func sendJSON(_ value: JSONValue) async throws {
+        try await send(JSONSerialization.data(withJSONObject: value.rawValue), options: TransportSendOptions())
+    }
+}
+
+private func nextJSON(_ it: inout AsyncThrowingStream<Data, Error>.Iterator) async throws -> JSONValue? {
+    guard let data = try await it.next() else { return nil }
+    return JSONValue.from(try JSONSerialization.jsonObject(with: data))
+}
 
 /// The Anywhere-runtime **P1 exit criterion** (#1208): a second Mac process edits a site while
 /// the main `Anglesite.app` is never launched.
@@ -116,8 +130,8 @@ struct HelperContainerE2ETests {
 
         let fetch = FetchBridgeClient(connection: clientPeer)
         let mcp = WebRTCTransport(connection: clientPeer)
-        try await mcp.open()
-        var mcpInbound = mcp.inbound().makeAsyncIterator()
+        try await mcp.connect()
+        var mcpInbound = await mcp.receive().makeAsyncIterator()
 
         // The preview bridge is live before any edit, and the page this test is about to create
         // does not exist yet — so a 200 for it below can only be caused by the edit.
@@ -135,11 +149,11 @@ struct HelperContainerE2ETests {
         // is fixed), and returns `{filePath, route, commit}` as JSON text. `apply_edit` would need a
         // DOM-derived `ElementInfo` selector payload, which proves nothing extra here.
         let title = "Anywhere Runtime \(slug)"
-        try await mcp.send(Self.request(id: 1, method: "tools/call", params: .object([
+        try await mcp.sendJSON(Self.request(id: 1, method: "tools/call", params: .object([
             "name": .string("create_page"),
             "arguments": .object(["name": .string(title), "route": .string(route)]),
         ])))
-        guard let reply = await mcpInbound.next() else {
+        guard let reply = try await nextJSON(&mcpInbound) else {
             Issue.record("no MCP reply for create_page\n\(helperOutput.transcript)")
             return
         }
@@ -187,7 +201,7 @@ struct HelperContainerE2ETests {
         #expect(bodyCarriesTheEdit, "the served page did not carry the edit's own title")
 
         // --- Teardown ------------------------------------------------------------------------
-        await mcp.close()
+        await mcp.disconnect()
         await clientPeer.close()
         peerIsOpen = false
         // `close()` sends `.bye`, which unwinds the helper's bridge loops; it then tears the
@@ -245,13 +259,13 @@ struct HelperContainerE2ETests {
         var peerIsOpen = true
         defer { if peerIsOpen { Task { await clientPeer.close() } } }
         let mcp = WebRTCTransport(connection: clientPeer)
-        try await mcp.open()
-        var mcpInbound = mcp.inbound().makeAsyncIterator()
+        try await mcp.connect()
+        var mcpInbound = await mcp.receive().makeAsyncIterator()
 
         // Same selector shape AnglesiteContainerProbe.runApplyEdit already proves works against a
         // real guest — this fixture's index.astro ships `<h1>Anglesite helper e2e</h1>`.
         let newHeading = "Anglesite helper e2e — persisted"
-        try await mcp.send(Self.request(id: 1, method: "tools/call", params: .object([
+        try await mcp.sendJSON(Self.request(id: 1, method: "tools/call", params: .object([
             "name": .string("apply_edit"),
             "arguments": .object([
                 "id": .string("persist-e2e-1"),
@@ -265,7 +279,7 @@ struct HelperContainerE2ETests {
                 "value": .string(newHeading),
             ]),
         ])))
-        guard let reply = await mcpInbound.next() else {
+        guard let reply = try await nextJSON(&mcpInbound) else {
             Issue.record("no MCP reply for apply_edit\n\(helperOutput.transcript)")
             return
         }
@@ -278,7 +292,7 @@ struct HelperContainerE2ETests {
         let commit = applied["commit"] as? String
         try #require(commit != nil, "apply_edit returned no commit — cannot prove persistence\n\(String(describing: applied))")
 
-        await mcp.close()
+        await mcp.disconnect()
         await clientPeer.close()
         peerIsOpen = false
         let exitedOnItsOwn = await Self.waitForExit(helper, timeout: .seconds(120))
@@ -824,10 +838,10 @@ struct CloudKitPairingE2ETests {
         // helper's `HelperEditPersister` then exports back into the HOST repo, which is what makes
         // the final assertion a filesystem fact rather than an MCP reply.
         let mcp = WebRTCTransport(connection: peer)
-        try await mcp.open()
-        var mcpInbound = mcp.inbound().makeAsyncIterator()
+        try await mcp.connect()
+        var mcpInbound = await mcp.receive().makeAsyncIterator()
         let newHeading = "Anglesite helper e2e — paired over CloudKit"
-        try await mcp.send(HelperContainerE2ETests.request(id: 1, method: "tools/call", params: .object([
+        try await mcp.sendJSON(HelperContainerE2ETests.request(id: 1, method: "tools/call", params: .object([
             "name": .string("apply_edit"),
             "arguments": .object([
                 "id": .string("ck-pair-e2e-1"),
@@ -841,7 +855,7 @@ struct CloudKitPairingE2ETests {
                 "value": .string(newHeading),
             ]),
         ])))
-        guard let reply = await mcpInbound.next() else {
+        guard let reply = try await nextJSON(&mcpInbound) else {
             Issue.record("no MCP reply for apply_edit\n\(helperOutput.transcript)")
             return
         }
@@ -856,7 +870,7 @@ struct CloudKitPairingE2ETests {
                      "apply_edit returned no commit — cannot prove persistence\n\(String(describing: applied))")
 
         // --- 9. Teardown, then the proof off disk ----------------------------------------------
-        await mcp.close()
+        await mcp.disconnect()
         await peer.close()
         peerIsOpen = false
         await pairingService.stopObserving()

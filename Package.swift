@@ -455,7 +455,7 @@ packageTargets.append(contentsOf: [
     ),
     .testTarget(
         name: "AnglesiteRemoteTests",
-        dependencies: ["AnglesiteRemote", "AnglesiteCore", "AnglesiteTestSupport"],
+        dependencies: ["AnglesiteRemote", "AnglesiteCore", "AnglesiteTestSupport", .product(name: "MCP", package: "swift-sdk")],
         path: "Tests/AnglesiteRemoteTests",
         swiftSettings: strictConcurrency,
         linkerSettings: webRTCTestRPath
