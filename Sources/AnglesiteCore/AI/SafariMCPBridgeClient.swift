@@ -183,7 +183,7 @@ public actor SafariMCPBridgeClient {
             throw ClientError.invalidResponse("tools/call arguments must be a JSON object")
         }
         let client = try connectedClient()
-        let sdkArguments = fields.mapValues(Self.sdkValue)
+        let sdkArguments = fields.mapValues(\.mcpValue)
         let result = try await Self.withTimeout(timeout) {
             try await client.callTool(name: name, arguments: sdkArguments)
         }
@@ -234,18 +234,6 @@ public actor SafariMCPBridgeClient {
             return .rpcError(code: code.rawValue, message: message)
         default:
             return .rpcError(code: error.code.rawValue, message: error.errorDescription ?? "\(error)")
-        }
-    }
-
-    private static func sdkValue(_ value: JSONValue) -> MCP.Value {
-        switch value {
-        case .null: return .null
-        case .bool(let b): return .bool(b)
-        case .int(let i): return .int(i)
-        case .double(let d): return .double(d)
-        case .string(let s): return .string(s)
-        case .array(let a): return .array(a.map(sdkValue))
-        case .object(let o): return .object(o.mapValues(sdkValue))
         }
     }
 

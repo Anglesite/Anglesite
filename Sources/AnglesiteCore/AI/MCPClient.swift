@@ -1,4 +1,5 @@
 import Foundation
+import MCP
 // URLSession/URLRequest/HTTPURLResponse live in FoundationNetworking on non-Darwin
 // platforms (swift-corelibs-foundation); this import is a no-op on macOS.
 #if canImport(FoundationNetworking)
@@ -96,22 +97,21 @@ extension JSONValue: Encodable {
     }
 }
 
-/// JSON-RPC 2.0 client speaking the Model Context Protocol (2026-07-28, stateless) over a
-/// pluggable `MCPTransport`.
+/// The app's Model Context Protocol client (2026-07-28, stateless), built on the Swift MCP SDK's
+/// `MCP.Client`.
 ///
 /// The surface is intentionally narrow: `start(executable:…)` spawns a server over stdio (a
-/// `StdioTransport`) or `connect(httpEndpoint:)` reaches one over Streamable HTTP (an
-/// `HTTPTransport`); `listTools()` and `callTool(name:arguments:)` cover what the app needs.
-/// There is no `initialize` handshake and no session: every request is self-contained, carrying
-/// the protocol version, client identity, and client capabilities in its `_meta` envelope
-/// (`io.modelcontextprotocol/*` keys). `start`/`connect` still make one `server/discover` probe
-/// so they keep their historical contract of failing when the server isn't answering — see
-/// `probeServerReady()`. Server notifications (no `id`) are discarded — the client only
-/// correlates request/response by id.
+/// ``StdioTransport``) or `connect(httpEndpoint:)` reaches one over Streamable HTTP (an
+/// ``HTTPTransport``, carried by ``MCPTransportBridge``); `listTools()` and
+/// `callTool(name:arguments:)` cover what the app needs. The SDK client runs in stateless mode:
+/// no `initialize` handshake and no session; `start`/`connect` make one `server/discover` call,
+/// so they still fail when the server isn't answering, and every request carries the protocol
+/// version, client identity and client capabilities in its `_meta` envelope.
 ///
-/// The client owns the JSON-RPC id/pending bookkeeping; the transport owns the wire (process
-/// pipes vs HTTP). For the stdio transport, protocol traffic also flows through `LogCenter`, so
-/// the Debug pane can see it.
+/// This type keeps what the SDK doesn't know about: the app's error cases, per-call deadlines,
+/// the crash-restart contract (calls in flight when the stdio server crashes fail with
+/// ``MCPError/reconnecting``), the `apply_edit` op gate, and the stale-sidecar diagnostic. Values
+/// cross the boundary as ``JSONValue``; the SDK's `Value` stays inside.
 public actor MCPClient {
     /// Failures the client layer itself produces (a server-reported JSON-RPC error surfaces as
     /// ``rpcError(code:message:)``, passed through rather than reinterpreted).
@@ -140,7 +140,7 @@ public actor MCPClient {
         /// as a pre-2026-07-28 sessionful server (see
         /// ``HTTPTransport/HTTPError/staleSidecarProtocol(detail:)``) — most likely a container
         /// image vendored from a sidecar checkout older than v1.9.0 (#1277). `detail` carries the
-        /// server's own error message for diagnostics; `send(_:)` also logs it to `LogCenter`.
+        /// server's own error message for diagnostics; the client also logs it to `LogCenter`.
         case staleSidecarProtocol(detail: String)
         /// `callTool(name:arguments:)` refused to send an `apply_edit` call because `op` isn't in
         /// the set the connected sidecar's `tools/list` advertises for that tool (`apply_edit`'s
@@ -196,28 +196,40 @@ public actor MCPClient {
         }
     }
 
-    private var transport: (any MCPTransport)?
-    private var readerTask: Task<Void, Never>?
-
     // Stdio construction inputs retained so `start(...)` can build a StdioTransport.
     private let supervisor: ProcessSupervisor
     private let logCenter: LogCenter
 
-    private var nextRequestID: Int = 1
-    private var pending: [Int: CheckedContinuation<JSONValue, Error>] = [:]
+    /// The SDK client for the current connection; nil before `start`/`connect` and after `stop`.
+    private var client: MCP.Client?
+    /// True once the server answered `server/discover`; false again while a respawned stdio
+    /// server is being re-probed (calls then throw ``MCPError/notInitialized``).
+    private var started: Bool = false
+    /// Bumped by every respawn. A call whose request was in flight across a bump fails with
+    /// ``MCPError/reconnecting``.
+    private var respawnEpoch: Int = 0
+    /// Bumped by every teardown. A call in flight across a bump fails with
+    /// ``MCPError/notInitialized``.
+    private var connectionEpoch: Int = 0
+    /// Cancels the in-flight calls, keyed per call, so a respawn or `stop()` can end them.
+    private var inFlight: [UUID: @Sendable () -> Void] = [:]
 
     /// Cache for `cachedApplyEditOps()` — the `apply_edit` tool's advertised `op` enum, fetched
     /// at most once per connection and cleared on `teardown()` so a reconnect (possibly to a
     /// different container image) re-fetches rather than trusting a stale set.
     private var applyEditOpsCache: Set<String>?
-    private var started: Bool = false
 
-    /// The MCP protocol revision this client speaks — replayed in every request's `_meta`
-    /// envelope (and, by ``HTTPTransport``, in the `MCP-Protocol-Version` header).
+    /// The MCP protocol revision this client speaks, and the one source of it in the app: the SDK
+    /// client is configured with it (`ProtocolMode.stateless(version:)`) and sends it in every
+    /// request's `_meta` envelope; over HTTP, ``HTTPTransport`` also sends it in the
+    /// `MCP-Protocol-Version` header. `scripts/lib/mcp-protocol-version.sh` reads this line to
+    /// stamp and check the vendored container image, so keep it a plain string literal.
     public static let protocolVersion = "2026-07-28"
 
-    private var clientName: String = "Anglesite"
-    private var clientVersion: String = "0.1.0"
+    /// Whether the linked Swift MCP SDK serves ``protocolVersion`` without a handshake. A test
+    /// asserts it, so an SDK update that drops the revision fails there rather than at connect.
+    static var sdkServesProtocolVersion: Bool { MCP.Version.stateless.contains(protocolVersion) }
+
     private var readyTimeout: TimeInterval = 10
 
     /// `supervisor`/`logCenter` are retained for the stdio path only — `start(...)` needs them
@@ -228,16 +240,15 @@ public actor MCPClient {
         self.logCenter = logCenter
     }
 
-    /// Whether a transport is currently held — set by a successful open, cleared by ``stop()``
+    /// Whether a connection is currently held — set by a successful open, cleared by ``stop()``
     /// (a failed `start`/`connect` tears down before throwing, so this never reads true for a
     /// client whose startup failed).
-    public var isRunning: Bool { transport != nil }
+    public var isRunning: Bool { client != nil }
 
     /// Spawn the MCP server and probe it with `server/discover`. Returns once the server has
-    /// answered the probe (any JSON-RPC response — see `probeServerReady()`). If the server
-    /// later crashes, `ProcessSupervisor` restarts it per `restartPolicy` and the client
-    /// re-probes the fresh process; calls that were in flight at the moment of the crash fail
-    /// with `MCPError.reconnecting`.
+    /// answered. If the server later crashes, `ProcessSupervisor` restarts it per
+    /// `restartPolicy` and the client re-probes the fresh process; calls that were in flight at
+    /// the moment of the crash fail with `MCPError.reconnecting`.
     public func start(
         executable: URL,
         arguments: [String],
@@ -260,7 +271,7 @@ public actor MCPClient {
             restartPolicy: restartPolicy,
             onReconnect: { [weak self] in await self?.handleRespawn() }
         )
-        try await startWithTransport(t, readyTimeout: readyTimeout, clientName: clientName, clientVersion: clientVersion)
+        try await startWithSDKTransport(t, readyTimeout: readyTimeout, clientName: clientName, clientVersion: clientVersion)
     }
 
     /// Connect to an MCP server over Streamable HTTP at `httpEndpoint` (the full `…/mcp` URL) and
@@ -277,84 +288,85 @@ public actor MCPClient {
         try await startWithTransport(t, readyTimeout: readyTimeout, clientName: clientName, clientVersion: clientVersion)
     }
 
-    /// Shared start path for any transport: open, start the reader, probe the server.
+    /// Start path for an app ``MCPTransport`` (``HTTPTransport`` and the tests' fakes): the
+    /// transport is carried to the SDK by ``MCPTransportBridge``.
     func startWithTransport(
         _ t: any MCPTransport,
         readyTimeout: TimeInterval,
         clientName: String,
         clientVersion: String
     ) async throws {
-        if transport != nil { throw MCPError.alreadyRunning }
-        self.transport = t
-        self.clientName = clientName
-        self.clientVersion = clientVersion
+        try await startWithSDKTransport(
+            MCPTransportBridge(t), readyTimeout: readyTimeout, clientName: clientName, clientVersion: clientVersion)
+    }
+
+    /// Shared start path: connect the SDK client in stateless mode, which sends one
+    /// `server/discover` and fails unless the server answers it within `readyTimeout`.
+    func startWithSDKTransport(
+        _ t: any MCP.Transport,
+        readyTimeout: TimeInterval,
+        clientName: String,
+        clientVersion: String
+    ) async throws {
+        if client != nil { throw MCPError.alreadyRunning }
+        var configuration = MCP.Client.Configuration()
+        configuration.protocolMode = .stateless(version: Self.protocolVersion)
+        // An input-required result is a flow this client doesn't drive; it surfaces as
+        // `invalidResponse` from `callTool` (see `requireComplete`).
+        configuration.multiRoundTrip = .disabled
+        configuration.connectTimeout = Self.duration(readyTimeout)
+        let c = MCP.Client(name: clientName, version: clientVersion, configuration: configuration)
+        client = c
         self.readyTimeout = readyTimeout
+        let epoch = connectionEpoch
         do {
-            try await t.open()
-        } catch {
-            await teardown()
-            throw error
-        }
-        readerTask = Task { [weak self] in
-            guard let self else { return }
-            await self.consumeResponses(t.inbound())
-        }
-        do {
-            try await probeServerReady()
-            self.started = true
-        } catch {
-            await teardown()
-            throw error
-        }
-    }
-
-    /// The stateless protocol needs no handshake, but `start`/`connect` still must fail when the
-    /// server isn't answering — the e2e tests and the container runtimes retry `connect` as their
-    /// readiness gate. One `server/discover` (the 2026-07-28 spec's designated probe) provides
-    /// that: a result means the server is up; a JSON-RPC *error* still proves a live responder
-    /// (the reference stdio server answers `-32601` while serving every real method), so only a
-    /// transport failure or timeout fails the probe.
-    private func probeServerReady() async throws {
-        do {
-            _ = try await sendRequest(method: "server/discover", params: nil, timeout: readyTimeout)
-        } catch MCPError.rpcError {
-            // A live server rejecting the method is still a live server.
-        }
-    }
-
-    /// Fired by `ProcessSupervisor` after it restarts the crashed server. The old stdin is gone
-    /// (`send` writes by `Handle` through the supervisor, which targets the fresh pipe) and any
-    /// in-flight requests can never be answered — fail them, then re-probe the fresh process
-    /// (statelessly: there is nothing to re-establish beyond "it answers").
-    private func handleRespawn() async {
-        let waiters = pending
-        pending.removeAll()
-        for cont in waiters.values { cont.resume(throwing: MCPError.reconnecting) }
-        started = false
-        do {
-            try await probeServerReady()
+            _ = try await c.connect(transport: t)
+            guard connectionEpoch == epoch else { throw MCPError.notInitialized }
             started = true
+        } catch {
+            let mapped = await translate(error)
+            if connectionEpoch == epoch { await teardown() }
+            throw mapped
+        }
+    }
+
+    /// Fired by `ProcessSupervisor` after it restarts the crashed server. Requests in flight
+    /// can never be answered: cancel them (they fail with ``MCPError/reconnecting``), then
+    /// re-probe the fresh process. The SDK connection stays up across the restart, because
+    /// ``StdioTransport`` keeps one stream for every process it runs and the protocol is
+    /// stateless.
+    private func handleRespawn() async {
+        guard let client else { return }
+        respawnEpoch += 1
+        started = false
+        let cancels = inFlight.values
+        inFlight.removeAll()
+        for cancel in cancels { cancel() }
+        let epoch = respawnEpoch
+        let connection = connectionEpoch
+        do {
+            _ = try await MCP.Client.withTimeout(Self.duration(readyTimeout)) {
+                try await client.discoverServer()
+            }
+            if respawnEpoch == epoch, connectionEpoch == connection { started = true }
         } catch {
             // Re-probe failed; stays stopped. The next call throws `.notInitialized`.
         }
     }
 
-    /// Fetches the server's tool catalog. Entries missing a `name` are dropped rather than
-    /// failing the whole list; a top-level shape without a `tools` array throws
-    /// ``MCPError/invalidResponse(_:)``.
+    /// Fetches the server's tool catalog, following `nextCursor` pages.
     public func listTools() async throws -> [ToolDescriptor] {
-        guard started else { throw MCPError.notInitialized }
-        let result = try await sendRequest(method: "tools/list", params: .object([:]), timeout: NetworkTimeouts.mcpToolsListRequest)
-        guard case .object(let dict) = result, case .array(let tools)? = dict["tools"] else {
-            throw MCPError.invalidResponse("tools/list missing 'tools' array")
-        }
-        return tools.compactMap { entry -> ToolDescriptor? in
-            guard case .object(let obj) = entry, case .string(let name)? = obj["name"] else { return nil }
-            let desc: String? = {
-                if case .string(let s)? = obj["description"] { return s }
-                return nil
-            }()
-            return ToolDescriptor(name: name, description: desc, inputSchema: obj["inputSchema"])
+        try await perform(timeout: NetworkTimeouts.mcpToolsListRequest) { client in
+            var tools: [ToolDescriptor] = []
+            var cursor: String?
+            repeat {
+                let page = try await client.listTools(cursor: cursor)
+                tools += page.tools.map {
+                    ToolDescriptor(name: $0.name, description: $0.description, inputSchema: JSONValue($0.inputSchema))
+                }
+                cursor = page.nextCursor
+            } while cursor != nil
+            return tools
         }
     }
 
@@ -384,10 +396,10 @@ public actor MCPClient {
 
     /// Invokes a server tool and normalizes its result. Tool-level failure comes back as
     /// ``ToolCallResult/isError``, not a throw — only client/transport-layer problems throw,
-    /// including ``MCPError/timeout`` after 30 seconds (deliberately longer than the other
-    /// calls' deadlines; tool work is open-ended in a way `initialize`/`tools/list` are not).
-    /// Cancellation is checked before sending so an already-cancelled task never reaches the
-    /// wire; a cancel while awaiting surfaces as `CancellationError`.
+    /// including ``MCPError/timeout`` after `NetworkTimeouts.mcpToolCallRequest` (deliberately
+    /// longer than the other calls' deadlines; tool work is open-ended). Cancellation is checked
+    /// before sending so an already-cancelled task never reaches the wire; a cancel while
+    /// awaiting surfaces as `CancellationError`.
     public func callTool(name: String, arguments: JSONValue = .object([:])) async throws -> ToolCallResult {
         guard started else { throw MCPError.notInitialized }
         try Task.checkCancellation()   // pre-call guard: never send for an already-cancelled task
@@ -396,129 +408,73 @@ public actor MCPClient {
                 throw MCPError.unsupportedOp(op: op)
             }
         }
-        let params: JSONValue = .object([
-            "name": .string(name),
-            "arguments": arguments,
-        ])
-        let result = try await sendRequest(method: "tools/call", params: params, timeout: NetworkTimeouts.mcpToolCallRequest)
-        guard case .object(let dict) = result else {
-            throw MCPError.invalidResponse("tools/call result not an object")
-        }
-        let isError: Bool = {
-            if case .bool(let b)? = dict["isError"] { return b }
-            return false
+        let sdkArguments: [String: MCP.Value]? = {
+            if case .object(let fields) = arguments { return fields.mapValues(\.mcpValue) }
+            return nil
         }()
-        var contents: [ToolCallResult.Content] = []
-        if case .array(let items)? = dict["content"] {
-            for item in items {
-                guard case .object(let obj) = item, case .string(let type)? = obj["type"] else { continue }
-                let text: String? = {
-                    if case .string(let s)? = obj["text"] { return s }
-                    return nil
-                }()
-                contents.append(ToolCallResult.Content(type: type, text: text))
-            }
+        let result = try await perform(timeout: NetworkTimeouts.mcpToolCallRequest) { client in
+            try await client.startToolCall(name: name, arguments: sdkArguments).value
         }
-        return ToolCallResult(content: contents, isError: isError)
+        // 2026-07-28 results carry a `resultType` discriminator (absent reads as "complete").
+        // Anything else — "input_required" (the MRTR elicitation interim) or "task" — is a flow
+        // this client doesn't drive.
+        guard result.resultType == .complete else {
+            throw MCPError.invalidResponse("unsupported resultType '\(result.resultType.rawValue)'")
+        }
+        return ToolCallResult(content: result.content.map(Self.content), isError: result.isError)
     }
 
-    /// Closes the transport and fails every still-pending request with
-    /// ``MCPError/notInitialized`` so no caller is left hanging. Safe to call when not running.
+    /// Disconnects and fails every still-pending call with ``MCPError/notInitialized`` so no
+    /// caller is left hanging. Safe to call when not running.
     public func stop() async {
         await teardown()
     }
 
     // MARK: Internals
 
-    /// Wraps `params` with the per-request `_meta` envelope the stateless protocol requires:
-    /// every request carries the protocol version, client identity, and client capabilities.
-    /// `params` may be nil (the envelope alone becomes the params object); an existing `_meta`
-    /// keeps its other keys.
-    private func envelopedParams(_ params: JSONValue?) -> JSONValue {
-        var obj: [String: JSONValue] = {
-            if case .object(let p)? = params { return p }
-            return [:]
-        }()
-        var meta: [String: JSONValue] = {
-            if case .object(let m)? = obj["_meta"] { return m }
-            return [:]
-        }()
-        meta["io.modelcontextprotocol/protocolVersion"] = .string(Self.protocolVersion)
-        meta["io.modelcontextprotocol/clientInfo"] = .object([
-            "name": .string(clientName),
-            "version": .string(clientVersion),
-        ])
-        meta["io.modelcontextprotocol/clientCapabilities"] = .object([:])
-        obj["_meta"] = .object(meta)
-        return .object(obj)
-    }
-
-    private func sendRequest(
-        method: String,
-        params: JSONValue?,
-        timeout: TimeInterval
-    ) async throws -> JSONValue {
-        let id = nextRequestID
-        nextRequestID += 1
-
-        let message = JSONValue.object([
-            "jsonrpc": .string("2.0"),
-            "id": .int(id),
-            "method": .string(method),
-            "params": envelopedParams(params),
-        ])
-
-        // Bound the wait: fail the pending request if no response arrives in time.
-        let timeoutTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(max(timeout, 0) * 1_000_000_000))
-            if !Task.isCancelled { await self?.failPending(id: id, error: MCPError.timeout) }
+    /// Runs one request against the current SDK client under the app's per-call deadline, and
+    /// turns the SDK's failures into ``MCPError`` cases. The request runs in its own task so a
+    /// respawn or `stop()` can end it; the caller's own cancellation reaches it too.
+    private func perform<Output: Sendable>(
+        timeout: TimeInterval,
+        _ operation: @escaping @Sendable (MCP.Client) async throws -> Output
+    ) async throws -> Output {
+        guard started, let client else { throw MCPError.notInitialized }
+        let respawn = respawnEpoch
+        let connection = connectionEpoch
+        let id = UUID()
+        let task = Task {
+            try await MCP.Client.withTimeout(Self.duration(timeout)) { try await operation(client) }
         }
-        defer { timeoutTask.cancel() }
-
-        let result: JSONValue = try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (cont: CheckedContinuation<JSONValue, Error>) in
-                // This closure runs synchronously on the actor, so the continuation is registered
-                // *before* the send — a response (which the HTTP transport produces during `send`)
-                // can never be missed, and there is no registration race.
-                pending[id] = cont
-                // Send on a detached task so a synchronous transport failure (e.g. connection refused)
-                // resolves THIS continuation via `failPending` instead of leaking it. Every exit path —
-                // response (`resolvePending` from the reader), timeout, cancellation, or send error —
-                // resumes the continuation exactly once (`pending` removal guarantees single-resume).
-                Task { [weak self] in
-                    do {
-                        try await self?.send(message)
-                    } catch {
-                        await self?.failPending(id: id, error: error)
-                    }
-                }
-            }
-        } onCancel: {
-            // The awaiting task was cancelled. Resolve the pending continuation with Swift's
-            // CancellationError (decision (b) — no MCPError.cancelled). If the response already
-            // arrived, `failPending` finds no entry and no-ops, preserving single-resume.
-            Task { [self] in await self.failPending(id: id, error: CancellationError()) }
-        }
-
-        // 2026-07-28 results carry a `resultType` discriminator. An absent field MUST be read as
-        // "complete" (earlier-protocol servers omit it). Anything else — today only
-        // "input_required", the MRTR elicitation interim — is a flow this client doesn't drive.
-        if case .object(let dict) = result,
-           case .string(let kind)? = dict["resultType"],
-           kind != "complete" {
-            throw MCPError.invalidResponse("unsupported resultType '\(kind)'")
-        }
-        return result
-    }
-
-    /// Every request (stdio or HTTP) funnels through here, so this is the one place that needs
-    /// to recognize an `HTTPTransport` sessionful-sidecar rejection and turn it into an
-    /// actionable diagnostic instead of a bare HTTP 400 further up the call stack.
-    private func send(_ value: JSONValue) async throws {
-        guard let transport else { throw MCPError.notInitialized }
+        inFlight[id] = { task.cancel() }
+        defer { inFlight[id] = nil }
         do {
-            try await transport.send(value)
-        } catch HTTPTransport.HTTPError.staleSidecarProtocol(let detail) {
+            return try await withTaskCancellationHandler {
+                try await task.value
+            } onCancel: {
+                task.cancel()
+            }
+        } catch {
+            if Task.isCancelled { throw CancellationError() }
+            if connectionEpoch != connection { throw MCPError.notInitialized }
+            if respawnEpoch != respawn { throw MCPError.reconnecting }
+            throw await translate(error)
+        }
+    }
+
+    /// Maps an error from the SDK (or a transport under it) onto the app's vocabulary. A
+    /// JSON-RPC error from the server becomes ``MCPError/rpcError(code:message:)`` with the
+    /// server's own message, as far as the SDK keeps it.
+    private func translate(_ error: Error) async -> Error {
+        switch error {
+        case is MCPError, is CancellationError:
+            return error
+        case is MCP.RequestTimeoutError:
+            return MCPError.timeout
+        case is StdioTransport.WriteError:
+            // The stdin pipe is gone: the process exited and hasn't been restarted (yet).
+            return MCPError.notInitialized
+        case HTTPTransport.HTTPError.staleSidecarProtocol(let detail):
             await logCenter.append(
                 source: "mcp",
                 stream: .stderr,
@@ -529,49 +485,69 @@ public actor MCPClient {
                 build-podman-image.sh).
                 """
             )
-            throw MCPError.staleSidecarProtocol(detail: detail)
-        }
-    }
-
-    private func failPending(id: Int, error: Error) {
-        if let cont = pending.removeValue(forKey: id) {
-            cont.resume(throwing: error)
-        }
-    }
-
-    private func resolvePending(id: Int, value: JSONValue) {
-        if let cont = pending.removeValue(forKey: id) {
-            cont.resume(returning: value)
-        }
-    }
-
-    private func consumeResponses(_ stream: AsyncStream<JSONValue>) async {
-        for await message in stream {
-            guard case .object(let obj) = message else { continue }
-            guard case .int(let id)? = obj["id"] else { continue }  // responses only
-
-            if case .object(let errObj)? = obj["error"] {
-                let code: Int = { if case .int(let c)? = errObj["code"] { return c }; return -1 }()
-                let msg: String = { if case .string(let m)? = errObj["message"] { return m }; return "unknown rpc error" }()
-                failPending(id: id, error: MCPError.rpcError(code: code, message: msg))
-                continue
+            return MCPError.staleSidecarProtocol(detail: detail)
+        case let error as MCP.ResultDecodingError:
+            return MCPError.invalidResponse(error.description)
+        case is DecodingError:
+            return MCPError.invalidResponse(String(describing: error))
+        case let error as MCP.MCPError:
+            switch error {
+            case .transportError(let inner):
+                return await translate(inner)
+            case .notConnected, .connectionClosed:
+                return MCPError.notInitialized
+            case .alreadyConnected:
+                return MCPError.alreadyRunning
+            case .requestFinished:
+                return MCPError.invalidResponse("the request finished without a result")
+            case .parseError(let detail):
+                return MCPError.rpcError(code: error.code.rawValue, message: detail ?? "Parse error: Invalid JSON")
+            case .invalidRequest(let detail):
+                return MCPError.rpcError(code: error.code.rawValue, message: detail ?? "Invalid Request")
+            case .methodNotFound(let detail):
+                return MCPError.rpcError(code: error.code.rawValue, message: detail ?? "Method not found")
+            case .invalidParams(let detail):
+                return MCPError.rpcError(code: error.code.rawValue, message: detail ?? "Invalid params")
+            case .internalError(let detail):
+                return MCPError.rpcError(code: error.code.rawValue, message: detail ?? "Internal error")
+            case .serverError(let code, let message, _):
+                return MCPError.rpcError(code: code.rawValue, message: message)
+            case .resourceNotFound(_, let message?):
+                return MCPError.rpcError(code: error.code.rawValue, message: message)
+            default:
+                return MCPError.rpcError(
+                    code: error.code.rawValue, message: error.errorDescription ?? String(describing: error))
             }
-            if let result = obj["result"] {
-                resolvePending(id: id, value: result)
-            } else {
-                resolvePending(id: id, value: .null)
-            }
+        default:
+            return error
         }
+    }
+
+    /// The app reads only text; other content kinds keep their wire `type` with no text.
+    private static func content(_ block: MCP.Tool.Content) -> ToolCallResult.Content {
+        switch block {
+        case .text(let text, _, _): return .init(type: "text", text: text)
+        case .image: return .init(type: "image", text: nil)
+        case .audio: return .init(type: "audio", text: nil)
+        case .resource: return .init(type: "resource", text: nil)
+        case .resourceLink: return .init(type: "resource_link", text: nil)
+        case .unknown(let type, _): return .init(type: type, text: nil)
+        }
+    }
+
+    private static func duration(_ seconds: TimeInterval) -> Duration {
+        .milliseconds(Int64((max(seconds, 0) * 1000).rounded()))
     }
 
     private func teardown() async {
-        readerTask?.cancel()
-        readerTask = nil
-        if let transport { await transport.close() }
-        transport = nil
+        connectionEpoch += 1
         started = false
         applyEditOpsCache = nil
-        for (_, cont) in pending { cont.resume(throwing: MCPError.notInitialized) }
-        pending.removeAll()
+        let cancels = inFlight.values
+        inFlight.removeAll()
+        for cancel in cancels { cancel() }
+        let c = client
+        client = nil
+        await c?.disconnect()
     }
 }

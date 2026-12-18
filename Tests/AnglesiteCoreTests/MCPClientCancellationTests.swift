@@ -11,9 +11,8 @@ private actor HangingTransport: MCPTransport {
     private let stream: AsyncStream<JSONValue>
 
     /// Fires the first time a `tools/call` message passes through `send(_:)`.
-    /// Awaiting one element from this stream guarantees the `callTool` continuation is already
-    /// registered in `MCPClient.pending` (because `pending[id] = cont` is set synchronously
-    /// before the detached send task runs).
+    /// Awaiting one element from this stream guarantees the `callTool` request is already on the
+    /// wire, so a cancel after it exercises the in-flight path.
     let sentSignal: AsyncStream<Void>
     private let sentSignalContinuation: AsyncStream<Void>.Continuation
 
@@ -34,15 +33,18 @@ private actor HangingTransport: MCPTransport {
         guard case .object(let obj) = message,
               case .string(let method)? = obj["method"] else { return }
         sentMethods.append(method)
-        if method == "server/discover", case .int(let id)? = obj["id"] {
+        if method == "server/discover", let id = obj["id"] {
             // Minimal discover response so the ready probe completes.
             continuation?.yield(.object([
                 "jsonrpc": .string("2.0"),
-                "id": .int(id),
-                "result": .object(["supportedVersions": .array([.string(MCPClient.protocolVersion)])]),
+                "id": id,
+                "result": .object([
+                    "supportedVersions": .array([.string(MCPClient.protocolVersion)]),
+                    "capabilities": .object(["tools": .object([:])]),
+                ]),
             ]))
         } else if method == "tools/call" {
-            // Signal that the send has fired — the pending continuation is already registered.
+            // Signal that the request is on the wire.
             sentSignalContinuation.yield(())
         }
         // tools/call: deliberately no response.
@@ -62,8 +64,7 @@ struct MCPClientCancellationTests {
     func inFlightCancel() async throws {
         let (client, transport) = try await makeInitializedClient()
         let task = Task { try await client.callTool(name: "echo", arguments: .object([:])) }
-        // Wait until `tools/call` has been sent — at that point the pending continuation is
-        // provably registered in MCPClient (pending[id] = cont runs before the detached send).
+        // Wait until `tools/call` has been sent, so the cancel lands on a request in flight.
         // This is deterministic: no fixed sleep that can race on a loaded CI runner.
         var sentIter = transport.sentSignal.makeAsyncIterator()
         _ = await sentIter.next()

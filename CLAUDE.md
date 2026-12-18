@@ -38,7 +38,7 @@ Paired PRs are only needed for MCP schema changes — template changes are app-o
 - **Plain SwiftUI + actors** for v0. No TCA, no third-party state libraries.
 - **WKWebView** — live preview of the Astro dev server.
 - **No host-side Node runtime** — retired (#70). Dev-server, build, and deploy commands run inside a container runtime (local Apple Containerization or the remote Cloudflare sandbox) instead of a bundled host Node.
-- **MCP** — talks to the sidecar server (the sibling repo's `server/`) over stdio (local subprocess) or HTTP/Streamable transport (for container-backed runtimes). `MCPClient` abstracts the transport behind an `MCPTransport` seam; `SiteRuntime` (protocol) abstracts the execution substrate so `PreviewModel` doesn't know whether a site runs in-process or in a container.
+- **MCP** — talks to the sidecar server (the sibling repo's `server/`) over stdio (local subprocess) or HTTP/Streamable transport (for container-backed runtimes). `MCPClient` runs on the Swift MCP SDK's `Client` (#2548), with the transport behind the SDK's `Transport` protocol (`StdioTransport`, `WebRTCTransport`; `HTTPTransport` and test fakes still speak the app's `MCPTransport` and reach the SDK through `MCPTransportBridge`); `SiteRuntime` (protocol) abstracts the execution substrate so `PreviewModel` doesn't know whether a site runs in-process or in a container.
 
 ## Site identity — the `.anglesite` package
 
