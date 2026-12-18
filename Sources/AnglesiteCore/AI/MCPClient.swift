@@ -102,7 +102,7 @@ extension JSONValue: Encodable {
 ///
 /// The surface is intentionally narrow: `start(executable:…)` spawns a server over stdio (a
 /// ``StdioTransport``) or `connect(httpEndpoint:)` reaches one over Streamable HTTP (an
-/// ``HTTPTransport``, carried by ``MCPTransportBridge``); `listTools()` and
+/// ``HTTPTransport``, carried by `MCPTransportBridge`); `listTools()` and
 /// `callTool(name:arguments:)` cover what the app needs. The SDK client runs in stateless mode:
 /// no `initialize` handshake and no session; `start`/`connect` make one `server/discover` call,
 /// so they still fail when the server isn't answering, and every request carries the protocol
@@ -289,7 +289,7 @@ public actor MCPClient {
     }
 
     /// Start path for an app ``MCPTransport`` (``HTTPTransport`` and the tests' fakes): the
-    /// transport is carried to the SDK by ``MCPTransportBridge``.
+    /// transport is carried to the SDK by `MCPTransportBridge`.
     func startWithTransport(
         _ t: any MCPTransport,
         readyTimeout: TimeInterval,
@@ -384,7 +384,7 @@ public actor MCPClient {
 
     /// Fetches the server's tool catalog, following `nextCursor` pages. An entry without a string
     /// `name` is dropped rather than failing the catalog. A cursor that repeats, or more than
-    /// ``maxToolPages`` pages, throws ``MCPError/invalidResponse(_:)`` rather than paging until
+    /// `maxToolPages` pages, throws ``MCPError/invalidResponse(_:)`` rather than paging until
     /// the timeout.
     public func listTools() async throws -> [ToolDescriptor] {
         try await perform(timeout: NetworkTimeouts.mcpToolsListRequest) { client in
