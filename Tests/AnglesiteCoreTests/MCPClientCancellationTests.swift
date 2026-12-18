@@ -63,6 +63,9 @@ struct MCPClientCancellationTests {
     @Test("a call whose task is cancelled mid-flight throws CancellationError, not timeout")
     func inFlightCancel() async throws {
         let (client, transport) = try await makeInitializedClient()
+        // A loaded CI runner can take longer than the 30-second call deadline to deliver the
+        // cancel; a long deadline keeps this test about cancellation, not timing.
+        await client.setToolCallTimeout(600)
         let task = Task { try await client.callTool(name: "echo", arguments: .object([:])) }
         // Wait until `tools/call` has been sent, so the cancel lands on a request in flight.
         // This is deterministic: no fixed sleep that can race on a loaded CI runner.

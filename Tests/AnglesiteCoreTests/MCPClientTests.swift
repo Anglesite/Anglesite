@@ -267,6 +267,66 @@ struct MCPClientTests {
         #expect(MCPClient.sdkServesProtocolVersion)
     }
 
+    /// Like the sidecar's stdio server: answers `server/discover` with -32601 and serves the
+    /// `initialize` handshake and `tools/call`.
+    private actor DiscoverRejectingTransport: MCPTransport {
+        private var continuation: AsyncStream<JSONValue>.Continuation?
+        private let stream: AsyncStream<JSONValue>
+        private(set) var methods: [String] = []
+
+        init() {
+            var cont: AsyncStream<JSONValue>.Continuation!
+            stream = AsyncStream { cont = $0 }
+            continuation = cont
+        }
+
+        func open() async throws {}
+        nonisolated func inbound() -> AsyncStream<JSONValue> { stream }
+        func close() async { continuation?.finish() }
+
+        func send(_ message: JSONValue) async throws {
+            guard case .object(let obj) = message, case .string(let method)? = obj["method"] else { return }
+            methods.append(method)
+            guard let id = obj["id"] else { return }
+            let result: JSONValue
+            switch method {
+            case "initialize":
+                result = .object([
+                    "protocolVersion": .string("2025-11-25"),
+                    "capabilities": .object(["tools": .object([:])]),
+                    "serverInfo": .object(["name": .string("stdio-sidecar"), "version": .string("1")]),
+                ])
+            case "tools/call":
+                result = .object([
+                    "content": .array([.object(["type": .string("text"), "text": .string("ok")])]),
+                    "isError": .bool(false),
+                ])
+            default:
+                continuation?.yield(.object([
+                    "jsonrpc": .string("2.0"),
+                    "id": id,
+                    "error": .object(["code": .int(-32601), "message": .string("Method not found")]),
+                ]))
+                return
+            }
+            continuation?.yield(.object(["jsonrpc": .string("2.0"), "id": id, "result": result]))
+        }
+    }
+
+    @Test("Start falls back to the initialize handshake when the server rejects server/discover")
+    func startFallsBackToHandshake() async throws {
+        let transport = DiscoverRejectingTransport()
+        let client = MCPClient(supervisor: .shared)
+        try await client.startWithTransport(transport, readyTimeout: 5, clientName: "test", clientVersion: "0")
+        defer { Task { await client.stop() } }
+
+        let result = try await client.callTool(name: "echo", arguments: .object([:]))
+        #expect(result.content.first?.text == "ok")
+        let methods = await transport.methods
+        #expect(Array(methods.prefix(2)) == ["server/discover", "initialize"])
+        #expect(methods.contains("tools/call"))
+    }
+
     @Test("Start probes the server and reports running") func startProbesAndReportsRunning() async throws {
         let (client, _) = try await makeFakeClient()
         let running = await client.isRunning

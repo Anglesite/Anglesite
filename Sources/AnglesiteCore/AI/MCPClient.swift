@@ -103,10 +103,14 @@ extension JSONValue: Encodable {
 /// The surface is intentionally narrow: `start(executable:…)` spawns a server over stdio (a
 /// ``StdioTransport``) or `connect(httpEndpoint:)` reaches one over Streamable HTTP (an
 /// ``HTTPTransport``, carried by `MCPTransportBridge`); `listTools()` and
-/// `callTool(name:arguments:)` cover what the app needs. The SDK client runs in stateless mode:
-/// no `initialize` handshake and no session; `start`/`connect` make one `server/discover` call,
-/// so they still fail when the server isn't answering, and every request carries the protocol
-/// version, client identity and client capabilities in its `_meta` envelope.
+/// `callTool(name:arguments:)` cover what the app needs. `start`/`connect` make one
+/// `server/discover` call, so they still fail when the server isn't answering. A server that
+/// answers it gets the stateless protocol: no `initialize` handshake and no session, and every
+/// request carries the protocol version, client identity and client capabilities in its `_meta`
+/// envelope. A server that answers it with a JSON-RPC error gets the `initialize` handshake
+/// instead (the SDK's `ProtocolMode.automatic` fallback): the sidecar's stdio server answers
+/// `server/discover` with -32601 and serves `initialize`, while its HTTP server serves
+/// `server/discover`.
 ///
 /// This type keeps what the SDK doesn't know about: the app's error cases, per-call deadlines,
 /// the crash-restart contract (calls in flight when the stdio server crashes fail with
@@ -118,7 +122,7 @@ public actor MCPClient {
     public enum MCPError: Error, Sendable, Equatable {
         /// No usable transport — `start(...)`/`connect(...)` hasn't run, failed, or a
         /// post-crash respawn hasn't come back up yet. (The case name predates the stateless
-        /// protocol; it means "not started", there is no initialize handshake anymore.)
+        /// protocol; it means "not started", whether or not the server took an `initialize`.)
         case notInitialized
         /// `start(...)`/`connect(...)` was called while a transport is already up; call
         /// ``MCPClient/stop()`` first.
@@ -220,17 +224,24 @@ public actor MCPClient {
     private var applyEditOpsCache: Set<String>?
 
     /// The MCP protocol revision this client speaks, and the one source of it in the app: the SDK
-    /// client is configured with it (`ProtocolMode.stateless(version:)`) and sends it in every
-    /// request's `_meta` envelope; over HTTP, ``HTTPTransport`` also sends it in the
+    /// client offers it in `server/discover` and sends it in every stateless request's `_meta`
+    /// envelope; over HTTP, ``HTTPTransport`` also sends it in the
     /// `MCP-Protocol-Version` header. `scripts/lib/mcp-protocol-version.sh` reads this line to
     /// stamp and check the vendored container image, so keep it a plain string literal.
     public static let protocolVersion = "2026-07-28"
 
-    /// Whether the linked Swift MCP SDK serves ``protocolVersion`` without a handshake. A test
-    /// asserts it, so an SDK update that drops the revision fails there rather than at connect.
-    static var sdkServesProtocolVersion: Bool { MCP.Version.stateless.contains(protocolVersion) }
+    /// Whether the linked Swift MCP SDK offers ``protocolVersion`` first. `ProtocolMode.automatic`
+    /// offers the SDK's newest stateless revision, so this must be it. A test asserts it, so an
+    /// SDK update that adds or drops a revision fails there rather than at connect.
+    static var sdkServesProtocolVersion: Bool { MCP.Version.stateless.first == protocolVersion }
 
     private var readyTimeout: TimeInterval = 10
+
+    /// The deadline for one `tools/call`: `NetworkTimeouts.mcpToolCallRequest`. A test that
+    /// cancels a call raises it, so a slow test runner can't turn the cancel into a timeout.
+    private(set) var toolCallTimeout: TimeInterval = NetworkTimeouts.mcpToolCallRequest
+
+    func setToolCallTimeout(_ timeout: TimeInterval) { toolCallTimeout = timeout }
 
     /// `supervisor`/`logCenter` are retained for the stdio path only — `start(...)` needs them
     /// to build a ``StdioTransport``. They're taken at construction even for an HTTP-only
@@ -300,8 +311,9 @@ public actor MCPClient {
             MCPTransportBridge(t), readyTimeout: readyTimeout, clientName: clientName, clientVersion: clientVersion)
     }
 
-    /// Shared start path: connect the SDK client in stateless mode, which sends one
-    /// `server/discover` and fails unless the server answers it within `readyTimeout`.
+    /// Shared start path: connect the SDK client, which sends one `server/discover` and fails
+    /// unless the server answers it within `readyTimeout`. A JSON-RPC error answer makes the SDK
+    /// fall back to the `initialize` handshake.
     func startWithSDKTransport(
         _ t: any MCP.Transport,
         readyTimeout: TimeInterval,
@@ -310,7 +322,8 @@ public actor MCPClient {
     ) async throws {
         if client != nil { throw MCPError.alreadyRunning }
         var configuration = MCP.Client.Configuration()
-        configuration.protocolMode = .stateless(version: Self.protocolVersion)
+        configuration.protocolMode = .automatic
+        configuration.discoveryTimeout = Self.duration(readyTimeout)
         // An input-required result is a flow this client doesn't drive; it surfaces as
         // `invalidResponse` from `callTool` (see `requireComplete`).
         configuration.multiRoundTrip = .disabled
@@ -333,8 +346,10 @@ public actor MCPClient {
     /// Fired by `ProcessSupervisor` after it restarts the crashed server. Requests in flight
     /// can never be answered: cancel them (they fail with ``MCPError/reconnecting``), then
     /// re-probe the fresh process. The SDK connection stays up across the restart, because
-    /// ``StdioTransport`` keeps one stream for every process it runs and the protocol is
-    /// stateless.
+    /// ``StdioTransport`` keeps one stream for every process it runs. The probe is `ping`
+    /// (`server/discover` on a stateless connection); a JSON-RPC error answer still proves a live
+    /// server. The fresh process gets no new `initialize`: the sidecar serves every method
+    /// without one.
     private func handleRespawn() async {
         guard let client else { return }
         respawnEpoch += 1
@@ -345,12 +360,24 @@ public actor MCPClient {
         let epoch = respawnEpoch
         let connection = connectionEpoch
         do {
-            _ = try await MCP.Client.withTimeout(Self.duration(readyTimeout)) {
-                try await client.discoverServer()
+            do {
+                try await MCP.Client.withTimeout(Self.duration(readyTimeout)) { try await client.ping() }
+            } catch let error as MCP.MCPError where Self.isServerAnswer(error) {
+                // A live server rejecting the probe is still a live server.
             }
             if respawnEpoch == epoch, connectionEpoch == connection { started = true }
         } catch {
             // Re-probe failed; stays stopped. The next call throws `.notInitialized`.
+        }
+    }
+
+    /// Whether `error` is a JSON-RPC error the server sent, rather than a transport failure.
+    static func isServerAnswer(_ error: MCP.MCPError) -> Bool {
+        switch error {
+        case .parseError, .invalidRequest, .methodNotFound, .invalidParams, .internalError, .serverError:
+            return true
+        default:
+            return false
         }
     }
 
@@ -452,7 +479,7 @@ public actor MCPClient {
             }
         }
         let sdkArguments = fields.mapValues(\.mcpValue)
-        let result = try await perform(timeout: NetworkTimeouts.mcpToolCallRequest) { client in
+        let result = try await perform(timeout: toolCallTimeout) { client in
             try await client.startToolCall(name: name, arguments: sdkArguments).value
         }
         // 2026-07-28 results carry a `resultType` discriminator (absent reads as "complete").
