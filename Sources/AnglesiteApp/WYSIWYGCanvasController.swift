@@ -95,6 +95,16 @@ final class WYSIWYGCanvasController {
         suggestions.remove(id: suggestion.id)
     }
 
+    /// The message for the last drop onto this canvas that didn't work (#2334) — a palette block,
+    /// a picture, a sound or a video file that found no place, couldn't be read or saved, or
+    /// whose insert was refused. `WYSIWYGDropFailureBanner` shows it over the preview until the
+    /// owner dismisses it or any later edit applies (`absorb(_:)`: a drop, a palette click,
+    /// typing, Undo; `adoptOutsideModel`: Insert ▸ Image…), so it never describes a page that has
+    /// since changed. A new
+    /// canvas (another page) starts with none.
+    /// Set through `reportDropFailure(_:)` and `dismissDropFailure()` (`WYSIWYGDropFailure.swift`).
+    var dropFailure: OwnerFacingCopy.Failure?
+
     /// Whether the WYSIWYG find bar is showing (#1588 Task 19) — `EditMenuSkeletonCommands`'s
     /// Edit ▸ Find dispatch flips this on; `WYSIWYGFindBar` flips it off.
     var isFindBarPresented = false
@@ -350,6 +360,8 @@ final class WYSIWYGCanvasController {
         switch result {
         case .applied(let newModel):
             model = newModel
+            // #2334: the page changed, so an older drop-failure message may no longer be true.
+            dropFailure = nil
             suggestions.prune(against: newModel)
             await runQualityGates(model: newModel)
         case .rejected(_, _, let freshModel):
@@ -395,6 +407,9 @@ final class WYSIWYGCanvasController {
 
     private func adoptOutsideModel(_ fresh: BlockModel, replacing previousVersion: String) async {
         model = fresh
+        // #2334: the page changed outside the canvas (Insert ▸ Image…, another editor), so an
+        // older drop-failure message may no longer be true.
+        dropFailure = nil
         suggestions.prune(against: fresh)
         if let selectedBlockId, fresh.blocks[selectedBlockId] == nil {
             self.selectedBlockId = nil

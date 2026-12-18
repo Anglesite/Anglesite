@@ -140,7 +140,7 @@ struct WYSIWYGMediaFileTests {
 
         await insertDroppedMedia(
             try fixture.ownerFile("Shop Tour.webm"), kind: .video, canvas: controller, siteDirectory: fixture.site
-        ) { WYSIWYGDropTargetPayload(parentId: rootParentID, slot: "main", index: 0) }
+        ) { .success(WYSIWYGDropTargetPayload(parentId: rootParentID, slot: "main", index: 0)) }
 
         let newId = try #require(controller.model.rootIds.first)
         let block = try #require(controller.model.blocks[newId])
@@ -148,6 +148,7 @@ struct WYSIWYGMediaFileTests {
         #expect(block.props["src"] == .string("/video/shop-tour.webm"))
         #expect(controller.selectedBlockId == newId)
         #expect(undoManager.undoActionName == "Add Video")
+        #expect(controller.dropFailure == nil)
     }
 
     @Test("a drop with no place to land inserts nothing and copies nothing into the site")
@@ -159,9 +160,11 @@ struct WYSIWYGMediaFileTests {
 
         await insertDroppedMedia(
             try fixture.ownerFile("episode.mp3"), kind: .audio, canvas: controller, siteDirectory: fixture.site
-        ) { nil }
+        ) { .failure(.editorNotReady) }
 
         #expect(controller.model.rootIds.isEmpty)
         #expect(!FileManager.default.fileExists(atPath: fixture.site.appendingPathComponent("public").path))
+        // #2334: the owner sees why, instead of nothing happening.
+        #expect(controller.dropFailure?.summary == "Anglesite couldn't add the sound here.")
     }
 }
