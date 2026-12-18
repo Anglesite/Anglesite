@@ -4,14 +4,14 @@ import Foundation
 
 /// A dedicated `URLProtocol` stub for this suite — its own type/instance, per the same
 /// cross-suite-concurrency rationale as `SafariMCPBridgeClientStubURLProtocol`
-/// (`Tests/AnglesiteCoreTests/SafariMCPBridgeClientTests.swift:5-10`). Unlike that stub, this one
-/// rewrites each queued response's `"id"` to match the incoming request's id before answering —
+/// (`Tests/AnglesiteCoreTests/SafariMCPBridgeClientTests.swift:5-10`). Request handling is shared
+/// in `MCPBridgeStub`, which sets each queued reply's `"id"` to the incoming request's —
 /// `SafariVerificationPass` calls a variable subset of tools per test (some capabilities are
-/// deliberately absent from `tools/list`), so hand-tracking exact JSON-RPC ids per scenario would
-/// make every test fragile to reordering. It also records each `tools/call`'s tool name, for the
+/// deliberately absent from `tools/list`), and the SDK picks its own ids, so tests never track
+/// JSON-RPC ids. This stub also records each `tools/call`'s tool name, for the
 /// read-only-by-construction assertion (issue #1944's resolved default 7).
 final class SafariVerificationPassStubURLProtocol: URLProtocol, @unchecked Sendable {
-    struct Response { let status: Int; let headers: [String: String]; let body: Data }
+    typealias Response = MCPBridgeStub.Response
     nonisolated(unsafe) static var queue: [Response] = []
     nonisolated(unsafe) static var capturedToolCallNames: [String] = []
 
@@ -21,42 +21,13 @@ final class SafariVerificationPassStubURLProtocol: URLProtocol, @unchecked Senda
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
-        // URLSession strips httpBody for custom protocols unless read via stream; capture both,
-        // matching `StubURLProtocol`'s identical fallback in `HTTPTransportTests.swift`.
-        let bodyData: Data
-        if let stream = request.httpBodyStream {
-            stream.open(); defer { stream.close() }
-            var data = Data(); var buf = [UInt8](repeating: 0, count: 4096)
-            while stream.hasBytesAvailable {
-                let n = stream.read(&buf, maxLength: buf.count)
-                if n <= 0 { break }
-                data.append(buf, count: n)
-            }
-            bodyData = data
-        } else {
-            bodyData = request.httpBody ?? Data()
-        }
-
-        let requestObject = (try? JSONSerialization.jsonObject(with: bodyData)) as? [String: Any]
-        if let method = requestObject?["method"] as? String, method == "tools/call",
-           let params = requestObject?["params"] as? [String: Any],
+        let message = MCPBridgeStub.message(of: request)
+        if message?["method"] as? String == "tools/call",
+           let params = message?["params"] as? [String: Any],
            let name = params["name"] as? String {
             Self.capturedToolCallNames.append(name)
         }
-
-        var response = Self.queue.isEmpty ? Response(status: 500, headers: [:], body: Data()) : Self.queue.removeFirst()
-        if let requestID = requestObject?["id"], !response.body.isEmpty,
-           var responseObject = (try? JSONSerialization.jsonObject(with: response.body)) as? [String: Any] {
-            responseObject["id"] = requestID
-            if let rewritten = try? JSONSerialization.data(withJSONObject: responseObject) {
-                response = Response(status: response.status, headers: response.headers, body: rewritten)
-            }
-        }
-
-        let http = HTTPURLResponse(url: request.url!, statusCode: response.status, httpVersion: "HTTP/1.1", headerFields: response.headers)!
-        client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
-        if !response.body.isEmpty { client?.urlProtocol(self, didLoad: response.body) }
-        client?.urlProtocolDidFinishLoading(self)
+        MCPBridgeStub.send(MCPBridgeStub.reply(to: request, message: message, queue: &Self.queue), for: request, on: self)
     }
 
     override func stopLoading() {}
@@ -72,30 +43,17 @@ struct SafariVerificationPassTests {
         return (pass, session)
     }
 
-    /// Queues the `initialize` → `notifications/initialized` → `tools/list` handshake, advertising
-    /// exactly `tools` as the server's catalog.
+    /// Queues the `initialize` and `tools/list` replies, advertising exactly `tools` as the
+    /// server's catalog. (`notifications/initialized` needs no reply: the stub answers it `202`.)
     private func enqueueHandshake(tools: [String]) {
         enqueueInitializeHandshake()
-        let toolsBody = try! JSONSerialization.data(withJSONObject: [
-            "jsonrpc": "2.0", "id": 2,
-            "result": ["tools": tools.map { ["name": $0] }],
-        ])
-        SafariVerificationPassStubURLProtocol.queue.append(.init(
-            status: 200, headers: ["Content-Type": "application/json"], body: toolsBody
-        ))
+        SafariVerificationPassStubURLProtocol.queue.append(MCPBridgeStub.toolsList(tools))
     }
 
-    /// Just `initialize` → `notifications/initialized`, so a test can queue its own `tools/list`
-    /// reply (or a failure) next.
+    /// Just the `initialize` reply, so a test can queue its own `tools/list` reply (or a failure)
+    /// next.
     private func enqueueInitializeHandshake() {
-        let initBody = try! JSONSerialization.data(withJSONObject: [
-            "jsonrpc": "2.0", "id": 1,
-            "result": ["protocolVersion": "2024-11-05", "serverInfo": ["name": "Safari"]],
-        ])
-        SafariVerificationPassStubURLProtocol.queue.append(.init(
-            status: 200, headers: ["Content-Type": "application/json", "Mcp-Session-Id": "sess-1"], body: initBody
-        ))
-        SafariVerificationPassStubURLProtocol.queue.append(.init(status: 202, headers: [:], body: Data()))
+        SafariVerificationPassStubURLProtocol.queue.append(MCPBridgeStub.initialize())
     }
 
     private func toolCallResponse(content: [[String: Any]], isError: Bool = false) -> SafariVerificationPassStubURLProtocol.Response {
@@ -195,8 +153,8 @@ struct SafariVerificationPassTests {
 
     @Test("tools/list failing throws PassError.toolListUnavailable, never navigateToolUnavailable",
           arguments: [
-            // An HTTP failure, and a 200 whose body has no `tools` array (ClientError.invalidResponse):
-            // the two failure shapes the stub can produce. The stub can't delay a reply, so the
+            // An HTTP failure, and a 200 whose result has no `tools` array (the SDK fails to decode
+            // it): the two failure shapes the stub can produce. The stub can't delay a reply, so the
             // timeout that motivated the case is covered by the same catch, not exercised here.
             SafariVerificationPassStubURLProtocol.Response(status: 500, headers: [:], body: Data()),
             SafariVerificationPassStubURLProtocol.Response(
