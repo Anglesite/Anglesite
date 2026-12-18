@@ -134,23 +134,31 @@ actor FakeGetPageModelTransport: MCPTransport {
 
     func send(_ message: JSONValue) async throws {
         guard case .object(let obj) = message, case .string(let method)? = obj["method"] else { return }
-        guard case .int(let id)? = obj["id"] else { return } // notifications get no response
+        guard let id = obj["id"] else { return } // notifications get no response
         switch method {
+        case "server/discover":
+            // The smallest valid 2026-07-28 answer, which `MCPClient.start`/`connect` require.
+            continuation?.yield(.object([
+                "jsonrpc": .string("2.0"),
+                "id": id,
+                "result": .object([
+                    "supportedVersions": .array([.string(MCPClient.protocolVersion)]),
+                    "capabilities": .object(["tools": .object([:])]),
+                ]),
+            ]))
         case "tools/call":
             continuation?.yield(.object([
                 "jsonrpc": .string("2.0"),
-                "id": .int(id),
+                "id": id,
                 "result": .object([
                     "content": .array([.object(["type": .string("text"), "text": .string(pageModelJSON)])]),
                     "isError": .bool(false),
                 ]),
             ]))
         default:
-            // Covers the `server/discover` ready probe too: any JSON-RPC response (error
-            // included) proves liveness, per `MCPClient.probeServerReady()`.
             continuation?.yield(.object([
                 "jsonrpc": .string("2.0"),
-                "id": .int(id),
+                "id": id,
                 "error": .object(["code": .int(-32601), "message": .string("method not found")]),
             ]))
         }

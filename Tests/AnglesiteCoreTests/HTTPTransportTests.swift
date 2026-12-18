@@ -5,7 +5,12 @@ import Foundation
 /// A URLProtocol that answers each POST to /mcp from a queue of canned responses, so HTTPTransport
 /// is tested without a real server. Responses are matched in FIFO order.
 final class StubURLProtocol: URLProtocol, @unchecked Sendable {
-    struct Response { let status: Int; let headers: [String: String]; let body: Data }
+    struct Response {
+        let status: Int; let headers: [String: String]; let body: Data
+        /// Replace the canned body's JSON-RPC `id` with the request's. The MCP SDK's client
+        /// sends random string ids, so a fixed id in a canned answer would never match.
+        var echoRequestID = false
+    }
     nonisolated(unsafe) static var queue: [Response] = []
     nonisolated(unsafe) static var lastRequestBodies: [Data] = []
     nonisolated(unsafe) static var lastSessionHeaders: [String?] = []
@@ -38,9 +43,17 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
         let r = Self.queue.isEmpty
             ? Response(status: 500, headers: [:], body: Data())
             : Self.queue.removeFirst()
+        var body = r.body
+        if r.echoRequestID, let requestBody = Self.lastRequestBodies.last,
+           let req = try? JSONSerialization.jsonObject(with: requestBody) as? [String: Any],
+           let id = req["id"],
+           var resp = try? JSONSerialization.jsonObject(with: body) as? [String: Any] {
+            resp["id"] = id
+            body = (try? JSONSerialization.data(withJSONObject: resp)) ?? body
+        }
         let http = HTTPURLResponse(url: request.url!, statusCode: r.status, httpVersion: "HTTP/1.1", headerFields: r.headers)!
         client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
-        if !r.body.isEmpty { client?.urlProtocol(self, didLoad: r.body) }
+        if !body.isEmpty { client?.urlProtocol(self, didLoad: body) }
         client?.urlProtocolDidFinishLoading(self)
     }
     override func stopLoading() {}
@@ -218,13 +231,15 @@ struct HTTPTransportTests {
         StubURLProtocol.queue.append(.init(
             status: 200,
             headers: ["Content-Type": "application/json"],
-            body: #"{"jsonrpc":"2.0","id":1,"result":{"supportedVersions":["2026-07-28"],"capabilities":{"tools":{}},"resultType":"complete"}}"#.data(using: .utf8)!
+            body: #"{"jsonrpc":"2.0","id":1,"result":{"supportedVersions":["2026-07-28"],"capabilities":{"tools":{}},"resultType":"complete"}}"#.data(using: .utf8)!,
+            echoRequestID: true
         ))
         // tools/list response
         StubURLProtocol.queue.append(.init(
             status: 200,
             headers: ["Content-Type": "application/json"],
-            body: #"{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"echo","description":"E","inputSchema":{"type":"object"}}],"resultType":"complete","ttlMs":0,"cacheScope":"private"}}"#.data(using: .utf8)!
+            body: #"{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"echo","description":"E","inputSchema":{"type":"object"}}],"resultType":"complete","ttlMs":0,"cacheScope":"private"}}"#.data(using: .utf8)!,
+            echoRequestID: true
         ))
 
         let config = URLSessionConfiguration.ephemeral

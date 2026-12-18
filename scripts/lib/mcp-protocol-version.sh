@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Extracts the MCP protocol version this app build expects — the single source of truth is
-# `MCPClient.protocolVersion` in Sources/AnglesiteCore/AI/MCPClient.swift. Shared by
+# `MCPClient.protocolVersion` in Sources/AnglesiteCore/AI/MCPClient.swift. Since #2548 that value
+# also configures the Swift MCP SDK's client (stateless mode), and MCPClientTests checks that the
+# linked SDK serves it, so the stamp below always names the version the app really speaks. Shared by
 # vendor-container-image.sh (stamps Resources/container-image/vendor-manifest.json with the
 # version in effect at vendor time) and check-container-resources.sh (compares that stamp
 # against the current value on every build, so a protocol bump that outpaces a locally vendored

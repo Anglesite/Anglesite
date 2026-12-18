@@ -67,7 +67,7 @@ final class AppliesEditEndToEndTests {
             arguments: [serverPath.path],
             environment: ["ANGLESITE_PROJECT_ROOT": tmpSite.path],
             source: "mcp:e2e",
-            readyTimeout: 15
+            readyTimeout: 120  // loaded CI runners can take most of a minute to boot Node
         )
         defer { Task { await mcp.stop() } }
 
@@ -133,7 +133,7 @@ final class AppliesEditEndToEndTests {
             arguments: [serverPath.path],
             environment: ["ANGLESITE_PROJECT_ROOT": tmpSite.path],
             source: "mcp:e2e-dryrun",
-            readyTimeout: 15
+            readyTimeout: 120  // loaded CI runners can take most of a minute to boot Node
         )
         defer { Task { await mcp.stop() } }
 
@@ -210,7 +210,7 @@ final class AppliesEditEndToEndTests {
             arguments: [serverPath.path],
             environment: ["ANGLESITE_PROJECT_ROOT": tmpSite.path],
             source: "mcp:e2e-insert-block",
-            readyTimeout: 15
+            readyTimeout: 120  // loaded CI runners can take most of a minute to boot Node
         )
         defer { Task { await mcp.stop() } }
 

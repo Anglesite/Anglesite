@@ -7,10 +7,9 @@ import Foundation
 /// subprocess-spawning suites under `swift test --parallel`. See #609 / #610.
 @Suite(.serialized)
 struct MCPClientTests {
-    /// In-process fake `MCPTransport` implementing `tools/list` / `tools/call` (stateless
-    /// 2026-07-28 — no `initialize`; unknown methods, including the `server/discover` ready
-    /// probe, get `-32601`, which the client accepts as proof of life) with no subprocess, no
-    /// pipes, and no wall-clock dependency — responses are yielded synchronously from `send(_:)`.
+    /// In-process fake `MCPTransport` implementing `server/discover` / `tools/list` /
+    /// `tools/call` (stateless 2026-07-28 — no `initialize`; other methods get `-32601`) with no
+    /// subprocess, no pipes, and no wall-clock dependency — responses are yielded synchronously from `send(_:)`.
     /// This is the event-driven fix #609 asked for: the CI flake was CPU contention delaying a
     /// real python3 interpreter's startup past a fixed timeout, and the fix is to not depend on
     /// process scheduling at all for tests that aren't actually exercising subprocess behavior.
@@ -20,11 +19,20 @@ struct MCPClientTests {
     private actor FakeMCPServerTransport: MCPTransport {
         private var continuation: AsyncStream<JSONValue>.Continuation?
         private let stream: AsyncStream<JSONValue>
+        /// When set, every `tools/list` page points at the same `nextCursor`, like a buggy server.
+        private let loopingCursor: Bool
+        /// When set, `tools/list` also lists entries the SDK's typed `Tool` can't decode (no
+        /// `name`, a non-string `name`) and one with no `inputSchema`.
+        private let malformedTools: Bool
+        /// How many `tools/call` requests reached the server.
+        private(set) var toolCallCount = 0
 
-        init() {
+        init(loopingCursor: Bool = false, malformedTools: Bool = false) {
             var cont: AsyncStream<JSONValue>.Continuation!
             stream = AsyncStream { cont = $0 }
             continuation = cont
+            self.loopingCursor = loopingCursor
+            self.malformedTools = malformedTools
         }
 
         func open() async throws {}
@@ -33,7 +41,7 @@ struct MCPClientTests {
 
         func send(_ message: JSONValue) async throws {
             guard case .object(let obj) = message, case .string(let method)? = obj["method"] else { return }
-            guard case .int(let id)? = obj["id"] else { return }  // notifications get no response
+            guard let id = obj["id"] else { return }  // notifications get no response
             // Stateless spec: every request carries the _meta envelope with the protocol version.
             guard case .object(let params)? = obj["params"],
                   case .object(let meta)? = params["_meta"],
@@ -43,30 +51,41 @@ struct MCPClientTests {
                 return
             }
             switch method {
+            case "server/discover":
+                continuation?.yield(MCPClientTests.discoverResponse(id: id))
             case "tools/list":
+                var result: [String: JSONValue] = ["tools": .array([
+                    .object([
+                        "name": .string("echo"),
+                        "description": .string("Echoes back"),
+                        "inputSchema": .object([
+                            "type": .string("object"),
+                            "properties": .object(["text": .object(["type": .string("string")])]),
+                        ]),
+                    ]),
+                ])]
+                if malformedTools, case .array(var tools)? = result["tools"] {
+                    tools.append(.object(["description": .string("no name")]))
+                    tools.append(.object(["name": .int(5), "inputSchema": .object([:])]))
+                    tools.append(.object(["name": .string("bare")]))
+                    result["tools"] = .array(tools)
+                }
+                if loopingCursor { result["nextCursor"] = .string("same") }
                 continuation?.yield(.object([
                     "jsonrpc": .string("2.0"),
-                    "id": .int(id),
-                    "result": .object(["tools": .array([
-                        .object([
-                            "name": .string("echo"),
-                            "description": .string("Echoes back"),
-                            "inputSchema": .object([
-                                "type": .string("object"),
-                                "properties": .object(["text": .object(["type": .string("string")])]),
-                            ]),
-                        ]),
-                    ])]),
+                    "id": id,
+                    "result": .object(result),
                 ]))
             case "tools/call":
+                toolCallCount += 1
                 if case .string(let name)? = params["name"], name == "needs-input" {
                     // MRTR interim result: a flow this client doesn't drive — must throw.
                     continuation?.yield(.object([
                         "jsonrpc": .string("2.0"),
-                        "id": .int(id),
+                        "id": id,
                         "result": .object([
                             "resultType": .string("input_required"),
-                            "inputRequests": .array([]),
+                            "inputRequests": .object([:]),  // the spec's shape: a map of key to request
                         ]),
                     ]))
                     return
@@ -81,7 +100,7 @@ struct MCPClientTests {
                 }()
                 continuation?.yield(.object([
                     "jsonrpc": .string("2.0"),
-                    "id": .int(id),
+                    "id": id,
                     "result": .object([
                         "content": .array([.object(["type": .string("text"), "text": .string(text)])]),
                         "isError": .bool(false),
@@ -92,10 +111,10 @@ struct MCPClientTests {
             }
         }
 
-        private func errorResponse(id: Int, code: Int, message: String) -> JSONValue {
+        private func errorResponse(id: JSONValue, code: Int, message: String) -> JSONValue {
             .object([
                 "jsonrpc": .string("2.0"),
-                "id": .int(id),
+                "id": id,
                 "error": .object(["code": .int(code), "message": .string(message)]),
             ])
         }
@@ -123,12 +142,14 @@ struct MCPClientTests {
 
         func send(_ message: JSONValue) async throws {
             guard case .object(let obj) = message, case .string(let method)? = obj["method"] else { return }
-            guard case .int(let id)? = obj["id"] else { return }
+            guard let id = obj["id"] else { return }
             switch method {
+            case "server/discover":
+                continuation?.yield(MCPClientTests.discoverResponse(id: id))
             case "tools/list":
                 continuation?.yield(.object([
                     "jsonrpc": .string("2.0"),
-                    "id": .int(id),
+                    "id": id,
                     "result": .object(["tools": .array([
                         .object([
                             "name": .string("apply_edit"),
@@ -148,7 +169,7 @@ struct MCPClientTests {
             case "tools/call":
                 continuation?.yield(.object([
                     "jsonrpc": .string("2.0"),
-                    "id": .int(id),
+                    "id": id,
                     "result": .object([
                         "content": .array([.object(["type": .string("text"), "text": .string("applied")])]),
                         "isError": .bool(false),
@@ -157,19 +178,30 @@ struct MCPClientTests {
             default:
                 continuation?.yield(.object([
                     "jsonrpc": .string("2.0"),
-                    "id": .int(id),
+                    "id": id,
                     "error": .object(["code": .int(-32601), "message": .string("method not found")]),
                 ]))
             }
         }
     }
 
+    /// The smallest valid 2026-07-28 `server/discover` answer, which `start`/`connect` require.
+    static func discoverResponse(id: JSONValue) -> JSONValue {
+        .object([
+            "jsonrpc": .string("2.0"),
+            "id": id,
+            "result": .object([
+                "supportedVersions": .array([.string(MCPClient.protocolVersion)]),
+                "capabilities": .object(["tools": .object([:])]),
+            ]),
+        ])
+    }
+
     /// Fake server that handles one `crash` tool call (responds, then `exit(1)`) so the supervisor
     /// restarts it. The fresh instance behaves like the standard fake server. Lets us exercise
     /// reconnect — genuinely needs a real subprocess since it tests `ProcessSupervisor`'s
     /// crash-detection and restart, not just JSON-RPC request/response shape. Stateless: no
-    /// `initialize` branch — the client's `server/discover` ready probe falls to the `-32601`
-    /// method-not-found reply, which the client accepts as proof of life.
+    /// `initialize` branch; it answers the client's `server/discover` probe.
     private static let crashOnceServerScript = """
     import sys, json
     for line in sys.stdin:
@@ -184,7 +216,9 @@ struct MCPClientTests {
         rid = msg.get("id")
         if rid is None:
             continue
-        if method == "tools/list":
+        if method == "server/discover":
+            resp = {"jsonrpc":"2.0","id":rid,"result":{"supportedVersions":["2026-07-28"],"capabilities":{"tools":{}}}}
+        elif method == "tools/list":
             resp = {"jsonrpc":"2.0","id":rid,"result":{"tools":[{"name":"echo","description":"Echoes back","inputSchema":{"type":"object"}}]}}
         elif method == "tools/call":
             params = msg.get("params", {})
@@ -218,11 +252,79 @@ struct MCPClientTests {
         return URL(fileURLWithPath: "/usr/bin/python3")
     }()
 
-    private func makeFakeClient() async throws -> (MCPClient, FakeMCPServerTransport) {
-        let transport = FakeMCPServerTransport()
+    private func makeFakeClient(
+        loopingCursor: Bool = false,
+        malformedTools: Bool = false
+    ) async throws -> (MCPClient, FakeMCPServerTransport) {
+        let transport = FakeMCPServerTransport(loopingCursor: loopingCursor, malformedTools: malformedTools)
         let client = MCPClient(supervisor: .shared)
         try await client.startWithTransport(transport, readyTimeout: 5, clientName: "test", clientVersion: "0")
         return (client, transport)
+    }
+
+    @Test("the linked MCP SDK serves the protocol version the app stamps on its container image")
+    func sdkServesProtocolVersion() {
+        #expect(MCPClient.sdkServesProtocolVersion)
+    }
+
+    /// Like the sidecar's stdio server: answers `server/discover` with -32601 and serves the
+    /// `initialize` handshake and `tools/call`.
+    private actor DiscoverRejectingTransport: MCPTransport {
+        private var continuation: AsyncStream<JSONValue>.Continuation?
+        private let stream: AsyncStream<JSONValue>
+        private(set) var methods: [String] = []
+
+        init() {
+            var cont: AsyncStream<JSONValue>.Continuation!
+            stream = AsyncStream { cont = $0 }
+            continuation = cont
+        }
+
+        func open() async throws {}
+        nonisolated func inbound() -> AsyncStream<JSONValue> { stream }
+        func close() async { continuation?.finish() }
+
+        func send(_ message: JSONValue) async throws {
+            guard case .object(let obj) = message, case .string(let method)? = obj["method"] else { return }
+            methods.append(method)
+            guard let id = obj["id"] else { return }
+            let result: JSONValue
+            switch method {
+            case "initialize":
+                result = .object([
+                    "protocolVersion": .string("2025-11-25"),
+                    "capabilities": .object(["tools": .object([:])]),
+                    "serverInfo": .object(["name": .string("stdio-sidecar"), "version": .string("1")]),
+                ])
+            case "tools/call":
+                result = .object([
+                    "content": .array([.object(["type": .string("text"), "text": .string("ok")])]),
+                    "isError": .bool(false),
+                ])
+            default:
+                continuation?.yield(.object([
+                    "jsonrpc": .string("2.0"),
+                    "id": id,
+                    "error": .object(["code": .int(-32601), "message": .string("Method not found")]),
+                ]))
+                return
+            }
+            continuation?.yield(.object(["jsonrpc": .string("2.0"), "id": id, "result": result]))
+        }
+    }
+
+    @Test("Start falls back to the initialize handshake when the server rejects server/discover")
+    func startFallsBackToHandshake() async throws {
+        let transport = DiscoverRejectingTransport()
+        let client = MCPClient(supervisor: .shared)
+        try await client.startWithTransport(transport, readyTimeout: 5, clientName: "test", clientVersion: "0")
+        defer { Task { await client.stop() } }
+
+        let result = try await client.callTool(name: "echo", arguments: .object([:]))
+        #expect(result.content.first?.text == "ok")
+        let methods = await transport.methods
+        #expect(Array(methods.prefix(2)) == ["server/discover", "initialize"])
+        #expect(methods.contains("tools/call"))
     }
 
     @Test("Start probes the server and reports running") func startProbesAndReportsRunning() async throws {
@@ -243,6 +345,41 @@ struct MCPClientTests {
         #expect(tools.first?.name == "echo")
         #expect(tools.first?.description == "Echoes back")
         #expect(tools.first?.inputSchema != nil)
+    }
+
+    @Test("List tools stops when the server repeats a cursor") func listToolsStopsOnRepeatedCursor() async throws {
+        let (client, _) = try await makeFakeClient(loopingCursor: true)
+        defer { Task { await client.stop() } }
+
+        await #expect(throws: MCPClient.MCPError.invalidResponse("tools/list pagination did not terminate")) {
+            _ = try await client.listTools()
+        }
+    }
+
+    @Test("List tools drops malformed entries and keeps the rest")
+    func listToolsDropsMalformedEntries() async throws {
+        let (client, _) = try await makeFakeClient(malformedTools: true)
+        defer { Task { await client.stop() } }
+
+        let tools = try await client.listTools()
+        #expect(tools.map(\.name) == ["echo", "bare"])
+        #expect(tools.first?.inputSchema != nil)
+        #expect(tools.last?.inputSchema == nil)
+        #expect(tools.last?.description == nil)
+    }
+
+    @Test("Call tool refuses arguments that aren't a JSON object")
+    func callToolRefusesNonObjectArguments() async throws {
+        let (client, transport) = try await makeFakeClient()
+        defer { Task { await client.stop() } }
+
+        for arguments: JSONValue in [.array([.string("hello")]), .string("hello"), .null] {
+            await #expect(throws: MCPClient.MCPError.invalidResponse("tools/call arguments must be a JSON object")) {
+                _ = try await client.callTool(name: "echo", arguments: arguments)
+            }
+        }
+        let calls = await transport.toolCallCount
+        #expect(calls == 0)
     }
 
     @Test("Call tool returns text content") func callToolReturnsTextContent() async throws {

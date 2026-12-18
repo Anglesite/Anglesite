@@ -59,10 +59,12 @@ let includeContainer = false
 // GitInitRunner/NativeContentOperations keep the plain subprocess-git path as their
 // #if !canImport(Darwin) branch, which is correct there, not just a fallback.
 // Official Swift SDK for MCP (#2548): the app's MCP client (container sidecar + Safari bridge)
-// runs on its `Client`. Portable, so it is in the Linux set too.
+// runs on its `Client`. Portable, so it is in the Linux set too. `Logging` is swift-log, which the
+// SDK's `Transport` protocol names in its `logger` requirement (StdioTransport conforms to it).
 var anglesiteCoreDependencies: [Target.Dependency] = [
     "AnglesiteSiteModel",
     .product(name: "MCP", package: "swift-sdk"),
+    .product(name: "Logging", package: "swift-log"),
 ]
 #if canImport(Darwin)
 anglesiteCoreDependencies.append(.product(name: "SwiftGit2", package: "SwiftGit2"))
@@ -411,19 +413,22 @@ packageTargets.append(contentsOf: [
         dependencies: [
             "AnglesiteCore",
             .product(name: "WebRTC", package: "WebRTC"),
+            // WebRTCTransport conforms to the MCP SDK's `Transport` (#2548).
+            .product(name: "MCP", package: "swift-sdk"),
+            .product(name: "Logging", package: "swift-log"),
         ],
         path: "Sources/AnglesiteP2P",
         swiftSettings: strictConcurrency
     ),
     .executableTarget(
         name: "anglesite-p2p-demo",
-        dependencies: ["AnglesiteP2P"],
+        dependencies: ["AnglesiteP2P", .product(name: "MCP", package: "swift-sdk")],
         path: "Sources/anglesite-p2p-demo",
         swiftSettings: strictConcurrency
     ),
     .testTarget(
         name: "AnglesiteP2PTests",
-        dependencies: ["AnglesiteP2P", "AnglesiteTestSupport"],
+        dependencies: ["AnglesiteP2P", "AnglesiteTestSupport", .product(name: "MCP", package: "swift-sdk")],
         path: "Tests/AnglesiteP2PTests",
         swiftSettings: strictConcurrency,
         linkerSettings: webRTCTestRPath
@@ -450,7 +455,7 @@ packageTargets.append(contentsOf: [
     ),
     .testTarget(
         name: "AnglesiteRemoteTests",
-        dependencies: ["AnglesiteRemote", "AnglesiteCore", "AnglesiteTestSupport"],
+        dependencies: ["AnglesiteRemote", "AnglesiteCore", "AnglesiteTestSupport", .product(name: "MCP", package: "swift-sdk")],
         path: "Tests/AnglesiteRemoteTests",
         swiftSettings: strictConcurrency,
         linkerSettings: webRTCTestRPath
@@ -502,6 +507,12 @@ packageDependencies.append(
 // policy below (SwiftGit2 / STTextView): deliberate bumps only.
 packageDependencies.append(
     .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", revision: "b91d1f08f156dafb5028e59f652b02a2ead029fa")
+)
+// swift-log, named directly because the SDK's `Transport` protocol requires a `Logging.Logger`
+// (#2548). Already in the graph through the SDK; pinned to the commit of tag 1.15.0, the version
+// the SDK resolved to, under the same revision-pin policy.
+packageDependencies.append(
+    .package(url: "https://github.com/apple/swift-log.git", revision: "3ffafb9722d5d918c614feb496c8789a3b59d222")
 )
 
 #if canImport(Darwin)

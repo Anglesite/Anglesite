@@ -3,7 +3,7 @@ import Foundation
 /// `ACPTransport` over a local ACP agent process running inside the site's own container —
 /// launched via `LocalContainerControl.execInteractive`, alongside the dev server and MCP sidecar
 /// (not a host `ProcessSupervisor` subprocess; see the ACP agent settings design spec §3 for why
-/// neither existing `MCPTransport` conformer fits this). Each `send` writes one newline-framed
+/// neither MCP transport fits this). Each `send` writes one newline-framed
 /// JSON-RPC message to the guest process's stdin; `inbound()` parses each stdout line as a
 /// `JSONValue`. Every line on BOTH streams also flows to `LogCenter` ("logs are sacred" — every
 /// spawned subprocess streams stdout+stderr into the debug pane, matching `StdioTransport`'s

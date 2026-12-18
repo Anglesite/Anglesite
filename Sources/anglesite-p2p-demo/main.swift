@@ -1,6 +1,7 @@
 import Foundation
 import AnglesiteCore
 import AnglesiteP2P
+import MCP
 
 // Two-process E2E driver for the Anywhere-runtime transport core (#1208 P0). This is the CLI
 // that `TwoProcessE2ETests` spawns twice (a host process and a client process) to prove a page
@@ -42,10 +43,12 @@ case "client":
     guard !page.isEmpty else { die("empty page body") }
 
     let transport = WebRTCTransport(connection: peer)
-    try await transport.send(.object(["jsonrpc": .string("2.0"), "id": .int(1), "method": .string("initialize")]))
-    var it = transport.inbound().makeAsyncIterator()
-    guard await it.next() != nil else { die("no MCP reply") }
-    await transport.close()
+    try await transport.connect()
+    let initialize = Data(#"{"jsonrpc":"2.0","id":1,"method":"initialize"}"#.utf8)
+    try await transport.send(initialize, options: TransportSendOptions())
+    var it = await transport.receive().makeAsyncIterator()
+    guard (try? await it.next()) != nil else { die("no MCP reply") }
+    await transport.disconnect()
 
     // Beyond the literal brief: don't just trust that closing tears down cleanly — prove it.
     // Close the peer, then confirm a *new* bridge request over it fails.
