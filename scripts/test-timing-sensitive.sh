@@ -39,4 +39,5 @@ cd "$(dirname "$0")/.."
 source scripts/lib/timing-sensitive-tests.sh
 
 echo "Running timing-sensitive suites in isolation: $TIMING_SENSITIVE_TEST_FILTER"
-exec swift test -c debug --filter "$TIMING_SENSITIVE_TEST_FILTER" "$@"
+export SWIFT_BACKTRACE=enable=yes,interactive=no,color=no
+exec swift test -c debug --no-parallel --filter "$TIMING_SENSITIVE_TEST_FILTER" "$@"
