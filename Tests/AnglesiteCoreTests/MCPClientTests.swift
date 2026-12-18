@@ -21,12 +21,18 @@ struct MCPClientTests {
         private let stream: AsyncStream<JSONValue>
         /// When set, every `tools/list` page points at the same `nextCursor`, like a buggy server.
         private let loopingCursor: Bool
+        /// When set, `tools/list` also lists entries the SDK's typed `Tool` can't decode (no
+        /// `name`, a non-string `name`) and one with no `inputSchema`.
+        private let malformedTools: Bool
+        /// How many `tools/call` requests reached the server.
+        private(set) var toolCallCount = 0
 
-        init(loopingCursor: Bool = false) {
+        init(loopingCursor: Bool = false, malformedTools: Bool = false) {
             var cont: AsyncStream<JSONValue>.Continuation!
             stream = AsyncStream { cont = $0 }
             continuation = cont
             self.loopingCursor = loopingCursor
+            self.malformedTools = malformedTools
         }
 
         func open() async throws {}
@@ -58,6 +64,12 @@ struct MCPClientTests {
                         ]),
                     ]),
                 ])]
+                if malformedTools, case .array(var tools)? = result["tools"] {
+                    tools.append(.object(["description": .string("no name")]))
+                    tools.append(.object(["name": .int(5), "inputSchema": .object([:])]))
+                    tools.append(.object(["name": .string("bare")]))
+                    result["tools"] = .array(tools)
+                }
                 if loopingCursor { result["nextCursor"] = .string("same") }
                 continuation?.yield(.object([
                     "jsonrpc": .string("2.0"),
@@ -65,6 +77,7 @@ struct MCPClientTests {
                     "result": .object(result),
                 ]))
             case "tools/call":
+                toolCallCount += 1
                 if case .string(let name)? = params["name"], name == "needs-input" {
                     // MRTR interim result: a flow this client doesn't drive — must throw.
                     continuation?.yield(.object([
@@ -239,8 +252,11 @@ struct MCPClientTests {
         return URL(fileURLWithPath: "/usr/bin/python3")
     }()
 
-    private func makeFakeClient(loopingCursor: Bool = false) async throws -> (MCPClient, FakeMCPServerTransport) {
-        let transport = FakeMCPServerTransport(loopingCursor: loopingCursor)
+    private func makeFakeClient(
+        loopingCursor: Bool = false,
+        malformedTools: Bool = false
+    ) async throws -> (MCPClient, FakeMCPServerTransport) {
+        let transport = FakeMCPServerTransport(loopingCursor: loopingCursor, malformedTools: malformedTools)
         let client = MCPClient(supervisor: .shared)
         try await client.startWithTransport(transport, readyTimeout: 5, clientName: "test", clientVersion: "0")
         return (client, transport)
@@ -278,6 +294,32 @@ struct MCPClientTests {
         await #expect(throws: MCPClient.MCPError.invalidResponse("tools/list pagination did not terminate")) {
             _ = try await client.listTools()
         }
+    }
+
+    @Test("List tools drops malformed entries and keeps the rest")
+    func listToolsDropsMalformedEntries() async throws {
+        let (client, _) = try await makeFakeClient(malformedTools: true)
+        defer { Task { await client.stop() } }
+
+        let tools = try await client.listTools()
+        #expect(tools.map(\.name) == ["echo", "bare"])
+        #expect(tools.first?.inputSchema != nil)
+        #expect(tools.last?.inputSchema == nil)
+        #expect(tools.last?.description == nil)
+    }
+
+    @Test("Call tool refuses arguments that aren't a JSON object")
+    func callToolRefusesNonObjectArguments() async throws {
+        let (client, transport) = try await makeFakeClient()
+        defer { Task { await client.stop() } }
+
+        for arguments: JSONValue in [.array([.string("hello")]), .string("hello"), .null] {
+            await #expect(throws: MCPClient.MCPError.invalidResponse("tools/call arguments must be a JSON object")) {
+                _ = try await client.callTool(name: "echo", arguments: arguments)
+            }
+        }
+        let calls = await transport.toolCallCount
+        #expect(calls == 0)
     }
 
     @Test("Call tool returns text content") func callToolReturnsTextContent() async throws {

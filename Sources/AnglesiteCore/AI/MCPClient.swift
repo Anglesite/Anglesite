@@ -123,8 +123,8 @@ public actor MCPClient {
         /// `start(...)`/`connect(...)` was called while a transport is already up; call
         /// ``MCPClient/stop()`` first.
         case alreadyRunning
-        /// The server replied with JSON the client can't interpret; carries a description of
-        /// what was missing.
+        /// The server replied with JSON the client can't interpret, or a `tools/call` was given
+        /// arguments that aren't a JSON object; carries a description of what was wrong.
         case invalidResponse(String)
         /// The server answered with a JSON-RPC error object, forwarded verbatim.
         case rpcError(code: Int, message: String)
@@ -357,9 +357,35 @@ public actor MCPClient {
     /// The most `tools/list` pages ``listTools()`` follows before it gives up.
     static let maxToolPages = 50
 
-    /// Fetches the server's tool catalog, following `nextCursor` pages. A cursor that repeats,
-    /// or more than ``maxToolPages`` pages, throws ``MCPError/invalidResponse(_:)`` rather than
-    /// paging until the timeout.
+    /// `tools/list` with each tool kept as a raw value. The SDK's ``MCP/ListTools`` decodes every
+    /// entry as ``MCP/Tool``, which needs `name` and `inputSchema`, so one malformed entry would
+    /// fail the whole catalog (and with it the `apply_edit` op gate). Decoding the entries one by
+    /// one keeps the old client's behavior: a bad entry is dropped, the rest are kept.
+    enum LenientListTools: MCP.Method {
+        static let name = ListTools.name
+        typealias Parameters = ListTools.Parameters
+
+        struct Result: Codable, Hashable, Sendable {
+            var tools: [MCP.Value]
+            var nextCursor: String?
+        }
+    }
+
+    /// One `tools/list` entry as a ``ToolDescriptor``, or `nil` when it has no string `name`.
+    /// `description` must be a string to be kept; `inputSchema` may be absent.
+    static func toolDescriptor(_ entry: MCP.Value) -> ToolDescriptor? {
+        guard case .object(let fields) = entry, case .string(let name)? = fields["name"] else { return nil }
+        let description: String? = {
+            if case .string(let text)? = fields["description"] { return text }
+            return nil
+        }()
+        return ToolDescriptor(name: name, description: description, inputSchema: fields["inputSchema"].map { JSONValue($0) })
+    }
+
+    /// Fetches the server's tool catalog, following `nextCursor` pages. An entry without a string
+    /// `name` is dropped rather than failing the catalog. A cursor that repeats, or more than
+    /// ``maxToolPages`` pages, throws ``MCPError/invalidResponse(_:)`` rather than paging until
+    /// the timeout.
     public func listTools() async throws -> [ToolDescriptor] {
         try await perform(timeout: NetworkTimeouts.mcpToolsListRequest) { client in
             var tools: [ToolDescriptor] = []
@@ -371,10 +397,8 @@ public actor MCPClient {
                 guard pages <= Self.maxToolPages else {
                     throw MCPError.invalidResponse("tools/list pagination did not terminate")
                 }
-                let page = try await client.listTools(cursor: cursor)
-                tools += page.tools.map {
-                    ToolDescriptor(name: $0.name, description: $0.description, inputSchema: JSONValue($0.inputSchema))
-                }
+                let page = try await client.perform(LenientListTools.request(.init(cursor: cursor)))
+                tools += page.tools.compactMap(Self.toolDescriptor)
                 cursor = page.nextCursor
                 if let next = cursor, !seenCursors.insert(next).inserted {
                     throw MCPError.invalidResponse("tools/list pagination did not terminate")
@@ -416,16 +440,18 @@ public actor MCPClient {
     /// awaiting surfaces as `CancellationError`.
     public func callTool(name: String, arguments: JSONValue = .object([:])) async throws -> ToolCallResult {
         guard started else { throw MCPError.notInitialized }
+        // MCP `tools/call` arguments are a JSON object. Refuse anything else here rather than
+        // send the call with no arguments, which would run the tool with its defaults.
+        guard case .object(let fields) = arguments else {
+            throw MCPError.invalidResponse("tools/call arguments must be a JSON object")
+        }
         try Task.checkCancellation()   // pre-call guard: never send for an already-cancelled task
-        if name == "apply_edit", case .object(let args) = arguments, case .string(let op)? = args["op"] {
+        if name == "apply_edit", case .string(let op)? = fields["op"] {
             if let supportedOps = await cachedApplyEditOps(), !supportedOps.contains(op) {
                 throw MCPError.unsupportedOp(op: op)
             }
         }
-        let sdkArguments: [String: MCP.Value]? = {
-            if case .object(let fields) = arguments { return fields.mapValues(\.mcpValue) }
-            return nil
-        }()
+        let sdkArguments = fields.mapValues(\.mcpValue)
         let result = try await perform(timeout: NetworkTimeouts.mcpToolCallRequest) { client in
             try await client.startToolCall(name: name, arguments: sdkArguments).value
         }
