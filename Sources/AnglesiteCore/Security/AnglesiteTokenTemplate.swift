@@ -79,10 +79,10 @@ public enum AnglesiteTokenTemplate {
     /// objects ``WorkerIssuesAutomationProvisioner`` makes (notification webhook, notification
     /// policy, Workers Issues automation), per Cloudflare's API schema. The key was checked
     /// against the live token-creation form on Dec 17, 2026 (#2536). It's in the token template
-    /// but not yet in ``oauthScope``: see ``tokenOnlyKeys``.
+    /// but not yet in ``oauthScope``: see `tokenOnlyKeys`.
     public static let observabilityPermissionGroup: (key: String, type: String) = ("observability", "edit")
 
-    /// The OAuth `scope` string covering every permission group above except ``tokenOnlyKeys``.
+    /// The OAuth `scope` string covering every permission group above except `tokenOnlyKeys`.
     /// Cloudflare's self-managed OAuth scope names equal API-token permission-group names, so this
     /// is the same list, space-joined per OAuth's multi-scope convention — not a separately
     /// maintained vocabulary.
