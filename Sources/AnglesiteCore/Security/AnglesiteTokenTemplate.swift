@@ -61,13 +61,18 @@ public enum AnglesiteTokenTemplate {
 
     /// Keys the dashboard prefill accepts that aren't yet confirmed as scopes on the registered
     /// OAuth client. ``oauthScope`` leaves them out, because an unknown scope fails the whole
-    /// sign-in with `invalid_scope`. A key leaves this set once the client lists its scope.
+    /// sign-in with `invalid_scope`. A key leaves this set once the client lists its scope. When
+    /// one does, update `CloudflareOAuthSignInView.accessExplanation` too, so the consent text
+    /// names what the new scope is for.
     static let tokenOnlyKeys: Set<String> = [observabilityPermissionGroup.key]
 
     /// The Artifacts permission group (#1266) — deliberately **not** in ``permissionGroups`` yet.
-    /// The key is an unverified private-beta assumption, and an unknown key in the dashboard
-    /// prefill would break token creation for everyone. Slice 3 appends this once verified,
-    /// which extends ``oauthScope`` and ``createTokenURL`` automatically.
+    /// The key is an unverified private-beta assumption. On the live token-creation form (checked
+    /// Dec 17, 2026), keys the form didn't fill in were skipped quietly and the rest still loaded,
+    /// so in the prefill an unknown key only leaves the token without that permission. But
+    /// ``oauthScope`` is built from the same list, and an unknown scope fails the whole OAuth
+    /// sign-in with `invalid_scope`. Slice 3 appends this once verified, which extends
+    /// ``oauthScope`` and ``createTokenURL`` automatically.
     public static let artifactsPermissionGroup: (key: String, type: String) = ("artifacts", "edit")
 
     /// The Observability permission group (#2095). "Observability Write" alone covers all three

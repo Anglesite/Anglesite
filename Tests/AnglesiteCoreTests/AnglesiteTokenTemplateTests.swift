@@ -51,9 +51,10 @@ struct AnglesiteTokenTemplateTests {
         #expect(Set(scopeKeys).count == scopeKeys.count)
     }
 
-    /// #1266 slices 1–2 must not touch the live token template: an unverified permission-group
-    /// key in the dashboard prefill would break token creation for every user. Slice 3 flips
-    /// this by appending `artifactsPermissionGroup` to `permissionGroups` once verified.
+    /// #1266 slices 1–2 must not touch the live token template: the dashboard prefill quietly
+    /// skips a key it doesn't know, but the OAuth scope is built from the same list, and an
+    /// unknown scope fails every sign-in. Slice 3 flips this by appending
+    /// `artifactsPermissionGroup` to `permissionGroups` once verified.
     @Test("artifactsPermissionGroup is defined but not yet requested")
     func artifactsPermissionGroupIsDefinedButNotYetRequested() {
         #expect(AnglesiteTokenTemplate.artifactsPermissionGroup.type == "edit")
