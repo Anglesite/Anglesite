@@ -256,13 +256,12 @@ owner-facing consent copy that is explicit about what leaves their account.
      **Open Cloudflare** (`WorkerDashboardLinks.issuesURL`), **Copy Address**, **Copy Secret**,
      then **Done**.
 4. **Token.** "Observability Write" alone covers all three endpoints (Cloudflare's API schema).
-   The prefill key `observability` / `edit` was checked against the live token-creation form on
-   Dec 17, 2026 (#2536): it fills in **Observability: Edit**. It is in
-   `AnglesiteTokenTemplate.permissionGroups`, so new dashboard tokens carry it. It stays out of
-   `oauthScope` (`AnglesiteTokenTemplate.tokenOnlyKeys`) until the registered OAuth client lists
-   the scope, because an unknown scope fails the whole sign-in with `invalid_scope`. Tokens
-   without it get the dashboard fallback. A "Reconnect Cloudflare to turn this on." hint in
-   `CloudflareCapabilityProber` is a possible follow-up.
+   The prefill key `observability` / `edit` fills in **Observability: Edit** on the live
+   token-creation form (checked Dec 17, 2026, #2536), so new dashboard tokens carry it. Sign in
+   with Cloudflare requests its OAuth scope ID, `observability.write` (#2536). OAuth scope IDs are
+   a separate vocabulary from the token form's keys, listed in
+   `AnglesiteTokenTemplate.oauthScopeIDs`. The registered OAuth client must allow each one.
+   Tokens without the permission get the dashboard fallback.
 5. **Catalog field (optional, backward-compatible).** Add `issueTracker` to `WorkerDescriptor`.
    It lets the catalog name a package's repo if packages ever move out of the monorepo, and the
    relay defaults to `WorkerCatalogPin.repository`. It decodes with `decodeIfPresent` per
