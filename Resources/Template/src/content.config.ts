@@ -23,6 +23,7 @@ const blog = defineCollection({
   schema: z.object({
     ...socialFields,
     lang: z.string().optional(),
+    typography: z.boolean().optional(),
     title: z.string(),
     pubDate: z.coerce.date(),
     description: z.string().optional(),
@@ -45,6 +46,7 @@ const photos = defineCollection({
   schema: z.object({
     ...socialFields,
     lang: z.string().optional(),
+    typography: z.boolean().optional(),
     image: z.string(),
     caption: z.string().optional(),
     publishDate: z.coerce.date(),
@@ -58,6 +60,7 @@ const albums = defineCollection({
   schema: z.object({
     ...socialFields,
     lang: z.string().optional(),
+    typography: z.boolean().optional(),
     title: z.string(),
     images: z.array(z.string()),
     publishDate: z.coerce.date(),
@@ -71,6 +74,7 @@ const bookmarks = defineCollection({
   schema: z.object({
     ...socialFields,
     lang: z.string().optional(),
+    typography: z.boolean().optional(),
     bookmarkOf: z.string().url(),
     title: z.string().optional(),
     // Root-relative path to the bookmarked page's Open Graph card image, downloaded into
@@ -89,6 +93,7 @@ const replies = defineCollection({
   schema: z.object({
     ...socialFields,
     lang: z.string().optional(),
+    typography: z.boolean().optional(),
     inReplyTo: z.string().url(),
     publishDate: z.coerce.date(),
     draft: z.boolean().default(false),
@@ -100,6 +105,7 @@ const likes = defineCollection({
   schema: z.object({
     ...socialFields,
     lang: z.string().optional(),
+    typography: z.boolean().optional(),
     likeOf: z.string().url(),
     publishDate: z.coerce.date(),
     draft: z.boolean().default(false),
@@ -111,6 +117,7 @@ const rsvps = defineCollection({
   schema: z.object({
     ...socialFields,
     lang: z.string().optional(),
+    typography: z.boolean().optional(),
     inReplyTo: z.string().url(),
     rsvp: z.enum(["yes", "no", "maybe", "interested"]),
     publishDate: z.coerce.date(),
@@ -123,6 +130,7 @@ const checkins = defineCollection({
   schema: z.object({
     ...socialFields,
     lang: z.string().optional(),
+    typography: z.boolean().optional(),
     location: z.string(),
     venueUrl: z.string().url().optional(),
     publishDate: z.coerce.date(),
@@ -135,6 +143,7 @@ const reposts = defineCollection({
   schema: z.object({
     ...socialFields,
     lang: z.string().optional(),
+    typography: z.boolean().optional(),
     repostOf: z.string().url(),
     publishDate: z.coerce.date(),
     draft: z.boolean().default(false),
@@ -146,6 +155,7 @@ const announcements = defineCollection({
   schema: z.object({
     ...socialFields,
     lang: z.string().optional(),
+    typography: z.boolean().optional(),
     title: z.string(),
     publishDate: z.coerce.date(),
   }).strict(),
@@ -156,6 +166,7 @@ const events = defineCollection({
   schema: z.object({
     ...socialFields,
     lang: z.string().optional(),
+    typography: z.boolean().optional(),
     name: z.string(),
     start: z.coerce.date(),
     end: z.coerce.date().optional(),
@@ -168,6 +179,7 @@ const reviews = defineCollection({
   schema: z.object({
     ...socialFields,
     lang: z.string().optional(),
+    typography: z.boolean().optional(),
     itemReviewed: z.string(),
     rating: z.number(),
     publishDate: z.coerce.date(),

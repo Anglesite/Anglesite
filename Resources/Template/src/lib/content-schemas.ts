@@ -19,6 +19,9 @@ export const socialFields = {
   syndication: z.array(z.string().url()).optional(),
 };
 
+// `typography: false` in an entry's frontmatter shows its title and text exactly as written, with no
+// automatic quotes, dashes or spaces (#2557, scripts/typography.ts). Every collection with `lang` has it.
+
 /**
  * `audience` (a Group actor IRI) is optional and carries no mf2/schema.org projection — it only
  * affects federation once the V-4 outbox (#363) exists (V-5, #339, Stage 1: #369). A site built
@@ -27,6 +30,7 @@ export const socialFields = {
 export const notesSchema = z.object({
   ...socialFields,
   lang: z.string().optional(),
+  typography: z.boolean().optional(),
   publishDate: z.coerce.date(),
   tags: z.array(z.string()).optional(),
   audience: z.string().url().optional(),
@@ -36,6 +40,7 @@ export const notesSchema = z.object({
 export const articlesSchema = z.object({
   ...socialFields,
   lang: z.string().optional(),
+  typography: z.boolean().optional(),
   title: z.string(),
   summary: z.string().optional(),
   publishDate: z.coerce.date(),

@@ -10,6 +10,7 @@ import { readAnglesiteConfig } from "./scripts/anglesite-config.ts";
 import anglesiteHarness from "./scripts/anglesite-harness.ts";
 import redirects from "./scripts/redirects.ts";
 import remarkEmbeds from "./scripts/remark-embeds.ts";
+import remarkTypography from "./scripts/remark-typography.ts";
 import co2Badge from "./scripts/co2-badge.ts";
 import { isKeystaticDev } from "./scripts/keystatic-gate.ts";
 
@@ -77,8 +78,11 @@ export default defineConfig({
   // Astro 7's default markdown processor (Sätteri) no longer carries remark itself, so custom
   // remark plugins go through `unified()` from `@astrojs/markdown-remark`, an explicit
   // dependency (#682) — the top-level `markdown.remarkPlugins` shorthand is deprecated (#1079).
+  // #2557: typography is polytypo's, by each page's language (scripts/remark-typography.ts), so
+  // Astro's English-only SmartyPants is off. remarkTypography reads the page's source, so it runs
+  // before remarkEmbeds changes the tree.
   markdown: {
-    processor: unified({ remarkPlugins: [remarkEmbeds] }),
+    processor: unified({ smartypants: false, remarkPlugins: [remarkTypography, remarkEmbeds] }),
   },
   vite: {
     build: {

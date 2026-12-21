@@ -22,6 +22,7 @@ import Interactions from "../components/Interactions.astro";
 // integrations, which both read config at this anchor, don't each need their
 // own copy — astro check rejects the resulting duplicate identifier.
 import { readConfig } from "../../scripts/config";
+import { typeset } from "../../scripts/typography.ts";
 
 interface Props {
   title: string;
@@ -30,9 +31,14 @@ interface Props {
   draft?: boolean;
   syndication?: string[];
   lang?: string;
+  /** `false` when the post opted out of automatic typography (#2557). */
+  typography?: boolean;
 }
 
-const { title, description, pubDate, draft, syndication, lang } = Astro.props;
+const { pubDate, draft, syndication, lang, typography } = Astro.props;
+// #2557: typeset by the post's language; the post's source keeps what the owner typed.
+const title = typeset(Astro.props.title, { lang, typography });
+const description = typeset(Astro.props.description, { lang, typography });
 // pubDate is already a Date; pin the locale + UTC so static output is deterministic.
 const iso = pubDate ? pubDate.toISOString() : undefined;
 const human = pubDate
@@ -47,7 +53,7 @@ const jsonLd = blogPostingSchema(
 // anglesite:imports — integration component imports are injected here on setup
 ---
 
-<BaseLayout title={title} description={description} license={license} lang={lang} documentPath={Astro.url.pathname} ogType="article" publishedTime={pubDate}>
+<BaseLayout title={title} description={description} license={license} lang={lang} typography={typography} documentPath={Astro.url.pathname} ogType="article" publishedTime={pubDate}>
   <Schema slot="head" item={jsonLd} />
   <p class="ap-backlink"><a href="/blog/">← Back to Posts</a></p>
   <article class="h-entry ap-post">
