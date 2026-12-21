@@ -198,11 +198,13 @@ public enum DesignApplyService {
                     to: sourceDirectory, fileManager: fileManager, written: &written
                 ) { notices.append(notice) }
             }
-            // The agent pointer (#2555). A hand-written AGENTS.md is the owner's own file about
-            // much more than design, so it is left alone without a notice.
-            _ = try writeGeneratedDocument(
-                AgentContextDocument.render(), relativePath: agentContextRelativePath,
-                to: sourceDirectory, fileManager: fileManager, written: &written)
+            // The agent pointer (#2555), written only when the site has none. After that it is
+            // the owner's file — agents add notes to it — so it is never replaced or reported.
+            let agentsURL = sourceDirectory.appendingPathComponent(agentContextRelativePath)
+            if !fileManager.fileExists(atPath: agentsURL.path) {
+                try AgentContextDocument.render().write(to: agentsURL, atomically: true, encoding: .utf8)
+                written.append(agentContextRelativePath)
+            }
         } catch {
             return .failure(.writeFailed(message: (error as NSError).localizedDescription, partiallyWritten: written))
         }

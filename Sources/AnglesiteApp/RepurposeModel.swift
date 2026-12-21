@@ -66,7 +66,8 @@ final class RepurposeModel: Identifiable {
         domainWarning = domain.isEmpty ? RepurposeReply.missingDomainWarning : nil
         let conventions = await conventionsStore.load()
         let preamble = BrandVoiceGuidance.preamble(
-            conventions: conventions, businessType: SiteBusinessType.read(sourceDirectory: sourceDirectory))
+            conventions: conventions, businessType: SiteBusinessType.read(sourceDirectory: sourceDirectory),
+            sourceDirectory: sourceDirectory)
         variants = await repurposer.variants(
             post: post,
             postURL: PostSource.postURL(

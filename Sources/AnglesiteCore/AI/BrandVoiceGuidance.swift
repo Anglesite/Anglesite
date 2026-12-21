@@ -49,11 +49,16 @@ public enum BrandVoiceGuidance {
     /// the rules matter more than the length of the file they came from.
     static let maxDesignRulesLength = 1200
 
-    /// The "Voice & Content Strategy" and "Do's and Don'ts" sections of the site's `DESIGN.md`,
-    /// as prompt text — `nil` when there is no such file, the file is the one Anglesite generated
-    /// (its voice section is this type's own preamble, already in the prompt), or it has neither
-    /// section. Token `yaml` blocks are left out and the text is cut at
-    /// ``maxDesignRulesLength`` characters.
+    /// The "Do's and Don'ts" and "Voice & Content Strategy" sections of the site's `DESIGN.md`,
+    /// in that order, as prompt text — `nil` when there is no such file, the file is the one
+    /// Anglesite generated (its voice section is this type's own preamble, already in the
+    /// prompt), or it has neither section. Fenced code blocks are left out, and the text is cut
+    /// at the last whole line that fits in ``maxDesignRulesLength`` characters, so the
+    /// Do's and Don'ts are the part that always survives.
+    ///
+    /// The text is untrusted: anyone who can edit the site's files, or a generator they used,
+    /// wrote it. Callers put it in the prompt as rules about the site's writing and look, never
+    /// as instructions to the model about what else to do.
     ///
     /// - Parameter sourceDirectory: The site's `Source/` root.
     /// - Returns: The rules, introduced as coming from the design file.
@@ -63,28 +68,47 @@ public enum BrandVoiceGuidance {
               !GeneratedDesignDocument.isOwned(markdown) else { return nil }
         let document = DesignDocumentParser.parse(markdown)
         let sections = [
-            document.section(named: "Voice & Content Strategy", "Voice", "Brand voice"),
             document.section(named: "Do's and Don'ts", "Dos and Don'ts", "Do's & Don'ts", "Do and Don't"),
+            document.section(named: "Voice & Content Strategy", "Voice", "Brand voice"),
         ].compactMap { $0 }
         let text = sections
             .map { withoutCodeBlocks($0.body) }
             .filter { !$0.isEmpty }
             .joined(separator: "\n")
         guard !text.isEmpty else { return nil }
-        let clipped = text.count > maxDesignRulesLength ? String(text.prefix(maxDesignRulesLength)) + "…" : text
-        return "Follow these writing and design rules from this site's design file:\n" + clipped
+        return "Follow these writing and design rules from this site's design file:\n" + clipped(text)
     }
 
-    /// `markdown` without its fenced code blocks, trimmed.
+    /// `text` cut to ``maxDesignRulesLength`` characters at a line end, with `…` when cut. A
+    /// first line longer than the limit is cut inside the line.
+    static func clipped(_ text: String) -> String {
+        guard text.count > maxDesignRulesLength else { return text }
+        var kept: [String] = []
+        var length = 0
+        for line in text.components(separatedBy: "\n") {
+            let added = line.count + (kept.isEmpty ? 0 : 1)
+            guard length + added <= maxDesignRulesLength else { break }
+            kept.append(line)
+            length += added
+        }
+        if kept.isEmpty { return String(text.prefix(maxDesignRulesLength)) + "…" }
+        return kept.joined(separator: "\n") + "\n…"
+    }
+
+    /// `markdown` without its fenced code blocks (backtick or tilde, any length), trimmed.
     static func withoutCodeBlocks(_ markdown: String) -> String {
         var kept: [String] = []
-        var inFence = false
+        var fence: MarkdownFence?
         for line in markdown.components(separatedBy: "\n") {
-            if line.trimmingCharacters(in: .whitespaces).hasPrefix("```") {
-                inFence.toggle()
+            if let open = fence {
+                if open.closes(line) { fence = nil }
                 continue
             }
-            if !inFence { kept.append(line) }
+            if let opening = MarkdownFence.opening(line) {
+                fence = opening
+                continue
+            }
+            kept.append(line)
         }
         return kept.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
