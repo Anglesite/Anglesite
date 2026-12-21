@@ -1264,6 +1264,9 @@
     "Anglesite couldn't save the annotation." : {
 
     },
+    "Anglesite couldn't save the design settings. Your changes are still here, so you can click Save to try again." : {
+
+    },
     "Anglesite couldn't save the design." : {
 
     },
@@ -1685,6 +1688,9 @@
     "Articles" : {
 
     },
+    "As in your design file" : {
+
+    },
     "Ask Assistant" : {
 
     },
@@ -1836,6 +1842,9 @@
 
     },
     "Body" : {
+
+    },
+    "Body text" : {
 
     },
     "Body text will be hard to read" : {
@@ -1993,6 +2002,9 @@
 
     },
     "Canvas" : {
+
+    },
+    "Card background" : {
 
     },
     "Center" : {
@@ -2546,6 +2558,12 @@
     "Collection…" : {
 
     },
+    "Color" : {
+
+    },
+    "Colors" : {
+
+    },
     "Command" : {
 
     },
@@ -2781,6 +2799,9 @@
 
     },
     "Copy markdown link to clipboard" : {
+
+    },
+    "Corners" : {
 
     },
     "Could be easier to find in search" : {
@@ -3054,6 +3075,9 @@
     "Cut" : {
 
     },
+    "Design" : {
+
+    },
     "DMARC reports go to this address so you'll hear about delivery problems." : {
 
     },
@@ -3133,6 +3157,9 @@
 
     },
     "Design It For Me" : {
+
+    },
+    "Design Settings…" : {
 
     },
     "Desktop" : {
@@ -3624,6 +3651,9 @@
     "Font" : {
 
     },
+    "Fonts" : {
+
+    },
     "For the image you just placed on this page." : {
 
     },
@@ -3797,6 +3827,9 @@
     },
     "Heading order" : {
       "comment" : "Block editor, page-quality check category: headings that skip a level."
+    },
+    "Headings" : {
+
     },
     "Hero" : {
 
@@ -4391,6 +4424,9 @@
         }
       }
     },
+    "Main color" : {
+
+    },
     "Make It a Link" : {
 
     },
@@ -4936,6 +4972,9 @@
     "One per line, most preferred first. An email address, or an https:// page where reports are accepted." : {
 
     },
+    "One rule per line. Anglesite's writing help and other tools that edit your website follow them." : {
+
+    },
     "Onion Routing" : {
 
     },
@@ -5137,6 +5176,9 @@
     "Page Address (Optional)" : {
 
     },
+    "Page background" : {
+
+    },
     "Pages" : {
 
     },
@@ -5232,6 +5274,9 @@
 
     },
     "Pick a color scheme" : {
+
+    },
+    "Pill buttons" : {
 
     },
     "Place" : {
@@ -5893,6 +5938,9 @@
     "Right" : {
 
     },
+    "Rounded" : {
+
+    },
     "Route" : {
 
     },
@@ -5900,6 +5948,9 @@
 
     },
     "Routine upkeep is overdue" : {
+
+    },
+    "Rules" : {
 
     },
     "Run Again" : {
@@ -6061,6 +6112,9 @@
     "Searching…" : {
 
     },
+    "Secondary text" : {
+
+    },
     "Secondary text on cards will be hard to read" : {
 
     },
@@ -6203,6 +6257,9 @@
 
     },
     "Setup didn't finish, and trying again is safe." : {
+
+    },
+    "Shape" : {
 
     },
     "Share published URL" : {
@@ -6499,6 +6556,9 @@
     "Skipped" : {
 
     },
+    "Slightly rounded" : {
+
+    },
     "Social Media Plan" : {
 
     },
@@ -6536,6 +6596,9 @@
     "Some settings in this file, such as type sizes or dark-mode colors, aren't used yet." : {
 
     },
+    "Some text will be hard to read with these colors." : {
+
+    },
     "Something loads without protection" : {
 
     },
@@ -6564,6 +6627,9 @@
 
     },
     "Speaks to: %@" : {
+
+    },
+    "Square" : {
 
     },
     "Standard error" : {
@@ -7374,6 +7440,9 @@
 
     },
     "URL" : {
+
+    },
+    "Use a color such as #1a2b3c." : {
 
     },
     "Use a design file" : {
