@@ -235,6 +235,8 @@ struct MicropubEntryForm: View {
             }
         case .bool:
             Toggle(label, isOn: model.boolBinding(field.name))
+        case .optionalBool:
+            OptionalFlagPicker(label: label, selection: model.optionalBoolBinding(field.name))
         case .date, .datetime:
             DatePicker(
                 label, selection: model.dateBinding(field.name),
@@ -256,6 +258,22 @@ struct MicropubEntryForm: View {
                 records: model.recordsBinding(field.name))
         case .markdown:
             EmptyView()   // handled by the Body section
+        }
+    }
+}
+
+/// The three-state control for an `.optionalBool` field (e.g. `typography`, #2566): "Site default"
+/// leaves the key out, so the site-wide setting applies; "On" and "Off" set it explicitly. Mirrors
+/// the Mac editor's control of the same name.
+private struct OptionalFlagPicker: View {
+    let label: String
+    @Binding var selection: Bool?
+
+    var body: some View {
+        Picker(label, selection: $selection) {
+            Text("Site default").tag(Bool?.none)
+            Text("On").tag(Bool?.some(true))
+            Text("Off").tag(Bool?.some(false))
         }
     }
 }
@@ -572,6 +590,8 @@ private struct ObjectArrayEditor: View {
             TextField(label, text: textBinding(field.name, in: values))
         case .bool:
             Toggle(label, isOn: flagBinding(field.name, in: values))
+        case .optionalBool:
+            OptionalFlagPicker(label: label, selection: optionalFlagBinding(field.name, in: values))
         case .date, .datetime:
             DatePicker(
                 label, selection: dateBinding(field.name, in: values),
@@ -604,6 +624,15 @@ private struct ObjectArrayEditor: View {
         Binding(
             get: { ObjectRecordFields.flag(name, in: values.wrappedValue) },
             set: { values.wrappedValue[name] = .flag($0) }
+        )
+    }
+
+    private func optionalFlagBinding(
+        _ name: String, in values: Binding<[String: TypedContentEditor.FieldValue]>
+    ) -> Binding<Bool?> {
+        Binding(
+            get: { ObjectRecordFields.optionalFlag(name, in: values.wrappedValue) },
+            set: { values.wrappedValue[name] = .optionalFlag($0) }
         )
     }
 

@@ -493,4 +493,20 @@ extension MicropubContentSyncTests {
         try git(["commit", "-q", "-m", "initial"])
         return (siteDirectory, configDirectory)
     }
+
+    @Test("values leaves typography out, so a sync never overwrites an owner's opt-out (#2566)")
+    func valuesOmitsTypography() throws {
+        let note = ContentTypeRegistry.note
+        let properties: [String: [JSONValue]] = [
+            "content": [.string("Hello")],
+            "published": [.string("2026-07-24T12:00:00Z")],
+        ]
+        let values = try #require(MicropubContentSync.values(
+            for: note, properties: properties, updatedAt: Self.anUpdatedAt, slug: "hello"))
+        #expect(values["typography"] == nil)
+
+        let onDisk = "---\npublishDate: 2026-07-24T12:00:00.000Z\ntypography: false\n---\n\nOld.\n"
+        let written = TypedContentEditor.write(values, into: onDisk, descriptor: note)
+        #expect(written.contains("typography: false\n"))
+    }
 }

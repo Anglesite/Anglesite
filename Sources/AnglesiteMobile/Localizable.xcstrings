@@ -145,6 +145,12 @@
     "Nothing Selected" : {
 
     },
+    "Off" : {
+
+    },
+    "On" : {
+
+    },
     "Open Settings" : {
 
     },
@@ -242,6 +248,9 @@
 
     },
     "Site Unreachable" : {
+
+    },
+    "Site default" : {
 
     },
     "Sites" : {

@@ -331,6 +331,12 @@ final class TypedEntryEditorModel: InspectorEditorModel {
         Binding(get: { [weak self] in if case .flag(let b)? = self?.values[name] { return b }; return false },
                 set: { [weak self] in self?.values[name] = .flag($0) })
     }
+    /// Three-state binding for `.optionalBool` fields: `nil` is "not set" (the key is removed on
+    /// save), distinct from an explicit `false` (#2566).
+    func optionalBoolBinding(_ name: String) -> Binding<Bool?> {
+        Binding(get: { [weak self] in if case .optionalFlag(let b)? = self?.values[name] { return b }; return nil },
+                set: { [weak self] in self?.values[name] = .optionalFlag($0) })
+    }
     func dateBinding(_ name: String) -> Binding<Date> {
         Binding(get: { [weak self] in if case .date(let d?)? = self?.values[name] { return d }; return Date(timeIntervalSince1970: 0) },
                 set: { [weak self] in self?.values[name] = .date($0) })

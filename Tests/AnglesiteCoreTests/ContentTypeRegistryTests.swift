@@ -514,4 +514,31 @@ struct ContentTypeRegistryTests {
             #expect(descriptor?.fields.contains(where: { $0.name == "lang" }) == false, "\(id) should not declare lang")
         }
     }
+
+    // MARK: typography opt-out (#2566)
+
+    @Test("every descriptor with lang declares an optional-bool typography field, just before draft or last")
+    func langDescriptorsHaveTypography() throws {
+        var checked = 0
+        for descriptor in ContentTypeRegistry.builtIns where descriptor.fields.contains(where: { $0.name == "lang" }) {
+            checked += 1
+            let names = descriptor.fields.map(\.name)
+            let index = try #require(names.firstIndex(of: "typography"), "\(descriptor.id): missing typography")
+            let field = descriptor.fields[index]
+            #expect(field.kind == .optionalBool, "\(descriptor.id): typography should be .optionalBool")
+            #expect(!field.required, "\(descriptor.id): typography must be optional")
+            #expect(descriptor.projections.microformatProperties["typography"] == nil,
+                    "\(descriptor.id): typography has no mf2 projection")
+            let expected = names.last == "draft" ? names.count - 2 : names.count - 1
+            #expect(index == expected, "\(descriptor.id): typography should sit just before draft, or last")
+        }
+        #expect(checked == 13)
+    }
+
+    @Test("descriptors without lang have no typography field")
+    func nonLangDescriptorsHaveNoTypography() {
+        for descriptor in ContentTypeRegistry.builtIns where !descriptor.fields.contains(where: { $0.name == "lang" }) {
+            #expect(!descriptor.fields.contains { $0.name == "typography" }, "\(descriptor.id) should not declare typography")
+        }
+    }
 }

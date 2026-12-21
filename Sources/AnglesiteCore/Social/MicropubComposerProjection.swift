@@ -92,6 +92,11 @@ public enum MicropubComposerProjection {
             // `post-status` instead); encoded anyway so a future mapped bool isn't silently
             // dropped — `MicropubContentSync.fieldValue`'s `.bool` arm documents the same gap.
             return [.bool(b)]
+        case .optionalFlag(let b):
+            // Unset means "site default" and has nothing to send; a set value is encoded like
+            // `.flag` so a future mapped optional bool isn't silently dropped (#2566).
+            guard let b else { return nil }
+            return [.bool(b)]
         case .date(let d):
             guard let d else { return nil }
             let full = MicropubContentSync.isoWithFractionalSeconds.string(from: d)

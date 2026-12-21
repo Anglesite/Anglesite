@@ -194,4 +194,10 @@ struct MicropubComposerProjectionTests {
         let roundTripped = decoded["body"]
         #expect(roundTripped == .text(body))
     }
+
+    @Test("an optional flag projects only when set; unset means nothing to send (#2566)")
+    func optionalFlagProjection() {
+        #expect(MicropubComposerProjection.mf2Values(for: .optionalFlag(nil), kind: .optionalBool) == nil)
+        #expect(MicropubComposerProjection.mf2Values(for: .optionalFlag(false), kind: .optionalBool) == [.bool(false)])
+    }
 }

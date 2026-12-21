@@ -48,6 +48,8 @@ public struct ComposerDraft: Codable, Equatable, Sendable {
     public indirect enum Value: Codable, Equatable, Sendable {
         case text(String)
         case flag(Bool)
+        /// `nil` is "not set" (the site default), distinct from `false` (#2566).
+        case optionalFlag(Bool?)
         case date(Date?)
         case number(Double?)
         case list([String])
@@ -58,6 +60,7 @@ public struct ComposerDraft: Codable, Equatable, Sendable {
             switch value {
             case .text(let s): self = .text(s)
             case .flag(let b): self = .flag(b)
+            case .optionalFlag(let b): self = .optionalFlag(b)
             case .date(let d): self = .date(d)
             case .number(let n): self = .number(n)
             case .list(let l): self = .list(l)
@@ -70,6 +73,7 @@ public struct ComposerDraft: Codable, Equatable, Sendable {
             switch self {
             case .text(let s): return .text(s)
             case .flag(let b): return .flag(b)
+            case .optionalFlag(let b): return .optionalFlag(b)
             case .date(let d): return .date(d)
             case .number(let n): return .number(n)
             case .list(let l): return .list(l)

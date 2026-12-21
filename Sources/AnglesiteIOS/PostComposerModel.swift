@@ -448,6 +448,18 @@ public final class PostComposerModel {
         )
     }
 
+    /// Three-state binding for optional-bool fields: `nil` is "not set" (site default),
+    /// distinct from an explicit `false` (#2566).
+    public func optionalBoolBinding(_ name: String) -> Binding<Bool?> {
+        Binding(
+            get: { [weak self] in
+                if case .optionalFlag(let b)? = self?.values[name] { return b }
+                return nil
+            },
+            set: { [weak self] in self?.values[name] = .optionalFlag($0) }
+        )
+    }
+
     /// Two-way date binding for date/datetime fields (an unset date reads as now).
     public func dateBinding(_ name: String) -> Binding<Date> {
         Binding(
