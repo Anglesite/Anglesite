@@ -11,6 +11,9 @@
  * - No inline event handlers or javascript: URLs the site's own CSP would block (#2232)
  * - `anglesite.json` (if present) parses, is a JSON object, and declares a recognized schema
  *   version (#1173) — structural only; stays network-free, no declared-vs-live comparison here
+ * - Only when `anglesite.json` opts in (`"typography": { "sourceCheck": true }`, #2557): plain
+ *   punctuation in the Markdown source that the build fixes, one warning per file
+ *   (`typography-source-gate.ts`). Runs with and without `--source`.
  *
  * Usage: npx tsx scripts/pre-deploy-check.ts [--json] [--strict] [--source]
  *
@@ -46,6 +49,7 @@ import { GOAL_BEACON_SCRIPT_PATH } from "./experiments-paths.ts";
 import { REQUIRED_GATE_MODULES, sha256 } from "./anglesite-build-manifest.ts";
 import { BUILD_MANIFEST_PATHS, resolveBuildOutput, type BuildOutput } from "./build-output.ts";
 import type { Issue } from "./gate-checks";
+import { checkTypographySource } from "./typography-source-gate.ts";
 import {
   checkSecrets,
   checkBlockedScripts,
@@ -1294,6 +1298,9 @@ async function scan(): Promise<Issue[]> {
   );
   issues.push(...checkAnglesiteConfig(anglesiteConfigContent));
   issues.push(...checkExperimentalSection(anglesiteConfigContent));
+  // The opt-in punctuation check (#2557) reads the Markdown source, so it runs in both modes,
+  // before either walks anything. Advisory only, and it reports nothing where it can't run.
+  issues.push(...(await checkTypographySource(process.cwd())));
 
   if (SOURCE_MODE) {
     // The push-gate subset (#1959): `scanSourceTree` covers both restricted-content-in-

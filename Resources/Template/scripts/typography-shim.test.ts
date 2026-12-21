@@ -13,10 +13,16 @@ const templateRoot = dirname(scriptsDir);
  * offer. Add a package here when an app-owned script starts importing one that is new to the
  * template, and give it a `declare module` in `scripts/` (see `polytypo.d.ts`).
  */
-const NOT_YET_INSTALLED = new Set(["polytypo", "polytypo/text", "remark-polytypo"]);
+const NOT_YET_INSTALLED = new Set(["polytypo", "polytypo/text", "polytypo/markdown", "remark-polytypo"]);
 
 /** The app-owned scripts that import them, and the declarations that cover them. */
-const FILES = ["typography.ts", "remark-typography.ts", "polytypo.d.ts"].map((name) => join(scriptsDir, name));
+const FILES = [
+  "typography.ts",
+  "remark-typography.ts",
+  "typography-check.ts",
+  "typography-source-gate.ts",
+  "polytypo.d.ts",
+].map((name) => join(scriptsDir, name));
 
 test("the typography scripts type-check on a site that has not installed polytypo yet (#2557)", () => {
   // The template's own compiler options, so this matches what `astro check` sees.
