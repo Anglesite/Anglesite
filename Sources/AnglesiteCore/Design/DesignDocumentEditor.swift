@@ -143,6 +143,8 @@ public enum DesignDocumentEditor {
         }
         if text.lines.first == GeneratedDesignDocument.marker {
             dropMarker(at: 0)
+        } else if text.lines.count > 1, isFence(text.lines[0]), text.lines[1] == GeneratedDesignDocument.frontMatterMarker {
+            text.lines.remove(at: 1)
         } else if let close = frontMatterClose(text.lines), close + 1 < text.lines.count,
                   text.lines[close + 1] == GeneratedDesignDocument.marker {
             // A pre-design.md generated file that an edit gave front matter: the old marker now

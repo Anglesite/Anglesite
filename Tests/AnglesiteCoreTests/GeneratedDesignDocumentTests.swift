@@ -9,4 +9,11 @@ import Testing
         #expect(!GeneratedDesignDocument.isOwned(""))
         #expect(!GeneratedDesignDocument.isOwned(nil))
     }
+
+    @Test func isOwnedAcceptsTheMarkerAsTheFrontMattersFirstLine() {
+        let owned = "---\n\(GeneratedDesignDocument.frontMatterMarker)\nversion: alpha\n---\n"
+        #expect(GeneratedDesignDocument.isOwned(owned))
+        #expect(!GeneratedDesignDocument.isOwned("---\nversion: alpha\n\(GeneratedDesignDocument.frontMatterMarker)\n---\n"))
+        #expect(!GeneratedDesignDocument.isOwned(GeneratedDesignDocument.frontMatterMarker))
+    }
 }

@@ -4,28 +4,40 @@ import Foundation
 /// an ACP backend) reads before touching a site's `Source/` repo, so its first edit doesn't drift
 /// from the brand the owner just established in the design interview or theme wizard (#72, #1947).
 ///
-/// Section headings (`Colors`, `Typography`, `Radius scale`) match the current
-/// [Impeccable](https://impeccable.style/docs) `DESIGN.md` convention where this module has the
-/// data to back them, so Impeccable's own commands can read this file unmodified; the remaining
-/// sections (mood, brand voice, design-system attribution) are Anglesite-specific facts appended
-/// after, per the same "extend, don't replace" rule the PR template uses for its own sections.
+/// The file follows the [design.md format](https://github.com/google-labs-code/design.md)
+/// (#2555): the tokens sit in YAML front matter, named so ``DesignDocumentParser`` and
+/// ``DesignDocumentTokenMapping`` read them straight back into the same `global.css` values, and
+/// the prose sections use the spec's headings in its order (Overview, Colors, Typography, Layout,
+/// Shapes, Voice & Content Strategy). `Colors` and `Typography` are also
+/// [Impeccable](https://impeccable.style/docs)'s headings, so its commands keep reading the file.
 /// Pure string rendering — no I/O — so it's unit-testable without a filesystem; writing (and the
 /// hand-authored-file gate) is ``DesignApplyService``'s job, same division of labor as
 /// ``DesignTokenWriter``.
 public enum DesignContextDocument {
+    /// Template token → design.md token path, in the order the front matter lists them — the
+    /// same paths ``DesignDocumentSync`` keeps in step later. Template tokens with no entry
+    /// (`color-link`, which holds a `var()`; `color-link-dark`, which the design.md mapping has no
+    /// dark slot to read back from; the decoration lightness range, which follows the
+    /// background) stay out of the front matter.
+    static var tokenPaths: [(cssVar: String, path: [String])] {
+        DesignDocumentSync.defaultPaths.map { ($0.cssVar, $0.path.split(separator: ".").map(String.init)) }
+    }
+
     /// - Parameters:
     ///   - axes: The five design axes, when an interview produced them — `nil` for a flow that
-    ///     applied a canned theme/system without running the axes conversation (the Mood section
-    ///     is omitted in that case rather than guessing a mood from tokens alone).
+    ///     applied a canned theme/system without running the axes conversation (the mood is
+    ///     omitted in that case rather than guessing a mood from tokens alone).
     ///   - cssVars: The same `[String: String]` ``DesignApplyService`` writes into `global.css`
     ///     (see ``DesignTokenWriter``), keyed without the `--` prefix. Empty means no CSS was
-    ///     written this apply (e.g. the freedesignmd token-translation stub) — the Colors/
-    ///     Typography/Radius sections are omitted rather than rendered with nothing in them.
+    ///     written this apply (e.g. the freedesignmd token-translation stub) — the front matter
+    ///     then has no tokens, and the Colors/Typography/Layout/Shapes sections are omitted
+    ///     rather than rendered with nothing in them.
     ///   - brandVoicePreamble: ``BrandVoiceGuidance/preamble(conventions:businessType:)``'s
     ///     result, included verbatim when non-`nil`.
     ///   - freedesignmdSystem: The freedesignmd.com system the owner picked, when the design came
     ///     from that flow.
     ///   - appliedThemeOrPackID: The built-in theme or pack id that was applied, when any.
+    /// - Returns: The whole file, starting with its front matter.
     public static func render(
         axes: DesignAxes?,
         cssVars: [String: String],
@@ -35,6 +47,7 @@ public enum DesignContextDocument {
     ) -> String {
         var sections: [String] = []
 
+        var overview: [String] = []
         if let axes {
             let mood = DesignAxesCatalog.moodWords(for: axes).joined(separator: ", ")
             let rows = zip(DesignAxesCatalog.poleLabels, DesignAxesCatalog.moodWords(for: axes))
@@ -42,8 +55,8 @@ public enum DesignContextDocument {
                     let value = axes[keyPath: label.keyPath]
                     return "| \(label.axis.capitalized) (\(label.low) ↔ \(label.high)) | \(value) | \(word) |"
                 }
-            sections.append("""
-            ## Mood
+            overview.append("""
+            ### Mood
 
             The design reads as **\(mood)** — each axis below is a value from 0 to 1.
 
@@ -51,6 +64,19 @@ public enum DesignContextDocument {
             |------|-------|---------|
             \(rows.joined(separator: "\n"))
             """)
+        }
+        if let freedesignmdSystem {
+            overview.append("""
+            ### Design system
+
+            Picked from freedesignmd.com: **\(freedesignmdSystem.name)** (`/system/\(freedesignmdSystem.slug)`).
+            """)
+        }
+        if let appliedThemeOrPackID {
+            overview.append("### Applied theme\n\n`\(appliedThemeOrPackID)`")
+        }
+        if !overview.isEmpty {
+            sections.append((["## Overview"] + overview).joined(separator: "\n\n"))
         }
 
         let colorRows = tokenRows(cssVars, prefix: "color-")
@@ -79,10 +105,23 @@ public enum DesignContextDocument {
             """)
         }
 
-        let radiusRows = tokenRows(cssVars, prefix: "radius-") + tokenRows(cssVars, prefix: "spacing-")
+        let spacingRows = tokenRows(cssVars, prefix: "spacing-")
+        if !spacingRows.isEmpty {
+            sections.append("""
+            ## Layout
+
+            Spacing is a multiple of this unit (`calc(var(--spacing-unit) * n)`).
+
+            | Token | Value |
+            |-------|-------|
+            \(spacingRows.joined(separator: "\n"))
+            """)
+        }
+
+        let radiusRows = tokenRows(cssVars, prefix: "radius-")
         if !radiusRows.isEmpty {
             sections.append("""
-            ## Radius scale
+            ## Shapes
 
             | Token | Value |
             |-------|-------|
@@ -91,29 +130,45 @@ public enum DesignContextDocument {
         }
 
         if let brandVoicePreamble {
-            sections.append("## Brand voice\n\n\(brandVoicePreamble)")
-        }
-
-        if let freedesignmdSystem {
-            sections.append("""
-            ## Design system
-
-            Picked from freedesignmd.com: **\(freedesignmdSystem.name)** (`/system/\(freedesignmdSystem.slug)`).
-            """)
-        }
-
-        if let appliedThemeOrPackID {
-            sections.append("## Applied theme\n\n`\(appliedThemeOrPackID)`")
+            sections.append("## Voice & Content Strategy\n\n\(brandVoicePreamble)")
         }
 
         let intro = """
         This file records this site's visual design system for any agent editing `Source/` — set \
         once in Anglesite's design interview or theme picker. Treat it as the single source of \
-        truth for palette, type, and radius, not something to re-derive from the CSS.
+        truth for palette, type, and radius, not something to re-derive from the CSS. The tokens \
+        in the front matter above follow the design.md format.
         """
 
-        return ([GeneratedDesignDocument.marker, "", "# Design", "", intro] + sections.flatMap { ["", $0] })
+        return ([frontMatter(cssVars), "", "# Design", "", intro] + sections.flatMap { ["", $0] })
             .joined(separator: "\n") + "\n"
+    }
+
+    /// The `---` front matter: the ownership marker as a YAML comment, the spec version, and the
+    /// tokens ``tokenPaths`` names that `cssVars` holds.
+    static func frontMatter(_ cssVars: [String: String]) -> String {
+        var lines = ["---", GeneratedDesignDocument.frontMatterMarker, "version: alpha"]
+        // Emit nested groups in first-seen order, opening each group once.
+        var openPath: [String] = []
+        for (cssVar, path) in tokenPaths {
+            guard let value = cssVars[cssVar] else { continue }
+            let groups = Array(path.dropLast())
+            var shared = 0
+            while shared < min(groups.count, openPath.count), groups[shared] == openPath[shared] { shared += 1 }
+            for depth in shared..<groups.count {
+                lines.append(String(repeating: "  ", count: depth) + "\(groups[depth]):")
+            }
+            openPath = groups
+            lines.append(String(repeating: "  ", count: groups.count) + "\(path[path.count - 1]): \(yamlQuoted(value))")
+        }
+        lines.append("---")
+        return lines.joined(separator: "\n")
+    }
+
+    /// `value` as a single-quoted YAML scalar. Single quotes keep a font list's double quotes and
+    /// commas as they are; a single quote inside is doubled, YAML's only escape in this style.
+    static func yamlQuoted(_ value: String) -> String {
+        "'" + value.replacingOccurrences(of: "'", with: "''") + "'"
     }
 
     /// `true` when `content` is this document's own prior generated output (see
