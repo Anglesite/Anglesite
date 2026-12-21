@@ -27,25 +27,31 @@ public enum QRCodeSVGRenderer {
             escape(paint == .foreground ? style.foreground : style.background)
         }
 
+        func element(_ shape: QRCodeLayout.Shape) -> String {
+            switch shape {
+            case let .rect(x, y, width, height, cornerRadius, paint):
+                let radius = cornerRadius > 0 ? " rx=\"\(number(cornerRadius))\"" : ""
+                return "<rect x=\"\(number(x))\" y=\"\(number(y))\" width=\"\(number(width))\" "
+                    + "height=\"\(number(height))\"\(radius) fill=\"\(fill(paint))\"/>"
+            case let .circle(centerX, centerY, radius, paint):
+                return "<circle cx=\"\(number(centerX))\" cy=\"\(number(centerY))\" "
+                    + "r=\"\(number(radius))\" fill=\"\(fill(paint))\"/>"
+            }
+        }
+
         var body: [String] = []
         var squarePath = ""
         for shape in layout.shapes {
-            switch shape {
-            case let .rect(x, y, width, height, cornerRadius, paint)
-                where cornerRadius == 0 && paint == .foreground && width == 1 && height == 1:
+            if case let .rect(x, y, width, height, cornerRadius, paint) = shape,
+               cornerRadius == 0, paint == .foreground, width == 1, height == 1 {
                 squarePath += "M\(number(x)) \(number(y))h1v1h-1z"
-            case let .rect(x, y, width, height, cornerRadius, paint):
-                let radius = cornerRadius > 0 ? " rx=\"\(number(cornerRadius))\"" : ""
-                body.append("<rect x=\"\(number(x))\" y=\"\(number(y))\" width=\"\(number(width))\" "
-                    + "height=\"\(number(height))\"\(radius) fill=\"\(fill(paint))\"/>")
-            case let .circle(centerX, centerY, radius, paint):
-                body.append("<circle cx=\"\(number(centerX))\" cy=\"\(number(centerY))\" "
-                    + "r=\"\(number(radius))\" fill=\"\(fill(paint))\"/>")
+            } else {
+                body.append(element(shape))
             }
         }
         if !squarePath.isEmpty {
-            // Written after the finders, which is safe: no data module overlaps a finder, the
-            // logo area or the frame, so the order does not change the image.
+            // Written after the finders, which is safe: no data module overlaps a finder, an
+            // alignment pattern, the logo area or the frame, so the order does not change the image.
             body.append("<path d=\"\(squarePath)\" fill=\"\(fill(.foreground))\"/>")
         }
         if let rect = layout.logoRect, let logoDataURL {
@@ -53,6 +59,8 @@ public enum QRCodeSVGRenderer {
                 + "width=\"\(number(rect.width))\" height=\"\(number(rect.height))\" "
                 + "preserveAspectRatio=\"xMidYMid meet\"/>")
         }
+        // Alignment patterns inside the logo area go on top of the logo.
+        body += layout.overlayShapes.map(element)
         if let line = layout.callToAction {
             let font = escape(style.callToActionFont ?? "system-ui, sans-serif")
             body.append("<text x=\"\(number(line.centerX))\" y=\"\(number(line.baselineY))\" "

@@ -34,8 +34,8 @@ public struct QRCodeStyle: Sendable, Equatable, Codable {
 
     /// The default logo size: a quarter of the symbol's side, which covers about 6% of its area.
     public static let defaultLogoSideFraction = 0.25
-    /// The largest logo side allowed by the layout. Its area (about 9%) stays well inside what
-    /// error correction level H can recover, and it never reaches a finder pattern.
+    /// The largest logo side allowed by the layout and by lint. Its area (about 9%) stays well
+    /// inside what error correction level H can recover.
     public static let maximumLogoSideFraction = 0.30
     /// The quiet zone the QR code specification asks for.
     public static let standardQuietZone = 4
@@ -117,7 +117,19 @@ public enum QRBrandStyleResolver {
             moduleShape: rounded ? .rounded : .square,
             roundedFinders: rounded,
             showsLogo: hasLogo,
-            callToActionFont: tokens.headingFont)
+            callToActionFont: usableFontStack(tokens.headingFont))
+    }
+
+    /// A font stack that works outside the site's CSS, or `nil`. A value that refers to another
+    /// custom property (`var(--font-body)`) means nothing in a standalone SVG, so it is dropped
+    /// and the system font is used instead.
+    ///
+    /// - Parameter value: A CSS `font-family` value.
+    /// - Returns: The value, or `nil` when it is empty or uses `var()`.
+    public static func usableFontStack(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty || trimmed.contains("var(") ? nil : trimmed
     }
 
     /// Whether `foreground` modules on `background` read as dark on light with enough contrast.
@@ -175,16 +187,15 @@ public enum QRCodeProblem: Sendable, Equatable {
     case lowContrast(ratio: Double)
     /// The light margin around the code is under 4 modules.
     case quietZoneTooSmall(modules: Int)
-    /// The logo covers more of the code than error correction can safely recover.
-    case logoTooLarge(areaFraction: Double)
+    /// The requested logo is larger than the layout allows (`QRCodeStyle.maximumLogoSideFraction`
+    /// of the side). The layout draws it at that cap, so the code still scans, but not at the
+    /// size asked for.
+    case logoTooLarge(sideFraction: Double)
 }
 
 /// Checks a style against the rules a QR code needs to scan: dark on light, enough contrast, a
-/// 4-module quiet zone, and a logo small enough for error correction to recover.
+/// 4-module quiet zone, and a logo no larger than the layout draws.
 public enum QRCodeLint {
-    /// The largest share of the symbol's area a logo may cover.
-    public static let maximumLogoAreaFraction = 0.20
-
     /// Lists the problems with a style, most serious first.
     ///
     /// - Parameter style: The style to check.
@@ -209,11 +220,10 @@ public enum QRCodeLint {
         if style.quietZone < QRCodeStyle.standardQuietZone {
             problems.append(.quietZoneTooSmall(modules: style.quietZone))
         }
-        if style.showsLogo {
-            let area = style.logoSideFraction * style.logoSideFraction
-            if area > maximumLogoAreaFraction {
-                problems.append(.logoTooLarge(areaFraction: area))
-            }
+        // The same cap `QRCodeLayout.logoHole(symbolSize:sideFraction:)` applies, so lint warns
+        // exactly when the drawn logo would be smaller than the one asked for.
+        if style.showsLogo && style.logoSideFraction > QRCodeStyle.maximumLogoSideFraction {
+            problems.append(.logoTooLarge(sideFraction: style.logoSideFraction))
         }
         return problems
     }

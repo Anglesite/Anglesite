@@ -53,6 +53,12 @@ public struct QRCodeUTMTags: Sendable, Equatable, Codable {
 public enum QRCodeTarget {
     /// Joins a site URL and a route, then adds UTM tags.
     ///
+    /// The route can carry its own query and fragment (`/menu?table=4#drinks`). It may come from
+    /// `qr-codes.json`, which is edited outside the app too, so it is read leniently: characters
+    /// that are not allowed in a URL (a space, `é`, a stray `%`) are percent-encoded, and parts that
+    /// are already percent-encoded are kept as they are. A query on the site URL is kept, and the
+    /// route's query and the tags are added after it.
+    ///
     /// - Parameters:
     ///   - siteURL: The site's public URL, for example `https://example.com` (see
     ///     `DeployCoordinator.resolveSiteURL(siteDirectory:)`).
@@ -65,26 +71,63 @@ public enum QRCodeTarget {
               let host = components.host, !host.isEmpty
         else { return nil }
 
-        var path = route.trimmingCharacters(in: .whitespacesAndNewlines)
-        var routeQuery: String?
-        if let hash = path.firstIndex(of: "#") {
-            components.fragment = String(path[path.index(after: hash)...])
-            path = String(path[..<hash])
-        }
-        if let question = path.firstIndex(of: "?") {
-            routeQuery = String(path[path.index(after: question)...])
-            path = String(path[..<question])
-        }
-        if !path.hasPrefix("/") { path = "/" + path }
-        let base = components.path.hasSuffix("/") ? String(components.path.dropLast()) : components.path
-        components.path = base + path
-        if let routeQuery, !routeQuery.isEmpty { components.percentEncodedQuery = routeQuery }
+        var routeText = route.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !routeText.hasPrefix("/") { routeText = "/" + routeText }
+        guard let routeParts = URLComponents(string: encodingDisallowedCharacters(routeText)) else { return nil }
 
-        let extra = tags?.queryItems ?? []
-        if !extra.isEmpty {
-            components.queryItems = (components.queryItems ?? []) + extra
+        let basePath = components.percentEncodedPath.hasSuffix("/")
+            ? String(components.percentEncodedPath.dropLast())
+            : components.percentEncodedPath
+        components.percentEncodedPath = basePath + routeParts.percentEncodedPath
+
+        let tagQuery = (tags?.queryItems ?? [])
+            .map { "\(encodeQueryPart($0.name))=\(encodeQueryPart($0.value ?? ""))" }
+            .joined(separator: "&")
+        let query = [components.percentEncodedQuery, routeParts.percentEncodedQuery, tagQuery]
+            .compactMap { $0 }
+            .filter { !$0.isEmpty }
+            .joined(separator: "&")
+        components.percentEncodedQuery = query.isEmpty ? nil : query
+        if let fragment = routeParts.percentEncodedFragment {
+            components.percentEncodedFragment = fragment
         }
         return components.url
+    }
+
+    /// Characters a route may use as they are: the URL query set, plus `#` to start a fragment.
+    private static let routeAllowed = CharacterSet.urlQueryAllowed.union(CharacterSet(charactersIn: "#"))
+
+    /// Percent-encodes every character a URL does not allow, and every `%` that does not start a
+    /// valid `%XX` escape. Valid escapes are kept, so an encoded route is not encoded twice.
+    static func encodingDisallowedCharacters(_ text: String) -> String {
+        let scalars = Array(text.unicodeScalars)
+        var result = ""
+        var index = 0
+        while index < scalars.count {
+            let scalar = scalars[index]
+            if scalar == "%" {
+                let isEscape = index + 2 < scalars.count
+                    && scalars[index + 1].properties.isASCIIHexDigit
+                    && scalars[index + 2].properties.isASCIIHexDigit
+                result += isEscape ? "%" : "%25"
+            } else if routeAllowed.contains(scalar) {
+                result.unicodeScalars.append(scalar)
+            } else {
+                for byte in String(scalar).utf8 { result += String(format: "%%%02X", byte) }
+            }
+            index += 1
+        }
+        return result
+    }
+
+    /// Characters a UTM name or value may use without encoding: letters, digits and `-._~`.
+    private static let queryPartAllowed = CharacterSet(
+        charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
+
+    /// Percent-encodes one query name or value, so `&`, `=`, `+` and `#` in a tag cannot break
+    /// the query.
+    static func encodeQueryPart(_ text: String) -> String {
+        text.addingPercentEncoding(withAllowedCharacters: queryPartAllowed) ?? text
     }
 }
 
