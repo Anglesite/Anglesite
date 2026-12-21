@@ -2584,6 +2584,51 @@ final class SiteWindowModel {
         return outcome
     }
 
+    /// "Fix Punctuation" on the opt-in typography advisory (#2557): the site's own
+    /// `scripts/typography-check.ts` typesets the file in the preview's container, and
+    /// ``TypesetSourceRepair`` writes the result to `Source/` and saves it as a new version. The
+    /// preview picks the change up from there. Only stderr reaches the Debug pane: stdout carries
+    /// the file's whole new text.
+    @MainActor
+    func fixFindingPunctuation(_ path: String) async -> TypesetSourceRepair.Outcome {
+        guard let site else { return .failed("No site is open.") }
+        guard let container = await preview.activeContainerControl() else {
+            await LogCenter.shared.append(
+                source: "safety-check", stream: .stderr,
+                text: "Fix Punctuation: \(path): the preview isn't running, so the check can't run.")
+            return .failed("The preview isn't running.")
+        }
+        let repair = TypesetSourceRepair(run: { argv in
+            let result = try await container.control.exec(
+                siteID: container.siteID, argv: argv, environment: [:],
+                workingDirectory: "/workspace/site",
+                onOutput: { line, stream in
+                    guard stream == .stderr else { return }
+                    Task { await LogCenter.shared.append(source: "safety-check", stream: .stderr, text: line) }
+                })
+            return (stdout: result.stdout, exitCode: result.exitCode)
+        })
+        let outcome = await repair.repair(sourceDirectory: site.sourceDirectory, relPath: path)
+        let text: String
+        let failed: Bool
+        switch outcome {
+        case .repaired:
+            text = "Fix Punctuation: \(path) typeset and saved."
+            failed = false
+        case .alreadyRepaired:
+            text = "Fix Punctuation: \(path) had nothing left to fix."
+            failed = false
+        case .refused:
+            text = "Fix Punctuation: refused \(path), which isn't a Markdown file inside src/."
+            failed = true
+        case .failed(let reason):
+            text = "Fix Punctuation: \(path): \(reason)"
+            failed = true
+        }
+        await LogCenter.shared.append(source: "safety-check", stream: failed ? .stderr : .stdout, text: text)
+        return outcome
+    }
+
     /// Asks the preview page to find, mark and select the finding (#2306). The page never returns
     /// the value, so the log line records only what was found.
     @MainActor

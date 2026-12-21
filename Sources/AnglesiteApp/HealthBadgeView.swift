@@ -14,6 +14,10 @@ struct HealthBadgeView: View {
     @Bindable var model: HealthModel
     let onRecheck: () -> Void
     let onAskAssistant: () -> Void
+    /// "Fix Punctuation" on the opt-in typography advisory (#2557). This popover is where a
+    /// passing check's advisories show, so the button lives here as well as on the blocked
+    /// sheet. `nil` hides it.
+    var onFixPunctuation: ((String) async -> TypesetSourceRepair.Outcome)? = nil
 
     @State private var popoverPresented: Bool = false
 
@@ -194,6 +198,11 @@ struct HealthBadgeView: View {
                             Text(w.detail ?? w.message).font(.callout)
                             if let remediation = w.remediation {
                                 Text(remediation).font(.caption).foregroundStyle(.secondary)
+                            }
+                            if let onFixPunctuation,
+                               case .typesetSource(let path)? = OwnerFacingCopy.gate(w).repair {
+                                FixPunctuationButton(path: path, onFix: onFixPunctuation)
+                                    .controlSize(.small)
                             }
                         }
                     }
