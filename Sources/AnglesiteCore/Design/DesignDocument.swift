@@ -239,6 +239,16 @@ public enum DesignDocumentParser {
                 } else {
                     entries.append((key: key, value: YAMLNode.scalar("")))
                 }
+            } else if let style = rest.first, style == ">" || style == "|",
+                      rest.dropFirst().allSatisfy({ "+-0123456789".contains($0) }) {
+                // A block scalar: the deeper lines that follow are its text — joined with spaces
+                // when folded (`>`), kept as lines when literal (`|`).
+                var parts: [String] = []
+                while index < lines.count, lines[index].indent > indent {
+                    parts.append(lines[index].content)
+                    index += 1
+                }
+                entries.append((key: key, value: YAMLNode.scalar(parts.joined(separator: style == ">" ? " " : "\n"))))
             } else if let value = scalarValue(rest) {
                 entries.append((key: key, value: YAMLNode.scalar(value)))
             } else {
