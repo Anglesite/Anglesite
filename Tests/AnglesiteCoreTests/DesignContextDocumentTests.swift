@@ -13,14 +13,15 @@ import Testing
         let md = DesignContextDocument.render(
             axes: nil, cssVars: [:], brandVoicePreamble: nil, freedesignmdSystem: nil, appliedThemeOrPackID: nil
         )
-        #expect(md.hasPrefix(GeneratedDesignDocument.marker))
+        #expect(md.hasPrefix("---\n\(GeneratedDesignDocument.frontMatterMarker)\nversion: alpha\n"))
     }
 
     @Test func includesMoodProseAndAxisTableWhenAxesGiven() {
         let md = DesignContextDocument.render(
             axes: axes, cssVars: [:], brandVoicePreamble: nil, freedesignmdSystem: nil, appliedThemeOrPackID: nil
         )
-        #expect(md.contains("## Mood"))
+        #expect(md.contains("## Overview"))
+        #expect(md.contains("### Mood"))
         #expect(md.contains("warm"))
         #expect(md.contains("airy"))
         #expect(md.contains("playful"))
@@ -45,8 +46,9 @@ import Testing
         #expect(md.contains("`#2563eb`"))
         #expect(md.contains("## Typography"))
         #expect(md.contains("`--font-heading`"))
-        #expect(md.contains("## Radius scale"))
+        #expect(md.contains("## Shapes"))
         #expect(md.contains("`--radius-sm`"))
+        #expect(md.contains("## Layout"))
         #expect(md.contains("`--spacing-unit`"))
         #expect(md.contains("only source of palette"))
     }
@@ -57,7 +59,9 @@ import Testing
         )
         #expect(!md.contains("## Colors"))
         #expect(!md.contains("## Typography"))
-        #expect(!md.contains("## Radius scale"))
+        #expect(!md.contains("## Shapes"))
+        #expect(!md.contains("## Layout"))
+        #expect(!md.contains("colors:"))
     }
 
     @Test func includesBrandVoiceSectionWhenPresent() {
@@ -65,7 +69,7 @@ import Testing
             axes: nil, cssVars: [:], brandVoicePreamble: "Match this site's voice:\nWrite in a warm tone.",
             freedesignmdSystem: nil, appliedThemeOrPackID: nil
         )
-        #expect(md.contains("## Brand voice"))
+        #expect(md.contains("## Voice & Content Strategy"))
         #expect(md.contains("Write in a warm tone."))
     }
 
@@ -73,7 +77,7 @@ import Testing
         let md = DesignContextDocument.render(
             axes: nil, cssVars: [:], brandVoicePreamble: nil, freedesignmdSystem: nil, appliedThemeOrPackID: nil
         )
-        #expect(!md.contains("## Brand voice"))
+        #expect(!md.contains("## Voice & Content Strategy"))
     }
 
     @Test func includesFreedesignmdAttributionWhenPicked() {
@@ -81,7 +85,7 @@ import Testing
         let md = DesignContextDocument.render(
             axes: nil, cssVars: [:], brandVoicePreamble: nil, freedesignmdSystem: system, appliedThemeOrPackID: nil
         )
-        #expect(md.contains("## Design system"))
+        #expect(md.contains("### Design system"))
         #expect(md.contains("Linear Orbit"))
         #expect(md.contains("/system/linear-orbit"))
     }
@@ -90,7 +94,7 @@ import Testing
         let md = DesignContextDocument.render(
             axes: nil, cssVars: [:], brandVoicePreamble: nil, freedesignmdSystem: nil, appliedThemeOrPackID: "warm"
         )
-        #expect(md.contains("## Applied theme"))
+        #expect(md.contains("### Applied theme"))
         #expect(md.contains("`warm`"))
     }
 
@@ -99,7 +103,10 @@ import Testing
             axes: nil, cssVars: [:], brandVoicePreamble: nil, freedesignmdSystem: nil, appliedThemeOrPackID: nil
         )
         #expect(DesignContextDocument.isOwned(generated))
+        // A file written before #2555 put the marker on the first line; still Anglesite's own.
+        #expect(DesignContextDocument.isOwned("\(GeneratedDesignDocument.marker)\n\n# Design\n"))
         #expect(!DesignContextDocument.isOwned("# My hand-written design notes"))
+        #expect(!DesignContextDocument.isOwned("---\nversion: alpha\n---\n"))
         #expect(!DesignContextDocument.isOwned(nil))
     }
 }

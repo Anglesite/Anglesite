@@ -419,3 +419,54 @@ struct ThemeApplyWizardDesignFileTests {
         #expect(model.tokenOverrides.isEmpty)
     }
 }
+
+@Suite("Generated DESIGN.md round trip (#2555)")
+struct DesignContextRoundTripTests {
+    static let templateVars = [
+        "color-primary": "#2563eb", "color-accent": "#f59e0b", "color-background": "#ffffff",
+        "color-surface": "#f8fafc", "color-text": "#1e293b", "color-text-muted": "#64748b",
+        "color-success": "#15803d", "color-danger": "#b91c1c",
+        "font-heading": "\"Public Sans\", system-ui, sans-serif",
+        "font-body": "system-ui, -apple-system, sans-serif",
+        "spacing-unit": "0.25rem", "radius-sm": "0.25rem", "radius-md": "0.5rem", "radius-lg": "1rem",
+        "ui-lightness-min": "0", "ui-lightness-max": "0.55",
+        "color-link": "var(--color-primary)",
+    ]
+
+    @Test("the generated file reads back into the same template values")
+    func roundTrip() throws {
+        let md = DesignContextDocument.render(
+            axes: nil, cssVars: Self.templateVars, brandVoicePreamble: "Write warmly.",
+            freedesignmdSystem: nil, appliedThemeOrPackID: "warm")
+        #expect(GeneratedDesignDocument.isOwned(md))
+        let doc = DesignDocumentParser.parse(md)
+        #expect(doc.warnings.isEmpty)
+        #expect(doc.version == "alpha")
+        #expect(doc.sections.map(\.heading) == ["Overview", "Colors", "Typography", "Layout", "Shapes", "Voice & Content Strategy"])
+        #expect(doc.section(named: "Voice & Content Strategy")?.body == "Write warmly.")
+        let mapping = DesignDocumentTokenMapping.map(doc)
+        for key in Self.templateVars.keys where key != "color-link" {
+            #expect(mapping.cssVars[key] == Self.templateVars[key], "\(key)")
+        }
+        #expect(mapping.cssVars["color-link"] == nil)
+        #expect(mapping.unusedTokens.isEmpty)
+        #expect(mapping.rejected.isEmpty)
+    }
+
+    @Test("a single quote in a value survives the round trip")
+    func quoteInValue() {
+        let md = DesignContextDocument.render(
+            axes: nil, cssVars: ["font-body": "'Iowan Old Style', serif"], brandVoicePreamble: nil,
+            freedesignmdSystem: nil, appliedThemeOrPackID: nil)
+        #expect(md.contains("fontFamily: '''Iowan Old Style'', serif'"))
+        #expect(DesignDocumentParser.parse(md).tokens["typography.body-md.fontFamily"] == "'Iowan Old Style', serif")
+    }
+
+    @Test("with no tokens the front matter holds only the marker and version")
+    func noTokens() {
+        let md = DesignContextDocument.render(
+            axes: nil, cssVars: [:], brandVoicePreamble: nil, freedesignmdSystem: nil, appliedThemeOrPackID: nil)
+        #expect(md.hasPrefix("---\n\(GeneratedDesignDocument.frontMatterMarker)\nversion: alpha\n---\n"))
+        #expect(DesignDocumentParser.parse(md).tokens.isEmpty)
+    }
+}
