@@ -1264,9 +1264,6 @@
     "Anglesite couldn't save the annotation." : {
 
     },
-    "Anglesite couldn't save the design settings. Your changes are still here, so you can click Save to try again." : {
-
-    },
     "Anglesite couldn't save the design." : {
 
     },
@@ -1948,6 +1945,9 @@
 
     },
     "By default, Anglesite saves new and imported site packages to the Anglesite folder in iCloud Drive, falling back to `~/Sites/` when iCloud is unavailable. Override this for development or testing." : {
+
+    },
+    "Click Save again to finish." : {
 
     },
     "CMS Mode Not Available" : {
@@ -3078,6 +3078,9 @@
     "Design" : {
 
     },
+    "Discard your changes to the design settings?" : {
+
+    },
     "DMARC reports go to this address so you'll hear about delivery problems." : {
 
     },
@@ -3925,6 +3928,9 @@
 
     },
     "If your site was edited outside Anglesite, undo that change. Then click Cancel and choose Website ▸ Apply a Theme… to try again." : {
+
+    },
+    "If your site was edited outside Anglesite, undo that change. Then click Save to try again." : {
 
     },
     "Ignore" : {
@@ -6568,6 +6574,9 @@
     "Software or SaaS" : {
 
     },
+    "Some colors in this file couldn't be checked for readability." : {
+
+    },
     "Some email settings weren't added. Open Email Setup to add them again." : {
 
     },
@@ -6794,6 +6803,9 @@
 
     },
     "Syndication recorded" : {
+
+    },
+    "These rules aren't a simple list, so you can change them only in DESIGN.md." : {
 
     },
     "TLS report mailbox" : {
@@ -7899,6 +7911,9 @@
 
     },
     "You left %@, but Anglesite couldn't remove it from its list on this Mac." : {
+
+    },
+    "Your changes are still in the form. Click Save to try again." : {
 
     },
     "Your Cloudflare account already has an AI Search setup for another site under the name Anglesite uses for %@." : {

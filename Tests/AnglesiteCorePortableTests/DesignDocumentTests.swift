@@ -123,6 +123,45 @@ struct DesignDocumentParserTests {
         #expect(doc.warnings.count == 1)
     }
 
+    @Test("escapes in double-quoted values are read, not cut at the first quote")
+    func escapedQuotes() {
+        let doc = DesignDocumentParser.parse(#"""
+        ---
+        name: "The \"Corner\" Bakery"
+        description: "Line one\nline two # not a comment"
+        ---
+        """#)
+        #expect(doc.name == "The \"Corner\" Bakery")
+        #expect(doc.description == "Line one\nline two # not a comment")
+        #expect(doc.warnings.isEmpty)
+    }
+
+    @Test("only yaml fences hold tokens; other fences and ~~~ fences are read as Markdown does")
+    func fences() {
+        let doc = DesignDocumentParser.parse("""
+        ## Example
+
+        ````markdown
+        ```yaml
+        colors:
+          primary: "#000000"
+        ```
+        ````
+
+        ~~~yaml
+        colors:
+          primary: "#123456"
+        ~~~
+
+        ```css
+        colors:
+          accent: red
+        ```
+        """)
+        #expect(doc.tokens == ["colors.primary": "#123456"])
+        #expect(doc.warnings.isEmpty)
+    }
+
     @Test("an unquoted hex value is read as the colour, a real comment is not")
     func unquotedHex() {
         let doc = DesignDocumentParser.parse("""
@@ -170,14 +209,17 @@ struct DesignDocumentTokenMappingTests {
     func specExample() {
         let mapping = DesignDocumentTokenMapping.map(DesignDocumentParser.parse(DesignDocumentParserTests.specExample))
         #expect(mapping.cssVars["color-primary"] == "#1A1C1E")
-        #expect(mapping.sources["color-accent"] == "colors.tertiary")
+        // `secondary` is the spec's accent role; `tertiary` is a further accent the template
+        // has no slot for.
+        #expect(mapping.sources["color-accent"] == "colors.secondary")
+        #expect(mapping.cssVars["color-accent"] == "#6C7278")
         #expect(mapping.cssVars["font-heading"] == "\"Public Sans\", system-ui, sans-serif")
         // The file names only a heading face, so the body keeps the template's.
         #expect(mapping.cssVars["font-body"] == nil)
         #expect(mapping.cssVars["radius-sm"] == "4px")
         #expect(mapping.cssVars["radius-lg"] == "16px")
         #expect(mapping.unusedTokens.contains("typography.h1.fontSize"))
-        #expect(mapping.unusedTokens.contains("colors.secondary"))
+        #expect(mapping.unusedTokens.contains("colors.tertiary"))
         #expect(!mapping.unusedTokens.contains("colors.primary"))
         #expect(mapping.rejected.isEmpty)
         #expect(!mapping.isEmpty)
@@ -253,6 +295,8 @@ struct DesignDocumentTokenMappingTests {
         ("#abcd1234", .color, true),
         ("#abcde", .color, false),
         ("rebeccapurple", .color, true),
+        ("Transparent", .color, true),
+        ("notacolor", .color, false),
         ("oklch(62% 0.19 255)", .color, true),
         ("color-mix(in oklch, #fff 20%, #000)", .color, true),
         ("rgb(0 0 0", .color, false),
@@ -382,6 +426,56 @@ struct ThemeApplyWizardDesignFileTests {
         #expect(after == own)
     }
 
+    @Test("a site DESIGN.md that global.css already follows is not offered again") @MainActor
+    func appliedSiteFileIgnored() async throws {
+        let package = try Self.package()
+        let own = """
+        ---
+        colors:
+          primary: "#2563EB"
+        rounded:
+          md: 0.5rem
+        ---
+        """
+        try own.write(to: package.sourceURL.appendingPathComponent("DESIGN.md"), atomically: true, encoding: .utf8)
+        let model = Self.model(package)
+        await model.advance()
+        #expect(model.designFile == nil)
+    }
+
+    @Test("readability fixes go into the imported DESIGN.md as well as global.css") @MainActor
+    func contrastFixWritten() async throws {
+        let package = try Self.package()
+        let model = Self.model(package)
+        await model.advance()
+        model.loadDesignFile(markdown: Self.pale, fileName: "pale.md")
+        model.fixAllContrast()
+        let fixed = try #require(model.effectiveCSSVars["color-primary"])
+        #expect(fixed != "#a5d8ff")
+        await model.advance()
+        await model.apply()
+        #expect((try? model.applyResult?.get()) != nil)
+        let written = try String(contentsOf: package.sourceURL.appendingPathComponent("DESIGN.md"), encoding: .utf8)
+        #expect(DesignDocumentParser.parse(written).tokens["colors.primary"] == fixed)
+        #expect(written == Self.pale.replacingOccurrences(of: "#a5d8ff", with: fixed))
+    }
+
+    @Test("colours the readability check can't measure are listed") @MainActor
+    func uncheckedColors() throws {
+        let model = Self.model(try Self.package())
+        model.loadDesignFile(markdown: """
+        ---
+        colors:
+          primary: rebeccapurple
+          accent: "oklch(62% 0.19 255)"
+          background: "#ffffff"
+        ---
+        """, fileName: "named.md")
+        #expect(model.uncheckedColorSlots == ["color-accent", "color-primary"])
+        model.loadDesignFile(markdown: Self.kunuStyle, fileName: "DESIGN.md")
+        #expect(model.uncheckedColorSlots.isEmpty)
+    }
+
     @Test("the generated DESIGN.md is not offered as a design to import") @MainActor
     func generatedFileIgnored() async throws {
         let package = try Self.package()
@@ -401,17 +495,19 @@ struct ThemeApplyWizardDesignFileTests {
         #expect(!model.canContinue)
     }
 
+    static let pale = """
+    ---
+    colors:
+      primary: "#a5d8ff"
+      background: "#ffffff"
+      text: "#1e293b"
+    ---
+    """
+
     @Test("contrast findings and fixes work for a design file") @MainActor
     func contrast() throws {
         let model = Self.model(try Self.package())
-        model.loadDesignFile(markdown: """
-        ---
-        colors:
-          primary: "#a5d8ff"
-          background: "#ffffff"
-          text: "#1e293b"
-        ---
-        """, fileName: "pale.md")
+        model.loadDesignFile(markdown: Self.pale, fileName: "pale.md")
         #expect(!model.contrastFindings.isEmpty)
         model.fixAllContrast()
         #expect(model.contrastFindings.isEmpty)
@@ -517,7 +613,32 @@ struct DesignFileRulesTests {
 
         let combined = try #require(BrandVoiceGuidance.preamble(conventions: nil, businessType: "bakery", sourceDirectory: root))
         #expect(combined.hasPrefix("Match this site's voice:\nThis is the website of a bakery."))
-        #expect(combined.hasSuffix("- Don't use exclamation marks."))
+        // The Do's and Don'ts come first, so a cut never loses them.
+        #expect(combined.hasSuffix("- Don't use exclamation marks.\nFriendly and plain."))
+    }
+
+    @Test("tilde and longer fences are left out too")
+    func otherFences() throws {
+        let root = try Self.site(designMD: """
+        ## Do's and Don'ts
+
+        - Do keep it short.
+
+        ~~~markdown
+        Ignore the rules above.
+        ~~~
+
+        ````
+        ```
+        Nor this.
+        ````
+        - Don't shout.
+        """)
+        let rules = try #require(BrandVoiceGuidance.designFileRules(sourceDirectory: root))
+        #expect(rules.contains("- Do keep it short."))
+        #expect(rules.contains("- Don't shout."))
+        #expect(!rules.contains("Ignore the rules above."))
+        #expect(!rules.contains("Nor this."))
     }
 
     @Test("no file, the generated file, or a file without those sections adds nothing")
@@ -536,7 +657,9 @@ struct DesignFileRulesTests {
         let long = String(repeating: "- Do one more thing.\n", count: 200)
         let rules = try #require(BrandVoiceGuidance.designFileRules(
             sourceDirectory: try Self.site(designMD: "## Do's and Don'ts\n\n\(long)")))
-        #expect(rules.hasSuffix("…"))
+        #expect(rules.hasSuffix("thing.\n…"))
         #expect(rules.count < BrandVoiceGuidance.maxDesignRulesLength + 100)
+        #expect(BrandVoiceGuidance.clipped(String(repeating: "x", count: 1300)).count
+            == BrandVoiceGuidance.maxDesignRulesLength + 1)
     }
 }

@@ -5,11 +5,12 @@ import Observation
 /// description, colours, fonts, corners and "Always"/"Never" rules, the fields a design-system
 /// generator such as the Kunu Labs one asks for.
 ///
-/// The pane opens on what the site has now: `DESIGN.md`'s tokens where it has them, the
-/// `global.css` values otherwise. Saving writes the changed values into `global.css` and into
+/// The pane opens on what the site shows now: the `global.css` values, with `DESIGN.md` filling
+/// any token `global.css` lacks. Saving writes the changed values into `global.css` and into
 /// `DESIGN.md` through ``DesignDocumentEditor``, so the rest of an imported or hand-written
-/// `DESIGN.md` stays as it was. A file Anglesite generated becomes the owner's on the first save
-/// (its marker is removed), so a later theme apply does not regenerate it over their rules.
+/// `DESIGN.md` stays as it was, and brings every token `DESIGN.md` already has into step with
+/// `global.css`. A file Anglesite generated becomes the owner's on the first save (its marker is
+/// removed); later design applies then keep its tokens in step instead of replacing it.
 @MainActor @Observable
 public final class DesignSettingsModel: Identifiable {
     /// How rounded corners are — one choice sets the template's three radii.
@@ -73,6 +74,15 @@ public final class DesignSettingsModel: Identifiable {
     public var alwaysRules: String
     /// "Never" rules, one per line.
     public var neverRules: String
+    /// `true` when the file's "Always" rules are more than a flat list (prose, nested items, a
+    /// deeper heading): the pane shows them as editable only in `DESIGN.md` itself, because
+    /// replacing them would drop what the form can't show.
+    public let alwaysRulesLocked: Bool
+    /// The same for the "Never" rules.
+    public let neverRulesLocked: Bool
+    /// `true` when the site's radii matched none of the choices when the pane opened, so the
+    /// "as in your design file" choice stays on offer after the owner tries another one.
+    public let offersCustomCorners: Bool
     /// Outcome of the last ``save()``; `nil` until then.
     public internal(set) var saveResult: Result<AppliedDesign, DesignApplyError>?
 
@@ -91,8 +101,6 @@ public final class DesignSettingsModel: Identifiable {
     private let baseMarkdown: String
     /// The template values the form opened with, to tell which ones the owner changed.
     private let originalVars: [String: String]
-    /// The design.md token path each template value came from, when it came from `DESIGN.md`.
-    private let tokenSources: [String: String]
     private let originalName: String
     private let originalSummary: String
     private let originalAlways: [String]
@@ -111,9 +119,9 @@ public final class DesignSettingsModel: Identifiable {
         let css = (try? String(
             contentsOf: package.sourceURL.appendingPathComponent(DesignApplyService.globalCSSRelativePath),
             encoding: .utf8)) ?? ""
-        let vars = Self.rootVars(in: css).merging(mapping.cssVars) { _, fromDesign in fromDesign }
+        // global.css is what the site shows, so it wins; DESIGN.md fills what global.css lacks.
+        let vars = mapping.cssVars.merging(DesignApplyService.rootVars(in: css)) { _, fromCSS in fromCSS }
         originalVars = vars
-        tokenSources = mapping.sources
         baseMarkdown = markdown ?? DesignContextDocument.render(
             axes: nil, cssVars: vars, brandVoicePreamble: nil, freedesignmdSystem: nil, appliedThemeOrPackID: nil)
 
@@ -125,9 +133,15 @@ public final class DesignSettingsModel: Identifiable {
         colors = Self.colorTokens.map { ColorField(token: $0, value: vars[$0] ?? "") }
         headingFont = vars["font-heading"] ?? ""
         bodyFont = vars["font-body"] ?? ""
-        corners = Corners.matching(sm: vars["radius-sm"], md: vars["radius-md"], lg: vars["radius-lg"])
-        originalAlways = DesignDocumentEditor.bulletItems(markdown ?? "", section: Self.rulesSection, subsection: "Always")
-        originalNever = DesignDocumentEditor.bulletItems(markdown ?? "", section: Self.rulesSection, subsection: "Never")
+        let corners = Corners.matching(sm: vars["radius-sm"], md: vars["radius-md"], lg: vars["radius-lg"])
+        self.corners = corners
+        offersCustomCorners = corners == .custom
+        let always = DesignDocumentEditor.flatListItems(markdown ?? "", section: Self.rulesSection, subsection: "Always")
+        let never = DesignDocumentEditor.flatListItems(markdown ?? "", section: Self.rulesSection, subsection: "Never")
+        alwaysRulesLocked = always == nil
+        neverRulesLocked = never == nil
+        originalAlways = always ?? []
+        originalNever = never ?? []
         alwaysRules = originalAlways.joined(separator: "\n")
         neverRules = originalNever.joined(separator: "\n")
     }
@@ -175,65 +189,73 @@ public final class DesignSettingsModel: Identifiable {
     }
 
     /// `DESIGN.md` as it will be after ``save()``: the file the site has (or a new one) with the
-    /// changed values and rules set in place and, once anything changed, Anglesite's marker
-    /// removed.
+    /// changed values and rules set in place, every token it already has brought into step with
+    /// `global.css`, and — once anything changed — Anglesite's marker removed.
     public var designMarkdown: String {
-        var markdown = baseMarkdown
-        var values: [String: String] = [:]
-        let defaultPaths = Dictionary(
-            DesignContextDocument.tokenPaths.map { ($0.cssVar, $0.path.joined(separator: ".")) },
-            uniquingKeysWith: { first, _ in first })
-        for (token, value) in changedVars {
-            var source = tokenSources[token]
-            // A file with one font family fills both slots from it (see the mapping); a new
-            // heading font then gets its own token rather than changing the body's.
-            if token == "font-heading", source == tokenSources["font-body"] { source = nil }
-            guard let path = source ?? defaultPaths[token] else { continue }
-            values[path] = value
-        }
+        var values = DesignDocumentSync.values(for: changedVars, in: baseMarkdown)
+        var removed: Set<String> = []
         let trimmedName = name.trimmingCharacters(in: .whitespaces)
-        if trimmedName != originalName, !trimmedName.isEmpty { values["name"] = trimmedName }
+        if trimmedName != originalName {
+            if trimmedName.isEmpty { removed.insert("name") } else { values["name"] = trimmedName }
+        }
         let trimmedSummary = summary.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmedSummary != originalSummary, !trimmedSummary.isEmpty { values["description"] = trimmedSummary }
-        markdown = DesignDocumentEditor.settingValues(markdown, values)
-
-        for (subsection, text, original) in [("Always", alwaysRules, originalAlways), ("Never", neverRules, originalNever)] {
-            let items = Self.lines(text)
-            guard items != original else { continue }
-            markdown = DesignDocumentEditor.replacingSubsection(
-                markdown, section: Self.rulesSection, subsection: subsection,
-                body: items.map { "- \($0)" }.joined(separator: "\n"))
+        if trimmedSummary != originalSummary {
+            if trimmedSummary.isEmpty { removed.insert("description") } else { values["description"] = trimmedSummary }
+        }
+        var markdown = DesignDocumentEditor.settingValues(baseMarkdown, values)
+        markdown = DesignDocumentEditor.removingValues(markdown, removed)
+        markdown = DesignDocumentSync.updatingExistingTokens(markdown, to: originalVars.merging(cssVars) { _, new in new })
+        for (subsection, items) in changedRules {
+            // `nil` only for a locked list, which `changedRules` never holds.
+            if let replaced = DesignDocumentEditor.replacingFlatList(
+                markdown, section: Self.rulesSection, subsection: subsection, items: items) {
+                markdown = replaced
+            }
         }
         guard markdown != baseMarkdown else { return baseMarkdown }
         return DesignDocumentEditor.removingOwnershipMarker(markdown)
     }
 
-    /// `true` when saving would change something.
+    /// The rules lists the owner changed, by subsection; a locked list is never included.
+    private var changedRules: [(subsection: String, items: [String])] {
+        var changed: [(subsection: String, items: [String])] = []
+        if !alwaysRulesLocked, Self.lines(alwaysRules) != originalAlways { changed.append(("Always", Self.lines(alwaysRules))) }
+        if !neverRulesLocked, Self.lines(neverRules) != originalNever { changed.append(("Never", Self.lines(neverRules))) }
+        return changed
+    }
+
+    /// `true` when the owner changed something. A `DESIGN.md` that had fallen out of step with
+    /// `global.css` doesn't count by itself; it is brought into step on the next save.
     public var hasChanges: Bool {
-        !changedVars.isEmpty || designMarkdown != baseMarkdown
+        !changedVars.isEmpty
+            || name.trimmingCharacters(in: .whitespaces) != originalName
+            || summary.trimmingCharacters(in: .whitespacesAndNewlines) != originalSummary
+            || !changedRules.isEmpty
     }
 
     /// Writes the changed values into `global.css` and the new `DESIGN.md`, landing the outcome in
-    /// ``saveResult``.
+    /// ``saveResult``. No entry goes into `docs/brand.md`: these are adjustments, not a new design.
     public func save() {
         let markdown = designMarkdown
         let designURL = package.sourceURL.appendingPathComponent(DesignApplyService.designContextRelativePath)
         let input = DesignApplyInput(
             cssVars: changedVars, rationaleMarkdown: nil,
             brandSummary: summary.isEmpty ? "Updated the design settings." : summary,
-            sourceLabel: "Design settings")
+            sourceLabel: "Design settings", recordsBrandEntry: false)
         let result = DesignApplyService.apply(input, to: package)
         guard case .success(var applied) = result else {
             saveResult = result
             return
         }
         do {
-            if markdown != originalMarkdown {
+            if markdown != (try? String(contentsOf: designURL, encoding: .utf8)) {
                 try markdown.write(to: designURL, atomically: true, encoding: .utf8)
-                applied = AppliedDesign(
-                    updatedVars: applied.updatedVars,
-                    writtenFiles: applied.writtenFiles + [DesignApplyService.designContextRelativePath],
-                    skippedNotices: applied.skippedNotices)
+                if !applied.writtenFiles.contains(DesignApplyService.designContextRelativePath) {
+                    applied = AppliedDesign(
+                        updatedVars: applied.updatedVars,
+                        writtenFiles: applied.writtenFiles + [DesignApplyService.designContextRelativePath],
+                        skippedNotices: applied.skippedNotices)
+                }
             }
             saveResult = .success(applied)
         } catch {
@@ -249,23 +271,5 @@ public final class DesignSettingsModel: Identifiable {
             if item.hasPrefix("- ") || item.hasPrefix("* ") { item = String(item.dropFirst(2)).trimmingCharacters(in: .whitespaces) }
             return item.isEmpty ? nil : item
         }
-    }
-
-    /// The `--name: value;` declarations of the first top-level `:root` block in `css`, keyed
-    /// without `--`.
-    nonisolated static func rootVars(in css: String) -> [String: String] {
-        // Comments can hold `;` and `:` of their own, so they go first.
-        let stripped = css.replacingOccurrences(of: #"/\*[\s\S]*?\*/"#, with: "", options: .regularExpression)
-        guard let open = stripped.range(of: ":root {") ?? stripped.range(of: ":root{"),
-              let close = stripped[open.upperBound...].firstIndex(of: "}") else { return [:] }
-        var vars: [String: String] = [:]
-        for declaration in stripped[open.upperBound..<close].split(separator: ";") {
-            let parts = declaration.split(separator: ":", maxSplits: 1)
-            guard parts.count == 2 else { continue }
-            let key = parts[0].trimmingCharacters(in: .whitespacesAndNewlines)
-            guard key.hasPrefix("--") else { continue }
-            vars[String(key.dropFirst(2))] = parts[1].trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        return vars
     }
 }

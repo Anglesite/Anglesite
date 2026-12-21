@@ -68,7 +68,9 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
     /// light/dark split). Order matters: the first name the file defines wins.
     static let colorSlots: [(cssVar: String, names: [String])] = [
         ("color-primary", ["primary", "brand"]),
-        ("color-accent", ["accent", "tertiary", "secondary"]),
+        // `secondary` is the spec's (and Material's) second brand colour and `tertiary` the
+        // contrasting third, so the second one is the closer match for the template's accent.
+        ("color-accent", ["accent", "secondary", "tertiary"]),
         ("color-background", ["background", "surface", "neutral"]),
         ("color-surface", ["surface-container", "surface-variant", "surface-alt", "surface"]),
         ("color-text", ["text", "on-surface", "on-background", "foreground", "ink"]),
@@ -182,7 +184,7 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
             let digits = value.dropFirst()
             return [3, 4, 6, 8].contains(digits.count) && digits.allSatisfy(\.isHexDigit)
         }
-        if value.allSatisfy({ $0.isASCII && $0.isLetter }) { return true }
+        if value.allSatisfy({ $0.isASCII && $0.isLetter }) { return namedColors.contains(value.lowercased()) }
         let functions = ["rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch", "color", "color-mix"]
         guard let open = value.firstIndex(of: "("), value.hasSuffix(")"),
               functions.contains(value[..<open].lowercased()) else { return false }
@@ -195,6 +197,35 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
         }
         return depth == 0
     }
+
+    /// `true` for a `#rgb`/`#rrggbb` value — the forms the readability check and the wizard's
+    /// swatches can read. Other valid colours (named, `oklch()`, …) apply fine but go unchecked.
+    public static func isCheckableHex(_ value: String) -> Bool {
+        WCAGContrast.hexToRGB(value) != nil && value.hasPrefix("#")
+    }
+
+    /// The CSS named colours, plus `transparent` and `currentcolor`, so a misspelt name is refused
+    /// rather than written as a value the browser drops.
+    static let namedColors: Set<String> = Set("""
+        aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue \
+        blueviolet brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk \
+        crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki \
+        darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen \
+        darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue \
+        dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite \
+        gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki \
+        lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan \
+        lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen \
+        lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen \
+        magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen \
+        mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream \
+        mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid \
+        palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum \
+        powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown \
+        seagreen seashell sienna silver skyblue slateblue slategray slategrey snow springgreen \
+        steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow \
+        yellowgreen transparent currentcolor
+        """.split(separator: " ").map(String.init))
 
     /// A number with an optional `px`, `rem`, `em` or `%` unit.
     static func isLength(_ value: String) -> Bool {
@@ -219,6 +250,9 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
     static func fontStack(_ value: String) -> String? {
         let allowed = CharacterSet.letters.union(.decimalDigits).union(CharacterSet(charactersIn: " ,-_.'\""))
         guard value.unicodeScalars.allSatisfy({ allowed.contains($0) }) else { return nil }
+        // An unbalanced quote would leave an unterminated CSS string and drop the whole list.
+        guard value.filter({ $0 == "\"" }).count.isMultiple(of: 2),
+              value.filter({ $0 == "'" }).count.isMultiple(of: 2) else { return nil }
         if value.contains(",") { return value }
         let name = value.trimmingCharacters(in: CharacterSet(charactersIn: "'\""))
         if genericFamilies.contains(name.lowercased()) { return name }

@@ -52,7 +52,8 @@ final class SocialPlanModel: Identifiable {
         let conventions = await conventionsStore.load()
         let businessType = SiteBusinessType.read(sourceDirectory: sourceDirectory)
         let siteName = SiteConfigValues.siteName(sourceDirectory: sourceDirectory) ?? "this site"
-        let preamble = BrandVoiceGuidance.preamble(conventions: conventions, businessType: businessType)
+        let preamble = BrandVoiceGuidance.preamble(
+            conventions: conventions, businessType: businessType, sourceDirectory: sourceDirectory)
         guard let plan = await planner.plan(
             siteName: siteName, businessType: businessType, preamble: preamble,
             weeks: weeks, startDate: Date(), siteID: siteID, siteDirectory: sourceDirectory) else {

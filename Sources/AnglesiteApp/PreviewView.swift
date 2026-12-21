@@ -178,7 +178,8 @@ struct PreviewView: NSViewRepresentable {
                     }
                     let businessType = SiteBusinessType.read(sourceDirectory: context.siteDirectory)
                     let conventions = await context.conventions()
-                    let preamble = BrandVoiceGuidance.preamble(conventions: conventions, businessType: businessType)
+                    let preamble = BrandVoiceGuidance.preamble(
+                        conventions: conventions, businessType: businessType, sourceDirectory: context.siteDirectory)
                     return await assistant.rewrite(
                         text: text, instruction: instruction, preamble: preamble,
                         siteID: context.siteID, siteDirectory: context.siteDirectory)

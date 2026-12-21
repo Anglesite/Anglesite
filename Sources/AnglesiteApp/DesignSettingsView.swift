@@ -34,17 +34,25 @@ struct DesignSettingsView: View {
                         Text("Slightly rounded").tag(DesignSettingsModel.Corners.slight)
                         Text("Rounded").tag(DesignSettingsModel.Corners.rounded)
                         Text("Pill buttons").tag(DesignSettingsModel.Corners.pill)
-                        if model.corners == .custom {
+                        if model.offersCustomCorners {
                             Text("As in your design file").tag(DesignSettingsModel.Corners.custom)
                         }
                     }
                 }
                 Section {
                     LabeledContent("Always") {
-                        TextEditor(text: $model.alwaysRules).frame(minHeight: 48)
+                        if model.alwaysRulesLocked {
+                            lockedRulesNote
+                        } else {
+                            TextEditor(text: $model.alwaysRules).frame(minHeight: 48)
+                        }
                     }
                     LabeledContent("Never") {
-                        TextEditor(text: $model.neverRules).frame(minHeight: 48)
+                        if model.neverRulesLocked {
+                            lockedRulesNote
+                        } else {
+                            TextEditor(text: $model.neverRules).frame(minHeight: 48)
+                        }
                     }
                 } header: {
                     Text("Rules")
@@ -55,10 +63,8 @@ struct DesignSettingsView: View {
             .formStyle(.grouped)
 
             HStack {
-                if case .failure? = model.saveResult {
-                    Label("Anglesite couldn't save the design settings. Your changes are still here, so you can click Save to try again.",
-                          systemImage: "exclamationmark.triangle.fill")
-                        .font(.callout)
+                if case .failure(let error)? = model.saveResult {
+                    FailureNote(failure: DesignApplyFailure.failure(error, surface: .designSettings), font: .callout)
                 }
                 Spacer()
                 Button("Save") {
@@ -72,6 +78,13 @@ struct DesignSettingsView: View {
             .padding(16)
         }
         .frame(width: 520, height: 620)
+    }
+
+    /// Shown in place of a rules editor when the file's rules are more than a list of lines.
+    private var lockedRulesNote: some View {
+        Text("These rules aren't a simple list, so you can change them only in DESIGN.md.")
+            .font(.callout)
+            .foregroundStyle(.secondary)
     }
 
     /// Advisory readability rows (#2021): never blocks Save.
@@ -130,5 +143,36 @@ private struct ColorRow: View {
         case "color-text-muted": Text("Secondary text")
         default: Text(verbatim: field.token)
         }
+    }
+}
+
+/// The Design Settings sheet: the form, a Cancel button, and — when there are unsaved changes —
+/// a question before Cancel throws them away.
+struct DesignSettingsSheet: View {
+    let model: DesignSettingsModel
+    /// Closes the sheet.
+    let onClose: () -> Void
+    @State private var confirmingDiscard = false
+
+    var body: some View {
+        NavigationStack {
+            DesignSettingsView(model: model, onDone: onClose)
+                .navigationTitle("Design Settings")
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") {
+                            if model.hasChanges { confirmingDiscard = true } else { onClose() }
+                        }
+                    }
+                }
+                .confirmationDialog(
+                    "Discard your changes to the design settings?",
+                    isPresented: $confirmingDiscard
+                ) {
+                    Button("Discard Changes", role: .destructive) { onClose() }
+                    Button("Keep Editing", role: .cancel) {}
+                }
+        }
+        .interactiveDismissDisabled(model.hasChanges)
     }
 }

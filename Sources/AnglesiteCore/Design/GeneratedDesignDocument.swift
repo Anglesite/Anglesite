@@ -23,11 +23,13 @@ public enum GeneratedDesignDocument {
     /// separately) and for any hand-authored content.
     public static func isOwned(_ content: String?) -> Bool {
         guard let content else { return false }
-        let lines = content.split(separator: "\n", maxSplits: 2, omittingEmptySubsequences: false)
-        if lines.first == marker[...] { return true }
+        // A file saved with Windows line ends keeps a `\r` at the end of each line.
+        let lines = content.components(separatedBy: "\n").prefix(2)
+            .map { $0.hasSuffix("\r") ? String($0.dropLast()) : $0 }
+        if lines.first == marker { return true }
         // A design.md file must open with its `---` front matter, so `DESIGN.md` carries the
         // marker as the front matter's first line, a YAML comment (#2555).
-        return lines.count > 1 && lines[0] == "---" && lines[1] == frontMatterMarker[...]
+        return lines.count > 1 && lines[0] == "---" && lines[1] == frontMatterMarker
     }
 
     /// The ownership marker as a YAML comment, for documents that must start with `---` front

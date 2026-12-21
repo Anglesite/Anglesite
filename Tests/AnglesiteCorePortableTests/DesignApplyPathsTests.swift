@@ -53,6 +53,18 @@ struct DesignApplyPathsTests {
         #expect(generated == AgentContextDocument.render())
         #expect(generated.contains("`DESIGN.md`"))
 
+        #expect(!GeneratedDesignDocument.isOwned(generated))
+
+        // An agent adds a note: the next apply leaves the file as it is.
+        let noted = generated + "- Run `npm run check` before you commit.\n"
+        try noted.write(to: agentsURL, atomically: true, encoding: .utf8)
+        guard case .success(let again) = DesignApplyService.apply(input, to: root) else {
+            Issue.record("apply failed")
+            return
+        }
+        #expect(!again.writtenFiles.contains("AGENTS.md"))
+        #expect(try String(contentsOf: agentsURL, encoding: .utf8) == noted)
+
         try "# Our own agent rules\n".write(to: agentsURL, atomically: true, encoding: .utf8)
         guard case .success(let second) = DesignApplyService.apply(input, to: root) else {
             Issue.record("apply failed")

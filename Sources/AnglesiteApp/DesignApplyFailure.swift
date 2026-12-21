@@ -14,6 +14,8 @@ enum DesignApplyFailure {
         case themeWizard
         /// The design interview — Apply This Design stays on screen after a failure.
         case designInterview
+        /// Website ▸ Design Settings… (#2555) — the form and its Save button stay on screen.
+        case designSettings
     }
 
     static func failure(_ error: DesignApplyError, surface: Surface) -> OwnerFacingCopy.Failure {
@@ -31,9 +33,7 @@ enum DesignApplyFailure {
                         ? String(localized: "Anglesite couldn't find where your site keeps its colors and fonts, so it didn't apply the theme.")
                         : String(localized: "Anglesite couldn't find where your site keeps its colors and fonts, so it didn't apply the design."),
                     safe: String(localized: "Your site is unchanged."),
-                    next: surface == .themeWizard
-                        ? String(localized: "If your site was edited outside Anglesite, undo that change. Then click Cancel and choose Website ▸ Apply a Theme… to try again.")
-                        : String(localized: "If your site was edited outside Anglesite, undo that change. Then click Apply This Design to try again.")),
+                    next: undoThenTryAgain(surface)),
                 detail: detail)
 
         case .writeFailed(let message, let partiallyWritten) where partiallyWritten.isEmpty:
@@ -53,9 +53,7 @@ enum DesignApplyFailure {
                     happened: surface == .themeWizard
                         ? String(localized: "Anglesite applied only part of the theme, then stopped.")
                         : String(localized: "Anglesite applied only part of the design, then stopped."),
-                    next: surface == .themeWizard
-                        ? String(localized: "Apply the theme again to finish: click Cancel, then choose Website ▸ Apply a Theme….")
-                        : String(localized: "Click Apply This Design again to finish.")),
+                    next: finish(surface)),
                 detail: message + "\nAlready written: " + partiallyWritten.joined(separator: ", "))
         }
     }
@@ -76,6 +74,30 @@ enum DesignApplyFailure {
             return String(localized: "Click Cancel, then choose Website ▸ Apply a Theme… to try again.")
         case .designInterview:
             return String(localized: "Click Apply This Design to try again.")
+        case .designSettings:
+            return String(localized: "Your changes are still in the form. Click Save to try again.")
+        }
+    }
+
+    private static func undoThenTryAgain(_ surface: Surface) -> String {
+        switch surface {
+        case .themeWizard:
+            return String(localized: "If your site was edited outside Anglesite, undo that change. Then click Cancel and choose Website ▸ Apply a Theme… to try again.")
+        case .designInterview:
+            return String(localized: "If your site was edited outside Anglesite, undo that change. Then click Apply This Design to try again.")
+        case .designSettings:
+            return String(localized: "If your site was edited outside Anglesite, undo that change. Then click Save to try again.")
+        }
+    }
+
+    private static func finish(_ surface: Surface) -> String {
+        switch surface {
+        case .themeWizard:
+            return String(localized: "Apply the theme again to finish: click Cancel, then choose Website ▸ Apply a Theme….")
+        case .designInterview:
+            return String(localized: "Click Apply This Design again to finish.")
+        case .designSettings:
+            return String(localized: "Click Save again to finish.")
         }
     }
 }
