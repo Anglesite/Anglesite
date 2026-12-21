@@ -36,6 +36,7 @@ DNS records the owner already had before Anglesite touched the zone are never mi
 | `email` | object | See [Email](#email). |
 | `workers` | object | See [Workers](#workers). |
 | `experimental` | object | See [Experimental](#experimental). |
+| `typography` | object or boolean | See [Typography](#typography). |
 
 Every section is optional. A field the app has never written is simply absent — never `null`.
 
@@ -124,6 +125,32 @@ synced. A hand edit to `active` takes effect on the next deploy once the app's o
 | Field | Type | Meaning |
 |---|---|---|
 | `webmcp` | boolean | Registers the site's WebMCP tool pack (`anglesite_search_posts`, `anglesite_fetch_post_markdown`) with the browser's `document.modelContext`, if present. Off by default. Experimental: it depends on a browser API only Chrome 146+ ships behind `document.modelContext` — nothing happens in a browser without it. Read at build time only (`readAnglesiteConfig`); flipping it requires a rebuild/redeploy, not just a page reload. Like the `/search` page's own Pagefind index, `anglesite_search_posts` finds nothing under `astro dev` — it only works after a full `astro build` plus the `postbuild` step that generates the Pagefind index. |
+
+## Typography
+
+Automatic typography (#2557): at build time the site's Markdown prose, titles and descriptions get
+curly quotes, the right dashes, ellipses, apostrophes and no-break spaces, by the rules of each
+page's language ([polytypo](https://polytypo.dev/locales/)). Only the built pages change: the
+site's source files keep what the owner typed. Code, code blocks, links' addresses and raw HTML
+are never changed. Read at build time only (`scripts/typography.ts`); a change needs a rebuild.
+
+On by default: a missing `typography` section means on. `"typography": false` is shorthand for
+`{ "enabled": false }`.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `enabled` | boolean | `false` turns typography off for the whole site. |
+| `rules` | object | Turns single rules on (`true`) or off (`false`): `quotes`, `apostrophe`, `dashes`, `ellipsis`, `nbsp`, `spaces`, `symbols`, `hyphen`, `ranges`, `quote-punctuation`. All are on by default except `quote-punctuation` (moves a period or comma inside closing quotes, US style). An unknown name or a non-boolean value is ignored with a build warning. |
+
+The language is the entry's `lang` frontmatter, else the site's (`.site-config` `LANG`). A
+language polytypo has no rules for gets no changes at all, rather than English rules. A blog post or
+a Markdown page under `src/pages/` opts out with `typography: false` in its frontmatter. The other
+content collections cannot opt out yet: their schemas come from the app's content-type registry,
+which has no field for it, and the build rejects the key there as unrecognized.
+
+```json
+{ "version": 1, "typography": { "rules": { "dashes": false } } }
+```
 
 ## Compatibility
 

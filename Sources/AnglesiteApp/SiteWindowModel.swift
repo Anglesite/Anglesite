@@ -380,6 +380,8 @@ final class SiteWindowModel {
     /// refuses it too.
     private(set) var publishRefusal: String?
     var harden = HardenModel()
+    /// Branded QR codes for the site's pages (#2556).
+    var qrCodes = QRCodeModel()
     var aiSearch = AISearchModel()
     var domainConfigAudit = DomainConfigAuditModel()
     /// Cloudflare Agent Readiness score for the deployed site (#1248).
@@ -1388,6 +1390,18 @@ final class SiteWindowModel {
     var canRunBackup: Bool { site?.isValid == true && !siteOperationRunning }
     var canRunAudit: Bool { site?.isValid == true && !siteOperationRunning && preview.canDeploy }
     var canRunHarden: Bool { site?.isValid == true && !harden.isRunning }
+    /// QR codes need an open, valid site; the sheet itself explains when it isn't published yet.
+    var canMakeQRCode: Bool { site?.isValid == true && qrCodes.canOpen }
+
+    /// Page ▸ QR Code for This Page… (#2556): a code for the page shown in the preview.
+    func openQRCodeForCurrentPage() {
+        qrCodes.open(route: preview.activeRoute ?? "/")
+    }
+
+    /// Website ▸ QR Codes… (#2556): the site's saved codes.
+    func openQRCodes() {
+        qrCodes.open(route: nil)
+    }
     var canRunAISearch: Bool { site?.isValid == true && !aiSearch.isRunning }
     var canRunDomainConfigAudit: Bool { site?.isValid == true && !domainConfigAudit.isRunning }
     var canRunAgentReadiness: Bool { site?.isValid == true && !agentReadiness.isRunning }
@@ -3466,6 +3480,7 @@ final class SiteWindowModel {
         connectDomain.configure(site: currentSite)
         buyDomain.configure(site: currentSite)
         harden.configure(site: currentSite)
+        qrCodes.configure(site: currentSite)
         domainConfigAudit.configure(site: currentSite)
         agentReadiness.configure(site: currentSite)
         // Cold-open path for any `PreviewSiteIntent` (#139) navigation; the already-open window

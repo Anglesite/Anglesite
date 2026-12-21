@@ -23,6 +23,10 @@ const blog = defineCollection({
   schema: z.object({
     ...socialFields,
     lang: z.string().optional(),
+    // #2557: `typography: false` shows this post exactly as written (scripts/typography.ts). The
+    // registry-backed collections below do not have this field yet: their schemas are generated from
+    // ContentTypeRegistry, which has no optional-boolean field kind (#2557 follow-up).
+    typography: z.boolean().optional(),
     title: z.string(),
     pubDate: z.coerce.date(),
     description: z.string().optional(),

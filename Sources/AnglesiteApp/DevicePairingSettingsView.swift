@@ -1,6 +1,5 @@
 import SwiftUI
 import AppKit
-import CoreImage
 import AnglesiteCore
 
 /// "Anglesite on iPhone/iPad" Settings pane (#1208 P2 design spec §6 Settings UI) — the owner-facing
@@ -171,21 +170,18 @@ struct DevicePairingSettingsView: View {
 
     private static let ownDeviceIDDefaultsKey = "anglesite.pairingOwnDeviceID"
 
-    /// Renders `data` as a QR code image via `CIFilter(name: "CIQRCodeGenerator")` at "M" error
-    /// correction, scaled up from the filter's native one-point-per-module output so it reads
-    /// clearly at the 180×180 display size above.
+    /// Renders `data` as a plain black-on-white QR code at "M" error correction, through the same
+    /// Core Image encoder and renderer branded QR codes use (#2556), with the standard 4-module
+    /// quiet zone, sized so it reads clearly at the 180×180 display size above.
     private static func qrCodeImage(from data: Data) -> NSImage? {
-        guard let filter = CIFilter(name: "CIQRCodeGenerator") else { return nil }
-        filter.setValue(data, forKey: "inputMessage")
-        filter.setValue("M", forKey: "inputCorrectionLevel")
-        guard let outputImage = filter.outputImage else { return nil }
-
-        let scale: CGFloat = 8
-        let scaledImage = outputImage.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        let rep = NSCIImageRep(ciImage: scaledImage)
-        let image = NSImage(size: rep.size)
-        image.addRepresentation(rep)
-        return image
+        let style = QRCodeStyle()
+        guard let matrix = try? CoreImageQRCodeEncoder().matrix(
+            for: String(decoding: data, as: UTF8.self), correction: .medium),
+              let image = QRCodeRasterRenderer.image(
+                layout: QRCodeLayout.make(matrix: matrix, style: style, hasLogoImage: false),
+                style: style, pixelsPerModule: 8)
+        else { return nil }
+        return NSImage(cgImage: image, size: NSSize(width: image.width / 2, height: image.height / 2))
     }
 }
 

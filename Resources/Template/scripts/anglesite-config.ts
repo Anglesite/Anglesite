@@ -52,6 +52,14 @@ export interface AnglesiteWorkersConfig {
   active?: string[];
 }
 
+/// Automatic typography (#2557, docs/anglesite-json-schema.md ▸ Typography). On by default; the
+/// shorthand `"typography": false` turns it off. `rules` switches single polytypo rules
+/// (`quotes`, `dashes`, `ellipsis`, `nbsp`, …) on or off. Read by `scripts/typography.ts`.
+export interface AnglesiteTypographyConfig {
+  enabled?: boolean;
+  rules?: Record<string, boolean>;
+}
+
 export interface AnglesiteExperimentalConfig {
   webmcp?: boolean;
   mcp?: boolean;
@@ -113,6 +121,7 @@ export interface AnglesiteConfig {
   workers?: AnglesiteWorkersConfig;
   experimental?: AnglesiteExperimentalConfig;
   experiments?: AnglesiteExperimentsConfig;
+  typography?: AnglesiteTypographyConfig | boolean;
 }
 
 /// Schema versions this build understands. Shared with `pre-deploy-check.ts`'s structural
