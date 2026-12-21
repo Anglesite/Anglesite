@@ -1,7 +1,6 @@
 /**
  * Typesets a Markdown page's prose by the rules of its language (#2557): see `typography.ts` for
- * what is changed, the `anglesite.json` switches and the opt-out (blog posts and Markdown pages
- * only, for now).
+ * what is changed, the `anglesite.json` switches and the per-entry `typography: false` opt-out.
  *
  * The work is done by `remark-polytypo`, which runs polytypo's Markdown mode over the page's own
  * source and copies only the changed prose back into the tree. Code, links, URLs, raw HTML and
