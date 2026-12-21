@@ -119,7 +119,10 @@ public enum QRCodeShortLinks {
         return entries.map { entry -> QRCodesStore.Entry in
             var entry = entry
             var retired = entry.retiredShortPaths ?? []
-            for old in before[entry.id]?.allShortPaths ?? [] where old != entry.shortPath && !retired.contains(old) {
+            // Oldest first, so the last retired short link is the one the code used most recently.
+            let saved = before[entry.id]
+            let oldPaths = (saved?.retiredShortPaths ?? []) + (saved?.shortPath.map { [$0] } ?? [])
+            for old in oldPaths where old != entry.shortPath && !retired.contains(old) {
                 retired.append(old)
             }
             retired.removeAll { $0 == entry.shortPath }
