@@ -15,6 +15,7 @@ import type { SitemapEntry } from "./sitemap.ts";
 import type { TaggedEntry } from "./tags.ts";
 import { tagSlug } from "./tags.ts";
 import type { EmDashArticleData } from "./emdash-articles.ts";
+import { typesetArticle } from "../../scripts/typeset-portable-text.ts";
 import {
   ARTICLE_FEED_LIMIT,
   SITEMAP_ARTICLE_LIMIT,
@@ -37,6 +38,15 @@ function present<T>(value: T | null): value is T {
   return value !== null;
 }
 
+/**
+ * An article as the feeds and tag pages show it: title and summary typeset for the site's
+ * language (#2557), body as written. Typesetting every body in a 50-item feed would cost more CPU
+ * than a Worker on Cloudflare's free plan gets for a request (`typesetArticle`).
+ */
+function listed(data: EmDashArticleData): EmDashArticleData {
+  return typesetArticle(data, { body: false });
+}
+
 /** The newest published articles as feed items, newest first. */
 export async function articleFeedItems(site: string): Promise<{ items: FeedItem[]; cacheHint: CacheHint }> {
   const { entries, cacheHint } = await getEmDashCollection("articles", {
@@ -44,7 +54,7 @@ export async function articleFeedItems(site: string): Promise<{ items: FeedItem[
     limit: ARTICLE_FEED_LIMIT,
   });
   const sources: ArticleFeedSource[] = entries
-    .map((e) => articleFeedSource(e.data as unknown as EmDashArticleData))
+    .map((e) => articleFeedSource(listed(e.data as unknown as EmDashArticleData)))
     .filter(present);
   return { items: sortAndLimit(feedItemsFor("articles", site, sources), ARTICLE_FEED_LIMIT), cacheHint };
 }
@@ -98,7 +108,7 @@ export async function taggedArticles(group: TagTermGroup): Promise<{ entries: Ta
   const seen = new Set<string>();
   const entries: TaggedEntry[] = [];
   for (const { articles } of walks) {
-    for (const entry of articles.map(articleTaggedEntry).filter(present)) {
+    for (const entry of articles.map((a) => articleTaggedEntry(listed(a))).filter(present)) {
       if (seen.has(entry.id)) continue;
       seen.add(entry.id);
       entries.push(entry);
