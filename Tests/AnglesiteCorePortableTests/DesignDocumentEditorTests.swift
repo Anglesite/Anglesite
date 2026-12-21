@@ -208,6 +208,70 @@ struct DesignDocumentEditorTests {
     }
 }
 
+/// Second-review follow-ups: line ends, odd fences, groups in yaml blocks, values YAML would
+/// misread, and the old marker below new front matter.
+extension DesignDocumentEditorTests {
+    @Test("Windows line ends are kept, and edits land on the right lines")
+    func crlf() throws {
+        let crlf = Self.imported.replacingOccurrences(of: "\n", with: "\r\n")
+        let edited = DesignDocumentEditor.settingValues(crlf, ["colors.primary": "#14532d", "colors.text": "#1c1917"])
+        #expect(edited == crlf
+            .replacingOccurrences(of: "#9a3412", with: "#14532d")
+            .replacingOccurrences(of: "  accent: '#f59e0b'\r\n", with: "  accent: '#f59e0b'\r\n  text: \"#1c1917\"\r\n"))
+        #expect(DesignDocumentEditor.flatListItems(crlf, section: ["Do's and Don'ts"], subsection: "Never") == ["Use stock photos."])
+        let rules = try #require(DesignDocumentEditor.replacingFlatList(
+            crlf, section: ["Do's and Don'ts"], subsection: "Never", items: ["Shout."]))
+        #expect(rules == crlf.replacingOccurrences(of: "- Use stock photos.", with: "- Shout."))
+        #expect(DesignDocumentEditor.removingValues(crlf, ["name"]) == crlf.replacingOccurrences(of: "name: Corner Bakery\r\n", with: ""))
+    }
+
+    @Test("a byte-order mark or a fence with trailing spaces still reads as front matter")
+    func bomAndFence() {
+        let bom = "\u{FEFF}---\ncolors:\n  primary: \"#111111\"\n---\n"
+        #expect(DesignDocumentParser.parse(bom).tokens["colors.primary"] == "#111111")
+        #expect(DesignDocumentEditor.settingValues(bom, ["colors.text": "#000000"])
+            == "\u{FEFF}---\ncolors:\n  primary: \"#111111\"\n  text: \"#000000\"\n---\n")
+        let spaced = "--- \ncolors:\n  primary: \"#111111\"\n---\n"
+        #expect(DesignDocumentEditor.settingValues(spaced, ["colors.text": "#000000"])
+            == "--- \ncolors:\n  primary: \"#111111\"\n  text: \"#000000\"\n---\n")
+    }
+
+    @Test("a new value joins its group in a yaml block instead of starting a second one")
+    func groupInYAMLBlock() {
+        let edited = DesignDocumentEditor.settingValues(Self.imported, ["rounded.sm": "0.5rem"])
+        #expect(edited == Self.imported.replacingOccurrences(of: "  md: 12px\n```", with: "  md: 12px\n  sm: 0.5rem\n```"))
+        let doc = DesignDocumentParser.parse(edited)
+        #expect(doc.tokens["rounded.md"] == "12px")
+        #expect(doc.tokens["rounded.sm"] == "0.5rem")
+        #expect(doc.warnings.isEmpty)
+    }
+
+    @Test("a group key with a trailing comment is still a group")
+    func commentedGroup() {
+        let markdown = "---\ncolors:  # brand palette\n  primary: \"#123456\"\n---"
+        #expect(DesignDocumentParser.parse(markdown).tokens["colors.primary"] == "#123456")
+        #expect(DesignDocumentEditor.settingValues(markdown, ["colors.text": "#000000"])
+            == "---\ncolors:  # brand palette\n  primary: \"#123456\"\n  text: \"#000000\"\n---")
+    }
+
+    @Test("line breaks are written as escapes, and words YAML would read as other types are quoted")
+    func escapes() {
+        let multi = DesignDocumentEditor.settingValues("---\nname: Old\n---", ["description": "Line one\nLine two"])
+        #expect(multi == "---\nname: Old\ndescription: \"Line one\\nLine two\"\n---")
+        #expect(DesignDocumentParser.parse(multi).description == "Line one\nLine two")
+        #expect(DesignDocumentEditor.settingValues("---\nname: Old\n---", ["name": "True"]) == "---\nname: \"True\"\n---")
+        #expect(DesignDocumentEditor.settingValues("---\nname: Old\n---", ["name": "2024"]) == "---\nname: \"2024\"\n---")
+        #expect(DesignDocumentEditor.settingValues("---\nname: 'Old'\n---", ["name": "A\nB"]) == "---\nname: \"A\\nB\"\n---")
+    }
+
+    @Test("the old first-line marker below new front matter comes off too")
+    func oldMarkerBelowFrontMatter() {
+        let markdown = "---\ncolors:\n  primary: \"#111111\"\n---\n\(GeneratedDesignDocument.marker)\n\n# Design\n"
+        #expect(DesignDocumentEditor.removingOwnershipMarker(markdown)
+            == "---\ncolors:\n  primary: \"#111111\"\n---\n\n# Design\n")
+    }
+}
+
 @Suite("DesignDocumentSync (#2555)")
 struct DesignDocumentSyncTests {
     @Test("only the tokens a file already has change, under the names it uses")
@@ -232,6 +296,35 @@ struct DesignDocumentSyncTests {
         // An accent the file keeps under `tertiary` stays there.
         let accent = DesignDocumentSync.updatingExistingTokens(markdown, to: ["color-accent": "#fbbf24"])
         #expect(accent == markdown.replacingOccurrences(of: "#f59e0b", with: "#fbbf24"))
+    }
+
+    @Test("two template values never write to the same path")
+    func noSharedPath() {
+        // `colors.surface` is the page background here, so the card colour has no path.
+        let surfaceOnly = "---\ncolors:\n  primary: \"#111111\"\n  surface: \"#ffffff\"\n---"
+        #expect(DesignDocumentSync.values(for: ["color-background": "#fafafa", "color-surface": "#eeeeee"], in: surfaceOnly)
+            == ["colors.surface": "#fafafa"])
+        // A file that keeps its colours under `colors.light` gets new ones there.
+        let light = "---\ncolors:\n  light:\n    background: \"#ffffff\"\n---"
+        #expect(DesignDocumentSync.values(for: ["color-surface": "#eeeeee"], in: light) == ["colors.light.surface": "#eeeeee"])
+    }
+
+    @Test("value tables in the body follow the new values")
+    func tableRows() {
+        let markdown = """
+        # Design
+
+        | Token | Value |
+        |---|---|
+        | `--color-primary` | `#111111` |
+        | `--radius-md` | `0.5rem` |
+
+        ```markdown
+        | `--color-primary` | `#000000` |
+        ```
+        """
+        #expect(DesignDocumentSync.updatingExistingTokens(markdown, to: ["color-primary": "#222222"])
+            == markdown.replacingOccurrences(of: "`#111111`", with: "`#222222`"))
     }
 
     @Test("a heading change doesn't rewrite the body font it used to share")

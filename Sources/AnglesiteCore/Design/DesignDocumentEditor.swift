@@ -27,7 +27,8 @@ public enum DesignDocumentEditor {
     ///   - addingMissing: Whether to add paths the file does not define yet.
     /// - Returns: The edited text.
     public static func settingValues(_ markdown: String, _ values: [String: String], addingMissing: Bool = true) -> String {
-        var lines = markdown.components(separatedBy: "\n")
+        var text = Text(markdown)
+        var lines = text.lines
         var missing: [(path: String, value: String)] = []
         for path in values.keys.sorted() {
             let value = values[path] ?? ""
@@ -41,7 +42,8 @@ public enum DesignDocumentEditor {
         for (path, value) in missing {
             lines = inserting(path: path, value: value, into: lines)
         }
-        return lines.joined(separator: "\n")
+        text.lines = lines
+        return text.string
     }
 
     /// Removes the scalar at each of `paths` (its line, or its block scalar's lines). Groups and
@@ -52,12 +54,12 @@ public enum DesignDocumentEditor {
     ///   - paths: Dot paths such as `description`.
     /// - Returns: The edited text.
     public static func removingValues(_ markdown: String, _ paths: Set<String>) -> String {
-        var lines = markdown.components(separatedBy: "\n")
+        var text = Text(markdown)
         for path in paths.sorted() {
-            guard let entry = YAMLLines.scan(lines).first(where: { $0.path == path && $0.isScalar }) else { continue }
-            lines.removeSubrange(entry.lines)
+            guard let entry = YAMLLines.scan(text.lines).first(where: { $0.path == path && $0.isScalar }) else { continue }
+            text.lines.removeSubrange(entry.lines)
         }
-        return lines.joined(separator: "\n")
+        return text.string
     }
 
     /// The items of the flat bullet list under `### subsection` inside `## section`, or `nil`
@@ -72,7 +74,7 @@ public enum DesignDocumentEditor {
     ///   - subsection: The `###` heading.
     /// - Returns: The items, in order, or `nil`.
     public static func flatListItems(_ markdown: String, section: [String], subsection: String) -> [String]? {
-        let lines = markdown.components(separatedBy: "\n")
+        let lines = Text(markdown).lines
         guard let range = subsectionBody(lines, section: section, subsection: subsection) else { return [] }
         var items: [String] = []
         for line in lines[range] {
@@ -99,7 +101,8 @@ public enum DesignDocumentEditor {
         _ markdown: String, section: [String], subsection: String, items: [String]
     ) -> String? {
         guard flatListItems(markdown, section: section, subsection: subsection) != nil else { return nil }
-        var lines = markdown.components(separatedBy: "\n")
+        var text = Text(markdown)
+        var lines = text.lines
         let block = items.map { "- \($0)" }
         let outline = headings(of: lines)
 
@@ -107,7 +110,8 @@ public enum DesignDocumentEditor {
             // No such section: add it, with the subsection, at the end of the file.
             while lines.last?.trimmingCharacters(in: .whitespaces).isEmpty == true { lines.removeLast() }
             lines += ["", "## \(section[0])", "", "### \(subsection)", ""] + block + [""]
-            return lines.joined(separator: "\n")
+            text.lines = lines
+            return text.string
         }
         if let body = subsectionBody(lines, section: section, subsection: subsection) {
             var replacement = [""] + block
@@ -123,22 +127,66 @@ public enum DesignDocumentEditor {
             if lines[insertAt...].contains(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) { added.append("") }
             lines.insert(contentsOf: added, at: insertAt)
         }
-        return lines.joined(separator: "\n")
+        text.lines = lines
+        return text.string
     }
 
     /// `markdown` without Anglesite's ownership marker, so a file the owner has now edited is
     /// theirs and later design applies keep its text (``GeneratedDesignDocument``).
     public static func removingOwnershipMarker(_ markdown: String) -> String {
-        // Work on `\n` lines and put Windows line ends back afterwards. (`"\r\n"` is one
-        // Character in Swift, so splitting on `"\n"` alone misses it on some platforms.)
-        let crlf = markdown.contains("\r\n")
-        var lines = markdown.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
-        if lines.first == GeneratedDesignDocument.marker {
-            lines.removeFirst()
-            while lines.first?.trimmingCharacters(in: .whitespaces).isEmpty == true { lines.removeFirst() }
+        var text = Text(markdown)
+        func dropMarker(at index: Int) {
+            text.lines.remove(at: index)
+            while index < text.lines.count, text.lines[index].trimmingCharacters(in: .whitespaces).isEmpty {
+                text.lines.remove(at: index)
+            }
         }
-        let joined = lines.joined(separator: "\n")
-        return crlf ? joined.replacingOccurrences(of: "\n", with: "\r\n") : joined
+        if text.lines.first == GeneratedDesignDocument.marker {
+            dropMarker(at: 0)
+        } else if let close = frontMatterClose(text.lines), close + 1 < text.lines.count,
+                  text.lines[close + 1] == GeneratedDesignDocument.marker {
+            // A pre-design.md generated file that an edit gave front matter: the old marker now
+            // sits right after it.
+            dropMarker(at: close + 1)
+            text.lines.insert("", at: close + 1)
+        }
+        return text.string
+    }
+
+    // MARK: - Lines
+
+    /// A file's text as `\n` lines, with how to put it back. `"\r\n"` is one Character in
+    /// Swift, so Windows line ends are turned into `\n` first (splitting on `"\n"` alone keeps
+    /// a `\r` on every line on macOS and doesn't split at all on Linux), and a byte-order mark
+    /// is set aside so the front matter's `---` is still the first line.
+    struct Text {
+        var lines: [String]
+        let crlf: Bool
+        let bom: Bool
+
+        init(_ markdown: String) {
+            bom = markdown.hasPrefix("\u{FEFF}")
+            let body = bom ? String(markdown.dropFirst()) : markdown
+            crlf = body.contains("\r\n")
+            lines = body.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        }
+
+        /// The lines joined again with the file's own line ends and byte-order mark.
+        var string: String {
+            let joined = lines.joined(separator: crlf ? "\r\n" : "\n")
+            return bom ? "\u{FEFF}" + joined : joined
+        }
+    }
+
+    /// `true` for a `---` front-matter fence, allowing trailing spaces as the parser does.
+    static func isFence(_ line: String) -> Bool {
+        line.trimmingCharacters(in: .whitespaces) == "---"
+    }
+
+    /// The closing fence's index when `lines` opens with front matter.
+    static func frontMatterClose(_ lines: [String]) -> Int? {
+        guard let first = lines.first, isFence(first) else { return nil }
+        return lines.dropFirst().firstIndex(where: isFence)
     }
 
     // MARK: - Headings
@@ -151,7 +199,7 @@ public enum DesignDocumentEditor {
     static func headings(of lines: [String]) -> [(line: Int, level: Int, text: String)] {
         var result: [(line: Int, level: Int, text: String)] = []
         var start = 0
-        if lines.first == "---", let close = lines.dropFirst().firstIndex(of: "---") { start = close + 1 }
+        if let close = frontMatterClose(lines) { start = close + 1 }
         var fence: MarkdownFence?
         for index in start..<lines.count {
             let line = lines[index]
@@ -192,16 +240,13 @@ public enum DesignDocumentEditor {
 
     // MARK: - Front matter insertion
 
-    /// Adds `path: value` to the front matter (creating it when the file has none), under the
-    /// deepest group of `path` the front matter already has.
+    /// Adds `path: value` under the deepest group of `path` the file already has — in the front
+    /// matter or in a fenced `yaml` block, so a group is never split into two top-level keys —
+    /// or, when it has none, at the end of the front matter (creating it when the file has none).
     private static func inserting(path: String, value: String, into original: [String]) -> [String] {
         var lines = original
-        if lines.first != "---" || lines.dropFirst().firstIndex(of: "---") == nil {
-            lines = ["---", "---"] + (lines == [""] ? [""] : lines)
-        }
-        guard let close = lines.dropFirst().firstIndex(of: "---") else { return lines }
-        let keys = YAMLLines.scan(lines).filter { $0.line < close }
         let components = path.split(separator: ".").map(String.init)
+        let keys = YAMLLines.scan(lines)
 
         // The deepest existing group that `path` belongs under.
         var depth = components.count - 1
@@ -214,14 +259,18 @@ public enum DesignDocumentEditor {
         let insertAt: Int
         let baseIndent: Int
         if let group {
-            // After the group's last line: every later key that is deeper than the group.
-            let after = keys.filter { $0.line > group.line }
-            let end = after.first(where: { $0.indent <= group.indent })?.line ?? close
+            // After the group's last line: every later key in its region that is deeper than it.
+            let after = keys.filter { $0.line > group.line && $0.regionEnd == group.regionEnd }
+            let end = after.first(where: { $0.indent <= group.indent })?.line ?? group.regionEnd
             var last = end
             while last > group.line + 1, lines[last - 1].trimmingCharacters(in: .whitespaces).isEmpty { last -= 1 }
             insertAt = last
             baseIndent = after.first(where: { $0.indent > group.indent })?.indent ?? group.indent + 2
         } else {
+            if frontMatterClose(lines) == nil {
+                lines = ["---", "---"] + (lines == [""] ? [""] : lines)
+            }
+            guard let close = frontMatterClose(lines) else { return lines }
             insertAt = close
             baseIndent = 0
         }
@@ -274,14 +323,28 @@ public enum DesignDocumentSync {
     public static func values(for cssVars: [String: String], in markdown: String) -> [String: String] {
         let mapping = DesignDocumentTokenMapping.map(DesignDocumentParser.parse(markdown))
         let sources = mapping.sources
-        let defaults = Dictionary(defaultPaths.map { ($0.cssVar, $0.path) }, uniquingKeysWith: { first, _ in first })
+        // A file that keeps its colours in the spec's `colors.light` group gets new ones there
+        // too; a flat `colors.surface` next to `colors.light.background` would win on the next
+        // read and swap the two.
+        let lightGroup = sources.values.contains { $0.hasPrefix("colors.light.") }
+        let defaults = Dictionary(defaultPaths.map { entry -> (String, String) in
+            guard lightGroup, entry.path.hasPrefix("colors.") else { return (entry.cssVar, entry.path) }
+            return (entry.cssVar, "colors.light." + entry.path.dropFirst("colors.".count))
+        }, uniquingKeysWith: { first, _ in first })
+        // A path another slot already reads from is never a default: with `colors.surface` as
+        // the page background, a card colour written there would overwrite it.
+        let taken = Set(sources.values)
         var values: [String: String] = [:]
-        for (token, value) in cssVars {
+        for token in cssVars.keys.sorted() {
+            guard let value = cssVars[token] else { continue }
             var source = sources[token]
             if source != nil, mapping.cssVars[token]?.lowercased() == value.lowercased() { continue }
             if token == "font-heading", source != nil, source == sources["font-body"] { source = nil }
-            guard let path = source ?? defaults[token] else { continue }
-            values[path] = value
+            if let source {
+                values[source] = value
+            } else if let path = defaults[token], !taken.contains(path) {
+                values[path] = value
+            }
         }
         return values
     }
@@ -295,7 +358,44 @@ public enum DesignDocumentSync {
     ///   - cssVars: The template values being applied.
     /// - Returns: The edited text; the same text when the file defines none of those tokens.
     public static func updatingExistingTokens(_ markdown: String, to cssVars: [String: String]) -> String {
-        DesignDocumentEditor.settingValues(markdown, values(for: cssVars, in: markdown), addingMissing: false)
+        let synced = DesignDocumentEditor.settingValues(markdown, values(for: cssVars, in: markdown), addingMissing: false)
+        return updatingTableRows(synced, to: cssVars)
+    }
+
+    /// `markdown` with each body table row of the form ``| `--token` | `value` |`` (the tables a
+    /// generated `DESIGN.md` lists its values in) set to `cssVars`' value, so the prose never
+    /// disagrees with the front matter after the file becomes the owner's. Rows inside fenced
+    /// blocks and rows for other tokens are left as they are.
+    static func updatingTableRows(_ markdown: String, to cssVars: [String: String]) -> String {
+        var text = DesignDocumentEditor.Text(markdown)
+        var start = 0
+        if let close = DesignDocumentEditor.frontMatterClose(text.lines) { start = close + 1 }
+        guard start < text.lines.count else { return markdown }
+        var fence: MarkdownFence?
+        var changed = false
+        for index in start..<text.lines.count {
+            let line = text.lines[index]
+            if let open = fence {
+                if open.closes(line) { fence = nil }
+                continue
+            }
+            if let opening = MarkdownFence.opening(line) {
+                fence = opening
+                continue
+            }
+            let cells = line.split(separator: "|", omittingEmptySubsequences: false)
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+            // "", "`--token`", "`value`", ""
+            guard cells.count == 4, cells[0].isEmpty, cells[3].isEmpty,
+                  cells[1].hasPrefix("`--"), cells[1].hasSuffix("`"), cells[2].hasPrefix("`"), cells[2].hasSuffix("`"),
+                  cells[2].count >= 2 else { continue }
+            let token = String(cells[1].dropFirst(3).dropLast())
+            guard let value = cssVars[token], !value.contains("`"), !value.contains("|"),
+                  String(cells[2].dropFirst().dropLast()) != value else { continue }
+            text.lines[index] = "| `--\(token)` | `\(value)` |"
+            changed = true
+        }
+        return changed ? text.string : markdown
     }
 
     /// `true` when every template value `markdown`'s tokens map to equals `cssVars`' value — the
@@ -326,8 +426,11 @@ enum YAMLLines {
         let indent: Int
         /// Its dot path from the region's top level.
         let path: String
-        /// `false` when the key opens a nested group (`colors:` with nothing after it).
+        /// `false` when the key opens a nested group (`colors:` with nothing, or only a comment,
+        /// after it).
         let isScalar: Bool
+        /// The index just past its region's last line (the closing fence).
+        let regionEnd: Int
     }
 
     /// Every key in the file's front matter and fenced `yaml` blocks. Other fenced blocks — an
@@ -336,7 +439,7 @@ enum YAMLLines {
         var keys: [Key] = []
         var regions: [Range<Int>] = []
         var bodyStart = 0
-        if lines.first == "---", let close = lines.dropFirst().firstIndex(of: "---") {
+        if let close = DesignDocumentEditor.frontMatterClose(lines) {
             regions.append(1..<close)
             bodyStart = close + 1
         }
@@ -367,7 +470,7 @@ enum YAMLLines {
                 guard let pair = DesignDocumentParser.splitKey(String(line.dropFirst(indent))) else { continue }
                 while let last = stack.last, last.indent >= indent { stack.removeLast() }
                 let path = (stack.map(\.key) + [pair.0]).joined(separator: ".")
-                let isScalar = !pair.1.isEmpty
+                let isScalar = !DesignDocumentParser.isEmptyValue(pair.1)
                 var end = index
                 if let first = pair.1.first, first == "|" || first == ">" {
                     // A block scalar: its value is every following line indented deeper (or blank).
@@ -379,7 +482,9 @@ enum YAMLLines {
                     }
                     while end > index, lines[end - 1].trimmingCharacters(in: .whitespaces).isEmpty { end -= 1 }
                 }
-                keys.append(Key(line: index - 1, lines: (index - 1)..<end, indent: indent, path: path, isScalar: isScalar))
+                keys.append(Key(
+                    line: index - 1, lines: (index - 1)..<end, indent: indent, path: path, isScalar: isScalar,
+                    regionEnd: region.upperBound))
                 if !isScalar { stack.append((indent, pair.0)) }
                 index = end
             }
@@ -457,18 +562,41 @@ enum YAMLLines {
     /// (anything YAML could read otherwise — a `#`, a `: `, a leading symbol — is double-quoted
     /// instead).
     static func formatted(_ value: String, style: String) -> String {
+        // A line break can't sit inside a one-line scalar: only the double-quoted style can
+        // carry it, as `\n`.
+        let multiline = value.contains(where: { $0 == "\n" || $0 == "\r\n" || $0 == "\r" || $0 == "\t" })
         switch style {
-        case "'":
+        case "'" where !multiline:
             return "'" + value.replacingOccurrences(of: "'", with: "''") + "'"
-        case "":
+        case "" where !multiline:
+            // Plain only when YAML reads it back as this text: not a boolean, null or number.
+            let words: Set<String> = ["true", "false", "yes", "no", "on", "off", "null", "~"]
             let safe = !value.isEmpty
                 && value.allSatisfy { $0.isLetter || $0.isNumber || " .,%()_-+/".contains($0) }
                 && !(value.first.map { " -".contains($0) } ?? true)
                 && value.last != " "
+                && !words.contains(value.lowercased())
+                && Double(value) == nil
             if safe { return value }
-            fallthrough
+            return quoted(value)
         default:
-            return "\"" + value.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+            return quoted(value)
         }
+    }
+
+    /// `value` as a double-quoted YAML scalar, with the escapes the parser reads.
+    private static func quoted(_ value: String) -> String {
+        var out = "\""
+        for character in value {
+            switch character {
+            case "\\": out += "\\\\"
+            case "\"": out += "\\\""
+            case "\n", "\r\n": out += "\\n"
+            case "\t": out += "\\t"
+            case "\r": break
+            default: out.append(character)
+            }
+        }
+        return out + "\""
     }
 }

@@ -87,7 +87,9 @@ public enum DesignDocumentParser {
     /// - Returns: The parsed document. Never fails: an unreadable file is a document with no
     ///   tokens and, where it helps, a warning.
     public static func parse(_ markdown: String) -> DesignDocument {
-        let text = markdown.replacingOccurrences(of: "\r\n", with: "\n")
+        // A byte-order mark would hide the front matter's opening fence.
+        let unmarked = markdown.hasPrefix("\u{FEFF}") ? String(markdown.dropFirst()) : markdown
+        let text = unmarked.replacingOccurrences(of: "\r\n", with: "\n")
         var lines = text.components(separatedBy: "\n")
         var warnings: [String] = []
         var tree: [String: YAMLNode] = [:]
@@ -217,7 +219,7 @@ public enum DesignDocumentParser {
             }
             let (key, rest) = pair
             index += 1
-            if rest.isEmpty {
+            if isEmptyValue(rest) {
                 // A nested mapping or a block sequence follows on deeper lines.
                 if index < lines.count, lines[index].indent > indent {
                     let childIndent = lines[index].indent
@@ -293,6 +295,12 @@ public enum DesignDocumentParser {
         }
         guard !key.isEmpty, !key.contains(" ") || isQuoted(content) else { return nil }
         return (key, String(chars[(restStart + 1)...]).trimmingCharacters(in: .whitespaces))
+    }
+
+    /// `true` when a key's value is nothing, or only a comment (`colors:  # brand palette`): YAML
+    /// reads both as no value, so the key can open a group on the lines below it.
+    static func isEmptyValue(_ rest: String) -> Bool {
+        rest.isEmpty || (rest.hasPrefix("#") && scalarValue(rest) == "")
     }
 
     private static func isQuoted(_ s: String) -> Bool {
