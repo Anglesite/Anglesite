@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="robots" content="anchor">
+	<meta name="description" content="How to make QR codes in your site's colors and logo, check that they scan, print them, put them on your site, and change where a printed code goes.">
+	<title>QR codes — Anglesite Help</title>
+	<link rel="stylesheet" href="../shrd/help.css">
+</head>
+<body>
+	<h1>QR codes</h1>
+	<p class="lead">Anglesite makes QR codes in your site's colors, with your logo. A QR code opens a page of your published site when someone scans it with a phone.</p>
+
+	<h2>Making a QR code</h2>
+	<p>To make a code for the page in the preview, choose <strong>Page ▸ QR Code for This Page…</strong>. To see all of your saved codes, choose <strong>Website ▸ QR Codes…</strong>.</p>
+	<p>Publish your site before you make a code. A code always opens your public website. It never opens the preview on your Mac, because the preview does not open on other people's phones.</p>
+	<p>In the sheet, you can set:</p>
+	<ul>
+		<li><strong>Name</strong> — your name for the code. Anglesite uses it for the file name when you export.</li>
+		<li><strong>Page</strong> — the address of the page to open, for example <code>/menu</code>.</li>
+		<li><strong>Show logo</strong> — puts your site's logo in the center. Add a logo to your site to use this.</li>
+		<li><strong>Shape</strong> — squares, rounded squares or dots. <strong>Match my site</strong> follows the corner style of your site.</li>
+		<li><strong>Text under the code</strong> — a short call to action, for example “Scan for the menu”.</li>
+		<li><strong>Add UTM tags</strong> — adds tags to the address, so your analytics can count the visits from the code. You can use one of your saved UTM codes.</li>
+	</ul>
+	<p>Click <strong>Save</strong> to keep the code in your list. You can export it again later, and it uses your site's current colors.</p>
+
+	<h2>Checking that a code scans</h2>
+	<p>Anglesite reads each code back before you can export it. It checks the code at full size and at its smallest print size. It also checks the contrast between the colors, the space around the code, and the size of the logo. If a check fails, the sheet tells you what to change. When the code passes, the sheet shows the smallest size to print it.</p>
+
+	<h2>Exporting and printing</h2>
+	<p>Click <strong>Export</strong> and choose a format:</p>
+	<ul>
+		<li><strong>SVG</strong> — for the web. It stays sharp at all sizes.</li>
+		<li><strong>PDF</strong> — for print. It stays sharp at all sizes.</li>
+		<li><strong>PNG</strong> — an image, for apps that do not open SVG or PDF.</li>
+	</ul>
+	<p>Click <strong>Copy</strong> to put the code on the clipboard, so you can paste it into another app.</p>
+
+	<h2>Putting a code on your site</h2>
+	<p>Click <strong>Add to Website</strong> to save the code as an SVG image in your site. Your site shows it at <code>/qr/</code> and the file name, for example <code>/qr/table-menu-qr-1a2b3c4d.svg</code>, after you publish. You can then add the image to a page.</p>
+	<p>When you save changes to the code, Anglesite also changes its image in your site. If you delete the code, its image stays in your site, so pages that show it keep working.</p>
+
+	<h2>Changing where a printed code goes</h2>
+	<p>Turn on <strong>Change the page later</strong> before you print a code. The code then opens a short link on your site, for example <code>/q/menu</code>, and the short link goes on to the page. To send a printed code to a different page, change the page or the tags and publish your site. You do not have to print the code again.</p>
+	<ul>
+		<li>Publish your site before you print the code. The short link does not work until you publish.</li>
+		<li>Publish again after each change to the page or the tags.</li>
+		<li>If you change the short link, or turn off <strong>Change the page later</strong>, printed copies with the older short link still go to the code's page.</li>
+		<li>If you delete the code, printed copies stop working after you publish. Anglesite asks before it deletes the code.</li>
+	</ul>
+	<p>All short links start with <code>/q/</code>. Anglesite keeps them with your other redirects, and you can see them in <strong>Website Settings ▸ Redirects</strong>. A short link cannot use an address that a page, a file or another redirect of your site already uses.</p>
+
+	<h2>Making a code with Shortcuts</h2>
+	<p>The <strong>Make QR Code</strong> action in the Shortcuts app makes a PNG of a code for a page of your site. It uses the saved code for that page when there is one.</p>
+
+	<p class="related">
+		<strong>See also:</strong>
+		<a href="deploying.html">Deploying your site</a>
+		<a href="website-settings.html">Website settings</a>
+		<a href="../index.html">Help home</a>
+	</p>
+</body>
+</html>

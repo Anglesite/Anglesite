@@ -6,6 +6,9 @@ import SwiftUI
 struct QRCodeSheetView: View {
     @Bindable var model: QRCodeModel
     @Environment(\.dismiss) private var dismiss
+    /// A changeable code waiting for the owner to confirm its delete: its printed copies stop
+    /// working once the site is published.
+    @State private var pendingDelete: QRCodesStore.Entry?
 
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
@@ -45,9 +48,18 @@ struct QRCodeSheetView: View {
                 .buttonStyle(.plain)
                 .listRowBackground(entry.id == model.draft.id ? Color.accentColor.opacity(0.15) : Color.clear)
                 .contextMenu {
-                    Button("Delete", role: .destructive) { model.delete(entry) }
-                        .disabled(model.savedCodesUnreadable)
+                    Button("Delete", role: .destructive) {
+                        if model.deleteWarning(for: entry) == nil { model.delete(entry) } else { pendingDelete = entry }
+                    }
+                    .disabled(model.savedCodesUnreadable)
                 }
+            }
+            .confirmationDialog("Delete this QR code?", isPresented: Binding(
+                get: { pendingDelete != nil },
+                set: { if !$0 { pendingDelete = nil } }), presenting: pendingDelete) { entry in
+                Button("Delete", role: .destructive) { model.delete(entry) }
+            } message: { entry in
+                Text(model.deleteWarning(for: entry) ?? "")
             }
             Button {
                 model.newCode()
@@ -87,6 +99,9 @@ struct QRCodeSheetView: View {
                     .keyboardShortcut(.defaultAction)
                     .disabled(model.savedCodesUnreadable || (model.draftIsSaved && !model.hasUnsavedChanges))
                 Spacer()
+                Button("Add to Website") { model.addToWebsite() }
+                    .disabled(!model.canExport)
+                    .help(String(localized: "Save this code as an image in your website, so you can put it on a page."))
                 Button("Copy") { model.copyToPasteboard() }
                     .disabled(!model.canExport)
                 Menu("Export") {
@@ -110,6 +125,35 @@ struct QRCodeSheetView: View {
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
                     .lineLimit(2)
+            }
+            Toggle("Change the page later", isOn: Binding(
+                get: { model.draft.shortPath != nil },
+                set: { model.setChangeable($0) }))
+                .help(String(localized: "The code opens a short link on your site, and the short link goes to the page. You can change the page after you print the code."))
+            if model.draft.shortPath != nil {
+                LabeledContent("Short link") {
+                    HStack(spacing: 2) {
+                        Text(verbatim: QRCodeShortLinks.folder).foregroundStyle(.secondary)
+                        TextField("Short link", text: $model.shortLinkName)
+                            .labelsHidden()
+                    }
+                }
+                if let destination = model.redirectDestination {
+                    Text("Goes to \(destination)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .lineLimit(2)
+                }
+                Text("Publish your site before you print this code, and again after you change its page.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if !model.olderShortLinks.isEmpty {
+                Text("Printed copies with an older short link still go to this page: \(olderLinks)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
             }
             Toggle("Show logo", isOn: $model.draft.showsLogo)
                 .disabled(!model.hasLogo)
@@ -160,6 +204,11 @@ struct QRCodeSheetView: View {
 
     @ViewBuilder
     private var status: some View {
+        if let notice = model.noticeMessage {
+            Label(notice, systemImage: "checkmark.circle.fill")
+                .labelStyle(.status(.success))
+                .font(.callout)
+        }
         if let failure = model.failureMessage {
             Label(failure, systemImage: "exclamationmark.triangle.fill")
                 .labelStyle(.status(.warning))
@@ -182,6 +231,10 @@ struct QRCodeSheetView: View {
             return String(localized: "This code scans correctly. Print it at least \(width) wide.")
         }
         return String(localized: "This code scans correctly.")
+    }
+
+    private var olderLinks: String {
+        model.olderShortLinks.formatted(.list(type: .and))
     }
 
     private var callToAction: Binding<String> {
