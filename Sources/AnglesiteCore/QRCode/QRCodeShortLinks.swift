@@ -44,7 +44,7 @@ public enum QRCodeShortLinks {
         guard !parts.isEmpty, path != "/" else { return nil }
         for part in parts {
             guard !part.isEmpty, part != ".", part != "..",
-                  part.unicodeScalars.allSatisfy { pathCharacters.contains($0) }
+                  part.unicodeScalars.allSatisfy({ pathCharacters.contains($0) })
             else { return nil }
         }
         return path
