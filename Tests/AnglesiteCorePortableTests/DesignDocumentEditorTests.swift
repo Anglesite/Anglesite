@@ -201,6 +201,20 @@ struct DesignDocumentEditorTests {
         #expect(DesignDocumentEditor.removingOwnershipMarker("\(GeneratedDesignDocument.marker)\r\n\r\n# Design\r\n")
             == "# Design\r\n")
         #expect(DesignDocumentEditor.removingOwnershipMarker("# Mine\n") == "# Mine\n")
+        let generated = DesignContextDocument.render(
+            axes: nil, cssVars: ["color-primary": "#123456"], brandVoicePreamble: nil,
+            freedesignmdSystem: nil, appliedThemeOrPackID: nil)
+        let owned = DesignDocumentEditor.removingOwnershipMarker(generated)
+        #expect(!GeneratedDesignDocument.isOwned(owned))
+        #expect(owned.hasPrefix("---\nversion: alpha\n"))
+    }
+
+    @Test("ownership is read the same with Windows line ends")
+    func crlfOwnership() {
+        #expect(GeneratedDesignDocument.isOwned("\(GeneratedDesignDocument.marker)\r\n\r\n# Design\r\n"))
+        #expect(GeneratedDesignDocument.isOwned(
+            "---\r\n\(GeneratedDesignDocument.frontMatterMarker)\r\nversion: alpha\r\n---\r\n"))
+        #expect(!GeneratedDesignDocument.isOwned("---\r\nversion: alpha\r\n---\r\n"))
     }
 }
 
@@ -318,6 +332,35 @@ struct DesignApplySyncTests {
         let applied = try input.get(from: source)
         #expect(applied.skippedNotices.isEmpty)
         #expect(try Self.read(source) == "---\ncolors:\n  primary: \"#14532d\"\n---\n")
+    }
+}
+
+extension DesignApplySyncTests {
+    @Test("a generated DESIGN.md is regenerated until someone changes a value in it")
+    func generatedFrontMatter() throws {
+        let source = try Self.site(designMD: nil)
+        func render(_ primary: String) -> String {
+            DesignContextDocument.render(
+                axes: nil, cssVars: ["color-primary": primary, "radius-md": "0.5rem"], brandVoicePreamble: nil,
+                freedesignmdSystem: nil, appliedThemeOrPackID: nil)
+        }
+        func apply(_ primary: String) throws -> AppliedDesign {
+            try DesignApplyInput(
+                cssVars: ["color-primary": primary], rationaleMarkdown: nil, brandSummary: "x", sourceLabel: "x",
+                designContextMarkdown: render(primary)
+            ).get(from: source)
+        }
+        _ = try apply("#14532d")
+        #expect(try Self.read(source) == render("#14532d"))
+        _ = try apply("#9a3412")
+        #expect(try Self.read(source) == render("#9a3412"))
+
+        // Someone changes a colour and leaves the marker in place.
+        let edited = try Self.read(source).replacingOccurrences(of: "'#9a3412'", with: "'#7c2d12'")
+        try edited.write(to: source.appendingPathComponent("DESIGN.md"), atomically: true, encoding: .utf8)
+        let applied = try apply("#1e3a8a")
+        #expect(applied.skippedNotices.count == 1)
+        #expect(try Self.read(source) == edited.replacingOccurrences(of: "'#7c2d12'", with: "'#1e3a8a'"))
     }
 }
 

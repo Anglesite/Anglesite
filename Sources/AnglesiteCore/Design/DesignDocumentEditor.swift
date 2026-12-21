@@ -133,6 +133,8 @@ public enum DesignDocumentEditor {
         if let first = lines.first, bare(first) == GeneratedDesignDocument.marker {
             lines.removeFirst()
             while lines.first?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true { lines.removeFirst() }
+        } else if lines.count > 1, bare(lines[0]) == "---", bare(lines[1]) == GeneratedDesignDocument.frontMatterMarker {
+            lines.remove(at: 1)
         }
         return lines.joined(separator: "\n")
     }

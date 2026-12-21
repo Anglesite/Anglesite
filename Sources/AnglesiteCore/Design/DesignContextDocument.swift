@@ -14,25 +14,14 @@ import Foundation
 /// hand-authored-file gate) is ``DesignApplyService``'s job, same division of labor as
 /// ``DesignTokenWriter``.
 public enum DesignContextDocument {
-    /// Template token → design.md token path, in the order the front matter lists them. Template
-    /// tokens with no entry (`color-link`, which holds a `var()`; the decoration lightness range,
-    /// which follows the background) stay out of the front matter.
-    static let tokenPaths: [(cssVar: String, path: [String])] = [
-        ("color-primary", ["colors", "primary"]),
-        ("color-accent", ["colors", "accent"]),
-        ("color-background", ["colors", "background"]),
-        ("color-surface", ["colors", "surface"]),
-        ("color-text", ["colors", "text"]),
-        ("color-text-muted", ["colors", "text-muted"]),
-        ("color-success", ["colors", "success"]),
-        ("color-danger", ["colors", "error"]),
-        ("font-heading", ["typography", "headline-lg", "fontFamily"]),
-        ("font-body", ["typography", "body-md", "fontFamily"]),
-        ("spacing-unit", ["spacing", "unit"]),
-        ("radius-sm", ["rounded", "sm"]),
-        ("radius-md", ["rounded", "md"]),
-        ("radius-lg", ["rounded", "lg"]),
-    ]
+    /// Template token → design.md token path, in the order the front matter lists them — the
+    /// same paths ``DesignDocumentSync`` keeps in step later. Template tokens with no entry
+    /// (`color-link`, which holds a `var()`; `color-link-dark`, which the design.md mapping has no
+    /// dark slot to read back from; the decoration lightness range, which follows the
+    /// background) stay out of the front matter.
+    static var tokenPaths: [(cssVar: String, path: [String])] {
+        DesignDocumentSync.defaultPaths.map { ($0.cssVar, $0.path.split(separator: ".").map(String.init)) }
+    }
 
     /// - Parameters:
     ///   - axes: The five design axes, when an interview produced them — `nil` for a flow that
