@@ -1,0 +1,230 @@
+import Foundation
+
+/// Maps a ``DesignDocument``'s tokens onto the CSS custom properties the site template declares
+/// in `src/styles/global.css` (#2555).
+///
+/// The template has a fixed set of slots (`--color-primary`, `--font-heading`, `--radius-md`, …),
+/// while design.md files name tokens freely: the spec only recommends names, and generators use
+/// their own (`on-surface` vs `text`, `headline-lg` vs `h1`). So each slot takes the first of a
+/// short list of common names. A token no slot takes is listed in ``unusedTokens`` so the import
+/// preview can say what was left out, rather than the owner finding out later.
+///
+/// Every value is checked before it can reach `global.css`. An imported file comes from outside
+/// the site, so a value that is not a plain colour, length or font list (anything with `;`, `{`,
+/// `}` or similar) is refused and listed in ``rejected`` instead of written.
+public struct DesignDocumentTokenMapping: Sendable, Equatable {
+    /// A token that matched a slot but whose value the checks refused.
+    public struct Rejection: Sendable, Equatable {
+        /// The token's dot path, e.g. `colors.primary`.
+        public let tokenPath: String
+        /// The value as the file gave it.
+        public let value: String
+
+        /// Creates a rejection record.
+        public init(tokenPath: String, value: String) {
+            self.tokenPath = tokenPath
+            self.value = value
+        }
+    }
+
+    /// The values to write, keyed like ``DesignTokenWriter``'s output (no `--` prefix), ready for
+    /// ``DesignApplyInput/cssVars``.
+    public let cssVars: [String: String]
+    /// For each key of ``cssVars`` that came from the file, the token path it came from. Keys
+    /// derived rather than read (`ui-lightness-min`/`-max`) have no entry.
+    public let sources: [String: String]
+    /// Token paths no template slot uses yet, sorted — type sizes, dark-mode colours, motion,
+    /// components and so on.
+    public let unusedTokens: [String]
+    /// Tokens that matched a slot but carried a value the checks refused.
+    public let rejected: [Rejection]
+
+    /// Creates a mapping result. Public so tests can state expectations directly.
+    public init(cssVars: [String: String], sources: [String: String], unusedTokens: [String], rejected: [Rejection]) {
+        self.cssVars = cssVars
+        self.sources = sources
+        self.unusedTokens = unusedTokens
+        self.rejected = rejected
+    }
+
+    /// `true` when nothing from the file can be applied — no slot matched a valid value.
+    public var isEmpty: Bool { sources.isEmpty }
+
+    // MARK: - Slots
+
+    /// What kind of value a slot holds, which decides the check its value must pass.
+    enum ValueKind {
+        case color, length, fontFamily
+    }
+
+    /// One template slot and the token paths that can fill it, most specific first.
+    struct Slot {
+        let cssVar: String
+        let kind: ValueKind
+        let candidates: [String]
+    }
+
+    /// Colour names under `colors.` (also tried under `colors.light.`, the spec's convention for a
+    /// light/dark split). Order matters: the first name the file defines wins.
+    static let colorSlots: [(cssVar: String, names: [String])] = [
+        ("color-primary", ["primary", "brand"]),
+        ("color-accent", ["accent", "tertiary", "secondary"]),
+        ("color-background", ["background", "surface", "neutral"]),
+        ("color-surface", ["surface-container", "surface-variant", "surface-alt", "surface"]),
+        ("color-text", ["text", "on-surface", "on-background", "foreground", "ink"]),
+        ("color-text-muted", ["text-muted", "muted", "on-surface-variant", "text-secondary"]),
+        ("color-success", ["success"]),
+        ("color-danger", ["error", "danger"]),
+    ]
+
+    /// Typography style names, most heading-like first, for `--font-heading`.
+    static let headingStyles = ["headline-display", "display", "headline-lg", "h1", "headline-md", "h2", "headline", "heading", "title-lg", "title"]
+    /// Typography style names, most body-like first, for `--font-body`.
+    static let bodyStyles = ["body-md", "body", "body-lg", "body-sm", "text", "paragraph"]
+
+    static var slots: [Slot] {
+        var slots = colorSlots.map { slot in
+            Slot(cssVar: slot.cssVar, kind: .color,
+                 candidates: slot.names.flatMap { ["colors.\($0)", "colors.light.\($0)"] })
+        }
+        slots.append(Slot(cssVar: "font-heading", kind: .fontFamily,
+                          candidates: headingStyles.map { "typography.\($0).fontFamily" }
+                            + ["typography.fontFamily.heading", "typography.fontFamily.display"]))
+        slots.append(Slot(cssVar: "font-body", kind: .fontFamily,
+                          candidates: bodyStyles.map { "typography.\($0).fontFamily" }
+                            + ["typography.fontFamily.body"]))
+        for size in ["sm", "md", "lg"] {
+            slots.append(Slot(cssVar: "radius-\(size)", kind: .length, candidates: ["rounded.\(size)"]))
+        }
+        slots.append(Slot(cssVar: "spacing-unit", kind: .length, candidates: ["spacing.unit", "spacing.base"]))
+        return slots
+    }
+
+    // MARK: - Mapping
+
+    /// Maps `document`'s tokens onto the template's slots.
+    ///
+    /// `--color-surface` takes `surface` only when `--color-background` came from a different
+    /// token, so a file that names just `surface` does not paint cards and page the same colour
+    /// by accident of the name list — the template's own `--color-surface` stays instead.
+    ///
+    /// - Parameter document: A parsed `DESIGN.md`.
+    /// - Returns: The values to write and an account of what was used, left out or refused.
+    public static func map(_ document: DesignDocument) -> DesignDocumentTokenMapping {
+        let tokens = document.tokens
+        var cssVars: [String: String] = [:]
+        var sources: [String: String] = [:]
+        var rejected: [Rejection] = []
+
+        for slot in slots {
+            for path in slot.candidates {
+                guard let raw = tokens[path] else { continue }
+                if slot.cssVar == "color-surface", sources["color-background"] == path { continue }
+                guard let value = checked(raw, as: slot.kind) else {
+                    rejected.append(Rejection(tokenPath: path, value: raw))
+                    continue
+                }
+                cssVars[slot.cssVar] = value
+                sources[slot.cssVar] = path
+                break
+            }
+        }
+        // Heading and body fall back to each other when a file gives only one font family.
+        if cssVars["font-heading"] == nil, let body = cssVars["font-body"] {
+            cssVars["font-heading"] = body
+            sources["font-heading"] = sources["font-body"]
+        }
+
+        // Block decoration's lightness range follows the page background, as for generated
+        // designs (#2432) — see `DesignTokenWriter.templateCSSVars(for:)`.
+        if let background = cssVars["color-background"], WCAGContrast.hexToRGB(background) != nil {
+            let darkPage = WCAGContrast.contrastRatio(background, "#ffffff")
+                > WCAGContrast.contrastRatio(background, "#000000")
+            let lightness = darkPage
+                ? DesignTokenWriter.darkPageDecorationLightness
+                : DesignTokenWriter.lightPageDecorationLightness
+            cssVars["ui-lightness-min"] = lightness.min
+            cssVars["ui-lightness-max"] = lightness.max
+        }
+
+        let used = Set(sources.values).union(rejected.map(\.tokenPath))
+        let unused = tokens.keys.filter { !used.contains($0) }.sorted()
+        return DesignDocumentTokenMapping(cssVars: cssVars, sources: sources, unusedTokens: unused, rejected: rejected)
+    }
+
+    // MARK: - Value checks
+
+    /// Characters no accepted value may contain: anything that could end a declaration, open a
+    /// block, start markup or escape out of the value.
+    static let forbidden = CharacterSet(charactersIn: ";{}<>\\`@\n\r")
+
+    /// `raw` normalized for `global.css`, or `nil` when it is not a safe value of `kind`.
+    static func checked(_ raw: String, as kind: ValueKind) -> String? {
+        let value = raw.trimmingCharacters(in: .whitespaces)
+        guard !value.isEmpty, value.count <= 200, value.rangeOfCharacter(from: forbidden) == nil else { return nil }
+        switch kind {
+        case .color:
+            guard isColor(value) else { return nil }
+            // `#rgb` → `#rrggbb`: the contrast audit and the wizard's swatches read six digits.
+            if value.count == 4, value.hasPrefix("#") {
+                return "#" + value.dropFirst().map { "\($0)\($0)" }.joined()
+            }
+            return value
+        case .length: return isLength(value) ? value : nil
+        case .fontFamily: return fontStack(value)
+        }
+    }
+
+    /// Hex, a named colour, or a CSS colour function (`rgb()`, `oklch()`, `color-mix()`, …)
+    /// built only from numbers, names, units and separators.
+    static func isColor(_ value: String) -> Bool {
+        if value.hasPrefix("#") {
+            let digits = value.dropFirst()
+            return [3, 4, 6, 8].contains(digits.count) && digits.allSatisfy(\.isHexDigit)
+        }
+        if value.allSatisfy({ $0.isASCII && $0.isLetter }) { return true }
+        let functions = ["rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch", "color", "color-mix"]
+        guard let open = value.firstIndex(of: "("), value.hasSuffix(")"),
+              functions.contains(value[..<open].lowercased()) else { return false }
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,%/ +-#()")
+        guard value.unicodeScalars.allSatisfy({ allowed.contains($0) }) else { return false }
+        var depth = 0
+        for c in value {
+            if c == "(" { depth += 1 }
+            if c == ")" { depth -= 1; if depth < 0 { return false } }
+        }
+        return depth == 0
+    }
+
+    /// A number with an optional `px`, `rem`, `em` or `%` unit.
+    static func isLength(_ value: String) -> Bool {
+        var number = Substring(value)
+        for unit in ["rem", "px", "em", "%"] where number.hasSuffix(unit) {
+            number = number.dropLast(unit.count)
+            break
+        }
+        guard !number.isEmpty, Double(number) != nil else { return false }
+        return number.allSatisfy { $0.isNumber || $0 == "." || $0 == "-" }
+    }
+
+    /// Generic families CSS defines, which are never quoted.
+    static let genericFamilies: Set<String> = [
+        "serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui",
+        "ui-serif", "ui-sans-serif", "ui-monospace", "ui-rounded", "-apple-system",
+    ]
+
+    /// A font list ready for `font-family`. A single family name gets a fallback stack, so a
+    /// font the site does not load still lands on a sensible system face. Returns `nil` for a
+    /// value with characters a family name never needs.
+    static func fontStack(_ value: String) -> String? {
+        let allowed = CharacterSet.letters.union(.decimalDigits).union(CharacterSet(charactersIn: " ,-_.'\""))
+        guard value.unicodeScalars.allSatisfy({ allowed.contains($0) }) else { return nil }
+        if value.contains(",") { return value }
+        let name = value.trimmingCharacters(in: CharacterSet(charactersIn: "'\""))
+        if genericFamilies.contains(name.lowercased()) { return name }
+        let quoted = name.contains(" ") ? "\"\(name)\"" : name
+        let lower = name.lowercased()
+        let fallback = ["mono", "code"].contains { lower.contains($0) } ? "ui-monospace, monospace" : "system-ui, sans-serif"
+        return "\(quoted), \(fallback)"
+    }
+}

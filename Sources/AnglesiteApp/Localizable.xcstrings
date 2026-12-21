@@ -1150,6 +1150,9 @@
     "Anglesite couldn't reach your site." : {
 
     },
+    "Anglesite couldn't read that file. Choose a text or Markdown file." : {
+
+    },
     "Anglesite couldn't read the DNS records for %@." : {
 
     },
@@ -2197,6 +2200,9 @@
     "Choose File" : {
 
     },
+    "Choose File…" : {
+
+    },
     "Choose Image" : {
 
     },
@@ -2248,6 +2254,9 @@
     "Choose a captions file that ends in .vtt." : {
 
     },
+    "Choose a design file, for example one made with a design system generator." : {
+
+    },
     "Choose a different name for your site" : {
 
     },
@@ -2276,6 +2285,9 @@
       "comment" : "Block editor notice: the file dropped on an image is not an image."
     },
     "Choose an image to insert into this page." : {
+
+    },
+    "Choose Another File…" : {
 
     },
     "Choose another name." : {
@@ -3106,6 +3118,9 @@
 
     },
     "Deselect All" : {
+
+    },
+    "Design applied." : {
 
     },
     "Design Axes" : {
@@ -6518,6 +6533,9 @@
     "Some of your site's regular checkups haven't run for a while." : {
 
     },
+    "Some settings in this file, such as type sizes or dark-mode colors, aren't used yet." : {
+
+    },
     "Something loads without protection" : {
 
     },
@@ -7051,6 +7069,9 @@
     "This file has been customized. An update is available with changes it doesn't include yet." : {
 
     },
+    "This file has no colors, fonts or corner sizes that Anglesite can use." : {
+
+    },
     "This file is part of how your site is built, and Anglesite takes care of it for you. Editing it by hand is a developer tool — turn on Show Developer Tools in Settings ▸ Advanced to open it." : {
 
     },
@@ -7073,6 +7094,9 @@
 
     },
     "This is how people find and follow you across social networks. People already follow you as @%@ — switching to @%@ disconnects them; they'd need to find and follow you again under the new handle." : {
+
+    },
+    "This is the design file already in your website." : {
 
     },
     "This is your home page — search engines won't be able to crawl any page reachable only through it." : {
@@ -7350,6 +7374,9 @@
 
     },
     "URL" : {
+
+    },
+    "Use a design file" : {
 
     },
     "UTM Codes" : {
@@ -7784,6 +7811,9 @@
     "You aren't signed in yet, and your feeds are unchanged." : {
 
     },
+    "You can still apply this design as it is." : {
+
+    },
     "You can still apply this theme as it is." : {
 
     },
@@ -8055,6 +8085,9 @@
 
     },
     "Your website was created, but something above needs attention before it can preview. You can open it anyway and fix it from the website window." : {
+
+    },
+    "Your website's own design file was kept as it is." : {
 
     },
     "Your writers keep signing in to your EmDash site as they do now. Its articles stay in EmDash, and the website shows them with the design you choose here, starting the first time you publish it." : {
