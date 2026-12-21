@@ -39,7 +39,9 @@ struct TypedEntryForm: View {
         .formStyle(.grouped)
     }
 
-    private var scalarFields: [ContentTypeField] { model.descriptor.fields.filter { $0.kind != .markdown } }
+    private var scalarFields: [ContentTypeField] {
+        model.descriptor.fields.filter { $0.kind != .markdown && model.showsControl(for: $0) }
+    }
     private var bodyField: ContentTypeField? { model.descriptor.fields.first { $0.kind == .markdown } }
 
     @ViewBuilder
@@ -67,7 +69,15 @@ struct TypedEntryForm: View {
         case .bool:
             Toggle(label, isOn: model.boolBinding(field.name))
         case .optionalBool:
-            OptionalFlagPicker(label: label, selection: model.optionalBoolBinding(field.name))
+            VStack(alignment: .leading) {
+                OptionalFlagPicker(label: label, selection: model.optionalBoolBinding(field.name))
+                // The row is labeled with the raw key, so say what Off does (#2566).
+                if field.name == "typography" {
+                    Text("Off shows this entry exactly as written.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
         case .date, .datetime:
             DatePicker(label, selection: model.dateBinding(field.name),
                        displayedComponents: field.kind == .date ? [.date] : [.date, .hourAndMinute])

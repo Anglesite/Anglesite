@@ -23,15 +23,32 @@ struct ComposerPresentationTests {
         #expect(phases.map(\.didSend) == [false, false, false, false, false, false, true, true])
     }
 
-    @Test("the form renders every scalar field except the Markdown body and `draft`, in order")
+    @Test("the form renders every scalar field except the Markdown body, `draft`, and optional flags, in order")
     func fieldLayout() throws {
         let article = try #require(ContentTypeRegistry.default.descriptor(id: "article"))
         let scalars = ComposerFieldLayout.scalarFields(of: article)
         #expect(!scalars.contains { $0.kind == .markdown })
         #expect(!scalars.contains { $0.name == "draft" })
-        #expect(scalars.map(\.name) == article.fields.filter { $0.kind != .markdown && $0.name != "draft" }.map(\.name))
+        #expect(scalars.map(\.name) == article.fields.filter {
+            $0.kind != .markdown && $0.name != "draft" && $0.kind != .optionalBool
+        }.map(\.name))
         let body = try #require(ComposerFieldLayout.bodyField(of: article))
         #expect(body.kind == .markdown)
+    }
+
+    @Test("no content type shows an optional-flag control on the phone: Micropub can't carry one (#2566)")
+    func optionalFlagsAreLeftOut() throws {
+        for descriptor in ContentTypeRegistry.default.all {
+            let scalars = ComposerFieldLayout.scalarFields(of: descriptor)
+            #expect(!scalars.contains { $0.kind == .optionalBool }, "\(descriptor.id) shows an optional flag")
+        }
+        // `typography` is the field this guards, and it has no mf2 property to send.
+        let note = try #require(ContentTypeRegistry.default.descriptor(id: "note"))
+        #expect(note.fields.contains { $0.name == "typography" && $0.kind == .optionalBool })
+        #expect(note.projections.rawMf2Property(forField: "typography") == nil)
+        #expect(!ComposerFieldLayout.scalarFields(of: note).contains { $0.name == "typography" })
+        // Other fields stay: `lang` is still offered.
+        #expect(ComposerFieldLayout.scalarFields(of: note).contains { $0.name == "lang" })
     }
 
     @Test("upload failures classify by rejection, and transport failures split on re-auth")

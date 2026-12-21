@@ -131,7 +131,11 @@ public enum TypedContentEditor {
             return .flag(false)
         case .optionalBool:
             // Only a real YAML boolean counts; anything else (a quoted "false", a typo) reads as
-            // unset, and stays verbatim on disk unless the owner changes this field.
+            // unset, and stays verbatim on disk unless the owner changes this field. That includes
+            // YAML's other spellings (`True`, `FALSE`): `Frontmatter.parse` yields `.bool` only for
+            // lowercase `true`/`false`, exactly as `.bool` fields above read them. Accepting the
+            // others here would need the raw scalar, since `.string` can't tell a bare `False`
+            // (a YAML boolean) from a quoted `"False"` (a string the schema rejects).
             if case .bool(let b) = value { return .optionalFlag(b) }
             return .optionalFlag(nil)
         case .date, .datetime:

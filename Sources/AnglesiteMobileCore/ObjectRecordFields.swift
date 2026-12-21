@@ -32,12 +32,6 @@ public enum ObjectRecordFields {
         return false
     }
 
-    /// The value of an optional-flag member: `nil` when unset, absent, or not an optional flag.
-    public static func optionalFlag(_ name: String, in record: Record) -> Bool? {
-        if case .optionalFlag(let b)? = record[name] { return b }
-        return nil
-    }
-
     /// The date of a date member, or `nil` when absent, cleared, or not a date. (The control
     /// substitutes "now" for `nil`, since a `DatePicker` needs a concrete value to show.)
     public static func date(_ name: String, in record: Record) -> Date? {

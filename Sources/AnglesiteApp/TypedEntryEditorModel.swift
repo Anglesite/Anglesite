@@ -85,6 +85,14 @@ final class TypedEntryEditorModel: InspectorEditorModel {
     /// main thread, exactly what its own doc comment warns against for a `@MainActor` caller like
     /// this model. Mirrors how `siteDefaultLangTag` above is precomputed the same way.
     private(set) var isCMSMode = false
+    /// The `.optionalBool` fields (e.g. `typography`, #2566) this site's own content config
+    /// declares for the file's collection. Every registry collection schema is `.strict()`, and
+    /// the app never rewrites an existing site's `content.config.ts`, so a site made before a
+    /// field joined the registry would fail its next build once the field is written. The form
+    /// shows such a field's control only when the key is declared here (see
+    /// ``showsControl(for:)``). Read once in `load()`, off the main actor; empty until then, and
+    /// for a page singleton (no collection) or a schema `FrontmatterSchemaReader` can't read.
+    private(set) var declaredOptionalFlagFields: Set<String> = []
     var conflictDiskContents: String? {
         get { fileSession.conflictDiskContents }
         set { fileSession.conflictDiskContents = newValue }
@@ -145,6 +153,31 @@ final class TypedEntryEditorModel: InspectorEditorModel {
         } else {
             isCMSMode = false
         }
+        declaredOptionalFlagFields = await Self.readDeclaredOptionalFlagFields(
+            of: descriptor, siteDirectory: sourceDirectory)
+    }
+
+    /// Whether the form shows `field`'s control. Every kind shows except an `.optionalBool` the
+    /// site's schema doesn't declare: choosing On or Off there would write a key the `.strict()`
+    /// collection rejects, breaking the build (#2566).
+    func showsControl(for field: ContentTypeField) -> Bool {
+        field.kind != .optionalBool || declaredOptionalFlagFields.contains(field.name)
+    }
+
+    /// The names of `descriptor`'s `.optionalBool` fields that the site's content config declares
+    /// for its collection — the same declared-keys check `ContentScaffold.renderPost` applies via
+    /// `FrontmatterSchemaReader` (#1716), here also following an imported schema (`notes`,
+    /// `articles`). Disk reads, so it runs detached from the main actor.
+    private nonisolated static func readDeclaredOptionalFlagFields(
+        of descriptor: ContentTypeDescriptor, siteDirectory: URL
+    ) async -> Set<String> {
+        let names = descriptor.fields.filter { $0.kind == .optionalBool }.map(\.name)
+        guard !names.isEmpty, let collection = descriptor.collection else { return [] }
+        return await Task.detached(priority: .userInitiated) {
+            let declared = FrontmatterSchemaReader.declaredFields(
+                forCollection: collection, siteDirectory: siteDirectory) ?? []
+            return Set(names).intersection(declared)
+        }.value
     }
 
     @discardableResult

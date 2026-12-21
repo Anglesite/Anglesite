@@ -58,15 +58,4 @@ struct ObjectRecordFieldsTests {
         #expect(ObjectRecordFields.parsedNumber(from: "-") == nil, "a mid-edit draft must not clobber the stored value")
         #expect(ObjectRecordFields.parsedNumber(from: "abc") == nil)
     }
-
-    @Test("an optional flag reads its three states, and nil for a mismatched kind (#2566)")
-    func optionalFlagReads() {
-        let record: ObjectRecordFields.Record = ["on": .optionalFlag(true), "off": .optionalFlag(false),
-                                                 "unset": .optionalFlag(nil), "plain": .flag(true)]
-        #expect(ObjectRecordFields.optionalFlag("on", in: record) == true)
-        #expect(ObjectRecordFields.optionalFlag("off", in: record) == false)
-        #expect(ObjectRecordFields.optionalFlag("unset", in: record) == nil)
-        #expect(ObjectRecordFields.optionalFlag("plain", in: record) == nil)
-        #expect(ObjectRecordFields.optionalFlag("missing", in: record) == nil)
-    }
 }
