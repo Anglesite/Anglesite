@@ -174,7 +174,7 @@ struct BrandedQRCodeTests {
         let style = QRCodeStyle(showsLogo: true)
         let layout = QRCodeLayout.make(matrix: matrix, style: style, hasLogoImage: true)
         // 33 × 0.25 rounds up to 9 (odd, like the symbol): modules 12…20 are left out.
-        #expect(layout.logoRect == QRCodeLayout.Rect(x: 4 + 12 + 0.5, y: 4 + 12 + 0.5, width: 8, height: 8))
+        #expect(layout.logoRect == QRCodeLayout.Rect(x: 16.5, y: 16.5, width: 8, height: 8))
         let dataModules = layout.shapes.filter {
             if case let .rect(_, _, width, _, _, paint) = $0 { return width == 1 && paint == .foreground }
             return false
@@ -194,7 +194,8 @@ struct BrandedQRCodeTests {
                 // Centered: equal margins on both sides.
                 #expect(hole.lowerBound == size - hole.upperBound, "version \(version)")
                 // Never larger than the cap the lint uses (plus the one module that centering adds).
-                #expect(Double(hole.count) <= (Double(size) * QRCodeStyle.maximumLogoSideFraction).rounded(.up) + 1)
+                let cap: Double = (Double(size) * QRCodeStyle.maximumLogoSideFraction).rounded(.up) + 1
+                #expect(Double(hole.count) <= cap)
             }
         }
         // From version 2 up, a default logo always gets an area.
@@ -232,16 +233,20 @@ struct BrandedQRCodeTests {
         let layout = QRCodeLayout.make(matrix: matrix, style: QRCodeStyle(showsLogo: true), hasLogoImage: true)
         let hole = try #require(QRCodeLayout.logoHole(symbolSize: 45, sideFraction: QRCodeStyle.defaultLogoSideFraction))
         #expect(hole.contains(22))
-        // The center pattern (22, 22) goes on top of the logo, as three whole rects.
-        #expect(layout.overlayShapes == [
-            .rect(x: 4 + 20, y: 4 + 20, width: 5, height: 5, cornerRadius: 0, paint: .foreground),
-            .rect(x: 4 + 21, y: 4 + 21, width: 3, height: 3, cornerRadius: 0, paint: .background),
-            .rect(x: 4 + 22, y: 4 + 22, width: 1, height: 1, cornerRadius: 0, paint: .foreground),
-        ])
+        // The center pattern (22, 22) goes on top of the logo, as three whole rects. Coordinates
+        // include the 4-module quiet zone.
+        let centerPattern: [QRCodeLayout.Shape] = [
+            .rect(x: 24, y: 24, width: 5, height: 5, cornerRadius: 0, paint: .foreground),
+            .rect(x: 25, y: 25, width: 3, height: 3, cornerRadius: 0, paint: .background),
+            .rect(x: 26, y: 26, width: 1, height: 1, cornerRadius: 0, paint: .foreground),
+        ]
+        #expect(layout.overlayShapes == centerPattern)
         // The pattern at (6, 22) is outside the logo: drawn before it, as a whole 5×5 shape...
-        #expect(layout.shapes.contains(.rect(x: 4 + 4, y: 4 + 20, width: 5, height: 5, cornerRadius: 0, paint: .foreground)))
+        let sidePattern = QRCodeLayout.Shape.rect(x: 8, y: 24, width: 5, height: 5, cornerRadius: 0, paint: .foreground)
+        #expect(layout.shapes.contains(sidePattern))
         // ...so none of its modules is drawn as a single square.
-        #expect(!layout.shapes.contains(.rect(x: 4 + 4, y: 4 + 20, width: 1, height: 1, cornerRadius: 0, paint: .foreground)))
+        let sideModule = QRCodeLayout.Shape.rect(x: 8, y: 24, width: 1, height: 1, cornerRadius: 0, paint: .foreground)
+        #expect(!layout.shapes.contains(sideModule))
     }
 
     @Test("a logo style with no logo image leaves no hole")
