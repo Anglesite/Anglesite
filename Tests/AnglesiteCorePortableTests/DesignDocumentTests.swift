@@ -123,6 +123,28 @@ struct DesignDocumentParserTests {
         #expect(doc.warnings.count == 1)
     }
 
+    @Test("folded and literal block scalars are read")
+    func blockScalars() {
+        let doc = DesignDocumentParser.parse("""
+        ---
+        name: Bakery
+        description: >
+          Warm and
+          local.
+        notes:
+          voice: |-
+            Short.
+            Plain.
+        colors:
+          primary: "#9a3412"
+        ---
+        """)
+        #expect(doc.description == "Warm and local.")
+        #expect(doc.tokens["notes.voice"] == "Short.\nPlain.")
+        #expect(doc.tokens["colors.primary"] == "#9a3412")
+        #expect(doc.warnings.isEmpty)
+    }
+
     @Test("escapes in double-quoted values are read, not cut at the first quote")
     func escapedQuotes() {
         let doc = DesignDocumentParser.parse(#"""
