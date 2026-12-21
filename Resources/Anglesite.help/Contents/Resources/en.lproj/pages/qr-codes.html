@@ -39,17 +39,18 @@
 	<p>Click <strong>Copy</strong> to put the code on the clipboard, so you can paste it into another app.</p>
 
 	<h2>Putting a code on your site</h2>
-	<p>Click <strong>Add to Website</strong> to save the code as an SVG image in your site. Your site shows it at <code>/qr/</code> and the file name, for example <code>/qr/table-menu-qr.svg</code>, after you publish. You can then add the image to a page.</p>
+	<p>Click <strong>Add to Website</strong> to save the code as an SVG image in your site. Your site shows it at <code>/qr/</code> and the file name, for example <code>/qr/table-menu-qr-1a2b3c4d.svg</code>, after you publish. You can then add the image to a page.</p>
+	<p>When you save changes to the code, Anglesite also changes its image in your site. If you delete the code, its image stays in your site, so pages that show it keep working.</p>
 
 	<h2>Changing where a printed code goes</h2>
 	<p>Turn on <strong>Change the page later</strong> before you print a code. The code then opens a short link on your site, for example <code>/q/menu</code>, and the short link goes on to the page. To send a printed code to a different page, change the page or the tags and publish your site. You do not have to print the code again.</p>
 	<ul>
 		<li>Publish your site before you print the code. The short link does not work until you publish.</li>
 		<li>Publish again after each change to the page or the tags.</li>
-		<li>Do not change the short link after you print the code. Printed codes hold the short link.</li>
-		<li>If you delete the code, or turn off <strong>Change the page later</strong>, printed copies stop working after you publish.</li>
+		<li>If you change the short link, or turn off <strong>Change the page later</strong>, printed copies with the older short link still go to the code's page.</li>
+		<li>If you delete the code, printed copies stop working after you publish. Anglesite asks before it deletes the code.</li>
 	</ul>
-	<p>Anglesite keeps the short links with your other redirects. You can see them in <strong>Website Settings ▸ Redirects</strong>. A short link cannot use an address that a page or another redirect already uses.</p>
+	<p>All short links start with <code>/q/</code>. Anglesite keeps them with your other redirects, and you can see them in <strong>Website Settings ▸ Redirects</strong>. A short link cannot use an address that a page, a file or another redirect of your site already uses.</p>
 
 	<h2>Making a code with Shortcuts</h2>
 	<p>The <strong>Make QR Code</strong> action in the Shortcuts app makes a PNG of a code for a page of your site. It uses the saved code for that page when there is one.</p>

@@ -176,10 +176,34 @@ import Testing
         #expect(model.saveDraft())
         #expect(try RedirectsStore(sourceDirectory: dir).load().first?.destination == "/spring-menu")
 
+        // Turning it off keeps the redirect for printed copies; turning it on again reuses it.
         model.setChangeable(false)
         #expect(model.draft.shortPath == nil)
         #expect(model.saveDraft())
+        #expect(model.draft.retiredShortPaths == ["/q/table-menu"])
+        #expect(try RedirectsStore(sourceDirectory: dir).load().first?.source == "/q/table-menu")
+        #expect(model.deleteWarning(for: model.draft) != nil)
+        model.setChangeable(true)
+        #expect(model.draft.shortPath == "/q/table-menu")
+
+        // Deleting the code removes its redirect.
+        model.delete(model.draft)
         #expect(try RedirectsStore(sourceDirectory: dir).load().isEmpty)
+    }
+
+    @Test func anEmptiedShortLinkIsNotSavedAsAPlainCode() throws {
+        let (site, dir) = try makeSite(siteURL: "https://example.com")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let model = QRCodeModel()
+        model.configure(site: site)
+        model.open(route: "/menu")
+        model.draft.name = "Table menu"
+        model.setChangeable(true)
+        #expect(model.saveDraft())
+        model.shortLinkName = ""
+        #expect(model.shortPathIsInvalid)
+        #expect(!model.saveDraft())
+        #expect(try RedirectsStore(sourceDirectory: dir).load().first?.source == "/q/table-menu")
     }
 
     @Test func aBadShortLinkBlocksTheCode() throws {
@@ -206,10 +230,18 @@ import Testing
         model.draft.name = "Table menu"
         model.addToWebsite()
 
-        let file = dir.appendingPathComponent("public/qr/table-menu-qr.svg")
+        let file = QRCodeSiteAsset.fileURL(for: model.draft, sourceDirectory: dir)
+        #expect(file.lastPathComponent.hasPrefix("table-menu-qr-"))
         let svg = try String(contentsOf: file, encoding: .utf8)
         #expect(svg.contains("<title>https://example.com/menu</title>"))
-        #expect(model.noticeMessage?.contains("/qr/table-menu-qr.svg") == true)
+        #expect(model.noticeMessage?.contains(QRCodeSiteAsset.servedPath(for: model.draft)) == true)
         #expect(model.failureMessage == nil)
+
+        // Saving a change to the code changes its image in the website too.
+        model.draft.route = "/drinks"
+        model.refresh()
+        #expect(model.saveDraft())
+        #expect(try String(contentsOf: file, encoding: .utf8).contains("<title>https://example.com/drinks</title>"))
+        #expect(model.deleteWarning(for: model.draft) != nil)
     }
 }

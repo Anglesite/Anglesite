@@ -49,7 +49,7 @@ struct QRCodeSheetView: View {
                 .listRowBackground(entry.id == model.draft.id ? Color.accentColor.opacity(0.15) : Color.clear)
                 .contextMenu {
                     Button("Delete", role: .destructive) {
-                        if entry.shortPath == nil { model.delete(entry) } else { pendingDelete = entry }
+                        if model.deleteWarning(for: entry) == nil { model.delete(entry) } else { pendingDelete = entry }
                     }
                     .disabled(model.savedCodesUnreadable)
                 }
@@ -58,8 +58,8 @@ struct QRCodeSheetView: View {
                 get: { pendingDelete != nil },
                 set: { if !$0 { pendingDelete = nil } }), presenting: pendingDelete) { entry in
                 Button("Delete", role: .destructive) { model.delete(entry) }
-            } message: { _ in
-                Text("Printed copies of this code stop working after you publish your site.")
+            } message: { entry in
+                Text(model.deleteWarning(for: entry) ?? "")
             }
             Button {
                 model.newCode()
@@ -131,7 +131,13 @@ struct QRCodeSheetView: View {
                 set: { model.setChangeable($0) }))
                 .help(String(localized: "The code opens a short link on your site, and the short link goes to the page. You can change the page after you print the code."))
             if model.draft.shortPath != nil {
-                TextField("Short link", text: shortPath)
+                LabeledContent("Short link") {
+                    HStack(spacing: 2) {
+                        Text(verbatim: QRCodeShortLinks.folder).foregroundStyle(.secondary)
+                        TextField("Short link", text: $model.shortLinkName)
+                            .labelsHidden()
+                    }
+                }
                 if let destination = model.redirectDestination {
                     Text("Goes to \(destination)")
                         .font(.caption)
@@ -139,9 +145,15 @@ struct QRCodeSheetView: View {
                         .textSelection(.enabled)
                         .lineLimit(2)
                 }
-                Text("Publish your site before you print this code, and again after you change its page. Don't change the short link after you print it.")
+                Text("Publish your site before you print this code, and again after you change its page.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+            if !model.olderShortLinks.isEmpty {
+                Text("Printed copies with an older short link still go to this page: \(olderLinks)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
             }
             Toggle("Show logo", isOn: $model.draft.showsLogo)
                 .disabled(!model.hasLogo)
@@ -221,10 +233,8 @@ struct QRCodeSheetView: View {
         return String(localized: "This code scans correctly.")
     }
 
-    private var shortPath: Binding<String> {
-        Binding(
-            get: { model.draft.shortPath ?? "" },
-            set: { model.draft.shortPath = $0 })
+    private var olderLinks: String {
+        model.olderShortLinks.formatted(.list(type: .and))
     }
 
     private var callToAction: Binding<String> {

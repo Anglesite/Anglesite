@@ -366,7 +366,7 @@
     "A page nothing links to" : {
 
     },
-    "A page on your site already has this address. Choose a different short link." : {
+    "A page or file on your site already has this address, or may have it. Choose a different short link." : {
 
     },
     "A password or access key" : {
@@ -4143,6 +4143,9 @@
     "Its files are unchanged." : {
 
     },
+    "Its image stays in your website at %@, so pages that show it keep working." : {
+
+    },
     "Join" : {
 
     },
@@ -5405,6 +5408,9 @@
     "Printed copies of this code stop working after you publish your site." : {
 
     },
+    "Printed copies with an older short link still go to this page: %@" : {
+
+    },
     "Print…" : {
 
     },
@@ -5528,7 +5534,7 @@
     "Publish your site again, then click Try Again." : {
 
     },
-    "Publish your site before you print this code, and again after you change its page. Don't change the short link after you print it." : {
+    "Publish your site before you print this code, and again after you change its page." : {
 
     },
     "Publish your site first, then click Publish DNS Records again. Mail servers read the policy from your published site." : {
@@ -7087,9 +7093,6 @@
     "The setting is unchanged." : {
 
     },
-    "The short link can use only letters, numbers, dashes and slashes." : {
-
-    },
     "The short link can't be the same as the page it opens." : {
 
     },
@@ -7193,6 +7196,9 @@
 
     },
     "This code scans correctly. Print it at least %@ wide." : {
+
+    },
+    "This code's page is the short link of a QR code. Choose the page that short link goes to." : {
 
     },
     "This comment can't be shown until your inbox is reachable." : {
@@ -7518,6 +7524,9 @@
 
     },
     "Type a keyword and press Return to search." : {
+
+    },
+    "Type a short link after /q/. Use only letters, numbers, dashes and slashes." : {
 
     },
     "Type the name your provider shows for this record, for example zmail or sig1._domainkey." : {

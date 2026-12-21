@@ -134,15 +134,49 @@ final class QRCodeModel {
         draft.utm = QRCodeUTMTags(campaign)
     }
 
-    /// Makes the draft a code the owner can change after printing, with a short link from its
-    /// name, or a plain code that opens the page directly.
+    /// Makes the draft a code the owner can change after printing, or a plain code that opens the
+    /// page directly. A code turned on again gets back the short link it had last; a new one gets a
+    /// short link from its name. Saving keeps a short link that was turned off working, for
+    /// printed copies.
     func setChangeable(_ on: Bool) {
         if on {
-            let taken = Set(entries.filter { $0.id != draft.id }.compactMap(\.shortPath))
-            draft.shortPath = draft.shortPath ?? QRCodeShortLinks.suggestedPath(for: draft, taken: taken)
+            let taken = Set(entries.filter { $0.id != draft.id }.flatMap(\.allShortPaths))
+            draft.shortPath = draft.shortPath
+                ?? draft.retiredShortPaths?.last
+                ?? QRCodeShortLinks.suggestedPath(for: draft, taken: taken)
         } else {
             draft.shortPath = nil
         }
+    }
+
+    /// The part of the draft's short link after `/q/`, for the sheet's field.
+    var shortLinkName: String {
+        get {
+            let path = draft.shortPath ?? ""
+            return path.hasPrefix(QRCodeShortLinks.folder) ? String(path.dropFirst(QRCodeShortLinks.folder.count)) : path
+        }
+        set {
+            draft.shortPath = QRCodeShortLinks.folder + newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+    }
+
+    /// Short links the saved code used before, which still go to its page for printed copies.
+    var olderShortLinks: [String] {
+        (entries.first { $0.id == draft.id }?.allShortPaths ?? []).filter { $0 != draft.shortPath }
+    }
+
+    /// What the owner loses by deleting a code, or `nil` when it can go without asking: printed
+    /// copies of a changeable code stop working, and its image stays in the website.
+    func deleteWarning(for entry: QRCodesStore.Entry) -> String? {
+        var lines: [String] = []
+        if !entry.allShortPaths.isEmpty {
+            lines.append(String(localized: "Printed copies of this code stop working after you publish your site."))
+        }
+        if let site = currentSite, QRCodeSiteAsset.exists(for: entry, sourceDirectory: site.sourceDirectory) {
+            let path = QRCodeSiteAsset.servedPath(for: entry)
+            lines.append(String(localized: "Its image stays in your website at \(path), so pages that show it keep working."))
+        }
+        return lines.isEmpty ? nil : lines.joined(separator: " ")
     }
 
     /// Where a changeable code sends a scan now: the page with its tags, for example
@@ -172,6 +206,11 @@ final class QRCodeModel {
         // Keep the trimmed, saved form, so the draft has no unsaved edits now.
         if let saved = entries.first(where: { $0.id == draft.id }) { draft = saved }
         baseline = draft
+        // Keep the code's image in the website the same as the code.
+        if QRCodeSiteAsset.exists(for: draft, sourceDirectory: site.sourceDirectory) {
+            refresh()
+            if canExport { addToWebsite() }
+        }
         return true
     }
 
@@ -201,7 +240,7 @@ final class QRCodeModel {
         scanResult = nil
         noticeMessage = nil
         guard !shortPathIsInvalid else {
-            failureMessage = String(localized: "The short link can use only letters, numbers, dashes and slashes.")
+            failureMessage = String(localized: "Type a short link after /q/. Use only letters, numbers, dashes and slashes.")
             return
         }
         // Make the code from the short link as it will be saved, for example `/q/menu`, not `q/menu/`.
@@ -368,15 +407,17 @@ final class QRCodeModel {
         } catch QRCodesStore.ValidationError.invalidRoute(_), QRCodeShortLinks.ConflictError.invalidDestination(_) {
             failureMessage = String(localized: "This page's address isn't valid. Check that it starts with /.")
         } catch QRCodesStore.ValidationError.invalidShortPath(_) {
-            failureMessage = String(localized: "The short link can use only letters, numbers, dashes and slashes.")
+            failureMessage = String(localized: "Type a short link after /q/. Use only letters, numbers, dashes and slashes.")
         } catch QRCodesStore.ValidationError.duplicateShortPath(_) {
             failureMessage = String(localized: "Another QR code already uses this short link. Choose a different one.")
         } catch QRCodesStore.ValidationError.shortPathIsRoute(_) {
             failureMessage = String(localized: "The short link can't be the same as the page it opens.")
+        } catch QRCodesStore.ValidationError.routeIsShortLink(_) {
+            failureMessage = String(localized: "This code's page is the short link of a QR code. Choose the page that short link goes to.")
         } catch QRCodeShortLinks.ConflictError.usedByOtherRedirect(_, _) {
             failureMessage = String(localized: "One of your site's redirects already uses this short link. Choose a different one.")
         } catch QRCodeShortLinks.ConflictError.usedByPage(_, _) {
-            failureMessage = String(localized: "A page on your site already has this address. Choose a different short link.")
+            failureMessage = String(localized: "A page or file on your site already has this address, or may have it. Choose a different short link.")
         } catch is RedirectsStore.ValidationError {
             failureMessage = String(localized: "Couldn't update your site's redirects. Check them in Website Settings, then try again.")
         } catch is DecodingError {

@@ -26,10 +26,10 @@ struct QRCodeShortLinkTests {
         #expect(!QRCodeShortLinks.isValidPath("/q/menu/"))
     }
 
-    @Test("a short link refuses spaces, queries, fragments, escapes, empty and dot parts")
+    @Test("a short link must be under /q/ and refuses spaces, queries, fragments, escapes, empty and dot parts")
     func refusesBadPaths() {
-        let bad: [String] = ["", "/", "///", "/q/my menu", "/q/menu?x=1", "/q/menu#top", "/q/%20",
-                             "/q//menu", "/q/./menu", "/q/../menu", "/q/menü"]
+        let bad: [String] = ["", "/", "///", "/q", "/q/", "/menu", "/qr/menu", "/q/my menu", "/q/menu?x=1",
+                             "/q/menu#top", "/q/%20", "/q//menu", "/q/./menu", "/q/../menu", "/q/menü"]
         for text in bad {
             #expect(QRCodeShortLinks.normalizedPath(text) == nil, "\(text)")
         }
@@ -63,14 +63,37 @@ struct QRCodeShortLinkTests {
         #expect(QRCodeTarget.sitePath(route: "") == "/")
     }
 
-    @Test("the redirect goes from the short link to the page with its tags, as a temporary redirect")
-    func redirectForEntry() {
-        let entry = Entry(name: "Menu", route: "/menu", utm: QRCodeUTMTags(campaign: "spring"), shortPath: "/q/menu")
-        let redirect: Redirect? = QRCodeShortLinks.redirect(for: entry)
-        #expect(redirect?.source == "/q/menu")
-        #expect(redirect?.destination == "/menu?utm_source=qr&utm_medium=print&utm_campaign=spring")
-        #expect(redirect?.code == .temporary)
-        #expect(QRCodeShortLinks.redirect(for: Entry(name: "Plain", route: "/menu")) == nil)
+    @Test("the redirects go from the short links to the page with its tags, as temporary redirects")
+    func redirectsForEntry() {
+        let entry = Entry(name: "Menu", route: "/menu", utm: QRCodeUTMTags(campaign: "spring"), shortPath: "/q/menu",
+                          retiredShortPaths: ["/q/old-menu"])
+        let rules: [Redirect] = QRCodeShortLinks.redirects(for: entry)
+        let destination = "/menu?utm_source=qr&utm_medium=print&utm_campaign=spring"
+        let expected: [Redirect] = [
+            Redirect(source: "/q/menu", destination: destination, code: .temporary),
+            Redirect(source: "/q/old-menu", destination: destination, code: .temporary),
+        ]
+        #expect(rules == expected)
+        #expect(QRCodeShortLinks.redirects(for: Entry(name: "Plain", route: "/menu")).isEmpty)
+    }
+
+    @Test("a changed or removed short link is kept as retired, and comes back when used again")
+    func retiresChangedShortPaths() {
+        let id = UUID()
+        let saved = Entry(id: id, name: "Menu", route: "/menu", shortPath: "/q/menu")
+        let renamed = QRCodeShortLinks.retiringChangedShortPaths(
+            [Entry(id: id, name: "Menu", route: "/menu", shortPath: "/q/menu-2")], previous: [saved])
+        #expect(renamed.first?.retiredShortPaths == ["/q/menu"])
+
+        let plain = QRCodeShortLinks.retiringChangedShortPaths(
+            [Entry(id: id, name: "Menu", route: "/menu")], previous: renamed)
+        #expect(plain.first?.shortPath == nil)
+        #expect(plain.first?.retiredShortPaths == ["/q/menu", "/q/menu-2"])
+
+        var back = plain[0]
+        back.shortPath = "/q/menu"
+        let restored = QRCodeShortLinks.retiringChangedShortPaths([back], previous: plain)
+        #expect(restored.first?.retiredShortPaths == ["/q/menu-2"])
     }
 
     // MARK: - Merge
@@ -108,23 +131,42 @@ struct QRCodeShortLinkTests {
     @Test("a code can't take a short link that another redirect or a page already uses")
     func refusesConflicts() {
         let id = UUID()
-        let entry = Entry(id: id, name: "Old", route: "/menu", shortPath: "/old")
-        let existing: [Redirect] = [Redirect(source: "/old", destination: "/new")]
-        #expect(throws: QRCodeShortLinks.ConflictError.usedByOtherRedirect(id: id, path: "/old")) {
+        let entry = Entry(id: id, name: "Old", route: "/menu", shortPath: "/q/old")
+        let existing: [Redirect] = [Redirect(source: "/q/old", destination: "/new")]
+        #expect(throws: QRCodeShortLinks.ConflictError.usedByOtherRedirect(id: id, path: "/q/old")) {
             try QRCodeShortLinks.mergedRedirects(existing: existing, previous: [], updated: [entry])
         }
-        let about = Entry(id: id, name: "About", route: "/menu", shortPath: "/about")
-        let routes: Set<String> = ["/about"]
-        #expect(throws: QRCodeShortLinks.ConflictError.usedByPage(id: id, path: "/about")) {
-            try QRCodeShortLinks.mergedRedirects(existing: [], previous: [], updated: [about], pageRoutes: routes)
+        let about = Entry(id: id, name: "About", route: "/menu", shortPath: "/q/about")
+        #expect(throws: QRCodeShortLinks.ConflictError.usedByPage(id: id, path: "/q/about")) {
+            try QRCodeShortLinks.mergedRedirects(existing: [], previous: [], updated: [about]) { $0 == "/q/about" }
         }
+        // A short link the code already had is not checked again, so a page added later
+        // doesn't block every save.
+        let owned: [Redirect] = [Redirect(source: "/q/about", destination: "/menu", code: .temporary)]
+        #expect((try? QRCodeShortLinks.mergedRedirects(existing: owned, previous: [about], updated: [about]) { _ in true })
+                == owned)
     }
 
-    @Test("the saved list refuses a bad, shared or looping short link")
+    @Test("the saved list refuses a bad, empty, shared or looping short link")
     func storeValidatesShortLinks() {
         let id = UUID()
         #expect(throws: QRCodesStore.ValidationError.invalidShortPath(id)) {
             try QRCodesStore.validate([Entry(id: id, name: "A", route: "/", shortPath: "/q/a b")])
+        }
+        // An emptied field stays a changeable code with no short link, which is refused, so
+        // it can't drop a live redirect.
+        let emptied = QRCodesStore.normalized([Entry(id: id, name: "A", route: "/", shortPath: "  ")])
+        #expect(emptied.first?.shortPath == "")
+        #expect(throws: QRCodesStore.ValidationError.invalidShortPath(id)) {
+            try QRCodesStore.validate(emptied)
+        }
+        #expect(throws: QRCodesStore.ValidationError.duplicateShortPath(id)) {
+            try QRCodesStore.validate([Entry(name: "A", route: "/", retiredShortPaths: ["/q/a"]),
+                                       Entry(id: id, name: "B", route: "/", shortPath: "/q/a")])
+        }
+        #expect(throws: QRCodesStore.ValidationError.routeIsShortLink(id)) {
+            try QRCodesStore.validate([Entry(name: "A", route: "/x", shortPath: "/q/a"),
+                                       Entry(id: id, name: "B", route: "/q/a/", shortPath: "/q/b")])
         }
         #expect(throws: QRCodesStore.ValidationError.duplicateShortPath(id)) {
             try QRCodesStore.validate([Entry(name: "A", route: "/", shortPath: "/q/a"),
@@ -176,29 +218,72 @@ struct QRCodeShortLinkTests {
         #expect(text == "{ not json")
     }
 
-    @Test("a short link may not be a page of the site")
-    func savesRefusePageRoutes() throws {
+    @Test("a short link may not be a page, a [slug] page, a collection's page or a file of the site")
+    func siteUsesShortLinks() throws {
         let dir = try Self.makeSourceDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
+        let fm = FileManager.default
         let pages = dir.appendingPathComponent("src/pages", isDirectory: true)
-        try FileManager.default.createDirectory(at: pages, withIntermediateDirectories: true)
-        try Data("---\n---\n".utf8).write(to: pages.appendingPathComponent("about.astro"))
-        let entry = Entry(name: "About", route: "/menu", shortPath: "/about")
-        #expect(throws: QRCodeShortLinks.ConflictError.usedByPage(id: entry.id, path: "/about")) {
+        try fm.createDirectory(at: pages.appendingPathComponent("q", isDirectory: true), withIntermediateDirectories: true)
+        try Data("---\n---\n".utf8).write(to: pages.appendingPathComponent("q/about.astro"))
+        let context = GateContext.build(fromSourceDirectory: dir)
+        #expect(QRCodeShortLinks.siteUses("/q/about", sourceDirectory: dir, context: context))
+        #expect(!QRCodeShortLinks.siteUses("/q/menu", sourceDirectory: dir, context: context))
+
+        let entry = Entry(name: "About", route: "/menu", shortPath: "/q/about")
+        #expect(throws: QRCodeShortLinks.ConflictError.usedByPage(id: entry.id, path: "/q/about")) {
             try QRCodeShortLinks.save([entry], previous: [], sourceDirectory: dir)
         }
+
+        try Data("---\n---\n".utf8).write(to: pages.appendingPathComponent("q/[slug].astro"))
+        let dynamic = GateContext.build(fromSourceDirectory: dir)
+        #expect(QRCodeShortLinks.siteUses("/q/menu", sourceDirectory: dir, context: dynamic))
+
+        let rootDynamic = GateContext(resolvedTokens: [:], internalRoutes: [], assetRoot: dir,
+                                      dynamicRouteDirectories: [GateContext.rootLevelDynamicSentinel])
+        #expect(!QRCodeShortLinks.siteUses("/q/menu", sourceDirectory: dir, context: rootDynamic))
+        try fm.createDirectory(at: dir.appendingPathComponent("src/content/q", isDirectory: true),
+                               withIntermediateDirectories: true)
+        #expect(QRCodeShortLinks.siteUses("/q/menu", sourceDirectory: dir, context: rootDynamic))
+
+        let empty = GateContext(resolvedTokens: [:], internalRoutes: [], assetRoot: dir)
+        try fm.createDirectory(at: dir.appendingPathComponent("public/q", isDirectory: true), withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: dir.appendingPathComponent("public/q/logo.png"))
+        #expect(QRCodeShortLinks.siteUses("/q/logo.png", sourceDirectory: dir, context: empty))
+    }
+
+    @Test("changing or turning off a saved short link keeps its redirect; deleting the code removes it")
+    func keepsRedirectsForPrintedCopies() throws {
+        let dir = try Self.makeSourceDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let id = UUID()
+        let first = try QRCodeShortLinks.save([Entry(id: id, name: "Menu", route: "/menu", shortPath: "/q/menu")],
+                                              previous: [], sourceDirectory: dir)
+        var plain = first[0]
+        plain.shortPath = nil
+        let second = try QRCodeShortLinks.save([plain], previous: first, sourceDirectory: dir)
+        #expect(second.first?.retiredShortPaths == ["/q/menu"])
+        let kept: [Redirect] = [Redirect(source: "/q/menu", destination: "/menu", code: .temporary)]
+        #expect(try RedirectsStore(sourceDirectory: dir).load() == kept)
+
+        try QRCodeShortLinks.save([], previous: second, sourceDirectory: dir)
+        #expect(try RedirectsStore(sourceDirectory: dir).load().isEmpty)
     }
 
     // MARK: - Site file
 
-    @Test("a code saved into the site goes in public/qr and is served at /qr")
+    @Test("a code saved into the site goes in public/qr, is served at /qr, and has its own file")
     func writesSiteAsset() throws {
         let dir = try Self.makeSourceDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let entry = Entry(name: "Table Menu")
-        #expect(QRCodeSiteAsset.servedPath(for: entry) == "/qr/table-menu-qr.svg")
+        let id = try #require(UUID(uuidString: "1A2B3C4D-0000-4000-8000-000000000000"))
+        let entry = Entry(id: id, name: "Table Menü")
+        #expect(QRCodeSiteAsset.servedPath(for: entry) == "/qr/table-men-qr-1a2b3c4d.svg")
+        #expect(QRCodeSiteAsset.fileName(for: Entry(name: "Table Menü")) != QRCodeSiteAsset.fileName(for: entry))
+        #expect(!QRCodeSiteAsset.exists(for: entry, sourceDirectory: dir))
         let url = try QRCodeSiteAsset.write(svg: "<svg/>", for: entry, sourceDirectory: dir)
-        #expect(url.path.hasSuffix("/public/qr/table-menu-qr.svg"))
+        #expect(QRCodeSiteAsset.exists(for: entry, sourceDirectory: dir))
+        #expect(url.path.hasSuffix("/public/qr/table-men-qr-1a2b3c4d.svg"))
         #expect(try String(contentsOf: url, encoding: .utf8) == "<svg/>")
         try QRCodeSiteAsset.write(svg: "<svg></svg>", for: entry, sourceDirectory: dir)
         #expect(try String(contentsOf: url, encoding: .utf8) == "<svg></svg>")
