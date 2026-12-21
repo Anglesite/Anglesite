@@ -17,6 +17,7 @@ import { headLicense, type LicenseRef } from "../lib/licensing.ts";
 import { rslPublished } from "../lib/rsl.ts";
 import { readRobotsConfig, isNoindexed } from "../lib/robots-config.ts";
 import { standardSiteDocumentURI, standardSitePublicationURI } from "../../scripts/standard-site.ts";
+import { typeset } from "../../scripts/typography.ts";
 // anglesite:imports — integration component imports are injected here on setup
 
 interface Props {
@@ -35,6 +36,11 @@ interface Props {
    * must not render <html lang="">, so this uses `||`, never `??`.
    */
   lang?: string;
+  /**
+   * `false` when the page or entry opted out of automatic typography (#2557) with
+   * `typography: false` in its frontmatter: its title and description are then shown as written.
+   */
+  typography?: boolean;
   /**
    * The current page's canonical URL path (e.g. `/blog/hello-world/`), when this page has a
    * `site.standard.document` record (#1231's post-deploy pass publishes one per eligible post).
@@ -75,11 +81,15 @@ const standardSiteIdentity = atprotoDID && atprotoSiteID ? { did: atprotoDID, si
 // caught by scripts/validate-html.ts). Fall back to it here so those pages' values still
 // apply. Blog posts and typed content-collection entries pass these as explicit top-level
 // props and are unaffected by this fallback.
-const frontmatter = (Astro.props as { frontmatter?: { title?: string; description?: string; lang?: string } })
-  .frontmatter;
-const effectiveTitle = title || frontmatter?.title || "";
-const effectiveDescription = description || frontmatter?.description;
+const frontmatter = (
+  Astro.props as { frontmatter?: { title?: string; description?: string; lang?: string; typography?: boolean } }
+).frontmatter;
 const effectiveLang = lang || frontmatter?.lang || siteLang();
+// #2557: the title and description get the same typography as the page body, by the page's
+// language (scripts/typography.ts). Rendering only — the source keeps what the owner typed.
+const typography = { lang: effectiveLang, typography: Astro.props.typography ?? frontmatter?.typography };
+const effectiveTitle = typeset(title || frontmatter?.title || "", typography);
+const effectiveDescription = typeset(description || frontmatter?.description, typography);
 const license = headLicense(Astro.props.license, siteLicense());
 // Read directly by route rather than threaded as a prop (#1093) — every page renders through
 // this one layout, so the check lives in exactly one place instead of every call site.
