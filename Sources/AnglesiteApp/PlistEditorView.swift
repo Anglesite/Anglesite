@@ -370,6 +370,7 @@ struct PlistEditorView: View {
                         set: { model.setTypographyEnabled($0) }))
                     .toggleStyle(.switch)
                     .accessibilityIdentifier(AXID.settingsTypographyToggle)
+                    .disabled(model.typographyLoadFailed)
                 Text("Curly quotes, the right dashes, ellipses and more, by the rules of each page's language. Only your published pages change: what you typed stays as you typed it. Takes effect the next time you publish, and in the preview after you restart it with ⌥⌘R.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -385,7 +386,7 @@ struct PlistEditorView: View {
                             }
                         }
                     }
-                    .disabled(!model.typographyEnabled)
+                    .disabled(!model.typographyEnabled || model.typographyLoadFailed)
                     .padding(.top, 4)
                 }
                 Toggle(
@@ -393,7 +394,7 @@ struct PlistEditorView: View {
                     isOn: Binding(
                         get: { model.typographySourceCheckEnabled },
                         set: { model.setTypographySourceCheck($0) }))
-                    .disabled(!model.typographyEnabled)
+                    .disabled(!model.typographyEnabled || model.typographyLoadFailed)
                     .accessibilityIdentifier(AXID.settingsTypographySourceCheck)
                 Text("Lists the pages whose own text still has straight quotes or plain dashes, with a button to fix each one. This is the only time Anglesite changes what you typed, and only when you press the button.")
                     .font(.caption)

@@ -102,13 +102,72 @@ struct DomainConfigTypographyTests {
         }
     }
 
-    @Test("the Swift rule list matches the template's TYPOGRAPHY_RULES")
-    func ruleNamesMatchTemplate() {
-        #expect(Typography.ruleNames == [
-            "spaces", "ellipsis", "dashes", "ranges", "hyphen",
-            "quotes", "quote-punctuation", "apostrophe", "symbols", "nbsp",
-        ])
+    /// Reads the real `TYPOGRAPHY_RULES` from the in-repo template, so a polytypo bump that adds,
+    /// drops or reorders a rule there fails here until `ruleNames` (and the Settings pane's rows
+    /// and names) catch up.
+    @Test("the Swift rule list matches the template's TYPOGRAPHY_RULES, in order")
+    func ruleNamesMatchTemplate() throws {
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let scriptURL = repoRoot.appendingPathComponent("Resources/Template/scripts/typography.ts")
+        let script = try String(contentsOf: scriptURL, encoding: .utf8)
+        let templateRules = try #require(
+            Self.typographyRules(inScript: script),
+            "no TYPOGRAPHY_RULES = [ … ] literal in scripts/typography.ts")
+        #expect(!templateRules.isEmpty)
+        #expect(Typography.ruleNames == templateRules)
         #expect(Typography.ruleNames.filter { !Typography.defaultValue(forRule: $0) } == ["quote-punctuation"])
+    }
+
+    /// The quoted names inside `TYPOGRAPHY_RULES … = [ … ]`, in order; `nil` when the literal
+    /// isn't there.
+    static func typographyRules(inScript script: String) -> [String]? {
+        guard let name = script.range(of: "const TYPOGRAPHY_RULES"),
+            let open = script.range(of: "= [", range: name.upperBound..<script.endIndex),
+            let close = script.range(of: "]", range: open.upperBound..<script.endIndex)
+        else { return nil }
+        let body = String(script[open.upperBound..<close.lowerBound])
+        let quoted = try! NSRegularExpression(pattern: #"["']([^"']+)["']"#)
+        return quoted.matches(in: body, range: NSRange(body.startIndex..., in: body)).compactMap {
+            Range($0.range(at: 1), in: body).map { String(body[$0]) }
+        }
+    }
+
+    // MARK: DomainConfigStore.updateIfReadable
+
+    @Test("updateIfReadable leaves a file that doesn't load untouched")
+    func updateIfReadableRefusesUnreadableFile() throws {
+        let dir = try tempSourceDir()
+        let json = #"{"version":1,"deployTarget":5,"typography":false}"#
+        try write(json, in: dir)
+        var ran = false
+
+        let result = DomainConfigStore(sourceDirectory: dir).updateIfReadable { config in
+            ran = true
+            config.typography = .settings(enabled: nil, rules: ["dashes": false])
+        }
+
+        #expect(result == .unreadable)
+        #expect(!ran)
+        let onDisk = try String(contentsOf: dir.appendingPathComponent("anglesite.json"), encoding: .utf8)
+        #expect(onDisk == json)
+    }
+
+    @Test("updateIfReadable saves over a readable or absent file")
+    func updateIfReadableSaves() throws {
+        let dir = try tempSourceDir()
+        let store = DomainConfigStore(sourceDirectory: dir)
+        #expect(store.updateIfReadable { $0.typography = .shorthand(false) } == .saved)
+        #expect(try store.load().typography == .shorthand(false))
+        #expect(store.updateIfReadable { $0.typography = .settings(enabled: true, rules: nil) } == .saved)
+        #expect(try store.load().typography == .settings(enabled: true, rules: nil))
+    }
+
+    @Test("updateIfReadable reports a failed save")
+    func updateIfReadableSaveFailed() throws {
+        let dir = try tempSourceDir()
+        try FileManager.default.removeItem(at: dir)
+        #expect(DomainConfigStore(sourceDirectory: dir).updateIfReadable { $0.typography = .shorthand(false) } == .saveFailed)
     }
 
     // MARK: Round trips through DomainConfigStore

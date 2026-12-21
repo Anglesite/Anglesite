@@ -110,6 +110,32 @@ public struct DomainConfigStore: Sendable {
         return (try? performSave(config)) != nil
     }
 
+    /// What `updateIfReadable(_:)` did.
+    public enum ReadableUpdateResult: Equatable, Sendable {
+        /// `mutate` ran and the result was saved.
+        case saved
+        /// The file exists but couldn't be read or decoded, so nothing ran and nothing was written.
+        case unreadable
+        /// The file read fine (or was absent), but the save failed.
+        case saveFailed
+    }
+
+    /// Like `update(_:)`, but refuses to write over a file that exists and doesn't load, instead
+    /// of starting from an empty `DomainConfig`. For a caller whose change only means what it
+    /// should relative to what's on disk: over an unreadable file, `update(_:)` would save the
+    /// change on its own, and the merge could replace a value the owner set with it (#2557 —
+    /// a rule switch over `"typography": false` would turn typography on). Holds the same
+    /// per-file lock across the load and the save, so the check can't go stale in between.
+    public func updateIfReadable(_ mutate: (inout DomainConfig) -> Void) -> ReadableUpdateResult {
+        let lock = Self.fileLocks.instance(forKey: fileURL.path) { NSLock() }
+        lock.lock()
+        defer { lock.unlock() }
+
+        guard var config = try? load() else { return .unreadable }
+        mutate(&config)
+        return (try? performSave(config)) != nil ? .saved : .saveFailed
+    }
+
     /// The unlocked body of `save(_:)`, reused by `update(_:)` so it can hold the lock across its
     /// own load+mutate+save without `NSLock`'s non-reentrancy deadlocking a nested `save()` call.
     ///

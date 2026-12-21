@@ -164,7 +164,10 @@ field inside a section it does — are preserved when the app rewrites this file
 a field written by a newer Anglesite version, survives being loaded and re-saved by an older one.
 
 The app-side store fails to load a malformed or type-mismatched file with a specific `DecodingError`.
-The template's build-time reader (`readAnglesiteConfig`, consumed mid-build) handles parsing and
+`typography` is the one deliberate exception: a value of the wrong type there reads as unset (on)
+instead of failing the whole document, because the template's build accepts any value there and
+treats one it can't read as on, so the app shows what the build will do. Don't turn that back into
+a throw. The template's build-time reader (`readAnglesiteConfig`, consumed mid-build) handles parsing and
 shape mismatches more gracefully: it warns via `console.warn` and continues with defaults, so a
 hand-edit error never breaks the build itself. The pre-deploy check (below) is stricter, precisely
 because a silently-defaulted declaration at *that* point would mean the rest of the deploy — including
