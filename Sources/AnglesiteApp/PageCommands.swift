@@ -6,6 +6,8 @@ import SwiftUI
 /// feed directory are app/subsystem-gated (spec §2.5, §4.6).
 struct PageCommands: Commands {
     @FocusedValue(\.newContentActions) private var actions
+    /// The focused site window, for page actions that need the whole site (#2556).
+    @FocusedValue(\.siteWindowModel) private var model
 
     var body: some Commands {
         CommandMenu("Page") {
@@ -24,6 +26,12 @@ struct PageCommands: Commands {
                 actions?.newLinkPost?()
             }
             .disabled(actions?.newLinkPost == nil)
+
+            Divider()
+
+            // #2556: a branded QR code for the page in the preview, pointing at its public URL.
+            Button("QR Code for This Page…") { model?.openQRCodeForCurrentPage() }
+                .disabled(model?.canMakeQRCode != true)
 
             Divider()
 
