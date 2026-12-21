@@ -222,6 +222,9 @@ final class SiteWindowModel {
     /// loading the same bundled `ThemeCatalog` `AssistantSessionAssembler` resolves for
     /// `SetupThemeTool`.
     var themeApplyWizardModel: ThemeApplyWizardModel?
+    /// Website ▸ Design Settings… (#2555): the form over the site's `DESIGN.md`, built fresh from
+    /// the site on each open, like `themeApplyWizardModel`.
+    var designSettingsModel: DesignSettingsModel?
     /// The window's `UndoManager`, published down from `SiteWindow`'s
     /// `@Environment(\.undoManager)` so structural content operations (#675) and block-canvas
     /// ops (#1225, Task 9) register for Edit ▸ Undo. Weak + `@ObservationIgnored`: the window
@@ -1099,6 +1102,16 @@ final class SiteWindowModel {
     var canOpenSocialPlan: Bool { site != nil }
 
     var canOpenDesignInterview: Bool { site != nil }
+
+    /// Website ▸ Design Settings… (#2555) needs only a focused site: the form reads the site's
+    /// own `DESIGN.md` and `global.css`.
+    var canOpenDesignSettings: Bool { site != nil }
+
+    /// Presents the design settings form for the focused site.
+    func presentDesignSettings() {
+        guard designSettingsModel == nil, let site else { return }
+        designSettingsModel = DesignSettingsModel(package: AnglesitePackage(url: site.packageURL))
+    }
 
     /// Website ▸ Effects… (#768, formerly Animations #1007), same shape as `canOpenSocialPlan` —
     /// gated on a site window being focused, even though the gallery itself only reads the

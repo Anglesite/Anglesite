@@ -1691,6 +1691,9 @@
     "Articles" : {
 
     },
+    "As in your design file" : {
+
+    },
     "Ask Assistant" : {
 
     },
@@ -1844,6 +1847,9 @@
     "Body" : {
 
     },
+    "Body text" : {
+
+    },
     "Body text will be hard to read" : {
 
     },
@@ -1947,6 +1953,9 @@
     "By default, Anglesite saves new and imported site packages to the Anglesite folder in iCloud Drive, falling back to `~/Sites/` when iCloud is unavailable. Override this for development or testing." : {
 
     },
+    "Click Save again to finish." : {
+
+    },
     "CMS Mode Not Available" : {
 
     },
@@ -1999,6 +2008,9 @@
 
     },
     "Canvas" : {
+
+    },
+    "Card background" : {
 
     },
     "Center" : {
@@ -2552,6 +2564,12 @@
     "Collection…" : {
 
     },
+    "Color" : {
+
+    },
+    "Colors" : {
+
+    },
     "Command" : {
 
     },
@@ -2787,6 +2805,9 @@
 
     },
     "Copy markdown link to clipboard" : {
+
+    },
+    "Corners" : {
 
     },
     "Could be easier to find in search" : {
@@ -3072,6 +3093,12 @@
     "Cut" : {
 
     },
+    "Design" : {
+
+    },
+    "Discard your changes to the design settings?" : {
+
+    },
     "DMARC reports go to this address so you'll hear about delivery problems." : {
 
     },
@@ -3151,6 +3178,9 @@
 
     },
     "Design It For Me" : {
+
+    },
+    "Design Settings…" : {
 
     },
     "Desktop" : {
@@ -3651,6 +3681,9 @@
     "Font" : {
 
     },
+    "Fonts" : {
+
+    },
     "For the image you just placed on this page." : {
 
     },
@@ -3828,6 +3861,9 @@
     "Heading order" : {
       "comment" : "Block editor, page-quality check category: headings that skip a level."
     },
+    "Headings" : {
+
+    },
     "Hero" : {
 
     },
@@ -3925,6 +3961,9 @@
 
     },
     "If your site was edited outside Anglesite, undo that change. Then click Cancel and choose Website ▸ Apply a Theme… to try again." : {
+
+    },
+    "If your site was edited outside Anglesite, undo that change. Then click Save to try again." : {
 
     },
     "Ignore" : {
@@ -4423,6 +4462,9 @@
           }
         }
       }
+    },
+    "Main color" : {
+
     },
     "Make It a Link" : {
 
@@ -4984,6 +5026,9 @@
     "One per line, most preferred first. An email address, or an https:// page where reports are accepted." : {
 
     },
+    "One rule per line. Anglesite's writing help and other tools that edit your website follow them." : {
+
+    },
     "Onion Routing" : {
 
     },
@@ -5191,6 +5236,9 @@
     "Page Address (Optional)" : {
 
     },
+    "Page background" : {
+
+    },
     "Pages" : {
 
     },
@@ -5286,6 +5334,9 @@
 
     },
     "Pick a color scheme" : {
+
+    },
+    "Pill buttons" : {
 
     },
     "Place" : {
@@ -5974,6 +6025,9 @@
     "Routine upkeep is overdue" : {
 
     },
+    "Rules" : {
+
+    },
     "Run Again" : {
 
     },
@@ -6140,6 +6194,9 @@
 
     },
     "Searching…" : {
+
+    },
+    "Secondary text" : {
 
     },
     "Secondary text on cards will be hard to read" : {
@@ -6586,6 +6643,9 @@
     "Skipped" : {
 
     },
+    "Slightly rounded" : {
+
+    },
     "Social Media Plan" : {
 
     },
@@ -6626,6 +6686,9 @@
     "Some settings in this file, such as type sizes or dark-mode colors, aren't used yet." : {
 
     },
+    "Some text will be hard to read with these colors." : {
+
+    },
     "Something loads without protection" : {
 
     },
@@ -6654,6 +6717,9 @@
 
     },
     "Speaks to: %@" : {
+
+    },
+    "Square" : {
 
     },
     "Squares" : {
@@ -6821,6 +6887,9 @@
 
     },
     "Syndication recorded" : {
+
+    },
+    "These rules aren't a simple list, so you can change them only in DESIGN.md." : {
 
     },
     "TLS report mailbox" : {
@@ -7502,6 +7571,9 @@
     "URL" : {
 
     },
+    "Use a color such as #1a2b3c." : {
+
+    },
     "Use a design file" : {
 
     },
@@ -7959,6 +8031,9 @@
 
     },
     "You left %@, but Anglesite couldn't remove it from its list on this Mac." : {
+
+    },
+    "Your changes are still in the form. Click Save to try again." : {
 
     },
     "Your Cloudflare account already has an AI Search setup for another site under the name Anglesite uses for %@." : {

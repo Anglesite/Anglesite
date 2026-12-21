@@ -27,17 +27,22 @@ public struct DesignApplyInput: Sendable {
     /// ``ProductContextDocument/render(displayName:businessType:siteType:audienceAndIntentNotes:)``'s
     /// output for `Source/PRODUCT.md`, under the same ownership gate as ``designContextMarkdown``.
     public let productContextMarkdown: String?
+    /// Whether to append the ``brandSummary`` entry to `docs/brand.md`. `false` for a small edit
+    /// such as one colour changed in Design Settings, so the brand log records designs, not
+    /// every adjustment (#2555).
+    public let recordsBrandEntry: Bool
 
     /// Memberwise initializer — public so both design flows (theme wizard and interview) can
     /// build inputs from outside this file. `designContextMarkdown`/`productContextMarkdown`
     /// default to `nil` so existing call sites that don't render those documents are unaffected.
     public init(
         cssVars: [String: String], rationaleMarkdown: String?, brandSummary: String, sourceLabel: String,
-        designContextMarkdown: String? = nil, productContextMarkdown: String? = nil
+        designContextMarkdown: String? = nil, productContextMarkdown: String? = nil, recordsBrandEntry: Bool = true
     ) {
         self.cssVars = cssVars; self.rationaleMarkdown = rationaleMarkdown
         self.brandSummary = brandSummary; self.sourceLabel = sourceLabel
         self.designContextMarkdown = designContextMarkdown; self.productContextMarkdown = productContextMarkdown
+        self.recordsBrandEntry = recordsBrandEntry
     }
 }
 
@@ -94,7 +99,7 @@ public enum DesignApplyService {
         var paths: [String] = []
         if !input.cssVars.isEmpty { paths.append(globalCSSRelativePath) }
         if input.rationaleMarkdown != nil { paths.append(rationaleRelativePath) }
-        paths.append(brandRelativePath)
+        if input.recordsBrandEntry { paths.append(brandRelativePath) }
         // DESIGN.md is (re)generated when the caller renders one, and an existing one has its
         // tokens kept in step whenever CSS changes (#2555).
         if input.designContextMarkdown != nil || !input.cssVars.isEmpty { paths.append(designContextRelativePath) }
@@ -163,16 +168,18 @@ public enum DesignApplyService {
                 written.append(rationaleRelativePath)
             }
 
-            let brandURL = sourceDirectory.appendingPathComponent(brandRelativePath)
-            try fileManager.createDirectory(at: brandURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let existingBrand = (try? String(contentsOf: brandURL, encoding: .utf8)) ?? ""
-            let entry = "\n## \(input.sourceLabel)\n\n\(input.brandSummary)\n"
-            // Skip a repeat of the last entry, so applying the same design again (e.g. Try Again
-            // after a later write failed) doesn't stack a duplicate.
-            if !existingBrand.hasSuffix(entry) {
-                try (existingBrand + entry).write(to: brandURL, atomically: true, encoding: .utf8)
+            if input.recordsBrandEntry {
+                let brandURL = sourceDirectory.appendingPathComponent(brandRelativePath)
+                try fileManager.createDirectory(at: brandURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                let existingBrand = (try? String(contentsOf: brandURL, encoding: .utf8)) ?? ""
+                let entry = "\n## \(input.sourceLabel)\n\n\(input.brandSummary)\n"
+                // Skip a repeat of the last entry, so applying the same design again (e.g. Try
+                // Again after a later write failed) doesn't stack a duplicate.
+                if !existingBrand.hasSuffix(entry) {
+                    try (existingBrand + entry).write(to: brandURL, atomically: true, encoding: .utf8)
+                }
+                written.append(brandRelativePath)
             }
-            written.append(brandRelativePath)
 
             if let designContextMarkdown = input.designContextMarkdown, designIsRegenerable {
                 try fileManager.createDirectory(at: sourceDirectory, withIntermediateDirectories: true)
