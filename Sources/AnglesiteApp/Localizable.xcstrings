@@ -3558,6 +3558,9 @@
     "Extra copies iCloud saved" : {
 
     },
+    "Extra large" : {
+
+    },
     "Extract" : {
 
     },
@@ -3745,6 +3748,9 @@
 
     },
     "Frontmatter (read from content.config.ts)" : {
+
+    },
+    "Full window" : {
 
     },
     "Future writing suggestions will follow it." : {
@@ -4287,6 +4293,9 @@
     "Language & Region…" : {
 
     },
+    "Large" : {
+
+    },
     "Last 7 days: %lld pageviews · %lld visits" : {
       "localizations" : {
         "en" : {
@@ -4304,6 +4313,9 @@
 
     },
     "Later" : {
+
+    },
+    "Layout" : {
 
     },
     "Learn more about Atmosphere" : {
@@ -4625,6 +4637,9 @@
 
     },
     "MyComponent" : {
+
+    },
+    "Narrow" : {
 
     },
     "NLWeb enablement is still manual — finish setup in the Cloudflare dashboard:" : {
@@ -5252,6 +5267,9 @@
 
     },
     "Overview of the whole graph — click to jump to a node" : {
+
+    },
+    "Page width" : {
 
     },
     "PDF (print)" : {
@@ -6095,6 +6113,18 @@
 
     },
     "SEO" : {
+
+    },
+    "Shadows" : {
+
+    },
+    "Small" : {
+
+    },
+    "Soft" : {
+
+    },
+    "Standard" : {
 
     },
     "SVG (web)" : {
@@ -6941,6 +6971,9 @@
 
     },
     "Syndication recorded" : {
+
+    },
+    "Text size" : {
 
     },
     "These rules aren't a simple list, so you can change them only in DESIGN.md." : {
@@ -8013,6 +8046,9 @@
 
     },
     "Who writes this website's articles. This can't be changed after the website is created." : {
+
+    },
+    "Wide" : {
 
     },
     "Will activate on next publish." : {

@@ -33,8 +33,8 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
     /// For each key of ``cssVars`` that came from the file, the token path it came from. Keys
     /// derived rather than read (`ui-lightness-min`/`-max`) have no entry.
     public let sources: [String: String]
-    /// Token paths no template slot uses yet, sorted — type sizes, dark-mode colours, motion,
-    /// components and so on.
+    /// Token paths no template slot uses yet, sorted — dark-mode colours, motion, components and
+    /// so on.
     public let unusedTokens: [String]
     /// Tokens that matched a slot but carried a value the checks refused.
     public let rejected: [Rejection]
@@ -55,6 +55,13 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
     /// What kind of value a slot holds, which decides the check its value must pass.
     enum ValueKind {
         case color, length, fontFamily
+        /// A length where a bare number means pixels, as design.md tools often write a font size
+        /// or a width (`fontSize: 16`); `16` becomes `16px`, which CSS needs.
+        case size
+        /// A unitless number (`1.5`) or a length, as `line-height` takes.
+        case lineHeight
+        /// `none`, or one or more `box-shadow` layers of lengths and colours.
+        case shadow
     }
 
     /// One template slot and the token paths that can fill it, most specific first.
@@ -99,6 +106,40 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
             slots.append(Slot(cssVar: "radius-\(size)", kind: .length, candidates: ["rounded.\(size)"]))
         }
         slots.append(Slot(cssVar: "spacing-unit", kind: .length, candidates: ["spacing.unit", "spacing.base"]))
+        slots += sizeSlots
+        return slots
+    }
+
+    /// Body text size and line height, the three largest heading sizes, two shadows and the page
+    /// width — the template tokens added for #2555's fifth part. They are kept apart from
+    /// ``slots``'s first tokens because a site made before them has no CSS rule that reads them
+    /// (see ``DesignSettingsModel/offersSizes``).
+    static var sizeSlots: [Slot] {
+        var slots = [
+            Slot(cssVar: "font-size-body", kind: .size,
+                 candidates: bodyStyles.map { "typography.\($0).fontSize" } + ["typography.fontSize.body"]),
+            Slot(cssVar: "line-height-body", kind: .lineHeight,
+                 candidates: bodyStyles.map { "typography.\($0).lineHeight" } + ["typography.lineHeight.body"]),
+        ]
+        // Most specific first: `headline-lg` is the spec's name for the page heading, and the
+        // display styles are larger than any heading the template draws outside the hero.
+        let headings: [(level: Int, names: [String])] = [
+            (1, ["headline-lg", "h1", "heading-1"]),
+            (2, ["headline-md", "h2", "heading-2"]),
+            (3, ["headline-sm", "h3", "heading-3"]),
+        ]
+        for heading in headings {
+            slots.append(Slot(cssVar: "font-size-h\(heading.level)", kind: .size,
+                              candidates: heading.names.map { "typography.\($0).fontSize" }))
+        }
+        for size in ["sm", "md"] {
+            slots.append(Slot(cssVar: "shadow-\(size)", kind: .shadow,
+                              candidates: ["shadows.\(size)", "shadow.\(size)", "elevation.\(size)"]))
+        }
+        slots.append(Slot(cssVar: "content-width", kind: .size, candidates: [
+            "layout.content-width", "layout.contentWidth", "layout.max-width", "layout.maxWidth",
+            "layout.container", "spacing.container", "sizes.container",
+        ]))
         return slots
     }
 
@@ -174,7 +215,37 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
             return value
         case .length: return isLength(value) ? value : nil
         case .fontFamily: return fontStack(value)
+        case .size:
+            guard isLength(value), !value.hasPrefix("-") else { return nil }
+            return value.allSatisfy({ $0.isNumber || $0 == "." }) && Double(value) != 0 ? value + "px" : value
+        case .lineHeight:
+            // `isLength` also takes a bare number, which is what a line height usually is.
+            return isLength(value) && !value.hasPrefix("-") ? value : nil
+        case .shadow: return isShadow(value) ? value : nil
         }
+    }
+
+    /// `none`, or comma-separated `box-shadow` layers built only from lengths, the word `inset`
+    /// and colours — the same characters and functions ``isColor(_:)`` allows, so a value can
+    /// never load a URL or reach outside the declaration.
+    static func isShadow(_ value: String) -> Bool {
+        if value.lowercased() == "none" { return true }
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,%/ +-#()")
+        guard value.unicodeScalars.allSatisfy({ allowed.contains($0) }) else { return false }
+        var depth = 0
+        var word = ""
+        for c in value {
+            if c == "(" {
+                // Only colour functions may open a bracket.
+                let functions = ["rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch", "color", "color-mix"]
+                guard functions.contains(word.lowercased()) else { return false }
+                depth += 1
+            }
+            if c == ")" { depth -= 1; if depth < 0 { return false } }
+            word = c.isLetter || c == "-" ? word + String(c) : ""
+        }
+        // At least one length, as every shadow layer has its offsets.
+        return depth == 0 && value.contains(where: \.isNumber)
     }
 
     /// Hex, a named colour, or a CSS colour function (`rgb()`, `oklch()`, `color-mix()`, …)
@@ -227,10 +298,10 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
         yellowgreen transparent currentcolor
         """.split(separator: " ").map(String.init))
 
-    /// A number with an optional `px`, `rem`, `em` or `%` unit.
+    /// A number with an optional `px`, `rem`, `em`, `ch` or `%` unit.
     static func isLength(_ value: String) -> Bool {
         var number = Substring(value)
-        for unit in ["rem", "px", "em", "%"] where number.hasSuffix(unit) {
+        for unit in ["rem", "px", "em", "ch", "%"] where number.hasSuffix(unit) {
             number = number.dropLast(unit.count)
             break
         }
