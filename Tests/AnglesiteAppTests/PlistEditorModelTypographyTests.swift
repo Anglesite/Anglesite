@@ -14,7 +14,9 @@ struct PlistEditorModelTypographyTests {
         <plist version="1.0"><dict/></plist>
         """
 
-    private func makeModel(anglesiteJSON: String? = nil) throws -> PlistEditorModel {
+    private func makeModel(
+        anglesiteJSON: String? = nil, onTypographyChanged: @escaping () -> Void = {}
+    ) throws -> PlistEditorModel {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("PlistEditorModelTypographyTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -26,7 +28,8 @@ struct PlistEditorModelTypographyTests {
         }
         return PlistEditorModel(
             file: FileRef(url: plistURL, group: .metadata, name: "Info.plist"),
-            websiteTitle: "Test Site", sourceDirectory: directory)
+            websiteTitle: "Test Site", sourceDirectory: directory,
+            onTypographyChanged: onTypographyChanged)
     }
 
     private func reopen(_ model: PlistEditorModel) async -> PlistEditorModel {
@@ -150,6 +153,50 @@ struct PlistEditorModelTypographyTests {
         #expect(model.typographyLoadFailed)
         #expect(model.typographyError != nil)
         #expect(!model.typographyEnabled, "the switch still shows what was loaded")
+    }
+
+    @Test("each saved change asks for one preview restart; an unchanged value asks for none")
+    func savedChangesAskForRestart() async throws {
+        var restarts = 0
+        let model = try makeModel(onTypographyChanged: { restarts += 1 })
+        await model.load()
+
+        model.setTypographyEnabled(false)
+        #expect(restarts == 1)
+        model.setTypographyEnabled(false)
+        #expect(restarts == 1, "nothing was written, so nothing to restart for")
+        model.setTypographyEnabled(true)
+        model.setTypographyRule("dashes", enabled: false)
+        model.setTypographyRule("quote-punctuation", enabled: true)
+        #expect(restarts == 4)
+    }
+
+    @Test("a failed or refused write asks for no restart")
+    func unsavedChangesAskForNoRestart() async throws {
+        var restarts = 0
+        let failing = try makeModel(onTypographyChanged: { restarts += 1 })
+        await failing.load()
+        try FileManager.default.removeItem(at: failing.sourceDirectory)
+        failing.setTypographyEnabled(false)
+        #expect(failing.typographyError != nil)
+
+        let unreadable = try makeModel(
+            anglesiteJSON: #"{"version":1,"deployTarget":5,"typography":false}"#,
+            onTypographyChanged: { restarts += 1 })
+        await unreadable.load()
+        unreadable.setTypographyRule("dashes", enabled: false)
+        #expect(unreadable.typographyLoadFailed)
+
+        let brokenLater = try makeModel(
+            anglesiteJSON: #"{"version":1,"typography":false}"#, onTypographyChanged: { restarts += 1 })
+        await brokenLater.load()
+        try #"{"version":1,"deployTarget":5,"typography":false}"#.write(
+            to: brokenLater.sourceDirectory.appendingPathComponent("anglesite.json"),
+            atomically: true, encoding: .utf8)
+        brokenLater.setTypographyRule("dashes", enabled: false)
+        #expect(brokenLater.typographyLoadFailed)
+
+        #expect(restarts == 0)
     }
 
     @Test("the rule rows hold every rule the template knows, once")

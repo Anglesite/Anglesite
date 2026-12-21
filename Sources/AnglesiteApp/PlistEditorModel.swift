@@ -221,6 +221,11 @@ final class PlistEditorModel {
     /// `SiteWindowModel.presentDependencyFixSheet(_:)`; a closure (not a direct dependency) so
     /// this model doesn't need to know about `SiteWindowModel` or sheet presentation at all.
     private let onOpenDependencyFix: (DependencyUpdateOffer) -> Void
+    /// Called once after each typography change is saved to `anglesite.json` (#2557), never
+    /// after a refused or failed write. `SiteWindowModel` wires it to
+    /// `PreviewModel.requestDevServerRestart()`: the dev server reads `typography` only when it
+    /// starts, so the app restarts the preview itself instead of asking the owner to.
+    private let onTypographyChanged: () -> Void
     private let repoSecurity: any RepoSecurityReading & RepoSecurityWriting
     private let gitRunner: BackupCommand.GitRunner
     private let githubToken: @Sendable () throws -> String?
@@ -381,6 +386,7 @@ final class PlistEditorModel {
          securityReports: SecurityReportsModel? = nil,
          dependencySyncOffers: DependencySyncOffers = DependencySyncOffers(),
          onOpenDependencyFix: @escaping (DependencyUpdateOffer) -> Void = { _ in },
+         onTypographyChanged: @escaping () -> Void = {},
          gitCommit: @escaping NativeContentOperations.GitCommit = NativeContentOperations.processGitCommit) {
         self.file = file
         self.initialWebsiteTitle = websiteTitle
@@ -417,6 +423,7 @@ final class PlistEditorModel {
         self.securityReports = securityReports ?? SecurityReportsModel()
         self.dependencySyncOffers = dependencySyncOffers
         self.onOpenDependencyFix = onOpenDependencyFix
+        self.onTypographyChanged = onTypographyChanged
         self.gitCommit = gitCommit
         self.hasWebsiteIcons = WebsiteIconInstaller.hasInstalledIcons(in: sourceDirectory)
     }
@@ -1775,7 +1782,8 @@ final class PlistEditorModel {
 
     /// Applies `change` to the `typography` value on disk (not this model's copy, which may be
     /// stale), under `DomainConfigStore.updateIfReadable`'s per-file lock, and shows the result. A failed
-    /// write leaves the switches where they were and shows why.
+    /// write leaves the switches where they were and shows why. A saved one calls
+    /// `onTypographyChanged` so the preview restarts with it.
     ///
     /// Refuses to write while `typographyLoadFailed` is set, and over a file that has stopped
     /// loading since: `DomainConfigStore.update`'s empty-config fallback would save the change
@@ -1796,6 +1804,7 @@ final class PlistEditorModel {
         case .saved:
             typography = written
             typographyFailure = nil
+            onTypographyChanged()
         case .unreadable:
             markTypographyUnreadable(nil)
         case .saveFailed:
