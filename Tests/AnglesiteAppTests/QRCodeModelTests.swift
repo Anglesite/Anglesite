@@ -150,4 +150,66 @@ import Testing
         model.draft.route = "/drinks"
         #expect(model.codeInputs != before)
     }
+
+    @Test func aChangeableCodeHoldsItsShortLinkAndSavesARedirect() throws {
+        let (site, dir) = try makeSite(siteURL: "https://example.com")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let model = QRCodeModel()
+        model.configure(site: site)
+        model.open(route: "/menu")
+        model.draft.name = "Table menu"
+        model.setChangeable(true)
+        model.refresh()
+
+        #expect(model.draft.shortPath == "/q/table-menu")
+        #expect(model.targetURL?.absoluteString == "https://example.com/q/table-menu")
+        #expect(model.redirectDestination == "/menu")
+        #expect(model.canExport)
+        #expect(model.saveDraft())
+        let redirects = try RedirectsStore(sourceDirectory: dir).load()
+        #expect(redirects == [RedirectsStore.RedirectEntry(source: "/q/table-menu", destination: "/menu", code: .temporary)])
+
+        // Changing the page changes only the redirect; the printed code stays the same.
+        model.draft.route = "/spring-menu"
+        model.refresh()
+        #expect(model.targetURL?.absoluteString == "https://example.com/q/table-menu")
+        #expect(model.saveDraft())
+        #expect(try RedirectsStore(sourceDirectory: dir).load().first?.destination == "/spring-menu")
+
+        model.setChangeable(false)
+        #expect(model.draft.shortPath == nil)
+        #expect(model.saveDraft())
+        #expect(try RedirectsStore(sourceDirectory: dir).load().isEmpty)
+    }
+
+    @Test func aBadShortLinkBlocksTheCode() throws {
+        let (site, dir) = try makeSite(siteURL: "https://example.com")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let model = QRCodeModel()
+        model.configure(site: site)
+        model.open(route: "/menu")
+        model.draft.shortPath = "/q/table menu"
+        model.refresh()
+
+        #expect(model.shortPathIsInvalid)
+        #expect(model.design == nil)
+        #expect(!model.canExport)
+        #expect(model.failureMessage != nil)
+    }
+
+    @Test func addToWebsiteWritesTheSVGIntoPublic() throws {
+        let (site, dir) = try makeSite(siteURL: "https://example.com")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let model = QRCodeModel()
+        model.configure(site: site)
+        model.open(route: "/menu")
+        model.draft.name = "Table menu"
+        model.addToWebsite()
+
+        let file = dir.appendingPathComponent("public/qr/table-menu-qr.svg")
+        let svg = try String(contentsOf: file, encoding: .utf8)
+        #expect(svg.contains("<title>https://example.com/menu</title>"))
+        #expect(model.noticeMessage?.contains("/qr/table-menu-qr.svg") == true)
+        #expect(model.failureMessage == nil)
+    }
 }

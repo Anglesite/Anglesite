@@ -366,6 +366,9 @@
     "A page nothing links to" : {
 
     },
+    "A page on your site already has this address. Choose a different short link." : {
+
+    },
     "A password or access key" : {
 
     },
@@ -601,6 +604,9 @@
     "Add record" : {
 
     },
+    "Add to Website" : {
+
+    },
     "Add your GitHub token in Settings ▸ Advanced ▸ Credentials, then try again." : {
 
     },
@@ -608,6 +614,9 @@
 
     },
     "Added the website to your list" : {
+
+    },
+    "Added to your website at %@. It appears there after you publish." : {
 
     },
     "Adding the community to your list…" : {
@@ -1534,6 +1543,9 @@
     "Announcements" : {
 
     },
+    "Another QR code already uses this short link. Choose a different one." : {
+
+    },
     "Another site on your Cloudflare account already used this site's name, so Anglesite published it as “%@”. Visitors see this name in your site's address until you connect your own." : {
 
     },
@@ -2023,6 +2035,9 @@
 
     },
     "Change the destination, then click Save." : {
+
+    },
+    "Change the page later" : {
 
     },
     "Change to" : {
@@ -2906,6 +2921,9 @@
     "Couldn't Update the Community List" : {
 
     },
+    "Couldn't add the QR code to your website." : {
+
+    },
     "Couldn't clear the stored credential." : {
 
     },
@@ -2976,6 +2994,9 @@
     "Couldn't read your contacts" : {
 
     },
+    "Couldn't read your site's redirects, so the QR code wasn't saved. Check them in Website Settings." : {
+
+    },
     "Couldn't record the syndication URLs: %@" : {
 
     },
@@ -3001,6 +3022,9 @@
 
     },
     "Couldn't update this file — see the debug log for details." : {
+
+    },
+    "Couldn't update your site's redirects. Check them in Website Settings, then try again." : {
 
     },
     "Couldn’t make this change. Try again, or dismiss it." : {
@@ -3736,6 +3760,9 @@
 
     },
     "Go back to a version you published before." : {
+
+    },
+    "Goes to %@" : {
 
     },
     "Going back" : {
@@ -4966,6 +4993,9 @@
     "One of your redirects isn't valid, so none were saved." : {
 
     },
+    "One of your site's redirects already uses this short link. Choose a different one." : {
+
+    },
     "One per line, most preferred first. An email address, or an https:// page where reports are accepted." : {
 
     },
@@ -5372,6 +5402,9 @@
     "Primary color" : {
 
     },
+    "Printed copies of this code stop working after you publish your site." : {
+
+    },
     "Print…" : {
 
     },
@@ -5493,6 +5526,9 @@
 
     },
     "Publish your site again, then click Try Again." : {
+
+    },
+    "Publish your site before you print this code, and again after you change its page. Don't change the short link after you print it." : {
 
     },
     "Publish your site first, then click Publish DNS Records again. Mail servers read the policy from your published site." : {
@@ -6043,6 +6079,9 @@
     "Save the imported site package." : {
 
     },
+    "Save this code as an image in your website, so you can put it on a page." : {
+
+    },
     "Save this site's latest changes to its online backup" : {
 
     },
@@ -6287,6 +6326,9 @@
 
     },
     "Short description (optional)" : {
+
+    },
+    "Short link" : {
 
     },
     "Show Chat" : {
@@ -6910,6 +6952,9 @@
     "The code is lighter than its background. Many phones can't scan that." : {
 
     },
+    "The code opens a short link on your site, and the short link goes to the page. You can change the page after you print the code." : {
+
+    },
     "The code's color is too close to its background to scan reliably." : {
 
     },
@@ -7040,6 +7085,12 @@
 
     },
     "The setting is unchanged." : {
+
+    },
+    "The short link can use only letters, numbers, dashes and slashes." : {
+
+    },
+    "The short link can't be the same as the page it opens." : {
 
     },
     "The site is unchanged." : {
