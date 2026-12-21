@@ -91,7 +91,7 @@ public final class DesignSettingsModel: Identifiable {
         "color-primary", "color-accent", "color-background", "color-surface", "color-text", "color-text-muted",
     ]
     /// The `## ` section and its aliases that hold the rules.
-    static let rulesSection = ["Do's and Don'ts", "Dos and Don'ts", "Do's & Don'ts"]
+    static let rulesSection = ["Do's and Don'ts", "Dos and Don'ts", "Do's & Don'ts", "Do and Don't"]
 
     private let package: AnglesitePackage
     /// `DESIGN.md` as it was when the pane opened; `nil` when the site has none.
@@ -185,14 +185,29 @@ public final class DesignSettingsModel: Identifiable {
 
     /// The values the owner changed since the pane opened.
     var changedVars: [String: String] {
-        cssVars.filter { originalVars[$0.key] != $0.value }
+        cssVars.filter { Self.asWritten($0.key, originalVars[$0.key]) != $0.value }
+    }
+
+    /// `value` as the form would write it, so a hand-written `#fff` or `Inter` in `global.css`
+    /// doesn't count as a change the moment the pane opens.
+    private static func asWritten(_ token: String, _ value: String?) -> String? {
+        guard let value else { return nil }
+        if token.hasPrefix("color-") { return DesignDocumentTokenMapping.checked(value, as: .color) ?? value }
+        if token.hasPrefix("font-") { return DesignDocumentTokenMapping.checked(value, as: .fontFamily) ?? value }
+        return value
     }
 
     /// `DESIGN.md` as it will be after ``save()``: the file the site has (or a new one) with the
     /// changed values and rules set in place, every token it already has brought into step with
     /// `global.css`, and — once anything changed — Anglesite's marker removed.
     public var designMarkdown: String {
-        var values = DesignDocumentSync.values(for: changedVars, in: baseMarkdown)
+        designMarkdown(from: baseMarkdown)
+    }
+
+    /// The same edits made to `base` — the text when the pane opened, or the file as it is at
+    /// save time.
+    private func designMarkdown(from base: String) -> String {
+        var values = DesignDocumentSync.values(for: changedVars, in: base)
         var removed: Set<String> = []
         let trimmedName = name.trimmingCharacters(in: .whitespaces)
         if trimmedName != originalName {
@@ -202,7 +217,7 @@ public final class DesignSettingsModel: Identifiable {
         if trimmedSummary != originalSummary {
             if trimmedSummary.isEmpty { removed.insert("description") } else { values["description"] = trimmedSummary }
         }
-        var markdown = DesignDocumentEditor.settingValues(baseMarkdown, values)
+        var markdown = DesignDocumentEditor.settingValues(base, values)
         markdown = DesignDocumentEditor.removingValues(markdown, removed)
         markdown = DesignDocumentSync.updatingExistingTokens(markdown, to: originalVars.merging(cssVars) { _, new in new })
         for (subsection, items) in changedRules {
@@ -212,7 +227,7 @@ public final class DesignSettingsModel: Identifiable {
                 markdown = replaced
             }
         }
-        guard markdown != baseMarkdown else { return baseMarkdown }
+        guard markdown != base else { return base }
         return DesignDocumentEditor.removingOwnershipMarker(markdown)
     }
 
@@ -236,8 +251,11 @@ public final class DesignSettingsModel: Identifiable {
     /// Writes the changed values into `global.css` and the new `DESIGN.md`, landing the outcome in
     /// ``saveResult``. No entry goes into `docs/brand.md`: these are adjustments, not a new design.
     public func save() {
-        let markdown = designMarkdown
         let designURL = package.sourceURL.appendingPathComponent(DesignApplyService.designContextRelativePath)
+        // Make the edits to the file as it is now, not as it was when the pane opened, so a
+        // change an agent or another window made meanwhile is kept.
+        let current = try? String(contentsOf: designURL, encoding: .utf8)
+        let markdown = designMarkdown(from: current ?? baseMarkdown)
         let input = DesignApplyInput(
             cssVars: changedVars, rationaleMarkdown: nil,
             brandSummary: summary.isEmpty ? "Updated the design settings." : summary,

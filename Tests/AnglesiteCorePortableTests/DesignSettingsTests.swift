@@ -127,6 +127,28 @@ struct DesignSettingsModelTests {
             .replacingOccurrences(of: "md: 12px", with: "md: 0.5rem"))
     }
 
+    @Test("Save keeps an edit made to DESIGN.md while the pane was open") @MainActor
+    func outsideEditKept() throws {
+        let package = try Self.package(designMD: DesignDocumentEditorTests.imported, css: Self.importedCSS)
+        let model = DesignSettingsModel(package: package)
+        let url = package.sourceURL.appendingPathComponent("DESIGN.md")
+        let withNote = DesignDocumentEditorTests.imported + "\n\nAn agent's note."
+        try withNote.write(to: url, atomically: true, encoding: .utf8)
+        model.colors[0].value = "#14532d"
+        model.save()
+        #expect((try? model.saveResult?.get()) != nil)
+        #expect(try String(contentsOf: url, encoding: .utf8) == withNote.replacingOccurrences(of: "#9a3412", with: "#14532d"))
+    }
+
+    @Test("short hand-written values in global.css don't count as changes") @MainActor
+    func shortValuesUnchanged() throws {
+        let css = Self.css
+            .replacingOccurrences(of: "--color-background: #ffffff;", with: "--color-background: #fff;")
+            .replacingOccurrences(of: "--font-body: system-ui, -apple-system, sans-serif;", with: "--font-body: Inter;")
+        let model = DesignSettingsModel(package: try Self.package(designMD: nil, css: css))
+        #expect(!model.hasChanges)
+    }
+
     @Test("the design file's own corners stay on offer after trying another choice") @MainActor
     func customCorners() throws {
         let model = DesignSettingsModel(package: try Self.package(
