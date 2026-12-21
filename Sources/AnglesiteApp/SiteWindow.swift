@@ -1478,6 +1478,9 @@ struct SiteWindow: View {
         .sheet(isPresented: $bindableModel.harden.sheetPresented) {
             HardenSheetView(model: model.harden)
         }
+        .sheet(isPresented: $bindableModel.qrCodes.sheetPresented) {
+            QRCodeSheetView(model: model.qrCodes)
+        }
         .sheet(isPresented: $bindableModel.aiSearch.sheetPresented) {
             AISearchSheetView(model: model.aiSearch, sourceDirectory: site.sourceDirectory)
         }

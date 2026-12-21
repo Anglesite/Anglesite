@@ -547,6 +547,9 @@
     "Add UTM Code" : {
 
     },
+    "Add UTM tags" : {
+
+    },
     "Add Video" : {
 
     },
@@ -557,6 +560,9 @@
 
     },
     "Add a link back to **%@**" : {
+
+    },
+    "Add a logo to your site to show it in the code." : {
 
     },
     "Add a new page, post, collection entry, or block" : {
@@ -2937,6 +2943,9 @@
     "Couldn't load your followers" : {
 
     },
+    "Couldn't make the QR code." : {
+
+    },
     "Couldn't publish" : {
 
     },
@@ -2951,6 +2960,9 @@
     },
     "Couldn't read the dropped file" : {
       "comment" : "Block editor notice: the dropped file could not be opened."
+    },
+    "Couldn't read this site's saved QR codes. Saving now would replace them." : {
+
     },
     "Couldn't read this site's saved UTM campaigns — they may be damaged. Saving now would replace them." : {
 
@@ -2977,6 +2989,12 @@
 
     },
     "Couldn't save" : {
+
+    },
+    "Couldn't save the QR code file." : {
+
+    },
+    "Couldn't save the QR code." : {
 
     },
     "Couldn't save your changes" : {
@@ -3208,6 +3226,9 @@
 
     },
     "Done. Mail servers can now read your mail security policy at %@." : {
+
+    },
+    "Dots" : {
 
     },
     "Double-click the site and find it again." : {
@@ -3445,6 +3466,12 @@
 
     },
     "Explorer" : {
+
+    },
+    "Export" : {
+
+    },
+    "Export QR Code" : {
 
     },
     "Export Site Source…" : {
@@ -3696,6 +3723,9 @@
     "Give it a different name, then try again." : {
 
     },
+    "Give the QR code a name before you save it." : {
+
+    },
     "Give your site an address of your own." : {
 
     },
@@ -3838,6 +3868,9 @@
 
     },
     "Home" : {
+
+    },
+    "Home page" : {
 
     },
     "Homepage headline" : {
@@ -4394,10 +4427,16 @@
     "Managed by Anglesite" : {
 
     },
+    "Match my site" : {
+
+    },
     "Me, in Anglesite" : {
 
     },
     "Media loaded from another service" : {
+
+    },
+    "Medium" : {
 
     },
     "Medium (e.g. feed)" : {
@@ -4579,6 +4618,9 @@
     "New Post…" : {
 
     },
+    "New QR Code" : {
+
+    },
     "New Site" : {
 
     },
@@ -4747,6 +4789,9 @@
     "No results. Try a different search." : {
 
     },
+    "No saved QR codes yet." : {
+
+    },
     "No scoped styles" : {
 
     },
@@ -4907,6 +4952,9 @@
 
     },
     "One more step to start sending error reports" : {
+
+    },
+    "One of the colors can't be checked. The code uses black and white instead." : {
 
     },
     "One of the redirects already saved for this site isn't valid, so Anglesite can't add another." : {
@@ -5108,6 +5156,12 @@
 
     },
     "Overview of the whole graph — click to jump to a node" : {
+
+    },
+    "PDF (print)" : {
+
+    },
+    "PNG (image)" : {
 
     },
     "Package" : {
@@ -5444,6 +5498,9 @@
     "Publish your site first, then click Publish DNS Records again. Mail servers read the policy from your published site." : {
 
     },
+    "Publish your site first. A QR code must open your public website, not the preview on this Mac." : {
+
+    },
     "Publish your site, then set up AI Search again." : {
 
     },
@@ -5517,6 +5574,18 @@
 
     },
     "Putting your site online" : {
+
+    },
+    "QR Code" : {
+
+    },
+    "QR Code for This Page…" : {
+
+    },
+    "QR Codes…" : {
+
+    },
+    "QR code preview" : {
 
     },
     "Quarantined copies" : {
@@ -5878,6 +5947,9 @@
     "Right" : {
 
     },
+    "Rounded" : {
+
+    },
     "Route" : {
 
     },
@@ -5911,6 +5983,9 @@
     "SEO" : {
 
     },
+    "SVG (web)" : {
+
+    },
     "Safari" : {
 
     },
@@ -5936,6 +6011,9 @@
 
     },
     "Save As…" : {
+
+    },
+    "Save Changes" : {
 
     },
     "Save Draft" : {
@@ -5975,6 +6053,9 @@
 
     },
     "Saved" : {
+
+    },
+    "Saved QR Codes" : {
 
     },
     "Saved in %@" : {
@@ -6190,6 +6271,9 @@
     "Setup didn't finish, and trying again is safe." : {
 
     },
+    "Shape" : {
+
+    },
     "Share published URL" : {
 
     },
@@ -6260,6 +6344,9 @@
 
     },
     "Show developer tools" : {
+
+    },
+    "Show logo" : {
 
     },
     "Show or hide %@" : {
@@ -6548,6 +6635,9 @@
     "Speaks to: %@" : {
 
     },
+    "Squares" : {
+
+    },
     "Standard error" : {
 
     },
@@ -6754,6 +6844,9 @@
     "Text on cards will be hard to read" : {
 
     },
+    "Text under the code (optional)" : {
+
+    },
     "That address can’t be used as a link." : {
 
     },
@@ -6805,7 +6898,19 @@
     "The changes listed as applied are in place." : {
 
     },
+    "The code didn't scan at its smallest print size. Try plain squares, turn off the logo, or remove the UTM tags." : {
+
+    },
+    "The code didn't scan in the check. Try plain squares or turn off the logo." : {
+
+    },
     "The code expired before you entered it. Try again." : {
+
+    },
+    "The code is lighter than its background. Many phones can't scan that." : {
+
+    },
+    "The code's color is too close to its background to scan reliably." : {
 
     },
     "The component's file may have been moved or deleted. Open it again from Components in the sidebar." : {
@@ -6869,6 +6974,12 @@
 
     },
     "The list of open-source credits wasn't added to this site." : {
+
+    },
+    "The logo covers too much of the code to scan reliably." : {
+
+    },
+    "The margin around the code is too small to scan reliably." : {
 
     },
     "The most recent safety check found no issues." : {
@@ -7000,6 +7111,9 @@
     "This address already has all the recommended protection." : {
 
     },
+    "This address is too long for a QR code. Try it without the UTM tags." : {
+
+    },
     "This agent runs alongside your site and can read and change its files while it works. Only add agents you trust with your site's content." : {
 
     },
@@ -7022,6 +7136,12 @@
 
     },
     "This code must start with %@" : {
+
+    },
+    "This code scans correctly." : {
+
+    },
+    "This code scans correctly. Print it at least %@ wide." : {
 
     },
     "This comment can't be shown until your inbox is reachable." : {
@@ -7106,6 +7226,9 @@
 
     },
     "This page has no incoming links and will be permanently removed." : {
+
+    },
+    "This page's address isn't valid. Check that it starts with /." : {
 
     },
     "This picture can't be used on your site. Try a different one." : {
@@ -7467,6 +7590,9 @@
 
     },
     "Use a Different Domain" : {
+
+    },
+    "Use a Saved UTM Code" : {
 
     },
     "Use a temporary Cloudflare Pages domain later, such as %@." : {

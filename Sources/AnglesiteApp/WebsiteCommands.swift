@@ -96,6 +96,10 @@ struct WebsiteCommands: Commands {
             Button("Moderation…") { model?.presentModeration() }
                 .disabled(model?.canOpenModeration != true)
 
+            // #2556: branded QR codes that open the site's public pages.
+            Button("QR Codes…") { model?.openQRCodes() }
+                .disabled(model?.canMakeQRCode != true)
+
             // Ellipsis items open a sheet for further input, per the HIG.
             Button("Harden…") { model?.harden.openSheet() }
                 .disabled(model?.canRunHarden != true)

@@ -1,0 +1,103 @@
+import Foundation
+import Testing
+@testable import AnglesiteAppCore
+@testable import AnglesiteCore
+
+/// #2556: the QR Codes sheet's model — public URL only, brand style from the site, the scan check
+/// gating export, and the saved list in `qr-codes.json`.
+@MainActor
+@Suite(.timeLimit(.minutes(1))) struct QRCodeModelTests {
+    private func makeSite(siteURL: String?) throws -> (site: CurrentSite, dir: URL) {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let styles = dir.appendingPathComponent("src/styles", isDirectory: true)
+        try FileManager.default.createDirectory(at: styles, withIntermediateDirectories: true)
+        try ":root { --color-primary: #1d4ed8; --color-background: #ffffff; --radius-md: 0; }"
+            .write(to: styles.appendingPathComponent("global.css"), atomically: true, encoding: .utf8)
+        if let siteURL {
+            try "SITE_URL=\(siteURL)\n".write(to: dir.appendingPathComponent(".site-config"),
+                                              atomically: true, encoding: .utf8)
+        }
+        return (CurrentSite(id: "s1", packageURL: dir, sourceDirectory: dir), dir)
+    }
+
+    @Test func unpublishedSiteExplainsAndBlocksExport() throws {
+        let (site, dir) = try makeSite(siteURL: nil)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let model = QRCodeModel()
+        model.configure(site: site)
+        model.open(route: "/menu")
+
+        #expect(model.sheetPresented)
+        #expect(model.draft.route == "/menu")
+        #expect(model.targetURL == nil)
+        #expect(model.failureMessage != nil)
+        #expect(!model.canExport)
+        #expect(model.exportData(.png) == nil)
+    }
+
+    @Test func publishedSiteMakesABrandedCodeThatScans() throws {
+        let (site, dir) = try makeSite(siteURL: "https://example.com")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let model = QRCodeModel()
+        model.configure(site: site)
+        model.open(route: "/menu")
+
+        #expect(model.targetURL?.absoluteString == "https://example.com/menu")
+        #expect(model.design?.style.foreground == "#1d4ed8")
+        #expect(model.design?.style.moduleShape == .square)
+        #expect(model.scanResult?.passes == true)
+        #expect(model.canExport)
+        #expect(model.previewImage != nil)
+        let svg = try #require(model.exportData(.svg))
+        #expect(String(decoding: svg, as: UTF8.self).contains("<title>https://example.com/menu</title>"))
+        #expect(model.exportData(.pdf) != nil)
+        #expect(model.exportData(.png) != nil)
+    }
+
+    @Test func utmTagsGoIntoTheURL() throws {
+        let (site, dir) = try makeSite(siteURL: "https://example.com")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let model = QRCodeModel()
+        model.configure(site: site)
+        model.open(route: "/menu")
+        model.draft.name = "Table menu"
+        model.setTagsScans(true)
+        model.refresh()
+
+        #expect(model.targetURL?.absoluteString
+                == "https://example.com/menu?utm_source=qr&utm_medium=print&utm_campaign=table-menu")
+    }
+
+    @Test func savingWritesTheListAndReopeningFindsThePagesCode() throws {
+        let (site, dir) = try makeSite(siteURL: "https://example.com")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let model = QRCodeModel()
+        model.configure(site: site)
+        model.open(route: "/menu")
+        model.draft.name = "Table menu"
+        model.draft.callToAction = "Scan for the menu"
+        #expect(model.saveDraft())
+        #expect(model.draftIsSaved)
+        #expect(try QRCodesStore(sourceDirectory: dir).load().map(\.name) == ["Table menu"])
+
+        let reopened = QRCodeModel()
+        reopened.configure(site: site)
+        reopened.open(route: "/menu")
+        #expect(reopened.draft.name == "Table menu")
+        #expect(reopened.draft.callToAction == "Scan for the menu")
+
+        reopened.delete(reopened.draft)
+        #expect(try QRCodesStore(sourceDirectory: dir).load().isEmpty)
+    }
+
+    @Test func aNamelessCodeIsNotSaved() throws {
+        let (site, dir) = try makeSite(siteURL: "https://example.com")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let model = QRCodeModel()
+        model.configure(site: site)
+        model.open(route: "/menu")
+        model.draft.name = "  "
+        #expect(!model.saveDraft())
+        #expect(model.failureMessage != nil)
+    }
+}

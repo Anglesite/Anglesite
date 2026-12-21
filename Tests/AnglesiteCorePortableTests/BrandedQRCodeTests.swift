@@ -321,4 +321,50 @@ struct BrandedQRCodeTests {
         #expect(!style.roundedFinders)
         #expect(style.callToAction == "Scan me")
     }
+
+    // MARK: - Maker
+
+    @Test("the maker refuses a site with no public URL, so no code ever points at the preview")
+    func makerNeedsPublishedSite() {
+        let entry = QRCodesStore.Entry(name: "Menu", route: "/menu")
+        #expect(throws: BrandedQRCodeError.notPublished) {
+            try BrandedQRCodeMaker.targetURL(siteURL: nil, entry: entry)
+        }
+        #expect(throws: BrandedQRCodeError.notPublished) {
+            try BrandedQRCodeMaker.targetURL(siteURL: "  ", entry: entry)
+        }
+        #expect(throws: BrandedQRCodeError.invalidURL) {
+            try BrandedQRCodeMaker.targetURL(siteURL: "not a url", entry: entry)
+        }
+        #expect((try? BrandedQRCodeMaker.targetURL(siteURL: "https://example.com", entry: entry))?.absoluteString
+                == "https://example.com/menu")
+    }
+
+    @Test("the maker reads the brand through the token source seam and finds the logo")
+    func makerBrandStyle() throws {
+        struct FixedTokens: QRBrandTokenSource {
+            func brandTokens() -> QRBrandTokens { QRBrandTokens(primary: "#7c2d12", radius: "4px") }
+        }
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("BrandedQRCodeMakerTests-\(UUID().uuidString)", isDirectory: true)
+        let publicDir = dir.appendingPathComponent("public", isDirectory: true)
+        try FileManager.default.createDirectory(at: publicDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let noLogo = BrandedQRCodeMaker.brandStyle(sourceDirectory: dir, tokenSource: FixedTokens())
+        #expect(noLogo.foreground == "#7c2d12")
+        #expect(noLogo.moduleShape == .rounded)
+        #expect(!noLogo.showsLogo)
+
+        try Data("<svg/>".utf8).write(to: publicDir.appendingPathComponent("logo.svg"))
+        #expect(BrandedQRCodeMaker.brandStyle(sourceDirectory: dir, tokenSource: FixedTokens()).showsLogo)
+        #expect(QRCodeLogoLocator.logoURL(sourceDirectory: dir)?.lastPathComponent == "logo.svg")
+        #expect(QRCodeLogoLocator.mimeType(for: publicDir.appendingPathComponent("logo.svg")) == "image/svg+xml")
+    }
+
+    @Test("export file names come from the code's name")
+    func fileStems() {
+        #expect(BrandedQRCodeMaker.fileStem(for: QRCodesStore.Entry(name: "Table Menu: Spring!")) == "table-menu-spring-qr")
+        #expect(BrandedQRCodeMaker.fileStem(for: QRCodesStore.Entry(name: "  ")) == "qr-code")
+    }
 }
