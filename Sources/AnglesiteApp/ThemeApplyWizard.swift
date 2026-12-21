@@ -1,5 +1,6 @@
 // Sources/AnglesiteApp/ThemeApplyWizard.swift
 import SwiftUI
+import UniformTypeIdentifiers
 import AnglesiteCore
 
 struct ThemeApplyWizard: View {
@@ -12,6 +13,15 @@ struct ThemeApplyWizard: View {
 
     private let columns = [GridItem(.adaptive(minimum: 140, maximum: 180), spacing: 12)]
 
+    /// Drives the design-file step's open panel (#2555).
+    @State private var isChoosingDesignFile = false
+    /// Set when the chosen design file could not be read as text.
+    @State private var designFileUnreadable = false
+
+    /// Markdown and plain text: a `DESIGN.md` is either, depending on what saved it.
+    private static let designFileTypes: [UTType] =
+        [UTType("net.daringfireball.markdown"), UTType.plainText].compactMap { $0 }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Group {
@@ -19,6 +29,7 @@ struct ThemeApplyWizard: View {
                 case .pickSource: pickSourceStep
                 case .pickBuiltIn: pickBuiltInStep
                 case .browseFreedesignmd: browseFreedesignmdStep
+                case .pickDesignFile: pickDesignFileStep
                 case .review: reviewStep
                 case .applying: applyingStep
                 }
@@ -49,6 +60,7 @@ struct ThemeApplyWizard: View {
             Picker("Source", selection: Binding(get: { model.source }, set: { model.source = $0 })) {
                 Text("Built-in themes").tag(ThemeApplyWizardModel.Source?.some(.builtIn))
                 Text("Browse freedesignmd.com").tag(ThemeApplyWizardModel.Source?.some(.freedesignmd))
+                Text("Use a design file").tag(ThemeApplyWizardModel.Source?.some(.designFile))
             }
             .pickerStyle(.radioGroup)
         }
@@ -84,6 +96,49 @@ struct ThemeApplyWizard: View {
         }
     }
 
+    /// The design-file step: the site's own `DESIGN.md` when it has one, or a file the owner
+    /// chooses — for example one made with a design-system generator (#2555).
+    private var pickDesignFileStep: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let file = model.designFile {
+                Text(verbatim: file.document.name ?? file.fileName).font(.headline)
+                if file.isSiteFile {
+                    Text("This is the design file already in your website.")
+                        .foregroundStyle(.secondary)
+                }
+                if file.mapping.isEmpty {
+                    Text("This file has no colors, fonts or corner sizes that Anglesite can use.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    DesignFileSwatches(cssVars: model.effectiveCSSVars)
+                }
+            } else {
+                Text("Choose a design file, for example one made with a design system generator.")
+                    .foregroundStyle(.secondary)
+            }
+            if designFileUnreadable {
+                Text("Anglesite couldn't read that file. Choose a text or Markdown file.")
+                    .foregroundStyle(.secondary)
+            }
+            if model.designFile == nil {
+                Button("Choose File…") { isChoosingDesignFile = true }
+            } else {
+                Button("Choose Another File…") { isChoosingDesignFile = true }
+            }
+        }
+        .fileImporter(isPresented: $isChoosingDesignFile, allowedContentTypes: Self.designFileTypes) { result in
+            guard case .success(let url) = result else { return }
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            if let markdown = try? String(contentsOf: url, encoding: .utf8) {
+                designFileUnreadable = false
+                model.loadDesignFile(markdown: markdown, fileName: url.lastPathComponent)
+            } else {
+                designFileUnreadable = true
+            }
+        }
+    }
+
     private var reviewStep: some View {
         VStack(alignment: .leading, spacing: 8) {
             switch model.source {
@@ -96,6 +151,19 @@ struct ThemeApplyWizard: View {
             case .freedesignmd:
                 if let slug = model.selectedFreedesignmdSlug {
                     Text(slug).font(.headline)
+                }
+            case .designFile:
+                if let file = model.designFile {
+                    Text(verbatim: file.document.name ?? file.fileName).font(.headline)
+                    if let description = file.document.description {
+                        Text(verbatim: description).foregroundStyle(.secondary)
+                    }
+                    if !file.mapping.unusedTokens.isEmpty || !file.mapping.rejected.isEmpty {
+                        Text("Some settings in this file, such as type sizes or dark-mode colors, aren't used yet.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    contrastSection
                 }
             case nil: EmptyView()
             }
@@ -126,7 +194,18 @@ struct ThemeApplyWizard: View {
             }
             // Up to seven rows; keep Back/Apply on screen in the fixed-size sheet.
             .frame(maxHeight: 140)
-            Text("You can still apply this theme as it is.")
+            Group {
+                if model.source == .designFile {
+                    Text("You can still apply this design as it is.")
+                } else {
+                    Text("You can still apply this theme as it is.")
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+        if !model.uncheckedColorSlots.isEmpty {
+            Text("Some colors in this file couldn't be checked for readability.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -137,9 +216,25 @@ struct ThemeApplyWizard: View {
             switch model.applyResult {
             case .none:
                 ProgressView("Applying…")
-            case .success:
-                Label("Theme applied.", systemImage: "checkmark.circle.fill")
-                    .labelStyle(.status(.success))
+            case .success(let applied):
+                if model.source == .designFile {
+                    Label("Design applied.", systemImage: "checkmark.circle.fill")
+                        .labelStyle(.status(.success))
+                } else {
+                    Label("Theme applied.", systemImage: "checkmark.circle.fill")
+                        .labelStyle(.status(.success))
+                }
+                if model.source == .designFile, !applied.skippedNotices.isEmpty {
+                    Group {
+                        if applied.writtenFiles.contains("DESIGN.md") {
+                            Text("Your website's own design file was kept, with its colors and fonts updated.")
+                        } else {
+                            Text("Your website's own design file was kept as it is.")
+                        }
+                    }
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                }
                 Button("Done") { onDone() }
             case .failure(let error):
                 FailureNote(failure: DesignApplyFailure.failure(error, surface: .themeWizard), font: .callout)
@@ -196,6 +291,26 @@ private struct ContrastFindingRow: View {
         case (.cardLinks, .error): Text("Links on cards will be hard to read")
         case (.cardLinks, .warning): Text("Links on cards may be hard to read at small sizes")
         }
+    }
+}
+
+/// The colours a design file sets, as a row of swatches — what the owner is about to apply,
+/// seen rather than read as a list of values.
+private struct DesignFileSwatches: View {
+    let cssVars: [String: String]
+
+    private static let order = ["color-primary", "color-accent", "color-background", "color-surface", "color-text"]
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(Self.order.compactMap { cssVars[$0] }.filter { $0.hasPrefix("#") && $0.count == 7 }, id: \.self) { hex in
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(Color(hex: hex))
+                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.secondary.opacity(0.3)))
+                    .frame(width: 24, height: 24)
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 
