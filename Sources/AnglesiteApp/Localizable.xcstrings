@@ -3051,7 +3051,7 @@
     "Critical" : {
 
     },
-    "Curly quotes, the right dashes, ellipses and more, by the rules of each page's language. Only your published pages change: what you typed stays as you typed it. Takes effect the next time you publish, and in the preview after you restart it with ⌥⌘R." : {
+    "Curly quotes, the right dashes, ellipses and more, by the rules of each page's language. What you typed stays as you typed it. The preview restarts to show a change; your site changes the next time you publish." : {
 
     },
     "Curly quotes" : {

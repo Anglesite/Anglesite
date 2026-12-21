@@ -359,7 +359,8 @@ struct PlistEditorView: View {
     /// Automatic typography (#2557): `anglesite.json`'s `typography`, which the template's build
     /// reads to fix punctuation by each page's language (polytypo). Each switch saves the moment
     /// it changes, like the Publishing picker. The build reads the file when it starts, so a change
-    /// shows on the next publish, and in the preview once it restarts.
+    /// shows on the next publish; the model restarts the preview after each saved change
+    /// (`PreviewModel.requestDevServerRestart()`).
     private var typographySection: some View {
         SettingsBox(title: "Typography") {
             VStack(alignment: .leading, spacing: 6) {
@@ -371,7 +372,7 @@ struct PlistEditorView: View {
                     .toggleStyle(.switch)
                     .accessibilityIdentifier(AXID.settingsTypographyToggle)
                     .disabled(model.typographyLoadFailed)
-                Text("Curly quotes, the right dashes, ellipses and more, by the rules of each page's language. Only your published pages change: what you typed stays as you typed it. Takes effect the next time you publish, and in the preview after you restart it with ⌥⌘R.")
+                Text("Curly quotes, the right dashes, ellipses and more, by the rules of each page's language. What you typed stays as you typed it. The preview restarts to show a change; your site changes the next time you publish.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
