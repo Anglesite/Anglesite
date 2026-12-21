@@ -62,6 +62,15 @@ final class PlistEditorModel {
     /// through the tab's dirty-tracked save aggregation — it's a single declared choice with no
     /// partially-typed intermediate state to protect, matching the Workers tab's toggles.
     private(set) var deployTargetID = CloudflareDeployTarget.id
+    /// The site's automatic typography settings (#2557) — `anglesite.json`'s `typography`, as
+    /// loaded. `nil` means the file doesn't say, which the build reads as on with every default
+    /// rule. Persisted immediately by `setTypographyEnabled(_:)` / `setTypographyRule(_:enabled:)`,
+    /// like `deployTargetID`.
+    private(set) var typography: DomainConfig.Typography?
+    private(set) var typographyFailure: OwnerFacingCopy.Failure?
+    /// The owner summary of `typographyFailure`; `typographyErrorDetail` holds its Show Details text (#2292).
+    var typographyError: String? { typographyFailure?.summary }
+    var typographyErrorDetail: String? { typographyFailure?.detail }
     var analyticsSettings = WebsiteAnalyticsAsset.Settings() {
         didSet {
             if oldValue.customHeadTag != analyticsSettings.customHeadTag {
@@ -426,6 +435,8 @@ final class PlistEditorModel {
             loadFailure = nil
             hasWebsiteIcons = WebsiteIconInstaller.hasInstalledIcons(in: sourceDirectory)
             deployTargetID = Self.loadDeployTargetID(sourceDirectory: sourceDirectory)
+            typography = (try? DomainConfigStore(sourceDirectory: sourceDirectory).load())?.typography
+            typographyFailure = nil
             let (analytics, config) = try Self.loadAnalyticsSettings(sourceDirectory: sourceDirectory)
             analyticsSettings = analytics
             savedAnalyticsSettings = analytics
@@ -1710,6 +1721,66 @@ final class PlistEditorModel {
         guard DeployTargetSelection.selectableIDs.contains(id), id != deployTargetID else { return }
         deployTargetID = id
         DomainConfigStore.update(sourceDirectory: sourceDirectory) { $0.deployTarget = id }
+    }
+
+    // MARK: - Typography (#2557)
+
+    /// The Typography group's rule switches two to a row, in reading order: quotes first, the
+    /// US-style `quote-punctuation` (off by default) last. Holds every name in
+    /// `DomainConfig.Typography.ruleNames` once.
+    static let typographyRuleRows: [[String]] = [
+        ["quotes", "apostrophe"],
+        ["dashes", "ranges"],
+        ["hyphen", "ellipsis"],
+        ["spaces", "nbsp"],
+        ["symbols", "quote-punctuation"],
+    ]
+
+    /// Whether the site's build fixes punctuation. On unless `anglesite.json` turns it off.
+    var typographyEnabled: Bool {
+        typography?.isEnabled ?? true
+    }
+
+    /// Whether the build uses one polytypo rule, with the template's defaults for a rule the
+    /// file doesn't name (every rule on except `quote-punctuation`).
+    func typographyRuleEnabled(_ rule: String) -> Bool {
+        typography?.isRuleEnabled(rule) ?? DomainConfig.Typography.defaultValue(forRule: rule)
+    }
+
+    /// Turns automatic typography on or off for the site. Writes `"enabled"` explicitly either
+    /// way: `DomainConfigStore`'s merge keeps keys it isn't given, so leaving it out would leave
+    /// an earlier `false` in place.
+    func setTypographyEnabled(_ on: Bool) {
+        guard on != typographyEnabled else { return }
+        writeTypography { $0.settingEnabled(on) }
+    }
+
+    /// Turns one polytypo rule on or off. Writes the value explicitly, also when it is the rule's
+    /// default, for the same reason as `setTypographyEnabled(_:)`.
+    func setTypographyRule(_ rule: String, enabled: Bool) {
+        guard enabled != typographyRuleEnabled(rule) else { return }
+        writeTypography { $0.settingRule(rule, enabled: enabled) }
+    }
+
+    /// Applies `change` to the `typography` value on disk (not this model's copy, which may be
+    /// stale), under `DomainConfigStore.update`'s per-file lock, and shows the result. A failed
+    /// write leaves the switches where they were and shows why.
+    private func writeTypography(_ change: (DomainConfig.Typography) -> DomainConfig.Typography) {
+        var written: DomainConfig.Typography?
+        let saved = DomainConfigStore.update(sourceDirectory: sourceDirectory) { config in
+            let next = change(config.typography ?? .settings(enabled: nil, rules: nil))
+            config.typography = next
+            written = next
+        }
+        if saved, let written {
+            typography = written
+            typographyFailure = nil
+        } else {
+            typographyFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save this change."),
+                safe: String(localized: "Your published site is unchanged."),
+                next: String(localized: "Try again."))
+        }
     }
 
     /// Loads what the Social tab shows: persisted `SiteSettings` (for the Atmosphere toggle) and

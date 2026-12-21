@@ -135,7 +135,11 @@ site's source files keep what the owner typed. Code, code blocks, links' address
 are never changed. Read at build time only (`scripts/typography.ts`); a change needs a rebuild.
 
 On by default: a missing `typography` section means on. `"typography": false` is shorthand for
-`{ "enabled": false }`.
+`{ "enabled": false }`. The owner changes these in the site's Website Settings ▸ Website ▸
+Typography: a switch for the whole site and one checkbox per rule. The app always writes the object
+form with explicit values (`"enabled": true`, not a missing key), because a save merges over the
+file and a missing key would leave an earlier `false` in place; a `"typography": false` it hasn't
+changed stays as written.
 
 | Field | Type | Meaning |
 |---|---|---|
