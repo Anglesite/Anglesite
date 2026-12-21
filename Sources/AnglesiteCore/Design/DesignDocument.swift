@@ -55,14 +55,18 @@ public struct DesignDocument: Sendable, Equatable {
         self.warnings = warnings
     }
 
-    /// The first section whose heading matches one of `headings`, compared case-insensitively —
-    /// the spec gives most sections an alias (`Overview` / `Brand & Style`).
+    /// The first section whose heading matches one of `headings`, compared case-insensitively
+    /// and with typographic apostrophes read as plain ones (`Do’s` = `Do's`) — the spec gives
+    /// most sections an alias (`Overview` / `Brand & Style`).
     ///
     /// - Parameter headings: The heading and its aliases.
     /// - Returns: The section, or `nil` when the document has none of those headings.
     public func section(named headings: String...) -> Section? {
-        let wanted = Set(headings.map { $0.lowercased() })
-        return sections.first { wanted.contains($0.heading.lowercased()) }
+        func normalized(_ heading: String) -> String {
+            heading.lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
+        }
+        let wanted = Set(headings.map(normalized))
+        return sections.first { wanted.contains(normalized($0.heading)) }
     }
 }
 

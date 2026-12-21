@@ -102,7 +102,8 @@ public struct ReviewCopyTool: Tool, Sendable {
         guard !chunks.isEmpty else { return "I couldn't find any pages or posts to review." }
         let conventions = await conventionsStore?.load()
         let preamble = BrandVoiceGuidance.preamble(
-            conventions: conventions, businessType: SiteBusinessType.read(sourceDirectory: siteDirectory))
+            conventions: conventions, businessType: SiteBusinessType.read(sourceDirectory: siteDirectory),
+            sourceDirectory: siteDirectory)
         let report = await auditor.audit(
             chunks: chunks, preamble: preamble, siteID: siteID, siteDirectory: siteDirectory)
         return ReviewCopyReply.text(for: report, capped: capped)

@@ -80,7 +80,8 @@ final class CopyEditReportModel: Identifiable {
         let conventions = await conventionsStore.load()
         let preamble = BrandVoiceGuidance.preamble(
             conventions: conventions,
-            businessType: SiteBusinessType.read(sourceDirectory: sourceDirectory))
+            businessType: SiteBusinessType.read(sourceDirectory: sourceDirectory),
+            sourceDirectory: sourceDirectory)
         report = await auditor.audit(chunks: chunks, preamble: preamble,
                                      siteID: siteID, siteDirectory: sourceDirectory)
     }

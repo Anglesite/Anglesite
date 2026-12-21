@@ -55,7 +55,8 @@ public struct ReviewCopyIntent: AppIntent {
         }
         let chunks = SiteContentChunker.chunks(sourceDirectory: sourceDirectory)
         let preamble = BrandVoiceGuidance.preamble(
-            conventions: nil, businessType: SiteBusinessType.read(sourceDirectory: sourceDirectory))
+            conventions: nil, businessType: SiteBusinessType.read(sourceDirectory: sourceDirectory),
+            sourceDirectory: sourceDirectory)
         let report = await auditor.audit(
             chunks: chunks, preamble: preamble, siteID: site.id, siteDirectory: sourceDirectory)
         if let unavailableMessage = report.unavailableMessage {
@@ -132,7 +133,8 @@ public struct PlanSocialMediaIntent: AppIntent {
         let clamped = min(max(weeks, 1), 8)
         guard let plan = await planner.plan(
             siteName: siteName, businessType: businessType,
-            preamble: BrandVoiceGuidance.preamble(conventions: nil, businessType: businessType),
+            preamble: BrandVoiceGuidance.preamble(
+                conventions: nil, businessType: businessType, sourceDirectory: sourceDirectory),
             weeks: clamped, startDate: Date(), siteID: site.id, siteDirectory: sourceDirectory) else {
             return ContentHelpDialogs.assistantUnavailable(feature: "Social planning")
         }
@@ -219,7 +221,8 @@ public struct RepurposePostIntent: AppIntent {
             postURL: PostSource.postURL(
                 domain: domain.isEmpty ? "example.com" : domain, collection: post.collection, slug: post.slug),
             specs: RepurposePlatformSpecs.all,
-            preamble: BrandVoiceGuidance.preamble(conventions: nil, businessType: businessType),
+            preamble: BrandVoiceGuidance.preamble(
+                conventions: nil, businessType: businessType, sourceDirectory: sourceDirectory),
             siteID: site.id, siteDirectory: sourceDirectory)
         let failed = variants.filter { $0.text == nil }.count
         let block = RepurposeReply.text(postTitle: post.title, variants: variants)

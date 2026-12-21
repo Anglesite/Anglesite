@@ -109,7 +109,8 @@ public struct PlanSocialMediaTool: Tool, Sendable {
         let weeks = min(max(arguments.weeks ?? 4, 1), 8)
         let conventions = await conventionsStore?.load()
         let businessType = SiteBusinessType.read(sourceDirectory: siteDirectory)
-        let preamble = BrandVoiceGuidance.preamble(conventions: conventions, businessType: businessType)
+        let preamble = BrandVoiceGuidance.preamble(
+            conventions: conventions, businessType: businessType, sourceDirectory: siteDirectory)
         let siteName = SiteConfigValues.siteName(sourceDirectory: siteDirectory) ?? "this site"
         guard let plan = await planner.plan(
             siteName: siteName, businessType: businessType, preamble: preamble,

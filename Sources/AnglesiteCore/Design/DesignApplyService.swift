@@ -86,6 +86,7 @@ public enum DesignApplyService {
     static let brandRelativePath = "docs/brand.md"
     static let designContextRelativePath = "DESIGN.md"
     static let productContextRelativePath = "PRODUCT.md"
+    static let agentContextRelativePath = "AGENTS.md"
 
     /// The `Source/`-relative files ``apply(_:to:fileManager:)-(_,URL,_)`` may write for `input`, so a
     /// caller can snapshot them first (an accepted assistant theme is one ⌘Z step, #2330).
@@ -98,6 +99,7 @@ public enum DesignApplyService {
         // tokens kept in step whenever CSS changes (#2555).
         if input.designContextMarkdown != nil || !input.cssVars.isEmpty { paths.append(designContextRelativePath) }
         if input.productContextMarkdown != nil { paths.append(productContextRelativePath) }
+        paths.append(agentContextRelativePath)
         return paths
     }
 
@@ -195,6 +197,13 @@ public enum DesignApplyService {
                     productContextMarkdown, relativePath: productContextRelativePath,
                     to: sourceDirectory, fileManager: fileManager, written: &written
                 ) { notices.append(notice) }
+            }
+            // The agent pointer (#2555), written only when the site has none. After that it is
+            // the owner's file — agents add notes to it — so it is never replaced or reported.
+            let agentsURL = sourceDirectory.appendingPathComponent(agentContextRelativePath)
+            if !fileManager.fileExists(atPath: agentsURL.path) {
+                try AgentContextDocument.render().write(to: agentsURL, atomically: true, encoding: .utf8)
+                written.append(agentContextRelativePath)
             }
         } catch {
             return .failure(.writeFailed(message: (error as NSError).localizedDescription, partiallyWritten: written))
