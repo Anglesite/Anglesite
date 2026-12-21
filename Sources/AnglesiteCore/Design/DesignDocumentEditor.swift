@@ -111,7 +111,8 @@ public enum DesignDocumentEditor {
         }
         if let body = subsectionBody(lines, section: section, subsection: subsection) {
             var replacement = [""] + block
-            if body.upperBound < lines.count { replacement.append("") }
+            // Keep a blank line before the next heading, or the file's final newline.
+            if body.upperBound < lines.count || lines.last == "" { replacement.append("") }
             lines.replaceSubrange(body, with: replacement)
         } else {
             // Add the subsection after the section's last non-blank line.
@@ -128,13 +129,16 @@ public enum DesignDocumentEditor {
     /// `markdown` without Anglesite's ownership marker, so a file the owner has now edited is
     /// theirs and later design applies keep its text (``GeneratedDesignDocument``).
     public static func removingOwnershipMarker(_ markdown: String) -> String {
-        var lines = markdown.components(separatedBy: "\n")
-        func bare(_ line: String) -> String { line.hasSuffix("\r") ? String(line.dropLast()) : line }
-        if let first = lines.first, bare(first) == GeneratedDesignDocument.marker {
+        // Work on `\n` lines and put Windows line ends back afterwards. (`"\r\n"` is one
+        // Character in Swift, so splitting on `"\n"` alone misses it on some platforms.)
+        let crlf = markdown.contains("\r\n")
+        var lines = markdown.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        if lines.first == GeneratedDesignDocument.marker {
             lines.removeFirst()
-            while lines.first?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true { lines.removeFirst() }
+            while lines.first?.trimmingCharacters(in: .whitespaces).isEmpty == true { lines.removeFirst() }
         }
-        return lines.joined(separator: "\n")
+        let joined = lines.joined(separator: "\n")
+        return crlf ? joined.replacingOccurrences(of: "\n", with: "\r\n") : joined
     }
 
     // MARK: - Headings
