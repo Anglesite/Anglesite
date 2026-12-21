@@ -11,7 +11,9 @@
  * returning new text, and each edit is applied to the span it falls in, so marks and links stay on
  * exactly the text they covered. An edit that would straddle two spans (an ellipsis typed half
  * bold) is left out. `code` spans are protected: polytypo sees them as opaque content and never
- * edits them. Blocks that aren't text (images, code blocks, raw HTML) are left as they are.
+ * edits them. An inline object (anything in a block that isn't a span) stands in the joined text
+ * as one protected U+FFFC, so the text on either side of it doesn't read as touching. Blocks that
+ * aren't text (images, code blocks, raw HTML) are left as they are.
  */
 import { analyze, type Change } from "polytypo/text";
 import { typographyFor, type ResolvedTypography, type TypographyEntryFields } from "./typography";
@@ -42,33 +44,70 @@ function isCode(span: Span): boolean {
   return Array.isArray(span.marks) && span.marks.includes("code");
 }
 
-/** One span's text as code points, and where it sits in the block's joined text. */
+/** A block child that isn't a span (a footnote reference, an inline image): it holds no text. */
+function isInlineObject(child: Span): boolean {
+  return typeof child._type === "string" && child._type !== "span";
+}
+
+/** What an inline object reads as in the joined text: one protected, opaque character. */
+const OBJECT_REPLACEMENT = "\uFFFC";
+
+/**
+ * Punctuation that opens: Unicode's open (Ps) and initial-quote (Pi) classes, plus Spanish `¿` and
+ * `¡`. A space inserted right after it (French `« `) belongs with it, not with the span that follows.
+ */
+const OPENING = /^[\p{Ps}\p{Pi}¿¡]$/u;
+
+/**
+ * One child's text as code points, and where it sits in the block's joined text. `locked` spans
+ * (`code`, and inline objects' placeholders) are never edited.
+ */
 interface Segment {
   chars: string[];
   start: number;
   end: number;
-  code: boolean;
+  locked: boolean;
+}
+
+/**
+ * The code point that will sit just before offset `at` once `changes` are applied: the last one a
+ * replacement ending at `at` puts there, or else the text's own.
+ */
+function charBefore(at: number, text: string[], changes: Change[]): string | undefined {
+  for (const change of changes) {
+    if (change.start < change.end && change.end === at) {
+      // A deletion leaves whatever came before it.
+      return change.after === "" ? charBefore(change.start, text, changes) : Array.from(change.after).pop();
+    }
+  }
+  return text[at - 1];
 }
 
 /**
  * The span an edit belongs to, or `-1` to leave the edit out. An edit inside one span belongs to
- * it; one that straddles two spans, or touches a `code` span, is left out. An insertion at the
- * seam between two spans (a no-break space before `!`) goes to the span after the seam, or to the
- * one before it when the span after is code.
+ * it; one that straddles two spans, or touches a locked span, is left out. An insertion at the
+ * seam between two spans goes to the span after the seam (a no-break space before `!`), unless
+ * what ends up just before the seam is opening punctuation (the space after a French `«`): then
+ * it goes to the span before. Either way, when the preferred span is locked it goes to the other.
  */
-function owner(change: Change, segments: Segment[]): number {
-  const usable = (i: number) => (i >= 0 && !segments[i].code ? i : -1);
+function owner(change: Change, segments: Segment[], text: string[], changes: Change[]): number {
+  const usable = (i: number) => (i >= 0 && !segments[i].locked ? i : -1);
   const filled = (s: Segment) => s.end > s.start;
   if (change.start === change.end) {
     const at = change.start;
     const inside = segments.findIndex((s) => s.start < at && at < s.end);
     if (inside >= 0) return usable(inside);
     const after = segments.findIndex((s) => filled(s) && s.start === at);
-    if (usable(after) >= 0) return after;
+    let before = -1;
     for (let i = segments.length - 1; i >= 0; i--) {
-      if (filled(segments[i]) && segments[i].end === at) return usable(i);
+      if (filled(segments[i]) && segments[i].end === at) {
+        before = i;
+        break;
+      }
     }
-    return -1;
+    const opening = OPENING.test(charBefore(at, text, changes) ?? "");
+    const [first, second] = opening ? [before, after] : [after, before];
+    return usable(first) >= 0 ? first : usable(second);
   }
   return usable(segments.findIndex((s) => filled(s) && change.start >= s.start && change.end <= s.end));
 }
@@ -79,28 +118,29 @@ function typesetBlock(block: TextBlock, resolved: ResolvedTypography): TextBlock
   let offset = 0;
   for (const child of block.children) {
     const span = (child ?? {}) as Span;
-    const chars = typeof span.text === "string" ? Array.from(span.text) : [];
-    segments.push({ chars, start: offset, end: offset + chars.length, code: isCode(span) });
+    const object = isInlineObject(span);
+    const chars = object ? [OBJECT_REPLACEMENT] : typeof span.text === "string" ? Array.from(span.text) : [];
+    segments.push({ chars, start: offset, end: offset + chars.length, locked: object || isCode(span) });
     offset += chars.length;
   }
-  if (offset === 0) return block;
+  if (segments.every((s) => s.locked || s.start === s.end)) return block;
 
-  // Ascending, non-overlapping; touching code spans merge into one range.
+  // Ascending, non-overlapping; touching locked spans merge into one range.
   const protect: Array<{ start: number; end: number }> = [];
   for (const s of segments) {
-    if (!s.code || s.start === s.end) continue;
+    if (!s.locked || s.start === s.end) continue;
     const last = protect[protect.length - 1];
     if (last && last.end === s.start) last.end = s.end;
     else protect.push({ start: s.start, end: s.end });
   }
 
-  const text = segments.map((s) => s.chars.join("")).join("");
-  const changes = analyze(text, { locale: resolved.locale, rules: resolved.rules, protect });
+  const codePoints = segments.flatMap((s) => s.chars);
+  const changes = analyze(codePoints.join(""), { locale: resolved.locale, rules: resolved.rules, protect });
   if (changes.length === 0) return block;
 
   const perSpan = new Map<number, Change[]>();
   for (const change of changes) {
-    const i = owner(change, segments);
+    const i = owner(change, segments, codePoints, changes);
     if (i < 0) continue;
     const list = perSpan.get(i) ?? [];
     list.push(change);
@@ -113,8 +153,9 @@ function typesetBlock(block: TextBlock, resolved: ResolvedTypography): TextBlock
     if (!edits) return child;
     const segment = segments[i];
     const chars = segment.chars.slice();
-    // Last edit first, so earlier offsets stay right.
-    for (const edit of [...edits].sort((a, b) => b.start - a.start)) {
+    // Last edit first, so earlier offsets stay right. At one offset the replacement goes first
+    // and an insertion there after it, so the insertion lands before the replaced text.
+    for (const edit of [...edits].sort((a, b) => b.start - a.start || b.end - a.end)) {
       chars.splice(edit.start - segment.start, edit.end - edit.start, ...Array.from(edit.after));
     }
     return { ...(child as Span), text: chars.join("") };

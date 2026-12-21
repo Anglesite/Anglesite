@@ -52,6 +52,43 @@ test("French gets guillemets and no-break spaces", () => {
   assert.match(texts(typesetPortableText(value, fr))[0][0], /«/);
 });
 
+test("a link directly inside French guillemets keeps its text; the no-break spaces stay outside", () => {
+  const link = { _key: "l1", _type: "link", href: "https://example.com/" };
+  const value = [{ ...block(span('Lisez "'), span("le guide", ["l1"]), span('".')), markDefs: [link] }];
+  const [out] = texts(typesetPortableText(value, fr));
+  assert.equal(out[1], "le guide");
+  assert.match(out[0], /«\s$/u);
+  assert.match(out[2], /^\s»/u);
+  assert.equal(out.join(""), transform('Lisez "le guide".', { locale: "fr" }));
+});
+
+test("guillemets typed as such hold their no-break spaces too, not the link inside them", () => {
+  const value = [block(span("Lisez «"), span("le guide", ["l1"]), span("» ici."))];
+  const [out] = texts(typesetPortableText(value, fr));
+  assert.equal(out[1], "le guide");
+  assert.equal(out.join(""), transform("Lisez «le guide» ici.", { locale: "fr" }));
+});
+
+test("an insertion at the start of a replacement lands before the replaced text", () => {
+  // polytypo reports the ellipsis (5–8) and a no-break space at 5 after `«`.
+  const text = "Il dit «...»";
+  assert.deepEqual(texts(typesetPortableText([block(span(text))], fr)), [[transform(text, { locale: "fr" })]]);
+  assert.match(texts(typesetPortableText([block(span(text))], fr))[0][0], /«\s…/u);
+});
+
+test("an inline object keeps the text on either side of it apart, and passes through untouched", () => {
+  const footnote = { _type: "footnoteRef", _key: "f1", ref: "n1" };
+  const value = [{ ...block(), children: [span("x"), footnote, span('"hi" -- ok')] }];
+  const [out] = typesetPortableText(value, en) as typeof value;
+  assert.equal(out.children[1], footnote);
+  // Read as touching, `x"hi"` would keep its straight quotes.
+  assert.deepEqual(out.children.map((c) => (c as { text?: string }).text), ["x", undefined, "“hi”—ok"]);
+  assert.ok(!JSON.stringify(out).includes("\uFFFC"));
+  // Only inline objects and code: nothing to typeset.
+  const onlyObjects = [{ ...block(), children: [footnote, span('"x"', ["code"])] }];
+  assert.equal(typesetPortableText(onlyObjects, en), onlyObjects);
+});
+
 test("an edit that would straddle two spans is left out", () => {
   const value = [block(span("Wait.."), span(".", ["em"]))];
   assert.deepEqual(texts(typesetPortableText(value, en)), [["Wait..", "."]]);
