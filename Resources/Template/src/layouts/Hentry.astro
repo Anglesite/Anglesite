@@ -14,6 +14,7 @@ import EmbedCard from "../components/EmbedCard.astro";
 import { snapshotKey } from "../../scripts/embeds/adapters";
 import { loadAllSnapshots } from "../../scripts/embeds/store";
 import { readConfig } from "../../scripts/config.ts";
+import { typeset } from "../../scripts/typography.ts";
 import Interactions from "../components/Interactions.astro";
 
 interface Props {
@@ -39,11 +40,13 @@ interface HentryFields {
   syndication?: string[];
   draft?: boolean;
   lang?: string;
+  typography?: boolean;
 }
 
 const { entry } = Astro.props;
 const d: HentryFields = entry.data;
-const title = d.title;
+// #2557: typeset by the entry's language; the entry's source keeps what the owner typed.
+const title = typeset(d.title, d);
 const iso = d.publishDate ? d.publishDate.toISOString() : undefined;
 const human = d.publishDate
   ? d.publishDate.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" })
@@ -81,6 +84,7 @@ const repostCite = cited(d.repostOf);
   description={d.summary}
   license={license}
   lang={d.lang || undefined}
+  typography={d.typography}
   documentPath={Astro.url.pathname}
   image={d.image ?? images[0]}
 >

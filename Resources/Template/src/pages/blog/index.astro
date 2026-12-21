@@ -2,6 +2,7 @@
 import { getCollection } from "astro:content";
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import DraftBadge from "../../components/DraftBadge.astro";
+import { typeset } from "../../../scripts/typography.ts";
 
 const posts = (
   await getCollection("blog", ({ data }) => (import.meta.env.PROD ? !data.draft : true))
@@ -19,11 +20,11 @@ const posts = (
         {posts.map((post) => (
           <li>
             <DraftBadge draft={post.data.draft} />
-            <a href={`/blog/${post.id}/`}>{post.data.title}</a>
+            <a href={`/blog/${post.id}/`}>{typeset(post.data.title, post.data)}</a>
             <time datetime={post.data.pubDate.toISOString()}>
               {post.data.pubDate.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" })}
             </time>
-            {post.data.description && <p>{post.data.description}</p>}
+            {post.data.description && <p>{typeset(post.data.description, post.data)}</p>}
           </li>
         ))}
       </ul>
