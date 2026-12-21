@@ -100,4 +100,54 @@ import Testing
         #expect(!model.saveDraft())
         #expect(model.failureMessage != nil)
     }
+
+    @Test func anUnreadableSavedListIsNeverOverwritten() throws {
+        let (site, dir) = try makeSite(siteURL: "https://example.com")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("qr-codes.json")
+        let damaged = Data("[{ not json".utf8)
+        try damaged.write(to: file)
+
+        let model = QRCodeModel()
+        model.configure(site: site)
+        model.open(route: "/menu")
+        model.draft.name = "Table menu"
+        // A successful refresh must not hide the warning.
+        model.refresh()
+        #expect(model.savedCodesUnreadable)
+        #expect(!model.saveDraft())
+        #expect(!model.finish())
+        model.delete(model.draft)
+        #expect(try Data(contentsOf: file) == damaged)
+    }
+
+    @Test func doneSavesEditsButNotAnUntouchedNewCode() throws {
+        let (site, dir) = try makeSite(siteURL: "https://example.com")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let model = QRCodeModel()
+        model.configure(site: site)
+        model.open(route: "/menu")
+        #expect(!model.hasUnsavedChanges)
+        #expect(model.finish())
+        #expect(try QRCodesStore(sourceDirectory: dir).load().isEmpty)
+
+        model.draft.name = "Table menu"
+        #expect(model.hasUnsavedChanges)
+        #expect(model.finish())
+        #expect(!model.hasUnsavedChanges)
+        #expect(try QRCodesStore(sourceDirectory: dir).load().map(\.name) == ["Table menu"])
+    }
+
+    @Test func renamingDoesNotChangeTheCodeInputs() throws {
+        let (site, dir) = try makeSite(siteURL: "https://example.com")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let model = QRCodeModel()
+        model.configure(site: site)
+        model.open(route: "/menu")
+        let before = model.codeInputs
+        model.draft.name = "Something else"
+        #expect(model.codeInputs == before)
+        model.draft.route = "/drinks"
+        #expect(model.codeInputs != before)
+    }
 }

@@ -16,7 +16,13 @@ struct QRCodeSheetView: View {
         }
         .padding()
         .frame(minWidth: 760, minHeight: 540)
-        .onChange(of: model.draft) { model.refresh() }
+        // Debounced: the scan check renders and reads the code twice, so it runs once typing
+        // pauses, and a newer edit cancels a pending run. Name edits don't change the code.
+        .task(id: model.codeInputs) {
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            model.refresh()
+        }
     }
 
     private var savedCodes: some View {
@@ -40,6 +46,7 @@ struct QRCodeSheetView: View {
                 .listRowBackground(entry.id == model.draft.id ? Color.accentColor.opacity(0.15) : Color.clear)
                 .contextMenu {
                     Button("Delete", role: .destructive) { model.delete(entry) }
+                        .disabled(model.savedCodesUnreadable)
                 }
             }
             Button {
@@ -55,8 +62,10 @@ struct QRCodeSheetView: View {
             HStack {
                 Text("QR Code").font(.headline)
                 Spacer()
-                Button("Done") { dismiss() }
-                    .keyboardShortcut(.defaultAction)
+                // Done saves edits first; Return in a field means Save, not close.
+                Button("Done") {
+                    if model.finish() { dismiss() }
+                }
             }
 
             HStack(alignment: .top, spacing: 16) {
@@ -64,10 +73,19 @@ struct QRCodeSheetView: View {
                 preview
             }
 
+            if model.savedCodesUnreadable {
+                Label("Couldn't read this site's saved QR codes. Fix or remove the saved list before saving, so it isn't replaced.",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .labelStyle(.status(.warning))
+                    .font(.callout)
+            }
+
             status
 
             HStack {
                 Button(model.draftIsSaved ? String(localized: "Save Changes") : String(localized: "Save")) { model.saveDraft() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(model.savedCodesUnreadable || (model.draftIsSaved && !model.hasUnsavedChanges))
                 Spacer()
                 Button("Copy") { model.copyToPasteboard() }
                     .disabled(!model.canExport)

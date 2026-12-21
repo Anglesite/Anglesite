@@ -2961,7 +2961,7 @@
     "Couldn't read the dropped file" : {
       "comment" : "Block editor notice: the dropped file could not be opened."
     },
-    "Couldn't read this site's saved QR codes. Saving now would replace them." : {
+    "Couldn't read this site's saved QR codes. Fix or remove the saved list before saving, so it isn't replaced." : {
 
     },
     "Couldn't read this site's saved UTM campaigns — they may be damaged. Saving now would replace them." : {

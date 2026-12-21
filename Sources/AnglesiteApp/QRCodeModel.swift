@@ -39,6 +39,20 @@ final class QRCodeModel {
     var draft = QRCodesStore.Entry()
     /// Whether the draft is already in `entries`.
     var draftIsSaved: Bool { entries.contains { $0.id == draft.id } }
+    /// The draft as it was last opened, chosen or saved, to tell whether it has unsaved edits.
+    private(set) var baseline = QRCodesStore.Entry()
+    /// Whether the draft has edits that are not saved.
+    var hasUnsavedChanges: Bool { draft != baseline }
+    /// The parts of the draft that change the code itself. The name changes only the list and
+    /// the file name, so editing it does not re-run the scan check.
+    var codeInputs: QRCodesStore.Entry {
+        var inputs = draft
+        inputs.name = ""
+        return inputs
+    }
+    /// Set when `qr-codes.json` exists but can't be read. Saving would replace it, so Save and
+    /// Delete refuse until the sheet is opened again on a readable file. `refresh()` never clears it.
+    private(set) var savedCodesUnreadable = false
 
     /// The site's public URL, or `nil` before the first publish.
     private(set) var siteURL: String?
@@ -88,16 +102,19 @@ final class QRCodeModel {
         } else {
             draft = entries.first ?? newEntry(route: "/")
         }
+        baseline = draft
         refresh()
         sheetPresented = true
     }
 
     func newCode() {
         draft = newEntry(route: "/")
+        baseline = draft
     }
 
     func select(_ entry: QRCodesStore.Entry) {
         draft = entry
+        baseline = draft
     }
 
     /// Adds UTM tags to the draft, or removes them. New tags default to `qr` / `print` and the
@@ -118,22 +135,35 @@ final class QRCodeModel {
     /// Saves the draft into `Source/qr-codes.json`.
     @discardableResult
     func saveDraft() -> Bool {
-        guard let site = currentSite else { return false }
+        guard let site = currentSite, !savedCodesUnreadable else { return false }
         var updated = entries
         if let index = updated.firstIndex(where: { $0.id == draft.id }) {
             updated[index] = draft
         } else {
             updated.append(draft)
         }
-        return write(updated, site: site)
+        guard write(updated, site: site) else { return false }
+        // Keep the trimmed, saved form, so the draft has no unsaved edits now.
+        if let saved = entries.first(where: { $0.id == draft.id }) { draft = saved }
+        baseline = draft
+        return true
+    }
+
+    /// Done: saves edits first, so closing the sheet never drops them.
+    ///
+    /// - Returns: Whether the sheet may close; `false` when the save failed and its message is
+    ///   showing.
+    func finish() -> Bool {
+        hasUnsavedChanges ? saveDraft() : true
     }
 
     func delete(_ entry: QRCodesStore.Entry) {
-        guard let site = currentSite else { return }
+        guard let site = currentSite, !savedCodesUnreadable else { return }
         let updated = entries.filter { $0.id != entry.id }
         guard write(updated, site: site) else { return }
         if draft.id == entry.id {
             draft = updated.first ?? newEntry(route: "/")
+            baseline = draft
         }
     }
 
@@ -260,9 +290,10 @@ final class QRCodeModel {
         utmCampaigns = (try? UTMCodesStore(sourceDirectory: source).load()) ?? []
         do {
             entries = try QRCodesStore(sourceDirectory: source).load()
+            savedCodesUnreadable = false
         } catch {
             entries = []
-            failureMessage = String(localized: "Couldn't read this site's saved QR codes. Saving now would replace them.")
+            savedCodesUnreadable = true
         }
         logoImage = nil
         logoFile = nil
