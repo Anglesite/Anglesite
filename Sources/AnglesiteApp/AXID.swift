@@ -74,6 +74,11 @@ enum AXID {
     /// renders. One id per row, so automation reads the row's state without knowing which shape it
     /// took.
     static func settingsWorkerStatus(_ workerID: String) -> String { "settings.workers.status.\(workerID)" }
+    /// The Website tab's Typography switch (#2557): whether the site's build fixes punctuation.
+    static let settingsTypographyToggle = "settings.typography.enabled"
+    /// One Typography rule's checkbox, keyed by polytypo's rule id (`quotes`, `quote-punctuation`,
+    /// …) — stable and non-localized, and hyphenated like the per-worker family above.
+    static func settingsTypographyRule(_ rule: String) -> String { "settings.typography.rule.\(rule)" }
 
     // MARK: Debug pane
 
@@ -145,7 +150,7 @@ enum AXID {
         withheldPagesBanner,
         mainPaneTakeoverHeader, mainPaneTakeoverDone,
         settingsTabs, settingsWorkersLogs, settingsWorkersAnalytics,
-        settingsWorkersIssues, settingsWorkersIssuesSetup,
+        settingsWorkersIssues, settingsWorkersIssuesSetup, settingsTypographyToggle,
         debugSourceFilter, debugStreamFilter, debugSearchField,
         debugPauseToggle, debugAutoScrollToggle,
         debugClearButton, debugCopyButton, debugSaveButton,

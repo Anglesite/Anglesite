@@ -2270,7 +2270,8 @@ final class SiteWindowModel {
                     containerControlProvider: { [preview] in await preview.activeContainerControl() },
                     securityReports: securityReports,
                     dependencySyncOffers: dependencySyncOffers,
-                    onOpenDependencyFix: { [weak self] offer in self?.presentDependencyFixSheet(offer) }
+                    onOpenDependencyFix: { [weak self] offer in self?.presentDependencyFixSheet(offer) },
+                    onTypographyChanged: { [preview] in preview.requestDevServerRestart() }
                 ))
                 if let tab = pendingWebsiteSettingsTab, case .plist(let plistEditorModel) = activeEditor {
                     pendingWebsiteSettingsTab = nil

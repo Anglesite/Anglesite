@@ -62,6 +62,20 @@ final class PlistEditorModel {
     /// through the tab's dirty-tracked save aggregation — it's a single declared choice with no
     /// partially-typed intermediate state to protect, matching the Workers tab's toggles.
     private(set) var deployTargetID = CloudflareDeployTarget.id
+    /// The site's automatic typography settings (#2557) — `anglesite.json`'s `typography`, as
+    /// loaded. `nil` means the file doesn't say, which the build reads as on with every default
+    /// rule. Persisted immediately by `setTypographyEnabled(_:)` / `setTypographyRule(_:enabled:)`,
+    /// like `deployTargetID`.
+    private(set) var typography: DomainConfig.Typography?
+    private(set) var typographyFailure: OwnerFacingCopy.Failure?
+    /// The owner summary of `typographyFailure`; `typographyErrorDetail` holds its Show Details text (#2292).
+    var typographyError: String? { typographyFailure?.summary }
+    var typographyErrorDetail: String? { typographyFailure?.detail }
+    /// Set when `anglesite.json` exists but doesn't load (for example, another section has a
+    /// value of the wrong type). `typography` then reads `nil`, which would show the switch on
+    /// whatever the file says, so the group is disabled and nothing is written until the pane
+    /// is reopened over a file that loads.
+    private(set) var typographyLoadFailed = false
     var analyticsSettings = WebsiteAnalyticsAsset.Settings() {
         didSet {
             if oldValue.customHeadTag != analyticsSettings.customHeadTag {
@@ -207,6 +221,11 @@ final class PlistEditorModel {
     /// `SiteWindowModel.presentDependencyFixSheet(_:)`; a closure (not a direct dependency) so
     /// this model doesn't need to know about `SiteWindowModel` or sheet presentation at all.
     private let onOpenDependencyFix: (DependencyUpdateOffer) -> Void
+    /// Called once after each typography change is saved to `anglesite.json` (#2557), never
+    /// after a refused or failed write. `SiteWindowModel` wires it to
+    /// `PreviewModel.requestDevServerRestart()`: the dev server reads `typography` only when it
+    /// starts, so the app restarts the preview itself instead of asking the owner to.
+    private let onTypographyChanged: () -> Void
     private let repoSecurity: any RepoSecurityReading & RepoSecurityWriting
     private let gitRunner: BackupCommand.GitRunner
     private let githubToken: @Sendable () throws -> String?
@@ -367,6 +386,7 @@ final class PlistEditorModel {
          securityReports: SecurityReportsModel? = nil,
          dependencySyncOffers: DependencySyncOffers = DependencySyncOffers(),
          onOpenDependencyFix: @escaping (DependencyUpdateOffer) -> Void = { _ in },
+         onTypographyChanged: @escaping () -> Void = {},
          gitCommit: @escaping NativeContentOperations.GitCommit = NativeContentOperations.processGitCommit) {
         self.file = file
         self.initialWebsiteTitle = websiteTitle
@@ -403,6 +423,7 @@ final class PlistEditorModel {
         self.securityReports = securityReports ?? SecurityReportsModel()
         self.dependencySyncOffers = dependencySyncOffers
         self.onOpenDependencyFix = onOpenDependencyFix
+        self.onTypographyChanged = onTypographyChanged
         self.gitCommit = gitCommit
         self.hasWebsiteIcons = WebsiteIconInstaller.hasInstalledIcons(in: sourceDirectory)
     }
@@ -426,6 +447,14 @@ final class PlistEditorModel {
             loadFailure = nil
             hasWebsiteIcons = WebsiteIconInstaller.hasInstalledIcons(in: sourceDirectory)
             deployTargetID = Self.loadDeployTargetID(sourceDirectory: sourceDirectory)
+            do {
+                typography = try DomainConfigStore(sourceDirectory: sourceDirectory).load().typography
+                typographyFailure = nil
+                typographyLoadFailed = false
+            } catch {
+                typography = nil
+                markTypographyUnreadable(error)
+            }
             let (analytics, config) = try Self.loadAnalyticsSettings(sourceDirectory: sourceDirectory)
             analyticsSettings = analytics
             savedAnalyticsSettings = analytics
@@ -1710,6 +1739,91 @@ final class PlistEditorModel {
         guard DeployTargetSelection.selectableIDs.contains(id), id != deployTargetID else { return }
         deployTargetID = id
         DomainConfigStore.update(sourceDirectory: sourceDirectory) { $0.deployTarget = id }
+    }
+
+    // MARK: - Typography (#2557)
+
+    /// The Typography group's rule switches two to a row, in reading order: quotes first, the
+    /// US-style `quote-punctuation` (off by default) last. Holds every name in
+    /// `DomainConfig.Typography.ruleNames` once.
+    static let typographyRuleRows: [[String]] = [
+        ["quotes", "apostrophe"],
+        ["dashes", "ranges"],
+        ["hyphen", "ellipsis"],
+        ["spaces", "nbsp"],
+        ["symbols", "quote-punctuation"],
+    ]
+
+    /// Whether the site's build fixes punctuation. On unless `anglesite.json` turns it off.
+    var typographyEnabled: Bool {
+        typography?.isEnabled ?? true
+    }
+
+    /// Whether the build uses one polytypo rule, with the template's defaults for a rule the
+    /// file doesn't name (every rule on except `quote-punctuation`).
+    func typographyRuleEnabled(_ rule: String) -> Bool {
+        typography?.isRuleEnabled(rule) ?? DomainConfig.Typography.defaultValue(forRule: rule)
+    }
+
+    /// Turns automatic typography on or off for the site. Writes `"enabled"` explicitly either
+    /// way: `DomainConfigStore`'s merge keeps keys it isn't given, so leaving it out would leave
+    /// an earlier `false` in place.
+    func setTypographyEnabled(_ on: Bool) {
+        guard on != typographyEnabled else { return }
+        writeTypography { $0.settingEnabled(on) }
+    }
+
+    /// Turns one polytypo rule on or off. Writes the value explicitly, also when it is the rule's
+    /// default, for the same reason as `setTypographyEnabled(_:)`.
+    func setTypographyRule(_ rule: String, enabled: Bool) {
+        guard enabled != typographyRuleEnabled(rule) else { return }
+        writeTypography { $0.settingRule(rule, enabled: enabled) }
+    }
+
+    /// Applies `change` to the `typography` value on disk (not this model's copy, which may be
+    /// stale), under `DomainConfigStore.updateIfReadable`'s per-file lock, and shows the result. A failed
+    /// write leaves the switches where they were and shows why. A saved one calls
+    /// `onTypographyChanged` so the preview restarts with it.
+    ///
+    /// Refuses to write while `typographyLoadFailed` is set, and over a file that has stopped
+    /// loading since: `DomainConfigStore.update`'s empty-config fallback would save the change
+    /// on its own, and the merge would replace a `"typography": false` with an object that has
+    /// no `"enabled"`, turning typography on.
+    private func writeTypography(_ change: (DomainConfig.Typography) -> DomainConfig.Typography) {
+        guard !typographyLoadFailed else {
+            markTypographyUnreadable(nil)
+            return
+        }
+        var written: DomainConfig.Typography?
+        let result = DomainConfigStore(sourceDirectory: sourceDirectory).updateIfReadable { config in
+            let next = change(config.typography ?? .settings(enabled: nil, rules: nil))
+            config.typography = next
+            written = next
+        }
+        switch result {
+        case .saved:
+            typography = written
+            typographyFailure = nil
+            onTypographyChanged()
+        case .unreadable:
+            markTypographyUnreadable(nil)
+        case .saveFailed:
+            typographyFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save this change."),
+                safe: String(localized: "Your published site is unchanged."),
+                next: String(localized: "Try again."))
+        }
+    }
+
+    /// Locks the Typography group because `anglesite.json` doesn't load, and says so. `error`
+    /// (the load's own, when there is one) goes only in Show Details and the log.
+    private func markTypographyUnreadable(_ error: (any Error)?) {
+        typographyLoadFailed = true
+        typographyFailure = OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't read this site's settings file, so typography can't be changed right now."),
+            next: String(localized: "Reopen these settings once the file is fixed."),
+            error: error)
+        if let error { logLoadFailure(file: "anglesite.json", error: error) }
     }
 
     /// Loads what the Social tab shows: persisted `SiteSettings` (for the Atmosphere toggle) and

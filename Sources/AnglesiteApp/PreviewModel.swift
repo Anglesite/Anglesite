@@ -363,6 +363,7 @@ final class PreviewModel {
                 // Any transition acknowledges the last dispatched dev-server command — every
                 // accepted start/stop produces at least one (see `devServerCommandInFlight`).
                 self?.devServerCommandInFlight = false
+                self?.runPendingDevServerRestartIfReady()
                 switch newState {
                 case .ready, .failed:
                     self?.isUpdatingDependencies = false
@@ -494,6 +495,7 @@ final class PreviewModel {
         openSiteID = nil
         openSiteDirectory = nil
         devServerStoppedByUser = false
+        devServerRestartPending = false
         Task {
             if let previousSiteID {
                 await EditRouterRegistry.shared.unregister(siteID: previousSiteID)
@@ -531,8 +533,18 @@ final class PreviewModel {
     }
 
     private func clearDevServerCommandInFlight(token: Int) {
-        if token == devServerCommandToken { devServerCommandInFlight = false }
+        guard token == devServerCommandToken else { return }
+        devServerCommandInFlight = false
+        runPendingDevServerRestartIfReady()
     }
+
+    /// True when ``requestDevServerRestart()`` arrived while another dev-server command was
+    /// still in flight: one more restart is owed once that command is acknowledged. A flag, not
+    /// a count, so a burst of requests during one command costs at most one extra restart.
+    /// Cleared when that restart runs, and dropped by Stop, `close()`, or a boot that settles
+    /// into `.failed` (nothing is running to show the change; the next Start or Retry reads the
+    /// latest files anyway).
+    @ObservationIgnored private(set) var devServerRestartPending = false
 
     /// Whether a site is open enough to (re)start its dev server: both fields are captured by
     /// `open(site:)`, so this is true from first open until `close()`.
@@ -568,6 +580,54 @@ final class PreviewModel {
         relaunchDevServer()
     }
 
+    /// Restarts the preview so it picks up a change to a file the dev server reads only when it
+    /// starts (`anglesite.json`'s `typography`, #2557) — the app restarts it rather than asking
+    /// the owner to. Unlike ``restartDevServer()``, a request that arrives while another start,
+    /// stop or restart is still in flight isn't dropped: it is remembered, and exactly one
+    /// restart runs once that command is acknowledged and a boot is under way, so the newest
+    /// change is always the one the preview ends up showing. Does nothing while no preview is
+    /// running (no site open, stopped by the owner, or failed): the next Start or Retry reads
+    /// the latest files anyway.
+    func requestDevServerRestart() {
+        guard siteOpenForDevServer, !devServerStoppedByUser else { return }
+        if devServerCommandInFlight {
+            devServerRestartPending = true
+            return
+        }
+        switch state {
+        case .starting, .ready:
+            relaunchDevServer()
+        case .idle:
+            // With a site open and no owner Stop, `.idle` is the gap inside a restart, after the
+            // old run is torn down and before the new boot's `.starting` (which already cleared
+            // the in-flight flag). Wait for that boot rather than drop the request.
+            devServerRestartPending = true
+        case .failed:
+            return
+        }
+    }
+
+    /// Runs the restart ``requestDevServerRestart()`` deferred, once no command is in flight.
+    /// Called from both acknowledgement paths (an observed state transition, and the dispatched
+    /// runtime call returning). A transient `.idle` — a restart passes through one before its
+    /// `.starting` — keeps the request waiting for the next transition.
+    private func runPendingDevServerRestartIfReady() {
+        guard devServerRestartPending, !devServerCommandInFlight else { return }
+        guard siteOpenForDevServer, !devServerStoppedByUser else {
+            devServerRestartPending = false
+            return
+        }
+        switch state {
+        case .starting, .ready:
+            devServerRestartPending = false
+            relaunchDevServer()
+        case .failed:
+            devServerRestartPending = false
+        case .idle:
+            break
+        }
+    }
+
     /// Shared Start/Restart dispatch. The edit router stays registered across a stop, so no
     /// re-registration is needed here (unlike `open(site:)`).
     private func relaunchDevServer() {
@@ -587,6 +647,7 @@ final class PreviewModel {
     func stopDevServer() {
         guard canStopDevServer else { return }
         devServerStoppedByUser = true
+        devServerRestartPending = false
         // Clear here (not just on `.ready`/`.failed`): stopping mid-boot never reaches either of
         // those, so without this a Stop issued during a dependency-update boot would leave the
         // flag stuck true — the next Start/Restart would then show "Updating dependencies…" for

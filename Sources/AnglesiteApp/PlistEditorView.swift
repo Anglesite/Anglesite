@@ -327,6 +327,7 @@ struct PlistEditorView: View {
             }
             publishingSection
             auditsSection
+            typographySection
         }
     }
 
@@ -352,6 +353,74 @@ struct PlistEditorView: View {
                     if let detail = model.externalLinkCheckErrorDetail { FailureDetailsView(detail: detail) }
                 }
             }
+        }
+    }
+
+    /// Automatic typography (#2557): `anglesite.json`'s `typography`, which the template's build
+    /// reads to fix punctuation by each page's language (polytypo). Each switch saves the moment
+    /// it changes, like the Publishing picker. The build reads the file when it starts, so a change
+    /// shows on the next publish; the model restarts the preview after each saved change
+    /// (`PreviewModel.requestDevServerRestart()`).
+    private var typographySection: some View {
+        SettingsBox(title: "Typography") {
+            VStack(alignment: .leading, spacing: 6) {
+                Toggle(
+                    "Fix punctuation when the site builds",
+                    isOn: Binding(
+                        get: { model.typographyEnabled },
+                        set: { model.setTypographyEnabled($0) }))
+                    .toggleStyle(.switch)
+                    .accessibilityIdentifier(AXID.settingsTypographyToggle)
+                    .disabled(model.typographyLoadFailed)
+                Text("Curly quotes, the right dashes, ellipses and more, by the rules of each page's language. What you typed stays as you typed it. The preview restarts to show a change; your site changes the next time you publish.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                DisclosureGroup("Rules") {
+                    Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
+                        ForEach(PlistEditorModel.typographyRuleRows, id: \.self) { row in
+                            GridRow {
+                                ForEach(row, id: \.self) { rule in
+                                    Toggle(Self.typographyRuleName(rule), isOn: typographyRuleBinding(rule))
+                                        .accessibilityIdentifier(AXID.settingsTypographyRule(rule))
+                                }
+                            }
+                        }
+                    }
+                    .disabled(!model.typographyEnabled || model.typographyLoadFailed)
+                    .padding(.top, 4)
+                }
+                if let typographyError = model.typographyError {
+                    StatusLabel(typographyError, tone: .danger)
+                        .font(.callout)
+                    if let detail = model.typographyErrorDetail { FailureDetailsView(detail: detail) }
+                }
+            }
+        }
+    }
+
+    /// One rule switch, saving through `setTypographyRule(_:enabled:)`.
+    private func typographyRuleBinding(_ rule: String) -> Binding<Bool> {
+        Binding(
+            get: { model.typographyRuleEnabled(rule) },
+            set: { model.setTypographyRule(rule, enabled: $0) })
+    }
+
+    /// The owner-facing name of a polytypo rule. The rule names themselves are what's persisted
+    /// and never shown.
+    private static func typographyRuleName(_ rule: String) -> String {
+        switch rule {
+        case "quotes": return String(localized: "Curly quotes")
+        case "apostrophe": return String(localized: "Apostrophes")
+        case "dashes": return String(localized: "Dashes")
+        case "ranges": return String(localized: "Number ranges, such as 1–5")
+        case "hyphen": return String(localized: "Hyphens in Russian and Ukrainian")
+        case "ellipsis": return String(localized: "Ellipses")
+        case "spaces": return String(localized: "Extra spaces")
+        case "nbsp": return String(localized: "No-break spaces")
+        case "symbols": return String(localized: "Symbols, such as ©")
+        case "quote-punctuation": return String(localized: "Punctuation inside quotes")
+        default: return rule
         }
     }
 
