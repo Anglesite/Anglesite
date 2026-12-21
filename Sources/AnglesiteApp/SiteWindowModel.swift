@@ -2619,7 +2619,10 @@ final class SiteWindowModel {
             text = "Fix Punctuation: \(path) had nothing left to fix."
             failed = false
         case .refused:
-            text = "Fix Punctuation: refused \(path), which isn't a Markdown file inside src/."
+            text = "Fix Punctuation: refused \(path), which isn't a Markdown file inside src/ or is reached through a symbolic link."
+            failed = true
+        case .notUTF8:
+            text = "Fix Punctuation: \(path) isn't UTF-8 text, so it wasn't changed."
             failed = true
         case .failed(let reason):
             text = "Fix Punctuation: \(path): \(reason)"

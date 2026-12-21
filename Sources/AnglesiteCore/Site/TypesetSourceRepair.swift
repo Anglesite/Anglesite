@@ -8,8 +8,8 @@ import Foundation
 /// The site's own `scripts/typography-check.ts` does the typesetting, in the site's container,
 /// so it uses the site's polytypo, settings and per-page language exactly as the build does. It
 /// runs with `--print`: it reads the preview's copy of the file and prints the new text with the
-/// SHA-256 of the text it started from, and changes nothing there. This repair then checks that
-/// hash against the file on this Mac (a mismatch means the preview hasn't caught up with an edit
+/// SHA-256 of the file's bytes, and changes nothing there (a file that isn't UTF-8 text is refused
+/// instead, ``Outcome/notUTF8``). This repair then checks that hash against the file on this Mac (a mismatch means the preview hasn't caught up with an edit
 /// yet, so nothing is written), writes the new text here, and commits that one file, as
 /// ``IgnoreFileRepair`` commits its change. The preview picks the change up from the Mac like any
 /// other edit (`HostSourceSync`).
@@ -21,8 +21,14 @@ public struct TypesetSourceRepair: Sendable {
         case repaired
         /// The check found nothing left to change in the file.
         case alreadyRepaired
-        /// The path isn't a Markdown file inside the site's `src/`, so the app won't touch it.
+        /// The path isn't a Markdown file inside the site's `src/`, or it or a folder on the way
+        /// is a symbolic link (a write would replace the link, or land outside `src/`), so the app
+        /// won't touch it.
         case refused
+        /// The file isn't UTF-8 text, so the check refused to typeset it: decoding it would turn the
+        /// unreadable bytes into U+FFFD and writing that back would lose them. Trying again won't
+        /// help until the file is saved as UTF-8; the owner changes the quotes themselves.
+        case notUTF8
         /// The check couldn't run, its answer couldn't be read, the file changed meanwhile, or
         /// writing or saving failed. The message is for the Debug pane.
         case failed(String)
@@ -56,7 +62,12 @@ public struct TypesetSourceRepair: Sendable {
         let inputSha256: String?
         let content: String?
         let error: String?
+        /// Set with `error` when the refusal has a kind the app words for the owner: `not-utf8`.
+        let errorCode: String?
     }
+
+    /// `errorCode` for a file whose bytes aren't UTF-8 text.
+    static let notUTF8ErrorCode = "not-utf8"
 
     private struct PrintReport: Decodable {
         let version: Int
@@ -77,6 +88,7 @@ public struct TypesetSourceRepair: Sendable {
     /// Applies the repair to `relPath` (the scan's site-relative `file`) in `sourceDirectory`.
     public func repair(sourceDirectory: URL, relPath: String) async -> Outcome {
         guard let path = Self.validatedPath(relPath) else { return .refused }
+        guard !Self.passesThroughSymbolicLink(path, in: sourceDirectory) else { return .refused }
         let output: (stdout: String, exitCode: Int32)
         do {
             output = try await run(Self.argv(path: path))
@@ -86,6 +98,7 @@ public struct TypesetSourceRepair: Sendable {
         guard let printed = Self.printedFile(from: output.stdout, path: path) else {
             return .failed("The punctuation check gave no answer for \(path) (exit \(output.exitCode)).")
         }
+        if printed.errorCode == Self.notUTF8ErrorCode { return .notUTF8 }
         if let error = printed.error { return .failed("The punctuation check refused \(path): \(error)") }
         guard let changes = printed.changes, let expected = printed.inputSha256 else {
             return .failed("The punctuation check's answer for \(path) is incomplete.")
@@ -110,6 +123,21 @@ public struct TypesetSourceRepair: Sendable {
             return .failed("Fixed \(path), but couldn't save the change as a new version.")
         }
         return .repaired
+    }
+
+    /// Whether `path` (already validated), or any folder on the way to it, is a symbolic link in
+    /// `sourceDirectory`. An `.atomic` write would replace a linked file with a regular one, and a
+    /// linked folder could lead the write outside `src/`, so such a path is refused.
+    static func passesThroughSymbolicLink(_ path: String, in sourceDirectory: URL,
+                                          fileManager: FileManager = .default) -> Bool {
+        var url = sourceDirectory
+        for segment in path.split(separator: "/") {
+            url.appendPathComponent(String(segment))
+            // `attributesOfItem` doesn't follow a link, unlike `fileExists(atPath:isDirectory:)`.
+            let type = (try? fileManager.attributesOfItem(atPath: url.path))?[.type] as? FileAttributeType
+            if type == .typeSymbolicLink { return true }
+        }
+        return false
     }
 
     /// `relPath` normalised, or `nil` unless it names a Markdown file (`.md`, `.mdx`) inside the

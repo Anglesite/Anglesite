@@ -80,6 +80,42 @@ struct TypesetSourceRepairTests {
         #expect(await repair.repair(sourceDirectory: dir, relPath: "../outside.md") == .refused)
     }
 
+    @Test("a file the check says isn't UTF-8 text is its own outcome, and nothing is written")
+    func notUTF8() async throws {
+        let dir = try Self.site(Self.before)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let answer = #"{"version":1,"files":[{"file":"src/content/blog/hello.md","error":"The file isn't UTF-8 text.","errorCode":"not-utf8","inputSha256":"x"}]}"#
+        let repair = TypesetSourceRepair(
+            run: { _ in (stdout: answer + "\n", exitCode: 1) },
+            commitBatch: { _, _, _ in Issue.record("commit"); return nil })
+        #expect(await repair.repair(sourceDirectory: dir, relPath: Self.path) == .notUTF8)
+        #expect(try String(contentsOf: dir.appendingPathComponent(Self.path), encoding: .utf8) == Self.before)
+    }
+
+    @Test("a linked file, or a file in a linked folder, is refused before the check runs")
+    func symbolicLinks() async throws {
+        let dir = try Self.site(Self.before)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let fm = FileManager.default
+        let blog = dir.appendingPathComponent("src/content/blog")
+        // src/content/blog/linked.md → hello.md
+        try fm.createSymbolicLink(atPath: blog.appendingPathComponent("linked.md").path, withDestinationPath: "hello.md")
+        // src/content/elsewhere → blog (a linked folder)
+        try fm.createSymbolicLink(at: dir.appendingPathComponent("src/content/elsewhere"), withDestinationURL: blog)
+        let repair = TypesetSourceRepair(
+            run: { _ in Issue.record("run"); return (stdout: "", exitCode: 0) },
+            commitBatch: { _, _, _ in Issue.record("commit"); return nil })
+        for linked in ["src/content/blog/linked.md", "src/content/elsewhere/hello.md"] {
+            #expect(TypesetSourceRepair.passesThroughSymbolicLink(linked, in: dir), "\(linked)")
+            #expect(await repair.repair(sourceDirectory: dir, relPath: linked) == .refused, "\(linked)")
+        }
+        #expect(!TypesetSourceRepair.passesThroughSymbolicLink(Self.path, in: dir))
+        #expect(!TypesetSourceRepair.passesThroughSymbolicLink("src/content/blog/missing.md", in: dir))
+        let attributes = try fm.attributesOfItem(atPath: blog.appendingPathComponent("linked.md").path)
+        #expect(attributes[.type] as? FileAttributeType == .typeSymbolicLink)
+        #expect(try String(contentsOf: dir.appendingPathComponent(Self.path), encoding: .utf8) == Self.before)
+    }
+
     @Test("a check that fails, refuses or answers nonsense is a failure, never Fixed")
     func failures() async throws {
         let dir = try Self.site(Self.before)

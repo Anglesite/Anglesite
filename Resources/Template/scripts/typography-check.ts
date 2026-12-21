@@ -22,8 +22,9 @@
  *   npx tsx scripts/typography-check.ts --fix <path>... [--json] [--print]
  *     Rewrites the named files (site-relative, under `src/`, `.md` or `.mdx`). Running it again
  *     changes nothing. With `--print`, the files are left alone and the JSON report carries each
- *     file's new text (`content`) and the SHA-256 of the text it was made from (`inputSha256`), so
- *     the app can write the file where the owner keeps it.
+ *     file's new text (`content`) and the SHA-256 of the file's bytes as read (`inputSha256`), so
+ *     the app can write the file where the owner keeps it. A file that isn't UTF-8 text is never
+ *     changed: its entry has `errorCode: "not-utf8"`.
  *
  * Exit code: 0 when every named file was handled (or, without `--fix`, always); 1 when a named
  * file was refused or could not be read.
@@ -232,13 +233,18 @@ export interface TypographyFixResult {
   file: string;
   /** How many marks changed: 0 when the file was already right or the build leaves it alone. */
   changes?: number;
-  /** SHA-256 (hex) of the text the fix was made from. */
+  /** SHA-256 (hex) of the file's bytes as read, so the app can compare its own copy byte for byte. */
   inputSha256?: string;
   /** The new text, only with `print`. */
   content?: string;
   /** Why the file was refused or couldn't be read. */
   error?: string;
+  /** Set with `error` for a refusal the app words for the owner itself. */
+  errorCode?: typeof NOT_UTF8;
 }
+
+/** `errorCode` for a file whose bytes aren't UTF-8 text. */
+export const NOT_UTF8 = "not-utf8";
 
 /**
  * `path` as a site-relative POSIX path, when it names an existing Markdown file inside `src/`
@@ -277,13 +283,26 @@ export function fixTypography(
     const valid = validatedFixPath(settings.root, path);
     if ("error" in valid) return { file: path, error: valid.error };
     const full = join(settings.root, valid.file);
-    let text: string;
+    let bytes: Buffer;
     try {
-      text = readFileSync(full, "utf-8");
+      bytes = readFileSync(full);
     } catch (err) {
       return { file: valid.file, error: `Couldn't read the file: ${err instanceof Error ? err.message : String(err)}` };
     }
-    const inputSha256 = createHash("sha256").update(text, "utf8").digest("hex");
+    // The hash is of the bytes, as the app hashes its copy; hashing the decoded text would never
+    // match a file with bytes that aren't UTF-8.
+    const inputSha256 = createHash("sha256").update(bytes).digest("hex");
+    const text = bytes.toString("utf8");
+    // Decoding turns bytes that aren't UTF-8 into U+FFFD, and writing that back would lose them,
+    // so such a file is refused rather than typeset.
+    if (!Buffer.from(text, "utf8").equals(bytes)) {
+      return {
+        file: valid.file,
+        inputSha256,
+        error: "The file isn't UTF-8 text, so it wasn't changed. Save it as UTF-8, or change the punctuation by hand.",
+        errorCode: NOT_UTF8,
+      };
+    }
     const resolved = resolvedFor(text, settings);
     let next = text;
     let changes = 0;

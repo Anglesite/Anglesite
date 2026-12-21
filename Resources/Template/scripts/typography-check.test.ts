@@ -11,6 +11,7 @@ import {
   checkTypography,
   fixTypography,
   frontmatterFields,
+  NOT_UTF8,
   typographyIssue,
   typographySourceFiles,
 } from "./typography-check";
@@ -156,6 +157,43 @@ test("--print returns the new text and the input's hash, and leaves the file alo
     assert.equal(result.inputSha256, createHash("sha256").update(POST, "utf8").digest("hex"));
     assert.match(result.content ?? "", /“hello”/);
     assert.equal(readFileSync(join(root, "src/content/blog/a.md"), "utf-8"), POST);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("--fix refuses a file that isn't UTF-8 text, hashing its bytes, and never writes U+FFFD", () => {
+  // Latin-1 "café" (0xE9 alone is not UTF-8) next to plain quotes polytypo would change.
+  const bytes = Buffer.concat([Buffer.from('---\ntitle: x\n---\n\nShe said "caf', "utf8"), Buffer.from([0xe9]), Buffer.from('".\n', "utf8")]);
+  const root = site({});
+  const file = join(root, "src/content/blog/latin1.md");
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, bytes);
+  try {
+    for (const print of [true, false]) {
+      const [result] = fixTypography(["src/content/blog/latin1.md"], { root, print });
+      assert.equal(result.errorCode, NOT_UTF8);
+      assert.ok(result.error);
+      assert.equal(result.content, undefined);
+      assert.equal(result.inputSha256, createHash("sha256").update(bytes).digest("hex"));
+      assert.ok(readFileSync(file).equals(bytes), "the file is left byte for byte");
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("--print hashes the raw bytes, so a byte-order mark is part of the hash", () => {
+  const bytes = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(POST, "utf8")]);
+  const root = site({});
+  const file = join(root, "src/content/blog/bom.md");
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, bytes);
+  try {
+    const [result] = fixTypography(["src/content/blog/bom.md"], { root, print: true });
+    assert.equal(result.error, undefined);
+    assert.equal(result.inputSha256, createHash("sha256").update(bytes).digest("hex"));
+    assert.ok((result.content ?? "").startsWith("\uFEFF"), "the mark is kept");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
