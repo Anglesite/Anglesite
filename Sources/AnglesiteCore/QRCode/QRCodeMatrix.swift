@@ -62,6 +62,62 @@ public struct QRCodeMatrix: Sendable, Equatable {
         size >= 21 && finderOrigins.allSatisfy { hasFinderPattern(atX: $0.x, y: $0.y) }
     }
 
+    /// The symbol's version, 1 to 40, from its size; `nil` for a size no QR version has.
+    public var version: Int? {
+        guard size >= 21, size <= 177, (size - 17) % 4 == 0 else { return nil }
+        return (size - 17) / 4
+    }
+
+    /// The centers of the alignment patterns a symbol of `version` has, in module coordinates.
+    ///
+    /// The row/column positions are the ISO/IEC 18004 table, computed with the same formula
+    /// Nayuki's reference encoder uses; the three positions that would overlap a finder pattern
+    /// are left out. Alignment patterns are function patterns, not data, so error correction does
+    /// not cover them, and readers need them to correct a tilted or curved code.
+    ///
+    /// - Parameter version: The QR version, 1 to 40.
+    /// - Returns: The centers; empty for version 1 and for an out-of-range version.
+    public static func alignmentCenters(version: Int) -> [(x: Int, y: Int)] {
+        guard version >= 2, version <= 40 else { return [] }
+        let count = version / 7 + 2
+        let step = (version * 8 + count * 3 + 5) / (count * 4 - 4) * 2
+        var positions = [6]
+        var position = version * 4 + 17 - 7
+        while positions.count < count {
+            positions.insert(position, at: 1)
+            position -= step
+        }
+        let last = positions.count - 1
+        var centers: [(x: Int, y: Int)] = []
+        for (row, y) in positions.enumerated() {
+            for (column, x) in positions.enumerated() {
+                let overlapsFinder = (row == 0 && column == 0) || (row == 0 && column == last)
+                    || (row == last && column == 0)
+                if !overlapsFinder { centers.append((x, y)) }
+            }
+        }
+        return centers
+    }
+
+    /// Whether a complete 5×5 alignment pattern (dark ring, light ring, dark center) is centered
+    /// on the given module.
+    public func hasAlignmentPattern(centerX: Int, centerY: Int) -> Bool {
+        for dy in -2...2 {
+            for dx in -2...2 where self[centerX + dx, centerY + dy] != (max(abs(dx), abs(dy)) != 1) {
+                return false
+            }
+        }
+        return true
+    }
+
+    /// The centers of the alignment patterns this symbol actually has. Checking the modules
+    /// keeps the layout safe if an encoder ever returns a grid the table does not describe: an
+    /// unexpected pattern is then just drawn as data.
+    public var alignmentCenters: [(x: Int, y: Int)] {
+        guard let version else { return [] }
+        return Self.alignmentCenters(version: version).filter { hasAlignmentPattern(centerX: $0.x, centerY: $0.y) }
+    }
+
     /// The same symbol turned upside down (rows in reverse order).
     public func flippedVertically() -> QRCodeMatrix {
         let rows = (0..<size).reversed().map { y in (0..<size).map { x in self[x, y] } }

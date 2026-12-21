@@ -146,7 +146,10 @@ struct BrandedQRCodeTests {
         #expect(ratio < 4.5)
         #expect(QRCodeLint.problems(for: QRCodeStyle(quietZone: 2)) == [.quietZoneTooSmall(modules: 2)])
         #expect(QRCodeLint.problems(for: QRCodeStyle(showsLogo: true, logoSideFraction: 0.5))
-                == [.logoTooLarge(areaFraction: 0.25)])
+                == [.logoTooLarge(sideFraction: 0.5)])
+        // The lint limit is the layout's cap, so a logo at the cap is not flagged.
+        #expect(QRCodeLint.problems(for: QRCodeStyle(showsLogo: true,
+                                                     logoSideFraction: QRCodeStyle.maximumLogoSideFraction)).isEmpty)
         #expect(QRCodeLint.problems(for: QRCodeStyle(foreground: "red"))
                 == [.unreadableColor("red")])
     }
@@ -167,17 +170,78 @@ struct BrandedQRCodeTests {
 
     @Test("a logo leaves out the modules under it and stays clear of the finders")
     func logoHole() {
-        let matrix = Self.syntheticMatrix(extraDark: [[10, 10], [8, 8], [12, 3]])
+        let matrix = Self.syntheticMatrix(size: 33, extraDark: [[16, 16], [12, 3]])
         let style = QRCodeStyle(showsLogo: true)
         let layout = QRCodeLayout.make(matrix: matrix, style: style, hasLogoImage: true)
-        // 21 × 0.25 rounds up to 6, made 7 to match the odd symbol: modules 7…13 are left out.
-        #expect(layout.logoRect == QRCodeLayout.Rect(x: 4 + 7 + 0.5, y: 4 + 7 + 0.5, width: 6, height: 6))
+        // 33 × 0.25 rounds up to 9 (odd, like the symbol): modules 12…20 are left out.
+        #expect(layout.logoRect == QRCodeLayout.Rect(x: 4 + 12 + 0.5, y: 4 + 12 + 0.5, width: 8, height: 8))
         let dataModules = layout.shapes.filter {
             if case let .rect(_, _, width, _, _, paint) = $0 { return width == 1 && paint == .foreground }
             return false
         }
-        // (10, 10) and (8, 8) are under the logo; only (12, 3) is drawn.
+        // (16, 16) is under the logo; only (12, 3) is drawn.
         #expect(dataModules == [.rect(x: 16, y: 7, width: 1, height: 1, cornerRadius: 0, paint: .foreground)])
+    }
+
+    @Test("the logo area never covers finders, separators, timing, format or version modules (versions 1 to 40)")
+    func logoHoleMargins() {
+        for version in 1...40 {
+            let size = 17 + 4 * version
+            for fraction in [0.1, QRCodeStyle.defaultLogoSideFraction, QRCodeStyle.maximumLogoSideFraction, 0.9] {
+                guard let hole = QRCodeLayout.logoHole(symbolSize: size, sideFraction: fraction) else { continue }
+                #expect(hole.lowerBound >= QRCodeLayout.reservedEdgeModules, "version \(version)")
+                #expect(hole.upperBound <= size - QRCodeLayout.reservedEdgeModules, "version \(version)")
+                // Centered: equal margins on both sides.
+                #expect(hole.lowerBound == size - hole.upperBound, "version \(version)")
+                // Never larger than the cap the lint uses (plus the one module that centering adds).
+                #expect(Double(hole.count) <= (Double(size) * QRCodeStyle.maximumLogoSideFraction).rounded(.up) + 1)
+            }
+        }
+        // From version 2 up, a default logo always gets an area.
+        #expect(QRCodeLayout.logoHole(symbolSize: 25, sideFraction: QRCodeStyle.defaultLogoSideFraction) != nil)
+    }
+
+    @Test("alignment pattern positions match the ISO/IEC 18004 table")
+    func alignmentPositions() {
+        #expect(QRCodeMatrix.alignmentCenters(version: 1).isEmpty)
+        #expect(QRCodeMatrix.alignmentCenters(version: 2).map { [$0.x, $0.y] } == [[18, 18]])
+        let v7 = QRCodeMatrix.alignmentCenters(version: 7).map { [$0.x, $0.y] }
+        #expect(v7 == [[22, 6], [6, 22], [22, 22], [38, 22], [22, 38], [38, 38]])
+        let table: [Int: [Int]] = [14: [6, 26, 46, 66], 32: [6, 34, 60, 86, 112, 138], 40: [6, 30, 58, 86, 114, 142, 170]]
+        for (version, positions) in table {
+            let centers = QRCodeMatrix.alignmentCenters(version: version)
+            #expect(centers.count == positions.count * positions.count - 3)
+            #expect(Set(centers.map(\.x)) == Set(positions))
+        }
+    }
+
+    @Test("alignment patterns are whole shapes, and one inside the logo area is drawn over the logo")
+    func alignmentOverlay() throws {
+        var extra: Set<[Int]> = []
+        for center in QRCodeMatrix.alignmentCenters(version: 7) {
+            for dy in -2...2 {
+                for dx in -2...2 where max(abs(dx), abs(dy)) != 1 {
+                    extra.insert([center.x + dx, center.y + dy])
+                }
+            }
+        }
+        let matrix = Self.syntheticMatrix(size: 45, extraDark: extra)
+        #expect(matrix.version == 7)
+        #expect(matrix.alignmentCenters.count == 6)
+
+        let layout = QRCodeLayout.make(matrix: matrix, style: QRCodeStyle(showsLogo: true), hasLogoImage: true)
+        let hole = try #require(QRCodeLayout.logoHole(symbolSize: 45, sideFraction: QRCodeStyle.defaultLogoSideFraction))
+        #expect(hole.contains(22))
+        // The center pattern (22, 22) goes on top of the logo, as three whole rects.
+        #expect(layout.overlayShapes == [
+            .rect(x: 4 + 20, y: 4 + 20, width: 5, height: 5, cornerRadius: 0, paint: .foreground),
+            .rect(x: 4 + 21, y: 4 + 21, width: 3, height: 3, cornerRadius: 0, paint: .background),
+            .rect(x: 4 + 22, y: 4 + 22, width: 1, height: 1, cornerRadius: 0, paint: .foreground),
+        ])
+        // The pattern at (6, 22) is outside the logo: drawn before it, as a whole 5×5 shape...
+        #expect(layout.shapes.contains(.rect(x: 4 + 4, y: 4 + 20, width: 5, height: 5, cornerRadius: 0, paint: .foreground)))
+        // ...so none of its modules is drawn as a single square.
+        #expect(!layout.shapes.contains(.rect(x: 4 + 4, y: 4 + 20, width: 1, height: 1, cornerRadius: 0, paint: .foreground)))
     }
 
     @Test("a logo style with no logo image leaves no hole")
@@ -239,7 +303,8 @@ struct BrandedQRCodeTests {
         let withLogo = QRCodeSVGRenderer.svg(
             layout: QRCodeLayout.make(matrix: Self.syntheticMatrix(), style: style, hasLogoImage: true),
             style: style, logoDataURL: url)
-        #expect(withLogo.contains("<image href=\"\(url)\" x=\"11.5\" y=\"11.5\" width=\"6\" height=\"6\""))
+        // A version 1 symbol has room for only a 3-module area (modules 9…11), inside the margins.
+        #expect(withLogo.contains("<image href=\"\(url)\" x=\"13.5\" y=\"13.5\" width=\"2\" height=\"2\""))
         let without = QRCodeSVGRenderer.svg(
             layout: QRCodeLayout.make(matrix: Self.syntheticMatrix(), style: style, hasLogoImage: false),
             style: style, logoDataURL: url)
@@ -266,7 +331,34 @@ struct BrandedQRCodeTests {
         #expect(QRCodeTarget.url(siteURL: "https://example.com", route: "menu#drinks", tags: tags)?.absoluteString
                 == "https://example.com/menu?utm_source=qr&utm_medium=print&utm_campaign=spring%20menu#drinks")
         #expect(QRCodeTarget.url(siteURL: "example.com", route: "/") == nil)
+        // A tag with & or = cannot break the query.
+        #expect(QRCodeTarget.url(siteURL: "https://example.com", route: "/",
+                                 tags: QRCodeUTMTags(campaign: "a&b=c"))?.absoluteString
+                == "https://example.com/?utm_source=qr&utm_medium=print&utm_campaign=a%26b%3Dc")
         #expect(QRCodeTarget.url(siteURL: "ftp://example.com", route: "/") == nil)
+    }
+
+    @Test("routes from a hand-edited file are encoded once, never trapped on or encoded twice")
+    func routeEncoding() {
+        func url(_ route: String, site: String = "https://example.com") -> String? {
+            QRCodeTarget.url(siteURL: site, route: route)?.absoluteString
+        }
+        #expect(url("/menu?q=hot dogs") == "https://example.com/menu?q=hot%20dogs")
+        #expect(url("/menu?q=café") == "https://example.com/menu?q=caf%C3%A9")
+        #expect(url("/caf%C3%A9") == "https://example.com/caf%C3%A9")
+        #expect(url("/café menu") == "https://example.com/caf%C3%A9%20menu")
+        #expect(url("/50%off") == "https://example.com/50%25off")
+        // The site URL's own query is kept, before the route's.
+        #expect(url("/menu?q=1", site: "https://example.com/?ref=x") == "https://example.com/menu?ref=x&q=1")
+    }
+
+    @Test("a font stack that uses var() falls back to the system font")
+    func fontStackWithVar() {
+        #expect(QRBrandStyleResolver.usableFontStack("var(--font-body)") == nil)
+        #expect(QRBrandStyleResolver.usableFontStack("  ") == nil)
+        #expect(QRBrandStyleResolver.usableFontStack(" 'Inter', sans-serif ") == "'Inter', sans-serif")
+        let style = QRBrandStyleResolver.style(for: QRBrandTokens(headingFont: "var(--font-body)"), hasLogo: false)
+        #expect(style.callToActionFont == nil)
     }
 
     @Test("tags copy a saved UTM code")

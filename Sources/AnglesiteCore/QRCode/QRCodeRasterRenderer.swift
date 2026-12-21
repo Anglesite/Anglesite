@@ -107,7 +107,7 @@ public enum QRCodeRasterRenderer {
         context.scaleBy(x: scale, y: -scale)
         context.setShouldAntialias(style.moduleShape != .square || style.roundedFinders)
 
-        for shape in layout.shapes {
+        func fill(_ shape: QRCodeLayout.Shape) {
             switch shape {
             case let .rect(x, y, width, height, cornerRadius, paint):
                 let rect = CGRect(x: x, y: y, width: width, height: height)
@@ -126,6 +126,8 @@ public enum QRCodeRasterRenderer {
             }
         }
 
+        layout.shapes.forEach(fill)
+
         if let logo, let rect = layout.logoRect {
             context.setShouldAntialias(true)
             context.interpolationQuality = .high
@@ -138,6 +140,9 @@ public enum QRCodeRasterRenderer {
             context.draw(logo, in: CGRect(origin: .zero, size: target.size))
             context.restoreGState()
         }
+        // Alignment patterns inside the logo area go on top of the logo.
+        context.setShouldAntialias(style.moduleShape != .square || style.roundedFinders)
+        layout.overlayShapes.forEach(fill)
 
         if let line = layout.callToAction {
             context.setShouldAntialias(true)
