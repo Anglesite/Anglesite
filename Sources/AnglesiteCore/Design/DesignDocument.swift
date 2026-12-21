@@ -104,11 +104,14 @@ public enum DesignDocumentParser {
             lines = Array(lines[(close + 1)...])
         }
 
-        // Body: `##` sections, and fenced `yaml` blocks anywhere in them.
+        // Body: `##` sections, and fenced `yaml` blocks anywhere in them. Every fence is tracked,
+        // so a `## ` or a ```` ```yaml ```` line inside another block (an example of the format,
+        // say) is neither a section nor tokens.
         var sections: [DesignDocument.Section] = []
         var heading: String?
         var bodyLines: [String] = []
-        var fence: [String]?
+        var fence: MarkdownFence?
+        var yamlLines: [String] = []
         func closeSection() {
             if let heading {
                 sections.append(.init(
@@ -118,21 +121,22 @@ public enum DesignDocumentParser {
             bodyLines = []
         }
         for line in lines {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if var open = fence {
-                if trimmed.hasPrefix("```") {
-                    let entries = parseBlock(open, warnings: &warnings)
-                    merge(entries, into: &tree, warnings: &warnings)
-                    fence = nil
-                } else {
-                    open.append(line)
-                    fence = open
-                }
+            if let open = fence {
                 bodyLines.append(line)
+                if open.closes(line) {
+                    if open.isYAML {
+                        let entries = parseBlock(yamlLines, warnings: &warnings)
+                        merge(entries, into: &tree, warnings: &warnings)
+                    }
+                    fence = nil
+                    yamlLines = []
+                } else if open.isYAML {
+                    yamlLines.append(line)
+                }
                 continue
             }
-            if trimmed == "```yaml" || trimmed == "```yml" {
-                fence = []
+            if let opening = MarkdownFence.opening(line) {
+                fence = opening
                 bodyLines.append(line)
                 continue
             }
@@ -143,7 +147,7 @@ public enum DesignDocumentParser {
             }
             bodyLines.append(line)
         }
-        if fence != nil { warnings.append("A yaml block at the end of the file has no closing ``` line.") }
+        if fence?.isYAML == true { warnings.append("A yaml block at the end of the file has no closing ``` line.") }
         closeSection()
 
         var flat: [String: String] = [:]
@@ -301,9 +305,26 @@ public enum DesignDocumentParser {
         let s = raw.trimmingCharacters(in: .whitespaces)
         if s.isEmpty { return "" }
         if s.first == "\"" {
-            guard let close = s.dropFirst().firstIndex(of: "\"") else { return nil }
-            let inner = String(s[s.index(after: s.startIndex)..<close])
-            return inner.replacingOccurrences(of: "\\\"", with: "\"").replacingOccurrences(of: "\\\\", with: "\\")
+            // Scan for the first unescaped quote; `\"`, `\\`, `\n` and `\t` are YAML's escapes.
+            var out = ""
+            var escaped = false
+            for c in s.dropFirst() {
+                if escaped {
+                    switch c {
+                    case "n": out.append("\n")
+                    case "t": out.append("\t")
+                    default: out.append(c)
+                    }
+                    escaped = false
+                } else if c == "\\" {
+                    escaped = true
+                } else if c == "\"" {
+                    return out
+                } else {
+                    out.append(c)
+                }
+            }
+            return nil
         }
         if s.first == "'" {
             // YAML single quotes escape a quote by doubling it.
@@ -387,4 +408,38 @@ public enum DesignDocumentParser {
         guard !inner.contains("{"), !inner.contains(" ") else { return nil }
         return inner
     }
+}
+
+/// A Markdown code fence (```` ``` ```` or `~~~`, three or more): what opens it and what closes
+/// it, so readers can skip every fenced block and read only the `yaml` ones (CommonMark's rule:
+/// the closing fence uses the same character, at least as many of them, and nothing after).
+struct MarkdownFence {
+    /// The fence character, `` ` `` or `~`.
+    let marker: Character
+    /// How many fence characters opened the block.
+    let length: Int
+    /// The first word of the info string, lowercased (`yaml`, `swift`, or empty).
+    let info: String
+
+    /// The fence `line` opens, or `nil` when it opens none.
+    static func opening(_ line: String) -> MarkdownFence? {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard let marker = trimmed.first, marker == "`" || marker == "~" else { return nil }
+        let run = trimmed.prefix { $0 == marker }.count
+        guard run >= 3 else { return nil }
+        let info = trimmed.dropFirst(run).trimmingCharacters(in: .whitespaces)
+        if marker == "`", info.contains("`") { return nil }
+        let word = info.split(separator: " ").first.map { String($0).lowercased() } ?? ""
+        return MarkdownFence(marker: marker, length: run, info: word)
+    }
+
+    /// `true` when `line` closes this fence.
+    func closes(_ line: String) -> Bool {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        let run = trimmed.prefix { $0 == marker }.count
+        return run >= length && trimmed.dropFirst(run).trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    /// `true` for a `yaml`/`yml` block — the only kind that holds tokens.
+    var isYAML: Bool { info == "yaml" || info == "yml" }
 }
