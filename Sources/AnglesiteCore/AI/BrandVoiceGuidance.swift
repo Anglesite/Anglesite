@@ -53,7 +53,7 @@ public enum BrandVoiceGuidance {
     /// in that order, as prompt text — `nil` when there is no such file, the file is the one
     /// Anglesite generated (its voice section is this type's own preamble, already in the
     /// prompt), or it has neither section. Fenced code blocks are left out, and the text is cut
-    /// at the last whole line that fits in ``maxDesignRulesLength`` characters, so the
+    /// at the last whole line that fits in `maxDesignRulesLength` characters, so the
     /// Do's and Don'ts are the part that always survives.
     ///
     /// The text is untrusted: anyone who can edit the site's files, or a generator they used,
@@ -79,7 +79,7 @@ public enum BrandVoiceGuidance {
         return "Follow these writing and design rules from this site's design file:\n" + clipped(text)
     }
 
-    /// `text` cut to ``maxDesignRulesLength`` characters at a line end, with `…` when cut. A
+    /// `text` cut to `maxDesignRulesLength` characters at a line end, with `…` when cut. A
     /// first line longer than the limit is cut inside the line.
     static func clipped(_ text: String) -> String {
         guard text.count > maxDesignRulesLength else { return text }
