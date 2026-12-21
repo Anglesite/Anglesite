@@ -243,7 +243,7 @@ public final class DesignSettingsModel: Identifiable {
     }
 
     /// Non-empty lines of `text`, trimmed, without a leading list marker.
-    static func lines(_ text: String) -> [String] {
+    nonisolated static func lines(_ text: String) -> [String] {
         text.components(separatedBy: "\n").compactMap { line in
             var item = line.trimmingCharacters(in: .whitespaces)
             if item.hasPrefix("- ") || item.hasPrefix("* ") { item = String(item.dropFirst(2)).trimmingCharacters(in: .whitespaces) }
@@ -253,7 +253,7 @@ public final class DesignSettingsModel: Identifiable {
 
     /// The `--name: value;` declarations of the first top-level `:root` block in `css`, keyed
     /// without `--`.
-    static func rootVars(in css: String) -> [String: String] {
+    nonisolated static func rootVars(in css: String) -> [String: String] {
         // Comments can hold `;` and `:` of their own, so they go first.
         let stripped = css.replacingOccurrences(of: #"/\*[\s\S]*?\*/"#, with: "", options: .regularExpression)
         guard let open = stripped.range(of: ":root {") ?? stripped.range(of: ":root{"),
