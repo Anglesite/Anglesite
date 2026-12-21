@@ -150,12 +150,18 @@ function cachedRules(config: TypographySetting): Partial<Record<RuleId, boolean>
   return rules;
 }
 
-let siteSettings: { cwd: string; config: TypographySetting; lang: string } | undefined;
+interface SiteSettings {
+  cwd: string;
+  config: TypographySetting;
+  lang: string;
+}
+
+let siteSettings: SiteSettings | undefined;
 
 /** This build's typography settings and site language, read once per site root. */
-function currentSiteSettings() {
+function currentSiteSettings(): SiteSettings {
   const cwd = process.cwd();
-  if (siteSettings?.cwd !== cwd) {
+  if (siteSettings === undefined || siteSettings.cwd !== cwd) {
     siteSettings = { cwd, config: readAnglesiteConfig(cwd).typography, lang: siteLang() };
   }
   return siteSettings;
