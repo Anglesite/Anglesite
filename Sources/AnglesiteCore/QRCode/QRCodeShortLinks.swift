@@ -20,7 +20,7 @@ public enum QRCodeShortLinks {
     /// The folder that every short link goes in.
     public static let folder = "/q/"
 
-    /// Why ``mergedRedirects(existing:previous:updated:pageRoutes:)`` refused a list.
+    /// Why ``QRCodeShortLinks/mergedRedirects(existing:previous:updated:siteUses:)`` refused a list.
     public enum ConflictError: Error, Equatable, Sendable {
         /// A redirect that no QR code made already uses this short link.
         case usedByOtherRedirect(id: UUID, path: String)
