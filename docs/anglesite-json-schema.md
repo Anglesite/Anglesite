@@ -143,8 +143,10 @@ On by default: a missing `typography` section means on. `"typography": false` is
 | `rules` | object | Turns single rules on (`true`) or off (`false`): `quotes`, `apostrophe`, `dashes`, `ellipsis`, `nbsp`, `spaces`, `symbols`, `hyphen`, `ranges`, `quote-punctuation`. All are on by default except `quote-punctuation` (moves a period or comma inside closing quotes, US style). An unknown name or a non-boolean value is ignored with a build warning. |
 
 The language is the entry's `lang` frontmatter, else the site's (`.site-config` `LANG`). A
-language polytypo has no rules for gets no changes at all, rather than English rules. An entry or
-Markdown page opts out with `typography: false` in its frontmatter.
+language polytypo has no rules for gets no changes at all, rather than English rules. A blog post or
+a Markdown page under `src/pages/` opts out with `typography: false` in its frontmatter. The other
+content collections cannot opt out yet: their schemas come from the app's content-type registry,
+which has no field for it, and the build rejects the key there as unrecognized.
 
 ```json
 { "version": 1, "typography": { "rules": { "dashes": false } } }

@@ -14,7 +14,8 @@
  * { "typography": { "enabled": true, "rules": { "dashes": false } } }
  * ```
  *
- * On by default. An entry opts out with `typography: false` in its frontmatter. A language
+ * On by default. A blog post or a Markdown page opts out with `typography: false` in its
+ * frontmatter (the registry-backed collections have no such field yet). A language
  * polytypo has no rules for (it never falls back to English) gets no changes at all: English
  * quotes in a Japanese page would be wrong, not just unstyled.
  */
