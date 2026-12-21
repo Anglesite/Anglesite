@@ -35,14 +35,18 @@ extension PostComposerModel.Phase {
 /// Which of a content type's fields the iOS form renders where: scalar controls in descriptor
 /// order, then the Markdown body in its own section. Mirrors the Mac's `TypedEntryForm`.
 public enum ComposerFieldLayout {
-    /// The fields rendered as inline controls — everything but the Markdown body and `draft`.
-    /// `draft` is omitted because its wire form is `post-status`, which the Save Draft /
-    /// Publish actions stamp — a checkbox alongside those buttons would fight them.
+    /// The fields rendered as inline controls — everything but the Markdown body, `draft`, and
+    /// `.optionalBool` fields. `draft` is omitted because its wire form is `post-status`, which
+    /// the Save Draft / Publish actions stamp — a checkbox alongside those buttons would fight
+    /// them. `.optionalBool` fields (e.g. `typography`, #2566) are omitted because none has a
+    /// Micropub property, so whatever the owner picked would be dropped on send — a control that
+    /// silently does nothing. Filtered by kind rather than by "has no mf2 mapping", the narrower
+    /// rule: other unmapped fields keep the controls they had before.
     ///
     /// - Parameter descriptor: The content type being composed.
     /// - Returns: The scalar fields, in descriptor order.
     public static func scalarFields(of descriptor: ContentTypeDescriptor) -> [ContentTypeField] {
-        descriptor.fields.filter { $0.kind != .markdown && $0.name != "draft" }
+        descriptor.fields.filter { $0.kind != .markdown && $0.name != "draft" && $0.kind != .optionalBool }
     }
 
     /// The Markdown body field, if the type has one.

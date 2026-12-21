@@ -511,4 +511,28 @@ struct ContentScaffoldTests {
         #expect(a.contains("draft: true"))
         #expect(a.contains("Write your bookmark here."))
     }
+
+    @Test("renderEntry writes no line for an unset optional flag, and an exact supplied value when given (#2566)")
+    func renderEntryOptionalFlag() {
+        let now = Date(timeIntervalSince1970: 0)
+        for descriptor in ContentTypeRegistry.builtIns where descriptor.collection != nil {
+            let out = ContentScaffold.renderEntry(descriptor: descriptor, title: "Title", now: now)
+            #expect(!out.contains("typography"), "\(descriptor.id): typography must not be scaffolded")
+        }
+        let note = ContentTypeRegistry.note
+        #expect(ContentScaffold.renderEntry(descriptor: note, title: nil, now: now,
+                                            fieldValues: ["typography": "false"]).contains("typography: false\n"))
+        #expect(!ContentScaffold.renderEntry(descriptor: note, title: nil, now: now,
+                                             fieldValues: ["typography": "off"]).contains("typography"))
+    }
+
+    @Test("renderSingleton writes no key for an optional flag")
+    func renderSingletonSkipsOptionalFlag() {
+        let descriptor = ContentTypeDescriptor(
+            id: "flagged", displayName: "Flagged", storage: .singleton("flagged"),
+            fields: [ContentTypeField("name", .string), ContentTypeField("typography", .optionalBool)],
+            projections: ContentTypeProjections(microformat: "h-card", microformatProperties: [:], schemaType: nil))
+        #expect(ContentScaffold.renderSingleton(descriptor: descriptor, name: "A")
+                == "{\n  \"type\": \"flagged\",\n  \"name\": \"A\"\n}\n")
+    }
 }

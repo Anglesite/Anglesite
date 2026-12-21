@@ -5020,6 +5020,9 @@
     "Off" : {
 
     },
+    "Off shows this entry exactly as written." : {
+
+    },
     "On" : {
 
     },
@@ -6656,6 +6659,9 @@
 
     },
     "Site Unreachable" : {
+
+    },
+    "Site default" : {
 
     },
     "Site graph overview" : {

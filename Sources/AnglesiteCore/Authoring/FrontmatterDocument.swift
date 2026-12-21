@@ -68,6 +68,19 @@ public struct FrontmatterDocument: Equatable, Sendable {
         }
     }
 
+    /// Removes `key` and its value lines from the frontmatter block, leaving every other segment
+    /// (keys, comments, blank lines) verbatim — the same minimal-diff contract as ``set(_:for:)``.
+    /// A no-op when the key isn't present. With a malformed duplicate key, every occurrence is
+    /// removed, so ``value(for:)`` and the serialized text agree that the key is gone.
+    public mutating func remove(_ key: String) {
+        guard indexByKey[key] != nil else { return }
+        segments.removeAll { $0.key == key }
+        indexByKey = [:]
+        for (i, seg) in segments.enumerated() {
+            if let k = seg.key { indexByKey[k] = i }
+        }
+    }
+
     /// Renders the document back to file text. Unedited segments (and the body) are reproduced
     /// verbatim — so `parse(...).serialized()` with no intervening ``set(_:for:)`` is the identity
     /// — while edited keys re-render canonically. The source's original line ending (`\r\n` vs

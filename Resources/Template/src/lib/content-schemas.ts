@@ -30,6 +30,7 @@ export const notesSchema = z.object({
   publishDate: z.coerce.date(),
   tags: z.array(z.string()).optional(),
   audience: z.string().url().optional(),
+  typography: z.boolean().optional(),
   draft: z.boolean().default(false),
 }).strict();
 
@@ -42,5 +43,6 @@ export const articlesSchema = z.object({
   updated: z.coerce.date().optional(),
   tags: z.array(z.string()).optional(),
   audience: z.string().url().optional(),
+  typography: z.boolean().optional(),
   draft: z.boolean().default(false),
 }).strict();

@@ -40,8 +40,7 @@ interface HentryFields {
   syndication?: string[];
   draft?: boolean;
   lang?: string;
-  // Always undefined today: no h-entry collection's schema has `typography` yet (it would need an
-  // optional-boolean field kind in ContentTypeRegistry), so h-entries can't opt out (#2557).
+  // `false` shows this entry exactly as written; missing means on (#2557, #2566).
   typography?: boolean;
 }
 

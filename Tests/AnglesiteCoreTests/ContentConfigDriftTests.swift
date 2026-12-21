@@ -52,7 +52,9 @@ struct ContentConfigDriftTests {
         case .enum(let cases):
             let quoted = cases.map { "\"\($0)\"" }.joined(separator: ", ")
             return "z.enum([\(quoted)])"
-        case .bool: return "z.boolean()"
+        // `.optionalBool` falls through to `.optional()` below (never `.default(false)`): a missing
+        // key must stay distinct from `false` (#2566).
+        case .bool, .optionalBool: return "z.boolean()"
         case .stringArray, .imageArray: return "z.array(z.string())"
         case .objectArray(let fields):
             let memberExprs = fields.compactMap { field -> String? in
@@ -233,5 +235,16 @@ struct ContentConfigDriftTests {
             #expect(exportLine.contains(collection),
                     "`\(collection)` is not listed in the `collections` export")
         }
+    }
+
+    @Test("an optionalBool field renders z.boolean().optional(), never .default(false) (#2566)")
+    func optionalBoolRendersOptional() throws {
+        #expect(Self.zod(for: .optionalBool) == "z.boolean()")
+        let note = try #require(ContentTypeRegistry.builtIns.first { $0.id == "note" })
+        let lines = Self.schemaLines(note, indent: "")
+        #expect(lines.contains("typography: z.boolean().optional(),"))
+        #expect(lines.contains("draft: z.boolean().default(false),"))
+        let member = Self.zod(for: .objectArray(fields: [ContentTypeField("flag", .optionalBool)]))
+        #expect(member == "z.array(z.object({ flag: z.boolean().optional() }))")
     }
 }

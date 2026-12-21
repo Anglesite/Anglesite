@@ -235,6 +235,10 @@ struct MicropubEntryForm: View {
             }
         case .bool:
             Toggle(label, isOn: model.boolBinding(field.name))
+        case .optionalBool:
+            // `ComposerFieldLayout.scalarFields` leaves these out: no Micropub property carries
+            // them, so a control here would do nothing (#2566).
+            EmptyView()
         case .date, .datetime:
             DatePicker(
                 label, selection: model.dateBinding(field.name),
@@ -579,7 +583,10 @@ private struct ObjectArrayEditor: View {
         case .number:
             TextField(label, text: numberBinding(field.name, in: values, rowID: rowID))
                 .keyboardType(.decimalPad)
-        case .markdown, .stringArray, .imageArray, .objectArray, .enum:
+        // `.optionalBool` joins them on the phone: Micropub carries no object-array records
+        // (`MicropubComposerProjection` omits `.records`), so a three-state control would do
+        // nothing here (#2566), and no shipped descriptor declares such a member.
+        case .markdown, .stringArray, .imageArray, .objectArray, .enum, .optionalBool:
             Text(verbatim: "\(field.name) — unsupported member field kind")
                 .font(.caption)
                 .foregroundStyle(.secondary)

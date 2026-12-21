@@ -292,6 +292,12 @@ public enum ContentScaffold {
             case .bool:
                 let supplied = fieldValues[field.name].flatMap { $0 == "true" || $0 == "false" ? $0 : nil }
                 lines.append("\(field.name): \(supplied ?? (field.name == "draft" ? "true" : "false"))")
+            // An unset optional flag means "use the site default" (e.g. `typography`, #2566), so a
+            // new entry gets no line for it. Only a caller-supplied exact "true"/"false" is written.
+            case .optionalBool:
+                if let supplied = fieldValues[field.name], supplied == "true" || supplied == "false" {
+                    lines.append("\(field.name): \(supplied)")
+                }
             case .number:
                 lines.append("\(field.name): 0")
             case .stringArray, .imageArray, .objectArray:
@@ -358,6 +364,8 @@ public enum ContentScaffold {
                 continue // a data record has no body
             case .bool:
                 value = "false"
+            case .optionalBool:
+                continue // unset means "site default": write no key (#2566)
             case .number:
                 value = "0"
             case .stringArray, .imageArray, .objectArray:
