@@ -135,13 +135,9 @@ public enum DesignDocumentEditor {
         var lines = markdown.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
         if lines.first == GeneratedDesignDocument.marker {
             lines.removeFirst()
-<<<<<<< HEAD
-            while lines.first?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true { lines.removeFirst() }
-        } else if lines.count > 1, bare(lines[0]) == "---", bare(lines[1]) == GeneratedDesignDocument.frontMatterMarker {
-            lines.remove(at: 1)
-=======
             while lines.first?.trimmingCharacters(in: .whitespaces).isEmpty == true { lines.removeFirst() }
->>>>>>> claude/design-md-import
+        } else if lines.count > 1, lines[0] == "---", lines[1] == GeneratedDesignDocument.frontMatterMarker {
+            lines.remove(at: 1)
         }
         let joined = lines.joined(separator: "\n")
         return crlf ? joined.replacingOccurrences(of: "\n", with: "\r\n") : joined
