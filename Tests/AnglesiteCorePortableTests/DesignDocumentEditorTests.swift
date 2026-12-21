@@ -167,6 +167,10 @@ struct DesignDocumentEditorTests {
             Self.imported, section: ["Do's and Don'ts"], subsection: "Always", items: ["Smile."]))
         #expect(always.contains("Keep it warm.\n\n### Always\n\n- Smile.\n\n### Never\n\n- Use stock photos."))
         #expect(DesignDocumentEditor.flatListItems(always, section: ["Do's and Don'ts"], subsection: "Always") == ["Smile."])
+        // A list at the end of a file keeps the file's final newline.
+        #expect(DesignDocumentEditor.replacingFlatList(
+            Self.imported + "\n", section: ["Do's and Don'ts"], subsection: "Never", items: ["Shout."])
+            == Self.imported.replacingOccurrences(of: "- Use stock photos.", with: "- Shout.") + "\n")
     }
 
     @Test("a missing subsection or section is added at the end")
