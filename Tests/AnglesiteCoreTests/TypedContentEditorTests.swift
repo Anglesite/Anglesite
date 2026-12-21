@@ -303,4 +303,46 @@ struct TypedContentEditorTests {
         let read = TypedContentEditor.read("---\ntitle: x\n---\nBody.\n", descriptor: descriptor)
         #expect(read["rsvp"] == .text(""))
     }
+
+    // MARK: Optional flags (#2566)
+
+    @Test("an optional flag reads a missing key as unset, distinct from an explicit false")
+    func optionalFlagDecodes() {
+        #expect(TypedContentEditor.read("---\npublishDate: 2026-01-02T03:04:05.000Z\n---\n\nHi.\n",
+                                        descriptor: note)["typography"] == .optionalFlag(nil))
+        #expect(TypedContentEditor.read("---\ntypography: false\n---\n\nHi.\n",
+                                        descriptor: note)["typography"] == .optionalFlag(false))
+        #expect(TypedContentEditor.read("---\ntypography: true\n---\n\nHi.\n",
+                                        descriptor: note)["typography"] == .optionalFlag(true))
+        // Not a YAML boolean: reads as unset rather than guessing.
+        #expect(TypedContentEditor.read("---\ntypography: \"false\"\n---\n\nHi.\n",
+                                        descriptor: note)["typography"] == .optionalFlag(nil))
+        #expect(TypedContentEditor.defaultValue(for: .optionalBool) == .optionalFlag(nil))
+    }
+
+    @Test("setting an optional flag writes the key; unsetting it removes only that line")
+    func optionalFlagEncodes() {
+        let src = "---\npublishDate: 2026-01-02T03:04:05.000Z\ntags: [a]\n---\n\nHi.\n"
+        var v = TypedContentEditor.read(src, descriptor: note)
+        v["typography"] = .optionalFlag(false)
+        let off = TypedContentEditor.write(v, into: src, descriptor: note)
+        #expect(off == "---\npublishDate: 2026-01-02T03:04:05.000Z\ntags: [a]\ntypography: false\n---\n\nHi.\n")
+
+        var on = TypedContentEditor.read(off, descriptor: note)
+        on["typography"] = .optionalFlag(true)
+        #expect(TypedContentEditor.write(on, into: off, descriptor: note).contains("typography: true\n"))
+
+        var unset = TypedContentEditor.read(off, descriptor: note)
+        unset["typography"] = .optionalFlag(nil)
+        #expect(TypedContentEditor.write(unset, into: off, descriptor: note) == src)
+    }
+
+    @Test("an untouched optional flag leaves a hand-written value verbatim")
+    func optionalFlagUntouched() {
+        let src = "---\npublishDate: 2026-01-02T03:04:05.000Z\ntypography: \"no\"\n---\n\nHi.\n"
+        var v = TypedContentEditor.read(src, descriptor: note)
+        v["tags"] = .list(["x"])
+        let out = TypedContentEditor.write(v, into: src, descriptor: note)
+        #expect(out.contains("typography: \"no\"\n"))   // unset on read, but never rewritten
+    }
 }

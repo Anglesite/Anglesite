@@ -7,14 +7,15 @@ import Observation
 import FoundationNetworking
 #endif
 
-/// Drives the "apply a design" wizard: pick a source (built-in theme vs. a freedesignmd.com
-/// system), pick within that source, review, then apply via `DesignApplyService`. Shared by both
-/// the built-in theme gallery and the freedesignmd browsing flow so there is exactly one
-/// wizard-state machine rather than one per source.
+/// Drives the "apply a design" wizard: pick a source (built-in theme, a freedesignmd.com system,
+/// or a `DESIGN.md` file), pick within that source, review, then apply via `DesignApplyService`.
+/// Shared by every source so there is exactly one wizard-state machine rather than one per
+/// source.
 @MainActor @Observable
 public final class ThemeApplyWizardModel: Identifiable {
     /// The wizard's pages. `Int`-raw so step order is explicit; only one of
-    /// `pickBuiltIn`/`browseFreedesignmd` is ever visited in a given run, per the chosen source.
+    /// `pickBuiltIn`/`browseFreedesignmd`/`pickDesignFile` is ever visited in a given run, per the
+    /// chosen source.
     public enum Step: Int, CaseIterable {
         /// Choose between the built-in gallery and freedesignmd.com.
         case pickSource
@@ -22,6 +23,8 @@ public final class ThemeApplyWizardModel: Identifiable {
         case pickBuiltIn
         /// freedesignmd path: pick a design system from the ranked candidates.
         case browseFreedesignmd
+        /// Design-file path: use the site's own `DESIGN.md` or choose one to import (#2555).
+        case pickDesignFile
         /// Confirm the selection before writing anything.
         case review
         /// The apply is running (or finished — check ``ThemeApplyWizardModel/applyResult``); no
@@ -34,6 +37,39 @@ public final class ThemeApplyWizardModel: Identifiable {
         case builtIn
         /// A design system fetched from freedesignmd.com.
         case freedesignmd
+        /// A `DESIGN.md` file in the design.md format — the site's own, or one the owner
+        /// imports (#2555).
+        case designFile
+    }
+
+    /// A `DESIGN.md` the wizard has read, with what its tokens map to.
+    public struct DesignFile: Sendable, Equatable {
+        /// The file's name as the owner knows it, for the review step.
+        public let fileName: String
+        /// The file's full text — written to the site's `DESIGN.md` on apply when it came from
+        /// outside the site.
+        public let markdown: String
+        /// The parsed file.
+        public let document: DesignDocument
+        /// What its tokens fill in the template, and what they leave out.
+        public let mapping: DesignDocumentTokenMapping
+        /// `true` when this is the site's own `DESIGN.md`, which apply then leaves as it is.
+        public let isSiteFile: Bool
+
+        /// Reads `markdown` and maps its tokens.
+        ///
+        /// - Parameters:
+        ///   - fileName: The name to show for the file.
+        ///   - markdown: The file's text.
+        ///   - isSiteFile: Whether the text is the site's own `DESIGN.md`.
+        public init(fileName: String, markdown: String, isSiteFile: Bool) {
+            self.fileName = fileName
+            self.markdown = markdown
+            let document = DesignDocumentParser.parse(markdown)
+            self.document = document
+            self.mapping = DesignDocumentTokenMapping.map(document)
+            self.isSiteFile = isSiteFile
+        }
     }
 
     /// Stable identity for SwiftUI sheet/window presentation of one wizard run.
@@ -60,6 +96,11 @@ public final class ThemeApplyWizardModel: Identifiable {
     public var freedesignmdCandidates: [FreedesignmdSystem] = []
     /// The chosen freedesignmd system's slug, when `source == .freedesignmd`.
     public var selectedFreedesignmdSlug: String?
+    /// The design file read on the design-file step, when `source == .designFile`. Reading
+    /// another file discards any contrast fixes, like choosing a different theme does.
+    public private(set) var designFile: DesignFile? {
+        didSet { if designFile != oldValue { tokenOverrides = [:] } }
+    }
     /// The site's business type, used to rank freedesignmd candidates by keyword relevance.
     public var businessType: String
     /// Terminal outcome of ``apply()`` — `nil` while the wizard is still in progress. Setter is
@@ -98,8 +139,56 @@ public final class ThemeApplyWizardModel: Identifiable {
     /// ``tokenOverrides`` on top. Empty for the freedesignmd path, whose token translation is
     /// still stubbed (see ``apply()``).
     public var effectiveCSSVars: [String: String] {
-        guard source == .builtIn, let theme = selectedBuiltInTheme else { return [:] }
-        return DesignTokenWriter.templateCSSVars(for: theme).merging(tokenOverrides) { _, override in override }
+        let base: [String: String]
+        switch source {
+        case .builtIn:
+            guard let theme = selectedBuiltInTheme else { return [:] }
+            base = DesignTokenWriter.templateCSSVars(for: theme)
+        case .designFile:
+            guard let designFile else { return [:] }
+            base = designFile.mapping.cssVars
+        case .freedesignmd, nil:
+            return [:]
+        }
+        return base.merging(tokenOverrides) { _, override in override }
+    }
+
+    /// Reads a `DESIGN.md` the owner chose to import. Replaces any file read before.
+    ///
+    /// - Parameters:
+    ///   - markdown: The file's text.
+    ///   - fileName: The file's name, shown on the review step.
+    public func loadDesignFile(markdown: String, fileName: String) {
+        designFile = DesignFile(fileName: fileName, markdown: markdown, isSiteFile: false)
+    }
+
+    /// Reads the site's own `Source/DESIGN.md` as the design to apply — the file an owner, an
+    /// outside agent or a generator such as the Kunu Labs one put there. Leaves ``designFile`` as
+    /// it is when the site has no such file, or only the copy Anglesite generated from the
+    /// current theme, or a file whose values `global.css` already has (applying either would
+    /// change nothing).
+    public func loadSiteDesignFile() {
+        let url = package.sourceURL.appendingPathComponent(DesignApplyService.designContextRelativePath)
+        guard let markdown = try? String(contentsOf: url, encoding: .utf8),
+              !GeneratedDesignDocument.isOwned(markdown) else { return }
+        let css = (try? String(
+            contentsOf: package.sourceURL.appendingPathComponent(DesignApplyService.globalCSSRelativePath),
+            encoding: .utf8)) ?? ""
+        guard !DesignDocumentSync.matches(markdown, cssVars: DesignApplyService.rootVars(in: css)) else { return }
+        designFile = DesignFile(fileName: "DESIGN.md", markdown: markdown, isSiteFile: true)
+    }
+
+    /// Colour slots filled from the design file with a value the readability check can't
+    /// measure (a named colour, `rgb()`, `oklch()`…), sorted. The review step says these
+    /// weren't checked, so an empty ``contrastFindings`` isn't read as "all readable".
+    public var uncheckedColorSlots: [String] {
+        guard source == .designFile, let designFile else { return [] }
+        return designFile.mapping.cssVars
+            .filter { key, value in
+                key.hasPrefix("color-") && !DesignDocumentTokenMapping.isCheckableHex(effectiveCSSVars[key] ?? value)
+            }
+            .map(\.key)
+            .sorted()
     }
 
     /// Unreadable colour pairings in ``effectiveCSSVars`` (#2021) — recomputed from the tokens
@@ -133,6 +222,7 @@ public final class ThemeApplyWizardModel: Identifiable {
         case .pickSource: return source != nil
         case .pickBuiltIn: return selectedBuiltInID != nil
         case .browseFreedesignmd: return selectedFreedesignmdSlug != nil
+        case .pickDesignFile: return designFile.map { !$0.mapping.isEmpty } ?? false
         case .review: return true
         case .applying: return false
         }
@@ -145,9 +235,17 @@ public final class ThemeApplyWizardModel: Identifiable {
         guard canContinue else { return }
         switch step {
         case .pickSource:
-            step = source == .builtIn ? .pickBuiltIn : .browseFreedesignmd
-            if source == .freedesignmd { await loadFreedesignmdCandidates() }
-        case .pickBuiltIn, .browseFreedesignmd:
+            switch source {
+            case .builtIn: step = .pickBuiltIn
+            case .freedesignmd:
+                step = .browseFreedesignmd
+                await loadFreedesignmdCandidates()
+            case .designFile:
+                step = .pickDesignFile
+                if designFile == nil { loadSiteDesignFile() }
+            case nil: break
+            }
+        case .pickBuiltIn, .browseFreedesignmd, .pickDesignFile:
             step = .review
         case .review, .applying:
             break
@@ -158,8 +256,14 @@ public final class ThemeApplyWizardModel: Identifiable {
     /// the first step and while applying — an in-flight apply can't be backed out of.
     public func back() {
         switch step {
-        case .pickBuiltIn, .browseFreedesignmd: step = .pickSource
-        case .review: step = source == .builtIn ? .pickBuiltIn : .browseFreedesignmd
+        case .pickBuiltIn, .browseFreedesignmd, .pickDesignFile: step = .pickSource
+        case .review:
+            switch source {
+            case .builtIn: step = .pickBuiltIn
+            case .freedesignmd: step = .browseFreedesignmd
+            case .designFile: step = .pickDesignFile
+            case nil: step = .pickSource
+            }
         case .pickSource, .applying: break
         }
     }
@@ -250,6 +354,26 @@ public final class ThemeApplyWizardModel: Identifiable {
                     siteType: SiteConfigValues.siteType(sourceDirectory: package.sourceURL),
                     audienceAndIntentNotes: []
                 )
+            )
+            applyResult = DesignApplyService.apply(input, to: package)
+        case .designFile:
+            guard let designFile, !designFile.mapping.isEmpty else {
+                applyResult = .failure(.writeFailed(message: "No design file selected to apply.", partiallyWritten: []))
+                return
+            }
+            // The file itself becomes the site's DESIGN.md when it came from outside the site,
+            // with any readability fixes accepted here written into its own tokens.
+            // `DesignApplyService` still writes it only over a missing or generated file, so an
+            // owner's hand-written DESIGN.md is never replaced (only its tokens follow the new
+            // values). The site's own file gets the same token sync from the service.
+            let cssVars = effectiveCSSVars
+            let input = DesignApplyInput(
+                cssVars: cssVars,
+                rationaleMarkdown: nil,
+                brandSummary: designFile.document.description ?? "Applied the design file \(designFile.fileName).",
+                sourceLabel: "Design file: \(designFile.document.name ?? designFile.fileName)",
+                designContextMarkdown: designFile.isSiteFile
+                    ? nil : DesignDocumentSync.updatingExistingTokens(designFile.markdown, to: cssVars)
             )
             applyResult = DesignApplyService.apply(input, to: package)
         case nil:

@@ -17,6 +17,10 @@ public enum TypedContentEditor {
         case text(String)
         /// A boolean toggle.
         case flag(Bool)
+        /// A three-state boolean for `.optionalBool` fields: `nil` means "not set" (the key is
+        /// absent, so the site default applies), distinct from an explicit `false` (#2566).
+        /// ``TypedContentEditor/write(_:into:descriptor:)`` removes the key for `nil`.
+        case optionalFlag(Bool?)
         /// A date; `nil` means cleared/unset, which serializes back as an empty scalar rather than
         /// being dropped.
         case date(Date?)
@@ -51,6 +55,7 @@ public enum TypedContentEditor {
         switch kind {
         case .string, .language, .text, .markdown, .url, .image, .enum: return .text("")
         case .bool: return .flag(false)
+        case .optionalBool: return .optionalFlag(nil)
         case .date, .datetime: return .date(nil)
         case .number: return .number(nil)
         case .stringArray, .imageArray: return .list([])
@@ -103,6 +108,12 @@ public enum TypedContentEditor {
                 if case .text(let body) = newValue { doc.body = body }
                 continue
             }
+            // An unset optional flag means "no key at all" — removing it is how the site default
+            // comes back, and is distinct from writing `false` (#2566).
+            if case .optionalFlag(nil) = newValue {
+                doc.remove(field.name)
+                continue
+            }
             if let encoded = encode(newValue, kind: field.kind) { doc.set(encoded, for: field.name) }
         }
         return doc.serialized()
@@ -118,6 +129,15 @@ public enum TypedContentEditor {
         case .bool:
             if case .bool(let b) = value { return .flag(b) }
             return .flag(false)
+        case .optionalBool:
+            // Only a real YAML boolean counts; anything else (a quoted "false", a typo) reads as
+            // unset, and stays verbatim on disk unless the owner changes this field. That includes
+            // YAML's other spellings (`True`, `FALSE`): `Frontmatter.parse` yields `.bool` only for
+            // lowercase `true`/`false`, exactly as `.bool` fields above read them. Accepting the
+            // others here would need the raw scalar, since `.string` can't tell a bare `False`
+            // (a YAML boolean) from a quoted `"False"` (a string the schema rejects).
+            if case .bool(let b) = value { return .optionalFlag(b) }
+            return .optionalFlag(nil)
         case .date, .datetime:
             // `FrontmatterValue.date` is write-only — `Frontmatter.parse` only ever yields a date
             // scalar as `.string`, so matching `.string` here is exhaustive in practice. If that
@@ -152,6 +172,9 @@ public enum TypedContentEditor {
         switch value {
         case .text(let s): return .string(s)
         case .flag(let b): return .bool(b)
+        // `nil` has no frontmatter form: `write` removes the key instead, and an object-array
+        // record omits the member (its `compactMap` drops a `nil` encoding).
+        case .optionalFlag(let b): return b.map(FrontmatterValue.bool)
         // Dates serialize unquoted (FrontmatterValue.date) so they satisfy a non-coercing date
         // schema and stay consistent with ContentScaffold; a nil (cleared) date falls back to an
         // empty quoted scalar.

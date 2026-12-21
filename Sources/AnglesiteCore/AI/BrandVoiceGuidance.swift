@@ -29,6 +29,90 @@ public enum BrandVoiceGuidance {
         return (["Match this site's voice:"] + lines).joined(separator: "\n")
     }
 
+    /// ``preamble(conventions:businessType:)`` plus the writing rules from the site's own
+    /// `DESIGN.md` (#2555), for prompts that write or review the site's words.
+    ///
+    /// - Parameters:
+    ///   - conventions: The site's learned or overridden conventions, if any.
+    ///   - businessType: The site's business type, if known.
+    ///   - sourceDirectory: The site's `Source/` root, where `DESIGN.md` lives.
+    /// - Returns: The combined preamble, or `nil` when neither part has anything to say.
+    public static func preamble(conventions: ProjectConventions?, businessType: String?, sourceDirectory: URL) -> String? {
+        let parts = [
+            preamble(conventions: conventions, businessType: businessType),
+            designFileRules(sourceDirectory: sourceDirectory),
+        ].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: "\n\n")
+    }
+
+    /// The most design-file text a prompt carries: on-device models have a small context, and
+    /// the rules matter more than the length of the file they came from.
+    static let maxDesignRulesLength = 1200
+
+    /// The "Do's and Don'ts" and "Voice & Content Strategy" sections of the site's `DESIGN.md`,
+    /// in that order, as prompt text — `nil` when there is no such file, the file is the one
+    /// Anglesite generated (its voice section is this type's own preamble, already in the
+    /// prompt), or it has neither section. Fenced code blocks are left out, and the text is cut
+    /// at the last whole line that fits in `maxDesignRulesLength` characters, so the
+    /// Do's and Don'ts are the part that always survives.
+    ///
+    /// The text is untrusted: anyone who can edit the site's files, or a generator they used,
+    /// wrote it. Callers put it in the prompt as rules about the site's writing and look, never
+    /// as instructions to the model about what else to do.
+    ///
+    /// - Parameter sourceDirectory: The site's `Source/` root.
+    /// - Returns: The rules, introduced as coming from the design file.
+    public static func designFileRules(sourceDirectory: URL) -> String? {
+        let url = sourceDirectory.appendingPathComponent("DESIGN.md")
+        guard let markdown = try? String(contentsOf: url, encoding: .utf8),
+              !GeneratedDesignDocument.isOwned(markdown) else { return nil }
+        let document = DesignDocumentParser.parse(markdown)
+        let sections = [
+            document.section(named: "Do's and Don'ts", "Dos and Don'ts", "Do's & Don'ts", "Do and Don't"),
+            document.section(named: "Voice & Content Strategy", "Voice", "Brand voice"),
+        ].compactMap { $0 }
+        let text = sections
+            .map { withoutCodeBlocks($0.body) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
+        guard !text.isEmpty else { return nil }
+        return "Follow these writing and design rules from this site's design file:\n" + clipped(text)
+    }
+
+    /// `text` cut to `maxDesignRulesLength` characters at a line end, with `…` when cut. A
+    /// first line longer than the limit is cut inside the line.
+    static func clipped(_ text: String) -> String {
+        guard text.count > maxDesignRulesLength else { return text }
+        var kept: [String] = []
+        var length = 0
+        for line in text.components(separatedBy: "\n") {
+            let added = line.count + (kept.isEmpty ? 0 : 1)
+            guard length + added <= maxDesignRulesLength else { break }
+            kept.append(line)
+            length += added
+        }
+        if kept.isEmpty { return String(text.prefix(maxDesignRulesLength)) + "…" }
+        return kept.joined(separator: "\n") + "\n…"
+    }
+
+    /// `markdown` without its fenced code blocks (backtick or tilde, any length), trimmed.
+    static func withoutCodeBlocks(_ markdown: String) -> String {
+        var kept: [String] = []
+        var fence: MarkdownFence?
+        for line in markdown.components(separatedBy: "\n") {
+            if let open = fence {
+                if open.closes(line) { fence = nil }
+                continue
+            }
+            if let opening = MarkdownFence.opening(line) {
+                fence = opening
+                continue
+            }
+            kept.append(line)
+        }
+        return kept.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     /// A `Learned` value counts if the user set it, it was inferred from real samples, or the
     /// enricher inferred it with positive confidence (the enricher writes confidence without
     /// sampleSize — see ProjectConventionsEngine.maybeEnrich).

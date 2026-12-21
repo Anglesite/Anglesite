@@ -94,6 +94,26 @@ public enum QRCodeTarget {
         return components.url
     }
 
+    /// The site-absolute part of ``url(siteURL:route:tags:)``: the route's path, its query with the
+    /// tags added, and its fragment, for example `/menu?utm_source=qr&utm_medium=print`.
+    ///
+    /// A changeable code's redirect uses this as its destination, so the redirect sends a scan to
+    /// the same page, with the same tags, as a plain code would.
+    ///
+    /// - Parameters:
+    ///   - route: The page's path. Empty means the home page.
+    ///   - tags: UTM tags to add, or `nil`.
+    /// - Returns: The path, query and fragment, or `nil` when the route can't make a URL.
+    public static func sitePath(route: String, tags: QRCodeUTMTags? = nil) -> String? {
+        guard let full = Self.url(siteURL: "https://site.invalid", route: route, tags: tags),
+              let components = URLComponents(url: full, resolvingAgainstBaseURL: false)
+        else { return nil }
+        var path = components.percentEncodedPath.isEmpty ? "/" : components.percentEncodedPath
+        if let query = components.percentEncodedQuery, !query.isEmpty { path += "?" + query }
+        if let fragment = components.percentEncodedFragment, !fragment.isEmpty { path += "#" + fragment }
+        return path
+    }
+
     /// Characters a route may use as they are: the URL query set, plus `#` to start a fragment.
     private static let routeAllowed = CharacterSet.urlQueryAllowed.union(CharacterSet(charactersIn: "#"))
 
@@ -155,6 +175,25 @@ public struct QRCodesStore: Sendable {
         public var showsLogo: Bool
         /// The module shape, or `nil` to follow the site's corner radius.
         public var moduleShape: QRCodeStyle.ModuleShape?
+        /// The short link the code opens, for example `/q/table-menu`, or `nil` for a code that
+        /// opens the page directly.
+        ///
+        /// With a short link, the printed code holds only the short link, and a redirect in
+        /// `redirects.json` sends it on to ``route`` with the tags. So the owner can change the page
+        /// or the tags after the code is printed (#2556). See ``QRCodeShortLinks``.
+        public var shortPath: String?
+        /// Short links this code used before, or `nil` for none.
+        ///
+        /// Printed copies may still hold them, so their redirects stay and go to the code's
+        /// current page. ``QRCodeShortLinks/save(_:previous:sourceDirectory:fileManager:)`` adds a
+        /// short link here when the owner changes it or turns it off. Deleting the code removes them.
+        public var retiredShortPaths: [String]?
+
+        /// Every short link that has a redirect for this code: the current one first, then the
+        /// retired ones.
+        public var allShortPaths: [String] {
+            (shortPath.map { [$0] } ?? []) + (retiredShortPaths ?? [])
+        }
 
         /// Makes an entry.
         ///
@@ -166,9 +205,12 @@ public struct QRCodesStore: Sendable {
         ///   - callToAction: The text under the code, or `nil`.
         ///   - showsLogo: Whether the logo goes in the center.
         ///   - moduleShape: The module shape, or `nil` to follow the site.
+        ///   - shortPath: The short link, or `nil` for a code that opens the page directly.
+        ///   - retiredShortPaths: Short links this code used before, or `nil`.
         public init(id: UUID = UUID(), name: String = "", route: String = "/", utm: QRCodeUTMTags? = nil,
                     callToAction: String? = nil, showsLogo: Bool = true,
-                    moduleShape: QRCodeStyle.ModuleShape? = nil) {
+                    moduleShape: QRCodeStyle.ModuleShape? = nil, shortPath: String? = nil,
+                    retiredShortPaths: [String]? = nil) {
             self.id = id
             self.name = name
             self.route = route
@@ -176,6 +218,8 @@ public struct QRCodesStore: Sendable {
             self.callToAction = callToAction
             self.showsLogo = showsLogo
             self.moduleShape = moduleShape
+            self.shortPath = shortPath
+            self.retiredShortPaths = retiredShortPaths
         }
 
         /// The style for this entry: the site's brand style with the entry's choices on top.
@@ -202,6 +246,14 @@ public struct QRCodesStore: Sendable {
         case invalidRoute(UUID)
         /// Two codes share an identifier.
         case duplicateID(UUID)
+        /// A code's short link is not a valid path (see ``QRCodeShortLinks/isValidPath(_:)``).
+        case invalidShortPath(UUID)
+        /// Two codes share a short link.
+        case duplicateShortPath(UUID)
+        /// A code's short link is the same as its own page, so the redirect would loop.
+        case shortPathIsRoute(UUID)
+        /// A code's page is a short link of a QR code, so one redirect would lead to another.
+        case routeIsShortLink(UUID)
     }
 
     private let store: CodableFileStore<[Entry]>
@@ -232,25 +284,45 @@ public struct QRCodesStore: Sendable {
     /// - Throws: A ``ValidationError`` before writing, or the write error.
     @discardableResult
     public func save(_ entries: [Entry]) throws -> [Entry] {
-        let normalized = entries.map { entry -> Entry in
-            var entry = entry
-            entry.name = entry.name.trimmingCharacters(in: .whitespacesAndNewlines)
-            entry.route = entry.route.trimmingCharacters(in: .whitespacesAndNewlines)
-            let trimmed = entry.callToAction?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            entry.callToAction = trimmed.isEmpty ? nil : trimmed
-            return entry
-        }
+        let normalized = Self.normalized(entries)
         try Self.validate(normalized)
         try store.save(normalized)
         return normalized
     }
 
-    /// Checks that every code has a name, a route that starts with `/`, and its own identifier.
+    /// The list as ``save(_:)`` writes it: names, routes and short links trimmed, an empty call to
+    /// action removed, and each short link in ``QRCodeShortLinks/normalizedPath(_:)`` form.
+    ///
+    /// - Parameter entries: The codes, in order.
+    /// - Returns: The normalized codes, in the same order.
+    public static func normalized(_ entries: [Entry]) -> [Entry] {
+        entries.map { entry -> Entry in
+            var entry = entry
+            entry.name = entry.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            entry.route = entry.route.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmed = entry.callToAction?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            entry.callToAction = trimmed.isEmpty ? nil : trimmed
+            if let shortPath = entry.shortPath?.trimmingCharacters(in: .whitespacesAndNewlines) {
+                // An invalid short link, an empty one too, is kept as typed, so `validate` refuses
+                // it. Only `nil` makes a plain code: an emptied field must not drop a live redirect.
+                entry.shortPath = QRCodeShortLinks.normalizedPath(shortPath) ?? shortPath
+            }
+            if let retired = entry.retiredShortPaths {
+                entry.retiredShortPaths = retired.isEmpty ? nil : retired
+            }
+            return entry
+        }
+    }
+
+    /// Checks that every code has a name, a route that starts with `/`, and its own identifier;
+    /// that each short link is a valid path that no other code uses; and that no code's page is a
+    /// short link.
     ///
     /// - Parameter entries: The codes to check.
     /// - Throws: The first ``ValidationError`` found.
     public static func validate(_ entries: [Entry]) throws {
         var seen = Set<UUID>()
+        var seenShortPaths = Set<String>()
         for entry in entries {
             guard seen.insert(entry.id).inserted else { throw ValidationError.duplicateID(entry.id) }
             guard !entry.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -259,6 +331,20 @@ public struct QRCodesStore: Sendable {
             guard entry.route.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("/") else {
                 throw ValidationError.invalidRoute(entry.id)
             }
+            for shortPath in entry.allShortPaths {
+                guard QRCodeShortLinks.isValidPath(shortPath) else {
+                    throw ValidationError.invalidShortPath(entry.id)
+                }
+                guard seenShortPaths.insert(shortPath).inserted else {
+                    throw ValidationError.duplicateShortPath(entry.id)
+                }
+                guard GateContext.normalizedRoute(entry.route) != shortPath else {
+                    throw ValidationError.shortPathIsRoute(entry.id)
+                }
+            }
+        }
+        for entry in entries where seenShortPaths.contains(GateContext.normalizedRoute(entry.route)) {
+            throw ValidationError.routeIsShortLink(entry.id)
         }
     }
 }

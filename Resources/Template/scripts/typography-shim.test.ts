@@ -18,6 +18,8 @@ const NOT_YET_INSTALLED = new Set(["polytypo", "polytypo/text", "polytypo/markdo
 /** The app-owned scripts that import them, and the declarations that cover them. */
 const FILES = [
   "typography.ts",
+  "typeset-portable-text.ts",
+  "polytypo-text-fallback.ts",
   "remark-typography.ts",
   "typography-check.ts",
   "typography-source-gate.ts",

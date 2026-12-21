@@ -2,7 +2,8 @@
 // One article on an EmDash site (#2050), rendered on request from EmDash with the template's
 // h-entry markup and schema.org JSON-LD, like `layouts/Hentry.astro` does for a git-backed
 // article. The body is EmDash's Portable Text, rendered by EmDash's own component. Its image
-// stays in EmDash's R2 and is referenced by URL (ADR decision 3).
+// stays in EmDash's R2 and is referenced by URL (ADR decision 3). Its title, summary and body are
+// typeset for the site's language as they render (#2557); EmDash keeps what the writer typed.
 import { getEmDashEntry, decodeSlug } from "emdash";
 import { PortableText } from "emdash/ui";
 import type { ComponentProps } from "astro/types";
@@ -16,6 +17,7 @@ import { entrySchema } from "../../lib/schema.ts";
 import { ownerName } from "../../lib/profile.ts";
 import { licenseFor } from "../../lib/licensing-data.ts";
 import { tagSlug } from "../../lib/tags.ts";
+import { typesetArticle } from "../../../scripts/typeset-portable-text.ts";
 
 // EmDash stores the body as Portable Text; give it the type EmDash's own component accepts.
 type PortableTextValue = ComponentProps<typeof PortableText>["value"];
@@ -24,7 +26,7 @@ export const prerender = false;
 
 const slug = decodeSlug(Astro.params.slug);
 const { entry, cacheHint } = slug ? await getEmDashEntry("articles", slug) : { entry: null, cacheHint: undefined };
-const data = entry ? (entry.data as unknown as EmDashArticleData) : null;
+const data = entry ? typesetArticle(entry.data as unknown as EmDashArticleData) : null;
 const view = data ? articleView(data) : null;
 if (!entry || !data || !view) {
   return new Response(null, { status: 404 });
@@ -71,7 +73,7 @@ const human = view.publishDate?.toLocaleDateString("en-US", {
     )}
     {view.image && <img class="u-photo" src={view.image} alt={view.imageAlt} />}
     {view.summary && <p class="p-summary">{view.summary}</p>}
-    <div class="e-content"><PortableText value={(entry.data as { content?: PortableTextValue }).content ?? []} /></div>
+    <div class="e-content"><PortableText value={(data as { content?: PortableTextValue }).content ?? []} /></div>
     <a class="u-url" href={permalink}>
       {iso && <time class="dt-published" datetime={iso}>{human}</time>}
     </a>

@@ -34,7 +34,8 @@ public enum BrandedQRCodeMaker {
         return QRBrandStyleResolver.style(for: source.brandTokens(), hasLogo: hasLogo)
     }
 
-    /// The URL a saved entry opens.
+    /// The URL a saved entry's printed code holds: the page with its tags, or, for a code the
+    /// owner can change later, its short link (see ``QRCodeShortLinks``).
     ///
     /// - Parameters:
     ///   - siteURL: The site's public URL, or `nil` when it has none.
@@ -45,7 +46,13 @@ public enum BrandedQRCodeMaker {
         guard let siteURL, !siteURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw BrandedQRCodeError.notPublished
         }
-        guard let url = QRCodeTarget.url(siteURL: siteURL, route: entry.route, tags: entry.utm) else {
+        let made: URL?
+        if let shortPath = entry.shortPath {
+            made = QRCodeTarget.url(siteURL: siteURL, route: shortPath)
+        } else {
+            made = QRCodeTarget.url(siteURL: siteURL, route: entry.route, tags: entry.utm)
+        }
+        guard let url = made else {
             throw BrandedQRCodeError.invalidURL
         }
         return url

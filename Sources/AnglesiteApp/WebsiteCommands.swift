@@ -142,6 +142,9 @@ struct WebsiteCommands: Commands {
             Button("Apply a Theme…") { model?.openThemeApplyWizard() }
                 .disabled(model?.canOpenThemeApplyWizard != true)
 
+            Button("Design Settings…") { model?.presentDesignSettings() }
+                .disabled(model?.canOpenDesignSettings != true)
+
             Menu("Assistant") {
                 Button("Review Copy…") { model?.presentCopyEdit() }
                     .disabled(model?.canOpenCopyEdit != true)

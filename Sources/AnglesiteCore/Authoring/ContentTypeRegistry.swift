@@ -31,6 +31,11 @@ public struct ContentTypeField: Sendable, Equatable {
         case markdown
         /// A boolean flag (e.g. `draft`).
         case bool
+        /// A boolean with no default, where a missing key means "use the site's default" and is
+        /// distinct from `false` (e.g. `typography`: absent = on, `false` = off, #2566). Renders
+        /// as `z.boolean().optional()` (never `.default(false)` like `.bool`), decodes to
+        /// `TypedContentEditor.FieldValue.optionalFlag`, and is never scaffolded into new entries.
+        case optionalBool
         /// Calendar date, no time.
         case date
         /// ISO 8601 date-time with time + timezone (mf2 `dt-*` properties).
@@ -312,6 +317,7 @@ extension ContentTypeRegistry {
             ContentTypeField("publishDate", .datetime, required: true),
             ContentTypeField("tags", .stringArray),
             ContentTypeField("audience", .url),
+            ContentTypeField("typography", .optionalBool),
             ContentTypeField("draft", .bool),
         ],
         projections: ContentTypeProjections(
@@ -338,6 +344,7 @@ extension ContentTypeRegistry {
             ContentTypeField("updated", .datetime),
             ContentTypeField("tags", .stringArray),
             ContentTypeField("audience", .url),
+            ContentTypeField("typography", .optionalBool),
             ContentTypeField("draft", .bool),
         ],
         projections: ContentTypeProjections(
@@ -364,6 +371,7 @@ extension ContentTypeRegistry {
             ContentTypeField("caption", .text),
             ContentTypeField("publishDate", .datetime, required: true),
             ContentTypeField("tags", .stringArray),
+            ContentTypeField("typography", .optionalBool),
             ContentTypeField("draft", .bool),
         ],
         projections: ContentTypeProjections(
@@ -389,6 +397,7 @@ extension ContentTypeRegistry {
             ContentTypeField("body", .markdown),
             ContentTypeField("publishDate", .datetime, required: true),
             ContentTypeField("tags", .stringArray),
+            ContentTypeField("typography", .optionalBool),
             ContentTypeField("draft", .bool),
         ],
         projections: ContentTypeProjections(
@@ -415,6 +424,7 @@ extension ContentTypeRegistry {
             ContentTypeField("body", .markdown),
             ContentTypeField("publishDate", .datetime, required: true),
             ContentTypeField("tags", .stringArray),
+            ContentTypeField("typography", .optionalBool),
             ContentTypeField("draft", .bool),
         ],
         projections: ContentTypeProjections(
@@ -439,6 +449,7 @@ extension ContentTypeRegistry {
             ContentTypeField("inReplyTo", .url, required: true),
             ContentTypeField("body", .markdown, required: true),
             ContentTypeField("publishDate", .datetime, required: true),
+            ContentTypeField("typography", .optionalBool),
             ContentTypeField("draft", .bool),
         ],
         projections: ContentTypeProjections(
@@ -460,6 +471,7 @@ extension ContentTypeRegistry {
             ContentTypeField("lang", .language),
             ContentTypeField("likeOf", .url, required: true),
             ContentTypeField("publishDate", .datetime, required: true),
+            ContentTypeField("typography", .optionalBool),
             ContentTypeField("draft", .bool),
         ],
         projections: ContentTypeProjections(
@@ -487,6 +499,7 @@ extension ContentTypeRegistry {
             ContentTypeField("rsvp", .enum(cases: ["yes", "no", "maybe", "interested"]), required: true),
             ContentTypeField("body", .markdown),
             ContentTypeField("publishDate", .datetime, required: true),
+            ContentTypeField("typography", .optionalBool),
             ContentTypeField("draft", .bool),
         ],
         projections: ContentTypeProjections(
@@ -516,6 +529,7 @@ extension ContentTypeRegistry {
             ContentTypeField("venueUrl", .url),
             ContentTypeField("body", .markdown),
             ContentTypeField("publishDate", .datetime, required: true),
+            ContentTypeField("typography", .optionalBool),
             ContentTypeField("draft", .bool),
         ],
         projections: ContentTypeProjections(
@@ -545,6 +559,7 @@ extension ContentTypeRegistry {
             ContentTypeField("repostOf", .url, required: true),
             ContentTypeField("body", .markdown),
             ContentTypeField("publishDate", .datetime, required: true),
+            ContentTypeField("typography", .optionalBool),
             ContentTypeField("draft", .bool),
         ],
         projections: ContentTypeProjections(
@@ -690,6 +705,7 @@ extension ContentTypeRegistry {
             ContentTypeField("title", .string, required: true),
             ContentTypeField("body", .markdown, required: true),
             ContentTypeField("publishDate", .datetime, required: true),
+            ContentTypeField("typography", .optionalBool),
         ],
         projections: ContentTypeProjections(
             microformat: "h-entry",
@@ -715,6 +731,7 @@ extension ContentTypeRegistry {
             ContentTypeField("start", .datetime, required: true),
             ContentTypeField("end", .datetime),
             ContentTypeField("location", .string),
+            ContentTypeField("typography", .optionalBool),
         ],
         projections: ContentTypeProjections(
             microformat: "h-event",
@@ -742,6 +759,7 @@ extension ContentTypeRegistry {
             ContentTypeField("rating", .number, required: true),
             ContentTypeField("body", .markdown),
             ContentTypeField("publishDate", .datetime, required: true),
+            ContentTypeField("typography", .optionalBool),
         ],
         projections: ContentTypeProjections(
             microformat: "h-review",

@@ -339,4 +339,35 @@ struct FrontmatterDocumentTests {
         #expect(doc.value(for: "experience") == .array(["title: \"Engineer\"", "title: \"Intern\""]))
         #expect(doc.serialized() == src)   // still verbatim when untouched
     }
+
+    @Test("remove drops one key and its lines, leaving every other line verbatim (#2566)")
+    func removeKeepsOtherLines() {
+        let src = "---\ntitle:   'Odd spacing'\n# a comment\ntypography: false\ntags:\n  - a\ndraft: false\n---\n\nBody.\n"
+        var doc = FrontmatterDocument.parse(src)
+        doc.remove("typography")
+        #expect(doc.value(for: "typography") == nil)
+        #expect(doc.serialized() == "---\ntitle:   'Odd spacing'\n# a comment\ntags:\n  - a\ndraft: false\n---\n\nBody.\n")
+
+        // Later keys stay addressable after the removal shifts their position.
+        doc.set(.bool(true), for: "draft")
+        #expect(doc.serialized().contains("draft: true\n---"))
+        #expect(doc.keys == ["title", "tags", "draft"])
+    }
+
+    @Test("remove takes a block list with it and is a no-op for a missing key")
+    func removeBlockListAndMissing() {
+        let src = "---\ntags:\n  - a\n  - b\ndraft: false\n---\nB\n"
+        var doc = FrontmatterDocument.parse(src)
+        doc.remove("missing")
+        #expect(doc.serialized() == src)
+        doc.remove("tags")
+        #expect(doc.serialized() == "---\ndraft: false\n---\nB\n")
+    }
+
+    @Test("remove keeps CRLF line endings")
+    func removeKeepsCRLF() {
+        var doc = FrontmatterDocument.parse("---\r\ntypography: false\r\ndraft: true\r\n---\r\nB\r\n")
+        doc.remove("typography")
+        #expect(doc.serialized() == "---\r\ndraft: true\r\n---\r\nB\r\n")
+    }
 }

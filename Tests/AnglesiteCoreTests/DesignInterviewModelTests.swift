@@ -113,8 +113,10 @@ import FoundationModels
         #expect(applied.writtenFiles.contains("PRODUCT.md"))
 
         let designMD = try String(contentsOf: package.sourceURL.appendingPathComponent("DESIGN.md"), encoding: .utf8)
-        #expect(designMD.hasPrefix(GeneratedDesignDocument.marker))
-        #expect(designMD.contains("## Mood"))
+        #expect(GeneratedDesignDocument.isOwned(designMD))
+        #expect(designMD.contains("### Mood"))
+        // The front matter carries the interview's palette in the design.md format (#2555).
+        #expect(DesignDocumentParser.parse(designMD).tokens["colors.primary"] != nil)
 
         let productMD = try String(contentsOf: package.sourceURL.appendingPathComponent("PRODUCT.md"), encoding: .utf8)
         #expect(productMD.contains("website of a bakery"))

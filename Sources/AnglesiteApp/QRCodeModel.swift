@@ -65,6 +65,8 @@ final class QRCodeModel {
     private(set) var hasLogo = false
     /// Owner copy for the last failure, or `nil`.
     private(set) var failureMessage: String?
+    /// Owner copy for the last action that worked, for example "Added to your website", or `nil`.
+    private(set) var noticeMessage: String?
 
     private var brand = QRCodeStyle()
     private var logoImage: CGImage?
@@ -132,6 +134,64 @@ final class QRCodeModel {
         draft.utm = QRCodeUTMTags(campaign)
     }
 
+    /// Makes the draft a code the owner can change after printing, or a plain code that opens the
+    /// page directly. A code turned on again gets back the short link it had last; a new one gets a
+    /// short link from its name. Saving keeps a short link that was turned off working, for
+    /// printed copies.
+    func setChangeable(_ on: Bool) {
+        if on {
+            let taken = Set(entries.filter { $0.id != draft.id }.flatMap(\.allShortPaths))
+            draft.shortPath = draft.shortPath
+                ?? draft.retiredShortPaths?.last
+                ?? QRCodeShortLinks.suggestedPath(for: draft, taken: taken)
+        } else {
+            draft.shortPath = nil
+        }
+    }
+
+    /// The part of the draft's short link after `/q/`, for the sheet's field.
+    var shortLinkName: String {
+        get {
+            let path = draft.shortPath ?? ""
+            return path.hasPrefix(QRCodeShortLinks.folder) ? String(path.dropFirst(QRCodeShortLinks.folder.count)) : path
+        }
+        set {
+            draft.shortPath = QRCodeShortLinks.folder + newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+    }
+
+    /// Short links the saved code used before, which still go to its page for printed copies.
+    var olderShortLinks: [String] {
+        (entries.first { $0.id == draft.id }?.allShortPaths ?? []).filter { $0 != draft.shortPath }
+    }
+
+    /// What the owner loses by deleting a code, or `nil` when it can go without asking: printed
+    /// copies of a changeable code stop working, and its image stays in the website.
+    func deleteWarning(for entry: QRCodesStore.Entry) -> String? {
+        var lines: [String] = []
+        if !entry.allShortPaths.isEmpty {
+            lines.append(String(localized: "Printed copies of this code stop working after you publish your site."))
+        }
+        if let site = currentSite, QRCodeSiteAsset.exists(for: entry, sourceDirectory: site.sourceDirectory) {
+            let path = QRCodeSiteAsset.servedPath(for: entry)
+            lines.append(String(localized: "Its image stays in your website at \(path), so pages that show it keep working."))
+        }
+        return lines.isEmpty ? nil : lines.joined(separator: " ")
+    }
+
+    /// Where a changeable code sends a scan now: the page with its tags, for example
+    /// `/menu?utm_source=qr`. `nil` for a plain code.
+    var redirectDestination: String? {
+        guard draft.shortPath != nil else { return nil }
+        return QRCodeTarget.sitePath(route: draft.route, tags: draft.utm)
+    }
+
+    /// Whether the draft's short link can't be used, so the code can't be made.
+    var shortPathIsInvalid: Bool {
+        guard let shortPath = draft.shortPath else { return false }
+        return QRCodeShortLinks.normalizedPath(shortPath) == nil
+    }
+
     /// Saves the draft into `Source/qr-codes.json`.
     @discardableResult
     func saveDraft() -> Bool {
@@ -146,6 +206,11 @@ final class QRCodeModel {
         // Keep the trimmed, saved form, so the draft has no unsaved edits now.
         if let saved = entries.first(where: { $0.id == draft.id }) { draft = saved }
         baseline = draft
+        // Keep the code's image in the website the same as the code.
+        if QRCodeSiteAsset.exists(for: draft, sourceDirectory: site.sourceDirectory) {
+            refresh()
+            if canExport { addToWebsite() }
+        }
         return true
     }
 
@@ -173,10 +238,18 @@ final class QRCodeModel {
         targetURL = nil
         previewImage = nil
         scanResult = nil
+        noticeMessage = nil
+        guard !shortPathIsInvalid else {
+            failureMessage = String(localized: "Type a short link after /q/. Use only letters, numbers, dashes and slashes.")
+            return
+        }
+        // Make the code from the short link as it will be saved, for example `/q/menu`, not `q/menu/`.
+        var entry = draft
+        entry.shortPath = draft.shortPath.flatMap(QRCodeShortLinks.normalizedPath)
         do {
-            let url = try BrandedQRCodeMaker.targetURL(siteURL: siteURL, entry: draft)
+            let url = try BrandedQRCodeMaker.targetURL(siteURL: siteURL, entry: entry)
             targetURL = url
-            let made = try BrandedQRCodeMaker.design(siteURL: siteURL, entry: draft, brand: brand,
+            let made = try BrandedQRCodeMaker.design(siteURL: siteURL, entry: entry, brand: brand,
                                                      hasLogoImage: logoImage != nil)
             design = made
             if let image = QRCodeRasterRenderer.image(layout: made.layout, style: made.style,
@@ -268,6 +341,21 @@ final class QRCodeModel {
         }
     }
 
+    /// Saves the code as an SVG into the site, so the owner can put it on a page. The site serves
+    /// it at `/qr/<name>.svg` after the next publish.
+    func addToWebsite() {
+        guard let site = currentSite, let data = exportData(.svg), let svg = String(data: data, encoding: .utf8) else { return }
+        do {
+            try QRCodeSiteAsset.write(svg: svg, for: draft, sourceDirectory: site.sourceDirectory)
+            let path = QRCodeSiteAsset.servedPath(for: draft)
+            failureMessage = nil
+            noticeMessage = String(localized: "Added to your website at \(path). It appears there after you publish.")
+        } catch {
+            noticeMessage = nil
+            failureMessage = String(localized: "Couldn't add the QR code to your website.")
+        }
+    }
+
     func copyToPasteboard() {
         guard let png = exportData(.png), let svg = exportData(.svg) else { return }
         let pasteboard = NSPasteboard.general
@@ -308,15 +396,32 @@ final class QRCodeModel {
         hasLogo = logoImage != nil
     }
 
+    /// Saves the list, and the redirects of codes the owner can change after printing.
     private func write(_ updated: [QRCodesStore.Entry], site: CurrentSite) -> Bool {
         do {
-            entries = try QRCodesStore(sourceDirectory: site.sourceDirectory).save(updated)
+            entries = try QRCodeShortLinks.save(updated, previous: entries, sourceDirectory: site.sourceDirectory)
             failureMessage = nil
             return true
         } catch QRCodesStore.ValidationError.missingName(_) {
             failureMessage = String(localized: "Give the QR code a name before you save it.")
-        } catch QRCodesStore.ValidationError.invalidRoute(_) {
+        } catch QRCodesStore.ValidationError.invalidRoute(_), QRCodeShortLinks.ConflictError.invalidDestination(_) {
             failureMessage = String(localized: "This page's address isn't valid. Check that it starts with /.")
+        } catch QRCodesStore.ValidationError.invalidShortPath(_) {
+            failureMessage = String(localized: "Type a short link after /q/. Use only letters, numbers, dashes and slashes.")
+        } catch QRCodesStore.ValidationError.duplicateShortPath(_) {
+            failureMessage = String(localized: "Another QR code already uses this short link. Choose a different one.")
+        } catch QRCodesStore.ValidationError.shortPathIsRoute(_) {
+            failureMessage = String(localized: "The short link can't be the same as the page it opens.")
+        } catch QRCodesStore.ValidationError.routeIsShortLink(_) {
+            failureMessage = String(localized: "This code's page is the short link of a QR code. Choose the page that short link goes to.")
+        } catch QRCodeShortLinks.ConflictError.usedByOtherRedirect(_, _) {
+            failureMessage = String(localized: "One of your site's redirects already uses this short link. Choose a different one.")
+        } catch QRCodeShortLinks.ConflictError.usedByPage(_, _) {
+            failureMessage = String(localized: "A page or file on your site already has this address, or may have it. Choose a different short link.")
+        } catch is RedirectsStore.ValidationError {
+            failureMessage = String(localized: "Couldn't update your site's redirects. Check them in Website Settings, then try again.")
+        } catch is DecodingError {
+            failureMessage = String(localized: "Couldn't read your site's redirects, so the QR code wasn't saved. Check them in Website Settings.")
         } catch {
             failureMessage = String(localized: "Couldn't save the QR code.")
         }

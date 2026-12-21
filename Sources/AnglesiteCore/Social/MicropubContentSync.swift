@@ -145,6 +145,10 @@ public enum MicropubContentSync {
         // exists only for switch exhaustiveness / defense-in-depth against a future bool field.
         case .bool:
             return .flag(false)
+        // An optional flag (e.g. `typography`) has no mf2 property and no safe default: `nil`
+        // leaves the file's own value alone rather than inventing one (#2566).
+        case .optionalBool:
+            return nil
         case .date, .datetime:
             guard let text = values.first.flatMap(plainText), let date = parseDate(text) else { return nil }
             return .date(date)
@@ -226,8 +230,10 @@ public enum MicropubContentSync {
             // `z.number().optional()` schema rejects (`TypedContentEditor.defaultValue(for:
             // .number)` is `.number(nil)`, which serializes to `.string("")` the same way the
             // date/url defaults do).
+            // `.optionalBool` joins them: its default `.optionalFlag(nil)` would make `write`
+            // remove the key, wiping an owner's `typography: false` on every sync (#2566).
             if field.kind == .date || field.kind == .datetime || field.kind == .url
-                || field.kind == .number { continue }
+                || field.kind == .number || field.kind == .optionalBool { continue }
 
             out[field.name] = TypedContentEditor.defaultValue(for: field.kind)
         }

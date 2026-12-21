@@ -24,8 +24,7 @@ const blog = defineCollection({
     ...socialFields,
     lang: z.string().optional(),
     // #2557: `typography: false` shows this post exactly as written (scripts/typography.ts). The
-    // registry-backed collections below do not have this field yet: their schemas are generated from
-    // ContentTypeRegistry, which has no optional-boolean field kind (#2557 follow-up).
+    // registry-backed collections below carry the same field from ContentTypeRegistry (#2566).
     typography: z.boolean().optional(),
     title: z.string(),
     pubDate: z.coerce.date(),
@@ -53,6 +52,7 @@ const photos = defineCollection({
     caption: z.string().optional(),
     publishDate: z.coerce.date(),
     tags: z.array(z.string()).optional(),
+    typography: z.boolean().optional(),
     draft: z.boolean().default(false),
   }).strict(),
 });
@@ -66,6 +66,7 @@ const albums = defineCollection({
     images: z.array(z.string()),
     publishDate: z.coerce.date(),
     tags: z.array(z.string()).optional(),
+    typography: z.boolean().optional(),
     draft: z.boolean().default(false),
   }).strict(),
 });
@@ -84,6 +85,7 @@ const bookmarks = defineCollection({
     image: z.string().optional(),
     publishDate: z.coerce.date(),
     tags: z.array(z.string()).optional(),
+    typography: z.boolean().optional(),
     draft: z.boolean().default(false),
   }).strict(),
 });
@@ -95,6 +97,7 @@ const replies = defineCollection({
     lang: z.string().optional(),
     inReplyTo: z.string().url(),
     publishDate: z.coerce.date(),
+    typography: z.boolean().optional(),
     draft: z.boolean().default(false),
   }).strict(),
 });
@@ -106,6 +109,7 @@ const likes = defineCollection({
     lang: z.string().optional(),
     likeOf: z.string().url(),
     publishDate: z.coerce.date(),
+    typography: z.boolean().optional(),
     draft: z.boolean().default(false),
   }).strict(),
 });
@@ -118,6 +122,7 @@ const rsvps = defineCollection({
     inReplyTo: z.string().url(),
     rsvp: z.enum(["yes", "no", "maybe", "interested"]),
     publishDate: z.coerce.date(),
+    typography: z.boolean().optional(),
     draft: z.boolean().default(false),
   }).strict(),
 });
@@ -130,6 +135,7 @@ const checkins = defineCollection({
     location: z.string(),
     venueUrl: z.string().url().optional(),
     publishDate: z.coerce.date(),
+    typography: z.boolean().optional(),
     draft: z.boolean().default(false),
   }).strict(),
 });
@@ -141,6 +147,7 @@ const reposts = defineCollection({
     lang: z.string().optional(),
     repostOf: z.string().url(),
     publishDate: z.coerce.date(),
+    typography: z.boolean().optional(),
     draft: z.boolean().default(false),
   }).strict(),
 });
@@ -152,6 +159,7 @@ const announcements = defineCollection({
     lang: z.string().optional(),
     title: z.string(),
     publishDate: z.coerce.date(),
+    typography: z.boolean().optional(),
   }).strict(),
 });
 
@@ -164,6 +172,7 @@ const events = defineCollection({
     start: z.coerce.date(),
     end: z.coerce.date().optional(),
     location: z.string().optional(),
+    typography: z.boolean().optional(),
   }).strict(),
 });
 
@@ -175,6 +184,7 @@ const reviews = defineCollection({
     itemReviewed: z.string(),
     rating: z.number(),
     publishDate: z.coerce.date(),
+    typography: z.boolean().optional(),
   }).strict(),
 });
 

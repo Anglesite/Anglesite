@@ -36,3 +36,23 @@ test("articles: audience is optional — omitting it parses exactly as before", 
   const parsed = articlesSchema.parse({ title: "Hello", publishDate: "2026-01-01" });
   assert.equal(parsed.audience, undefined);
 });
+
+// #2566: `typography` is optional with no default, so a missing key (site default: on) stays
+// distinct from an explicit `false` (show the entry exactly as written).
+for (const [name, schema, required] of [
+  ["notes", notesSchema, { publishDate: "2026-01-01" }],
+  ["articles", articlesSchema, { title: "Hello", publishDate: "2026-01-01" }],
+] as const) {
+  test(`${name}: a missing typography key stays undefined, not false`, () => {
+    assert.equal(schema.parse({ ...required }).typography, undefined);
+  });
+
+  test(`${name}: typography false and true round-trip`, () => {
+    assert.equal(schema.parse({ ...required, typography: false }).typography, false);
+    assert.equal(schema.parse({ ...required, typography: true }).typography, true);
+  });
+
+  test(`${name}: a non-boolean typography value fails validation`, () => {
+    assert.throws(() => schema.parse({ ...required, typography: "no" }));
+  });
+}

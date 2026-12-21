@@ -39,7 +39,9 @@ struct TypedEntryForm: View {
         .formStyle(.grouped)
     }
 
-    private var scalarFields: [ContentTypeField] { model.descriptor.fields.filter { $0.kind != .markdown } }
+    private var scalarFields: [ContentTypeField] {
+        model.descriptor.fields.filter { $0.kind != .markdown && model.showsControl(for: $0) }
+    }
     private var bodyField: ContentTypeField? { model.descriptor.fields.first { $0.kind == .markdown } }
 
     @ViewBuilder
@@ -66,6 +68,16 @@ struct TypedEntryForm: View {
             }
         case .bool:
             Toggle(label, isOn: model.boolBinding(field.name))
+        case .optionalBool:
+            VStack(alignment: .leading) {
+                OptionalFlagPicker(label: label, selection: model.optionalBoolBinding(field.name))
+                // The row is labeled with the raw key, so say what Off does (#2566).
+                if field.name == "typography" {
+                    Text("Off shows this entry exactly as written.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
         case .date, .datetime:
             DatePicker(label, selection: model.dateBinding(field.name),
                        displayedComponents: field.kind == .date ? [.date] : [.date, .hourAndMinute])
@@ -92,6 +104,22 @@ struct TypedEntryForm: View {
         panel.allowsMultipleSelection = false
         if panel.runModal() == .OK, let url = panel.url {
             model.textBinding(name).wrappedValue = url.lastPathComponent
+        }
+    }
+}
+
+/// The three-state control for an `.optionalBool` field (e.g. `typography`, #2566): "Site default"
+/// leaves the key out of the file, so the site-wide setting applies; "On" and "Off" write an
+/// explicit `true`/`false`. A plain `Toggle` can't express the first state.
+private struct OptionalFlagPicker: View {
+    let label: String
+    @Binding var selection: Bool?
+
+    var body: some View {
+        Picker(label, selection: $selection) {
+            Text("Site default").tag(Bool?.none)
+            Text("On").tag(Bool?.some(true))
+            Text("Off").tag(Bool?.some(false))
         }
     }
 }
@@ -250,6 +278,8 @@ private struct ObjectArrayEditor: View {
             }
         case .bool:
             Toggle(label, isOn: flagBinding(field.name, in: values))
+        case .optionalBool:
+            OptionalFlagPicker(label: label, selection: optionalFlagBinding(field.name, in: values))
         case .date, .datetime:
             DatePicker(label, selection: dateBinding(field.name, in: values),
                        displayedComponents: field.kind == .date ? [.date] : [.date, .hourAndMinute])
@@ -285,6 +315,13 @@ private struct ObjectArrayEditor: View {
         Binding(
             get: { if case .flag(let b)? = values.wrappedValue[name] { return b }; return false },
             set: { values.wrappedValue[name] = .flag($0) }
+        )
+    }
+
+    private func optionalFlagBinding(_ name: String, in values: Binding<[String: TypedContentEditor.FieldValue]>) -> Binding<Bool?> {
+        Binding(
+            get: { if case .optionalFlag(let b)? = values.wrappedValue[name] { return b }; return nil },
+            set: { values.wrappedValue[name] = .optionalFlag($0) }
         )
     }
 

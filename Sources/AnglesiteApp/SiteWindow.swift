@@ -1779,6 +1779,9 @@ struct SiteWindow: View {
                     }
             }
         }
+        .sheet(item: $bindableModel.designSettingsModel) { settingsModel in
+            DesignSettingsSheet(model: settingsModel, onClose: { model.designSettingsModel = nil })
+        }
         // Leaving an editor whose save failed (#2289). Unlike Revert below, Keep Editing is the
         // Return-key default: the owner didn't ask to discard anything, and the lost edits have no
         // in-app recovery — the Ban dialog's exception, with the dead Esc that comes with it. The

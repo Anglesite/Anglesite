@@ -366,6 +366,9 @@
     "A page nothing links to" : {
 
     },
+    "A page or file on your site already has this address, or may have it. Choose a different short link." : {
+
+    },
     "A password or access key" : {
 
     },
@@ -601,6 +604,9 @@
     "Add record" : {
 
     },
+    "Add to Website" : {
+
+    },
     "Add your GitHub token in Settings ▸ Advanced ▸ Credentials, then try again." : {
 
     },
@@ -608,6 +614,9 @@
 
     },
     "Added the website to your list" : {
+
+    },
+    "Added to your website at %@. It appears there after you publish." : {
 
     },
     "Adding the community to your list…" : {
@@ -1159,6 +1168,9 @@
     "Anglesite couldn't reach your site." : {
 
     },
+    "Anglesite couldn't read that file. Choose a text or Markdown file." : {
+
+    },
     "Anglesite couldn't read the DNS records for %@." : {
 
     },
@@ -1540,6 +1552,9 @@
     "Announcements" : {
 
     },
+    "Another QR code already uses this short link. Choose a different one." : {
+
+    },
     "Another site on your Cloudflare account already used this site's name, so Anglesite published it as “%@”. Visitors see this name in your site's address until you connect your own." : {
 
     },
@@ -1697,6 +1712,9 @@
     "Articles" : {
 
     },
+    "As in your design file" : {
+
+    },
     "Ask Assistant" : {
 
     },
@@ -1850,6 +1868,9 @@
     "Body" : {
 
     },
+    "Body text" : {
+
+    },
     "Body text will be hard to read" : {
 
     },
@@ -1953,6 +1974,9 @@
     "By default, Anglesite saves new and imported site packages to the Anglesite folder in iCloud Drive, falling back to `~/Sites/` when iCloud is unavailable. Override this for development or testing." : {
 
     },
+    "Click Save again to finish." : {
+
+    },
     "CMS Mode Not Available" : {
 
     },
@@ -2007,6 +2031,9 @@
     "Canvas" : {
 
     },
+    "Card background" : {
+
+    },
     "Center" : {
 
     },
@@ -2032,6 +2059,9 @@
 
     },
     "Change the destination, then click Save." : {
+
+    },
+    "Change the page later" : {
 
     },
     "Change to" : {
@@ -2218,6 +2248,9 @@
     "Choose File" : {
 
     },
+    "Choose File…" : {
+
+    },
     "Choose Image" : {
 
     },
@@ -2269,6 +2302,9 @@
     "Choose a captions file that ends in .vtt." : {
 
     },
+    "Choose a design file, for example one made with a design system generator." : {
+
+    },
     "Choose a different name for your site" : {
 
     },
@@ -2297,6 +2333,9 @@
       "comment" : "Block editor notice: the file dropped on an image is not an image."
     },
     "Choose an image to insert into this page." : {
+
+    },
+    "Choose Another File…" : {
 
     },
     "Choose another name." : {
@@ -2555,6 +2594,12 @@
     "Collection…" : {
 
     },
+    "Color" : {
+
+    },
+    "Colors" : {
+
+    },
     "Command" : {
 
     },
@@ -2792,6 +2837,9 @@
     "Copy markdown link to clipboard" : {
 
     },
+    "Corners" : {
+
+    },
     "Could be easier to find in search" : {
 
     },
@@ -2921,6 +2969,9 @@
     "Couldn't Update the Community List" : {
 
     },
+    "Couldn't add the QR code to your website." : {
+
+    },
     "Couldn't clear the stored credential." : {
 
     },
@@ -2991,6 +3042,9 @@
     "Couldn't read your contacts" : {
 
     },
+    "Couldn't read your site's redirects, so the QR code wasn't saved. Check them in Website Settings." : {
+
+    },
     "Couldn't record the syndication URLs: %@" : {
 
     },
@@ -3016,6 +3070,9 @@
 
     },
     "Couldn't update this file — see the debug log for details." : {
+
+    },
+    "Couldn't update your site's redirects. Check them in Website Settings, then try again." : {
 
     },
     "Couldn’t make this change. Try again, or dismiss it." : {
@@ -3079,6 +3136,12 @@
 
     },
     "Cut" : {
+
+    },
+    "Design" : {
+
+    },
+    "Discard your changes to the design settings?" : {
 
     },
     "DMARC reports go to this address so you'll hear about delivery problems." : {
@@ -3150,6 +3213,9 @@
     "Deselect All" : {
 
     },
+    "Design applied." : {
+
+    },
     "Design Axes" : {
 
     },
@@ -3160,6 +3226,9 @@
 
     },
     "Design It For Me" : {
+
+    },
+    "Design Settings…" : {
 
     },
     "Desktop" : {
@@ -3675,6 +3744,9 @@
     "Font" : {
 
     },
+    "Fonts" : {
+
+    },
     "For the image you just placed on this page." : {
 
     },
@@ -3777,6 +3849,9 @@
     "Go back to a version you published before." : {
 
     },
+    "Goes to %@" : {
+
+    },
     "Going back" : {
 
     },
@@ -3851,6 +3926,9 @@
     },
     "Heading order" : {
       "comment" : "Block editor, page-quality check category: headings that skip a level."
+    },
+    "Headings" : {
+
     },
     "Hero" : {
 
@@ -3952,6 +4030,9 @@
 
     },
     "If your site was edited outside Anglesite, undo that change. Then click Cancel and choose Website ▸ Apply a Theme… to try again." : {
+
+    },
+    "If your site was edited outside Anglesite, undo that change. Then click Save to try again." : {
 
     },
     "Ignore" : {
@@ -4156,6 +4237,9 @@
 
     },
     "Its files are unchanged." : {
+
+    },
+    "Its image stays in your website at %@, so pages that show it keep working." : {
 
     },
     "Join" : {
@@ -4453,6 +4537,9 @@
           }
         }
       }
+    },
+    "Main color" : {
+
     },
     "Make It a Link" : {
 
@@ -4984,6 +5071,9 @@
     "Off" : {
 
     },
+    "Off shows this entry exactly as written." : {
+
+    },
     "On" : {
 
     },
@@ -5017,7 +5107,13 @@
     "One of your redirects isn't valid, so none were saved." : {
 
     },
+    "One of your site's redirects already uses this short link. Choose a different one." : {
+
+    },
     "One per line, most preferred first. An email address, or an https:// page where reports are accepted." : {
+
+    },
+    "One rule per line. Anglesite's writing help and other tools that edit your website follow them." : {
 
     },
     "Onion Routing" : {
@@ -5227,6 +5323,9 @@
     "Page Address (Optional)" : {
 
     },
+    "Page background" : {
+
+    },
     "Pages" : {
 
     },
@@ -5322,6 +5421,9 @@
 
     },
     "Pick a color scheme" : {
+
+    },
+    "Pill buttons" : {
 
     },
     "Place" : {
@@ -5424,6 +5526,12 @@
 
     },
     "Primary color" : {
+
+    },
+    "Printed copies of this code stop working after you publish your site." : {
+
+    },
+    "Printed copies with an older short link still go to this page: %@" : {
 
     },
     "Print…" : {
@@ -5547,6 +5655,9 @@
 
     },
     "Publish your site again, then click Try Again." : {
+
+    },
+    "Publish your site before you print this code, and again after you change its page." : {
 
     },
     "Publish your site first, then click Publish DNS Records again. Mail servers read the policy from your published site." : {
@@ -6106,6 +6217,9 @@
     "Save the imported site package." : {
 
     },
+    "Save this code as an image in your website, so you can put it on a page." : {
+
+    },
     "Save this site's latest changes to its online backup" : {
 
     },
@@ -6188,6 +6302,9 @@
 
     },
     "Searching…" : {
+
+    },
+    "Secondary text" : {
 
     },
     "Secondary text on cards will be hard to read" : {
@@ -6350,6 +6467,9 @@
 
     },
     "Short description (optional)" : {
+
+    },
+    "Short link" : {
 
     },
     "Show Chat" : {
@@ -6601,6 +6721,9 @@
     "Site Unreachable" : {
 
     },
+    "Site default" : {
+
+    },
     "Site graph overview" : {
 
     },
@@ -6634,6 +6757,9 @@
     "Skipped" : {
 
     },
+    "Slightly rounded" : {
+
+    },
     "Social Media Plan" : {
 
     },
@@ -6641,6 +6767,9 @@
 
     },
     "Software or SaaS" : {
+
+    },
+    "Some colors in this file couldn't be checked for readability." : {
 
     },
     "Some email settings weren't added. Open Email Setup to add them again." : {
@@ -6666,6 +6795,12 @@
 
     },
     "Some of your site's regular checkups haven't run for a while." : {
+
+    },
+    "Some settings in this file, such as type sizes or dark-mode colors, aren't used yet." : {
+
+    },
+    "Some text will be hard to read with these colors." : {
 
     },
     "Something loads without protection" : {
@@ -6696,6 +6831,9 @@
 
     },
     "Speaks to: %@" : {
+
+    },
+    "Square" : {
 
     },
     "Squares" : {
@@ -6868,6 +7006,9 @@
     "Syndication recorded" : {
 
     },
+    "These rules aren't a simple list, so you can change them only in DESIGN.md." : {
+
+    },
     "TLS report mailbox" : {
 
     },
@@ -6974,6 +7115,9 @@
 
     },
     "The code is lighter than its background. Many phones can't scan that." : {
+
+    },
+    "The code opens a short link on your site, and the short link goes to the page. You can change the page after you print the code." : {
 
     },
     "The code's color is too close to its background to scan reliably." : {
@@ -7108,6 +7252,9 @@
     "The setting is unchanged." : {
 
     },
+    "The short link can't be the same as the page it opens." : {
+
+    },
     "The site is unchanged." : {
 
     },
@@ -7210,6 +7357,9 @@
     "This code scans correctly. Print it at least %@ wide." : {
 
     },
+    "This code's page is the short link of a QR code. Choose the page that short link goes to." : {
+
+    },
     "This comment can't be shown until your inbox is reachable." : {
 
     },
@@ -7240,6 +7390,9 @@
     "This file has characters Anglesite can't read, so it wasn't changed. Change the quotes in the file yourself." : {
 
     },
+    "This file has no colors, fonts or corner sizes that Anglesite can use." : {
+
+    },
     "This file is part of how your site is built, and Anglesite takes care of it for you. Editing it by hand is a developer tool — turn on Show Developer Tools in Settings ▸ Advanced to open it." : {
 
     },
@@ -7262,6 +7415,9 @@
 
     },
     "This is how people find and follow you across social networks. People already follow you as @%@ — switching to @%@ disconnects them; they'd need to find and follow you again under the new handle." : {
+
+    },
+    "This is the design file already in your website." : {
 
     },
     "This is your home page — search engines won't be able to crawl any page reachable only through it." : {
@@ -7538,6 +7694,9 @@
     "Type a keyword and press Return to search." : {
 
     },
+    "Type a short link after /q/. Use only letters, numbers, dashes and slashes." : {
+
+    },
     "Type the name your provider shows for this record, for example zmail or sig1._domainkey." : {
 
     },
@@ -7545,6 +7704,12 @@
 
     },
     "URL" : {
+
+    },
+    "Use a color such as #1a2b3c." : {
+
+    },
+    "Use a design file" : {
 
     },
     "UTM Codes" : {
@@ -7985,6 +8150,9 @@
     "You aren't signed in yet, and your feeds are unchanged." : {
 
     },
+    "You can still apply this design as it is." : {
+
+    },
     "You can still apply this theme as it is." : {
 
     },
@@ -8001,6 +8169,9 @@
 
     },
     "You left %@, but Anglesite couldn't remove it from its list on this Mac." : {
+
+    },
+    "Your changes are still in the form. Click Save to try again." : {
 
     },
     "Your Cloudflare account already has an AI Search setup for another site under the name Anglesite uses for %@." : {
@@ -8256,6 +8427,12 @@
 
     },
     "Your website was created, but something above needs attention before it can preview. You can open it anyway and fix it from the website window." : {
+
+    },
+    "Your website's own design file was kept as it is." : {
+
+    },
+    "Your website's own design file was kept, with its colors and fonts updated." : {
 
     },
     "Your writers keep signing in to your EmDash site as they do now. Its articles stay in EmDash, and the website shows them with the design you choose here, starting the first time you publish it." : {

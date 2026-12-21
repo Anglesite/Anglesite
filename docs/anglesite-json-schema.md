@@ -148,10 +148,16 @@ save merges over the file and a missing key would leave an earlier `false` in pl
 | `sourceCheck` | boolean | Off unless `true`. Has the safety check before publishing point out plain punctuation (straight quotes, `--`, `...`) in the site's own Markdown files under `src/content/` and `src/pages/`: one advisory per file, never a blocker (`scripts/typography-source-gate.ts`), not even under `npm run build:ci`, whose `--strict` makes every other warning a failure (`STRICT_EXEMPT_CATEGORIES` in `scripts/pre-deploy-check.ts`). Each advisory offers to fix that one file in place (`npm run typography:fix -- <file>`, or the app's Fix Punctuation button), the one time Anglesite changes the source for typography, and only when the owner asks. Ignored while typography is off. Owner switch: Settings ▸ Website ▸ Typography ▸ "Check my writing for plain quotes before publishing". |
 
 The language is the entry's `lang` frontmatter, else the site's (`.site-config` `LANG`). A
-language polytypo has no rules for gets no changes at all, rather than English rules. A blog post or
-a Markdown page under `src/pages/` opts out with `typography: false` in its frontmatter. The other
-content collections cannot opt out yet: their schemas come from the app's content-type registry,
-which has no field for it, and the build rejects the key there as unrecognized.
+language polytypo has no rules for gets no changes at all, rather than English rules. Any content
+entry (a blog post, note, article, event and the rest) or a Markdown page under `src/pages/` opts
+out with `typography: false` in its frontmatter and is then shown exactly as written. A missing key
+means on; the app's editors show it as "Site default".
+
+An EmDash site's articles get the same rules as they render, in the site's language
+(`scripts/typeset-portable-text.ts`): the article page's title, summary and body, and the titles
+and summaries on the article index, the feeds and the tag pages (their bodies and excerpts stay as
+typed, to keep those requests within a Worker's CPU time). EmDash keeps what the writer typed. A
+Worker reads this section from the copy the build bundles, so a change shows after the next deploy.
 
 ```json
 { "version": 1, "typography": { "rules": { "dashes": false } } }
