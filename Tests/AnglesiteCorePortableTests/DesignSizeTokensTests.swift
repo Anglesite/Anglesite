@@ -77,6 +77,37 @@ struct DesignSizeTokensTests {
         #expect(mapping.rejected.count == 4)
     }
 
+    @Test("line heights follow the body text size")
+    func lineHeights() {
+        // A bare number above a multiplier is pixels, as for a font size.
+        #expect(DesignDocumentTokenMapping.checked("24", as: .lineHeight) == "24px")
+        #expect(DesignDocumentTokenMapping.checked("1.5", as: .lineHeight) == "1.5")
+        #expect(DesignDocumentTokenMapping.checked("4", as: .lineHeight) == "4")
+        // `%` and `em` would resolve against the root's size on `html`; a multiplier doesn't.
+        #expect(DesignDocumentTokenMapping.checked("150%", as: .lineHeight) == "1.5")
+        #expect(DesignDocumentTokenMapping.checked("1.25em", as: .lineHeight) == "1.25")
+        #expect(DesignDocumentTokenMapping.checked("200%", as: .lineHeight) == "2")
+        #expect(DesignDocumentTokenMapping.checked("28px", as: .lineHeight) == "28px")
+        #expect(DesignDocumentTokenMapping.checked("1.5rem", as: .lineHeight) == "1.5rem")
+        #expect(DesignDocumentTokenMapping.checked("-1", as: .lineHeight) == nil)
+        let mapping = Self.mapping(["typography.body-md.fontSize": "16", "typography.body-md.lineHeight": "24"])
+        #expect(mapping.cssVars["line-height-body"] == "24px")
+    }
+
+    @Test("only real shadow layers are shadows")
+    func shadowShapes() {
+        for good in ["0 1px 2px #000", "inset 0 0 0 1px rgb(0 0 0 / 0.1)", "0 1px 2px red, 0 4px 8px 2px #0003", "1px 1px"] {
+            #expect(DesignDocumentTokenMapping.checked(good, as: .shadow) == good, "\(good)")
+        }
+        // An elevation level, a bare colour, unknown units and words are refused.
+        for bad in ["3", "#000", "2dp", "#123 foo", "0 1px 2px 3px 4px #000", "0 1px #000 #fff", "0 1px 2px,"] {
+            #expect(DesignDocumentTokenMapping.checked(bad, as: .shadow) == nil, "\(bad)")
+        }
+        let mapping = Self.mapping(["elevation.sm": "1", "elevation.md": "3"])
+        #expect(mapping.cssVars["shadow-md"] == nil)
+        #expect(mapping.rejected.map(\.tokenPath).sorted() == ["elevation.md", "elevation.sm"])
+    }
+
     @Test("none is a shadow, and zero stays unitless")
     func noneAndZero() {
         #expect(DesignDocumentTokenMapping.checked("none", as: .shadow) == "none")
@@ -115,20 +146,23 @@ struct DesignSizeTokensTests {
         #expect(mapping.unusedTokens.isEmpty)
     }
 
-    @Test("a regenerated DESIGN.md keeps the sizes global.css has and this apply doesn't set")
-    func regenerationKeepsSizes() {
+    @Test("a regenerated DESIGN.md gets the sizes global.css has and the apply doesn't set")
+    func regenerationKeepsSizes() throws {
+        let package = try DesignSettingsModelTests.package(designMD: nil, css: DesignSettingsModelTests.css
+            .replacingOccurrences(of: "  --radius-lg: 1rem;\n", with: "  --radius-lg: 1rem;\n  --font-size-body: 1.25rem;\n  --content-width: 90rem;\n  --shadow-md: 0 2px 8px #0002;\n"))
+        let vars = DesignApplyService.designContextVars(
+            ["color-primary": "#123456", "content-width": "60rem"], sourceDirectory: package.sourceURL)
+        #expect(vars["font-size-body"] == "1.25rem")
+        // The apply's own value wins; a radius is not a size token.
+        #expect(vars["content-width"] == "60rem")
+        #expect(vars["radius-md"] == nil)
         let md = DesignContextDocument.render(
-            axes: nil, cssVars: ["color-primary": "#123456"], brandVoicePreamble: nil,
-            freedesignmdSystem: nil, appliedThemeOrPackID: "warm")
-        let css = ["color-primary": "#123456", "font-size-body": "1.25rem", "content-width": "90rem", "radius-md": "1rem"]
-        let merged = DesignApplyService.withSizeTokens(md, from: css, except: ["color-primary": "#123456", "content-width": "90rem"])
-        let doc = DesignDocumentParser.parse(merged)
-        #expect(doc.tokens["typography.body-md.fontSize"] == "1.25rem")
-        // This apply set the width itself; the radius is not a size token.
-        #expect(doc.tokens["layout.content-width"] == nil)
-        #expect(doc.tokens["rounded.md"] == nil)
-        #expect(GeneratedDesignDocument.isOwned(merged))
-        #expect(DesignApplyService.withSizeTokens(md, from: ["color-primary": "#123456"], except: [:]) == md)
+            axes: nil, cssVars: vars, brandVoicePreamble: nil, freedesignmdSystem: nil, appliedThemeOrPackID: "warm")
+        // The front matter and the tables come from the same values.
+        #expect(DesignDocumentParser.parse(md).tokens["typography.body-md.fontSize"] == "1.25rem")
+        #expect(md.contains("| `--font-size-body` | `1.25rem` |"))
+        #expect(md.contains("## Elevation & Depth"))
+        #expect(md.contains("| `--content-width` | `60rem` |"))
     }
 
     // MARK: - Design Settings

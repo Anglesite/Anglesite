@@ -58,7 +58,10 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
         /// A length where a bare number means pixels, as design.md tools often write a font size
         /// or a width (`fontSize: 16`); `16` becomes `16px`, which CSS needs.
         case size
-        /// A unitless number (`1.5`) or a length, as `line-height` takes.
+        /// A line height, written back as a multiplier (`1.5`) or a fixed length. A bare number
+        /// above ``maxLineHeightMultiplier`` is pixels (`lineHeight: 24` beside `fontSize: 16`),
+        /// and `150%` or `1.5em` become `1.5`, so the height follows the body text size rather
+        /// than the root's.
         case lineHeight
         /// `none`, or one or more `box-shadow` layers of lengths and colours.
         case shadow
@@ -219,33 +222,77 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
             guard isLength(value), !value.hasPrefix("-") else { return nil }
             return value.allSatisfy({ $0.isNumber || $0 == "." }) && Double(value) != 0 ? value + "px" : value
         case .lineHeight:
-            // `isLength` also takes a bare number, which is what a line height usually is.
-            return isLength(value) && !value.hasPrefix("-") ? value : nil
+            guard isLength(value), !value.hasPrefix("-") else { return nil }
+            if let number = Double(value) {
+                return number > maxLineHeightMultiplier ? value + "px" : value
+            }
+            for (unit, scale) in [("%", 100.0), ("em", 1.0)] where value.hasSuffix(unit) && !value.hasSuffix("rem") {
+                guard let number = Double(value.dropLast(unit.count)) else { return nil }
+                return multiplier(number / scale)
+            }
+            return value
         case .shadow: return isShadow(value) ? value : nil
         }
     }
 
-    /// `none`, or comma-separated `box-shadow` layers built only from lengths, the word `inset`
-    /// and colours — the same characters and functions ``isColor(_:)`` allows, so a value can
-    /// never load a URL or reach outside the declaration.
+    /// The largest bare number read as a line-height multiplier; a larger one is pixels.
+    static let maxLineHeightMultiplier = 4.0
+
+    /// `number` as a plain multiplier, without a trailing `.0`.
+    static func multiplier(_ number: Double) -> String {
+        let rounded = (number * 10_000).rounded() / 10_000
+        return rounded == rounded.rounded() ? String(Int(rounded)) : String(rounded)
+    }
+
+    /// `none`, or comma-separated `box-shadow` layers: each one 2 to 4 lengths, an optional
+    /// `inset` and at most one colour that passes ``isColor(_:)``. A value can therefore never
+    /// load a URL or reach outside the declaration, and an elevation level such as `3` is
+    /// refused rather than written as a shadow the browser drops.
     static func isShadow(_ value: String) -> Bool {
         if value.lowercased() == "none" { return true }
-        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,%/ +-#()")
-        guard value.unicodeScalars.allSatisfy({ allowed.contains($0) }) else { return false }
-        var depth = 0
-        var word = ""
-        for c in value {
-            if c == "(" {
-                // Only colour functions may open a bracket.
-                let functions = ["rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch", "color", "color-mix"]
-                guard functions.contains(word.lowercased()) else { return false }
-                depth += 1
+        guard let layers = splitTopLevel(value, on: ","), !layers.isEmpty else { return false }
+        return layers.allSatisfy(isShadowLayer)
+    }
+
+    /// One `box-shadow` layer; see ``isShadow(_:)``.
+    static func isShadowLayer(_ layer: String) -> Bool {
+        guard let parts = splitTopLevel(layer, on: " ") else { return false }
+        var lengths = 0
+        var colors = 0
+        var insets = 0
+        for part in parts where !part.isEmpty {
+            if part.lowercased() == "inset" {
+                insets += 1
+            } else if isLength(part) {
+                lengths += 1
+            } else if isColor(part) {
+                colors += 1
+            } else {
+                return false
             }
-            if c == ")" { depth -= 1; if depth < 0 { return false } }
-            word = c.isLetter || c == "-" ? word + String(c) : ""
         }
-        // At least one length, as every shadow layer has its offsets.
-        return depth == 0 && value.contains(where: \.isNumber)
+        return (2...4).contains(lengths) && colors <= 1 && insets <= 1
+    }
+
+    /// `value` split on `separator` outside brackets, each part trimmed; `nil` when the
+    /// brackets don't balance.
+    static func splitTopLevel(_ value: String, on separator: Character) -> [String]? {
+        var parts: [String] = []
+        var current = ""
+        var depth = 0
+        for c in value {
+            if c == "(" { depth += 1 }
+            if c == ")" { depth -= 1; if depth < 0 { return nil } }
+            if c == separator, depth == 0 {
+                parts.append(current.trimmingCharacters(in: .whitespaces))
+                current = ""
+            } else {
+                current.append(c)
+            }
+        }
+        guard depth == 0 else { return nil }
+        parts.append(current.trimmingCharacters(in: .whitespaces))
+        return parts
     }
 
     /// Hex, a named colour, or a CSS colour function (`rgb()`, `oklch()`, `color-mix()`, …)

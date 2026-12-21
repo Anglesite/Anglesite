@@ -124,12 +124,13 @@ a:hover {
   background-color: var(--color-link);
   color: var(--color-background);
   border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-sm, none);
   transform: translateY(calc(-100% - var(--spacing-unit) * 4));
 }
 
+/* The shadow only while shown: a large one would reach past the hidden link's edge. */
 .skip-link:focus {
   transform: none;
+  box-shadow: var(--shadow-sm, none);
 }
 
 main {

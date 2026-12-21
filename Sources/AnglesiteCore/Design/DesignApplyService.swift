@@ -143,17 +143,14 @@ public enum DesignApplyService {
             GeneratedDesignDocument.isOwned($0) && DesignDocumentSync.matches($0, cssVars: rootVars(in: cssBefore))
         } ?? true
 
-        // global.css as this apply leaves it.
-        var updatedCSS = cssBefore
         if !input.cssVars.isEmpty {
             let cssURL = sourceDirectory.appendingPathComponent(globalCSSRelativePath)
             guard let original = try? String(contentsOf: cssURL, encoding: .utf8) else {
                 return .failure(.missingGlobalCSS)
             }
-            guard let upserted = upsertRootVars(input.cssVars, in: original) else {
+            guard let updatedCSS = upsertRootVars(input.cssVars, in: original) else {
                 return .failure(.missingRootBlock)
             }
-            updatedCSS = upserted
             do {
                 try updatedCSS.write(to: cssURL, atomically: true, encoding: .utf8)
             } catch {
@@ -186,8 +183,7 @@ public enum DesignApplyService {
 
             if let designContextMarkdown = input.designContextMarkdown, designIsRegenerable {
                 try fileManager.createDirectory(at: sourceDirectory, withIntermediateDirectories: true)
-                let regenerated = withSizeTokens(designContextMarkdown, from: rootVars(in: updatedCSS), except: input.cssVars)
-                try regenerated.write(to: designURL, atomically: true, encoding: .utf8)
+                try designContextMarkdown.write(to: designURL, atomically: true, encoding: .utf8)
                 written.append(designContextRelativePath)
             } else if let existingDesign {
                 // A DESIGN.md the owner wrote, imported or edited keeps its text; only the tokens
@@ -241,22 +237,26 @@ public enum DesignApplyService {
         return nil
     }
 
+    /// `applied` plus the site's text sizes, shadows and page width that `applied` doesn't set
+    /// (``DesignDocumentTokenMapping``'s size slots), read from `global.css` — the values to
+    /// render a `DESIGN.md` from. A theme or an interview sets only colours, fonts and shapes, so
+    /// without this a regenerated `DESIGN.md` would drop a text size chosen in Design Settings.
+    ///
+    /// - Parameters:
+    ///   - applied: The template values a design apply is about to write.
+    ///   - sourceDirectory: The site's `Source/` folder.
+    /// - Returns: `applied`, with the site's size tokens added.
+    public static func designContextVars(_ applied: [String: String], sourceDirectory: URL) -> [String: String] {
+        let css = (try? String(contentsOf: sourceDirectory.appendingPathComponent(globalCSSRelativePath), encoding: .utf8)) ?? ""
+        let sizeKeys = Set(DesignDocumentTokenMapping.sizeSlots.map(\.cssVar))
+        return applied.merging(rootVars(in: css).filter { sizeKeys.contains($0.key) }) { applied, _ in applied }
+    }
+
     /// The `--name: value;` declarations of the first top-level `:root` block in `css`, keyed
     /// without `--`. Comments go first, since they can hold `;` and `:` of their own.
     ///
     /// - Parameter css: A stylesheet, usually the site's `global.css`.
     /// - Returns: Name → value; empty when there is no `:root` block.
-    /// `markdown` with the site's text sizes, shadows and page width added to its tokens
-    /// (``DesignDocumentTokenMapping``'s size slots) — the ones `global.css` holds and this apply
-    /// doesn't set. A theme or an interview sets only colours, fonts and shapes, so without this a
-    /// regenerated `DESIGN.md` would drop a text size the owner chose in Design Settings.
-    static func withSizeTokens(_ markdown: String, from cssVars: [String: String], except applied: [String: String]) -> String {
-        let sizeKeys = Set(DesignDocumentTokenMapping.sizeSlots.map(\.cssVar))
-        let extra = cssVars.filter { sizeKeys.contains($0.key) && applied[$0.key] == nil }
-        guard !extra.isEmpty else { return markdown }
-        return DesignDocumentEditor.settingValues(markdown, DesignDocumentSync.values(for: extra, in: markdown))
-    }
-
     public static func rootVars(in css: String) -> [String: String] {
         let stripped = css.replacingOccurrences(of: #"/\*[\s\S]*?\*/"#, with: "", options: .regularExpression)
         guard let open = stripped.range(of: ":root {") ?? stripped.range(of: ":root{"),
