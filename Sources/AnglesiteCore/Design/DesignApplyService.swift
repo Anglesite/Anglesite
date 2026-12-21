@@ -94,7 +94,9 @@ public enum DesignApplyService {
         if !input.cssVars.isEmpty { paths.append(globalCSSRelativePath) }
         if input.rationaleMarkdown != nil { paths.append(rationaleRelativePath) }
         paths.append(brandRelativePath)
-        if input.designContextMarkdown != nil { paths.append(designContextRelativePath) }
+        // DESIGN.md is (re)generated when the caller renders one, and an existing one has its
+        // tokens kept in step whenever CSS changes (#2555).
+        if input.designContextMarkdown != nil || !input.cssVars.isEmpty { paths.append(designContextRelativePath) }
         if input.productContextMarkdown != nil { paths.append(productContextRelativePath) }
         return paths
     }
@@ -123,6 +125,17 @@ public enum DesignApplyService {
         // Skip the global.css read/upsert/write entirely in that case: there is nothing to
         // change, so this flow must not hard-fail just because global.css or its `:root` block
         // is missing or malformed.
+        //
+        // Read before anything is written: whether the site's DESIGN.md still says only what
+        // global.css says decides below whether it may be regenerated (#2555).
+        let designURL = sourceDirectory.appendingPathComponent(designContextRelativePath)
+        let existingDesign = try? String(contentsOf: designURL, encoding: .utf8)
+        let cssBefore = (try? String(
+            contentsOf: sourceDirectory.appendingPathComponent(globalCSSRelativePath), encoding: .utf8)) ?? ""
+        let designIsRegenerable = existingDesign.map {
+            GeneratedDesignDocument.isOwned($0) && DesignDocumentSync.matches($0, cssVars: rootVars(in: cssBefore))
+        } ?? true
+
         if !input.cssVars.isEmpty {
             let cssURL = sourceDirectory.appendingPathComponent(globalCSSRelativePath)
             guard let original = try? String(contentsOf: cssURL, encoding: .utf8) else {
@@ -159,11 +172,23 @@ public enum DesignApplyService {
             }
             written.append(brandRelativePath)
 
-            if let designContextMarkdown = input.designContextMarkdown {
-                if let notice = try writeGeneratedDocument(
-                    designContextMarkdown, relativePath: designContextRelativePath,
-                    to: sourceDirectory, fileManager: fileManager, written: &written
-                ) { notices.append(notice) }
+            if let designContextMarkdown = input.designContextMarkdown, designIsRegenerable {
+                try fileManager.createDirectory(at: sourceDirectory, withIntermediateDirectories: true)
+                try designContextMarkdown.write(to: designURL, atomically: true, encoding: .utf8)
+                written.append(designContextRelativePath)
+            } else if let existingDesign {
+                // A DESIGN.md the owner wrote, imported or edited keeps its text; only the tokens
+                // it already has follow the new values, so it never goes stale (#2555).
+                let synced = DesignDocumentSync.updatingExistingTokens(existingDesign, to: input.cssVars)
+                if synced != existingDesign {
+                    try synced.write(to: designURL, atomically: true, encoding: .utf8)
+                    written.append(designContextRelativePath)
+                }
+                if input.designContextMarkdown != nil {
+                    notices.append(synced != existingDesign
+                        ? "\(designContextRelativePath) has been edited by hand — only its design values were updated."
+                        : "\(designContextRelativePath) has been edited by hand — leaving it as-is.")
+                }
             }
             if let productContextMarkdown = input.productContextMarkdown {
                 if let notice = try writeGeneratedDocument(
@@ -194,6 +219,26 @@ public enum DesignApplyService {
         try markdown.write(to: url, atomically: true, encoding: .utf8)
         written.append(relativePath)
         return nil
+    }
+
+    /// The `--name: value;` declarations of the first top-level `:root` block in `css`, keyed
+    /// without `--`. Comments go first, since they can hold `;` and `:` of their own.
+    ///
+    /// - Parameter css: A stylesheet, usually the site's `global.css`.
+    /// - Returns: Name → value; empty when there is no `:root` block.
+    public static func rootVars(in css: String) -> [String: String] {
+        let stripped = css.replacingOccurrences(of: #"/\*[\s\S]*?\*/"#, with: "", options: .regularExpression)
+        guard let open = stripped.range(of: ":root {") ?? stripped.range(of: ":root{"),
+              let close = stripped[open.upperBound...].firstIndex(of: "}") else { return [:] }
+        var vars: [String: String] = [:]
+        for declaration in stripped[open.upperBound..<close].split(separator: ";") {
+            let parts = declaration.split(separator: ":", maxSplits: 1)
+            guard parts.count == 2 else { continue }
+            let key = parts[0].trimmingCharacters(in: .whitespacesAndNewlines)
+            guard key.hasPrefix("--") else { continue }
+            vars[String(key.dropFirst(2))] = parts[1].trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return vars
     }
 
     /// Tokens that belong to the template's dark palette, `@media (prefers-color-scheme: dark)

@@ -204,6 +204,11 @@ struct ThemeApplyWizard: View {
             .font(.caption)
             .foregroundStyle(.secondary)
         }
+        if !model.uncheckedColorSlots.isEmpty {
+            Text("Some colors in this file couldn't be checked for readability.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
     }
 
     private var applyingStep: some View {

@@ -165,12 +165,30 @@ public final class ThemeApplyWizardModel: Identifiable {
     /// Reads the site's own `Source/DESIGN.md` as the design to apply — the file an owner, an
     /// outside agent or a generator such as the Kunu Labs one put there. Leaves ``designFile`` as
     /// it is when the site has no such file, or only the copy Anglesite generated from the
-    /// current theme (applying that would change nothing).
+    /// current theme, or a file whose values `global.css` already has (applying either would
+    /// change nothing).
     public func loadSiteDesignFile() {
         let url = package.sourceURL.appendingPathComponent(DesignApplyService.designContextRelativePath)
         guard let markdown = try? String(contentsOf: url, encoding: .utf8),
               !GeneratedDesignDocument.isOwned(markdown) else { return }
+        let css = (try? String(
+            contentsOf: package.sourceURL.appendingPathComponent(DesignApplyService.globalCSSRelativePath),
+            encoding: .utf8)) ?? ""
+        guard !DesignDocumentSync.matches(markdown, cssVars: DesignApplyService.rootVars(in: css)) else { return }
         designFile = DesignFile(fileName: "DESIGN.md", markdown: markdown, isSiteFile: true)
+    }
+
+    /// Colour slots filled from the design file with a value the readability check can't
+    /// measure (a named colour, `rgb()`, `oklch()`…), sorted. The review step says these
+    /// weren't checked, so an empty ``contrastFindings`` isn't read as "all readable".
+    public var uncheckedColorSlots: [String] {
+        guard source == .designFile, let designFile else { return [] }
+        return designFile.mapping.cssVars
+            .filter { key, value in
+                key.hasPrefix("color-") && !DesignDocumentTokenMapping.isCheckableHex(effectiveCSSVars[key] ?? value)
+            }
+            .map(\.key)
+            .sorted()
     }
 
     /// Unreadable colour pairings in ``effectiveCSSVars`` (#2021) — recomputed from the tokens
@@ -343,15 +361,19 @@ public final class ThemeApplyWizardModel: Identifiable {
                 applyResult = .failure(.writeFailed(message: "No design file selected to apply.", partiallyWritten: []))
                 return
             }
-            // The file itself becomes the site's DESIGN.md when it came from outside the site.
+            // The file itself becomes the site's DESIGN.md when it came from outside the site,
+            // with any readability fixes accepted here written into its own tokens.
             // `DesignApplyService` still writes it only over a missing or generated file, so an
-            // owner's hand-written DESIGN.md is never replaced (it shows up in skippedNotices).
+            // owner's hand-written DESIGN.md is never replaced (only its tokens follow the new
+            // values). The site's own file gets the same token sync from the service.
+            let cssVars = effectiveCSSVars
             let input = DesignApplyInput(
-                cssVars: effectiveCSSVars,
+                cssVars: cssVars,
                 rationaleMarkdown: nil,
                 brandSummary: designFile.document.description ?? "Applied the design file \(designFile.fileName).",
                 sourceLabel: "Design file: \(designFile.document.name ?? designFile.fileName)",
-                designContextMarkdown: designFile.isSiteFile ? nil : designFile.markdown
+                designContextMarkdown: designFile.isSiteFile
+                    ? nil : DesignDocumentSync.updatingExistingTokens(designFile.markdown, to: cssVars)
             )
             applyResult = DesignApplyService.apply(input, to: package)
         case nil:
