@@ -211,5 +211,9 @@ struct EmDashOverlayTemplateTests {
         #expect(siteConfig.contains("__ANGLESITE_SITE_CONFIG__"))
         let utm = try String(contentsOf: Self.template.appendingPathComponent("src/lib/utm-codes.ts"), encoding: .utf8)
         #expect(utm.contains("__ANGLESITE_UTM_CODES__"))
+        // #2557: the article pages typeset with the owner's typography switches, not the defaults.
+        #expect(config.contains("__ANGLESITE_TYPOGRAPHY__: typographySettingText()"))
+        let typography = try String(contentsOf: Self.template.appendingPathComponent("scripts/typography.ts"), encoding: .utf8)
+        #expect(typography.contains("__ANGLESITE_TYPOGRAPHY__"))
     }
 }

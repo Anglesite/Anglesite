@@ -148,6 +148,12 @@ a Markdown page under `src/pages/` opts out with `typography: false` in its fron
 content collections cannot opt out yet: their schemas come from the app's content-type registry,
 which has no field for it, and the build rejects the key there as unrecognized.
 
+An EmDash site's articles get the same rules as they render, in the site's language
+(`scripts/typeset-portable-text.ts`): the article page's title, summary and body, and the titles
+and summaries on the article index, the feeds and the tag pages (their bodies and excerpts stay as
+typed, to keep those requests within a Worker's CPU time). EmDash keeps what the writer typed. A
+Worker reads this section from the copy the build bundles, so a change shows after the next deploy.
+
 ```json
 { "version": 1, "typography": { "rules": { "dashes": false } } }
 ```

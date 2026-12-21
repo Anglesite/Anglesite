@@ -27,6 +27,7 @@
  * Keystatic edits git-backed content, which an EmDash site has none of, so it is left out.
  */
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "astro/config";
 import type { AstroIntegration, AstroUserConfig } from "astro";
@@ -95,19 +96,71 @@ function siteFile(name: string): string | undefined {
 }
 
 /**
+ * `anglesite.json`'s `typography` value as JSON text, or `undefined` when it has none (#2557).
+ * Only that one section is bundled: it is all the article pages read from the file, and the rest
+ * of `anglesite.json` has no business in the server bundle. A file that isn't valid JSON bundles
+ * nothing, so the Worker uses the defaults, as the build does (`readAnglesiteConfig` warns).
+ */
+function typographySettingText(): string | undefined {
+  const text = siteFile("anglesite.json");
+  if (text === undefined) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(text);
+    const value = typeof parsed === "object" && parsed !== null ? (parsed as { typography?: unknown }).typography : undefined;
+    return value === undefined ? undefined : JSON.stringify(value);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Where `polytypo/text` comes from (#2557). The article pages typeset through
+ * `scripts/typography.ts`, which imports it. The app syncs those files into an existing site
+ * before the site's next dependency update installs polytypo, so until then the import points at
+ * `scripts/polytypo-text-fallback.ts`, which leaves every page's text as written.
+ */
+function polytypoAlias(): Array<{ find: RegExp; replacement: string }> {
+  try {
+    createRequire(import.meta.url).resolve("polytypo/text");
+    return [];
+  } catch {
+    return [
+      {
+        find: /^polytypo\/text$/,
+        replacement: fileURLToPath(new URL("./scripts/polytypo-text-fallback.ts", import.meta.url)),
+      },
+    ];
+  }
+}
+
+/** The template config's Vite aliases (an object or a list) as a list, so ours can be added. */
+function templateAliases(): Array<{ find: string | RegExp; replacement: string }> {
+  const alias = anglesite.vite?.resolve?.alias;
+  if (alias === undefined) return [];
+  if (Array.isArray(alias)) return alias as Array<{ find: string | RegExp; replacement: string }>;
+  return Object.entries(alias as Record<string, string>).map(([find, replacement]) => ({ find, replacement }));
+}
+
+/**
  * The site files the template reads while rendering, captured into the server bundle (#2133).
  * Pages and feeds that render on request run in a Worker, which has no site files, so
- * `readConfig` (`.site-config`) and `readUTMCodes` (`utm-codes.json`) fall back to these. Vite
- * treats a `define` value as an expression, hence the string literal. The deploy gate scans the
- * server bundle, so a secret pasted into either file is refused like any other.
+ * `readConfig` (`.site-config`), `readUTMCodes` (`utm-codes.json`) and the typography settings
+ * (`anglesite.json`'s `typography`, #2557) fall back to these. Vite treats a `define` value as an
+ * expression, hence the string literal. The deploy gate scans the server bundle, so a secret
+ * pasted into either file is refused like any other.
  *
  * The copy is taken when this config loads, so it is only a fallback: a dev server, and the
  * `astro build` prerender, still read the files themselves, and a Worker sees an edit after the
  * next build and deploy. Each module that reads a value declares its global (`declare const` in
- * `scripts/config.ts` and `src/lib/utm-codes.ts`), so `astro check` passes in the site too.
+ * `scripts/config.ts`, `scripts/typography.ts` and `src/lib/utm-codes.ts`), so `astro check`
+ * passes in the site too.
  */
 function bundledSiteFiles(): Record<string, string> {
-  const files = { __ANGLESITE_SITE_CONFIG__: siteFile(".site-config"), __ANGLESITE_UTM_CODES__: siteFile("utm-codes.json") };
+  const files = {
+    __ANGLESITE_SITE_CONFIG__: siteFile(".site-config"),
+    __ANGLESITE_UTM_CODES__: siteFile("utm-codes.json"),
+    __ANGLESITE_TYPOGRAPHY__: typographySettingText(),
+  };
   return Object.fromEntries(
     Object.entries(files).map(([name, text]) => [name, text === undefined ? "undefined" : JSON.stringify(text)]),
   );
@@ -123,7 +176,11 @@ const templateIntegrations = [anglesite.integrations ?? []]
 const config: AstroUserConfig = {
   ...anglesite,
   adapter: cloudflare(),
-  vite: { ...anglesite.vite, define: { ...anglesite.vite?.define, ...bundledSiteFiles() } },
+  vite: {
+    ...anglesite.vite,
+    define: { ...anglesite.vite?.define, ...bundledSiteFiles() },
+    resolve: { ...anglesite.vite?.resolve, alias: [...templateAliases(), ...polytypoAlias()] },
+  },
   ...(stagedWorkerCacheEnabled() ? { cache: { provider: cacheCloudflare() } } : {}),
   integrations: [
     ...templateIntegrations,

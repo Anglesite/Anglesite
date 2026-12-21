@@ -1,15 +1,17 @@
-// Declarations for the two typography packages (#2557), typed to the surface `typography.ts`
-// and `remark-typography.ts` use. TypeScript prefers an ambient `declare module` over a package's
-// own types, so these are what the two scripts are checked against even where the packages are
-// installed: keep them in step with polytypo's API when bumping it (as `co2.d.ts` does for
-// @tgwf/co2). The scripts' tests run against the real packages.
+// Declarations for the two typography packages (#2557), typed to the surface the typography
+// scripts (`typography.ts`, `typeset-portable-text.ts`, `remark-typography.ts`) use. TypeScript
+// prefers an ambient `declare module` over a package's own types, so these are what the scripts
+// are checked against even where the packages are installed: keep them in step with polytypo's
+// API when bumping it (as `co2.d.ts` does for @tgwf/co2). The scripts' tests run against the real
+// packages.
 //
-// Why: both scripts are app-owned, so the app syncs them into every existing site, while the
+// Why: the scripts are app-owned, so the app syncs them into every existing site, while the
 // packages only arrive once the owner accepts the dependency-sync offer. `astro check` (the
 // first step of `npm run build`) type-checks every file under `scripts/`, imported or not, so
-// without these a site in between would fail its build with TS2307. Nothing imports the two
-// scripts on such a site, so there is no runtime gap to cover. `typography-shim.test.ts` checks
-// both files type-check with the packages hidden.
+// without these a site in between would fail its build with TS2307. On a Markdown site nothing
+// imports the scripts until its own config does; an EmDash site's article pages do, so its Astro
+// config points `polytypo/text` at `polytypo-text-fallback.ts` until polytypo is installed.
+// `typography-shim.test.ts` checks the scripts type-check with the packages hidden.
 declare module "polytypo" {
   export type RuleId =
     | "spaces"
@@ -26,12 +28,28 @@ declare module "polytypo" {
 
 declare module "polytypo/text" {
   import type { RuleId } from "polytypo";
+  /** A stretch of the input, in code points, `[start, end)`, that is never edited. */
+  export interface ProtectRange {
+    readonly start: number;
+    readonly end: number;
+  }
   export interface TextOptions {
     locale: string;
     rules?: Partial<Record<RuleId, boolean>>;
     narrowNbsp?: "narrow" | "nbsp";
+    /** Ascending, non-overlapping ranges the rules see as opaque content (text mode only). */
+    protect?: readonly ProtectRange[];
+  }
+  /** One edit `transform` would make. Offsets are code-point offsets into the input. */
+  export interface Change {
+    readonly ruleId: RuleId;
+    readonly start: number;
+    readonly end: number;
+    readonly before: string;
+    readonly after: string;
   }
   export function transform(input: string, options: TextOptions): string;
+  export function analyze(input: string, options: TextOptions): Change[];
 }
 
 declare module "remark-polytypo" {

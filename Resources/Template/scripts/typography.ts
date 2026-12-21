@@ -6,7 +6,8 @@
  * a `.md` file keeps the plain quotes its owner typed and git diffs stay readable.
  *
  * This module decides *whether* and *how* an entry is typeset, and typesets plain strings such as
- * titles and descriptions (`typeset`). `remark-typography.ts` does the Markdown body.
+ * titles and descriptions (`typeset`). `remark-typography.ts` does the Markdown body, and
+ * `typeset-portable-text.ts` an EmDash article's Portable Text body.
  *
  * Settings live in `anglesite.json` (docs/anglesite-json-schema.md ▸ Typography):
  *
@@ -19,6 +20,8 @@
  * polytypo has no rules for (it never falls back to English) gets no changes at all: English
  * quotes in a Japanese page would be wrong, not just unstyled.
  */
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import { transform } from "polytypo/text";
 import type { RuleId } from "polytypo";
 import { readAnglesiteConfig, type AnglesiteTypographyConfig } from "./anglesite-config";
@@ -159,13 +162,46 @@ interface SiteSettings {
 
 let siteSettings: SiteSettings | undefined;
 
+/**
+ * `anglesite.json`'s `typography` value as JSON text, as it was when the server bundle was built,
+ * for pages that render on request in a Worker, which has no site files to read (an EmDash
+ * site's articles). An EmDash site's Astro config defines it, like `__ANGLESITE_SITE_CONFIG__`
+ * in `config.ts`; anywhere else it is undefined and `anglesite.json` is read instead.
+ */
+declare const __ANGLESITE_TYPOGRAPHY__: string | undefined;
+
+/** The bundled `typography` value, or `undefined` when there is none or it isn't JSON. */
+export function bundledTypography(text: string | undefined): TypographySetting {
+  if (text === undefined) return undefined;
+  try {
+    return JSON.parse(text) as TypographySetting;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The site's `typography` setting: `anglesite.json` when the site has one here, else the bundled copy. */
+function readTypographySetting(cwd: string): TypographySetting {
+  if (existsSync(resolve(cwd, "anglesite.json"))) return readAnglesiteConfig(cwd).typography;
+  return bundledTypography(typeof __ANGLESITE_TYPOGRAPHY__ === "string" ? __ANGLESITE_TYPOGRAPHY__ : undefined);
+}
+
 /** This build's typography settings and site language, read once per site root. */
 function currentSiteSettings(): SiteSettings {
   const cwd = process.cwd();
   if (siteSettings === undefined || siteSettings.cwd !== cwd) {
-    siteSettings = { cwd, config: readAnglesiteConfig(cwd).typography, lang: siteLang() };
+    siteSettings = { cwd, config: readTypographySetting(cwd), lang: siteLang() };
   }
   return siteSettings;
+}
+
+/**
+ * How to typeset one entry with this site's settings, or `null` to leave it alone. `typeset`
+ * uses it for plain strings; `typeset-portable-text.ts` uses it for an EmDash article's body.
+ */
+export function typographyFor(entry?: TypographyEntryFields): ResolvedTypography | null {
+  const settings = currentSiteSettings();
+  return resolveTypography(settings.config, entry, settings.lang);
 }
 
 /**
@@ -178,8 +214,7 @@ function currentSiteSettings(): SiteSettings {
  */
 export function typeset<T extends string | undefined | null>(text: T, entry?: TypographyEntryFields): T {
   if (typeof text !== "string" || text === "") return text;
-  const settings = currentSiteSettings();
-  const resolved = resolveTypography(settings.config, entry, settings.lang);
+  const resolved = typographyFor(entry);
   if (resolved === null) return text;
   return transform(text, { locale: resolved.locale, rules: resolved.rules }) as T;
 }
