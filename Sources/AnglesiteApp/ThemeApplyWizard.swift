@@ -225,9 +225,15 @@ struct ThemeApplyWizard: View {
                         .labelStyle(.status(.success))
                 }
                 if model.source == .designFile, !applied.skippedNotices.isEmpty {
-                    Text("Your website's own design file was kept as it is.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                    Group {
+                        if applied.writtenFiles.contains("DESIGN.md") {
+                            Text("Your website's own design file was kept, with its colors and fonts updated.")
+                        } else {
+                            Text("Your website's own design file was kept as it is.")
+                        }
+                    }
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
                 }
                 Button("Done") { onDone() }
             case .failure(let error):
