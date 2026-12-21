@@ -146,7 +146,7 @@ The language is the entry's `lang` frontmatter, else the site's (`.site-config` 
 language polytypo has no rules for gets no changes at all, rather than English rules. A blog post or
 a Markdown page under `src/pages/` opts out with `typography: false` in its frontmatter. The other
 content collections cannot opt out yet: their schemas come from the app's content-type registry,
-which has no field for it.
+which has no field for it, and the build rejects the key there as unrecognized.
 
 ```json
 { "version": 1, "typography": { "rules": { "dashes": false } } }
