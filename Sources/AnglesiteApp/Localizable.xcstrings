@@ -1192,6 +1192,9 @@
     "Anglesite couldn't read this site's history. Your site on this Mac is unchanged." : {
 
     },
+    "Anglesite couldn't read this site's settings file, so typography can't be changed right now." : {
+
+    },
     "Anglesite couldn't read this site's settings." : {
 
     },
@@ -5802,6 +5805,9 @@
 
     },
     "Rename…" : {
+
+    },
+    "Reopen these settings once the file is fixed." : {
 
     },
     "Replace" : {

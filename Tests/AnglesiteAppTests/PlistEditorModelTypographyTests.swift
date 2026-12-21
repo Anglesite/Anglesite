@@ -116,6 +116,42 @@ struct PlistEditorModelTypographyTests {
         #expect(model.typographyError != nil)
     }
 
+    @Test("a file that doesn't load locks the group, and a rule change can't turn typography on")
+    func unreadableFileRefusesWrites() async throws {
+        // Another section's value has the wrong type, so the whole file fails to load and
+        // `typography` reads nil (on). Writing a rule over that would replace the `false`.
+        let json = #"{"version":1,"deployTarget":5,"typography":false}"#
+        let model = try makeModel(anglesiteJSON: json)
+        await model.load()
+        #expect(model.typographyLoadFailed)
+        #expect(model.typographyError != nil)
+
+        model.setTypographyRule("dashes", enabled: false)
+
+        let fileURL = model.sourceDirectory.appendingPathComponent("anglesite.json")
+        #expect(try String(contentsOf: fileURL, encoding: .utf8) == json, "nothing was written")
+        #expect(model.typographyLoadFailed)
+        #expect(model.typographyError != nil)
+    }
+
+    @Test("a file that stops loading after the pane opened refuses the write")
+    func fileBrokenAfterLoadRefusesWrite() async throws {
+        let model = try makeModel(anglesiteJSON: #"{"version":1,"typography":false}"#)
+        await model.load()
+        #expect(!model.typographyLoadFailed)
+        #expect(!model.typographyEnabled)
+
+        let broken = #"{"version":1,"deployTarget":5,"typography":false}"#
+        let fileURL = model.sourceDirectory.appendingPathComponent("anglesite.json")
+        try broken.write(to: fileURL, atomically: true, encoding: .utf8)
+        model.setTypographyRule("dashes", enabled: false)
+
+        #expect(try String(contentsOf: fileURL, encoding: .utf8) == broken, "nothing was written")
+        #expect(model.typographyLoadFailed)
+        #expect(model.typographyError != nil)
+        #expect(!model.typographyEnabled, "the switch still shows what was loaded")
+    }
+
     @Test("the rule rows hold every rule the template knows, once")
     func ruleRowsCoverEveryRule() {
         let flattened = PlistEditorModel.typographyRuleRows.flatMap { $0 }

@@ -71,6 +71,11 @@ final class PlistEditorModel {
     /// The owner summary of `typographyFailure`; `typographyErrorDetail` holds its Show Details text (#2292).
     var typographyError: String? { typographyFailure?.summary }
     var typographyErrorDetail: String? { typographyFailure?.detail }
+    /// Set when `anglesite.json` exists but doesn't load (for example, another section has a
+    /// value of the wrong type). `typography` then reads `nil`, which would show the switch on
+    /// whatever the file says, so the group is disabled and nothing is written until the pane
+    /// is reopened over a file that loads.
+    private(set) var typographyLoadFailed = false
     var analyticsSettings = WebsiteAnalyticsAsset.Settings() {
         didSet {
             if oldValue.customHeadTag != analyticsSettings.customHeadTag {
@@ -435,8 +440,14 @@ final class PlistEditorModel {
             loadFailure = nil
             hasWebsiteIcons = WebsiteIconInstaller.hasInstalledIcons(in: sourceDirectory)
             deployTargetID = Self.loadDeployTargetID(sourceDirectory: sourceDirectory)
-            typography = (try? DomainConfigStore(sourceDirectory: sourceDirectory).load())?.typography
-            typographyFailure = nil
+            do {
+                typography = try DomainConfigStore(sourceDirectory: sourceDirectory).load().typography
+                typographyFailure = nil
+                typographyLoadFailed = false
+            } catch {
+                typography = nil
+                markTypographyUnreadable(error)
+            }
             let (analytics, config) = try Self.loadAnalyticsSettings(sourceDirectory: sourceDirectory)
             analyticsSettings = analytics
             savedAnalyticsSettings = analytics
@@ -1763,24 +1774,47 @@ final class PlistEditorModel {
     }
 
     /// Applies `change` to the `typography` value on disk (not this model's copy, which may be
-    /// stale), under `DomainConfigStore.update`'s per-file lock, and shows the result. A failed
+    /// stale), under `DomainConfigStore.updateIfReadable`'s per-file lock, and shows the result. A failed
     /// write leaves the switches where they were and shows why.
+    ///
+    /// Refuses to write while `typographyLoadFailed` is set, and over a file that has stopped
+    /// loading since: `DomainConfigStore.update`'s empty-config fallback would save the change
+    /// on its own, and the merge would replace a `"typography": false` with an object that has
+    /// no `"enabled"`, turning typography on.
     private func writeTypography(_ change: (DomainConfig.Typography) -> DomainConfig.Typography) {
+        guard !typographyLoadFailed else {
+            markTypographyUnreadable(nil)
+            return
+        }
         var written: DomainConfig.Typography?
-        let saved = DomainConfigStore.update(sourceDirectory: sourceDirectory) { config in
+        let result = DomainConfigStore(sourceDirectory: sourceDirectory).updateIfReadable { config in
             let next = change(config.typography ?? .settings(enabled: nil, rules: nil))
             config.typography = next
             written = next
         }
-        if saved, let written {
+        switch result {
+        case .saved:
             typography = written
             typographyFailure = nil
-        } else {
+        case .unreadable:
+            markTypographyUnreadable(nil)
+        case .saveFailed:
             typographyFailure = OwnerFacingCopy.failure(
                 String(localized: "Anglesite couldn't save this change."),
                 safe: String(localized: "Your published site is unchanged."),
                 next: String(localized: "Try again."))
         }
+    }
+
+    /// Locks the Typography group because `anglesite.json` doesn't load, and says so. `error`
+    /// (the load's own, when there is one) goes only in Show Details and the log.
+    private func markTypographyUnreadable(_ error: (any Error)?) {
+        typographyLoadFailed = true
+        typographyFailure = OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't read this site's settings file, so typography can't be changed right now."),
+            next: String(localized: "Reopen these settings once the file is fixed."),
+            error: error)
+        if let error { logLoadFailure(file: "anglesite.json", error: error) }
     }
 
     /// Loads what the Social tab shows: persisted `SiteSettings` (for the Atmosphere toggle) and
