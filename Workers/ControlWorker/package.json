@@ -14,10 +14,10 @@
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "^0.23",
-    "@cloudflare/workers-types": "^5.20261210.1",
+    "@cloudflare/workers-types": "^5.20261217.1",
     "@vitest/coverage-v8": "^4.1.12",
     "wrangler": "^4",
-    "typescript": "^7.0.2",
+    "typescript": "^7.1.2",
     "vitest": "^4",
     "@types/node": "^26",
     "esbuild": "^0.28"
