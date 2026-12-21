@@ -82,7 +82,8 @@ public struct RepurposePostTool: Tool, Sendable {
             collection: post.collection, slug: post.slug)
         let conventions = await conventionsStore?.load()
         let preamble = BrandVoiceGuidance.preamble(
-            conventions: conventions, businessType: SiteBusinessType.read(sourceDirectory: siteDirectory))
+            conventions: conventions, businessType: SiteBusinessType.read(sourceDirectory: siteDirectory),
+            sourceDirectory: siteDirectory)
         let variants = await repurposer.variants(
             post: post, postURL: postURL, specs: RepurposePlatformSpecs.all,
             preamble: preamble, siteID: siteID, siteDirectory: siteDirectory)

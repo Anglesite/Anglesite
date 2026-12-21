@@ -86,6 +86,7 @@ public enum DesignApplyService {
     static let brandRelativePath = "docs/brand.md"
     static let designContextRelativePath = "DESIGN.md"
     static let productContextRelativePath = "PRODUCT.md"
+    static let agentContextRelativePath = "AGENTS.md"
 
     /// The `Source/`-relative files ``apply(_:to:fileManager:)-(_,URL,_)`` may write for `input`, so a
     /// caller can snapshot them first (an accepted assistant theme is one ⌘Z step, #2330).
@@ -96,6 +97,7 @@ public enum DesignApplyService {
         paths.append(brandRelativePath)
         if input.designContextMarkdown != nil { paths.append(designContextRelativePath) }
         if input.productContextMarkdown != nil { paths.append(productContextRelativePath) }
+        paths.append(agentContextRelativePath)
         return paths
     }
 
@@ -171,6 +173,11 @@ public enum DesignApplyService {
                     to: sourceDirectory, fileManager: fileManager, written: &written
                 ) { notices.append(notice) }
             }
+            // The agent pointer (#2555). A hand-written AGENTS.md is the owner's own file about
+            // much more than design, so it is left alone without a notice.
+            _ = try writeGeneratedDocument(
+                AgentContextDocument.render(), relativePath: agentContextRelativePath,
+                to: sourceDirectory, fileManager: fileManager, written: &written)
         } catch {
             return .failure(.writeFailed(message: (error as NSError).localizedDescription, partiallyWritten: written))
         }

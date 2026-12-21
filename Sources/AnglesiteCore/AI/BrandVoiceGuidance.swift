@@ -29,6 +29,66 @@ public enum BrandVoiceGuidance {
         return (["Match this site's voice:"] + lines).joined(separator: "\n")
     }
 
+    /// ``preamble(conventions:businessType:)`` plus the writing rules from the site's own
+    /// `DESIGN.md` (#2555), for prompts that write or review the site's words.
+    ///
+    /// - Parameters:
+    ///   - conventions: The site's learned or overridden conventions, if any.
+    ///   - businessType: The site's business type, if known.
+    ///   - sourceDirectory: The site's `Source/` root, where `DESIGN.md` lives.
+    /// - Returns: The combined preamble, or `nil` when neither part has anything to say.
+    public static func preamble(conventions: ProjectConventions?, businessType: String?, sourceDirectory: URL) -> String? {
+        let parts = [
+            preamble(conventions: conventions, businessType: businessType),
+            designFileRules(sourceDirectory: sourceDirectory),
+        ].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: "\n\n")
+    }
+
+    /// The most design-file text a prompt carries: on-device models have a small context, and
+    /// the rules matter more than the length of the file they came from.
+    static let maxDesignRulesLength = 1200
+
+    /// The "Voice & Content Strategy" and "Do's and Don'ts" sections of the site's `DESIGN.md`,
+    /// as prompt text — `nil` when there is no such file, the file is the one Anglesite generated
+    /// (its voice section is this type's own preamble, already in the prompt), or it has neither
+    /// section. Token `yaml` blocks are left out and the text is cut at
+    /// ``maxDesignRulesLength`` characters.
+    ///
+    /// - Parameter sourceDirectory: The site's `Source/` root.
+    /// - Returns: The rules, introduced as coming from the design file.
+    public static func designFileRules(sourceDirectory: URL) -> String? {
+        let url = sourceDirectory.appendingPathComponent("DESIGN.md")
+        guard let markdown = try? String(contentsOf: url, encoding: .utf8),
+              !GeneratedDesignDocument.isOwned(markdown) else { return nil }
+        let document = DesignDocumentParser.parse(markdown)
+        let sections = [
+            document.section(named: "Voice & Content Strategy", "Voice", "Brand voice"),
+            document.section(named: "Do's and Don'ts", "Dos and Don'ts", "Do's & Don'ts", "Do and Don't"),
+        ].compactMap { $0 }
+        let text = sections
+            .map { withoutCodeBlocks($0.body) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
+        guard !text.isEmpty else { return nil }
+        let clipped = text.count > maxDesignRulesLength ? String(text.prefix(maxDesignRulesLength)) + "…" : text
+        return "Follow these writing and design rules from this site's design file:\n" + clipped
+    }
+
+    /// `markdown` without its fenced code blocks, trimmed.
+    static func withoutCodeBlocks(_ markdown: String) -> String {
+        var kept: [String] = []
+        var inFence = false
+        for line in markdown.components(separatedBy: "\n") {
+            if line.trimmingCharacters(in: .whitespaces).hasPrefix("```") {
+                inFence.toggle()
+                continue
+            }
+            if !inFence { kept.append(line) }
+        }
+        return kept.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     /// A `Learned` value counts if the user set it, it was inferred from real samples, or the
     /// enricher inferred it with positive confidence (the enricher writes confidence without
     /// sampleSize — see ProjectConventionsEngine.maybeEnrich).
