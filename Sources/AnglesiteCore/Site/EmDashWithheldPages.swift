@@ -241,10 +241,10 @@ public enum EmDashWithheldPages {
         return url
     }
 
-    /// The site's public URL, from `.site-config`'s `SITE_URL` (https only).
+    /// The site's published address (``SiteAddress/published(in:)``, https only).
     static func siteURL(sourceDirectory: URL) -> URL? {
         guard let contents = try? String(contentsOf: sourceDirectory.appendingPathComponent(".site-config"), encoding: .utf8),
-              let value = SiteConfigFile.value(forKey: "SITE_URL", in: contents),
+              let value = SiteAddress.published(in: contents),
               let url = URL(string: value), url.scheme == "https"
         else { return nil }
         return url

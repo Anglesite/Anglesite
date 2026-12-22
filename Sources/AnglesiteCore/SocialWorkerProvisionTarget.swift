@@ -494,6 +494,10 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
 
     // MARK: - Config persistence
 
+    /// The `.site-config` flags ``persistConfig(context:)`` keeps, one for each endpoint the
+    /// template's pages and feeds advertise only while the live Worker serves it.
+    static let liveEndpointFlags = ["WEBMENTION_RECEIVE_ENABLED", "MICROPUB_ENABLED", "WEBSUB_ENABLED"]
+
     /// Regenerates `Config/wrangler.toml` (#1960) from `resources`/`workers`/`routeClaims`/etc.
     /// and reconciles `.site-config`'s derived `*_ENABLED` flags to the current true state. Copied
     /// from `SocialWorkerProvisionCommand.persistConfig` (#1821 Task 13) — moved rather than

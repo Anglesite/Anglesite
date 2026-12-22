@@ -170,6 +170,9 @@ public struct PublishGoBack: Sendable {
                 return .failure(.settingsChanged)
             }
 
+            // The version now live isn't the last publish, whose headers the domain check compares.
+            try? PublishedHeaders.record(nil, in: request.configDirectory)
+
             var entry = PublishHistoryEntry(
                 versionID: created, deploymentID: deployment.deploymentID, publishedAt: deployment.createdOn,
                 sourceCommit: request.entry.sourceCommit, origin: .wentBack)

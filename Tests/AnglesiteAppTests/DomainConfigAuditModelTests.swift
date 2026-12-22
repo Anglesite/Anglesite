@@ -447,7 +447,7 @@ struct DomainConfigAuditModelTests {
     }
 
     @MainActor
-    @Test("runAudit() flags a security header dist/_headers declares but the live site doesn't serve")
+    @Test("runAudit() flags a security header the last publish declares but the live site doesn't serve")
     func runAuditFlagsMissingServedHeader() async throws {
         let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimSet()
         defer { cfToken.release() }
@@ -456,7 +456,7 @@ struct DomainConfigAuditModelTests {
         defer { cleanup() }
         try writeHeadersFile(
             "/*\n  X-Frame-Options: DENY\n  Content-Security-Policy: default-src 'self'\n",
-            into: site.sourceDirectory)
+            into: site.configDirectory)
         let probe = StubServedHeadersProbe(headers: ["X-Frame-Options": "DENY"])
         let model = DomainConfigAuditModel(
             reader: StubCloudflareReader(zoneID: "z1"), writer: StubCloudflareWriter(),
@@ -479,31 +479,6 @@ struct DomainConfigAuditModelTests {
     }
 
     @MainActor
-    @Test("runAudit() skips the served-headers check when dist/_headers doesn't exist")
-    func runAuditSkipsServedHeadersCheckWhenHeadersFileMissing() async throws {
-        let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimSet()
-        defer { cfToken.release() }
-        let declared = DomainConfig(domain: .init(hostname: "example.com"))
-        let (site, cleanup) = try tempSite(declaring: declared)
-        defer { cleanup() }
-        let probe = StubServedHeadersProbe(headers: [:])
-        let model = DomainConfigAuditModel(
-            reader: StubCloudflareReader(zoneID: "z1"), writer: StubCloudflareWriter(),
-            keychain: keychain, servedHeadersProbe: probe,
-            certificateProbe: StubTLSCertificateProbe())
-        model.configure(site: site)
-
-        model.runAudit()
-        try await waitUntil("the audit to finish") { !model.isRunning }
-
-        guard case .results = model.phase else {
-            Issue.record("expected .results, got \(model.phase)")
-            return
-        }
-        #expect(probe.requestedDomains.isEmpty)
-    }
-
-    @MainActor
     @Test("runAudit() skips the served-headers check on GitHub Pages")
     func runAuditSkipsServedHeadersCheckOnGitHubPages() async throws {
         let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimSet()
@@ -511,7 +486,7 @@ struct DomainConfigAuditModelTests {
         let declared = DomainConfig(domain: .init(hostname: "example.com"), deployTarget: "githubPages")
         let (site, cleanup) = try tempSite(declaring: declared)
         defer { cleanup() }
-        try writeHeadersFile("/*\n  Content-Security-Policy: default-src 'self'\n", into: site.sourceDirectory)
+        try writeHeadersFile("/*\n  Content-Security-Policy: default-src 'self'\n", into: site.configDirectory)
         let probe = StubServedHeadersProbe(headers: [:])
         let model = DomainConfigAuditModel(
             reader: StubCloudflareReader(zoneID: "z1"), writer: StubCloudflareWriter(),
@@ -529,10 +504,10 @@ struct DomainConfigAuditModelTests {
         #expect(probe.requestedDomains.isEmpty)
     }
 
-    private func writeHeadersFile(_ contents: String, into sourceDirectory: URL) throws {
-        let distDirectory = sourceDirectory.appendingPathComponent("dist")
-        try FileManager.default.createDirectory(at: distDirectory, withIntermediateDirectories: true)
-        try contents.write(to: distDirectory.appendingPathComponent("_headers"), atomically: true, encoding: .utf8)
+    /// The headers copy a publish leaves in `Config/` (#2601); the build's own `dist/` is only
+    /// ever in the container.
+    private func writeHeadersFile(_ contents: String, into configDirectory: URL) throws {
+        try PublishedHeaders.record(contents, in: configDirectory)
     }
 
     @MainActor
