@@ -124,7 +124,7 @@ struct OutlineCutPasteTests {
 
         #expect(cut)
         // No reversal in the reply means no undo step, so the message must not promise one.
-        #expect(model.outlineError == "The item was removed but couldn't be copied.")
+        #expect(model.outlineError?.summary == "The item was removed but couldn't be copied.")
         #expect(pasteboard.string(forType: .string) == "before")
     }
 
@@ -195,6 +195,37 @@ struct OutlineCutPasteTests {
         #expect(!model.canPasteNode(pasteboard: pasteboard))
         #expect(!(await model.pasteNode(pasteboard: pasteboard)))
         #expect(router.messages.isEmpty)
+    }
+
+    @Test("a Paste the sidecar refuses because the component would contain itself says so (#2625)")
+    func pasteNestsItselfThroughAnotherComponent() async throws {
+        // `<Pill />` passes the app's direct check; only the sidecar can see that Pill uses Card.
+        let router = ScriptedRouter { _ in
+            EditReply(id: "x", status: .failed,
+                      message: "inserting this would put src/components/Card.astro inside itself",
+                      reason: "nests-itself")
+        }
+        let model = await loadedModel(router: router)
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let imports: [JSONValue] = [.object(["localName": .string("Pill"), "componentPath": .string("src/components/Pill.astro")])]
+        let payload = try #require(WYSIWYGBlockClipboardPayload.cutNode(
+            kind: .astro, componentName: "Pill",
+            deleteInverse: WireInverse(op: "insertBlock", component: Self.reinsert(markup: "<Pill />", imports: imports)),
+            siteID: "site-a"))
+        pasteboard.clearContents()
+        pasteboard.setData(try #require(payload.encoded()), forType: blockType)
+
+        #expect(model.canPasteNode(pasteboard: pasteboard))
+        #expect(!(await model.pasteNode(pasteboard: pasteboard)))
+
+        #expect(router.messages.count == 1)
+        #expect(!model.conflict)
+        // Shown in the outline, where the owner pasted, with the sidecar's reason under Details.
+        #expect(model.writeError == nil)
+        let error = try #require(model.outlineError)
+        #expect(error.summary.contains("a component can't contain itself"))
+        #expect(error.detail?.contains("reason: nests-itself") == true)
     }
 
     @Test("Undo Cut replays the sidecar's reinsert, verbatim")
@@ -313,7 +344,7 @@ struct OutlineCutPasteTests {
         let copied = await model.copyNode("n5", pasteboard: pasteboard)
 
         #expect(!copied)
-        #expect(model.outlineError == "The item couldn't be copied.")
+        #expect(model.outlineError?.summary == "The item couldn't be copied.")
         #expect(model.writeError == nil)
         #expect(pasteboard.string(forType: .string) == "before")
     }

@@ -604,6 +604,9 @@
     "Add donations to ${site}" : {
 
     },
+    "Add it to a different component or page." : {
+
+    },
     "Add link post for ${url} to ${site}" : {
 
     },
@@ -1493,6 +1496,9 @@
 
     },
     "Anglesite created the repository on GitHub, but couldn't send your site to it." : {
+
+    },
+    "Anglesite didn't add this here, because it already uses this component, and a component can't contain itself." : {
 
     },
     "Anglesite didn't change your mail security settings. The policy only works after these records are published." : {

@@ -654,9 +654,11 @@ final class ComponentEditorModel {
             // Applied, but the reply had no markup to keep. With a reversal, `applyUndoable`
             // registered an undo step, so Undo brings the node back; without one there is no
             // undo step, so don't promise one.
-            reportOutlineError(inverse == nil
-                ? String(localized: "The item was removed but couldn't be copied.")
-                : String(localized: "The item was removed but couldn't be copied. Choose Edit ▸ Undo to put it back."))
+            reportOutlineError(OwnerFacingCopy.Failure(
+                summary: inverse == nil
+                    ? String(localized: "The item was removed but couldn't be copied.")
+                    : String(localized: "The item was removed but couldn't be copied. Choose Edit ▸ Undo to put it back."),
+                detail: nil))
             return true
         }
         return true
@@ -693,7 +695,7 @@ final class ComponentEditorModel {
             return false
         } catch {
             snapshot?.restore(to: pasteboard)
-            reportOutlineError(String(localized: "The item couldn't be copied."))
+            reportOutlineError(OwnerFacingCopy.Failure(summary: String(localized: "The item couldn't be copied."), detail: nil))
             return false
         }
         let payload = WYSIWYGBlockClipboardPayload.copied(
@@ -701,24 +703,24 @@ final class ComponentEditorModel {
             source: source, siteID: context.site?.id)
         guard writePasteboard(payload, to: pasteboard) else {
             snapshot?.restore(to: pasteboard)
-            reportOutlineError(String(localized: "The item couldn't be copied."))
+            reportOutlineError(OwnerFacingCopy.Failure(summary: String(localized: "The item couldn't be copied."), detail: nil))
             return false
         }
         outlineError = nil
         return true
     }
 
-    /// A Cut or Copy problem the outline pane shows itself (#2316): `writeError` is drawn only by
-    /// the inspector panes, which can be hidden while the outline has focus. `nil` after the next
-    /// Cut or Copy that works.
-    var outlineError: String?
+    /// A Cut, Copy or Paste problem the outline pane shows itself (#2316): `writeError` is drawn
+    /// only by the inspector panes, which can be hidden while the outline has focus. `nil` after
+    /// the next Cut, Copy or Paste that works.
+    var outlineError: OwnerFacingCopy.Failure?
 
-    /// Shows `message` in the outline, beeps, and reads it out, so a failed Edit-menu command
-    /// is never silent.
-    private func reportOutlineError(_ message: String) {
-        outlineError = message
+    /// Shows `failure` in the outline, beeps, and reads its summary out, so a failed Edit-menu
+    /// command is never silent.
+    private func reportOutlineError(_ failure: OwnerFacingCopy.Failure) {
+        outlineError = failure
         NSSound.beep()
-        BlockMoveAnnouncement.postProblem(message)
+        BlockMoveAnnouncement.postProblem(failure.summary)
     }
 
     /// Puts a cut or copied node on `pasteboard`: its markup as plain text, for other apps, and
@@ -770,6 +772,13 @@ final class ComponentEditorModel {
         let applied = await insertNode(
             parentId: parentID, index: index, node: .raw(markup: markup, imports: content.imports ?? []),
             undoActionName: String(localized: "Paste"))
+        if !applied, let failure = writeError {
+            // Show a refusal (such as a component that would contain itself, #2625) where the
+            // owner pasted, not only in an inspector pane that may be hidden.
+            writeError = nil
+            reportOutlineError(failure)
+        }
+        if applied { outlineError = nil }
         guard applied, let newRoot = model?.template else { return applied }
         // Ids are positional and the parent keeps its id, so select the new node by position.
         if let pastedID = ComponentOutline.childID(at: index, underParent: parentID, in: newRoot) {

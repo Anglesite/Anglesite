@@ -59,7 +59,7 @@ public enum EditIntentDialogs {
             return "Anglesite couldn't use that value, so it didn't \(change). Nothing was changed. Try a different value."
         case .ambiguous:
             return "Anglesite couldn't tell which part of the page to change, so it didn't \(change). Nothing was changed. Try a more specific description."
-        case .nameTaken, .usesOuterValues, .refused:
+        case .nameTaken, .usesOuterValues, .nestsItself, .refused:
             return "Anglesite couldn't \(change). Nothing was changed. Try again."
         }
     }
