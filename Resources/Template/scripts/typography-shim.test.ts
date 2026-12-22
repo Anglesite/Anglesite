@@ -15,16 +15,25 @@ const templateRoot = dirname(scriptsDir);
  */
 const NOT_YET_INSTALLED = new Set(["polytypo", "polytypo/text", "polytypo/markdown", "remark-polytypo"]);
 
-/** The app-owned scripts that import them, and the declarations that cover them. */
+/**
+ * The app-owned files that import them or sit beside them, and the declarations that cover them.
+ * `src/lib/typeset-text.ts` (#2605) must also *run* without them: it loads polytypo only while
+ * the build runs (its own test covers that).
+ */
 const FILES = [
-  "typography.ts",
-  "typeset-portable-text.ts",
-  "polytypo-text-fallback.ts",
-  "remark-typography.ts",
-  "typography-check.ts",
-  "typography-source-gate.ts",
-  "polytypo.d.ts",
-].map((name) => join(scriptsDir, name));
+  ...[
+    "typography.ts",
+    "typography-settings.ts",
+    "typeset-portable-text.ts",
+    "polytypo-text-fallback.ts",
+    "remark-typography.ts",
+    "typography-check.ts",
+    "typography-source-gate.ts",
+    "polytypo.d.ts",
+  ].map((name) => join(scriptsDir, name)),
+  join(templateRoot, "src", "lib", "typeset-text.ts"),
+  join(templateRoot, "src", "lib", "typeset-text.test.ts"),
+];
 
 test("the typography scripts type-check on a site that has not installed polytypo yet (#2557)", () => {
   // The template's own compiler options, so this matches what `astro check` sees.

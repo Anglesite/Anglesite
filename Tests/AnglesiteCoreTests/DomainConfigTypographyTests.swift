@@ -109,11 +109,11 @@ struct DomainConfigTypographyTests {
     func ruleNamesMatchTemplate() throws {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let scriptURL = repoRoot.appendingPathComponent("Resources/Template/scripts/typography.ts")
+        let scriptURL = repoRoot.appendingPathComponent("Resources/Template/scripts/typography-settings.ts")
         let script = try String(contentsOf: scriptURL, encoding: .utf8)
         let templateRules = try #require(
             Self.typographyRules(inScript: script),
-            "no TYPOGRAPHY_RULES = [ … ] literal in scripts/typography.ts")
+            "no TYPOGRAPHY_RULES = [ … ] literal in scripts/typography-settings.ts")
         #expect(!templateRules.isEmpty)
         #expect(Typography.ruleNames == templateRules)
         #expect(Typography.ruleNames.filter { !Typography.defaultValue(forRule: $0) } == ["quote-punctuation"])
