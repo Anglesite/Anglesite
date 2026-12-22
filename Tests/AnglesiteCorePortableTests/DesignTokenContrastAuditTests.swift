@@ -245,7 +245,7 @@ struct ThemeApplyWizardModelContrastTests {
         #expect(!model.contrastFindings.isEmpty)
     }
 
-    @Test("the freedesignmd path has no tokens and so no findings") @MainActor
+    @Test("a freedesignmd system with no file read yet has no tokens and so no findings") @MainActor
     func freedesignmdHasNoFindings() {
         let model = Self.model()
         model.selectedBuiltInID = "pastel"

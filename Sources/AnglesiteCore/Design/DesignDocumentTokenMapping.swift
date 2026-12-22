@@ -76,18 +76,48 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
 
     /// Colour names under `colors.` (also tried under `colors.light.`, the spec's convention for a
     /// light/dark split). Order matters: the first name the file defines wins.
+    ///
+    /// The camel-case names are the paired roles freedesignmd.com (`freedesignmd/v2`) and
+    /// shadcn/ui use: `card` is the card colour, `mutedForeground` the secondary text and
+    /// `destructive` the danger colour. There `muted` is a pale fill, not text, so
+    /// `mutedForeground` comes before it.
     static let colorSlots: [(cssVar: String, names: [String])] = [
         ("color-primary", ["primary", "brand"]),
         // `secondary` is the spec's (and Material's) second brand colour and `tertiary` the
         // contrasting third, so the second one is the closer match for the template's accent.
+        // A file with paired roles tries `pairedRoleAccentNames` first; see there.
         ("color-accent", ["accent", "secondary", "tertiary"]),
         ("color-background", ["background", "surface", "neutral"]),
-        ("color-surface", ["surface-container", "surface-variant", "surface-alt", "surface"]),
+        ("color-surface", ["surface-container", "surface-variant", "surface-alt", "card", "surface"]),
         ("color-text", ["text", "on-surface", "on-background", "foreground", "ink"]),
-        ("color-text-muted", ["text-muted", "muted", "on-surface-variant", "text-secondary"]),
+        ("color-text-muted", [
+            "text-muted", "mutedForeground", "muted-foreground", "muted", "on-surface-variant", "text-secondary",
+        ]),
         ("color-success", ["success"]),
-        ("color-danger", ["error", "danger"]),
+        ("color-danger", ["error", "danger", "destructive"]),
     ]
+
+    /// Accent names tried first in a file with paired roles (`hasPairedRoles(_:)`): `ring`,
+    /// then `accentForeground`.
+    ///
+    /// In that layout `accent` and `secondary` are pale fills for hovered rows and quiet
+    /// buttons (freedesignmd's own example gives `accent: #e8f1ff`), while the template's
+    /// `--color-accent` draws the Callout and Badge borders, clamped to a dark enough lightness
+    /// but keeping its chroma (`src/lib/block-colors.css`). A pale tint has almost no chroma, so
+    /// it would draw grey marks. `ring`, the focus-ring colour, is by convention the brand's vivid
+    /// hue, and `accentForeground` is the next most likely to be one. Neither is ever text on the
+    /// page background in the template, and the readability check does not look at the accent,
+    /// so a dark choice costs nothing but a duller border.
+    static let pairedRoleAccentNames = ["ring", "accentForeground", "accent-foreground"]
+
+    /// `true` when `tokens` use paired colour roles — `primary` with `primaryForeground`, as
+    /// freedesignmd.com and shadcn/ui do — flat or under `colors.light`.
+    static func hasPairedRoles(_ tokens: [String: String]) -> Bool {
+        ["colors.", "colors.light."].contains { group in
+            ["primaryForeground", "primary-foreground", "accentForeground", "accent-foreground"]
+                .contains { tokens[group + $0] != nil }
+        }
+    }
 
     /// Typography style names, most heading-like first, for `--font-heading`.
     static let headingStyles = ["headline-display", "display", "headline-lg", "h1", "headline-md", "h2", "headline", "heading", "title-lg", "title"]
@@ -99,14 +129,16 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
             Slot(cssVar: slot.cssVar, kind: .color,
                  candidates: slot.names.flatMap { ["colors.\($0)", "colors.light.\($0)"] })
         }
+        // freedesignmd.com names its faces by role under `fonts` (`fonts.display`, `fonts.body`).
         slots.append(Slot(cssVar: "font-heading", kind: .fontFamily,
                           candidates: headingStyles.map { "typography.\($0).fontFamily" }
-                            + ["typography.fontFamily.heading", "typography.fontFamily.display"]))
+                            + ["typography.fontFamily.heading", "typography.fontFamily.display",
+                               "fonts.heading", "fonts.display"]))
         slots.append(Slot(cssVar: "font-body", kind: .fontFamily,
                           candidates: bodyStyles.map { "typography.\($0).fontFamily" }
-                            + ["typography.fontFamily.body"]))
+                            + ["typography.fontFamily.body", "fonts.body"]))
         for size in ["sm", "md", "lg"] {
-            slots.append(Slot(cssVar: "radius-\(size)", kind: .length, candidates: ["rounded.\(size)"]))
+            slots.append(Slot(cssVar: "radius-\(size)", kind: .length, candidates: ["rounded.\(size)", "radius.\(size)"]))
         }
         slots.append(Slot(cssVar: "spacing-unit", kind: .length, candidates: ["spacing.unit", "spacing.base"]))
         slots += sizeSlots
@@ -117,12 +149,17 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
     /// width — the template tokens added for #2555's fifth part. They are kept apart from
     /// ``slots``'s first tokens because a site made before them has no CSS rule that reads them
     /// (see ``DesignSettingsModel/offersSizes``).
+    ///
+    /// freedesignmd.com's `type` group (`type.body.size`, `type.body.leading`, `type.h1.size`),
+    /// `radius`, `shadow.light` and `layout.max_width` are read too. Its `layout.measure` (a line
+    /// length such as `60ch`) is not the page width, so it stays unused.
     static var sizeSlots: [Slot] {
         var slots = [
             Slot(cssVar: "font-size-body", kind: .size,
-                 candidates: bodyStyles.map { "typography.\($0).fontSize" } + ["typography.fontSize.body"]),
+                 candidates: bodyStyles.map { "typography.\($0).fontSize" } + ["typography.fontSize.body", "type.body.size"]),
             Slot(cssVar: "line-height-body", kind: .lineHeight,
-                 candidates: bodyStyles.map { "typography.\($0).lineHeight" } + ["typography.lineHeight.body"]),
+                 candidates: bodyStyles.map { "typography.\($0).lineHeight" }
+                    + ["typography.lineHeight.body", "type.body.leading"]),
         ]
         // Most specific first: `headline-lg` is the spec's name for the page heading, and the
         // display styles are larger than any heading the template draws outside the hero.
@@ -133,15 +170,16 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
         ]
         for heading in headings {
             slots.append(Slot(cssVar: "font-size-h\(heading.level)", kind: .size,
-                              candidates: heading.names.map { "typography.\($0).fontSize" }))
+                              candidates: heading.names.map { "typography.\($0).fontSize" } + ["type.h\(heading.level).size"]))
         }
         for size in ["sm", "md"] {
-            slots.append(Slot(cssVar: "shadow-\(size)", kind: .shadow,
-                              candidates: ["shadows.\(size)", "shadow.\(size)", "elevation.\(size)"]))
+            slots.append(Slot(cssVar: "shadow-\(size)", kind: .shadow, candidates: [
+                "shadows.\(size)", "shadow.\(size)", "elevation.\(size)", "shadows.light.\(size)", "shadow.light.\(size)",
+            ]))
         }
         slots.append(Slot(cssVar: "content-width", kind: .size, candidates: [
             "layout.content-width", "layout.contentWidth", "layout.max-width", "layout.maxWidth",
-            "layout.container", "spacing.container", "sizes.container",
+            "layout.max_width", "layout.container", "spacing.container", "sizes.container",
         ]))
         return slots
     }
@@ -162,8 +200,13 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
         var sources: [String: String] = [:]
         var rejected: [Rejection] = []
 
+        let pairedRoles = hasPairedRoles(tokens)
         for slot in slots {
-            for path in slot.candidates {
+            var candidates = slot.candidates
+            if slot.cssVar == "color-accent", pairedRoles {
+                candidates = pairedRoleAccentNames.flatMap { ["colors.\($0)", "colors.light.\($0)"] } + candidates
+            }
+            for path in candidates {
                 guard let raw = tokens[path] else { continue }
                 if slot.cssVar == "color-surface", sources["color-background"] == path { continue }
                 guard let value = checked(raw, as: slot.kind) else {

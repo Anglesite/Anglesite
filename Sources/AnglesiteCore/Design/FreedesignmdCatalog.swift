@@ -51,6 +51,20 @@ public enum FreedesignmdCatalog {
     static let systemsURL = URL(string: "https://freedesignmd.com/systems")!
     static func systemURL(slug: String) -> URL { URL(string: "https://freedesignmd.com/system/\(slug)")! }
 
+    /// The address of a system's raw `DESIGN.md` (`freedesignmd/v2` schema), the file the system
+    /// page's Download link serves; `nil` for a slug that is not lowercase letters, digits and
+    /// hyphens, the only form the catalog lists.
+    static func markdownURL(slug: String) -> URL? {
+        guard !slug.isEmpty, slug.allSatisfy({ ($0.isASCII && ($0.isLowercase || $0.isNumber)) || $0 == "-" }) else {
+            return nil
+        }
+        return URL(string: "https://freedesignmd.com/system/\(slug).md")
+    }
+
+    /// The largest `DESIGN.md` ``fetchDesignMarkdown(slug:session:)`` accepts. The catalog's
+    /// files are a few kilobytes; anything far larger is not one.
+    static let maxDesignMarkdownBytes = 256 * 1024
+
     private static let listItemPattern = #""url":"https://freedesignmd\.com/system/([a-z0-9-]+)","name":"([^"]+)""#
     private static let descriptionPattern = #"name="description" content="([^"]*)""#
 
@@ -106,6 +120,28 @@ public enum FreedesignmdCatalog {
               let html = String(data: data, encoding: .utf8)
         else { throw FreedesignmdCatalogError.fetchFailed("bad response for \(slug)") }
         return parseDescription(html: html)
+    }
+
+    /// Fetches a system's raw `DESIGN.md`, for ``DesignDocumentParser`` and
+    /// ``DesignDocumentTokenMapping`` to turn into the site's tokens (#2555).
+    ///
+    /// - Parameters:
+    ///   - slug: The system's slug, as ``FreedesignmdSystem/slug``.
+    ///   - session: The session to fetch with; tests pass a stubbed one.
+    /// - Returns: The file's text.
+    /// - Throws: ``FreedesignmdCatalogError/fetchFailed(_:)`` for a slug the catalog would never
+    ///   list, a network failure, a status other than 200, a body over 256 KB, or one that is not
+    ///   UTF-8 text.
+    public static func fetchDesignMarkdown(slug: String, session: URLSession = .shared) async throws -> String {
+        guard let url = markdownURL(slug: slug) else {
+            throw FreedesignmdCatalogError.fetchFailed("not a design system slug: \(slug)")
+        }
+        let (data, response) = try await session.data(from: url)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+              data.count <= maxDesignMarkdownBytes,
+              let markdown = String(data: data, encoding: .utf8)
+        else { throw FreedesignmdCatalogError.fetchFailed("bad design file for \(slug)") }
+        return markdown
     }
 
     /// Deterministic pre-filter: scores each system by how many whitespace-separated keywords from

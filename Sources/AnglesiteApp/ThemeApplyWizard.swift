@@ -86,11 +86,17 @@ struct ThemeApplyWizard: View {
             } else if model.freedesignmdCandidates.isEmpty {
                 ProgressView("Searching freedesignmd.com…")
             } else {
-                List(model.freedesignmdCandidates, selection: Binding(
-                    get: { model.selectedFreedesignmdSlug },
-                    set: { model.selectedFreedesignmdSlug = $0 }
-                )) { system in
-                    Text(system.name).tag(system.slug)
+                VStack(alignment: .leading, spacing: 8) {
+                    List(model.freedesignmdCandidates, selection: Binding(
+                        get: { model.selectedFreedesignmdSlug },
+                        set: { model.selectedFreedesignmdSlug = $0 }
+                    )) { system in
+                        Text(system.name).tag(system.slug)
+                    }
+                    if model.isReadingFreedesignmdDesign {
+                        ProgressView("Reading the design system…")
+                            .controlSize(.small)
+                    }
                 }
             }
         }
@@ -150,7 +156,18 @@ struct ThemeApplyWizard: View {
                 }
             case .freedesignmd:
                 if let slug = model.selectedFreedesignmdSlug {
-                    Text(slug).font(.headline)
+                    let name = model.freedesignmdCandidates.first { $0.slug == slug }?.name
+                    Text(verbatim: name ?? model.freedesignmdDesign?.document.name ?? slug).font(.headline)
+                    if let file = model.freedesignmdDesign, !file.mapping.isEmpty {
+                        if let description = file.document.description {
+                            Text(verbatim: description).foregroundStyle(.secondary)
+                        }
+                        DesignFileSwatches(cssVars: model.effectiveCSSVars)
+                        contrastSection
+                    } else {
+                        Text("Anglesite couldn't read this design system's colors and fonts. Applying it saves only its description.")
+                            .foregroundStyle(.secondary)
+                    }
                 }
             case .designFile:
                 if let file = model.designFile {

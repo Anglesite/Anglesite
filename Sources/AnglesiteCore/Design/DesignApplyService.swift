@@ -127,8 +127,8 @@ public enum DesignApplyService {
         to sourceDirectory: URL,
         fileManager: FileManager = .default
     ) -> Result<AppliedDesign, DesignApplyError> {
-        // An empty `cssVars` means the caller has no CSS tokens to write (e.g. the freedesignmd
-        // wizard flow, whose token translation is currently stubbed — see ThemeApplyWizardModel).
+        // An empty `cssVars` means the caller has no CSS tokens to write (e.g. a freedesignmd
+        // system whose DESIGN.md couldn't be read — see ThemeApplyWizardModel).
         // Skip the global.css read/upsert/write entirely in that case: there is nothing to
         // change, so this flow must not hard-fail just because global.css or its `:root` block
         // is missing or malformed.

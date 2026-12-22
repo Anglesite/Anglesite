@@ -1183,6 +1183,9 @@
     "Anglesite couldn't read this component's layout, so it can't be edited visually. It may use code Anglesite doesn't understand yet, or an edit made outside Anglesite may have left it incomplete. Your other pages and components aren't affected." : {
 
     },
+    "Anglesite couldn't read this design system's colors and fonts. Applying it saves only its description." : {
+
+    },
     "Anglesite couldn't read this page because part of it isn't written in a way Anglesite understands, so it didn't place the effect." : {
 
     },
@@ -5772,6 +5775,9 @@
 
     },
     "Reading the current protection for %@…" : {
+
+    },
+    "Reading the design system…" : {
 
     },
     "Reading the settings for %@…" : {

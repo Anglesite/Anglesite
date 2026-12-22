@@ -251,6 +251,71 @@ private final class WizardFreedesignmdStubURLProtocol: URLProtocol, @unchecked S
         #expect(!model.freedesignmdCandidates.isEmpty)
     }
 
+    private let sampleDesignMarkdown = """
+    ---
+    name: Linear Orbit
+    description: Hairline-thin product workspace.
+    colors:
+      light:
+        background: "#ffffff"
+        foreground: "#111318"
+        primary: "#16181d"
+        primaryForeground: "#ffffff"
+        ring: "#1e6ef4"
+    type:
+      body: { font: body, size: 17, leading: 1.53 }
+    ---
+    """
+
+    @Test @MainActor func continuingFromTheSystemListReadsItsDesignFile() async throws {
+        WizardFreedesignmdStubURLProtocol.statusCode = 200
+        WizardFreedesignmdStubURLProtocol.body = sampleDesignMarkdown
+        let session = WizardFreedesignmdStubURLProtocol.makeSession()
+        let package = try makeSite()
+        let model = ThemeApplyWizardModel(catalog: testCatalog, businessType: "bakery", package: package,
+                                          session: session)
+        model.source = .freedesignmd
+        model.step = .browseFreedesignmd
+        model.selectedFreedesignmdSlug = "linear-orbit"
+        await model.advance() // browseFreedesignmd -> review, reads linear-orbit.md
+        #expect(model.step == .review)
+        #expect(!model.isReadingFreedesignmdDesign)
+        #expect(model.freedesignmdDesign?.document.name == "Linear Orbit")
+        #expect(model.effectiveCSSVars["color-primary"] == "#16181d")
+        #expect(model.effectiveCSSVars["font-size-body"] == "17px")
+
+        await model.apply()
+        guard case .success(let applied) = model.applyResult else { Issue.record("expected success"); return }
+        #expect(applied.writtenFiles.contains("src/styles/global.css"))
+        let css = try String(contentsOf: package.sourceURL.appendingPathComponent("src/styles/global.css"), encoding: .utf8)
+        #expect(css.contains("--color-primary: #16181d;"))
+        #expect(css.contains("--color-accent: #1e6ef4;"))
+    }
+
+    @Test @MainActor func aDesignFileThatCantBeFetchedFallsBackToTheDescription() async throws {
+        WizardFreedesignmdStubURLProtocol.statusCode = 404
+        WizardFreedesignmdStubURLProtocol.body = "not found"
+        let session = WizardFreedesignmdStubURLProtocol.makeSession()
+        let package = try makeSite()
+        let model = ThemeApplyWizardModel(catalog: testCatalog, businessType: "bakery", package: package,
+                                          session: session)
+        model.source = .freedesignmd
+        model.step = .browseFreedesignmd
+        model.selectedFreedesignmdSlug = "linear-orbit"
+        await model.advance()
+        // Not an error: the review step says only the description will be saved.
+        #expect(model.step == .review)
+        #expect(model.freedesignmdDesign == nil)
+        #expect(model.effectiveCSSVars.isEmpty)
+        #expect(model.fetchError == nil)
+
+        await model.apply()
+        guard case .success(let applied) = model.applyResult else { Issue.record("expected success"); return }
+        #expect(!applied.writtenFiles.contains("src/styles/global.css"))
+        let brand = try String(contentsOf: package.sourceURL.appendingPathComponent("docs/brand.md"), encoding: .utf8)
+        #expect(brand.contains("Applied from freedesignmd.com/system/linear-orbit."))
+    }
+
     @Test @MainActor func appliesFreedesignmdSelection() async throws {
         WizardFreedesignmdStubURLProtocol.statusCode = 200
         WizardFreedesignmdStubURLProtocol.body = sampleDetailHTML
@@ -268,7 +333,8 @@ private final class WizardFreedesignmdStubURLProtocol: URLProtocol, @unchecked S
         }
         #expect(applied.writtenFiles.isEmpty == false)
         #expect(applied.writtenFiles.contains("docs/brand.md"))
-        // The freedesignmd flow writes no CSS vars — the global.css upsert step must be skipped.
+        // Every request gets the page HTML here, so the system's "DESIGN.md" holds no tokens:
+        // the flow writes no CSS vars and the global.css upsert step must be skipped.
         #expect(!applied.writtenFiles.contains("src/styles/global.css"))
 
         let brandURL = package.sourceURL.appendingPathComponent("docs/brand.md")
