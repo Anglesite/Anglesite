@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -12,6 +13,7 @@ import {
   extractPageReferences,
   formatBytes,
   formatReport,
+  pageWeights,
   scan,
   type ScanOptions,
 } from "./page-weight";
@@ -146,7 +148,7 @@ test("commented-out and inline-script markup carries no weight", () => {
   const refs = extractPageReferences(
     `<!-- <script src="/old.js"></script> --><script>const s = '<link rel="stylesheet" href="/x.css">';</script>`,
   );
-  assert.deepEqual(refs, { single: [], groups: [], images: [] });
+  assert.deepEqual(refs, { single: [], groups: [], images: [], shipsScript: true });
 });
 
 // ---------------------------------------------------------------------------
@@ -231,6 +233,60 @@ test("page problems come first, sorted by page, then asset problems by asset", (
 });
 
 // ---------------------------------------------------------------------------
+// Every page's weight (#2170)
+// ---------------------------------------------------------------------------
+
+function weighFiles(files: Record<string, string | number>) {
+  const root = makeDist(files);
+  try {
+    return pageWeights(root).pages;
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test("pageWeights lists every page by route, at the audit's own total and thresholds", () => {
+  const files = {
+    "index.html": `<link rel="stylesheet" href="/s.css">`,
+    "s.css": 1000,
+    "huge/index.html": `<script src="/huge.js"></script>`,
+    "huge.js": VERY_HEAVY_PAGE_BYTES,
+    "heavy/index.html": `<script src="/heavy.js"></script>`,
+    "heavy.js": HEAVY_PAGE_BYTES,
+  };
+  const pages = weighFiles(files);
+  assert.deepEqual(
+    pages.map((p) => [p.page, p.level, p.shipsScript]),
+    [["/", "ok", false], ["/heavy/", "heavy", true], ["/huge/", "very-heavy", true]],
+  );
+  assert.equal(pages[0].bytes, Buffer.byteLength(files["index.html"]) + 1000);
+  const report = scanFiles(files);
+  assert.equal(Math.max(...pages.map((p) => p.bytes)), report.heaviestPageBytes);
+  assert.deepEqual(
+    pages.filter((p) => p.level !== "ok").map((p) => [p.page, p.bytes]),
+    report.problems.map((p) => [p.page, p.bytes]),
+  );
+});
+
+test("a page ships script when any <script> runs: inline, module, or off-site", () => {
+  const ships = (html: string) => weighFiles({ "index.html": html })[0].shipsScript;
+  assert.equal(ships(`<script>go()</script>`), true);
+  assert.equal(ships(`<script type="module">go()</script>`), true);
+  assert.equal(ships(`<script type="Text/JavaScript">go()</script>`), true);
+  assert.equal(ships(`<script async src="https://cdn.example.net/x.js"></script>`), true);
+});
+
+test("data blocks and commented-out scripts don't count as script", () => {
+  const html = [
+    `<script type="application/ld+json">{"@type":"Person"}</script>`,
+    `<script type="speculationrules">{}</script>`,
+    `<script type="importmap">{}</script>`,
+    `<!-- <script src="/old.js"></script> -->`,
+  ].join("");
+  assert.equal(weighFiles({ "index.html": html })[0].shipsScript, false);
+});
+
+// ---------------------------------------------------------------------------
 // Reporting and CLI
 // ---------------------------------------------------------------------------
 
@@ -241,4 +297,44 @@ test("formatBytes uses KB under a megabyte and one decimal of MB above", () => {
 
 test("a dist/ with no HTML throws NoBuiltPagesError", () => {
   assert.throws(() => scanFiles({ "style.css": "x" }), NoBuiltPagesError);
+});
+
+/** Runs the script the way the app does, from a site folder whose `dist/` holds `files`. */
+function runPages(files?: Record<string, string | number>) {
+  const site = mkdtempSync(join(tmpdir(), "anglesite-page-weight-site-"));
+  for (const [path, contents] of Object.entries(files ?? {})) {
+    mkdirSync(dirname(join(site, "dist", path)), { recursive: true });
+    writeFileSync(join(site, "dist", path), typeof contents === "number" ? Buffer.alloc(contents) : contents);
+  }
+  try {
+    return spawnSync(process.execPath, ["--import", import.meta.resolve("tsx"), join(import.meta.dirname, "page-weight.ts"), "--pages"], {
+      cwd: site,
+      encoding: "utf-8",
+      maxBuffer: 64 * 1024 * KB,
+    });
+  } finally {
+    rmSync(site, { recursive: true, force: true });
+  }
+}
+
+test("--pages prints one line of JSON and exits 0 even when a page is heavy", () => {
+  const result = runPages({ "index.html": `<script src="/big.js"></script>`, "big.js": HEAVY_PAGE_BYTES });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout.trimEnd().split("\n").length, 1);
+  const list = JSON.parse(result.stdout);
+  assert.equal(list.version, 1);
+  assert.deepEqual(list.pages.map((p: { page: string; level: string }) => [p.page, p.level]), [["/", "heavy"]]);
+});
+
+test("--pages prints a large site's list whole through a pipe", () => {
+  const files = Object.fromEntries(Array.from({ length: 2500 }, (_, i) => [`posts/a-longer-page-name-${i}/index.html`, "x"]));
+  const result = runPages(files);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(JSON.parse(result.stdout).pages.length, 2500);
+});
+
+test("--pages exits 2 with no dist/", () => {
+  const result = runPages();
+  assert.equal(result.status, 2);
+  assert.equal(result.stdout, "");
 });

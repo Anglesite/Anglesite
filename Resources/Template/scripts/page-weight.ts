@@ -27,10 +27,12 @@
  * Usage:
  *   tsx scripts/page-weight.ts          # human-readable report
  *   tsx scripts/page-weight.ts --json   # machine-readable report (what the app's audit consumes)
+ *   tsx scripts/page-weight.ts --pages  # every page's weight, as one line of JSON (what the app's
+ *                                       # page-weight chip consumes, #2170)
  *
  * Exit codes mirror `broken-links.ts`: 0 — no problems, or only advisory ones (`INFO_KINDS`);
  * 1 — at least one warning or critical problem; 2 — the scan couldn't run (no `dist/` or no
- * built pages in it).
+ * built pages in it). `--pages` measures and doesn't judge, so it exits 0 or 2.
  */
 
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -110,6 +112,27 @@ export interface PageWeightReport {
   problems: PageWeightProblem[];
 }
 
+/** Which side of the two page thresholds a page's weight falls on. */
+export type PageWeightLevel = "ok" | "heavy" | "very-heavy";
+
+/** What a first visit to one page costs. */
+export interface PageWeight {
+  /** Route of the page. */
+  page: string;
+  /** The page's total weight, counted as the audit counts it. */
+  bytes: number;
+  level: PageWeightLevel;
+  /** Whether the page carries any `<script>` that runs, inline or from a file on any site. */
+  shipsScript: boolean;
+}
+
+/** What `--pages` prints. */
+export interface PageWeightList {
+  version: 1;
+  /** One entry per built page, sorted by route. */
+  pages: PageWeight[];
+}
+
 export class NoBuiltPagesError extends Error {
   constructor(public readonly distDir: string) {
     super(`no built pages found under ${distDir} — run \`npm run build\` first`);
@@ -120,6 +143,8 @@ export class NoBuiltPagesError extends Error {
 export interface ScanOptions {
   /** Hosts treated as this site (from `.site-config` `DOMAIN`), so absolute self-links still count. */
   siteHosts?: Set<string>;
+  /** Called with each page's weight as it's measured, problem or not. */
+  onPage?: (weight: PageWeight) => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -140,6 +165,8 @@ export interface PageReferences {
   groups: ImageGroup[];
   /** Every `<img>`: its `src` and whether it reserves its space (both `width` and `height`, or a CSS `aspect-ratio`). */
   images: Array<{ src: string; hasDimensions: boolean }>;
+  /** Whether any `<script>` runs in the visitor's browser: one with a JavaScript type, not a data block such as JSON-LD. */
+  shipsScript: boolean;
 }
 
 export interface ImageGroup {
@@ -153,6 +180,13 @@ export interface ImageGroup {
 
 function attributes(source: string): Map<string, string | null> {
   return new Map(parseAttributes(source));
+}
+
+/** `type` values that make a `<script>` run. Any other value (JSON-LD, speculation rules, an import map) is data. */
+const SCRIPT_TYPES = new Set(["", "module", "text/javascript", "application/javascript"]);
+
+function runsInBrowser(scriptAttributes: Map<string, string | null>): boolean {
+  return SCRIPT_TYPES.has((scriptAttributes.get("type") ?? "").trim().toLowerCase());
 }
 
 function srcsetCandidates(srcset: string | null | undefined): string[] {
@@ -197,12 +231,14 @@ function collectImages(html: string, refs: PageReferences, into?: ImageGroup): v
 }
 
 export function extractPageReferences(html: string): PageReferences {
-  const refs: PageReferences = { single: [], groups: [], images: [] };
+  const refs: PageReferences = { single: [], groups: [], images: [], shipsScript: false };
   let rest = html.replace(COMMENT_PATTERN, " ");
   // Scripts: keep the `src`, then drop the block so inline code can't produce phantom tags.
   for (const block of rest.matchAll(SCRIPT_BLOCK_PATTERN)) {
-    const src = attributes(block[1]).get("src");
+    const attrs = attributes(block[1]);
+    const src = attrs.get("src");
     if (src) refs.single.push(src);
+    refs.shipsScript ||= runsInBrowser(attrs);
   }
   rest = rest.replace(SCRIPT_BLOCK_PATTERN, " ");
   // A <picture> is one image, whichever of its sources the browser picks.
@@ -236,59 +272,69 @@ function compare(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-export function scan(distDir: string, options: ScanOptions = {}): PageWeightReport {
-  const siteHosts = options.siteHosts ?? new Set<string>();
-  const files = walkFiles(distDir);
-  const htmlPaths = files.filter((f) => f.endsWith(".html")).sort();
-  if (htmlPaths.length === 0) throw new NoBuiltPagesError(distDir);
-  const index = new OutputIndex(files);
-  const sizes = new Map<string, number>();
-  const sizeOf = (file: string): number => {
-    let size = sizes.get(file);
+/** What one page makes a first-time visitor download beyond its own HTML. */
+export interface PageAssets {
+  /** On-disk size of every same-site asset in the page's first download, each file counted once. */
+  bytes: number;
+  /** dist-relative image files the page references, whether or not they count toward `bytes`. */
+  images: Set<string>;
+  /** Off-site references seen and counted as 0. */
+  externalReferencesSkipped: number;
+}
+
+/**
+ * Weighs pages against one built `dist/`. The audit below and the CO2 badge (`co2-badge.ts`,
+ * Anglesite #1997) both use it, so the badge's estimate and the audit's totals agree on what a
+ * page downloads. Lists `dist/` once, on construction, and stats each asset at most once.
+ */
+export class PageWeigher {
+  /** Every file in `dist/`, as `/`-joined paths relative to it. */
+  readonly files: string[];
+  private readonly index: OutputIndex;
+  private readonly siteHosts: Set<string>;
+  private readonly sizes = new Map<string, number>();
+
+  constructor(private readonly distDir: string, options: ScanOptions = {}) {
+    this.files = walkFiles(distDir);
+    this.index = new OutputIndex(this.files);
+    this.siteHosts = options.siteHosts ?? new Set<string>();
+  }
+
+  sizeOf(file: string): number {
+    let size = this.sizes.get(file);
     if (size === undefined) {
-      size = statSync(join(distDir, file)).size;
-      sizes.set(file, size);
+      size = statSync(join(this.distDir, file)).size;
+      this.sizes.set(file, size);
     }
     return size;
-  };
+  }
 
-  let externalSkipped = 0;
-  let heaviest = 0;
-  const problems: PageWeightProblem[] = [];
-  /** dist-relative image file → pages referencing it. */
-  const imagePages = new Map<string, Set<string>>();
-
-  for (const htmlPath of htmlPaths) {
-    const html = readFileSync(join(distDir, htmlPath), "utf-8");
-    const page = routeForDistPath(htmlPath);
+  /** Weighs what `refs`, extracted from the page at dist-relative `htmlPath`, adds to that page's HTML. */
+  weighAssets(htmlPath: string, refs: PageReferences): PageAssets {
     const base = urlPathForDistPath(htmlPath);
-    const refs = extractPageReferences(html);
+    const assets: PageAssets = { bytes: 0, images: new Set(), externalReferencesSkipped: 0 };
 
     /** The dist file `reference` resolves to, or `null` (off-site, non-HTTP, or missing). */
     const resolve = (reference: string): string | null => {
-      const classification = classify(reference, siteHosts);
+      const classification = classify(reference, this.siteHosts);
       if (classification.kind === "external") {
-        externalSkipped += 1;
+        assets.externalReferencesSkipped += 1;
         return null;
       }
       if (classification.kind !== "internal" || classification.path === "") return null;
-      return index.servedFile(resolvePath(classification.path, base));
+      return this.index.servedFile(resolvePath(classification.path, base));
     };
     const noteImage = (file: string) => {
-      if (!IMAGE_EXTENSIONS.has(extensionOf(file))) return;
-      if (!imagePages.has(file)) imagePages.set(file, new Set());
-      imagePages.get(file)!.add(page);
+      if (IMAGE_EXTENSIONS.has(extensionOf(file))) assets.images.add(file);
+    };
+    const counted = new Set<string>();
+    const count = (file: string | null) => {
+      if (file === null || counted.has(file)) return;
+      counted.add(file);
+      assets.bytes += this.sizeOf(file);
     };
 
-    const counted = new Set<string>();
-    let bytes = sizeOf(htmlPath);
-    for (const reference of refs.single) {
-      const file = resolve(reference);
-      if (file && !counted.has(file)) {
-        counted.add(file);
-        bytes += sizeOf(file);
-      }
-    }
+    for (const reference of refs.single) count(resolve(reference));
     for (const group of refs.groups) {
       const members = group.candidates.map(resolve).filter((file): file is string => file !== null);
       members.forEach(noteImage);
@@ -297,15 +343,37 @@ export function scan(distDir: string, options: ScanOptions = {}): PageWeightRepo
         if (file) noteImage(file);
       }
       if (group.lazy) continue;
-      const largest = members.reduce<string | null>((best, file) => (best === null || sizeOf(file) > sizeOf(best) ? file : best), null);
-      if (largest && !counted.has(largest)) {
-        counted.add(largest);
-        bytes += sizeOf(largest);
-      }
+      count(members.reduce<string | null>((best, file) => (best === null || this.sizeOf(file) > this.sizeOf(best) ? file : best), null));
     }
+    return assets;
+  }
+}
+
+export function scan(distDir: string, options: ScanOptions = {}): PageWeightReport {
+  const weigher = new PageWeigher(distDir, options);
+  const htmlPaths = weigher.files.filter((f) => f.endsWith(".html")).sort();
+  if (htmlPaths.length === 0) throw new NoBuiltPagesError(distDir);
+
+  let externalSkipped = 0;
+  let heaviest = 0;
+  const problems: PageWeightProblem[] = [];
+  /** dist-relative image file → pages referencing it. */
+  const imagePages = new Map<string, Set<string>>();
+
+  for (const htmlPath of htmlPaths) {
+    const page = routeForDistPath(htmlPath);
+    const refs = extractPageReferences(readFileSync(join(distDir, htmlPath), "utf-8"));
+    const assets = weigher.weighAssets(htmlPath, refs);
+    externalSkipped += assets.externalReferencesSkipped;
+    for (const file of assets.images) {
+      if (!imagePages.has(file)) imagePages.set(file, new Set());
+      imagePages.get(file)!.add(page);
+    }
+    const bytes = weigher.sizeOf(htmlPath) + assets.bytes;
     heaviest = Math.max(heaviest, bytes);
     if (bytes > VERY_HEAVY_PAGE_BYTES) problems.push({ kind: "very-heavy-page", page, bytes });
     else if (bytes > HEAVY_PAGE_BYTES) problems.push({ kind: "heavy-page", page, bytes });
+    options.onPage?.({ page, bytes, level: levelFor(bytes), shipsScript: refs.shipsScript });
 
     const undimensioned = refs.images.filter((image) => !image.hasDimensions);
     if (undimensioned.length > 0) {
@@ -324,18 +392,18 @@ export function scan(distDir: string, options: ScanOptions = {}): PageWeightRepo
   const assetProblems: PageWeightProblem[] = [];
   for (const [file, pages] of imagePages) {
     if (NON_WEB_IMAGE_EXTENSIONS.has(extensionOf(file))) continue; // reported below, once
-    const bytes = sizeOf(file);
+    const bytes = weigher.sizeOf(file);
     if (bytes > OVERSIZED_IMAGE_BYTES) {
       assetProblems.push({ kind: "oversized-image", asset: `/${file}`, bytes, pages: [...pages].sort(compare) });
     }
   }
   // Non-web formats count wherever they sit in dist/, referenced or not — they ship either way.
-  for (const file of files) {
+  for (const file of weigher.files) {
     if (!NON_WEB_IMAGE_EXTENSIONS.has(extensionOf(file))) continue;
     assetProblems.push({
       kind: "non-web-image-format",
       asset: `/${file}`,
-      bytes: sizeOf(file),
+      bytes: weigher.sizeOf(file),
       pages: [...(imagePages.get(file) ?? [])].sort(compare),
     });
   }
@@ -349,6 +417,19 @@ export function scan(distDir: string, options: ScanOptions = {}): PageWeightRepo
     externalReferencesSkipped: externalSkipped,
     problems: [...problems, ...assetProblems],
   };
+}
+
+function levelFor(bytes: number): PageWeightLevel {
+  if (bytes > VERY_HEAVY_PAGE_BYTES) return "very-heavy";
+  return bytes > HEAVY_PAGE_BYTES ? "heavy" : "ok";
+}
+
+/** Every page's weight, from the same scan as the audit, so the two can't disagree about a page. */
+export function pageWeights(distDir: string, options: ScanOptions = {}): PageWeightList {
+  const pages: PageWeight[] = [];
+  scan(distDir, { ...options, onPage: (weight) => pages.push(weight) });
+  pages.sort((a, b) => compare(a.page, b.page));
+  return { version: 1, pages };
 }
 
 // ---------------------------------------------------------------------------
@@ -393,13 +474,20 @@ export function exitCodeFor(report: PageWeightReport): number {
 
 if (process.argv[1]?.endsWith("page-weight.ts")) {
   const wantJson = process.argv.slice(2).includes("--json");
+  const wantPages = process.argv.slice(2).includes("--pages");
   const siteRoot = process.cwd();
   const distDir = join(siteRoot, "dist");
   try {
     if (!existsSync(distDir)) throw new NoBuiltPagesError(distDir);
-    const report = scan(distDir, { siteHosts: collectSiteInputs(siteRoot, distDir).siteHosts });
-    console.log(wantJson ? JSON.stringify(report, null, 2) : formatReport(report));
-    process.exit(exitCodeFor(report));
+    const { siteHosts } = collectSiteInputs(siteRoot, distDir);
+    if (wantPages) {
+      // Not `process.exit()`: a pipe can still be draining this line, which grows with the site.
+      console.log(JSON.stringify(pageWeights(distDir, { siteHosts })));
+    } else {
+      const report = scan(distDir, { siteHosts });
+      console.log(wantJson ? JSON.stringify(report, null, 2) : formatReport(report));
+      process.exit(exitCodeFor(report));
+    }
   } catch (err) {
     if (err instanceof NoBuiltPagesError) {
       console.error(`Page-weight check couldn't run: ${err.message}`);

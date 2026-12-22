@@ -1,20 +1,26 @@
 import Testing
 import Foundation
+import AnglesiteTestSupport
 @testable import AnglesiteP2P
 
 @Suite
 struct PresenceHeartbeatWriterTests {
     @Test func writesImmediatelyOnStart() async throws {
-        // A 3600s interval means there is zero risk of a second write sneaking into any
-        // human-scale wait window, no matter how loaded the CI runner is — unlike
-        // `writesAgainAfterInterval` below, widening this margin can't introduce flakiness in
-        // either direction, so a generous plain sleep (rather than event-driven waiting) is both
-        // simpler and safe here.
+        // A 3600s interval means the only write that can happen here is the immediate one, however
+        // loaded the CI runner is.
         let writes = LockedArray<Date>()
         let writer = PresenceHeartbeatWriter(save: { date in writes.append(date) }, interval: .seconds(3600))
-        let task = Task { await writer.run() }
-        try await Task.sleep(for: .seconds(2))
+        // Signalled rather than awaited: `await task.value` ignores cancellation, so a `run()` that
+        // stopped honouring it would hang the lane for 3600 s, even under a `.timeLimit`. The
+        // deadlines are wide because this suite runs in the full-parallel lane (#2466: 30-170 s).
+        let finished = LockedArray<Bool>()
+        let task = Task {
+            await writer.run()
+            finished.append(true)
+        }
+        try await waitUntil("the immediate write", timeout: .seconds(300)) { writes.count >= 1 }
         task.cancel()
+        try await waitUntil("run() to return once cancelled", timeout: .seconds(300)) { finished.count == 1 }
         #expect(writes.count == 1)
     }
 
@@ -41,7 +47,7 @@ struct PresenceHeartbeatWriterTests {
     }
 }
 
-/// Thread-safe append-only collector for `writesImmediatelyOnStart`'s timing assertion.
+/// Thread-safe append-only collector for `writesImmediatelyOnStart`.
 final class LockedArray<T>: @unchecked Sendable {
     private let lock = NSLock()
     private var values: [T] = []

@@ -395,6 +395,19 @@ public struct ContainerDeployExecutor: DeployExecutor {
         return output.manifest
     }
 
+    /// Measures every page of the site this executor just built, for the toolbar's page-weight
+    /// chip (#2170). Call it after the publish, so it never holds one up: the checkout stays in
+    /// the guest until a later prepare prunes it.
+    ///
+    /// - Parameter source: The log source for the script's stderr.
+    /// - Returns: `nil` when the site couldn't be measured.
+    public func pageWeights(source: String) async -> PageWeights? {
+        if await ensureWorkTree(source: source) != nil { return nil }
+        return await PageWeights.measure(
+            control: control, siteID: siteID, workingDirectory: guestDirectory,
+            logCenter: logCenter, source: source)
+    }
+
     public func publishedCommit() async -> String? {
         guard workTree == .committed else { return nil }
         return await checkoutPin.preparedCommit

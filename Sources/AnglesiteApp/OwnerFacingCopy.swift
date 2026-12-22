@@ -317,15 +317,24 @@ enum OwnerFacingCopy {
         case .wellKnownArtifact:
             title = String(localized: "A special file was left out")
             consequence = String(localized: "A file that apps and other sites look for won't be published.")
+        case .typographySource:
+            // #2557: only when the owner turned the check on. Nothing is wrong on the site, so
+            // the copy says what visitors already see and what the button changes.
+            title = String(localized: "Plain quotes in your writing")
+            consequence = String(localized: "Visitors already see curly quotes and proper dashes, because your site fixes punctuation when it's published. Fix Punctuation changes your file too, so it matches what visitors see.")
         case .other:
             title = String(localized: "Worth a look")
             consequence = String(localized: "The safety check noticed something that may need attention. Show Details says what it found.")
         }
+        let page = warning.file.flatMap(PreDeployCheck.pageAddress(forPublishedFile:))
         return GateFinding(
             title: title,
             consequence: consequence,
-            page: warning.file.flatMap(PreDeployCheck.pageAddress(forPublishedFile:)),
-            detail: gateDetail(message: warning.message, detail: warning.detail, remediation: warning.remediation, file: warning.file, location: warning.location)
+            page: page,
+            detail: gateDetail(message: warning.message, detail: warning.detail, remediation: warning.remediation, file: warning.file, location: warning.location),
+            // An advisory's repair (#2557): today only Fix Punctuation, built only from what the
+            // scan said it may repair, like a blocker's.
+            repair: FindingRepair(fix: warning.fix, file: warning.file, page: page, reveal: nil)
         )
     }
 

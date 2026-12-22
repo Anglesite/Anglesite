@@ -194,7 +194,7 @@ struct HelperContainerE2ETests {
         while ContinuousClock.now < deadline {
             (servedStatus, servedBody) = try await Self.get(route, over: fetch)
             if servedStatus == 200, servedBody.contains(title) { break }
-            try await Task.sleep(for: .milliseconds(500))
+            try await Task.sleep(for: .milliseconds(500))  // sleep-is-subject: real E2E retry against a live dev server
         }
         #expect(servedStatus == 200, "the created page never served (last status \(servedStatus))\n\(helperOutput.transcript)")
         let bodyCarriesTheEdit = servedBody.contains(title)
@@ -516,7 +516,7 @@ struct HelperContainerE2ETests {
         while ContinuousClock.now < deadline {
             if capture.stderrString.contains(marker) || capture.stdoutString.contains(marker) { return true }
             guard !Task.isCancelled else { return false }
-            try? await Task.sleep(for: .milliseconds(250))
+            try? await Task.sleep(for: .milliseconds(250))  // sleep-is-subject: bounded poll of a real subprocess's output
         }
         return false
     }
@@ -528,7 +528,7 @@ struct HelperContainerE2ETests {
         let deadline = ContinuousClock.now.advanced(by: timeout)
         while process.isRunning {
             guard ContinuousClock.now < deadline, !Task.isCancelled else { return false }
-            try? await Task.sleep(for: .milliseconds(100))
+            try? await Task.sleep(for: .milliseconds(100))  // sleep-is-subject: bounded poll of a real subprocess
         }
         return true
     }
@@ -916,7 +916,7 @@ struct CloudKitPairingE2ETests {
                 return nil
             }
             group.addTask {
-                try? await Task.sleep(for: timeout)
+                try? await Task.sleep(for: timeout)  // sleep-is-subject: the timeout side of a race against real CloudKit
                 return nil
             }
             let first = await group.next() ?? nil
@@ -934,7 +934,7 @@ struct CloudKitPairingE2ETests {
         let deadline = ContinuousClock.now.advanced(by: timeout)
         while ContinuousClock.now < deadline {
             if let device = try? store.device(deviceID: deviceID) { return device }
-            try? await Task.sleep(for: .milliseconds(500))
+            try? await Task.sleep(for: .milliseconds(500))  // sleep-is-subject: bounded poll of a file another process writes
         }
         return nil
     }

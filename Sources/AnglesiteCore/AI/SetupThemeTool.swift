@@ -91,7 +91,7 @@ public struct SetupThemeTool: Tool, Sendable {
             brandSummary: theme.blurb,
             sourceLabel: "Built-in theme: \(theme.name)",
             designContextMarkdown: DesignContextDocument.render(
-                axes: nil, cssVars: cssVars,
+                axes: nil, cssVars: DesignApplyService.designContextVars(cssVars, sourceDirectory: sourceDirectory),
                 brandVoicePreamble: BrandVoiceGuidance.preamble(conventions: nil, businessType: businessType),
                 freedesignmdSystem: nil, appliedThemeOrPackID: theme.id
             ),

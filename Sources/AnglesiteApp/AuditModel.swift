@@ -37,6 +37,11 @@ final class AuditModel {
     /// UserNotifications-free.
     @ObservationIgnored var onPhaseTransition: ((_ siteID: String, _ phase: Phase) -> Void)?
 
+    /// Fires after a successful audit with every page's weight, for the toolbar's page-weight chip
+    /// (#2170), when the site could be measured. The site id is delivered per run, like
+    /// `onPhaseTransition`'s. Nothing is measured while this is `nil`.
+    @ObservationIgnored var onPageWeights: ((_ siteID: String, _ weights: PageWeights) -> Void)?
+
     private let command: AuditCommand
     /// Shared with whatever `AuditCommand` this model builds for the container path (see
     /// `runAudit`), so the runner-skip log line and the build/a11y-step output land under the
@@ -115,6 +120,17 @@ final class AuditModel {
         switch result {
         case .succeeded(let report, let duration):
             transition(siteID: siteID, to: .succeeded(report: report, duration: duration))
+            if onPageWeights != nil, let containerControl {
+                // After the results are shown, so measuring never delays them. The audit built
+                // the preview's working copy, so that is the `dist/` to read.
+                Task { @MainActor [weak self, logCenter] in
+                    guard let weights = await PageWeights.measure(
+                        control: containerControl.control, siteID: containerControl.siteID,
+                        workingDirectory: PublishCheckout.workingCopy,
+                        logCenter: logCenter, source: "page-weight:\(siteID)") else { return }
+                    self?.onPageWeights?(siteID, weights)
+                }
+            }
         case .failed(let reason, let exit, let logTail):
             transition(siteID: siteID, to: .failed(reason: reason, exitCode: exit, logTail: logTail))
         }

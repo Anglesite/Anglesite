@@ -205,4 +205,35 @@ struct PlistEditorModelTypographyTests {
         #expect(flattened.count == DomainConfig.Typography.ruleNames.count)
         #expect(Set(flattened) == Set(DomainConfig.Typography.ruleNames))
     }
+
+    @Test("the source check is off by default, and turning it on persists (#2557)")
+    func sourceCheckRoundTrips() async throws {
+        let model = try makeModel()
+        await model.load()
+        #expect(!model.typographySourceCheckEnabled)
+
+        model.setTypographySourceCheck(true)
+        #expect(model.typographySourceCheckEnabled)
+        #expect(model.typographyError == nil)
+        let onDisk = try DomainConfigStore(sourceDirectory: model.sourceDirectory).load()
+        #expect(onDisk.typography == .settings(enabled: nil, rules: nil, sourceCheck: true))
+        let reopened = await reopen(model)
+        #expect(reopened.typographySourceCheckEnabled)
+
+        reopened.setTypographySourceCheck(false)
+        let reopenedAgain = await reopen(reopened)
+        #expect(!reopenedAgain.typographySourceCheckEnabled)
+        #expect(try DomainConfigStore(sourceDirectory: model.sourceDirectory).load().typography?.isSourceCheckEnabled == false)
+    }
+
+    @Test("turning typography off reads the source check as off, and keeps it for later")
+    func sourceCheckFollowsTypography() async throws {
+        let model = try makeModel(anglesiteJSON: #"{"version":1,"typography":{"sourceCheck":true}}"#)
+        await model.load()
+        #expect(model.typographySourceCheckEnabled)
+        model.setTypographyEnabled(false)
+        #expect(!model.typographySourceCheckEnabled)
+        model.setTypographyEnabled(true)
+        #expect(model.typographySourceCheckEnabled)
+    }
 }

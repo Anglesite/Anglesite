@@ -124,7 +124,8 @@ extension FindingReveal {
     }
 }
 
-/// A repair the blocked-publish sheet offers for a finding (#2306; owner decision 2026-12-08).
+/// A repair the blocked-publish sheet offers for a finding (#2306; owner decision 2026-12-08), or
+/// the safety-check popover for an advisory (#2557).
 /// Built only from what the scan said it may repair (`fix`), so the app never guesses.
 public enum FindingRepair: Equatable, Sendable {
     /// "Remove It": keep the environment file at `path` (`Source/`-relative) out of git with
@@ -135,6 +136,9 @@ public enum FindingRepair: Equatable, Sendable {
     /// "Back Up Current Files Only" / "Publish Current Files Only": a snapshot, which sends the
     /// current files as one new commit and none of the local history (#2350).
     case snapshotBackup
+    /// "Fix Punctuation": typeset the Markdown file at `path` (`Source/`-relative, under `src/`)
+    /// with ``TypesetSourceRepair`` (#2557).
+    case typesetSource(path: String)
 
     public init?(fix: PreDeployCheck.Fix?, file: String?, page: String?, reveal: FindingReveal?) {
         switch fix {
@@ -146,6 +150,9 @@ public enum FindingRepair: Equatable, Sendable {
             self = .linkEmail(BlockedFindingTarget(page: page, reveal: reveal, makeLink: true))
         case .snapshotBackup:
             self = .snapshotBackup
+        case .typesetSource:
+            guard let path = file.flatMap(TypesetSourceRepair.validatedPath) else { return nil }
+            self = .typesetSource(path: path)
         case .unsupported, nil:
             return nil
         }

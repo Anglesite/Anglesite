@@ -89,6 +89,8 @@ public struct PlanSocialMediaTool: Tool, Sendable {
     ///   - siteDirectory: The site's `Source/` root — read for business type and site name,
     ///     and the destination for `docs/social-calendar.md` on apply.
     ///   - now: Injected clock so the calendar's start date is deterministic in tests.
+    ///   - reviewer: Shows the plan as a suggestion card that saves it on Use Suggestion; `nil`
+    ///     keeps the preview-then-`apply: true` flow.
     public init(planner: any SocialMediaPlanning, conventionsStore: ProjectConventionsStore?,
                 siteID: String, siteDirectory: URL, now: @escaping @Sendable () -> Date = { Date() },
                 reviewer: AssistantProposalReviewer? = nil) {

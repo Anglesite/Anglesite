@@ -1,9 +1,11 @@
 import { co2 } from "@tgwf/co2";
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { extname, join } from "node:path";
+import { extname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AstroIntegration } from "astro";
+import { siteHostsFromDomain } from "./broken-links";
 import { readConfig } from "./config";
+import { PageWeigher, extractPageReferences } from "./page-weight";
 
 /// Rendered by CO2Badge.astro instead of a real value: the page's own final byte size (which
 /// includes this badge's own markup) isn't knowable until after Astro has finished rendering it,
@@ -13,9 +15,8 @@ export const CO2_PLACEHOLDER = "__ANGLESITE_CO2_PENDING__";
 
 const estimator = new co2({ model: "1byte" });
 
-/// UTF-8 byte size of a page — the transfer-size proxy this badge estimates from. This measures
-/// the page's own rendered HTML only, not its full asset weight (CSS/JS/images) — an honest,
-/// documented approximation, not a claim of total page-weight accuracy.
+/// UTF-8 byte size of a page's own rendered HTML. patchDist() adds the page's stylesheets,
+/// scripts and images to it (#1997).
 export function byteLength(html: string): number {
   return Buffer.byteLength(html, "utf-8");
 }
@@ -72,22 +73,51 @@ function walkHtmlFiles(dir: string): string[] {
 }
 
 /// Walks `distDir` and patches every built page carrying CO2_PLACEHOLDER with a real, per-page
-/// CO2 estimate. A complete no-op for sites that haven't installed the co2Badge integration (no
-/// page will contain the placeholder), matching redirects()'s always-registered-but-conditionally
+/// CO2 estimate of its HTML plus its assets. The assets are page-weight.ts's first-visit total, so
+/// the badge and the page-weight audit agree — including on what that total leaves out: lazy-loaded
+/// images, off-site files, video and audio, and fonts or images referenced from CSS. One difference:
+/// files that `postbuild` writes aren't in `distDir` yet, so the search page's estimate misses
+/// Pagefind's own CSS and JS, which the audit counts.
+///
+/// A complete no-op for sites that haven't installed the co2Badge integration (no page will
+/// contain the placeholder), matching redirects()'s always-registered-but-conditionally
 /// -active shape. `configPath` is forwarded to readConfig() for the green-hosting lookup — tests
 /// pass an explicit path to avoid readConfig's process.cwd()-keyed module-level cache; production
 /// (co2Badge()'s hook, below) omits it and gets the normal cwd-based `.site-config` lookup.
 ///
 /// A single unreadable/unwritable file, or a `@tgwf/co2` failure, is warned and skipped rather
 /// than failing the whole `astro build` — matching this template's existing astro:build:done
-/// convention (see redirects.ts's try/catch-and-warn shape).
+/// convention (see redirects.ts's try/catch-and-warn shape). If only the assets can't be weighed,
+/// the page still gets an estimate from its HTML, since the raw placeholder must never ship.
 export function patchDist(distDir: string, configPath?: string): void {
   const greenHosting = readConfig("GREEN_HOST_VERIFIED", configPath) === "true";
+  // Built on the first page that carries the badge, so other sites don't pay for listing dist/;
+  // null once that has failed, so a site-wide badge warns once instead of once per page.
+  let weigher: PageWeigher | null | undefined;
+  const pageWeigher = (): PageWeigher | null => {
+    if (weigher !== undefined) return weigher;
+    try {
+      weigher = new PageWeigher(distDir, { siteHosts: siteHostsFromDomain(readConfig("DOMAIN", configPath)) });
+    } catch (err) {
+      console.warn(`[anglesite-co2-badge] couldn't list ${distDir}, so every estimate covers the HTML only: ${err}`);
+      weigher = null;
+    }
+    return weigher;
+  };
+  const assetBytes = (file: string, html: string): number => {
+    try {
+      const htmlPath = relative(distDir, file).split(sep).join("/");
+      return pageWeigher()?.weighAssets(htmlPath, extractPageReferences(html)).bytes ?? 0;
+    } catch (err) {
+      console.warn(`[anglesite-co2-badge] couldn't weigh the assets of ${file}, so its estimate covers the HTML only: ${err}`);
+      return 0;
+    }
+  };
   for (const file of walkHtmlFiles(distDir)) {
     try {
       const html = readFileSync(file, "utf-8");
       if (!html.includes(CO2_PLACEHOLDER)) continue;
-      const grams = estimateGramsPerByte(estimatedFinalByteLength(html), greenHosting);
+      const grams = estimateGramsPerByte(estimatedFinalByteLength(html) + assetBytes(file, html), greenHosting);
       writeFileSync(file, patchHtml(html, grams));
     } catch (err) {
       console.warn(`[anglesite-co2-badge] couldn't patch ${file}: ${err}`);

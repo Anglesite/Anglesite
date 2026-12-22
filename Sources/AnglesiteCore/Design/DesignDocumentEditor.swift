@@ -303,12 +303,21 @@ public enum DesignDocumentSync {
         ("color-text-muted", "colors.text-muted"),
         ("color-success", "colors.success"),
         ("color-danger", "colors.error"),
+        // Each group's tokens stay together: the generated front matter opens a group once.
         ("font-heading", "typography.headline-lg.fontFamily"),
+        ("font-size-h1", "typography.headline-lg.fontSize"),
+        ("font-size-h2", "typography.headline-md.fontSize"),
+        ("font-size-h3", "typography.headline-sm.fontSize"),
         ("font-body", "typography.body-md.fontFamily"),
+        ("font-size-body", "typography.body-md.fontSize"),
+        ("line-height-body", "typography.body-md.lineHeight"),
         ("spacing-unit", "spacing.unit"),
         ("radius-sm", "rounded.sm"),
         ("radius-md", "rounded.md"),
         ("radius-lg", "rounded.lg"),
+        ("shadow-sm", "shadows.sm"),
+        ("shadow-md", "shadows.md"),
+        ("content-width", "layout.content-width"),
     ]
 
     /// The design.md path each of `cssVars` belongs at in `markdown`: the token the file already
