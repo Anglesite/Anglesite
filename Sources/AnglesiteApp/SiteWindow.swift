@@ -1998,7 +1998,10 @@ struct SiteWindow: View {
                 },
                 exitOverlayMode: {
                     model.preview.webView?.evaluateJavaScript("window.anglesite?._exitPlacementMode?.()")
-                }
+                },
+                closestMatcher: EffectClosestMatcher.onDevice(
+                    siteID: site.id, siteDirectory: site.sourceDirectory,
+                    log: { await LogCenter.shared.append(source: "effects", stream: .stderr, text: $0) })
             )
         }
         .sheet(isPresented: $bindableModel.micropubConnectPresented) {
