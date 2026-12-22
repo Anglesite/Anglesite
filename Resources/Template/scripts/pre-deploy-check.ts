@@ -116,17 +116,21 @@ export const ENV_SCHEMA_FILE = ".env.schema";
 
 /**
  * The first line of an `.env.schema` that holds, or could hold, a value (1-based), or `null` when
- * the file holds names only. Anything but a blank line, a comment or a bare `NAME=` counts, and so
- * does a comment that is a commented-out assignment or gives an example value (`@example`,
- * `@placeholder`). The app applies the same rule in `EnvSchemaFile.firstValueLine` (Swift); keep
- * the two and their tests in step.
+ * the file holds names only. Anything but a blank line, a comment or a bare `NAME=` counts. In a
+ * comment, a commented-out assignment counts, and so do `NAME=value` and `SOME_NAME: value`
+ * anywhere in it and an example value (`@example`, `@placeholder`). A value written as plain prose
+ * isn't found. (`NAME: value` needs an underscore in the name, so "NOTE: …" is fine.) The app
+ * applies the same rule in `EnvSchemaFile.firstValueLine` (Swift); keep the two and their tests in
+ * step.
  */
 export function envSchemaValueLine(content: string): number | null {
   const lines = content.split(/\r\n|[\n\v\f\r\x85\u2028\u2029]/);
   for (const [index, raw] of lines.entries()) {
     const line = raw.trim();
     const allowed = line.startsWith("#")
-      ? !/^[#\s]*(export\s+)?[A-Za-z_][\w.-]*\s*=\s*\S/.test(line) && !/@(example|placeholder)\b/i.test(line)
+      ? !/^[#\s]*(export\s+)?[A-Za-z_][\w.-]*\s*=\s*\S/.test(line)
+        && !/\b[A-Z][A-Z0-9_]*\s*=\s*\S|\b[A-Z][A-Z0-9]*_[A-Z0-9_]*\s*:\s*\S/.test(line)
+        && !/@(example|placeholder)\b/i.test(line)
       : /^((export\s+)?[A-Za-z_][\w.-]*\s*=)?$/.test(line);
     if (!allowed) return index + 1;
   }

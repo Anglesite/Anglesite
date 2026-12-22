@@ -13,16 +13,20 @@ public enum EnvSchemaFile {
     public static let path = ".env.schema"
 
     /// The first line of `content` that holds, or could hold, a value (1-based), or `nil` when the
-    /// file holds names only. Anything but a blank line, a comment or a bare `NAME=` counts, and
-    /// so does a comment that is a commented-out assignment or gives an example value.
+    /// file holds names only. Anything but a blank line, a comment or a bare `NAME=` counts. In a
+    /// comment, a commented-out assignment counts, and so do `NAME=value` and `SOME_NAME: value`
+    /// anywhere in it and an example value. A value written as plain prose isn't found.
     public static func firstValueLine(in content: String) -> Int? {
         let name = #/(?:export\s+)?[A-Za-z_][A-Za-z0-9_.\-]*\s*=/#
         let commentedAssignment = #/[#\s]*(?:export\s+)?[A-Za-z_][A-Za-z0-9_.\-]*\s*=\s*\S/#
-        let exampleValue = #/@(?:example|placeholder)\b/#.ignoresCase()
+        let mentionedValue = #/\b[A-Z][A-Z0-9_]*\s*=\s*\S|\b[A-Z][A-Z0-9]*_[A-Z0-9_]*\s*:\s*\S/#
+            .wordBoundaryKind(.simple)
+        let exampleValue = #/@(?:example|placeholder)\b/#.ignoresCase().wordBoundaryKind(.simple)
         for (index, raw) in content.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).enumerated() {
             let line = raw.trimmingCharacters(in: .whitespaces)
             let allowed = line.hasPrefix("#")
-                ? line.prefixMatch(of: commentedAssignment) == nil && line.firstMatch(of: exampleValue) == nil
+                ? line.prefixMatch(of: commentedAssignment) == nil && line.firstMatch(of: mentionedValue) == nil
+                    && line.firstMatch(of: exampleValue) == nil
                 : line.isEmpty || line.wholeMatch(of: name) != nil
             if !allowed { return index + 1 }
         }
@@ -31,7 +35,7 @@ public enum EnvSchemaFile {
 
     /// Whether a change to the environment file at `path` in `sourceDirectory` may be committed: it
     /// is the schema, and it holds names only or was deleted. One that can't be read may not.
-    static func isCommittable(_ path: String, sourceDirectory: URL) -> Bool {
+    public static func isCommittable(_ path: String, sourceDirectory: URL) -> Bool {
         guard path == Self.path else { return false }
         let file = sourceDirectory.appendingPathComponent(path)
         guard FileManager.default.fileExists(atPath: file.path) else { return true }

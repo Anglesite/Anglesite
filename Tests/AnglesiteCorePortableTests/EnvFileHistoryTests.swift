@@ -101,6 +101,19 @@ struct EnvFileHistoryTests {
         #expect(await EnvFileHistory.live(repo.url) == .found([".env.schema"]))
     }
 
+    @Test("a value in an earlier .env.schema never reaches the debug pane (#2374)")
+    func schemaValueIsNotLogged() async throws {
+        let repo = try Repo()
+        defer { repo.remove() }
+        let value = "value-\(UUID().uuidString)"
+        try repo.write(".env.schema", "API_KEY=\(value)\n")
+        try repo.commitAll("add schema")
+        try repo.write(".env.schema", "API_KEY=\n")
+        try repo.commitAll("take it out")
+        #expect(await EnvFileHistory.live(repo.url) == .found([".env.schema"]))
+        #expect(await !LogCenter.shared.snapshot().contains { $0.text.contains(value) })
+    }
+
     @Test("a value on a merged branch is found, though the merge kept the clean schema (#2374)")
     func schemaHeldValueOnMergedBranch() async throws {
         let repo = try Repo()

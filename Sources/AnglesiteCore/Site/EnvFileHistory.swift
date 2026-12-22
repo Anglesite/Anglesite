@@ -286,10 +286,13 @@ public enum EnvFileHistory {
     }
 
     // Off-Darwin there's no App Sandbox, so plain subprocess git, as `BackupCommand` does.
-    private static func git(_ args: [String], in root: URL) async -> ProcessSupervisor.RunResult? {
+    private static func git(
+        _ args: [String], in root: URL, logging: ProcessSupervisor.RunLogging = .streamed
+    ) async -> ProcessSupervisor.RunResult? {
         try? await ProcessSupervisor.shared.run(
             source: "git:safety-check", executable: URL(fileURLWithPath: "/usr/bin/env"),
-            arguments: ["git"] + args, environment: noPromptEnvironment, currentDirectoryURL: root)
+            arguments: ["git"] + args, environment: noPromptEnvironment, currentDirectoryURL: root,
+            logging: logging)
     }
 
     /// The app's environment, but git never asks for a password (#2389 review): no terminal
@@ -324,9 +327,15 @@ public enum EnvFileHistory {
     }
 
     static func subprocessUnpushedEnvFiles(_ root: URL, hiding tips: [String]) async -> [String]? {
-        func git(_ args: [String]) async -> ProcessSupervisor.RunResult? {
-            guard let result = await Self.git(args, in: root), result.exitCode == 0 else { return nil }
+        func git(
+            _ args: [String], logging: ProcessSupervisor.RunLogging = .streamed
+        ) async -> ProcessSupervisor.RunResult? {
+            guard let result = await Self.git(args, in: root, logging: logging), result.exitCode == 0 else { return nil }
             return result
+        }
+        /// `commit`'s `.env.schema`. It may hold a real key, so it stays out of the debug pane.
+        func schema(at commit: String) async -> String? {
+            await git(["show", "\(commit):\(EnvSchemaFile.path)"], logging: .redacted(reason: "may hold a secret"))?.stdout
         }
         guard await git(["rev-parse", "--git-dir"]) != nil else { return nil }
         guard await git(["rev-parse", "--verify", "--quiet", "HEAD"]) != nil else { return [] }
@@ -358,12 +367,12 @@ public enum EnvFileHistory {
             ] + hidden.map { "^\($0)" } + ["--", EnvSchemaFile.path]) else { return nil }
             var heldValue = false
             for commit in Set(commits.stdout.split(whereSeparator: \.isNewline)) where !heldValue {
-                guard let text = await git(["show", "\(commit):\(EnvSchemaFile.path)"])?.stdout else { return nil }
+                guard let text = await schema(at: String(commit)) else { return nil }
                 heldValue = EnvSchemaFile.firstValueLine(in: text) != nil
             }
             if heldValue {
                 // A value still in HEAD is the source scan's to report.
-                let head = await git(["show", "HEAD:\(EnvSchemaFile.path)"])?.stdout
+                let head = await schema(at: "HEAD")
                 if head.flatMap(EnvSchemaFile.firstValueLine(in:)) == nil { found.append(EnvSchemaFile.path) }
             }
         }
