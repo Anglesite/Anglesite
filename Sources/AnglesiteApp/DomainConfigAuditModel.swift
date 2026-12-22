@@ -313,11 +313,7 @@ final class DomainConfigAuditModel {
     /// technical detail come from `OwnerFacingCopy.addressNotOnAccount` (#2291), with this
     /// step's "what is safe".
     private static func zoneNotFound(domain: String) -> Phase {
-        let failure = OwnerFacingCopy.addressNotOnAccount(domain, safe: Step.check.safe)
-        return .failed(
-            title: Step.check.title,
-            message: failure.summary,
-            detail: failure.detail)
+        failed(.check, OwnerFacingCopy.addressNotOnAccount(domain, safe: Step.check.safe))
     }
 
     /// A thrown failure while reading the live zone. The next step depends on the cause
