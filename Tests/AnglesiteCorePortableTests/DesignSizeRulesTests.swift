@@ -111,11 +111,121 @@ struct DesignSizeRulesTests {
         #expect(block.contains(".skip-link:focus"))
     }
 
-    @Test("a stylesheet that already has the marker gets no second block")
-    func noDuplicateBlock() {
-        let css = Self.olderCSS + "/* \(DesignSizeRules.marker) */\nbody { font-size: var(--font-size-body, 1rem); }\n"
+    @Test("a block someone cut down gets only its missing parts back")
+    func repairsCutDownBlock() throws {
+        let css = Self.olderCSS + "/* \(DesignSizeRules.marker) */\n:where(:root) {\n  --font-size-body: 1rem;\n}\n"
+            + "body { font-size: var(--font-size-body, 1rem); }\n"
         #expect(DesignSizeRules.hasBlock(css))
-        #expect(DesignSizeRules.appending(to: css) == nil)
+        let result = try #require(DesignSizeRules.appending(to: css))
+        #expect(result.hasPrefix(css))
+        let added = String(result.dropFirst(css.count))
+        #expect(added.contains("/* \(DesignSizeRules.marker)\n   Design Settings added back"))
+        // What is still there isn't added again.
+        #expect(!added.contains("--font-size-body"))
+        #expect(!added.contains("body {"))
+        #expect(added.contains("--content-width: 72rem;"))
+        #expect(added.contains("main {\n  max-width: var(--content-width, 72rem);\n}"))
+        #expect(added.contains(".embed-card {"))
+        #expect(DesignSettingsModel.readsSizeTokens(result))
+        #expect(DesignSizeRules.appending(to: result) == nil)
+    }
+
+    @Test("the owner's own text size and page width are the defaults, so the page doesn't change")
+    func keepsOwnersValues() throws {
+        let css = Self.olderCSS + """
+        body { font-size: 18px; }
+        main { max-width: 60rem !important; }
+        .embed-card { box-shadow: 0 1px 2px #0002; }
+        @media (min-width: 90rem) {
+          main { max-width: 80rem; }
+        }
+
+        """
+        let result = try #require(DesignSizeRules.appending(to: css))
+        #expect(result.contains("  --font-size-body: 18px;\n"))
+        #expect(result.contains("  --content-width: 60rem;\n"))
+        #expect(result.contains("  --shadow-md: 0 1px 2px #0002;\n"))
+        #expect(result.contains("body {\n  font-size: var(--font-size-body, 18px);\n}"))
+        #expect(result.contains("main {\n  max-width: var(--content-width, 60rem);\n}"))
+        #expect(result.contains(".embed-card {\n  box-shadow: var(--shadow-md, 0 1px 2px #0002);\n}"))
+        // Nothing sets a line height but the older template's own html rule.
+        #expect(result.contains("  --line-height-body: 1.6;\n"))
+    }
+
+    @Test("a rule that already reads the token gives its fallback as the default")
+    func defaultFromOwnFallback() throws {
+        let css = Self.olderCSS + "main { max-width: var(--content-width, 50rem); }\n"
+        let result = try #require(DesignSizeRules.appending(to: css))
+        let added = String(result.dropFirst(css.count))
+        #expect(added.contains("  --content-width: 50rem;\n"))
+        #expect(!added.contains("main {"))
+    }
+
+    @Test("blockVars reads the block's defaults, and resolved follows a plain var()")
+    func blockVarsAndResolved() throws {
+        let css = Self.olderCSS.replacingOccurrences(
+            of: "  --radius-lg: 1rem;\n", with: "  --radius-lg: 1rem;\n  --measure: 48rem;\n")
+            + ":where(:root) {\n  --content-width: var(--measure);\n  --shadow-md: none;\n}\n"
+        #expect(DesignSizeRules.blockVars(in: css) == ["content-width": "var(--measure)", "shadow-md": "none"])
+        #expect(DesignApplyService.rootVars(in: css)["content-width"] == nil)
+        #expect(DesignSizeRules.resolved("var(--content-width)", in: css) == "48rem")
+        #expect(DesignSizeRules.resolved("var(--content-width, 72rem)", in: css) == "48rem")
+        #expect(DesignSizeRules.resolved("var(--unknown, 30rem)", in: css) == "30rem")
+        #expect(DesignSizeRules.resolved("var(--unknown)", in: css) == "var(--unknown)")
+        #expect(DesignSizeRules.resolved("calc(var(--measure) * 2)", in: css) == "calc(var(--measure) * 2)")
+    }
+
+    // MARK: - Theme packs from before #2555
+
+    /// The theme packs whose stylesheets, as they were before this change, are in
+    /// `Fixtures/OlderPacks/`, with the page width choice each should show once the block is in.
+    static let olderPacks: [String: DesignSettingsModel.PageWidth] = [
+        "astropaper": .narrow, "astroplate": .custom, "astrowind": .standard, "cactus": .narrow, "starfolio": .custom,
+    ]
+
+    /// A pack's `global.css` from before the size tokens (`git show` of main before #2611).
+    static func olderPack(_ name: String) throws -> String {
+        let url = try #require(Bundle.module.url(forResource: name, withExtension: "css", subdirectory: "Fixtures/OlderPacks"))
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
+    /// What `property` comes to on `selector`, as far as the block can change it: the last
+    /// top-level rule for it that sets the property, with plain `var()`s followed.
+    static func effective(_ selector: String, _ property: String, in css: String) -> String? {
+        var value: String?
+        for rule in DesignSizeRules.topLevelRules(in: css) where rule.selectors.contains(selector) {
+            if let declared = rule.declarations.last(where: { $0.property == property }) { value = declared.value }
+        }
+        return value.map { DesignSizeRules.resolved($0, in: css) }
+    }
+
+    @Test("an older site made from a theme pack keeps its width, line height, text size and shadows",
+          arguments: ["astropaper", "astroplate", "astrowind", "cactus", "starfolio"])
+    func olderPackKeepsLook(pack: String) throws {
+        let css = try Self.olderPack(pack)
+        #expect(!DesignSettingsModel.readsSizeTokens(css), "\(pack)'s older stylesheet reads no size tokens")
+        let result = try #require(DesignSizeRules.appending(to: css))
+        #expect(result.hasPrefix(css))
+        for rule in DesignSizeRules.rules {
+            // No rule at all is the browser's own: text at 1rem, no shadow.
+            let before = Self.effective(rule.selector, rule.property, in: css) ?? rule.fallback
+            let after = Self.effective(rule.selector, rule.property, in: result)
+            #expect(after == before, "\(pack): \(rule.selector) \(rule.property) was \(before), is \(after ?? "unset")")
+        }
+    }
+
+    @Test("turning the sizes on for an older pack site shows its own width and changes nothing",
+          arguments: ["astropaper", "astroplate", "astrowind", "cactus", "starfolio"]) @MainActor
+    func olderPackPickers(pack: String) throws {
+        let package = try DesignSettingsModelTests.package(designMD: nil, css: try Self.olderPack(pack))
+        let model = DesignSettingsModel(package: package)
+        model.turnOnSizes()
+        #expect(model.offersSizes)
+        #expect(model.pageWidth == Self.olderPacks[pack], "\(pack)")
+        #expect(model.offersCustomPageWidth == (Self.olderPacks[pack] == .custom))
+        #expect(model.textSize == .standard)
+        #expect(model.shadows == .flat)
+        #expect(!model.hasChanges, "\(pack)")
     }
 
     @Test("a file with Windows line endings keeps them, and one without a final newline gets one")
@@ -219,15 +329,60 @@ struct DesignSizeRulesTests {
         #expect(reopened.pageWidth == .wide)
     }
 
-    @Test("a block someone cut down is reported, not added again") @MainActor
+    @Test("a block someone cut down is mended, not reported") @MainActor
     func incompleteBlock() throws {
         let css = Self.olderCSS + "/* \(DesignSizeRules.marker) */\n"
         let package = try DesignSettingsModelTests.package(designMD: nil, css: css)
         let model = DesignSettingsModel(package: package)
         model.turnOnSizes()
-        #expect(!model.offersSizes)
-        #expect(model.sizesFailure == .blockIncomplete)
+        #expect(model.offersSizes)
+        #expect(model.sizesFailure == nil)
         let after = try String(contentsOf: package.sourceURL.appendingPathComponent("src/styles/global.css"), encoding: .utf8)
-        #expect(after == css)
+        #expect(after.hasPrefix(css))
+        #expect(DesignSettingsModel.readsSizeTokens(after))
+    }
+
+    @Test("after turning them on, the pickers show what the site uses, not DESIGN.md's sizes") @MainActor
+    func pickersFollowTheFile() throws {
+        let designMD = """
+        ---
+        name: Bakery
+        typography:
+          body-md:
+            fontSize: 1.125rem
+        layout:
+          maxWidth: 90rem
+        ---
+
+        # Bakery
+
+        """
+        let package = try DesignSettingsModelTests.package(designMD: designMD, css: Self.olderCSS)
+        let model = DesignSettingsModel(package: package)
+        // global.css has no size tokens, so DESIGN.md fills them while the fields are hidden.
+        #expect(model.textSize == .large)
+        #expect(model.pageWidth == .wide)
+        model.colors[0].value = "#14532d"
+
+        model.turnOnSizes()
+        // The block wrote the sizes the page used: 1rem text, a 72rem page.
+        #expect(model.textSize == .standard)
+        #expect(model.pageWidth == .standard)
+        #expect(!model.offersCustomTextSize)
+        #expect(!model.offersCustomPageWidth)
+        #expect(model.changedVars["font-size-body"] == nil)
+        #expect(model.changedVars["content-width"] == nil)
+        // The colour typed before the press is kept.
+        #expect(model.colors[0].value == "#14532d")
+        #expect(model.changedVars["color-primary"] == "#14532d")
+
+        // Picking the size DESIGN.md had now counts as a change, and saving writes it.
+        model.textSize = .large
+        #expect(model.changedVars["font-size-body"] == "1.125rem")
+        model.save()
+        #expect((try? model.saveResult?.get()) != nil)
+        let css = try String(contentsOf: package.sourceURL.appendingPathComponent("src/styles/global.css"), encoding: .utf8)
+        #expect(DesignApplyService.rootVars(in: css)["font-size-body"] == "1.125rem")
+        #expect(DesignSettingsModel(package: package).textSize == .large)
     }
 }

@@ -124,15 +124,9 @@ struct DesignSettingsView: View {
             Text("Your website was made before Anglesite could set text size, shadows and page width. To turn them on, Anglesite adds a short, marked block to the end of your website's style sheet.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
-            switch model.sizesFailure {
-            case .blockIncomplete?:
-                Label("Your style sheet already has part of this block. Remove what's left of it, then try again.", systemImage: "exclamationmark.triangle")
-                    .font(.callout)
-            case .writeFailed(let message)?:
+            if case .writeFailed(let message)? = model.sizesFailure {
                 Label("Anglesite couldn't change your style sheet: \(message)", systemImage: "exclamationmark.triangle")
                     .font(.callout)
-            case nil:
-                EmptyView()
             }
             Button("Turn On Text Size, Shadows and Page Width") {
                 model.turnOnSizes()
