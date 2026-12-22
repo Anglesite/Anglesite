@@ -4,9 +4,9 @@ import Foundation
 /// `docs/specs/2026-12-01-going-back-to-an-earlier-published-version.md`).
 ///
 /// `CloudflareDeployTarget.publish` uses it on both sides of `wrangler deploy`:
-/// 1. ``message(for:configDirectory:)`` before: the summary `wrangler deploy --message` attaches
-///    to the new version, from how the about-to-be-uploaded asset manifest differs from the last
-///    recorded one ("Changed /, /menu/").
+/// 1. ``message(for:configDirectory:serverRendered:)`` before: the summary `wrangler deploy
+///    --message` attaches to the new version, from how the about-to-be-uploaded asset manifest
+///    differs from the last recorded one ("Changed /, /menu/").
 /// 2. ``record(_:)`` after: reads back the version and deployment Cloudflare made, checks the
 ///    recorded manifest against what Cloudflare now holds, and appends the entry.
 ///
