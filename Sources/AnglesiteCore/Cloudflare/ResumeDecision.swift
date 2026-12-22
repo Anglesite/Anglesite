@@ -28,4 +28,29 @@ public enum ResumeDecision: Equatable, Sendable {
         if hasNewerWork == false { return .resume }
         return .ask(liveVersionDate: live.publishedAt, restoring: newest.sourceCommit)
     }
+
+    /// Decides for a site from what's on disk: its publish history and, only after a go-back,
+    /// whether its files differ from the live version's. `newerWorkConfirmed` is `false` when the
+    /// files couldn't be checked, so a question doesn't claim more than the app knows.
+    ///
+    /// Reads `Source/` and `Config/` as they are: save open edits first.
+    public static func read(
+        sourceDirectory: URL, configDirectory: URL
+    ) async -> (decision: ResumeDecision, newerWorkConfirmed: Bool) {
+        let entries = await PublishHistoryStore(configDirectory: configDirectory).entries()
+        var hasNewerWork: Bool?
+        #if canImport(Darwin)
+        if EarlierVersions.isGoneBack(in: entries), let commit = entries.last?.sourceCommit {
+            hasNewerWork = await SourceRestore.hasNewerWork(siteDirectory: sourceDirectory, than: commit)
+        }
+        #endif
+        return (decide(entries: entries, hasNewerWork: hasNewerWork), hasNewerWork == true)
+    }
+
+    /// The weekday that names a version in the question ("Tuesday"), or `nil` when it was
+    /// published six or more days ago, where a weekday could point at the wrong one.
+    public static func recentWeekday(_ date: Date, now: Date) -> String? {
+        guard now.timeIntervalSince(date) < 6 * 24 * 60 * 60 else { return nil }
+        return date.formatted(.dateTime.weekday(.wide))
+    }
 }

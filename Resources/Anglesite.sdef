@@ -9,7 +9,7 @@
             <result type="text" description="Result message."/>
         </command>
         
-        <command name="deploy site" code="AngSdepl" description="Deploy a site.">
+        <command name="deploy site" code="AngSdepl" description="Deploy a site that is open in Anglesite. This can take several minutes. Put it inside a &quot;with timeout of 1800 seconds&quot; block, or the script can stop waiting while the deploy continues.">
             <cocoa class="DeploySiteCommand"/>
             <direct-parameter type="text" description="The name, UUID, or package path of the site."/>
             <parameter name="allowing unattended" code="alun" type="boolean" optional="yes" description="Set to true to allow a non-interactive production deploy."/>
@@ -22,7 +22,7 @@
             <result type="text" description="Result message."/>
         </command>
 
-        <command name="audit site" code="AngSaudt" description="Audit/check a site.">
+        <command name="audit site" code="AngSaudt" description="Audit/check a site that is open in Anglesite. This can take several minutes. Put it inside a &quot;with timeout of 1800 seconds&quot; block.">
             <cocoa class="AuditSiteCommand"/>
             <direct-parameter type="text" description="The name, UUID, or package path of the site."/>
             <result type="text" description="Result message."/>

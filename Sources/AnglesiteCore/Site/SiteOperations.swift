@@ -21,17 +21,30 @@ public struct SiteOperations: Sendable {
     /// descriptors instead of touching the real `~/Library/Application Support/Anglesite/`
     /// cache file `WorkerCatalogFetcher.cachedCatalog` reads from.
     private let cachedWorkerCatalog: @Sendable () -> [WorkerDescriptor]
+    /// The open windows that publish and check sites for this type (#2616). `nil` uses `factory`'s
+    /// own commands instead, whose production defaults have no container and so always fail.
+    private let openSites: OpenSitePublisherRegistry?
 
     /// Production entry point: live commands, the shared registry, and real security-scoped
     /// access. Tests use the internal initializer instead, which additionally injects the
     /// scoped-access hop and the cached worker catalog.
-    public init(factory: CommandFactory = LiveCommandFactory(), store: SiteStore = .shared) {
+    ///
+    /// - Parameters:
+    ///   - factory: Makes the commands that the operations run.
+    ///   - store: Where sites are looked up.
+    ///   - openSites: Pass `.shared` in the app, so ``deploy(site:onProgress:)`` and
+    ///     ``audit(site:onProgress:)`` run in the site's open window (#2616).
+    public init(
+        factory: CommandFactory = LiveCommandFactory(), store: SiteStore = .shared,
+        openSites: OpenSitePublisherRegistry? = nil
+    ) {
         self.init(
             factory: factory,
             store: store,
             socialWorkerAccess: { site, store, body in
                 try await SiteAccess.withScopedAccess(to: site, in: store, body)
-            }
+            },
+            openSites: openSites
         )
     }
 
@@ -39,12 +52,14 @@ public struct SiteOperations: Sendable {
         factory: CommandFactory,
         store: SiteStore,
         socialWorkerAccess: @escaping SocialWorkerAccess,
-        cachedWorkerCatalog: @escaping @Sendable () -> [WorkerDescriptor] = { WorkerCatalogFetcher.cachedCatalog() }
+        cachedWorkerCatalog: @escaping @Sendable () -> [WorkerDescriptor] = { WorkerCatalogFetcher.cachedCatalog() },
+        openSites: OpenSitePublisherRegistry? = nil
     ) {
         self.factory = factory
         self.store = store
         self.socialWorkerAccess = socialWorkerAccess
         self.cachedWorkerCatalog = cachedWorkerCatalog
+        self.openSites = openSites
     }
 
     /// Resolve a site id (as carried by `SiteEntity`) to the registry's `Site`.
@@ -52,12 +67,28 @@ public struct SiteOperations: Sendable {
         await store.find(id: id)
     }
 
+    /// Whether publishing `site` would replace an earlier version its owner went back to (#2604).
+    /// `nil` too when the site's folder can't be opened: ``deploy(site:onProgress:)`` then fails
+    /// for that same reason, and says so.
+    public func earlierVersionOnShow(site: SiteStore.Site) async -> EarlierVersionOnShow? {
+        try? await SiteAccess.withScopedAccess(to: site, in: store) { url in
+            await EarlierVersionOnShow.read(sourceDirectory: url, configDirectory: site.configDirectory)
+        }
+    }
+
     // MARK: Operations
 
-    /// Headless deploy with the same worker composition as the GUI Deploy button (see
-    /// `deployWithWorkerComposition` below). Never throws: access and lookup failures are folded
-    /// into `DeployCommand.Result.failed`, per the type's one-Result-per-operation contract.
+    /// Publishes the site. In the app that happens in the site's open window (#2616), which has
+    /// the container a publish is built in; a site that isn't open is refused with what to do.
+    /// Without `openSites`, a headless deploy with the same worker composition as the GUI Deploy
+    /// button (see `deployWithWorkerComposition` below). Never throws: access and lookup failures
+    /// are folded into `DeployCommand.Result.failed`, per the type's one-Result-per-operation
+    /// contract.
     public func deploy(site: SiteStore.Site, onProgress: ProgressHandler? = nil) async -> DeployCommand.Result {
+        if let openSites {
+            return await openSites.publish(siteID: site.id, onProgress: onProgress)
+                ?? .failed(reason: Self.siteNotOpenReason(siteName: site.name, next: "publish again"), exitCode: nil)
+        }
         do {
             return try await SiteAccess.withScopedAccess(to: site, in: store) { url in
                 // #745: this headless path (App Intents/Shortcuts/Siri) skipped both
@@ -156,21 +187,24 @@ public struct SiteOperations: Sendable {
         let workerSiteName = SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: existingConfig)
             ?? WorkerSiteName.derive(from: site.name)
 
-        // #1263 final review finding 1: this headless path (App Intents/Shortcuts/Siri) skipped
-        // both the Group actor type and the moderator list before this — since `persistConfig`
-        // regenerates `wrangler.toml` from scratch on every deploy, a community correctly
-        // deployed once via the GUI, then re-deployed headlessly, silently reverted to a Person
-        // actor with no moderators. Mirrors `DeployModel.runDeploy`'s identical
-        // `resolveIsHostedCommunity` read and `activityPubActorType`/`moderators` args exactly.
-        let isHostedCommunity = DeployCoordinator.resolveIsHostedCommunity(siteDirectory: siteDirectory)
+        // #2606: `persistConfig` writes `wrangler.toml` from scratch on every publish, so a setting
+        // this path doesn't pass is removed from the live site. Read as one value, which
+        // `DeployModel.runDeploy` builds too, so the two paths can't drift.
+        let details = SitePublishDetails(settings: settings, siteDirectory: siteDirectory)
+        let activitypubProvisioned = workers.contains(where: { $0.id == WorkerComposition.activitypubWorkerID })
+        // The app asks before it publishes a handle change that would disconnect followers (#1239).
+        // This path has no one to ask, so it stops instead.
+        if activitypubProvisioned, let change = await DeployCoordinator.unconfirmedActivityPubHandleRename(
+            settings: settings, siteDirectory: siteDirectory, configDirectory: site.configDirectory
+        ) {
+            return .failed(
+                reason: "Your Fediverse handle would change from @\(change.from) to @\(change.to), and the people who follow you would be disconnected. Publish from Anglesite to confirm the change.",
+                exitCode: nil)
+        }
+        let publishedHandle = DeployCoordinator.resolveEffectiveActivityPubUsername(siteDirectory: siteDirectory)
 
         onProgress?(.deployBuilding)
         onProgress?(.deployDeploying)
-        // #1515: mirrors DeployModel.runDeploy's identical resolveRunningExperiments read, so
-        // this headless path (App Intents/Shortcuts/Siri) provisions a running experiment's D1
-        // database identically regardless of trigger.
-        let runningExperiments = DeployCoordinator.resolveRunningExperiments(sourceDirectory: siteDirectory)
-        let mcpEnabled = DeployCoordinator.resolveMCPEnabled(sourceDirectory: siteDirectory)
         let provisionResult = await factory.socialWorkerProvision().provision(
             siteID: site.id,
             siteDirectory: siteDirectory,
@@ -179,15 +213,12 @@ public struct SiteOperations: Sendable {
             workers: workers,
             routeClaims: effectiveRouteClaims.map(\.claim),
             knownResources: settings.provisionedWorkerResources ?? .init(),
+            details: details,
             // #934: this headless path (App Intents/Shortcuts/Siri) now sees the same active
             // dynamic /.well-known/ claims the GUI Deploy button already threads via
             // `DeployModel.runDeploy`'s custom deployer closure, so #744's collision check blocks
             // identically regardless of trigger.
             wellKnownDynamicClaims: WorkerRouteClaims.wellKnownClaims(effectiveRouteClaims),
-            activityPubActorType: isHostedCommunity ? "Group" : nil,
-            moderators: isHostedCommunity ? settings.moderators : nil,
-            experiments: runningExperiments,
-            mcpEnabled: mcpEnabled,
             // #2095: an app-wide Developer Tools opt-in, not a site setting — mirrors
             // DeployModel.runDeploy so a headless redeploy doesn't switch Issues back off.
             issuesEnabled: tracksWorkerIssues,
@@ -197,7 +228,6 @@ public struct SiteOperations: Sendable {
         )
         onProgress?(.deployFinalizing)
 
-        let activitypubProvisioned = workers.contains(where: { $0.id == WorkerComposition.activitypubWorkerID })
         // #1821 final review finding 1: persist the resources provisioned so far on EVERY outcome,
         // not just `.succeeded` — every `SocialWorkerProvisionCommand.Result` case carries them
         // (see that type's own doc comment), and since the TOML-rescrape fallback that used to
@@ -216,7 +246,10 @@ public struct SiteOperations: Sendable {
                 updated.provisionedWorkerResources = provisionResult.resources
                 if case .succeeded(let deployedURL, _, _) = provisionResult {
                     updated.lastDeployedWorkerIDs = Array(effectiveActiveIDs).sorted()
-                    if isHostedCommunity && activitypubProvisioned {
+                    if activitypubProvisioned, let publishedHandle {
+                        updated.lastDeployedAPUsername = publishedHandle
+                    }
+                    if details.isHostedCommunity && activitypubProvisioned {
                         // Same derivation `DeployModel.runDeploy` and `ModerationModel.ownActorURL` use —
                         // prefer the confirmed site URL (which may already carry a custom domain) over the
                         // workers.dev URL this particular deploy printed, falling back to it only before
@@ -260,9 +293,17 @@ public struct SiteOperations: Sendable {
         }
     }
 
-    /// Runs the site's audit inside scoped access; access and lookup failures fold into
-    /// `AuditCommand.Result.failed` (with an empty log tail, since no subprocess ever ran).
+    /// Checks the site. In the app that happens in the site's open window (#2616), as for
+    /// ``deploy(site:onProgress:)``. Without `openSites`, runs the audit inside scoped access;
+    /// access and lookup failures fold into `AuditCommand.Result.failed` (with an empty log tail,
+    /// since no subprocess ever ran).
     public func audit(site: SiteStore.Site, onProgress: ProgressHandler? = nil) async -> AuditCommand.Result {
+        if let openSites {
+            return await openSites.check(siteID: site.id, onProgress: onProgress)
+                ?? .failed(
+                    reason: Self.siteNotOpenReason(siteName: site.name, next: "check it again"),
+                    exitCode: nil, logTail: [])
+        }
         do {
             return try await SiteAccess.withScopedAccess(to: site, in: store) { url in
                 await factory.audit().audit(siteID: site.id, siteDirectory: url, onProgress: onProgress)
@@ -329,6 +370,12 @@ public struct SiteOperations: Sendable {
 
     // MARK: Dialog mapping (pure)
 
+    /// Why a site that isn't open can't be published or checked from outside its window (#2616).
+    /// `next` is the last step: what to ask for again.
+    static func siteNotOpenReason(siteName: String, next: String) -> String {
+        "\(siteName) isn't open. Open it in Anglesite, wait for its preview to appear, then \(next)."
+    }
+
     /// Maps a deploy result onto the sentence Siri/Shortcuts speaks or shows. Pure and static so
     /// intent tests can assert exact strings without running any operation. Worded for the owner
     /// (#2291): publishing, the safety check and the site's address — never Workers, deploys or
@@ -345,7 +392,35 @@ public struct SiteOperations: Sendable {
             return "Publishing stopped: \(driftSentence(findings.count))"
         case .webmentionPaidPlanConfirmationNeeded:
             return "Publishing didn't finish. Open the site in Anglesite and publish from there."
+        case .failed(PublishCancellation.canceledReason, _):
+            return "Publishing was canceled. Your live site didn't change."
         case .failed(let reason, _):
+            return publishFailedSentence(reason)
+        }
+    }
+
+    /// Why a publish failed, without the build tools' own words. These are the drawer's sentences
+    /// (`OwnerFacingCopy.operation`), so keep the two in step; that copy is localized and lives in
+    /// the app. Shortcuts has no Show Details, so a next step is added where the log would help.
+    private static func publishFailedSentence(_ reason: String) -> String {
+        switch OwnerPhrasing.operationKind(for: reason) {
+        case .buildFailed:
+            return "Anglesite couldn't build this site. Nothing was published, and your edits are saved. Open the site in Anglesite and choose Publish Site to see why."
+        case .buildInterrupted:
+            return "Building this site was interrupted. Nothing was published, and your edits are saved."
+        case .publishRejected:
+            return "Cloudflare didn't accept this publish. Your site online is unchanged, and your edits are saved. Open the site in Anglesite and choose Publish Site to see why."
+        case .publishUnconfirmed:
+            return "Anglesite couldn't confirm this publish went through — it may have already succeeded. Check again in a few minutes before trying once more."
+        case .publishInterrupted:
+            return "Publishing was interrupted. Your edits are saved. Try again in a few minutes."
+        case .safetyCheckUnavailable:
+            return "Anglesite's safety check couldn't run, so nothing was published. Your edits are saved."
+        case .cloudflareSignInUnreadable:
+            return "Anglesite couldn't read your Cloudflare sign-in. Your edits are saved. Sign in again in Settings."
+        case .canceled:
+            return "Publishing was canceled."
+        case .unknown:
             return "Publishing failed: \(reason)"
         }
     }
@@ -367,14 +442,20 @@ public struct SiteOperations: Sendable {
         }
     }
 
-    /// Audit counterpart to `dialog(forDeploy:)` — summarizes finding counts by severity.
+    /// Audit counterpart to `dialog(forDeploy:)` — summarizes finding counts by severity, and
+    /// names the checks that couldn't run, so a check that didn't happen never sounds clean.
     public static func dialog(forAudit result: AuditCommand.Result) -> String {
         switch result {
+        case .succeeded(let report, _) where report.runnersExecuted.isEmpty && !report.runnersSkipped.isEmpty:
+            return "Audit failed: none of the checks could run. Open the site in Anglesite and choose Audit to see why."
         case .succeeded(let report, _):
             let c = report.findings.filter { $0.severity == .critical }.count
             let w = report.findings.filter { $0.severity == .warning }.count
             let i = report.findings.filter { $0.severity == .info }.count
-            return "Audit complete: \(c) critical, \(w) warning, \(i) info."
+            let counts = "Audit complete: \(c) critical, \(w) warning, \(i) info."
+            return [counts, report.skippedSummary].compactMap { $0 }.joined(separator: " ")
+        case .failed(AuditCommand.buildFailedReason, _, _):
+            return "Audit failed: the site didn't build. Open it in Anglesite and choose Audit to see why."
         case .failed(let reason, _, _):
             return "Audit failed: \(reason)"
         }
