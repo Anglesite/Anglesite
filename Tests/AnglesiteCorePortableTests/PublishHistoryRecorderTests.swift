@@ -257,7 +257,6 @@ struct PublishHistoryRecorderTests {
     func messageServerRendered() async throws {
         let dir = try configDir()
         defer { try? FileManager.default.removeItem(at: dir) }
-        #expect(await PublishHistoryRecorder.message(for: nil, configDirectory: dir, serverRendered: true) == nil)
         #expect(await PublishHistoryRecorder.message(for: manifest, configDirectory: dir, serverRendered: true)
             == "Published with Anglesite")
 
@@ -266,10 +265,8 @@ struct PublishHistoryRecorderTests {
             manifest: manifest)
         #expect(await PublishHistoryRecorder.message(for: manifest, configDirectory: dir, serverRendered: true)
             == "Design or code changed")
-        var next = manifest
-        next["/404.html"] = AssetManifestFile(hash: "404", size: 10)
-        #expect(await PublishHistoryRecorder.message(for: next, configDirectory: dir, serverRendered: true)
-            == "Design or code changed")
+        #expect(await PublishHistoryRecorder.message(for: nil, configDirectory: dir, serverRendered: true)
+            == "Design or code changed", "it doesn't depend on a file list")
     }
 
     @Test("a long list of pages is cut to ten and Cloudflare's 1000 bytes")

@@ -66,7 +66,7 @@ struct EarlierVersionsSheetView: View {
                             .foregroundStyle(.green)
                     }
                 }
-                if let changes = changesSummary(row.entry) {
+                if let changes = changesSummary(row) {
                     Text(changes)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -87,7 +87,7 @@ struct EarlierVersionsSheetView: View {
         let date = row.entry.publishedAt.formatted(.dateTime.weekday(.wide).month(.wide).day().hour().minute())
         var parts = [date]
         if row.isLive { parts.append(String(localized: "Live now")) }
-        if let changes = changesSummary(row.entry) { parts.append(changes) }
+        if let changes = changesSummary(row) { parts.append(changes) }
         return parts.joined(separator: ", ")
     }
 
@@ -170,8 +170,8 @@ struct EarlierVersionsSheetView: View {
 
     // MARK: Copy
 
-    private func changesSummary(_ entry: PublishHistoryEntry) -> String? {
-        switch EarlierVersions.changes(in: entry, serverRendered: isEmDashSite) {
+    private func changesSummary(_ row: EarlierVersion) -> String? {
+        switch EarlierVersions.changes(in: row, serverRendered: isEmDashSite) {
         case .pages(let routes) where routes.isEmpty: String(localized: "No page changes")
         case .pages(let routes): String(localized: "Changed \(pageList(routes))")
         case .designOrCode: String(localized: "Design or code changed")

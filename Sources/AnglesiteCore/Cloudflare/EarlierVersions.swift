@@ -9,10 +9,13 @@ public struct EarlierVersion: Sendable, Equatable, Identifiable {
     /// Whether visitors see this version now: the newest publish, or the one the newest
     /// go-back copied.
     public let isLive: Bool
+    /// Whether this is the oldest publish the history holds, so nothing came before it to change.
+    public let isFirst: Bool
 
-    public init(entry: PublishHistoryEntry, isLive: Bool) {
+    public init(entry: PublishHistoryEntry, isLive: Bool, isFirst: Bool) {
         self.entry = entry
         self.isLive = isLive
+        self.isFirst = isFirst
     }
 }
 
@@ -37,7 +40,8 @@ public enum EarlierVersions {
             guard entry.origin != .wentBack else { return nil }
             let isLive = entry.versionID == live?.versionID
             guard isLive || entry.assetManifest != nil else { return nil }
-            return EarlierVersion(entry: entry, isLive: isLive)
+            return EarlierVersion(
+                entry: entry, isLive: isLive, isFirst: entry.versionID == entries.first?.versionID)
         }
     }
 
@@ -51,10 +55,12 @@ public enum EarlierVersions {
         case designOrCode
     }
 
-    /// What `entry` changed, or `nil` when there was nothing to compare it against.
-    public static func changes(in entry: PublishHistoryEntry, serverRendered: Bool) -> Changes? {
-        guard let pages = entry.changedPages else { return nil }
-        return serverRendered ? .designOrCode : .pages(pages)
+    /// What `row`'s publish changed, or `nil` when that isn't known. A server-rendered site's
+    /// answer doesn't come from comparing files, so it doesn't need them: every publish after the
+    /// first changed design or code, even when this one or the one before has no file list.
+    public static func changes(in row: EarlierVersion, serverRendered: Bool) -> Changes? {
+        if serverRendered { return row.isFirst ? nil : .designOrCode }
+        return row.entry.changedPages.map(Changes.pages)
     }
 
     /// The pages going from `live` back to `chosen` would change, as routes (`/`, `/menu/`):
