@@ -391,7 +391,7 @@ public final class ThemeApplyWizardModel: Identifiable {
             let file = freedesignmdDesign.flatMap { $0.mapping.isEmpty ? nil : $0 }
             // The system's tokens, with any readability fixes; none when its file couldn't be
             // read or held nothing the template uses — then only the description is recorded.
-            let cssVars = file == nil ? [:] : effectiveCSSVars
+            let cssVars: [String: String] = file == nil ? [:] : effectiveCSSVars
             // The file's own description first; otherwise the system page's. `try?` already
             // flattens to `String?` (SE-0230): a fetch failure and a page with no
             // `<meta description>` both get the same fallback below.
