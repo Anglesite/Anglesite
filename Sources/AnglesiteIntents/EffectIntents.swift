@@ -237,7 +237,9 @@ public enum EffectAppEnum: String, AppEnum {
     /// Each effect with the everyday words Siri also accepts for it, such as "flashlight effect" for
     /// Cursor Glow (#2171). They are the manifest's `aliases`, the same phrases the Effects gallery
     /// searches. They are repeated here as literals because App Intents reads them at build time;
-    /// `EffectIntentsTests` fails when the two lists differ.
+    /// `EffectIntentsTests` fails when the two lists differ, but only on a Mac and in the nightly:
+    /// pull request CI compiles that target without running it. After an alias changes in the
+    /// manifest, change it here too.
     public static var caseDisplayRepresentations: [EffectAppEnum: DisplayRepresentation] = [
         .particleField: DisplayRepresentation(
             title: "Particle Field",
