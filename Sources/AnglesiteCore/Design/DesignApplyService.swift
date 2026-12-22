@@ -6,8 +6,8 @@ import Foundation
 /// design is never applied without its rationale landing in the repo too.
 public struct DesignApplyInput: Sendable {
     /// CSS custom properties to upsert into `global.css`'s top-level `:root` block (dark-palette
-    /// keys such as `color-link-dark` go to the dark `:root` instead), keyed *without* the `--`
-    /// prefix (``DesignApplyService`` adds it). Empty means "no CSS change" —
+    /// keys — `color-link-dark`, and `dark-` keys such as `dark-color-background` — go to the dark
+    /// `:root` instead), keyed *without* the `--` prefix (``DesignApplyService`` adds it). Empty means "no CSS change" —
     /// the docs are still written (see the inline note in `apply`).
     public let cssVars: [String: String]
     /// Full design rationale for `docs/DESIGN.md`; `nil` skips that file entirely (the file is
@@ -140,7 +140,7 @@ public enum DesignApplyService {
         let cssBefore = (try? String(
             contentsOf: sourceDirectory.appendingPathComponent(globalCSSRelativePath), encoding: .utf8)) ?? ""
         let designIsRegenerable = existingDesign.map {
-            GeneratedDesignDocument.isOwned($0) && DesignDocumentSync.matches($0, cssVars: rootVars(in: cssBefore))
+            GeneratedDesignDocument.isOwned($0) && DesignDocumentSync.matches($0, cssVars: siteVars(in: cssBefore))
         } ?? true
 
         if !input.cssVars.isEmpty {
@@ -261,8 +261,42 @@ public enum DesignApplyService {
         let stripped = css.replacingOccurrences(of: #"/\*[\s\S]*?\*/"#, with: "", options: .regularExpression)
         guard let open = stripped.range(of: ":root {") ?? stripped.range(of: ":root{"),
               let close = stripped[open.upperBound...].firstIndex(of: "}") else { return [:] }
+        return declarations(in: stripped[open.upperBound..<close])
+    }
+
+    /// The `--name: value;` declarations of the dark palette's `:root` block — the one directly
+    /// inside `@media (prefers-color-scheme: dark)` — keyed without `--` and by their names in that
+    /// block (`color-background`, not `dark-color-background`). Comments go first, as in
+    /// ``rootVars(in:)``.
+    ///
+    /// - Parameter css: A stylesheet, usually the site's `global.css`.
+    /// - Returns: Name → value; empty when there is no dark block.
+    public static func darkRootVars(in css: String) -> [String: String] {
+        let stripped = css.replacingOccurrences(of: #"/\*[\s\S]*?\*/"#, with: "", options: .regularExpression)
+        guard let dark = darkRootBlockRange(in: stripped) else { return [:] }
+        return declarations(in: stripped[dark.open..<dark.close])
+    }
+
+    /// The site's template values as a design reads them (#2555): ``rootVars(in:)``, plus the
+    /// dark palette from ``darkRootVars(in:)`` under its `dark-` keys
+    /// (``DesignDocumentTokenMapping/darkKeyPrefix``) and `color-link-dark` as itself. The dark
+    /// block's `--color-link` (a `var()`) is left out. This is what a `DESIGN.md` is compared with
+    /// to tell whether it says anything `global.css` doesn't.
+    ///
+    /// - Parameter css: A stylesheet, usually the site's `global.css`.
+    /// - Returns: Key → value.
+    public static func siteVars(in css: String) -> [String: String] {
+        var vars = rootVars(in: css)
+        for (key, value) in darkRootVars(in: css) where key != "color-link" {
+            vars[darkSchemeKeys.contains(key) ? key : DesignDocumentTokenMapping.darkKeyPrefix + key] = value
+        }
+        return vars
+    }
+
+    /// The `--name: value` declarations in a block's body, keyed without `--`.
+    private static func declarations(in body: Substring) -> [String: String] {
         var vars: [String: String] = [:]
-        for declaration in stripped[open.upperBound..<close].split(separator: ";") {
+        for declaration in body.split(separator: ";") {
             let parts = declaration.split(separator: ":", maxSplits: 1)
             guard parts.count == 2 else { continue }
             let key = parts[0].trimmingCharacters(in: .whitespacesAndNewlines)
@@ -278,14 +312,33 @@ public enum DesignApplyService {
     /// be dead and the dark block would keep the previous theme's value.
     static let darkSchemeKeys: Set<String> = ["color-link-dark"]
 
+    /// `true` for a key that goes into the dark palette's block: one of `darkSchemeKeys`, or a
+    /// `dark-` key (``DesignDocumentTokenMapping/darkKeyPrefix``) such as `dark-color-background`.
+    static func isDarkPaletteKey(_ key: String) -> Bool {
+        darkSchemeKeys.contains(key) || key.hasPrefix(DesignDocumentTokenMapping.darkKeyPrefix)
+    }
+
+    /// The dark-block declarations among `vars`, by their names in that block:
+    /// `darkSchemeKeys` as they are, `dark-` keys without the prefix (#2555). `dark-color-link` is
+    /// dropped, so the block's own `--color-link: var(--color-link-dark)` line never changes.
+    static func darkBlockVars(_ vars: [String: String]) -> [String: String] {
+        var dark: [String: String] = [:]
+        for (key, value) in vars where isDarkPaletteKey(key) {
+            let name = darkSchemeKeys.contains(key) ? key : String(key.dropFirst(DesignDocumentTokenMapping.darkKeyPrefix.count))
+            guard name != "color-link", !name.isEmpty else { continue }
+            dark[name] = value
+        }
+        return dark
+    }
+
     /// Replaces or appends `--<key>: <value>;` lines inside the top-level `:root { ... }` block,
-    /// leaving everything else in the file untouched. Keys in `darkSchemeKeys` go to the dark
-    /// palette's `:root` instead, and are dropped when the file has none: a stylesheet without
-    /// that block has nothing that reads them. Returns `nil` if no top-level `:root` block is
-    /// found.
+    /// leaving everything else in the file untouched. Dark-palette keys (`darkSchemeKeys`, and
+    /// `dark-` keys under their names without the prefix) go to the dark palette's `:root`
+    /// instead, and are dropped when the file has none: a stylesheet without that block has
+    /// nothing that reads them. Returns `nil` if no top-level `:root` block is found.
     static func upsertRootVars(_ vars: [String: String], in css: String) -> String? {
-        let darkVars = vars.filter { darkSchemeKeys.contains($0.key) }
-        let lightVars = vars.filter { !darkSchemeKeys.contains($0.key) }
+        let darkVars = darkBlockVars(vars)
+        let lightVars = vars.filter { !isDarkPaletteKey($0.key) }
         guard let (openBrace, closeBrace) = topLevelRootBlockRange(in: css) else { return nil }
         let updated = upsertVars(lightVars, in: css, body: openBrace..<closeBrace)
         guard !darkVars.isEmpty, let dark = darkRootBlockRange(in: updated) else { return updated }
@@ -319,10 +372,20 @@ public enum DesignApplyService {
         }
 
         if !remaining.isEmpty {
-            let additions = remaining.sorted(by: { $0.key < $1.key })
-                .map { "  --\($0.key): \($0.value);" }.joined(separator: "\n")
-            if !body.hasSuffix("\n") { body += "\n" }
-            body += additions + "\n"
+            let sorted = remaining.sorted(by: { $0.key < $1.key })
+            // A nested block (the dark palette's `:root` inside its `@media`) ends with the
+            // closing brace's indent. New lines go above it, one level deeper, so the brace stays
+            // where it was.
+            let closingIndent = String(body.reversed().prefix { $0 == " " || $0 == "\t" }.reversed())
+            if !closingIndent.isEmpty, let lastBreak = body.lastIndex(of: "\n"),
+               body[body.index(after: lastBreak)...].allSatisfy({ $0 == " " || $0 == "\t" }) {
+                let additions = sorted.map { "\(closingIndent)  --\($0.key): \($0.value);" }.joined(separator: "\n")
+                body = String(body[...lastBreak]) + additions + "\n" + closingIndent
+            } else {
+                let additions = sorted.map { "  --\($0.key): \($0.value);" }.joined(separator: "\n")
+                if !body.hasSuffix("\n") { body += "\n" }
+                body += additions + "\n"
+            }
         }
 
         return String(css[css.startIndex..<openBrace]) + body + String(css[closeBrace...])

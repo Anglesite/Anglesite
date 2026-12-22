@@ -176,7 +176,7 @@ struct ThemeApplyWizard: View {
                         Text(verbatim: description).foregroundStyle(.secondary)
                     }
                     if !file.mapping.unusedTokens.isEmpty || !file.mapping.rejected.isEmpty {
-                        Text("Some settings in this file, such as type sizes or dark-mode colors, aren't used yet.")
+                        Text("Some settings in this file, such as motion or components, aren't used yet.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -220,6 +220,20 @@ struct ThemeApplyWizard: View {
             }
             .font(.caption)
             .foregroundStyle(.secondary)
+        }
+        // Dark-mode findings get one line rather than rows: each row's sample and wording are
+        // for the light page. Fix All fixes both palettes.
+        let darkFindings = model.darkContrastFindings
+        if !darkFindings.isEmpty {
+            HStack {
+                Text("Some colors are hard to read in dark mode.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                if findings.isEmpty, darkFindings.contains(where: { $0.suggestedValue != nil }) {
+                    Button("Fix All") { model.fixAllContrast() }
+                }
+            }
         }
         if !model.uncheckedColorSlots.isEmpty {
             Text("Some colors in this file couldn't be checked for readability.")

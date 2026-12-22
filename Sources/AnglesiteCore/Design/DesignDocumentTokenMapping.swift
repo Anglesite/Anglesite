@@ -33,8 +33,7 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
     /// For each key of ``cssVars`` that came from the file, the token path it came from. Keys
     /// derived rather than read (`ui-lightness-min`/`-max`) have no entry.
     public let sources: [String: String]
-    /// Token paths no template slot uses yet, sorted — dark-mode colours, motion, components and
-    /// so on.
+    /// Token paths no template slot uses yet, sorted — motion, components and so on.
     public let unusedTokens: [String]
     /// Tokens that matched a slot but carried a value the checks refused.
     public let rejected: [Rejection]
@@ -111,12 +110,28 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
     static let pairedRoleAccentNames = ["ring", "accentForeground", "accent-foreground"]
 
     /// `true` when `tokens` use paired colour roles — `primary` with `primaryForeground`, as
-    /// freedesignmd.com and shadcn/ui do — flat or under `colors.light`.
+    /// freedesignmd.com and shadcn/ui do — flat or under `colors.light` or `colors.dark`.
     static func hasPairedRoles(_ tokens: [String: String]) -> Bool {
-        ["colors.", "colors.light."].contains { group in
+        ["colors.", "colors.light.", "colors.dark."].contains { group in
             ["primaryForeground", "primary-foreground", "accentForeground", "accent-foreground"]
                 .contains { tokens[group + $0] != nil }
         }
+    }
+
+    /// The prefix of the keys that hold the dark palette (#2555). `dark-color-background` is the
+    /// page colour in dark mode: ``DesignApplyService`` writes it as `--color-background` in the
+    /// stylesheet's `@media (prefers-color-scheme: dark) { :root { … } }` block, and drops it when
+    /// the stylesheet has no such block. A design file gives these as `colors.dark.<name>`, with
+    /// the same names as the light colours.
+    public static let darkKeyPrefix = "dark-"
+
+    /// The dark palette's slots: each colour slot again, read from `colors.dark.<name>`, and the
+    /// dark link colour `color-link-dark` from `colors.dark.link`. When a file has dark colours
+    /// but no dark link colour, ``map(_:)`` sets the link to the dark primary.
+    static var darkColorSlots: [Slot] {
+        colorSlots.map { slot in
+            Slot(cssVar: darkKeyPrefix + slot.cssVar, kind: .color, candidates: slot.names.map { "colors.dark.\($0)" })
+        } + [Slot(cssVar: "color-link-dark", kind: .color, candidates: ["colors.dark.link"])]
     }
 
     /// Typography style names, most heading-like first, for `--font-heading`.
@@ -142,6 +157,7 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
         }
         slots.append(Slot(cssVar: "spacing-unit", kind: .length, candidates: ["spacing.unit", "spacing.base"]))
         slots += sizeSlots
+        slots += darkColorSlots
         return slots
     }
 
@@ -190,7 +206,14 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
     ///
     /// `--color-surface` takes `surface` only when `--color-background` came from a different
     /// token, so a file that names just `surface` does not paint cards and page the same colour
-    /// by accident of the name list — the template's own `--color-surface` stays instead.
+    /// by accident of the name list — the template's own `--color-surface` stays instead. The
+    /// dark palette follows the same rule.
+    ///
+    /// A file with dark colours but no `colors.dark.link` gets its dark primary as the dark link
+    /// colour, `color-link-dark`, which the template's dark block points `--color-link` at. The
+    /// dark primary is the file's brand colour chosen for a dark page, while the site's old dark
+    /// link colour was chosen for the old dark background and may not be readable on the new one.
+    /// Like the decoration range, it is derived, so ``sources`` has no entry for it.
     ///
     /// - Parameter document: A parsed `DESIGN.md`.
     /// - Returns: The values to write and an account of what was used, left out or refused.
@@ -202,13 +225,15 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
 
         let pairedRoles = hasPairedRoles(tokens)
         for slot in slots {
+            let palette = slot.cssVar.hasPrefix(darkKeyPrefix) ? darkKeyPrefix : ""
             var candidates = slot.candidates
-            if slot.cssVar == "color-accent", pairedRoles {
-                candidates = pairedRoleAccentNames.flatMap { ["colors.\($0)", "colors.light.\($0)"] } + candidates
+            if pairedRoles, slot.cssVar == palette + "color-accent" {
+                let groups = palette.isEmpty ? ["colors.", "colors.light."] : ["colors.dark."]
+                candidates = pairedRoleAccentNames.flatMap { name in groups.map { $0 + name } } + candidates
             }
             for path in candidates {
                 guard let raw = tokens[path] else { continue }
-                if slot.cssVar == "color-surface", sources["color-background"] == path { continue }
+                if slot.cssVar == palette + "color-surface", sources[palette + "color-background"] == path { continue }
                 guard let value = checked(raw, as: slot.kind) else {
                     rejected.append(Rejection(tokenPath: path, value: raw))
                     continue
@@ -217,6 +242,9 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
                 sources[slot.cssVar] = path
                 break
             }
+        }
+        if cssVars["color-link-dark"] == nil, let darkPrimary = cssVars[darkKeyPrefix + "color-primary"] {
+            cssVars["color-link-dark"] = darkPrimary
         }
         // Heading and body fall back to each other when a file gives only one font family.
         if cssVars["font-heading"] == nil, let body = cssVars["font-body"] {

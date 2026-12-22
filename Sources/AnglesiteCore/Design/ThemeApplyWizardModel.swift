@@ -135,6 +135,9 @@ public final class ThemeApplyWizardModel: Identifiable {
     public let catalog: ThemeCatalog
     private let package: AnglesitePackage
     private let session: URLSession
+    /// The site's dark palette as `global.css` had it when the wizard opened, by its names in the
+    /// dark block — what a design's dark colours are checked against (``darkContrastFindings``).
+    private let siteDarkPalette: [String: String]
 
     /// Creates one wizard run for `package`. `session` is injectable so tests can stub the
     /// freedesignmd fetches without network access.
@@ -145,6 +148,10 @@ public final class ThemeApplyWizardModel: Identifiable {
         self.businessType = businessType
         self.package = package
         self.session = session
+        let css = (try? String(
+            contentsOf: package.sourceURL.appendingPathComponent(DesignApplyService.globalCSSRelativePath),
+            encoding: .utf8)) ?? ""
+        siteDarkPalette = DesignApplyService.darkRootVars(in: css)
     }
 
     /// The full ``Theme`` for ``selectedBuiltInID``, resolved against ``catalog`` — `nil` when
@@ -202,7 +209,7 @@ public final class ThemeApplyWizardModel: Identifiable {
         let css = (try? String(
             contentsOf: package.sourceURL.appendingPathComponent(DesignApplyService.globalCSSRelativePath),
             encoding: .utf8)) ?? ""
-        guard !DesignDocumentSync.matches(markdown, cssVars: DesignApplyService.rootVars(in: css)) else { return }
+        guard !DesignDocumentSync.matches(markdown, cssVars: DesignApplyService.siteVars(in: css)) else { return }
         designFile = DesignFile(fileName: "DESIGN.md", markdown: markdown, isSiteFile: true)
     }
 
@@ -231,9 +238,48 @@ public final class ThemeApplyWizardModel: Identifiable {
         recordOverrides(from: DesignTokenContrastAudit.applyingFix(finding, to: effectiveCSSVars))
     }
 
-    /// Accepts every suggested colour at once.
+    /// Unreadable colour pairings in dark mode (#2555): the design's dark colours (its `dark-`
+    /// tokens) over the dark palette the site has now, so a file that sets only a dark background
+    /// is checked against the dark text the site already has. Only pairings that use a colour the
+    /// design sets are listed, and none when it sets no dark colours. Advisory, like
+    /// ``contrastFindings``; ``fixAllContrast()`` fixes these too.
+    ///
+    /// The audit's link pairing reads `color-primary`. In dark mode links read `color-link-dark`,
+    /// which is the dark primary unless the file names its own dark link colour.
+    public var darkContrastFindings: [DesignTokenContrastFinding] {
+        let dark = darkAuditPalette
+        guard !dark.designed.isEmpty else { return [] }
+        return DesignTokenContrastAudit.findings(for: dark.palette).filter {
+            dark.designed.contains($0.pair.foregroundToken) || dark.designed.contains($0.pair.backgroundToken)
+        }
+    }
+
+    /// The dark palette the audit reads — the site's, with the design's dark colours on top, by
+    /// their names in the dark block — and the names the design sets.
+    private var darkAuditPalette: (palette: [String: String], designed: Set<String>) {
+        let prefix = DesignDocumentTokenMapping.darkKeyPrefix
+        var designed: [String: String] = [:]
+        for (key, value) in effectiveCSSVars where key.hasPrefix(prefix) {
+            designed[String(key.dropFirst(prefix.count))] = value
+        }
+        return (siteDarkPalette.merging(designed) { _, design in design }, Set(designed.keys))
+    }
+
+    /// Accepts every suggested colour at once, in the light palette and in the dark one.
     public func fixAllContrast() {
         recordOverrides(from: DesignTokenContrastAudit.applyingAllFixes(to: effectiveCSSVars))
+        let dark = darkAuditPalette
+        guard !dark.designed.isEmpty else { return }
+        let prefix = DesignDocumentTokenMapping.darkKeyPrefix
+        let current = effectiveCSSVars
+        for (name, value) in DesignTokenContrastAudit.applyingAllFixes(to: dark.palette) where dark.palette[name] != value {
+            tokenOverrides[prefix + name] = value
+            // Links in dark mode read the dark link colour; when it is the dark primary, it
+            // follows the fix.
+            if name == "color-primary", let link = current["color-link-dark"], link == dark.palette[name] {
+                tokenOverrides["color-link-dark"] = value
+            }
+        }
     }
 
     private func recordOverrides(from fixed: [String: String]) {
