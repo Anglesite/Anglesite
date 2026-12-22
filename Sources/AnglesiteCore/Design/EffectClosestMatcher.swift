@@ -47,6 +47,8 @@ public struct EffectClosestMatcher: Sendable {
         } catch is CancellationError {
             return []
         } catch {
+            // The framework may wrap a cancellation in an error of its own.
+            guard !Task.isCancelled else { return [] }
             await log("couldn't look for the closest effects: \(error)")
             return []
         }
@@ -95,8 +97,13 @@ extension EffectClosestMatcher {
         let context = AssistantContext(siteID: siteID, siteDirectory: siteDirectory)
         return EffectClosestMatcher(
             choose: { prompt, options, limit in
-                try await FoundationModelAssistant(tier: .onDevice)
-                    .choose(from: options, limit: limit, prompt: prompt, context: context)
+                // On a task nobody cancels: cancelling a streamed response traps the process
+                // (#200/#201), and nothing says a plain one is safe. The gallery cancels on every
+                // keystroke, so the request runs to its end and the late answer is dropped.
+                try await Task {
+                    try await FoundationModelAssistant(tier: .onDevice)
+                        .choose(from: options, limit: limit, prompt: prompt, context: context)
+                }.value
             },
             log: log)
     }

@@ -50,6 +50,19 @@ struct EffectsGalleryModelTests {
         #expect(model.closestMatches.isEmpty)
     }
 
+    @Test("a cancelled request is dropped even when the text is the same again")
+    func cancelledAnswerIsDropped() async {
+        let model = makeModel()
+        model.query = "squishy"
+        await Task {
+            await model.findClosestMatches(using: EffectClosestMatcher(choose: { _, _, _ in
+                withUnsafeCurrentTask { $0?.cancel() }
+                return ["Blob"]
+            }))
+        }.value
+        #expect(model.closestMatches.isEmpty)
+    }
+
     @Test("typing on clears the matches")
     func typingClears() async {
         let model = makeModel()

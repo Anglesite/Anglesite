@@ -47,13 +47,14 @@ final class EffectsGalleryModel {
     }
 
     /// Asks `matcher` for the current query and selects its best match. The answer is dropped if
-    /// the owner typed on meanwhile.
+    /// the owner typed on meanwhile, even if they then went back to the same text: that started a
+    /// newer request and cancelled this one.
     func findClosestMatches(using matcher: EffectClosestMatcher) async {
         guard wantsClosestMatches, let catalog else { return }
         let asked = query
         isFindingClosestMatches = true
         let matches = await matcher.matches(for: asked, in: catalog)
-        guard query == asked else { return }
+        guard !Task.isCancelled, query == asked else { return }
         isFindingClosestMatches = false
         closestMatches = matches
         if let first = matches.first { selectedComponent = first.component }

@@ -71,6 +71,18 @@ struct EffectClosestMatcherTests {
         #expect(await recorder.lines.isEmpty)
     }
 
+    @Test("a cancelled request is quiet when the framework reports it as its own error")
+    func wrappedCancellationIsQuiet() async {
+        let recorder = Recorder()
+        let matcher = EffectClosestMatcher(choose: { _, _, _ in
+            withUnsafeCurrentTask { $0?.cancel() }
+            throw Boom()
+        }, log: { await recorder.log($0) })
+        let matches = await Task { await matcher.matches(for: "glow", in: Self.catalog) }.value
+        #expect(matches.isEmpty)
+        #expect(await recorder.lines.isEmpty)
+    }
+
     @Test("an empty catalog asks nothing")
     func emptyCatalog() async {
         let recorder = Recorder()
