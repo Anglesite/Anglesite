@@ -10,10 +10,17 @@ struct PresenceHeartbeatWriterTests {
         // loaded the CI runner is.
         let writes = LockedArray<Date>()
         let writer = PresenceHeartbeatWriter(save: { date in writes.append(date) }, interval: .seconds(3600))
-        let task = Task { await writer.run() }
-        try await waitUntil("the immediate write") { writes.count >= 1 }
+        // Signalled rather than awaited: `await task.value` ignores cancellation, so a `run()` that
+        // stopped honouring it would hang the lane for 3600 s, even under a `.timeLimit`. The
+        // deadlines are wide because this suite runs in the full-parallel lane (#2466: 30-170 s).
+        let finished = LockedArray<Bool>()
+        let task = Task {
+            await writer.run()
+            finished.append(true)
+        }
+        try await waitUntil("the immediate write", timeout: .seconds(300)) { writes.count >= 1 }
         task.cancel()
-        await task.value
+        try await waitUntil("run() to return once cancelled", timeout: .seconds(300)) { finished.count == 1 }
         #expect(writes.count == 1)
     }
 
@@ -40,7 +47,7 @@ struct PresenceHeartbeatWriterTests {
     }
 }
 
-/// Thread-safe append-only collector for `writesImmediatelyOnStart`'s count assertion.
+/// Thread-safe append-only collector for `writesImmediatelyOnStart`.
 final class LockedArray<T>: @unchecked Sendable {
     private let lock = NSLock()
     private var values: [T] = []

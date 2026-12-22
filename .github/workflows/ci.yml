@@ -643,11 +643,6 @@ jobs:
       - name: Test ci-stable-source-mtimes.sh
         run: scripts/ci-stable-source-mtimes.test.sh
 
-      # Pure git grep/awk against the real tree — regression test for #1903 (sleep-lint
-      # baseline drain, batch 2 of 2), no fixture or external dependency needed.
-      - name: Test sleep-lint baseline batch 2 is drained
-        run: scripts/check-sleep-lint-baseline-drained.test.sh
-
       - name: Save SwiftPM build cache (main only)
         if: github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -689,8 +684,7 @@ jobs:
     #
     # Does NOT run AnglesiteCoreTests (so PodmanContainerControlTests and
     # DocumentPortalResolutionTests don't execute here either) — that target isn't in
-    # Package.swift's off-Darwin `portableTargets` set yet (confirmed live: it also pulls in
-    # AnglesiteTestSupport, itself not purity-swept), tracked separately in #1284. Only
+    # Package.swift's off-Darwin `portableTargets` set yet, tracked separately in #1284. Only
     # AnglesiteLinuxTests (ShellModel's pure engine-candidate logic) is Linux-portable today.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -114,7 +114,7 @@ public actor CloudKitSignalingChannel: SignalingChannel {
     ///
     /// - Throws: ``CloudKitSignalingChannelError/closed`` if `close()` was already called (checked
     ///   before the database, since closedness is a property of the channel, not of whether it
-    ///   happens to have a database), ``CloudKitUnavailable`` if this channel has no database (the
+    ///   happens to have a database), `CloudKitUnavailable` if this channel has no database (the
     ///   offline seam), or otherwise whatever `CKDatabase.modifyRecords` throws.
     public func send(_ envelope: SignalingEnvelope) async throws {
         guard !closed else { throw CloudKitSignalingChannelError.closed }

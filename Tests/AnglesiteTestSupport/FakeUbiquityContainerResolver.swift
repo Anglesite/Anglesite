@@ -1,3 +1,5 @@
+// `UbiquityContainerResolving` is Darwin-only, so this compiles out off-Darwin with it.
+#if canImport(Darwin)
 import Foundation
 import AnglesiteCore
 
@@ -13,3 +15,4 @@ public struct FakeUbiquityContainerResolver: UbiquityContainerResolving {
 
     public func url(forUbiquityContainerIdentifier containerIdentifier: String?) -> URL? { result }
 }
+#endif
