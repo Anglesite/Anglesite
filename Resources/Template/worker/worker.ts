@@ -139,7 +139,8 @@ export interface WorkerEnv extends IndieAuthEnv {
    * degrade gracefully (503 / ack-without-work) rather than throwing. Provisioning wires them —
    * a Cloudflare Queue for async verification, a D1 database for the verified-mention inbox, and
    * the site's canonical origin (the `queue` consumer has no request to derive it from).
-   * See `WorkerComposition.generateWranglerToml` (Swift) for the binding generation.
+   * See `WorkerComposition.generateWranglerToml` (Swift) for the binding generation. `SITE_URL` is
+   * set for every site with a social feature, once the site has an address.
    */
   WEBMENTION_QUEUE?: Queue<WebmentionJob>;
   WEBMENTION_INBOX?: D1Database;
@@ -1515,7 +1516,7 @@ async function sendPostWebmentions(
 }
 
 async function notifyFeedSubscribers(env: WorkerEnv): Promise<SyndicationOutcome["websub"]> {
-  const origin = websubOrigin(env);
+  const origin = siteOrigin(env);
   if (!env.WEBSUB_QUEUE || !env.WEBSUB_DB || !origin) return "unavailable";
   const notify = createPublishNotifier(websubConfig(origin));
   const websubEnv: WebSubEnv = { WEBSUB_DB: env.WEBSUB_DB, WEBSUB_QUEUE: env.WEBSUB_QUEUE };
@@ -1863,14 +1864,14 @@ function websubConfig(origin: string): WebSubConfig {
 }
 
 /**
- * The canonical origin WebSub topics are keyed on, or `null` when `SITE_URL` isn't provisioned
- * or isn't a valid URL. Both the hub route and the queue consumer require this — subscriptions
- * are keyed on exact topic URLs, and a hub that fell back to the request's origin could accept
- * a subscription the queue consumer (which has no request to derive an origin from, and always
- * requires `SITE_URL`) would then silently never fan out to. Failing the hub route closed here
- * keeps both sides of the same feature agreeing on what "provisioned" means.
+ * The site's canonical origin, or `null` when `SITE_URL` isn't provisioned or isn't a valid URL.
+ * WebSub's hub route and queue consumer both require this — subscriptions are keyed on exact topic
+ * URLs, and a hub that fell back to the request's origin could accept a subscription the queue
+ * consumer (which has no request to derive an origin from, and always requires `SITE_URL`) would
+ * then silently never fan out to. Failing the hub route closed here keeps both sides of the same
+ * feature agreeing on what "provisioned" means.
  */
-function websubOrigin(env: WorkerEnv): string | null {
+function siteOrigin(env: WorkerEnv): string | null {
   if (!env.SITE_URL) return null;
   try {
     return new URL(env.SITE_URL).origin;
@@ -1888,10 +1889,10 @@ function websubOrigin(env: WorkerEnv): string | null {
  * consumer fetches the feed once and POSTs it to every verified subscriber, HMAC-signing
  * the body (`X-Hub-Signature`) for subscribers that registered a secret. Returns 503 when
  * the hub isn't provisioned for this site (no queue/store binding, or no canonical `SITE_URL`
- * — see `websubOrigin`), mirroring `handleWebmentionReceive`'s degrade-gracefully contract.
+ * — see `siteOrigin`), mirroring `handleWebmentionReceive`'s degrade-gracefully contract.
  */
 function handleWebSubHub(request: Request, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
-  const origin = websubOrigin(env);
+  const origin = siteOrigin(env);
   if (!env.WEBSUB_QUEUE || !env.WEBSUB_DB || !origin) {
     return Promise.resolve(new Response("WebSub hub is not configured", { status: 503 }));
   }
@@ -1913,7 +1914,7 @@ function handleWebSubQueue(
   env: WorkerEnv,
   ctx: ExecutionContext,
 ): Promise<void> {
-  const origin = websubOrigin(env);
+  const origin = siteOrigin(env);
   if (!env.WEBSUB_QUEUE || !env.WEBSUB_DB || !origin) {
     return Promise.resolve();
   }
@@ -2131,10 +2132,10 @@ interface LiveAPI {
  * `handleMicropub`, `handleWebSubHub`, `activityPubConfig`), so an un-provisioned protocol never
  * appears here — a catalog can never advertise capability this Worker doesn't actually serve.
  * IndieAuth is unconditional, mirroring `handleOAuthProtectedResourceMetadata`'s own reasoning:
- * its endpoints are always live for every site.
+ * its endpoints are always live for every site. `baseUrl` is the origin to name them on.
  */
-function liveAPIs(request: Request, env: WorkerEnv): LiveAPI[] {
-  const { origin: baseUrl, hostname: host } = new URL(request.url);
+function liveAPIs(baseUrl: string, request: Request, env: WorkerEnv): LiveAPI[] {
+  const host = new URL(baseUrl).hostname;
   const link = (path: string, specification: string): APILink => ({
     anchor: `${baseUrl}${path}`,
     "service-desc": [{ href: specification }],
@@ -2172,7 +2173,7 @@ function liveAPIs(request: Request, env: WorkerEnv): LiveAPI[] {
       links: [link("/micropub", "https://www.w3.org/TR/micropub/")],
     });
   }
-  if (env.WEBSUB_QUEUE && env.WEBSUB_DB && websubOrigin(env)) {
+  if (env.WEBSUB_QUEUE && env.WEBSUB_DB && siteOrigin(env)) {
     apis.push({
       name: "websub",
       displayName: "WebSub updates",
@@ -2205,7 +2206,7 @@ function liveAPIs(request: Request, env: WorkerEnv): LiveAPI[] {
  * endpoints in `liveAPIs` as a `linkset+json` document at `/.well-known/api-catalog`.
  */
 function handleApiCatalog(request: Request, env: WorkerEnv): Response {
-  const linkset = liveAPIs(request, env).flatMap((api) => api.links);
+  const linkset = liveAPIs(new URL(request.url).origin, request, env).flatMap((api) => api.links);
   return new Response(JSON.stringify({ linkset }), {
     headers: { "content-type": "application/linkset+json" },
   });
@@ -2217,10 +2218,16 @@ function handleApiCatalog(request: Request, env: WorkerEnv): Response {
  *
  * An entry's artifact is that API's part of the API Catalog, inline. A `url` has to be a document
  * a registry can fetch, and most of these endpoints only answer a POST.
+ *
+ * Everything names the site's canonical origin, never the requested one: this Worker also answers
+ * on its workers.dev address and `mta-sts.<domain>`, and a registry reads another host as another
+ * publisher. With no canonical origin yet there is no lasting identifier to give, so it's a 404.
  */
 function handleAiCatalog(request: Request, env: WorkerEnv): Response {
-  const host = new URL(request.url).hostname;
-  const entries = liveAPIs(request, env).map(({ name, displayName, description, representativeQueries, links }) => ({
+  const baseUrl = siteOrigin(env);
+  if (!baseUrl) return notFound();
+  const host = new URL(baseUrl).hostname;
+  const entries = liveAPIs(baseUrl, request, env).map(({ name, displayName, description, representativeQueries, links }) => ({
     identifier: `urn:air:${host}:${name}`,
     displayName,
     type: "application/linkset+json",

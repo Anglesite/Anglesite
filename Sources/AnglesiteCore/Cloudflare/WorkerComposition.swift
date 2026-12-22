@@ -200,10 +200,11 @@ public enum WorkerComposition {
     /// Appends `apiCatalogRouteClaim` and `aiCatalogRouteClaim` to `claims` whenever the site has
     /// any active social Worker (`!workers.isEmpty` — the same `hasSocialFeatures` gate
     /// `generateWranglerToml` computes internally): the catalogs have nothing to report until the
-    /// social layer is composed at all (#1659, #1661). Callers pass the result both to `generateWranglerToml`'s `routeClaims` (so
-    /// `[assets].run_worker_first` actually routes the path to the Worker) and to
-    /// `SocialWorkerProvisionCommand.provision`'s `wellKnownDynamicClaims` (so #744's collision
-    /// check sees it) — a single append point keeps the two from silently diverging.
+    /// social layer is composed at all (#1659, #1661). Callers pass the result both to
+    /// `generateWranglerToml`'s `routeClaims` (so `[assets].run_worker_first` actually routes the
+    /// paths to the Worker) and to `SocialWorkerProvisionCommand.provision`'s
+    /// `wellKnownDynamicClaims` (so #744's collision check sees them) — a single append point keeps
+    /// the two from silently diverging.
     public static func withCatalogClaims(
         _ claims: [WorkerRouteClaims.OwnedClaim], workers: [WorkerDescriptor]
     ) -> [WorkerRouteClaims.OwnedClaim] {
@@ -792,8 +793,9 @@ public enum WorkerComposition {
         // SITE_URL: the canonical origin the queue consumers key on — Webmention's verifier
         // scopes accepted targets with it, WebSub's consumer derives its topic URLs from it, and
         // Microsub's poller/queue consumer use it as their `baseUrl`/`me` (none of the three has
-        // a request to derive an origin from).
-        if hasWebmentionReceive || hasWebSub || hasMicrosub, let siteURL, !siteURL.isEmpty, isSafeTomlStringValue(siteURL) {
+        // a request to derive an origin from). The AI catalog (#1661) builds its permanent
+        // identifiers from it, so every site with a social feature gets it.
+        if hasSocialFeatures, let siteURL, !siteURL.isEmpty, isSafeTomlStringValue(siteURL) {
             varsLines.append("SITE_URL = \"\(siteURL)\"")
             bindingSet.add("SITE_URL", .text(siteURL))
         }

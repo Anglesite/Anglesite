@@ -723,10 +723,17 @@ struct WorkerCompositionTests {
         #expect(!toml.contains("AP_ICON"))
     }
 
-    @Test("siteURL is ignored when webmention receive isn't active")
-    func siteURLIgnoredWithoutWebmention() throws {
+    @Test("any social feature emits siteURL, which the AI catalog's identifiers need (#1661)")
+    func siteURLEmittedForAnySocialFeature() throws {
         let toml = try WorkerComposition.generateWranglerToml(
             siteName: "my-site", workers: [indieauthWorker], siteURL: "https://my-site.example").toml
+        #expect(toml.contains("SITE_URL = \"https://my-site.example\""))
+    }
+
+    @Test("siteURL is ignored on a site with no social feature")
+    func siteURLIgnoredWithoutSocialFeatures() throws {
+        let toml = try WorkerComposition.generateWranglerToml(
+            siteName: "my-site", workers: [], inboxCaptureEnabled: true, siteURL: "https://my-site.example").toml
         #expect(!toml.contains("SITE_URL"))
     }
 

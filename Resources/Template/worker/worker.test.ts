@@ -675,8 +675,10 @@ interface AICatalog {
   }[];
 }
 
-const aiCatalogRequest = (method = "GET") =>
-  new Request("https://owner.example/.well-known/ai-catalog.json", { method });
+// `testEnv`'s SITE_URL.
+const canonicalOrigin = "https://test.example";
+const aiCatalogRequest = (method = "GET", origin = canonicalOrigin) =>
+  new Request(`${origin}/.well-known/ai-catalog.json`, { method });
 
 test("the AI catalog has one searchable entry for each live API (#1661)", async () => {
   const response = await fetchWorker(aiCatalogRequest());
@@ -684,13 +686,13 @@ test("the AI catalog has one searchable entry for each live API (#1661)", async 
   expect(response.headers.get("content-type")).toBe("application/ai-catalog+json");
   const catalog = (await response.json()) as AICatalog;
   expect(catalog.specVersion).toBe("1.0");
-  expect(catalog.host).toStrictEqual({ displayName: "owner.example" });
+  expect(catalog.host).toStrictEqual({ displayName: "test.example" });
   expect(catalog.entries.map((entry) => entry.identifier)).toStrictEqual([
-    "urn:air:owner.example:indieauth",
-    "urn:air:owner.example:webmention",
-    "urn:air:owner.example:micropub",
-    "urn:air:owner.example:websub",
-    "urn:air:owner.example:activitypub",
+    "urn:air:test.example:indieauth",
+    "urn:air:test.example:webmention",
+    "urn:air:test.example:micropub",
+    "urn:air:test.example:websub",
+    "urn:air:test.example:activitypub",
   ]);
   for (const entry of catalog.entries) {
     expect(entry.type).toBe("application/linkset+json");
@@ -703,11 +705,25 @@ test("the AI catalog has one searchable entry for each live API (#1661)", async 
   }
 });
 
+test("the AI catalog is the same document on every host the Worker answers on", async () => {
+  const canonical = await (await fetchWorker(aiCatalogRequest())).text();
+  for (const origin of ["https://my-site.workers.dev", "https://mta-sts.test.example"]) {
+    expect(await (await fetchWorker(aiCatalogRequest("GET", origin))).text()).toBe(canonical);
+  }
+});
+
+test("a site with no canonical URL yet publishes no AI catalog", async () => {
+  for (const SITE_URL of [undefined, "not a url"]) {
+    const response = await worker.fetch(aiCatalogRequest(), { ...testEnv, SITE_URL }, createExecutionContext());
+    expect(response.status).toBe(404);
+  }
+});
+
 test("the AI catalog and the API catalog list the same endpoints", async () => {
   for (const env of [testEnv, { ...testEnv, MICROPUB_DB: undefined, ACTOR: undefined } as unknown as WorkerEnv]) {
     const ai = (await (await worker.fetch(aiCatalogRequest(), env, createExecutionContext())).json()) as AICatalog;
     const api = (await (
-      await worker.fetch(new Request("https://owner.example/.well-known/api-catalog"), env, createExecutionContext())
+      await worker.fetch(new Request(`${canonicalOrigin}/.well-known/api-catalog`), env, createExecutionContext())
     ).json()) as { linkset: { anchor: string }[] };
     expect(ai.entries.flatMap((entry) => entry.data.linkset)).toStrictEqual(api.linkset);
   }
@@ -2202,7 +2218,7 @@ test("websub queue consumer: no-ops (does not throw) when the hub is unprovision
 });
 
 test("websub queue consumer: dispatches into @dwk/websub's consumer without throwing when provisioned", async () => {
-  // An empty batch exercises the real provisioned path — env validated, websubOrigin resolved,
+  // An empty batch exercises the real provisioned path — env validated, siteOrigin resolved,
   // createWebSubQueueConsumer instantiated, consumer(batch, ...) invoked — without triggering any
   // verify/distribute/deliver job (there are none), so it's safe to run against the real
   // `@dwk/websub` consumer rather than a stub, unlike a populated batch (see vitest.config.ts's
