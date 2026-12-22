@@ -232,8 +232,8 @@ public enum DesignApplyService {
 
     /// Removes `docs/DESIGN.md` when it is a rationale Anglesite wrote (it starts with
     /// `rationaleHeading`), now that the rationale lives at `docs/design-rationale.md`. Every
-    /// apply already replaced that file whole, so nothing of the owner's is lost, and the site's
-    /// git history keeps the old copy. A file that starts any other way is the owner's and stays.
+    /// apply already replaced that file whole, so removing it loses nothing an apply would have
+    /// kept. A file that starts any other way is the owner's and stays.
     ///
     /// - Returns: `true` when the file was removed.
     static func removingLegacyRationale(in sourceDirectory: URL, fileManager: FileManager) throws -> Bool {
