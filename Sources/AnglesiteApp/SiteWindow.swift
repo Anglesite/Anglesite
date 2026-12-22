@@ -808,7 +808,8 @@ struct SiteWindow: View {
                         guard let chat = model.chat else { return }
                         model.chatPresented = true
                         chat.send(SiteWindowModel.healthAssistantPrompt)
-                    }
+                    },
+                    onFixPunctuation: { await model.fixFindingPunctuation($0) }
                 )
                 Button {
                     model.deploySite()
@@ -1402,7 +1403,8 @@ struct SiteWindow: View {
                         model.pendingBlockedFinding = target
                         model.deploy.dismissBlocked()
                     },
-                    onRemoveFile: { await model.removeFindingFile($0) }
+                    onRemoveFile: { await model.removeFindingFile($0) },
+                    onFixPunctuation: { await model.fixFindingPunctuation($0) }
                 ) {
                     model.deploy.dismissBlocked()
                 }
@@ -1553,7 +1555,8 @@ struct SiteWindow: View {
                         model.publish.dismissBlocked()
                     },
                     onRemoveFile: { await model.removeFindingFile($0) },
-                    onSnapshot: { model.publish.publishCurrentFilesOnly() }
+                    onSnapshot: { model.publish.publishCurrentFilesOnly() },
+                    onFixPunctuation: { await model.fixFindingPunctuation($0) }
                 ) {
                     model.publish.dismissBlocked()
                 }
@@ -1569,7 +1572,8 @@ struct SiteWindow: View {
                         model.backup.dismissBlocked()
                     },
                     onRemoveFile: { await model.removeFindingFile($0) },
-                    onSnapshot: { model.backup.backupCurrentFilesOnly() }
+                    onSnapshot: { model.backup.backupCurrentFilesOnly() },
+                    onFixPunctuation: { await model.fixFindingPunctuation($0) }
                 ) {
                     model.backup.dismissBlocked()
                 }

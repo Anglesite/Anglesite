@@ -11,6 +11,9 @@
  * - No inline event handlers or javascript: URLs the site's own CSP would block (#2232)
  * - `anglesite.json` (if present) parses, is a JSON object, and declares a recognized schema
  *   version (#1173) — structural only; stays network-free, no declared-vs-live comparison here
+ * - Only when `anglesite.json` opts in (`"typography": { "sourceCheck": true }`, #2557): plain
+ *   punctuation in the Markdown source that the build fixes, one warning per file
+ *   (`typography-source-gate.ts`). Runs with and without `--source`.
  *
  * Usage: npx tsx scripts/pre-deploy-check.ts [--json] [--strict] [--source]
  *
@@ -23,7 +26,9 @@
  * With --json: prints the versioned {version, ok, failures, warnings} envelope (#742).
  * With --strict: warnings are promoted into `failures` (both in the --json envelope and for
  * exit-code purposes) — used by `npm run build:ci`, the single entry point for non-interactive
- * runners (#799), where a warning-only issue must still block an automated bake/deploy.
+ * runners (#799), where a warning-only issue must still block an automated bake/deploy. The
+ * opt-in plain-punctuation advisory (`typography-source`) is the exception and stays a warning
+ * (`STRICT_EXEMPT_CATEGORIES`).
  *
  * A server-rendered (EmDash) build puts its public files in `dist/client/` and its Worker in
  * `dist/server/` (#2055 slice 2, the deploy layer of the re-scoped gate), or on adapter 15 in
@@ -46,6 +51,7 @@ import { GOAL_BEACON_SCRIPT_PATH } from "./experiments-paths.ts";
 import { REQUIRED_GATE_MODULES, sha256 } from "./anglesite-build-manifest.ts";
 import { BUILD_MANIFEST_PATHS, resolveBuildOutput, type BuildOutput } from "./build-output.ts";
 import type { Issue } from "./gate-checks";
+import { checkTypographySource } from "./typography-source-gate.ts";
 import {
   checkSecrets,
   checkBlockedScripts,
@@ -1294,6 +1300,9 @@ async function scan(): Promise<Issue[]> {
   );
   issues.push(...checkAnglesiteConfig(anglesiteConfigContent));
   issues.push(...checkExperimentalSection(anglesiteConfigContent));
+  // The opt-in punctuation check (#2557) reads the Markdown source, so it runs in both modes,
+  // before either walks anything. Advisory only, and it reports nothing where it can't run.
+  issues.push(...(await checkTypographySource(process.cwd())));
 
   if (SOURCE_MODE) {
     // The push-gate subset (#1959): `scanSourceTree` covers both restricted-content-in-
@@ -1466,15 +1475,30 @@ async function scan(): Promise<Issue[]> {
   return issues;
 }
 
+/**
+ * Warning categories `--strict` leaves as warnings. `typography-source` (#2557) is advice the
+ * owner opted into: visitors already see the fixed punctuation, so a site with plain quotes left
+ * in its Markdown must still bake and deploy under `build:ci`. It stays in the JSON `warnings`.
+ */
+export const STRICT_EXEMPT_CATEGORIES: ReadonlySet<string> = new Set(["typography-source"]);
+
+/**
+ * `issues` split into the report's `failures` and `warnings`. With `strict`, every warning but
+ * the `STRICT_EXEMPT_CATEGORIES` ones becomes a failure.
+ */
+export function partitionIssues(issues: Issue[], strict: boolean): { failures: Issue[]; warnings: Issue[] } {
+  const failures = issues.filter((i) => i.severity === "error");
+  const warnings = issues.filter((i) => i.severity === "warning");
+  if (!strict) return { failures, warnings };
+  return {
+    failures: failures.concat(warnings.filter((w) => !STRICT_EXEMPT_CATEGORIES.has(w.category))),
+    warnings: warnings.filter((w) => STRICT_EXEMPT_CATEGORIES.has(w.category)),
+  };
+}
+
 async function main() {
   const issues = await scan();
-  let failures = issues.filter((i) => i.severity === "error");
-  let warnings = issues.filter((i) => i.severity === "warning");
-
-  if (STRICT_MODE) {
-    failures = failures.concat(warnings);
-    warnings = [];
-  }
+  const { failures, warnings } = partitionIssues(issues, STRICT_MODE);
 
   if (JSON_MODE) {
     const report: ScanReport = { version: 1, ok: failures.length === 0, failures, warnings };

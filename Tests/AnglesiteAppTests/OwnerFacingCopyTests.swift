@@ -176,6 +176,29 @@ struct OwnerFacingCopyTests {
         #expect(finding.detail?.contains(warning.message) == true)
     }
 
+    @Test("the opt-in punctuation advisory offers Fix Punctuation for its Markdown file (#2557)")
+    func gateTypographySourceOffersRepair() {
+        let warning = PreDeployCheck.ScanWarning(
+            category: .typographySource,
+            message: "src/content/blog/hello.md has 3 punctuation marks the build fixes when it publishes, starting at line 4 (\" → “).",
+            file: "src/content/blog/hello.md",
+            remediation: "Run npm run typography:fix -- src/content/blog/hello.md to fix the file itself.",
+            location: .init(line: 4, column: 10, excerpt: "\" → “"),
+            fix: .typesetSource)
+        let finding = OwnerFacingCopy.gate(warning)
+        #expect(finding.title == String(localized: "Plain quotes in your writing"))
+        #expect(finding.consequence.contains("Visitors already see"))
+        #expect(finding.page == nil)
+        #expect(finding.repair == .typesetSource(path: "src/content/blog/hello.md"))
+        #expect(finding.detail?.contains("src/content/blog/hello.md:4:10") == true)
+
+        // No fix, or a path outside src/, offers no button.
+        let noFix = PreDeployCheck.ScanWarning(category: .typographySource, message: "m", file: "src/content/blog/hello.md")
+        #expect(OwnerFacingCopy.gate(noFix).repair == nil)
+        let outside = PreDeployCheck.ScanWarning(category: .typographySource, message: "m", file: "README.md", fix: .typesetSource)
+        #expect(OwnerFacingCopy.gate(outside).repair == nil)
+    }
+
     @Test("a restored safety check leads with the scan's owner-phrased message and hides paths")
     func gateRestoredScriptLeadsWithMessage() {
         let failure = PreDeployCheck.ScanFailure(
