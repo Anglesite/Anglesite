@@ -237,6 +237,21 @@ public enum DesignApplyService {
         return nil
     }
 
+    /// `applied` plus the site's text sizes, shadows and page width that `applied` doesn't set
+    /// (``DesignDocumentTokenMapping``'s size slots), read from `global.css` — the values to
+    /// render a `DESIGN.md` from. A theme or an interview sets only colours, fonts and shapes, so
+    /// without this a regenerated `DESIGN.md` would drop a text size chosen in Design Settings.
+    ///
+    /// - Parameters:
+    ///   - applied: The template values a design apply is about to write.
+    ///   - sourceDirectory: The site's `Source/` folder.
+    /// - Returns: `applied`, with the site's size tokens added.
+    public static func designContextVars(_ applied: [String: String], sourceDirectory: URL) -> [String: String] {
+        let css = (try? String(contentsOf: sourceDirectory.appendingPathComponent(globalCSSRelativePath), encoding: .utf8)) ?? ""
+        let sizeKeys = Set(DesignDocumentTokenMapping.sizeSlots.map(\.cssVar))
+        return applied.merging(rootVars(in: css).filter { sizeKeys.contains($0.key) }) { applied, _ in applied }
+    }
+
     /// The `--name: value;` declarations of the first top-level `:root` block in `css`, keyed
     /// without `--`. Comments go first, since they can hold `;` and `:` of their own.
     ///

@@ -165,6 +165,6 @@ struct WYSIWYGMediaFileTests {
         #expect(controller.model.rootIds.isEmpty)
         #expect(!FileManager.default.fileExists(atPath: fixture.site.appendingPathComponent("public").path))
         // #2334: the owner sees why, instead of nothing happening.
-        #expect(controller.dropFailure?.summary == "Anglesite couldn't add the sound here.")
+        #expect(controller.dropFailure?.summary == "Anglesite couldn't add the sound here. Your page is unchanged. Wait until the page finishes loading, then drop it again.")
     }
 }
