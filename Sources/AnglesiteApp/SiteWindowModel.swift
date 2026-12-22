@@ -145,9 +145,9 @@ final class SiteWindowModel {
     /// (#1959) — threaded to `close()` so its deferred `unregister` can't clobber a fresher
     /// registration for the same site id from a since-reopened window (PR #1981 review).
     private var sourcePublishGateGeneration: SourcePublishGateRegistry.Generation?
-    /// This window's place in the registry that Siri, Shortcuts and AppleScript publish through
-    /// (#2616), while its site is open.
-    private var publishRequests: (registry: OpenSitePublisherRegistry, registration: OpenSitePublisherRegistry.Registration)?
+    /// This window's place in the registry that Siri, Shortcuts and AppleScript publish and check
+    /// sites through (#2616), while its site is open.
+    private var openSiteRegistration: (registry: OpenSitePublisherRegistry, registration: OpenSitePublisherRegistry.Registration)?
     /// Drives this site's iCloud git sync (#881): status surface, `NSMetadataQuery` bundle-change
     /// observation, and the conflict banner/resolution sheet. No-ops entirely for a package that
     /// doesn't live in iCloud Drive — see `SyncModel.start(package:)`.
@@ -1327,7 +1327,7 @@ final class SiteWindowModel {
             }
         }
         sourcePublishGateGeneration = nil
-        stopAnsweringPublishRequests()
+        stopAnsweringRequests()
         chat = nil
         styleGuide = nil
         copyEditModel = nil
@@ -3472,7 +3472,7 @@ final class SiteWindowModel {
         // of being left unregistered (PR #1981 review).
         sourcePublishGateGeneration = SourcePublishGateRegistry.shared.register(
             PreviewModel.sourcePublishGateProvider(for: preview), for: resolved.id)
-        startAnsweringPublishRequests(for: resolved.id)
+        startAnsweringRequests(for: resolved.id)
         startInvisiblePublishing(for: currentSite)
         // Warm the content graph now rather than waiting for the first create/delete (#660), so
         // `SearchContentTool`'s `isPopulated` check is already reliable by the time the chat
@@ -3815,21 +3815,23 @@ final class SiteWindowModel {
         )
     }
 
-    // MARK: - Publishing from Siri, Shortcuts and AppleScript (#2616)
+    // MARK: - Publishing and checking from Siri, Shortcuts and AppleScript (#2616)
 
-    /// Lets a publish that starts outside this window run in it, while `siteID` is open here.
-    /// Internal, with ``stopAnsweringPublishRequests()``, for tests; `loadAndStart()` is the only caller.
-    func startAnsweringPublishRequests(for siteID: String, in registry: OpenSitePublisherRegistry = .shared) {
-        stopAnsweringPublishRequests()
+    /// Lets a publish or a site check that starts outside this window run in it, while `siteID` is open here.
+    /// Internal, with ``stopAnsweringRequests()``, for tests; `loadAndStart()` is the only caller.
+    func startAnsweringRequests(for siteID: String, in registry: OpenSitePublisherRegistry = .shared) {
+        stopAnsweringRequests()
         let registration = registry.register({ [weak self] onProgress in
             await self?.publishOnRequest(siteID: siteID, onProgress: onProgress)
+        }, checker: { [weak self] onProgress in
+            await self?.checkOnRequest(siteID: siteID, onProgress: onProgress)
         }, for: siteID)
-        publishRequests = (registry, registration)
+        openSiteRegistration = (registry, registration)
     }
 
-    func stopAnsweringPublishRequests() {
-        guard let (registry, registration) = publishRequests else { return }
-        publishRequests = nil
+    func stopAnsweringRequests() {
+        guard let (registry, registration) = openSiteRegistration else { return }
+        openSiteRegistration = nil
         registry.unregister(registration)
     }
 
@@ -3853,5 +3855,18 @@ final class SiteWindowModel {
             siteName: site.name,
             onProgress: onProgress
         )
+    }
+
+    /// Checks the open site as Check Site does, without opening the sheet. `nil` when this window
+    /// doesn't show `siteID` any more.
+    private func checkOnRequest(siteID: String, onProgress: ProgressHandler?) async -> AuditCommand.Result? {
+        guard let site, site.id == siteID else { return nil }
+        guard !deploy.isRunning, !backup.isRunning else {
+            return .failed(reason: AuditModel.busyReason, exitCode: nil, logTail: [])
+        }
+        return await audit.auditOnRequest(
+            siteID: site.id, siteDirectory: site.sourceDirectory,
+            containerControlProvider: { [preview] in await preview.activeContainerControl() },
+            onProgress: onProgress)
     }
 }

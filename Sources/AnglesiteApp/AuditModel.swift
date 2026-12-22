@@ -76,6 +76,33 @@ final class AuditModel {
         }
     }
 
+    /// Runs an audit because the owner asked outside the window: Siri, Shortcuts or AppleScript
+    /// (#2616). It opens no sheet, since the caller says the result.
+    func auditOnRequest(
+        siteID: String,
+        siteDirectory: URL,
+        containerControlProvider: @escaping ContainerControlProvider,
+        onProgress: ProgressHandler? = nil
+    ) async -> AuditCommand.Result {
+        let containerControl = await containerControlProvider()
+        // Checked after the `await` above, during which another audit may have started.
+        guard !isRunning else { return .failed(reason: Self.busyReason, exitCode: nil, logTail: []) }
+        guard containerControl != nil else {
+            return .failed(reason: Self.notReadyReason, exitCode: nil, logTail: [])
+        }
+        return await runAudit(
+            siteID: siteID, siteDirectory: siteDirectory, containerControlProvider: { containerControl },
+            presentsSheet: false, onProgress: onProgress)
+    }
+
+    /// Why ``auditOnRequest(siteID:siteDirectory:containerControlProvider:onProgress:)`` can't
+    /// start, for the owner. Not localized, like the rest of what Siri, Shortcuts and AppleScript
+    /// say (`SiteOperations.dialog(forAudit:)`).
+    nonisolated static let busyReason =
+        "Anglesite is already working on this site. Wait for that to finish, then check it again."
+    nonisolated static let notReadyReason =
+        "The site's preview isn't running yet. Wait for it to appear in Anglesite, then check the site again."
+
     func dismissSheet() {
         sheetPresented = false
     }
@@ -86,11 +113,14 @@ final class AuditModel {
         onPhaseTransition?(siteID, newPhase)
     }
 
+    @discardableResult
     private func runAudit(
         siteID: String,
         siteDirectory: URL,
-        containerControlProvider: @escaping ContainerControlProvider
-    ) async {
+        containerControlProvider: @escaping ContainerControlProvider,
+        presentsSheet: Bool = true,
+        onProgress: ProgressHandler? = nil
+    ) async -> AuditCommand.Result {
         let started = Date()
         transition(siteID: siteID, to: .running(siteID: siteID, since: started))
         // Don't open the sheet during the build/audit — the running spinner lives in the
@@ -111,13 +141,14 @@ final class AuditModel {
             activeCommand = command
         }
 
-        let result = await activeCommand.audit(siteID: siteID, siteDirectory: siteDirectory)
+        let result = await activeCommand.audit(siteID: siteID, siteDirectory: siteDirectory, onProgress: onProgress)
         switch result {
         case .succeeded(let report, let duration):
             transition(siteID: siteID, to: .succeeded(report: report, duration: duration))
         case .failed(let reason, let exit, let logTail):
             transition(siteID: siteID, to: .failed(reason: reason, exitCode: exit, logTail: logTail))
         }
-        sheetPresented = true
+        sheetPresented = presentsSheet
+        return result
     }
 }

@@ -3,9 +3,40 @@ import Testing
 import AnglesiteCore
 @testable import AnglesiteAppCore
 
-/// The window's side of a publish from Siri, Shortcuts or AppleScript (#2616). `DeployModelTests`
-/// covers the publish itself. `.timeLimit`: see #1349.
-@Suite("Publish on request (#2616)", .timeLimit(.minutes(1)))
+/// A container that runs every step at once and prints nothing useful, and counts the steps.
+private actor StepCountingContainerControl: LocalContainerControl {
+    private(set) var steps = 0
+
+    func start(
+        siteID: String, sourceRepo: URL, ref: String,
+        onOutput: @escaping @Sendable (String, LogCenter.Stream) -> Void
+    ) async throws -> LocalContainerSession {
+        throw LocalContainerError.virtualizationUnavailable
+    }
+    func stop(siteID: String) async throws {}
+    func startWorkersDev(
+        siteID: String, workers: [WorkerDescriptor],
+        onOutput: @escaping @Sendable (String, LogCenter.Stream) -> Void
+    ) async throws -> URL { throw LocalContainerError.virtualizationUnavailable }
+    func stopWorkersDev(siteID: String) async throws {}
+    func exec(
+        siteID: String, argv: [String], environment: [String: String], workingDirectory: String,
+        onOutput: @escaping @Sendable (String, LogCenter.Stream) -> Void
+    ) async throws -> ContainerExecResult {
+        steps += 1
+        return ContainerExecResult(exitCode: 0, stdout: "", stderr: "")
+    }
+    func execInteractive(
+        siteID: String, argv: [String], environment: [String: String], workingDirectory: String,
+        onOutput: @escaping @Sendable (String, LogCenter.Stream) -> Void
+    ) async throws -> InteractiveExecHandle {
+        InteractiveExecHandle(write: { _ in }, terminate: {})
+    }
+}
+
+/// The window's side of a publish or a site check from Siri, Shortcuts or AppleScript (#2616).
+/// `DeployModelTests` covers the publish itself. `.timeLimit`: see #1349.
+@Suite("Publish and check on request (#2616)", .timeLimit(.minutes(1)))
 @MainActor
 struct PublishOnRequestTests {
     @Test("the window answers for its open site until it stops, without asking anything")
@@ -30,20 +61,51 @@ struct PublishOnRequestTests {
         model.deploy = DeployModel(logCenter: LogCenter(), tokenAvailabilityOverride: { false })
         model.site = site
         let registry = OpenSitePublisherRegistry()
-        model.startAnsweringPublishRequests(for: site.id, in: registry)
+        model.startAnsweringRequests(for: site.id, in: registry)
 
         let answer = await registry.publish(siteID: site.id, onProgress: nil)
         #expect(answer == .failed(reason: DeployModel.NotReady.signInMissing.ownerReason, exitCode: nil))
         let tokenPromptPresented = model.deploy.tokenPromptPresented
         #expect(!tokenPromptPresented)
 
+        // The preview never started here, so there's no container to check the site in.
+        let checked = await registry.check(siteID: site.id, onProgress: nil)
+        #expect(checked == .failed(reason: AuditModel.notReadyReason, exitCode: nil, logTail: []))
+
         // The window now shows another site, but the old registration is still there.
         model.site = SiteStore.Site(
             id: "another", name: "Another", packageURL: packageURL, isValid: true, missingSentinels: [])
         #expect(await registry.publish(siteID: site.id, onProgress: nil) == nil)
+        #expect(await registry.check(siteID: site.id, onProgress: nil) == nil)
 
         model.site = site
-        model.stopAnsweringPublishRequests()
+        model.stopAnsweringRequests()
         #expect(await registry.publish(siteID: site.id, onProgress: nil) == nil)
+        #expect(await registry.check(siteID: site.id, onProgress: nil) == nil)
+    }
+
+    @Test("a check asked for outside the window runs in the site's container and opens no sheet")
+    func checkRunsInTheContainer() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("check-on-request-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let control = StepCountingContainerControl()
+        let model = AuditModel(logCenter: LogCenter())
+
+        let result = await model.auditOnRequest(
+            siteID: "s", siteDirectory: dir,
+            containerControlProvider: { (siteID: "s", control: control) })
+
+        // A runner that can't read the empty output is skipped; the check itself still finishes.
+        guard case .succeeded = result else {
+            Issue.record("expected the check to finish, got \(result)")
+            return
+        }
+        #expect(await control.steps > 0)
+        let sheetPresented = model.sheetPresented
+        let isRunning = model.isRunning
+        #expect(!sheetPresented)
+        #expect(!isRunning)
     }
 }

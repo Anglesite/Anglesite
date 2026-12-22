@@ -21,16 +21,16 @@ public struct SiteOperations: Sendable {
     /// descriptors instead of touching the real `~/Library/Application Support/Anglesite/`
     /// cache file `WorkerCatalogFetcher.cachedCatalog` reads from.
     private let cachedWorkerCatalog: @Sendable () -> [WorkerDescriptor]
-    /// The open windows that publish for this type (#2616). `nil` publishes with `factory`'s own
-    /// command instead, whose production default has no container and so always fails.
+    /// The open windows that publish and check sites for this type (#2616). `nil` uses `factory`'s
+    /// own commands instead, whose production defaults have no container and so always fail.
     private let openSites: OpenSitePublisherRegistry?
 
     /// Production entry point: live commands, the shared registry, and real security-scoped
     /// access. Tests use the internal initializer instead, which additionally injects the
     /// scoped-access hop and the cached worker catalog.
     ///
-    /// - Parameter openSites: Pass `.shared` in the app, so ``deploy(site:onProgress:)`` publishes
-    ///   through the site's open window (#2616).
+    /// - Parameter openSites: Pass `.shared` in the app, so ``deploy(site:onProgress:)`` and
+    ///   ``audit(site:onProgress:)`` run in the site's open window (#2616).
     public init(
         factory: CommandFactory = LiveCommandFactory(), store: SiteStore = .shared,
         openSites: OpenSitePublisherRegistry? = nil
@@ -75,7 +75,7 @@ public struct SiteOperations: Sendable {
     public func deploy(site: SiteStore.Site, onProgress: ProgressHandler? = nil) async -> DeployCommand.Result {
         if let openSites {
             return await openSites.publish(siteID: site.id, onProgress: onProgress)
-                ?? .failed(reason: Self.siteNotOpenReason(siteName: site.name), exitCode: nil)
+                ?? .failed(reason: Self.siteNotOpenReason(siteName: site.name, next: "publish again"), exitCode: nil)
         }
         do {
             return try await SiteAccess.withScopedAccess(to: site, in: store) { url in
@@ -279,9 +279,17 @@ public struct SiteOperations: Sendable {
         }
     }
 
-    /// Runs the site's audit inside scoped access; access and lookup failures fold into
-    /// `AuditCommand.Result.failed` (with an empty log tail, since no subprocess ever ran).
+    /// Checks the site. In the app that happens in the site's open window (#2616), as for
+    /// ``deploy(site:onProgress:)``. Without `openSites`, runs the audit inside scoped access;
+    /// access and lookup failures fold into `AuditCommand.Result.failed` (with an empty log tail,
+    /// since no subprocess ever ran).
     public func audit(site: SiteStore.Site, onProgress: ProgressHandler? = nil) async -> AuditCommand.Result {
+        if let openSites {
+            return await openSites.check(siteID: site.id, onProgress: onProgress)
+                ?? .failed(
+                    reason: Self.siteNotOpenReason(siteName: site.name, next: "check it again"),
+                    exitCode: nil, logTail: [])
+        }
         do {
             return try await SiteAccess.withScopedAccess(to: site, in: store) { url in
                 await factory.audit().audit(siteID: site.id, siteDirectory: url, onProgress: onProgress)
@@ -348,9 +356,10 @@ public struct SiteOperations: Sendable {
 
     // MARK: Dialog mapping (pure)
 
-    /// Why a site that isn't open can't be published from outside its window (#2616).
-    static func siteNotOpenReason(siteName: String) -> String {
-        "\(siteName) isn't open. Open it in Anglesite, wait for its preview to appear, then publish again."
+    /// Why a site that isn't open can't be published or checked from outside its window (#2616).
+    /// `next` is the last step: what to ask for again.
+    static func siteNotOpenReason(siteName: String, next: String) -> String {
+        "\(siteName) isn't open. Open it in Anglesite, wait for its preview to appear, then \(next)."
     }
 
     /// Maps a deploy result onto the sentence Siri/Shortcuts speaks or shows. Pure and static so

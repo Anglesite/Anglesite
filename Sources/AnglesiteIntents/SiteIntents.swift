@@ -139,7 +139,7 @@ public struct AuditSiteIntent: AppIntent {
     /// app's plain-language UX (audiences here are site owners, not engineers).
     public static let title: LocalizedStringResource = "Check Site"
     /// One-line explanation shown in the Shortcuts action gallery.
-    public static let description = IntentDescription("Run an Anglesite audit and report findings.")
+    public static let description = IntentDescription("Run an Anglesite audit and report findings. The site must be open in Anglesite.")
 
     /// The site to check, resolved through ``SiteEntity``'s `defaultQuery`.
     @Parameter(title: "Site") public var site: SiteEntity

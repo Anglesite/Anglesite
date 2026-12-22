@@ -22,7 +22,7 @@
             <result type="text" description="Result message."/>
         </command>
 
-        <command name="audit site" code="AngSaudt" description="Audit/check a site.">
+        <command name="audit site" code="AngSaudt" description="Audit/check a site that is open in Anglesite.">
             <cocoa class="AuditSiteCommand"/>
             <direct-parameter type="text" description="The name, UUID, or package path of the site."/>
             <result type="text" description="Result message."/>

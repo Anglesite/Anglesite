@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import AnglesiteCore
 
-/// A publish from Siri, Shortcuts or AppleScript runs in the site's open window (#2616).
+/// A publish or a site check from Siri, Shortcuts or AppleScript runs in the site's open window (#2616).
 @Suite("OpenSitePublisherRegistry (#2616)")
 struct OpenSitePublisherRegistryTests {
     private static let url = URL(string: "https://bakery.example")!
@@ -40,12 +40,25 @@ struct OpenSitePublisherRegistryTests {
             == "Publishing failed: Bakery isn't open. Open it in Anglesite, wait for its preview to appear, then publish again.")
     }
 
+    @Test("an open site is checked by its window; a site that isn't open says what to do")
+    func check() async {
+        let report = AuditReport(findings: [], runnersExecuted: [], runnersSkipped: [])
+        let registry = OpenSitePublisherRegistry()
+        let registration = registry.register(
+            { _ in nil }, checker: { _ in .succeeded(report: report, duration: 1) }, for: "s1")
+        #expect(await operations(registry).audit(site: site) == .succeeded(report: report, duration: 1))
+
+        registry.unregister(registration)
+        #expect(SiteOperations.dialog(forAudit: await operations(registry).audit(site: site))
+            == "Audit failed: Bakery isn't open. Open it in Anglesite, wait for its preview to appear, then check it again.")
+    }
+
     @Test("a window that no longer shows the site counts as not open")
     func windowShowsAnotherSite() async {
         let registry = OpenSitePublisherRegistry()
         _ = registry.register({ _ in nil }, for: "s1")
         let result = await operations(registry).deploy(site: site)
-        #expect(result == .failed(reason: SiteOperations.siteNotOpenReason(siteName: "Bakery"), exitCode: nil))
+        #expect(result == .failed(reason: SiteOperations.siteNotOpenReason(siteName: "Bakery", next: "publish again"), exitCode: nil))
     }
 
     @Test("a window that closes late doesn't remove a newer window's publisher")
