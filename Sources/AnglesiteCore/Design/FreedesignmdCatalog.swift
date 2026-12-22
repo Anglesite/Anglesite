@@ -6,6 +6,7 @@ import FoundationNetworking
 #endif
 
 /// One design system in the freedesignmd.com catalog, as listed by
+/// ``FreedesignmdCatalog/parseSystemList(llmsText:)`` or
 /// ``FreedesignmdCatalog/parseSystemList(html:)``.
 public struct FreedesignmdSystem: Sendable, Equatable, Identifiable {
     /// URL slug on freedesignmd.com (`/system/<slug>`) — the stable key for follow-up
@@ -13,11 +14,18 @@ public struct FreedesignmdSystem: Sendable, Equatable, Identifiable {
     public let slug: String
     /// Human-readable system name as the catalog lists it.
     public let name: String
+    /// The one-line description the catalog gives beside the name, when it gives one
+    /// (`llms.txt` does; the `/systems` page's JSON-LD doesn't).
+    public let summary: String?
     /// `Identifiable` conformance keyed on ``slug`` — the catalog's own stable identifier,
     /// so SwiftUI lists don't churn when names are re-rendered.
     public var id: String { slug }
-    /// Creates a catalog entry from its slug and display name.
-    public init(slug: String, name: String) { self.slug = slug; self.name = name }
+    /// Creates a catalog entry from its slug, display name and, optionally, its description.
+    public init(slug: String, name: String, summary: String? = nil) {
+        self.slug = slug
+        self.name = name
+        self.summary = summary
+    }
 }
 
 /// A catalog entry paired with the description fetched from its detail page — the shape a
@@ -43,11 +51,14 @@ public enum FreedesignmdCatalogError: Error, Sendable, Equatable {
     case parseFailed
 }
 
-/// Browses the freedesignmd.com catalog deterministically. The catalog page has no JSON API, but
-/// server-renders a JSON-LD `ItemList` with every system's slug/name — this parses that block
-/// directly rather than doing LLM-mediated page extraction (unlike the plugin's WebFetch-based
-/// `freedesignmd` skill), using a tolerant regex over the server-rendered markup.
+/// Browses the freedesignmd.com catalog deterministically. The site has no JSON API, but its
+/// `llms.txt` lists every design system on one Markdown line each, with its name, its
+/// `/system/<slug>.md` file and a description. This parses those lines directly rather than doing
+/// LLM-mediated page extraction (unlike the plugin's WebFetch-based `freedesignmd` skill). The
+/// `/systems` page's server-rendered JSON-LD `ItemList`, which an older version of the site had,
+/// is still read when `llms.txt` can't be.
 public enum FreedesignmdCatalog {
+    static let llmsTxtURL = URL(string: "https://freedesignmd.com/llms.txt")!
     static let systemsURL = URL(string: "https://freedesignmd.com/systems")!
     static func systemURL(slug: String) -> URL { URL(string: "https://freedesignmd.com/system/\(slug)")! }
 
@@ -66,6 +77,36 @@ public enum FreedesignmdCatalog {
     static let maxDesignMarkdownBytes = 256 * 1024
 
     private static let listItemPattern = #""url":"https://freedesignmd\.com/system/([a-z0-9-]+)","name":"([^"]+)""#
+    /// `- [Name](https://freedesignmd.com/system/<slug>.md): description`, one per line; the
+    /// description is optional. Links to anything but a system's `.md` file (components, landing
+    /// pages, guides) don't match.
+    private static let llmsTxtLinePattern =
+        #"^- \[([^\]]+)\]\(https://freedesignmd\.com/system/([^)/]+)\.md\)(?::[ \t]*(.*))?$"#
+
+    /// Extracts the systems from the site's `llms.txt`: every line that links to a
+    /// `/system/<slug>.md` file. A slug that isn't lowercase letters, digits and hyphens (see
+    /// `markdownURL(slug:)`) is skipped, as is a repeat of one already listed. Returns `[]` when
+    /// no line matches; the fetch wrapper decides what empty means.
+    public static func parseSystemList(llmsText: String) -> [FreedesignmdSystem] {
+        guard let re = try? NSRegularExpression(pattern: llmsTxtLinePattern) else { return [] }
+        var seen: Set<String> = []
+        var systems: [FreedesignmdSystem] = []
+        // Normalise CRLF first: on Linux "\r\n" is one Character and wouldn't split on "\n".
+        let lines = llmsText.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n")
+        for rawLine in lines {
+            let line = String(rawLine).trimmingCharacters(in: .whitespaces)
+            let ns = line as NSString
+            guard let match = re.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) else { continue }
+            let name = ns.substring(with: match.range(at: 1)).trimmingCharacters(in: .whitespaces)
+            let slug = ns.substring(with: match.range(at: 2))
+            guard !name.isEmpty, markdownURL(slug: slug) != nil, seen.insert(slug).inserted else { continue }
+            let descriptionRange = match.range(at: 3)
+            let summary = descriptionRange.location == NSNotFound
+                ? nil : ns.substring(with: descriptionRange).trimmingCharacters(in: .whitespaces)
+            systems.append(FreedesignmdSystem(slug: slug, name: name, summary: summary?.isEmpty == false ? summary : nil))
+        }
+        return systems
+    }
     private static let descriptionPattern = #"name="description" content="([^"]*)""#
 
     /// Extracts the systems from a `/systems` page's server-rendered JSON-LD `ItemList`.
@@ -91,14 +132,23 @@ public enum FreedesignmdCatalog {
         return ns.substring(with: match.range(at: 1))
     }
 
-    /// Fetches and parses the `/systems` catalog page's JSON-LD `ItemList`.
+    /// Fetches the catalog's systems from `llms.txt`, or, when that can't be fetched or lists
+    /// none, from the `/systems` page's JSON-LD `ItemList`.
     ///
-    /// - Important: As of 2026-07-10, the server-rendered `/systems` page's JSON-LD
-    ///   `itemListElement` only includes the first ~50 of the catalog's ~108 entries (per the
-    ///   JSON-LD's own `numberOfItems`); the remainder load via client-side pagination not
-    ///   present in this parse. This is a known constraint of the deterministic (non-LLM)
-    ///   parsing approach — callers should not assume completeness.
+    /// - Throws: The `/systems` page's error when both fail:
+    ///   ``FreedesignmdCatalogError/fetchFailed(_:)`` for a network or HTTP failure,
+    ///   ``FreedesignmdCatalogError/parseFailed`` when it lists no systems.
+    ///
+    /// - Important: As of 2026-12-22 the `/systems` page no longer has the JSON-LD block, so
+    ///   `llms.txt` is the source that works; the page is kept only as a fallback. The JSON-LD
+    ///   used to list just the first ~50 entries.
     public static func fetchSystemList(session: URLSession = .shared) async throws -> [FreedesignmdSystem] {
+        if let result = try? await session.data(from: llmsTxtURL),
+           let http = result.1 as? HTTPURLResponse, http.statusCode == 200,
+           let text = String(data: result.0, encoding: .utf8) {
+            let systems = parseSystemList(llmsText: text)
+            if !systems.isEmpty { return systems }
+        }
         let (data, response) = try await session.data(from: systemsURL)
         guard let http = response as? HTTPURLResponse, 200..<300 ~= http.statusCode,
               let html = String(data: data, encoding: .utf8)

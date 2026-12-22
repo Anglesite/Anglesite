@@ -84,7 +84,7 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
         ("color-primary", ["primary", "brand"]),
         // `secondary` is the spec's (and Material's) second brand colour and `tertiary` the
         // contrasting third, so the second one is the closer match for the template's accent.
-        // A file with paired roles tries `pairedRoleAccentNames` first; see there.
+        // A file with paired roles tries `pairedRoleAccentCandidates(_:groups:)` first; see there.
         ("color-accent", ["accent", "secondary", "tertiary"]),
         ("color-background", ["background", "surface", "neutral"]),
         ("color-surface", ["surface-container", "surface-variant", "surface-alt", "card", "surface"]),
@@ -96,18 +96,78 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
         ("color-danger", ["error", "danger", "destructive"]),
     ]
 
-    /// Accent names tried first in a file with paired roles (`hasPairedRoles(_:)`): `ring`,
-    /// then `accentForeground`.
+    /// The `--color-accent` candidates for a file with paired roles (`hasPairedRoles(_:)`), most
+    /// likely first.
     ///
-    /// In that layout `accent` and `secondary` are pale fills for hovered rows and quiet
-    /// buttons (freedesignmd's own example gives `accent: #e8f1ff`), while the template's
+    /// In that layout `accent` is sometimes a pale fill for hovered rows and quiet buttons
+    /// (freedesignmd's own example gives `accent: #e8f1ff`) and sometimes the brand's vivid second
+    /// colour (`stadium-bank`'s `#ccf24d`, `magazine-bold`'s `#ffe500`). The template's
     /// `--color-accent` draws the Callout and Badge borders, clamped to a dark enough lightness
-    /// but keeping its chroma (`src/lib/block-colors.css`). A pale tint has almost no chroma, so
-    /// it would draw grey marks. `ring`, the focus-ring colour, is by convention the brand's vivid
-    /// hue, and `accentForeground` is the next most likely to be one. Neither is ever text on the
-    /// page background in the template, and the readability check does not look at the accent,
-    /// so a dark choice costs nothing but a duller border.
-    static let pairedRoleAccentNames = ["ring", "accentForeground", "accent-foreground"]
+    /// but keeping its chroma (`src/lib/block-colors.css`), so a pale tint would draw grey marks.
+    /// So the choice goes by measured colourfulness:
+    ///
+    /// 1. `accent`, when it is a hex colour with an OKLCH chroma of at least
+    ///    `vividAccentChroma`.
+    /// 2. `ring`, the focus-ring colour, which is by convention the brand's vivid hue — unless it
+    ///    is the same colour as `primary` (24 of freedesignmd's 31 systems), where it adds nothing.
+    /// 3. `accentForeground`, the next most likely vivid one.
+    /// 4. The usual names (`accent`, `secondary`, `tertiary`).
+    ///
+    /// A non-hex `accent` (`oklch()`, a name) can't be measured here, so it keeps the order from
+    /// step 2. None of these is ever text on the page background in the template, and the
+    /// readability check does not look at the accent, so a dull choice costs nothing but a duller
+    /// border.
+    ///
+    /// - Parameters:
+    ///   - tokens: The file's tokens.
+    ///   - groups: Where the palette's colours sit: `colors.` and `colors.light.` for the light
+    ///     palette, `colors.dark.` for the dark one.
+    static func pairedRoleAccentCandidates(
+        _ tokens: [String: String], groups: [String] = ["colors.", "colors.light."]
+    ) -> [String] {
+        func paths(_ name: String) -> [String] { groups.map { $0 + name } }
+        /// The value of the first of `names` the file defines, as `checked(_:as:)` reads a colour.
+        func color(_ names: [String]) -> String? {
+            let raw = names.flatMap(paths).compactMap { tokens[$0] }.first
+            return raw.flatMap { checked($0, as: .color) }?.lowercased()
+        }
+        var candidates: [String] = []
+        if let accent = color(["accent"]), let chroma = oklchChroma(accent), chroma >= vividAccentChroma {
+            candidates += paths("accent")
+        }
+        let primary = color(["primary", "brand"])
+        let ring = color(["ring"])
+        if ring == nil || ring != primary {
+            candidates += paths("ring")
+        }
+        candidates += ["accentForeground", "accent-foreground"].flatMap(paths)
+        return candidates
+    }
+
+    /// The OKLCH chroma at or above which a paired-role file's own `accent` is used as the
+    /// template's accent. freedesignmd's vivid accents measure about 0.16 to 0.19 (`#ffd23f`
+    /// 0.162, `#ccf24d` 0.190), its pale fills below 0.03 (`#e8f1ff` 0.021), so 0.12 sits well
+    /// between them.
+    static let vividAccentChroma = 0.12
+
+    /// The OKLCH chroma of a `#rgb`/`#rrggbb` colour (0 for a grey, about 0.32 at most for sRGB),
+    /// or `nil` for any other form. sRGB is made linear, taken to OKLab with Björn Ottosson's
+    /// matrices, and the chroma is the length of (a, b).
+    static func oklchChroma(_ hex: String) -> Double? {
+        guard isCheckableHex(hex), let rgb = WCAGContrast.hexToRGB(hex) else { return nil }
+        func linear(_ channel: Int) -> Double {
+            let c = Double(channel) / 255
+            return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
+        let (r, g, b) = (linear(rgb.r), linear(rgb.g), linear(rgb.b))
+        // Linear sRGB is never negative, so a plain cube root is safe.
+        let l = pow(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b, 1.0 / 3.0)
+        let m = pow(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b, 1.0 / 3.0)
+        let s = pow(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b, 1.0 / 3.0)
+        let a = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s
+        let bAxis = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
+        return (a * a + bAxis * bAxis).squareRoot()
+    }
 
     /// `true` when `tokens` use paired colour roles — `primary` with `primaryForeground`, as
     /// freedesignmd.com and shadcn/ui do — flat or under `colors.light` or `colors.dark`.
@@ -168,7 +228,8 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
     ///
     /// freedesignmd.com's `type` group (`type.body.size`, `type.body.leading`, `type.h1.size`),
     /// `radius`, `shadow.light` and `layout.max_width` are read too. Its `layout.measure` (a line
-    /// length such as `60ch`) is not the page width, so it stays unused.
+    /// length such as `60ch`) is not the page width, so it stays unused. A heading's
+    /// `size_mobile` turns its size into a fluid one; see `fluidSize(mobile:desktop:)`.
     static var sizeSlots: [Slot] {
         var slots = [
             Slot(cssVar: "font-size-body", kind: .size,
@@ -229,7 +290,7 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
             var candidates = slot.candidates
             if pairedRoles, slot.cssVar == palette + "color-accent" {
                 let groups = palette.isEmpty ? ["colors.", "colors.light."] : ["colors.dark."]
-                candidates = pairedRoleAccentNames.flatMap { name in groups.map { $0 + name } } + candidates
+                candidates = pairedRoleAccentCandidates(tokens, groups: groups) + candidates
             }
             for path in candidates {
                 guard let raw = tokens[path] else { continue }
@@ -246,6 +307,22 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
         if cssVars["color-link-dark"] == nil, let darkPrimary = cssVars[darkKeyPrefix + "color-primary"] {
             cssVars["color-link-dark"] = darkPrimary
         }
+        // freedesignmd gives each heading a phone size beside its desktop one
+        // (`h1: { size: 64, size_mobile: 44 }`); the template has one size per heading, so the
+        // two become a fluid size between them.
+        var alsoRead: [String] = []
+        for level in 1...3 {
+            let key = "font-size-h\(level)"
+            guard let source = sources[key], source.hasSuffix(".size"), let desktop = cssVars[key],
+                  let raw = tokens[source + "_mobile"] else { continue }
+            guard let mobile = checked(raw, as: .size) else {
+                rejected.append(Rejection(tokenPath: source + "_mobile", value: raw))
+                continue
+            }
+            alsoRead.append(source + "_mobile")
+            if let fluid = fluidSize(mobile: mobile, desktop: desktop) { cssVars[key] = fluid }
+        }
+
         // Heading and body fall back to each other when a file gives only one font family.
         if cssVars["font-heading"] == nil, let body = cssVars["font-body"] {
             cssVars["font-heading"] = body
@@ -264,7 +341,7 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
             cssVars["ui-lightness-max"] = lightness.max
         }
 
-        let used = Set(sources.values).union(rejected.map(\.tokenPath))
+        let used = Set(sources.values).union(rejected.map(\.tokenPath)).union(alsoRead)
         let unused = tokens.keys.filter { !used.contains($0) }.sorted()
         return DesignDocumentTokenMapping(cssVars: cssVars, sources: sources, unusedTokens: unused, rejected: rejected)
     }
@@ -290,6 +367,7 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
         case .length: return isLength(value) ? value : nil
         case .fontFamily: return fontStack(value)
         case .size:
+            if isFluidSize(value) { return value }
             guard isLength(value), !value.hasPrefix("-") else { return nil }
             return value.allSatisfy({ $0.isNumber || $0 == "." }) && Double(value) != 0 ? value + "px" : value
         case .lineHeight:
@@ -304,6 +382,61 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
             return value
         case .shadow: return isShadow(value) ? value : nil
         }
+    }
+
+    /// The narrowest and widest viewport widths, in pixels, that `fluidSize(mobile:desktop:)`
+    /// scales between: a common phone width and freedesignmd's usual page width.
+    static let fluidViewportRange = (min: 375.0, max: 1280.0)
+
+    /// A size that is `mobile` on a 375px-wide screen, `desktop` from 1280px up, and in between
+    /// grows with the screen width: `clamp(44px, 35.71px + 2.21vw, 64px)` for 44px and 64px.
+    /// `nil` unless both are pixel sizes and `mobile` is the smaller, so the caller keeps
+    /// `desktop` as it is. The result is the one shape `isFluidSize(_:)` accepts.
+    static func fluidSize(mobile: String, desktop: String) -> String? {
+        guard mobile.hasSuffix("px"), desktop.hasSuffix("px"),
+              let small = Double(mobile.dropLast(2)), let large = Double(desktop.dropLast(2)),
+              small > 0, small < large else { return nil }
+        let range = fluidViewportRange
+        // 1vw is 1% of the screen width, so the slope per pixel of width × 100.
+        let slope = (large - small) / (range.max - range.min)
+        let intercept = small - slope * range.min
+        let growth = "\(twoDecimals(slope * 100))vw"
+        // A phone size far below the desktop one gives a negative intercept: `9.94vw - 27.29px`.
+        let preferred = intercept < 0
+            ? "\(growth) - \(twoDecimals(-intercept))px"
+            : "\(twoDecimals(intercept))px + \(growth)"
+        return "clamp(\(twoDecimals(small))px, \(preferred), \(twoDecimals(large))px)"
+    }
+
+    /// `number` to two decimal places, without trailing zeros.
+    private static func twoDecimals(_ number: Double) -> String {
+        let value = (number * 100).rounded() / 100
+        return value == value.rounded() ? String(Int(value)) : String(value)
+    }
+
+    /// `true` for `clamp(<min>, <length> ± <number>vw, <max>)` — the fluid size
+    /// `fluidSize(mobile:desktop:)` writes, or the same with the two middle terms swapped.
+    /// `<min>`, `<max>` and `<length>` are non-negative lengths in `px`, `rem` or `em`. Nothing
+    /// else inside `clamp()` is accepted, so the value can never hold more than arithmetic on
+    /// lengths.
+    static func isFluidSize(_ value: String) -> Bool {
+        guard value.hasPrefix("clamp("), value.hasSuffix(")"),
+              let parts = splitTopLevel(String(value.dropFirst("clamp(".count).dropLast()), on: ","),
+              parts.count == 3 else { return false }
+        func plainLength(_ part: String) -> Bool {
+            guard !part.hasPrefix("-"), ["px", "rem", "em"].contains(where: { part.hasSuffix($0) }) else { return false }
+            return isLength(part)
+        }
+        func viewportWidth(_ part: String) -> Bool {
+            guard part.hasSuffix("vw"), !part.hasPrefix("-") else { return false }
+            let number = part.dropLast(2)
+            return !number.isEmpty && number.allSatisfy({ $0.isNumber || $0 == "." }) && Double(number) != nil
+        }
+        guard plainLength(parts[0]), plainLength(parts[2]) else { return false }
+        let middle = parts[1].split(separator: " ", omittingEmptySubsequences: true).map(String.init)
+        guard middle.count == 3, middle[1] == "+" || middle[1] == "-" else { return false }
+        return (plainLength(middle[0]) && viewportWidth(middle[2]))
+            || (viewportWidth(middle[0]) && plainLength(middle[2]))
     }
 
     /// The largest bare number read as a line-height multiplier; a larger one is pixels.

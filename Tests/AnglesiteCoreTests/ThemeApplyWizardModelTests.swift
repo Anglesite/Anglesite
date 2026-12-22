@@ -316,6 +316,97 @@ private final class WizardFreedesignmdStubURLProtocol: URLProtocol, @unchecked S
         #expect(brand.contains("Applied from freedesignmd.com/system/linear-orbit."))
     }
 
+    @Test @MainActor func aFailedDesignReadIsTriedAgainAfterBackThenContinue() async throws {
+        // #2612 review: Back then Continue is how the owner retries, as for the system list.
+        WizardFreedesignmdStubURLProtocol.statusCode = 404
+        WizardFreedesignmdStubURLProtocol.body = "not found"
+        let session = WizardFreedesignmdStubURLProtocol.makeSession()
+        let model = ThemeApplyWizardModel(catalog: testCatalog, businessType: "bakery", package: try makeSite(),
+                                          session: session)
+        model.source = .freedesignmd
+        model.step = .browseFreedesignmd
+        model.selectedFreedesignmdSlug = "linear-orbit"
+        await model.advance()
+        #expect(model.step == .review)
+        #expect(model.freedesignmdDesign == nil)
+
+        WizardFreedesignmdStubURLProtocol.statusCode = 200
+        WizardFreedesignmdStubURLProtocol.body = sampleDesignMarkdown
+        model.back()
+        #expect(model.step == .browseFreedesignmd)
+        await model.advance()
+        #expect(model.step == .review)
+        #expect(model.freedesignmdDesign?.document.name == "Linear Orbit")
+    }
+
+    @Test @MainActor func aLateDesignReadKeepsFixesMadeToAnotherSource() async throws {
+        // #2612 review: Continue (slow read) → Back → a built-in theme with fixes → the read ends.
+        let gate = DispatchSemaphore(value: 0)
+        WizardFreedesignmdStubURLProtocol.statusCode = 200
+        WizardFreedesignmdStubURLProtocol.body = sampleDesignMarkdown
+        WizardFreedesignmdStubURLProtocol.gate = gate
+        WizardFreedesignmdStubURLProtocol.startedCount = 0
+        defer { WizardFreedesignmdStubURLProtocol.gate = nil }
+        let catalog = ThemeCatalog(themes: [Theme(id: "pastel", name: "Pastel", blurb: "soft", swatch: [], cssVars: [
+            "color-primary": "#a5d8ff", "color-background": "#ffffff", "color-text": "#1e293b",
+        ])])
+        let model = ThemeApplyWizardModel(catalog: catalog, businessType: "bakery", package: try makeSite(),
+                                          session: WizardFreedesignmdStubURLProtocol.makeSession())
+        model.source = .freedesignmd
+        model.step = .browseFreedesignmd
+        model.selectedFreedesignmdSlug = "linear-orbit"
+        let read = Task { await model.advance() }
+        while WizardFreedesignmdStubURLProtocol.startedCount < 1 { await Task.yield() }
+        #expect(model.isReadingFreedesignmdDesign)
+
+        model.back()
+        #expect(model.step == .pickSource)
+        #expect(!model.isReadingFreedesignmdDesign)
+        model.source = .builtIn
+        await model.advance()
+        model.selectedBuiltInID = "pastel"
+        await model.advance()
+        model.fixAllContrast()
+        let fixes = model.tokenOverrides
+        #expect(!fixes.isEmpty)
+
+        gate.signal()
+        await read.value
+        #expect(model.tokenOverrides == fixes)
+        #expect(model.freedesignmdDesign == nil)
+        #expect(model.step == .review)
+        #expect(model.source == .builtIn)
+    }
+
+    @Test @MainActor func aLateDesignReadDoesNotMoveTheWizardOnByItself() async throws {
+        // #2612 review: Continue (slow read) → Back → Continue into the system list again.
+        let gate = DispatchSemaphore(value: 0)
+        WizardFreedesignmdStubURLProtocol.statusCode = 200
+        WizardFreedesignmdStubURLProtocol.body = sampleDesignMarkdown
+        WizardFreedesignmdStubURLProtocol.gate = gate
+        WizardFreedesignmdStubURLProtocol.startedCount = 0
+        defer { WizardFreedesignmdStubURLProtocol.gate = nil }
+        let model = ThemeApplyWizardModel(catalog: testCatalog, businessType: "bakery", package: try makeSite(),
+                                          session: WizardFreedesignmdStubURLProtocol.makeSession())
+        model.source = .freedesignmd
+        model.step = .browseFreedesignmd
+        model.selectedFreedesignmdSlug = "linear-orbit"
+        let read = Task { await model.advance() }
+        while WizardFreedesignmdStubURLProtocol.startedCount < 1 { await Task.yield() }
+
+        WizardFreedesignmdStubURLProtocol.gate = nil
+        WizardFreedesignmdStubURLProtocol.body = sampleListHTML
+        model.back()
+        await model.advance() // pickSource -> browseFreedesignmd, loads the list
+        #expect(model.step == .browseFreedesignmd)
+
+        gate.signal()
+        await read.value
+        #expect(model.step == .browseFreedesignmd)
+        #expect(model.freedesignmdDesign == nil)
+        #expect(model.canContinue)
+    }
+
     @Test @MainActor func appliesFreedesignmdSelection() async throws {
         WizardFreedesignmdStubURLProtocol.statusCode = 200
         WizardFreedesignmdStubURLProtocol.body = sampleDetailHTML
