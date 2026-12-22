@@ -1400,6 +1400,7 @@ final class DeployModel {
             displayName: settings.displayName,
             apUsername: apUsername,
             apIcon: apIcon,
+            alsoKnownAs: MovedFromAccounts.load(siteDirectory: siteDirectory),
             acknowledgesPaidPlan: acknowledgesPaidPlan,
             // #744: feeds the same already-validated active route claims (#746, computed above)
             // into DeployCommand's pre-build /.well-known/ collision check.

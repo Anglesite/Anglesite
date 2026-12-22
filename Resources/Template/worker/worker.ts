@@ -184,6 +184,8 @@ export interface WorkerEnv extends IndieAuthEnv {
    * resolved against the serving origin at request time (`resolveApIcon` below), surfaced as
    * the actor document's `icon`; the app defaults it to the site's `apple-touch-icon.png`.
    * Unset (or unusable) means no `icon`, and every platform shows its placeholder avatar.
+   * `AP_ALSO_KNOWN_AS` is a comma-joined list of the owner's old accounts, as actor IRIs (#2568) —
+   * see `resolveAlsoKnownAs` below. Unset means the actor document has no `alsoKnownAs`.
    * See `WorkerComposition.generateWranglerToml` (Swift) for the binding generation.
    */
   ACTOR?: DurableObjectNamespace<ActivityPubObject>;
@@ -195,6 +197,7 @@ export interface WorkerEnv extends IndieAuthEnv {
   AP_MODERATORS?: string;
   AP_USERNAME?: string;
   AP_ICON?: string;
+  AP_ALSO_KNOWN_AS?: string;
   /**
    * Solid-OIDC signing key (V-storage, identity layer for `@dwk/solid-pod`). Optional: a site
    * that hasn't provisioned Solid-OIDC has none of it bound, and every `/oidc/*` route degrades
@@ -1609,9 +1612,25 @@ export function resolveApIcon(env: WorkerEnv, baseUrl: string): string | undefin
 }
 
 /**
+ * The owner's old accounts from `env.AP_ALSO_KNOWN_AS` (#2568), for the actor's `alsoKnownAs`.
+ * Mastodon moves followers here only from an account on this list. Each IRI is passed through as
+ * written, because peers compare it as an exact string. An entry that is not an absolute
+ * `http(s)` URL is dropped: `.site-config` is hand-editable, and `@dwk/activitypub` throws on a
+ * bad alias, which would take the whole actor down. No usable entry yields `undefined`.
+ */
+export function resolveAlsoKnownAs(env: WorkerEnv): string[] | undefined {
+  const aliases = (env.AP_ALSO_KNOWN_AS ?? "")
+    .split(",")
+    .map((iri) => iri.trim())
+    .filter((iri) => URL.canParse(iri) && /^https?:$/.test(new URL(iri).protocol));
+  return aliases.length > 0 ? [...new Set(aliases)] : undefined;
+}
+
+/**
  * Exported for `worker.test.ts` — a pure, synchronous mapping from `env` to
- * `@dwk/activitypub`'s config shape, so the `AP_ACTOR_TYPE`/`AP_MODERATORS` wiring (V-5.1b, #907)
- * and the `AP_ICON` avatar (#1771) are testable without standing up a real Durable Object.
+ * `@dwk/activitypub`'s config shape, so the `AP_ACTOR_TYPE`/`AP_MODERATORS` wiring (V-5.1b, #907),
+ * the `AP_ICON` avatar (#1771) and the `AP_ALSO_KNOWN_AS` list (#2568) are testable without
+ * standing up a real Durable Object.
  */
 export function activityPubConfig(request: Request, env: WorkerEnv): ActivityPubConfig | null {
   if (!env.ACTOR || !env.AP_PRIVATE_KEY || !env.AP_PUBLIC_KEY) return null;
@@ -1627,6 +1646,7 @@ export function activityPubConfig(request: Request, env: WorkerEnv): ActivityPub
       // @dwk/activitypub renders this as `icon: { type: "Image", url }` and omits `icon`
       // entirely when undefined.
       icon: resolveApIcon(env, baseUrl),
+      alsoKnownAs: resolveAlsoKnownAs(env),
     },
     // Only meaningful for a Group actor — @dwk/activitypub ignores this for a Person, but the
     // check here also guards against a stray AP_MODERATORS on an otherwise-Person site.

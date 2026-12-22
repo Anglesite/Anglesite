@@ -179,6 +179,9 @@ public struct SiteOperations: Sendable {
             workers: workers,
             routeClaims: effectiveRouteClaims.map(\.claim),
             knownResources: settings.provisionedWorkerResources ?? .init(),
+            // #2568: a publish from Shortcuts or Siri must not drop the site's "Moved from" list,
+            // or followers' servers would refuse a move that is still in progress.
+            alsoKnownAs: MovedFromAccounts.load(siteDirectory: siteDirectory),
             // #934: this headless path (App Intents/Shortcuts/Siri) now sees the same active
             // dynamic /.well-known/ claims the GUI Deploy button already threads via
             // `DeployModel.runDeploy`'s custom deployer closure, so #744's collision check blocks

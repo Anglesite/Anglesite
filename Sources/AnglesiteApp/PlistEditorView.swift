@@ -1267,6 +1267,7 @@ struct PlistEditorView: View {
 
             if model.activityPubActive {
                 activityPubHandleSection
+                movedFromSection
             }
             SettingsBox(title: "Inbox Capture") {
                 inboxCaptureSection
@@ -1344,6 +1345,50 @@ struct PlistEditorView: View {
                 Text(model.activityPubUsernameLocked
                     ? "People already follow you at this handle — it can't change without losing them."
                     : "This is how people find and follow you across social networks. Once someone follows you it can't change without losing them.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// The owner's old Fediverse accounts (#2568) — beside the handle, because Mastodon accepts a
+    /// move to this site's handle only from an account on this list.
+    private var movedFromSection: some View {
+        SettingsBox(title: "Moved From") {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(model.movedFromAccounts, id: \.self) { account in
+                    let name = PlistEditorModel.movedFromDisplayName(account)
+                    HStack {
+                        Text(name)
+                            .textSelection(.enabled)
+                            .help(Text(verbatim: account))
+                        Spacer()
+                        Button("Remove") { model.removeMovedFromAccount(account) }
+                            .accessibilityLabel("Remove \(name)")
+                    }
+                }
+                HStack {
+                    TextField("@you@mastodon.social", text: $model.newMovedFromAccount)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(minWidth: 200)
+                        .accessibilityLabel("Your old account")
+                        .accessibilityIdentifier(AXID.settingsMovedFromField)
+                        .onSubmit { Task { await model.addMovedFromAccount() } }
+                    Button("Add") { Task { await model.addMovedFromAccount() } }
+                        .disabled(model.newMovedFromAccount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityIdentifier(AXID.settingsMovedFromAdd)
+                    if model.isCheckingMovedFromAccount {
+                        ProgressView().controlSize(.small)
+                    }
+                }
+                .disabled(model.isCheckingMovedFromAccount)
+                if let error = model.movedFromError {
+                    StatusLabel(error, tone: .danger)
+                        .font(.caption)
+                    if let detail = model.movedFromErrorDetail { FailureDetailsView(detail: detail) }
+                }
+                Text("Moving from Mastodon? Add your old account here, then publish your site. After that, start the move in your old account's settings. Your followers move to your site. Your old posts stay where they are.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

@@ -111,6 +111,30 @@ public struct CommunityActorResolver: Sendable {
         return try await fetchActor(at: actorURL, handle: DisplayString.safe("@\(name)@\(host)"))
     }
 
+    /// Resolves owner input to an account's actor IRI alone, for the "Moved from" list (#2568).
+    ///
+    /// Unlike ``resolve(_:)``, a handle stops at the webfinger answer, whose `self` link is the
+    /// actor's `id`. It needs no actor document, so it also works for an account on a server that
+    /// refuses unsigned actor fetches (Mastodon's "authorized fetch"). A pasted profile address
+    /// (with or without `https://`) can only be turned into the `id` by fetching the document.
+    ///
+    /// - Throws: ``CommunityActorResolverError``, on the same terms as ``resolve(_:)``.
+    public func resolveActorID(_ input: String) async throws -> URL {
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.contains("/") {
+            let address = trimmed.contains("://") ? trimmed : "https://\(trimmed)"
+            guard let url = URL(string: address), url.host != nil else {
+                throw CommunityActorResolverError.invalidHandle
+            }
+            try Self.requireHTTPS(url)
+            return try await fetchActor(at: url, handle: nil).actorID
+        }
+        guard let (name, host) = Self.parseHandle(trimmed) else {
+            throw CommunityActorResolverError.invalidHandle
+        }
+        return try await webfingerResolve(name: name, host: host)
+    }
+
     /// Strips an optional leading `@`/`!` sigil, then splits on the *last* `@` so a name segment
     /// that itself contains `@` (unlikely, but not this code's job to reject) still yields the
     /// intended host. Returns `nil` for input with no `@` at all — the "not a handle" signal that

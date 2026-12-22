@@ -377,6 +377,7 @@ struct SiteOperationsTests {
     /// once via the GUI then re-deployed headlessly silently reverted to a Person actor with no
     /// moderators, and `communityActorURL` was never written by this path either. Confirms both
     /// are now threaded through, mirroring `DeployModel.runDeploy`'s GUI-path wiring.
+    /// Also covers the "Moved from" list (#2568), which this path reads from `.site-config` itself.
     @Test("headless deploy of a hosted community composes a Group actor with moderators and persists communityActorURL")
     func headlessDeployOfHostedCommunityComposesGroupActor() async throws {
         let package = try temporaryPackage()
@@ -387,7 +388,10 @@ struct SiteOperationsTests {
             activeWorkerIDs: ["activitypub"],
             moderators: ["https://mastodon.social/users/mod"]
         ))
-        let siteConfigContents = SiteConfigFile.upsert([("SITE_TYPE", SiteType.community.rawValue)], into: "")
+        let siteConfigContents = SiteConfigFile.upsert([
+            ("SITE_TYPE", SiteType.community.rawValue),
+            (MovedFromAccounts.configKey, "https://old.example/users/club"),
+        ], into: "")
         try siteConfigContents.write(
             to: site.sourceDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath),
             atomically: true,
@@ -412,6 +416,7 @@ struct SiteOperationsTests {
             contentsOf: site.configDirectory.appendingPathComponent("wrangler.toml"), encoding: .utf8)
         #expect(wranglerToml.contains(#"AP_ACTOR_TYPE = "Group""#))
         #expect(wranglerToml.contains(#"AP_MODERATORS = "https://mastodon.social/users/mod""#))
+        #expect(wranglerToml.contains(#"AP_ALSO_KNOWN_AS = "https://old.example/users/club""#))
 
         let saved = try await configStore.load()
         #expect(saved.communityActorURL == URL(string: "https://blue-bottle-cafe.example.workers.dev/users/site"))

@@ -204,6 +204,9 @@ public actor SocialWorkerProvisionCommand {
         /// no image — the composed Worker's actor document then carries no `icon` (`worker.ts`'s
         /// concern, not this function's).
         apIcon: String? = nil,
+        /// Actor IRIs of the owner's old Fediverse accounts (``MovedFromAccounts``, #2568),
+        /// threaded into `AP_ALSO_KNOWN_AS` via `WorkerComposition.generateWranglerToml`.
+        alsoKnownAs: [String] = [],
         /// Explicit per-deploy opt-in that the user has acknowledged inbound Webmention requires
         /// the Cloudflare Workers Paid plan (#359) — `DeployModel` sets this from
         /// `SiteSettings.webmentionReceivePaidPlanAcknowledged` plus the in-flight confirmation
@@ -337,7 +340,7 @@ public actor SocialWorkerProvisionCommand {
                         cloudflareTarget: cloudflareTarget,
                         siteName: siteName, workers: composable, routeClaims: routeClaims, knownResources: resources,
                         siteURL: siteURL, displayName: displayName, apUsername: apUsername, apIcon: apIcon,
-                        acknowledgesPaidPlan: acknowledgesPaidPlan,
+                        alsoKnownAs: alsoKnownAs, acknowledgesPaidPlan: acknowledgesPaidPlan,
                         activityPubActorType: activityPubActorType, moderators: moderators,
                         keyPairSource: keyPairSource, solidOidcSigningKeySource: solidOidcSigningKeySource,
                         webdavPepperSource: webdavPepperSource, secretRunner: secretRunner,
@@ -364,7 +367,7 @@ public actor SocialWorkerProvisionCommand {
             cloudflareTarget: cloudflareTarget,
             siteName: siteName, workers: workers, routeClaims: routeClaims, knownResources: resources,
             siteURL: siteURL, displayName: displayName, apUsername: apUsername, apIcon: apIcon,
-            acknowledgesPaidPlan: acknowledgesPaidPlan, inboxCaptureEnabled: inboxCaptureEnabled,
+            alsoKnownAs: alsoKnownAs, acknowledgesPaidPlan: acknowledgesPaidPlan, inboxCaptureEnabled: inboxCaptureEnabled,
             inboxForwardEmail: inboxForwardEmail, activityPubActorType: activityPubActorType,
             moderators: moderators, experiments: experiments, mcpEnabled: mcpEnabled,
             issuesEnabled: issuesEnabled, issuesProof: issuesProof,
