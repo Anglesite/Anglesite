@@ -70,6 +70,33 @@ test("an empty tag counts as missing, and doesn't hide a real one after it", () 
   assert.deepEqual(scanFiles({ "index.html": page(TITLE, empty, DESCRIPTION, CANONICAL) }).problems, []);
 });
 
+test("an inline icon's <title> doesn't stand in for the page's", () => {
+  const icon = "<svg><title>Icon</title></svg>";
+  const missing = (html: string) => scanFiles({ "index.html": html }).problems.map((p) => p.kind);
+  const head = `${DESCRIPTION}${CANONICAL}`;
+  assert.deepEqual(missing(`<!doctype html><html><head>${head}</head><body>${icon}</body></html>`), ["missing-title"]);
+  // Optional tags left out: nothing marks the end of the head.
+  assert.deepEqual(missing(`<!doctype html>${head}${icon}<p>Hi</p>`), ["missing-title"]);
+  assert.deepEqual(missing(`<!doctype html>${head}${TITLE}${icon}<p>Hi</p>`), []);
+});
+
+test("a file that isn't an HTML document isn't a page", () => {
+  const report = scanFiles({
+    "index.html": page(TITLE, DESCRIPTION, CANONICAL),
+    "google1234.html": "google-site-verification: google1234.html",
+  });
+  assert.deepEqual(report, { version: 1, pagesScanned: 1, problems: [] });
+});
+
+test("a noindex page isn't asked for a description or canonical, only a title", () => {
+  for (const content of ["noindex", "noindex, nofollow", "none"]) {
+    const report = scanFiles({ "thanks/index.html": page(`<meta name="robots" content="${content}">`) });
+    assert.deepEqual(report.problems.map((p) => p.kind), ["missing-title"], content);
+  }
+  const indexed = scanFiles({ "index.html": page(TITLE, '<meta name="robots" content="index, max-image-preview:none">') });
+  assert.deepEqual(indexed.problems.map((p) => p.kind), ["missing-description", "missing-canonical"]);
+});
+
 test("og:title and og:description don't stand in for the page's own tags", () => {
   const og = '<meta property="og:title" content="Acme"><meta property="og:description" content="Text">';
   assert.deepEqual(

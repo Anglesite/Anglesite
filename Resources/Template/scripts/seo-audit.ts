@@ -10,7 +10,10 @@
  * `broken-links.ts` and `page-weight.ts`; both supply the reference resolution used here. No
  * network I/O: a share image on another host isn't checked.
  *
- * `404.html` is skipped — it legitimately has no canonical URL and nobody shares it.
+ * `404.html` is skipped — it legitimately has no canonical URL and nobody shares it. So is a file
+ * that isn't an HTML document, like the one-line file a search engine asks an owner to upload to
+ * prove the site is theirs. A `noindex` page is out of search results by choice, so it isn't
+ * asked for a description or a canonical URL.
  *
  * Usage:
  *   npx tsx scripts/seo-audit.ts          # human-readable report
@@ -97,6 +100,12 @@ export interface ScanOptions {
 
 /** Script blocks and comments, dropped first so their contents can't read as tags. */
 const STRIPPED_PATTERN = /<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>|<!--[\s\S]*?-->/gi;
+/** An accessible inline icon carries its own `<title>`, which isn't the page's. */
+const SVG_PATTERN = /<svg\b[\s\S]*?<\/svg\b[^>]*>/gi;
+/** Where the head ends, whether or not its closing tag is written. */
+const HEAD_END_PATTERN = /<\/head\b|<body\b/i;
+/** What every built page has at least one of. */
+const DOCUMENT_PATTERN = /<!doctype\b|<html\b|<head\b/i;
 const TITLE_PATTERN = /<title\b[^>]*>([\s\S]*?)<\/title\b[^>]*>/i;
 /** `<meta>` and `<link>` tags. A `>` inside a quoted value doesn't end the tag. */
 const HEAD_TAG_PATTERN = /<(meta|link)\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi;
@@ -108,16 +117,25 @@ export interface PageHead {
   canonical: string;
   /** The first `og:image`, as written. */
   image: string;
+  /** Whether the page asks search engines to leave it out of their results. */
+  noindex: boolean;
 }
 
-/** The four values, trimmed; `""` for one the page doesn't have (or has only as an empty tag). */
-export function readHead(html: string): PageHead {
+/**
+ * The page's values, trimmed; `""` for one it doesn't have (or has only as an empty tag). `null`
+ * for a file that isn't an HTML document.
+ */
+export function readHead(html: string): PageHead | null {
   const stripped = html.replace(STRIPPED_PATTERN, " ");
+  if (!DOCUMENT_PATTERN.test(stripped)) return null;
+  const headEnd = stripped.search(HEAD_END_PATTERN);
+  const titleSource = (headEnd < 0 ? stripped : stripped.slice(0, headEnd)).replace(SVG_PATTERN, " ");
   const head: PageHead = {
-    title: (TITLE_PATTERN.exec(stripped)?.[1] ?? "").trim(),
+    title: (TITLE_PATTERN.exec(titleSource)?.[1] ?? "").trim(),
     description: "",
     canonical: "",
     image: "",
+    noindex: false,
   };
   for (const tag of stripped.matchAll(HEAD_TAG_PATTERN)) {
     const attrs = new Map(parseAttributes(tag[2]));
@@ -128,7 +146,12 @@ export function readHead(html: string): PageHead {
     }
     const content = (attrs.get("content") ?? "").trim();
     const key = (attrs.get("property") ?? attrs.get("name") ?? "").toLowerCase();
-    if ((attrs.get("name") ?? "").toLowerCase() === "description") head.description ||= content;
+    const name = (attrs.get("name") ?? "").toLowerCase();
+    if (name === "description") head.description ||= content;
+    // `none` is shorthand for `noindex, nofollow`.
+    if (name === "robots" && content.split(",").some((rule) => /^(?:noindex|none)$/i.test(rule.trim()))) {
+      head.noindex = true;
+    }
     if (key === "og:image") head.image ||= content.replace(/&(?:amp|#38|#x26);/gi, "&");
   }
   return head;
@@ -173,18 +196,21 @@ export function scan(distDir: string, options: ScanOptions = {}): SEOReport {
   /** dist-relative image file → pages sharing it. */
   const shareImages = new Map<string, string[]>();
 
+  let pagesScanned = 0;
   for (const htmlPath of htmlPaths) {
     const page = routeForDistPath(htmlPath);
     const head = readHead(readFileSync(join(distDir, htmlPath), "utf-8"));
+    if (!head) continue;
+    pagesScanned += 1;
 
     if (!head.title) pageProblems.push({ kind: "missing-title", page });
     if (!head.description) {
-      if (!cannotDescribe(page)) pageProblems.push({ kind: "missing-description", page });
+      if (!head.noindex && !cannotDescribe(page)) pageProblems.push({ kind: "missing-description", page });
     } else {
       const length = readableLength(head.description);
       if (length > MAX_DESCRIPTION_LENGTH) pageProblems.push({ kind: "long-description", page, length });
     }
-    if (!head.canonical) pageProblems.push({ kind: "missing-canonical", page });
+    if (!head.canonical && !head.noindex) pageProblems.push({ kind: "missing-canonical", page });
 
     if (!head.image) continue;
     // `og:image` is always written as a full URL, so the page's canonical host counts as this
@@ -211,7 +237,7 @@ export function scan(distDir: string, options: ScanOptions = {}): SEOReport {
 
   pageProblems.sort((a, b) => compare(a.page ?? "", b.page ?? "")); // stable: keeps each page's order
   imageProblems.sort((a, b) => compare(a.asset ?? "", b.asset ?? ""));
-  return { version: 1, pagesScanned: htmlPaths.length, problems: [...pageProblems, ...imageProblems] };
+  return { version: 1, pagesScanned, problems: [...pageProblems, ...imageProblems] };
 }
 
 // ---------------------------------------------------------------------------

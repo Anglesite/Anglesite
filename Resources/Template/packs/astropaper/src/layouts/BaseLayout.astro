@@ -58,8 +58,8 @@ interface Props {
    * tag at all. */
   publishedTime?: Date;
   /** When this page was last changed in a way readers should know about — renders
-   * `article:modified_time` (#1995). Comes from the entry's optional `updated` date, which only
-   * the owner sets; omit when there is none. */
+   * `article:modified_time` (#1995). Comes from the entry's optional `updated` date, or
+   * on an EmDash site from the article's last save; omit when there is none. */
   modifiedTime?: Date;
   /**
    * Overrides the canonical URL this page advertises, as a root-relative path (e.g. `/pricing`).
