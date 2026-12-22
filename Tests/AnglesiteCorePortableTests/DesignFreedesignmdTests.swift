@@ -155,6 +155,38 @@ struct DesignDocumentFlowMappingTests {
         #expect(DesignDocumentEditor.settingValues(file, ["type.body.weight": "500"], addingMissing: false) == file)
     }
 
+    @Test("an edit inside a flow mapping changes only its own line (golden)")
+    func editGolden() {
+        let file = """
+        ---
+        name: Azure Workspace
+        type:
+          body: { font: body, size: 17, leading: 1.53, tracking: "-0.01em" }  # body text
+          h1: { font: display, size: 52, size_mobile: 40 }
+        shadow: { light: { sm: none }, dark: { sm: none } }
+        ---
+
+        ## Overview
+
+        Calm.
+        """
+        let edited = DesignDocumentEditor.settingValues(
+            file, ["type.body.size": "18px", "shadow.dark.sm": "0 1px 2px #000", "type.h1.weight": "600"])
+        #expect(edited == """
+        ---
+        name: Azure Workspace
+        type:
+          body: { font: body, size: 18px, leading: 1.53, tracking: "-0.01em" }  # body text
+          h1: { font: display, size: 52, size_mobile: 40, weight: 600 }
+        shadow: { light: { sm: none }, dark: { sm: "0 1px 2px #000" } }
+        ---
+
+        ## Overview
+
+        Calm.
+        """)
+    }
+
     @Test("a freedesignmd file keeps its own token names when the site's values change")
     func syncKeepsNames() {
         let synced = DesignDocumentSync.updatingExistingTokens(
@@ -302,5 +334,193 @@ struct ThemeApplyWizardFreedesignmdTests {
         #expect(model.effectiveCSSVars.isEmpty)
         model.source = .freedesignmd
         #expect(model.effectiveCSSVars["color-primary"] == "#16181d")
+    }
+}
+
+@Suite("freedesignmd catalog list from llms.txt (#2555)")
+struct FreedesignmdLLMsTxtTests {
+    /// Abridged from `https://freedesignmd.com/llms.txt` as served on 2026-12-22: the section
+    /// heading, its intro, the first five system lines (descriptions cut short) and one line from
+    /// each of two other sections, which link to components and landing pages, not systems.
+    static let llmsText = """
+    # freedesignmd.com
+
+    ## React components (116)
+
+    ### Liquid Glass
+
+    - [Liquid Glass](https://freedesignmd.com/components/liquid-glass): Frosted glass panels.
+
+    ## Landing page templates (12)
+
+    - [Vault](https://freedesignmd.com/landingpage/vault-fintech): A fintech landing page.
+
+    ## Design system examples (31)
+
+    Free, open source design system templates. Each one is a single DESIGN.md file.
+
+    - [Minimalistic](https://freedesignmd.com/system/minimalistic.md): Apple-like minimal design system for landing pages and product UI: monochrome ch…
+    - [Acid Chrome](https://freedesignmd.com/system/acid-chrome.md): Y2K acid-green chrome on black: Syne ExtraBold in caps, pill buttons with a band…
+    - [Liquid Metal](https://freedesignmd.com/system/liquid-metal.md): Mirror-chrome gradients on graphite: wide Unbounded headlines, specular highligh…
+    - [Linear Orbit](https://freedesignmd.com/system/linear-orbit.md): Dark, hairline product workspace: near-black canvas, Inter Tight with tight trac…
+    - [Magazine Bold](https://freedesignmd.com/system/magazine-bold.md): Loud tabloid grotesque with a hot red accent: Anton headlines in caps, Archivo t…
+
+    ## Optional
+    """
+
+    @Test("each system line gives a name, a slug and a description; other links are skipped")
+    func parses() {
+        let systems = FreedesignmdCatalog.parseSystemList(llmsText: Self.llmsText)
+        #expect(systems.map(\.slug) == ["minimalistic", "acid-chrome", "liquid-metal", "linear-orbit", "magazine-bold"])
+        #expect(systems[1].name == "Acid Chrome")
+        #expect(systems[1].summary == "Y2K acid-green chrome on black: Syne ExtraBold in caps, pill buttons with a band…")
+        #expect(systems.allSatisfy { FreedesignmdCatalog.markdownURL(slug: $0.slug) != nil })
+    }
+
+    @Test("CRLF line ends, a missing description, a bad slug and a repeat")
+    func edgeCases() {
+        let text = [
+            "- [Null Grid](https://freedesignmd.com/system/null-grid.md)",
+            "- [Bad](https://freedesignmd.com/system/Bad_Slug.md): no",
+            "- [Escape](https://freedesignmd.com/system/..%2Fadmin.md): no",
+            "- [Null Grid again](https://freedesignmd.com/system/null-grid.md): repeat",
+            "- [Iris Pay](https://freedesignmd.com/system/iris-pay.md):   Payments UI.  ",
+            "",
+        ].joined(separator: "\r\n")
+        let systems = FreedesignmdCatalog.parseSystemList(llmsText: text)
+        #expect(systems == [
+            FreedesignmdSystem(slug: "null-grid", name: "Null Grid"),
+            FreedesignmdSystem(slug: "iris-pay", name: "Iris Pay", summary: "Payments UI."),
+        ])
+        #expect(FreedesignmdCatalog.parseSystemList(llmsText: "<html>no systems</html>").isEmpty)
+    }
+}
+
+@Suite("freedesignmd accent and heading sizes (#2555)")
+struct FreedesignmdAccentAndSizeTests {
+    @Test("OKLCH chroma: vivid accents are high, pale fills and greys are low")
+    func chroma() throws {
+        // Reference values from the OKLab definition (Ottosson), to 3 decimals.
+        let expected: [String: Double] = [
+            "#ccf24d": 0.190, "#ff7ab8": 0.174, "#ffe500": 0.191, "#ffd23f": 0.162, "#d9f56a": 0.167,
+            "#e8f1ff": 0.021, "#0e0d0c": 0.003, "#1b1e24": 0.012, "#1e6ef4": 0.215,
+            "#ffffff": 0, "#000000": 0, "#808080": 0,
+        ]
+        for (hex, value) in expected {
+            let chroma = try #require(DesignDocumentTokenMapping.oklchChroma(hex))
+            #expect(abs(chroma - value) < 0.002, "\(hex): \(chroma)")
+        }
+        #expect(DesignDocumentTokenMapping.oklchChroma("#fff") == DesignDocumentTokenMapping.oklchChroma("#ffffff"))
+        #expect(DesignDocumentTokenMapping.oklchChroma("oklch(0.8 0.2 120)") == nil)
+        #expect(DesignDocumentTokenMapping.oklchChroma("red") == nil)
+    }
+
+    static func pairedAccent(accent: String?, ring: String?, primary: String = "#0a1a3f",
+                             accentForeground: String? = "#111111") -> String? {
+        var tokens = ["colors.light.primary": primary, "colors.light.primaryForeground": "#ffffff"]
+        if let accent { tokens["colors.light.accent"] = accent }
+        if let ring { tokens["colors.light.ring"] = ring }
+        if let accentForeground { tokens["colors.light.accentForeground"] = accentForeground }
+        let doc = DesignDocument(name: nil, description: nil, version: nil, tokens: tokens, sections: [], warnings: [])
+        return DesignDocumentTokenMapping.map(doc).cssVars["color-accent"]
+    }
+
+    @Test("a vivid accent is kept; a pale one gives way to the ring")
+    func vividAccent() {
+        // The five systems whose vivid accent was dropped before: each keeps it.
+        #expect(Self.pairedAccent(accent: "#ccf24d", ring: "#0a1a3f") == "#ccf24d") // stadium-bank
+        #expect(Self.pairedAccent(accent: "#ff7ab8", ring: "#1b1e24") == "#ff7ab8") // risograph-press
+        #expect(Self.pairedAccent(accent: "#ffe500", ring: "#e10600") == "#ffe500") // magazine-bold
+        #expect(Self.pairedAccent(accent: "#ffd23f", ring: "#0a1a3f") == "#ffd23f") // neo-memphis
+        #expect(Self.pairedAccent(accent: "#d9f56a", ring: "#d9f56a") == "#d9f56a") // acid-chrome
+        // A pale fill still gives way to a ring of its own colour.
+        #expect(Self.pairedAccent(accent: "#e8f1ff", ring: "#1e6ef4") == "#1e6ef4")
+        // An accent that can't be measured keeps today's order: the ring first.
+        #expect(Self.pairedAccent(accent: "oklch(0.9 0.25 120)", ring: "#1e6ef4") == "#1e6ef4")
+    }
+
+    @Test("a ring that is just the primary colour is skipped for accentForeground")
+    func ringSameAsPrimary() {
+        #expect(Self.pairedAccent(accent: "#e8f1ff", ring: "#0A1A3F", primary: "#0a1a3f",
+                                  accentForeground: "#0b57d0") == "#0b57d0")
+        // No accentForeground either: the pale accent is the last choice left, as before.
+        #expect(Self.pairedAccent(accent: "#e8f1ff", ring: "#0a1a3f", accentForeground: nil) == "#e8f1ff")
+    }
+
+    static let headings = """
+    ---
+    type:
+      body: { size: 17, size_mobile: 16 }
+      h1: { size: 64, size_mobile: 44 }
+      h2: { size: 40, size_mobile: 40 }
+      h3: { size: 24 }
+    ---
+    """
+
+    @Test("a heading's phone size and desktop size become one fluid size")
+    func fluidHeadings() {
+        let mapping = DesignDocumentTokenMapping.map(DesignDocumentParser.parse(Self.headings))
+        #expect(mapping.cssVars["font-size-h1"] == "clamp(44px, 35.71px + 2.21vw, 64px)")
+        // The same size on both: nothing to scale. No phone size: the desktop one.
+        #expect(mapping.cssVars["font-size-h2"] == "40px")
+        #expect(mapping.cssVars["font-size-h3"] == "24px")
+        // Body text keeps one size; only headings scale.
+        #expect(mapping.cssVars["font-size-body"] == "17px")
+        #expect(!mapping.unusedTokens.contains("type.h1.size_mobile"))
+        #expect(!mapping.unusedTokens.contains("type.h2.size_mobile"))
+        #expect(mapping.unusedTokens.contains("type.body.size_mobile"))
+        #expect(mapping.rejected.isEmpty)
+    }
+
+    @Test("the fluid size meets both ends of the range")
+    func fluidEnds() throws {
+        let value = try #require(DesignDocumentTokenMapping.fluidSize(mobile: "60px", desktop: "88px"))
+        #expect(value == "clamp(60px, 48.4px + 3.09vw, 88px)")
+        #expect(DesignDocumentTokenMapping.fluidSize(mobile: "2rem", desktop: "64px") == nil)
+        #expect(DesignDocumentTokenMapping.fluidSize(mobile: "64px", desktop: "44px") == nil)
+        // A small phone size against a large desktop one gives a negative intercept.
+        let steep = try #require(DesignDocumentTokenMapping.fluidSize(mobile: "10px", desktop: "100px"))
+        #expect(steep == "clamp(10px, 9.94vw - 27.29px, 100px)")
+        #expect(DesignDocumentTokenMapping.checked(steep, as: .size) == steep)
+    }
+
+    @Test("only the fluid shape passes the size check")
+    func fluidCheck() {
+        for good in ["clamp(44px, 35.71px + 2.21vw, 64px)", "clamp(2rem, 1.5rem + 2vw, 3rem)",
+                     "clamp(10px, 2vw - 1px, 100px)"] {
+            #expect(DesignDocumentTokenMapping.checked(good, as: .size) == good, "\(good)")
+        }
+        for bad in ["clamp(44px, 35.71px + 2.21vw)", "clamp(44px, url(x), 64px)", "clamp(44px, 35px * 2vw, 64px)",
+                    "clamp(-4px, 1px + 2vw, 64px)", "clamp(44px, 35px + 2vh, 64px)", "min(44px, 64px)",
+                    "clamp(44px, var(--x) + 2vw, 64px)", "clamp(44px, calc(1px + 2vw), 64px)"] {
+            #expect(DesignDocumentTokenMapping.checked(bad, as: .size) == nil, "\(bad)")
+        }
+    }
+
+    @Test("a fluid size survives the generated DESIGN.md and a settings sync")
+    func fluidRoundTrip() {
+        let fluid = "clamp(44px, 35.71px + 2.21vw, 64px)"
+        let generated = DesignContextDocument.render(
+            axes: nil, cssVars: ["font-size-h1": fluid, "font-size-body": "17px"], brandVoicePreamble: nil,
+            freedesignmdSystem: nil, appliedThemeOrPackID: nil)
+        #expect(DesignDocumentTokenMapping.map(DesignDocumentParser.parse(generated)).cssVars["font-size-h1"] == fluid)
+        #expect(DesignDocumentSync.matches(generated, cssVars: ["font-size-h1": fluid, "font-size-body": "17px"]))
+
+        // A settings save that changes the body size leaves the heading's two sizes as written.
+        let site = DesignDocumentTokenMapping.map(DesignDocumentParser.parse(Self.headings)).cssVars
+        let synced = DesignDocumentSync.updatingExistingTokens(
+            Self.headings, to: site.merging(["font-size-body": "18px"]) { _, new in new })
+        #expect(synced == Self.headings.replacingOccurrences(
+            of: "body: { size: 17, size_mobile: 16 }", with: "body: { size: 18px, size_mobile: 16 }"))
+    }
+
+    @Test("a system made for dark mode is flagged on the review step") @MainActor
+    func darkDefaultMode() throws {
+        let model = ThemeApplyWizardFreedesignmdTests.model(try ThemeApplyWizardDesignFileTests.package())
+        model.useFreedesignmdDesign(markdown: FreedesignmdFixture.markdown, slug: FreedesignmdFixture.slug)
+        #expect(!model.importedDesignPrefersDarkMode)
+        let dark = FreedesignmdFixture.markdown.replacingOccurrences(of: "default_mode: light", with: "default_mode: dark")
+        model.useFreedesignmdDesign(markdown: dark, slug: FreedesignmdFixture.slug)
+        #expect(model.importedDesignPrefersDarkMode)
     }
 }

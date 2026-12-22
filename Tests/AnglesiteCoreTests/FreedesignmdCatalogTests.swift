@@ -106,6 +106,27 @@ private final class FreedesignmdStubURLProtocol: URLProtocol, @unchecked Sendabl
         }
     }
 
+    @Test func fetchSystemListReadsLLMsTxtFirst() async throws {
+        // A line in the shape `https://freedesignmd.com/llms.txt` serves (2026-12-22).
+        FreedesignmdStubURLProtocol.statusCode = 200
+        FreedesignmdStubURLProtocol.body = """
+        ## Design system examples (31)
+
+        - [Acid Chrome](https://freedesignmd.com/system/acid-chrome.md): Y2K acid-green chrome on black.
+        """
+        let systems = try await FreedesignmdCatalog.fetchSystemList(session: FreedesignmdStubURLProtocol.makeSession())
+        #expect(systems == [FreedesignmdSystem(slug: "acid-chrome", name: "Acid Chrome", summary: "Y2K acid-green chrome on black.")])
+        #expect(FreedesignmdCatalog.llmsTxtURL.absoluteString == "https://freedesignmd.com/llms.txt")
+    }
+
+    @Test func fetchSystemListFallsBackToTheSystemsPage() async throws {
+        // llms.txt lists nothing here (every request gets the page HTML), so the JSON-LD is read.
+        FreedesignmdStubURLProtocol.statusCode = 200
+        FreedesignmdStubURLProtocol.body = sampleListHTML
+        let systems = try await FreedesignmdCatalog.fetchSystemList(session: FreedesignmdStubURLProtocol.makeSession())
+        #expect(systems.map(\.slug) == ["linear-orbit", "devshell-mono", "vinyl-noir"])
+    }
+
     @Test func fetchDesignMarkdownReturnsTheFile() async throws {
         FreedesignmdStubURLProtocol.statusCode = 200
         FreedesignmdStubURLProtocol.body = "---\nname: Linear Orbit\n---\n"

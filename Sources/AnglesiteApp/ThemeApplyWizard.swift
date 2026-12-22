@@ -163,6 +163,11 @@ struct ThemeApplyWizard: View {
                             Text(verbatim: description).foregroundStyle(.secondary)
                         }
                         DesignFileSwatches(cssVars: model.effectiveCSSVars)
+                        if model.importedDesignPrefersDarkMode {
+                            Text("This system is designed for dark mode. Anglesite uses its light colors for your website.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                         contrastSection
                     } else {
                         Text("Anglesite couldn't read this design system's colors and fonts. Applying it saves only its description.")
@@ -318,11 +323,19 @@ private struct DesignFileSwatches: View {
 
     private static let order = ["color-primary", "color-accent", "color-background", "color-surface", "color-text"]
 
+    /// `true` for a `#rrggbb` value, the one form a swatch can draw.
+    private static func isSwatch(_ value: String?) -> Bool {
+        guard let value else { return false }
+        return value.hasPrefix("#") && value.count == 7
+    }
+
     var body: some View {
         HStack(spacing: 4) {
-            ForEach(Self.order.compactMap { cssVars[$0] }.filter { $0.hasPrefix("#") && $0.count == 7 }, id: \.self) { hex in
+            // Keyed by token name, not colour: two tokens often share one (primary and accent in
+            // most freedesignmd systems), and SwiftUI needs unique IDs.
+            ForEach(Self.order.filter { Self.isSwatch(cssVars[$0]) }, id: \.self) { token in
                 RoundedRectangle(cornerRadius: 4)
-                    .fill(Color(hex: hex))
+                    .fill(Color(hex: cssVars[token] ?? ""))
                     .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.secondary.opacity(0.3)))
                     .frame(width: 24, height: 24)
             }

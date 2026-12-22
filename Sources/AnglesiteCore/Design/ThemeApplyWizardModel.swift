@@ -99,6 +99,7 @@ public final class ThemeApplyWizardModel: Identifiable {
     public var selectedFreedesignmdSlug: String? {
         didSet {
             if selectedFreedesignmdSlug != oldValue {
+                abandonFreedesignmdRead()
                 freedesignmdDesign = nil
                 freedesignmdReadSlug = nil
             }
@@ -206,6 +207,15 @@ public final class ThemeApplyWizardModel: Identifiable {
         designFile = DesignFile(fileName: "DESIGN.md", markdown: markdown, isSiteFile: true)
     }
 
+    /// `true` when the design being applied says it is made for dark mode — freedesignmd's
+    /// `default_mode: dark`, as in 9 of its 31 systems. The template's page is light, so the site
+    /// takes the file's light palette; the review step says so, so the system's description
+    /// ("acid-green chrome on black") isn't read as what the swatches show.
+    public var importedDesignPrefersDarkMode: Bool {
+        guard let value = importedDesign?.document.tokens["default_mode"] else { return false }
+        return value.trimmingCharacters(in: .whitespaces).lowercased() == "dark"
+    }
+
     /// Colour slots filled from the design file with a value the readability check can't
     /// measure (a named colour, `rgb()`, `oklch()`…), sorted. The review step says these
     /// weren't checked, so an empty ``contrastFindings`` isn't read as "all readable".
@@ -275,9 +285,13 @@ public final class ThemeApplyWizardModel: Identifiable {
             }
         case .browseFreedesignmd:
             guard let slug = selectedFreedesignmdSlug else { return }
-            await readFreedesignmdDesign(slug: slug)
-            // Back, or another system, while the file was read: the owner has moved on.
-            guard step == .browseFreedesignmd, selectedFreedesignmdSlug == slug else { return }
+            // A read that failed before is tried again: Back then Continue is how the owner
+            // retries, as for the system list (#2292). Only apply() never retries.
+            if freedesignmdDesign == nil { freedesignmdReadSlug = nil }
+            // Back, or another system, while the file was read: the owner has moved on, and a
+            // later Continue runs its own read and moves on by itself.
+            guard await readFreedesignmdDesign(slug: slug),
+                  step == .browseFreedesignmd, selectedFreedesignmdSlug == slug else { return }
             step = .review
         case .pickBuiltIn, .pickDesignFile:
             step = .review
@@ -289,6 +303,7 @@ public final class ThemeApplyWizardModel: Identifiable {
     /// Moves to the previous step, retracing the source-dependent branch. Deliberately inert on
     /// the first step and while applying — an in-flight apply can't be backed out of.
     public func back() {
+        abandonFreedesignmdRead()
         switch step {
         case .pickBuiltIn, .browseFreedesignmd, .pickDesignFile: step = .pickSource
         case .review:
@@ -327,16 +342,40 @@ public final class ThemeApplyWizardModel: Identifiable {
     /// at apply — apply must write only what the review step showed.
     @ObservationIgnored private var freedesignmdReadSlug: String?
 
+    /// Bumped by each `readFreedesignmdDesign(slug:)` and by `abandonFreedesignmdRead()`. A
+    /// read whose number is no longer current writes nothing when it ends: Back stays enabled
+    /// while a file is read, and by then the owner may have picked another source and accepted
+    /// readability fixes for it, which a late ``freedesignmdDesign`` would clear.
+    @ObservationIgnored private var freedesignmdReadGeneration = 0
+
+    /// Drops a `DESIGN.md` read that is still running, so its result is ignored and the next
+    /// Continue reads again. A no-op when no read is running.
+    private func abandonFreedesignmdRead() {
+        guard isReadingFreedesignmdDesign else { return }
+        freedesignmdReadGeneration += 1
+        freedesignmdReadSlug = nil
+        isReadingFreedesignmdDesign = false
+    }
+
     /// Fetches `slug`'s `DESIGN.md` into ``freedesignmdDesign``. A failure leaves it `nil` and is
     /// not an error the owner sees: the system can still be applied by its description.
-    private func readFreedesignmdDesign(slug: String) async {
-        guard freedesignmdReadSlug != slug else { return }
+    ///
+    /// - Returns: `false` when the read was abandoned or overtaken (see
+    ///   `freedesignmdReadGeneration`) and wrote nothing; `true` otherwise, including when
+    ///   `slug` was already read and nothing was fetched.
+    @discardableResult
+    private func readFreedesignmdDesign(slug: String) async -> Bool {
+        guard freedesignmdReadSlug != slug else { return true }
         freedesignmdReadSlug = slug
+        freedesignmdReadGeneration += 1
+        let generation = freedesignmdReadGeneration
         isReadingFreedesignmdDesign = true
-        defer { isReadingFreedesignmdDesign = false }
         let markdown = try? await FreedesignmdCatalog.fetchDesignMarkdown(slug: slug, session: session)
-        guard selectedFreedesignmdSlug == slug else { return }
+        guard generation == freedesignmdReadGeneration else { return false }
+        isReadingFreedesignmdDesign = false
+        guard selectedFreedesignmdSlug == slug else { return false }
         useFreedesignmdDesign(markdown: markdown, slug: slug)
+        return true
     }
 
     /// Reads `markdown` as `slug`'s design. Separate from the fetch so tests can give the text
@@ -392,10 +431,11 @@ public final class ThemeApplyWizardModel: Identifiable {
             // The system's tokens, with any readability fixes; none when its file couldn't be
             // read or held nothing the template uses — then only the description is recorded.
             let cssVars: [String: String] = file == nil ? [:] : effectiveCSSVars
-            // The file's own description first; otherwise the system page's. `try?` already
-            // flattens to `String?` (SE-0230): a fetch failure and a page with no
-            // `<meta description>` both get the same fallback below.
+            // The file's own description first; then the catalog list's; otherwise the system
+            // page's. `try?` already flattens to `String?` (SE-0230): a fetch failure and a page
+            // with no `<meta description>` both get the same fallback below.
             var description = file?.document.description
+                ?? freedesignmdCandidates.first { $0.slug == slug }?.summary
             if description == nil {
                 description = try? await FreedesignmdCatalog.fetchDescription(slug: slug, session: session)
             }
