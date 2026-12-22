@@ -8,6 +8,7 @@ import {
   type FeedItem,
 } from "./feeds.ts";
 import { feedItemsFor } from "./feed-items.ts";
+import { siteTypesetter, typesetFields } from "./typeset-text.ts";
 
 // Split into `feed-items.ts` (#2133) so an EmDash site's feeds, rendered in its Worker, can map
 // their entries without bundling this module's markdown pipeline. Re-exported here unchanged.
@@ -45,9 +46,13 @@ async function renderContentHtml(entry: FeedEntry): Promise<string> {
 /// (the combined feed) skip the wasted per-collection sort. Drafts are always excluded (#798): a
 /// feed is syndication data consumed by external readers, not a live dev preview, so unlike the
 /// page routes above this filter is unconditional — dev or prod, a draft never appears in a feed.
+///
+/// Each item's title and summary are typeset by the entry's language (#2605), like the entry's
+/// own page; its body is left as its Markdown renders.
 async function mapCollection(collection: string, site: string): Promise<FeedItem[]> {
   const entries = await getCollection(collection as any, (entry: any) => !entry.data.draft);
-  return feedItemsFor(
+  const typeset = await siteTypesetter();
+  const items = feedItemsFor(
     collection,
     site,
     await Promise.all(
@@ -57,6 +62,8 @@ async function mapCollection(collection: string, site: string): Promise<FeedItem
       }),
     ),
   );
+  // `feedItemsFor` maps in order, so each item sits at its entry's index.
+  return items.map((item, index) => typesetFields(item, entries[index]?.data, typeset));
 }
 
 export async function getCollectionItems(

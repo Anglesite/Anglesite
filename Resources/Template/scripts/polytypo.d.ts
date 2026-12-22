@@ -1,18 +1,21 @@
 // Declarations for the two typography packages (#2557), typed to the surface the typography
-// scripts (`typography.ts`, `typeset-portable-text.ts`, `remark-typography.ts`,
-// `typography-check.ts`) use. TypeScript prefers an ambient `declare module` over a package's own
-// types, so these are what the scripts are checked against even where the packages are installed:
-// keep them in step with polytypo's API when bumping it (as `co2.d.ts` does for @tgwf/co2). The
-// scripts' tests run against the real packages.
+// scripts (`typography.ts`, `typography-settings.ts`, `typeset-portable-text.ts`,
+// `remark-typography.ts`, `typography-check.ts`) use. TypeScript prefers an ambient
+// `declare module` over a package's own types, so these are what the scripts are checked against
+// even where the packages are installed: keep them in step with polytypo's API when bumping it
+// (as `co2.d.ts` does for @tgwf/co2). The scripts' tests run against the real packages.
 //
 // Why: the scripts are app-owned, so the app syncs them into every existing site, while the
 // packages only arrive once the owner accepts the dependency-sync offer. `astro check` (the
 // first step of `npm run build`) type-checks every file under `scripts/`, imported or not, so
-// without these a site in between would fail its build with TS2307. On a Markdown site nothing
-// imports the scripts until its own config does; an EmDash site's article pages do, so its Astro
-// config points `polytypo/text` at `polytypo-text-fallback.ts` until polytypo is installed. The
-// pre-deploy check loads `typography-check.ts` with a dynamic `import()` and skips it when
-// polytypo is missing (`typography-source-gate.ts`). `typography-shim.test.ts` checks the scripts
+// without these a site in between would fail its build with TS2307. On an older Markdown site
+// nothing imports the scripts until its own config does (the site-open migration changes that
+// only once polytypo is installed), and the template's `src/lib/` imports only
+// `typography-settings.ts`, loading polytypo while the build runs (`src/lib/typeset-text.ts`). An
+// EmDash site's article pages import them, so its Astro config points `polytypo/text` at
+// `polytypo-text-fallback.ts` until polytypo is installed. The pre-deploy check loads
+// `typography-check.ts` with a dynamic `import()` and skips it when polytypo is missing
+// (`typography-source-gate.ts`). `typography-shim.test.ts` checks the scripts
 // type-check with the packages hidden.
 declare module "polytypo" {
   export type RuleId =
