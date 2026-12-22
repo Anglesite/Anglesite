@@ -865,6 +865,9 @@
     "Anglesite couldn't buy the domain." : {
 
     },
+    "Anglesite couldn't change your style sheet: %@" : {
+
+    },
     "Anglesite couldn't check for a saved token." : {
 
     },
@@ -7669,6 +7672,9 @@
     "Turn On" : {
 
     },
+    "Turn On Text Size, Shadows and Page Width" : {
+
+    },
     "Turn On and Route Reports" : {
 
     },
@@ -8411,6 +8417,9 @@
     "Your sites' files are unchanged." : {
 
     },
+    "Your style sheet already has part of this block. Remove what's left of it, then try again." : {
+
+    },
     "Your test didn't start, because Anglesite couldn't publish your site." : {
 
     },
@@ -8436,6 +8445,9 @@
 
     },
     "Your website was created, but something above needs attention before it can preview. You can open it anyway and fix it from the website window." : {
+
+    },
+    "Your website was made before Anglesite could set text size, shadows and page width. To turn them on, Anglesite adds a short, marked block to the end of your website's style sheet." : {
 
     },
     "Your website's own design file was kept as it is." : {

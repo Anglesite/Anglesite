@@ -73,6 +73,8 @@ struct DesignSettingsView: View {
                             }
                         }
                     }
+                } else {
+                    olderSiteSizes
                 }
                 Section {
                     LabeledContent("Always") {
@@ -113,6 +115,29 @@ struct DesignSettingsView: View {
             .padding(16)
         }
         .frame(width: 520, height: 620)
+    }
+
+    /// Shown in place of the text size, shadows and page width fields on a site made before the
+    /// template read them: a note and a button that adds the rules (`DesignSettingsModel.turnOnSizes()`).
+    private var olderSiteSizes: some View {
+        Section("Layout") {
+            Text("Your website was made before Anglesite could set text size, shadows and page width. To turn them on, Anglesite adds a short, marked block to the end of your website's style sheet.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            switch model.sizesFailure {
+            case .blockIncomplete?:
+                Label("Your style sheet already has part of this block. Remove what's left of it, then try again.", systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+            case .writeFailed(let message)?:
+                Label("Anglesite couldn't change your style sheet: \(message)", systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+            case nil:
+                EmptyView()
+            }
+            Button("Turn On Text Size, Shadows and Page Width") {
+                model.turnOnSizes()
+            }
+        }
     }
 
     /// Shown in place of a rules editor when the file's rules are more than a list of lines.

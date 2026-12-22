@@ -137,6 +137,15 @@ public final class DesignSettingsModel: Identifiable {
         }
     }
 
+    /// Why ``turnOnSizes()`` didn't turn on the text size, shadows and page width fields.
+    public enum SizesFailure: Equatable, Sendable {
+        /// The stylesheet has Anglesite's block already, but not every rule in it, so adding
+        /// another would only duplicate what is left.
+        case blockIncomplete
+        /// Reading or writing the stylesheet failed; `message` says why.
+        case writeFailed(message: String)
+    }
+
     /// One colour field: the template token it sets and its current value.
     public struct ColorField: Identifiable, Sendable, Equatable {
         /// The template token, e.g. `color-primary`; also the identity.
@@ -189,8 +198,11 @@ public final class DesignSettingsModel: Identifiable {
     /// `true` when the site's `global.css` has the rules that read the text size, page width and
     /// shadow tokens. A site made before they were added (#2555) has its own copy of the
     /// stylesheet without them, so the pane hides those fields rather than offer settings that
-    /// change nothing.
-    public let offersSizes: Bool
+    /// change nothing, and offers ``turnOnSizes()`` instead.
+    public internal(set) var offersSizes: Bool
+    /// Why the last ``turnOnSizes()`` didn't turn the fields on; `nil` when it did, or before it
+    /// was called.
+    public internal(set) var sizesFailure: SizesFailure?
     /// Outcome of the last ``save()``; `nil` until then.
     public internal(set) var saveResult: Result<AppliedDesign, DesignApplyError>?
 
@@ -287,6 +299,31 @@ public final class DesignSettingsModel: Identifiable {
             }
         }
         return vars
+    }
+
+    /// Adds the rules that read the text size, shadow and page width tokens to the end of a site's
+    /// `global.css` made before the template had them (``DesignSizeRules``), then shows those
+    /// fields. No existing line of the file changes, and the defaults it adds are the template's,
+    /// so a site that kept the template's text size, line height and page width keeps its look
+    /// until the owner picks a size. Lands any failure in ``sizesFailure``.
+    public func turnOnSizes() {
+        let cssURL = package.sourceURL.appendingPathComponent(DesignApplyService.globalCSSRelativePath)
+        do {
+            let css = try String(contentsOf: cssURL, encoding: .utf8)
+            if let updated = DesignSizeRules.appending(to: css) {
+                try updated.write(to: cssURL, atomically: true, encoding: .utf8)
+                offersSizes = Self.readsSizeTokens(updated)
+                sizesFailure = nil
+            } else if Self.readsSizeTokens(css) {
+                // Another window or an agent added them since the pane opened.
+                offersSizes = true
+                sizesFailure = nil
+            } else {
+                sizesFailure = .blockIncomplete
+            }
+        } catch {
+            sizesFailure = .writeFailed(message: (error as NSError).localizedDescription)
+        }
     }
 
     /// `true` when `css` has a rule that reads each of the body text size, the page width and
