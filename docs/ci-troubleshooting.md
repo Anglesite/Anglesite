@@ -698,9 +698,11 @@ runner with `gh api repos/Anglesite/Anglesite/actions/runners`.
 
 **What differs from a hosted runner.** The Mac has Xcode 27, so a job moved
 there builds and tests the Swift 6.4-only targets that `macos-26` leaves
-out: a job can fail there on code hosted CI never ran. It runs one job at a
-time. It is not wiped between jobs: `actions/checkout` cleans the workspace,
-but anything a job leaves elsewhere in the account's home (a leaked test
+out: a job can fail there on code hosted CI never ran. Each runner on it runs
+one job at a time; a second runner in the same account (see "Setup and
+removal") lets two jobs run at once, each with its own `TMPDIR`, while full
+`swift test` runs still take turns on the `scripts/swift-test.sh` lock. It
+is not wiped between jobs: `actions/checkout` cleans the workspace, but anything a job leaves elsewhere in the account's home (a leaked test
 `UserDefaults` suite, say) is still there for the next one. The account has
 no `sudo`, which is why the "Select latest available Xcode" steps use the
 Xcode the machine already has selected. Its tests share the machine-wide
@@ -739,7 +741,8 @@ runners have Homebrew's OpenSSL 3 first on `PATH`, so a test that uses such an
 option passes there and fails here.
 
 **Setup and removal:** `scripts/setup-selfhosted-mac-runner.sh` (usage at the
-top of the file).
+top of the file). For a second runner, run it again with
+`ANGLESITE_CI_RUNNER_INDEX=2` and a new registration token.
 
 ## Cache-key troubleshooting (all lanes)
 
