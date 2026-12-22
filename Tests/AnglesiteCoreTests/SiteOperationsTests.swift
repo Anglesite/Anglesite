@@ -468,6 +468,32 @@ struct SiteOperationsTests {
         #expect(try await configStore.load().lastDeployedAPUsername == "alice")
     }
 
+    /// The acknowledgement is only read when a Queue still has to be created, so this site has none.
+    @Test("headless deploy creates the webmention Queue for a site that acknowledged the paid plan (#2606)")
+    func headlessDeployForwardsPaidPlanAcknowledgement() async throws {
+        let package = try temporaryPackage()
+        defer { try? FileManager.default.removeItem(at: package) }
+        let site = makeSite(name: "Blue Bottle Cafe", packageURL: package)
+        let configStore = SiteConfigStore(configDirectory: site.configDirectory)
+        try await configStore.save(SiteSettings(
+            activeWorkerIDs: ["webmention"], webmentionReceivePaidPlanAcknowledged: true))
+        let recorder = SocialWorkerRecorder()
+        let ops = SiteOperations(
+            factory: SocialWorkerFactory(recorder: recorder),
+            store: throwawayStore(),
+            socialWorkerAccess: { site, store, body in try await SiteAccess.withScopedAccess(to: site, in: store, body) },
+            cachedWorkerCatalog: { [self.descriptor(id: "webmention")] }
+        )
+
+        let result = await ops.deploy(site: site)
+
+        guard case .succeeded = result else {
+            Issue.record("expected success, got \(result)")
+            return
+        }
+        #expect(await recorder.arguments.contains(["queues", "create", "blue-bottle-cafe-webmention"]))
+    }
+
     @Test("headless deploy stops before a handle change that would disconnect followers (#2606)")
     func headlessDeployStopsAtUnconfirmedHandleChange() async throws {
         let package = try temporaryPackage()
@@ -766,6 +792,9 @@ private actor SocialWorkerRecorder: DeployExecutor {
             }
             if args.first == "kv" {
                 return DeployStepResult(exitCode: 0, output: #"{"id":"kv-id"}"#)
+            }
+            if args.first == "queues" {
+                return DeployStepResult(exitCode: 0, output: "")
             }
             return DeployStepResult(exitCode: 127, output: "unexpected arguments \(args)")
         }
