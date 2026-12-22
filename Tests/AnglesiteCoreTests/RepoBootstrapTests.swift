@@ -229,6 +229,26 @@ import Foundation
         #expect(status.stdout.contains("?? .env"))
     }
 
+    @Test func publishCommitsANamesOnlyEnvSchemaAndRefusesOneWithAValue() async throws {
+        // #2374: the template's .env.schema lists the Worker's secrets by name and is committed.
+        let source = try await makeSourceDir(initialized: true, commit: true)
+        let schema = source.appendingPathComponent(".env.schema")
+        try "API_KEY=abc\n".write(to: schema, atomically: true, encoding: .utf8)
+        let b = RepoBootstrap(
+            provider: CapturingProvider(result: .success(repo())), run: unusedRunner(), gate: .passing)
+        let refused = await collect(b.publish(siteID: "site", source: source, repoName: "site", isPrivate: true))
+        guard case .failed(_, .secretFiles) = refused.last else {
+            Issue.record("expected .failed, got \(String(describing: refused.last))"); return
+        }
+
+        try "API_KEY=\n".write(to: schema, atomically: true, encoding: .utf8)
+        _ = await collect(b.publish(siteID: "site", source: source, repoName: "site", isPrivate: true))
+        let tracked = try await ProcessSupervisor.shared.run(
+            source: "test", executable: URL(fileURLWithPath: "/usr/bin/git"),
+            arguments: ["ls-files"], currentDirectoryURL: source)
+        #expect(tracked.stdout.contains(".env.schema"))
+    }
+
     @Test func publishRefusesWhenNestedDotenvWouldBeCommitted() async throws {
         // .env.local nested in a subdirectory must be caught the same way as a top-level .env.
         let source = try await makeSourceDir(initialized: true, commit: true)

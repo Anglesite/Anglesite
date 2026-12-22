@@ -71,6 +71,54 @@ struct EnvFileHistoryTests {
         #expect(await EnvFileHistory.live(repo.url) == .found(["café/.env"]))
     }
 
+    @Test("a names-only .env.schema isn't found, in the current version or removed from it (#2374)")
+    func namesOnlySchema() async throws {
+        let repo = try Repo()
+        defer { repo.remove() }
+        try repo.write(".env.schema", "# Names only.\nAPI_KEY=\n")
+        try repo.commitAll("add schema")
+        #expect(await EnvFileHistory.live(repo.url) == .found([]))
+        try repo.git("rm", "--quiet", ".env.schema")
+        try repo.git("commit", "--quiet", "-m", "remove schema")
+        #expect(await EnvFileHistory.live(repo.url) == .found([]))
+    }
+
+    @Test("an earlier .env.schema that held a value is found, though the current one is clean (#2374)")
+    func schemaHeldValue() async throws {
+        let repo = try Repo()
+        defer { repo.remove() }
+        try repo.write(".env.schema", "API_KEY=\n")
+        try repo.commitAll("add schema")
+        try repo.pushToBareRemote()
+        try repo.write(".env.schema", "API_KEY=value\n")
+        try repo.commitAll("fill it in")
+        #expect(await EnvFileHistory.live(repo.url) == .found([]), "the source scan reports the current version")
+        try repo.write(".env.schema", "API_KEY=\n")
+        try repo.commitAll("take it out")
+        #expect(await EnvFileHistory.live(repo.url) == .found([".env.schema"]))
+        try repo.git("rm", "--quiet", ".env.schema")
+        try repo.git("commit", "--quiet", "-m", "remove schema")
+        #expect(await EnvFileHistory.live(repo.url) == .found([".env.schema"]))
+    }
+
+    @Test("a value on a merged branch is found, though the merge kept the clean schema (#2374)")
+    func schemaHeldValueOnMergedBranch() async throws {
+        let repo = try Repo()
+        defer { repo.remove() }
+        try repo.write(".env.schema", "API_KEY=\n")
+        try repo.commitAll("add schema")
+        try repo.git("checkout", "--quiet", "-b", "side")
+        try repo.write(".env.schema", "API_KEY=value\n")
+        try repo.commitAll("fill it in")
+        try repo.write(".env.schema", "API_KEY=\n")
+        try repo.commitAll("take it out")
+        try repo.git("checkout", "--quiet", "draft")
+        try repo.write("index.md", "changed\n")
+        try repo.commitAll("edit")
+        try repo.git("merge", "--quiet", "--no-edit", "side")
+        #expect(await EnvFileHistory.live(repo.url) == .found([".env.schema"]))
+    }
+
     @Test("only origin counts as sent; another remote does not (#2350 review)")
     func onlyOriginCounts() async throws {
         let repo = try Repo()
