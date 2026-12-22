@@ -83,11 +83,12 @@ struct PageWeightChipView: View {
             }
             Divider()
             Group {
+                // Not "last published": when a later measurement fails, these numbers stay.
                 switch measurement.origin {
                 case .publish:
-                    Text("Measured when your site was last published, \(measurement.date, format: .relative(presentation: .named)). Changes since then aren't counted yet.")
+                    Text("Measured after a publish \(measurement.date, format: .relative(presentation: .named)). Changes since then aren't counted yet.")
                 case .audit:
-                    Text("Measured when your site was last audited, \(measurement.date, format: .relative(presentation: .named)). Changes since then aren't counted yet.")
+                    Text("Measured after an audit \(measurement.date, format: .relative(presentation: .named)). Changes since then aren't counted yet.")
                 }
             }
             .font(.caption)

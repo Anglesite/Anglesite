@@ -93,10 +93,15 @@ public struct PageWeights: Sendable, Equatable {
     /// The command that prints every page's weight.
     static let argv = ["npx", "tsx", "scripts/page-weight.ts", "--pages"]
 
+    /// How much of an unreadable answer to log. Enough to see what the script printed, without
+    /// filing a large site's whole list.
+    static let maximumLoggedOutput = 4000
+
     /// Measures the built site in a container directory by running the script there.
     ///
     /// The script's list goes to the caller, not to the log: it is one line that grows with the
-    /// site. Its stderr, and the reason when nothing could be read, do go to the log.
+    /// site. Its stderr goes to the log. When nothing could be read, so do the reason and what the
+    /// script printed instead, up to the first 4,000 characters.
     ///
     /// - Parameters:
     ///   - control: The container to run in.
@@ -129,16 +134,25 @@ public struct PageWeights: Sendable, Equatable {
         _ = await drain.value
 
         let problem: String
+        var printed = ""
         switch outcome {
         case .failure(let error):
             problem = "couldn't run scripts/page-weight.ts: \(error)"
         case .success(let result) where result.exitCode != 0:
             problem = "scripts/page-weight.ts exited with code \(result.exitCode)"
+            printed = result.stdout
         case .success(let result):
             if let weights = parse(result.stdout) { return weights }
             problem = "scripts/page-weight.ts printed something other than a page list"
+            printed = result.stdout
         }
         await logCenter.append(source: source, stream: .stderr, text: "page weights not updated: \(problem)")
+        for line in printed.prefix(maximumLoggedOutput).split(whereSeparator: \.isNewline) {
+            await logCenter.append(source: source, stream: .stdout, text: String(line))
+        }
+        if printed.count > maximumLoggedOutput {
+            await logCenter.append(source: source, stream: .stderr, text: "the rest of the script's output was left out")
+        }
         return nil
     }
 

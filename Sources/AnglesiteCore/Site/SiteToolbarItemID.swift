@@ -52,11 +52,13 @@ public enum SiteToolbarItemID: String, CaseIterable, Sendable {
     /// Toggles the setup task list (#2370 follow-up): Hosting, Address, Email and how far along
     /// each is. Default-visible so a first-time owner finds the list without the View menu.
     /// The SwiftUI toolbar puts it next to the two inspector toggles. The AppKit shell orders its
-    /// defaults by `allCases`, so there it comes last, after `publishStatus`; the two inspector
+    /// defaults by `allCases`, so there it comes after `publishStatus`; the two inspector
     /// toggles are already apart there too. Accepted for now, rather than an explicit AppKit order.
     case setupTasks
     /// What a first visit to the page in the preview downloads, and whether it runs JavaScript
     /// (#2170). Renders nothing until the site has been published or audited once.
+    /// The SwiftUI toolbar puts it next to `publishStatus`. In the AppKit shell it comes last, after
+    /// `setupTasks`, for the same reason and accepted the same way.
     case pageWeight
 
     /// Whether this item starts in the toolbar's curated default set, vs. hidden in the palette

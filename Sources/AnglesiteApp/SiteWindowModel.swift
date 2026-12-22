@@ -1400,10 +1400,12 @@ final class SiteWindowModel {
     var canRunBackup: Bool { site?.isValid == true && !siteOperationRunning }
     var canRunAudit: Bool { site?.isValid == true && !siteOperationRunning && preview.canDeploy }
     /// Whether the last audit's results include the weight finding for the page in the preview, so
-    /// the page-weight chip can open them instead of running another audit (#2170).
+    /// the page-weight chip can open them instead of running another audit (#2170). The whole
+    /// finding has to match: its detail holds the size, and results with an older size would
+    /// contradict the chip.
     var auditHasPageWeightFinding: Bool {
         guard case .succeeded(let report, _) = audit.phase, let finding = pageWeight.page?.finding else { return false }
-        return report.findings.contains { $0.title == finding.title && $0.location == finding.location }
+        return report.findings.contains(finding)
     }
     var canRunHarden: Bool { site?.isValid == true && !harden.isRunning }
     /// QR codes need an open, valid site; the sheet itself explains when it isn't published yet.

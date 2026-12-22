@@ -4574,10 +4574,10 @@
     "Me, in Anglesite" : {
 
     },
-    "Measured when your site was last audited, %@. Changes since then aren't counted yet." : {
+    "Measured after a publish %@. Changes since then aren't counted yet." : {
 
     },
-    "Measured when your site was last published, %@. Changes since then aren't counted yet." : {
+    "Measured after an audit %@. Changes since then aren't counted yet." : {
 
     },
     "Media loaded from another service" : {

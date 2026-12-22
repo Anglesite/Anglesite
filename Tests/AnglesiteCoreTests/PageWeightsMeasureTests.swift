@@ -29,7 +29,7 @@ struct PageWeightsMeasureTests {
     }
 
     @Test("logs why a site couldn't be measured", arguments: [
-        (Int32(2), "", "exited with code 2"),
+        (Int32(2), "Page-weight check: 3 page(s)", "exited with code 2"),
         (Int32(0), "Page-weight check: 1 page(s)", "something other than a page list"),
     ])
     func logsFailure(exitCode: Int32, stdout: String, reason: String) async {
@@ -40,6 +40,20 @@ struct PageWeightsMeasureTests {
         #expect(weights == nil)
         let log = await logCenter.snapshot().map(\.text)
         #expect(log.contains { $0.hasPrefix("page weights not updated: ") && $0.contains(reason) })
+        #expect(log.contains(stdout))
+    }
+
+    @Test("logs only the start of a very long unreadable answer")
+    func truncatesLoggedOutput() async {
+        let logCenter = LogCenter()
+        let long = String(repeating: "x", count: PageWeights.maximumLoggedOutput + 1)
+        _ = await PageWeights.measure(
+            control: makeFake(stdout: long), siteID: "s", workingDirectory: "/workspace/site",
+            logCenter: logCenter, source: "page-weight:s")
+        let log = await logCenter.snapshot().map(\.text)
+        #expect(log.contains(String(long.dropLast())))
+        #expect(!log.contains(long))
+        #expect(log.last == "the rest of the script's output was left out")
     }
 
     @Test("a publish measures the committed checkout it built, not the preview's working copy")
