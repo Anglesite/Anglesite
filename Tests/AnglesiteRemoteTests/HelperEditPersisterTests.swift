@@ -70,6 +70,25 @@ import AnglesiteTestSupport
         #expect(loggedFailure)
     }
 
+    @Test("a set-aside edit's files are refreshed from the host, and the owner's message is passed on (#2591)")
+    func refreshesTheGuestAfterASetAside() async {
+        let control = FakeLocalContainerControl()
+        let setAside = SiteRuntimePersistenceError.setAside(paths: ["src/pages/about.md"], reason: .newerChanges)
+        let persister = HelperEditPersister(
+            wrapping: { _ in Self.applyEditReply(id: 5, commit: "abcdef0") }, siteID: "site-1", control: control,
+            sourceDirectory: URL(fileURLWithPath: "/tmp/source"), onLog: { _, _ in },
+            exportAndImport: { _, _, _, _, _ in throw setAside })
+        let result = await persister.handle(.object(["jsonrpc": .string("2.0"), "id": .int(5)]))
+        guard case .object(let obj)? = result, case .object(let errorObj)? = obj["error"] else {
+            Issue.record("expected a JSON-RPC error object, got \(String(describing: result))")
+            return
+        }
+        #expect(errorObj["message"] == .string(setAside.localizedDescription))
+        let argv = await control.execCalls.first?.argv
+        #expect(argv?.dropFirst(3).first == "anglesite-sync-probe")
+        #expect(argv?.last == "src/pages/about.md")
+    }
+
     @Test func ignoresErrorRepliesEvenIfTheyCarryACommitLikeString() async {
         // isError:true replies never trigger persistence — a tool-level failure has nothing valid
         // to export, regardless of what its content text happens to contain.

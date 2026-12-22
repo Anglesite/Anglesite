@@ -203,7 +203,7 @@ struct LocalContainerSiteRuntimeTests {
         #expect(calls[0].argv.prefix(2) == ["sh", "-c"])
         #expect(calls[0].argv.last == commit)
         #expect(calls[0].argv[2].contains("bundle create"))
-        #expect(calls[0].argv[2].contains("base64 \"$bundle\""))
+        #expect(calls[0].argv[2].contains("base64 < \"$bundle\""))
         #expect(!calls[0].argv[2].contains("/run/anglesite-source"))
         #expect(calls[0].cwd == "/workspace/site")
 
