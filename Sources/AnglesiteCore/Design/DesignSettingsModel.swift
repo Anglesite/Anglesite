@@ -200,6 +200,10 @@ public final class DesignSettingsModel: Identifiable {
     /// Why the last ``turnOnSizes()`` didn't turn the fields on; `nil` when it did, or before it
     /// was called.
     public internal(set) var sizesFailure: SizesFailure?
+    /// Size tokens the site's stylesheet keeps to itself on a site made before #2573: rules
+    /// inside `@media` or `@layer`, or a `font` shorthand Anglesite can't read, set them, so the
+    /// size-rules block left them out and the pane hides their choices.
+    public internal(set) var heldBackSizeTokens: Set<String>
     /// Outcome of the last ``save()``; `nil` until then.
     public internal(set) var saveResult: Result<AppliedDesign, DesignApplyError>?
 
@@ -257,6 +261,7 @@ public final class DesignSettingsModel: Identifiable {
         self.corners = corners
         offersCustomCorners = corners == .custom
         offersSizes = Self.readsSizeTokens(css)
+        heldBackSizeTokens = Self.heldBackSizeTokens(in: css)
         let textSize = TextSize.matching(vars["font-size-body"])
         self.textSize = textSize
         offersCustomTextSize = textSize == .custom
@@ -291,9 +296,10 @@ public final class DesignSettingsModel: Identifiable {
             vars["radius-lg"] = radii.lg
         }
         if offersSizes {
-            if let size = textSize.value { vars["font-size-body"] = size }
-            if let width = pageWidth.value { vars["content-width"] = width }
-            if let values = shadows.values {
+            let heldBack = heldBackSizeTokens
+            if let size = textSize.value, !heldBack.contains("font-size-body") { vars["font-size-body"] = size }
+            if let width = pageWidth.value, !heldBack.contains("content-width") { vars["content-width"] = width }
+            if let values = shadows.values, heldBack.isDisjoint(with: ["shadow-sm", "shadow-md"]) {
                 vars["shadow-sm"] = values.sm
                 vars["shadow-md"] = values.md
             }
@@ -334,6 +340,7 @@ public final class DesignSettingsModel: Identifiable {
                 css = updated
             }
             offersSizes = Self.readsSizeTokens(css)
+            heldBackSizeTokens = Self.heldBackSizeTokens(in: css)
             sizesFailure = nil
             reloadSizes(from: css)
         } catch {
@@ -359,7 +366,16 @@ public final class DesignSettingsModel: Identifiable {
     /// `true` when `css` has a rule that reads each of the body text size, the page width and
     /// the card shadow.
     nonisolated static func readsSizeTokens(_ css: String) -> Bool {
-        ["var(--font-size-body", "var(--content-width", "var(--shadow-md"].allSatisfy { css.contains($0) }
+        let heldBack = heldBackSizeTokens(in: css)
+        return ["font-size-body", "content-width", "shadow-md"].allSatisfy {
+            css.contains("var(--\($0)") || heldBack.contains($0)
+        }
+    }
+
+    /// The size tokens ``DesignSizeRules``' block left out of `css`, because the file sets them
+    /// in a way the block would override; empty when the file has no block.
+    nonisolated static func heldBackSizeTokens(in css: String) -> Set<String> {
+        DesignSizeRules.hasBlock(css) ? Set(DesignSizeRules.heldBackTokens(in: css).keys) : []
     }
 
     /// The colour fields whose text is not a colour Anglesite can use, by token — the pane marks
@@ -477,7 +493,8 @@ public final class DesignSettingsModel: Identifiable {
         let css = (try? String(
             contentsOf: package.sourceURL.appendingPathComponent(DesignApplyService.globalCSSRelativePath),
             encoding: .utf8)) ?? ""
-        let siteVars = DesignApplyService.rootVars(in: css).merging(changedVars) { _, changed in changed }
+        // Read it as the pane does: the dark block and the size-rules block count too.
+        let siteVars = Self.currentVars(design: [:], css: css).merging(changedVars) { _, changed in changed }
         let markdown = designMarkdown(from: current ?? baseMarkdown, syncingTo: siteVars)
         do {
             if markdown != (try? String(contentsOf: designURL, encoding: .utf8)) {

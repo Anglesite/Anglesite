@@ -136,9 +136,6 @@ struct DesignSizeRulesTests {
         body { font-size: 18px; }
         main { max-width: 60rem !important; }
         .embed-card { box-shadow: 0 1px 2px #0002; }
-        @media (min-width: 90rem) {
-          main { max-width: 80rem; }
-        }
 
         """
         let result = try #require(DesignSizeRules.appending(to: css))
@@ -150,6 +147,164 @@ struct DesignSizeRulesTests {
         #expect(result.contains(".embed-card {\n  box-shadow: var(--shadow-md, 0 1px 2px #0002);\n}"))
         // Nothing sets a line height but the older template's own html rule.
         #expect(result.contains("  --line-height-body: 1.6;\n"))
+    }
+
+    @Test("a body text size the owner set in @media is not overridden")
+    func keepsSizeInMedia() throws {
+        let css = Self.olderCSS + """
+        body { font-size: 18px; }
+        @media (max-width: 40rem) {
+          body { font-size: 14px; }
+        }
+
+        """
+        #expect(DesignSizeRules.heldBackTokens(in: css)["font-size-body"] == .conditional)
+        let result = try #require(DesignSizeRules.appending(to: css))
+        #expect(result.hasPrefix(css))
+        let added = String(result.dropFirst(css.count))
+        // No later top-level body rule beats the 14px on small screens.
+        #expect(!added.contains("body {"))
+        #expect(!added.contains("--font-size-body"))
+        #expect(added.contains("   Left out: body font-size, which an @media"))
+        // The other rules are still added.
+        #expect(added.contains("main {\n  max-width: var(--content-width, 72rem);\n}"))
+        #expect(added.contains(".embed-card {\n  box-shadow: var(--shadow-md, none);\n}"))
+        // The note names no token, and a second press adds nothing.
+        #expect(!added.contains("var(--font-size-body"))
+        #expect(DesignSizeRules.appending(to: result) == nil)
+    }
+
+    @Test("a page width in @media nested in the main rule is not overridden")
+    func keepsWidthInNestedMedia() throws {
+        let css = Self.olderCSS + """
+        main {
+          @media (min-width: 90rem) {
+            max-width: 80rem;
+          }
+          section { max-width: 10rem; }
+        }
+
+        """
+        #expect(DesignSizeRules.heldBackTokens(in: css)["content-width"] == .conditional)
+        let result = try #require(DesignSizeRules.appending(to: css))
+        let added = String(result.dropFirst(css.count))
+        #expect(!added.contains("main {"))
+        #expect(!added.contains("--content-width"))
+        #expect(added.contains("   Left out: main max-width"))
+        #expect(added.contains("body {\n  font-size: var(--font-size-body, 1rem);\n}"))
+        #expect(DesignSizeRules.appending(to: result) == nil)
+    }
+
+    @Test("a text size or line height set in an @layer or @supports rule is not overridden")
+    func keepsSizeInLayer() throws {
+        let css = Self.olderCSS + """
+        @layer theme {
+          body { font-size: 1.125rem; }
+          @supports (display: grid) {
+            html { font: 16px/1.5 Georgia, serif; }
+          }
+        }
+
+        """
+        let heldBack = DesignSizeRules.heldBackTokens(in: css)
+        #expect(heldBack["font-size-body"] == .conditional)
+        // The shorthand sets the line height too.
+        #expect(heldBack["line-height-body"] == .conditional)
+        #expect(heldBack["content-width"] == nil)
+        let result = try #require(DesignSizeRules.appending(to: css))
+        let added = String(result.dropFirst(css.count))
+        #expect(!added.contains("body {"))
+        #expect(!added.contains("html {"))
+        #expect(!added.contains("--font-size-body"))
+        #expect(!added.contains("--line-height-body"))
+        #expect(added.contains("main {\n  max-width: var(--content-width, 72rem);\n}"))
+        #expect(DesignSizeRules.appending(to: result) == nil)
+    }
+
+    @Test("a rule for other elements nested in main, or an @media for another selector, holds nothing back")
+    func otherConditionalRulesHoldNothingBack() throws {
+        let css = Self.olderCSS + """
+        main { p { max-width: 30rem; } }
+        @media (max-width: 40rem) {
+          main p { font-size: 14px; }
+          .card { max-width: 10rem; }
+        }
+
+        """
+        #expect(DesignSizeRules.heldBackTokens(in: css).isEmpty)
+        let result = try #require(DesignSizeRules.appending(to: css))
+        #expect(result.contains("main {\n  max-width: var(--content-width, 72rem);\n}"))
+        #expect(result.contains("body {\n  font-size: var(--font-size-body, 1rem);\n}"))
+        #expect(!result.contains("Left out:"))
+    }
+
+    @Test("a font shorthand gives the text size and line height")
+    func readsFontShorthand() throws {
+        let css = Self.olderCSS + """
+        body { font: 18px/1.7 Georgia, serif; }
+        html { font: italic 600 15px "Iowan Old Style", serif; }
+
+        """
+        let result = try #require(DesignSizeRules.appending(to: css))
+        let added = String(result.dropFirst(css.count))
+        #expect(added.contains("  --font-size-body: 18px;\n"))
+        #expect(added.contains("body {\n  font-size: var(--font-size-body, 18px);\n}"))
+        // A shorthand with no line height resets it to normal, and the html rule keeps that.
+        #expect(added.contains("  --line-height-body: normal;\n"))
+        #expect(added.contains("html {\n  line-height: var(--line-height-body, normal);\n}"))
+        #expect(!added.contains("Left out:"))
+    }
+
+    @Test("whichever of font and font-size comes last sets the text size")
+    func fontShorthandCascadeOrder() throws {
+        let longhandLast = Self.olderCSS + "body { font: 18px Georgia; font-size: 20px; }\n"
+        #expect(DesignSizeRules.currentValues(in: longhandLast)["font-size-body"] == "20px")
+        let shorthandLast = Self.olderCSS + "body { font-size: 20px; font: 18px/1.5 Georgia; }\n"
+        #expect(DesignSizeRules.currentValues(in: shorthandLast)["font-size-body"] == "18px")
+        let laterRule = Self.olderCSS + "body { font: 18px Georgia; }\nbody { font-size: 1.25rem; }\n"
+        #expect(DesignSizeRules.currentValues(in: laterRule)["font-size-body"] == "1.25rem")
+        // A readable value after an unreadable shorthand is used.
+        let readableLast = Self.olderCSS + "body { font: inherit; }\nbody { font-size: 17px; }\n"
+        #expect(DesignSizeRules.heldBackTokens(in: readableLast)["font-size-body"] == nil)
+        #expect(DesignSizeRules.currentValues(in: readableLast)["font-size-body"] == "17px")
+    }
+
+    @Test("a font shorthand that can't be read leaves its rule out",
+          arguments: ["inherit", "menu", "var(--font-shorthand)", "16px/var(--leading) Georgia", "18px"])
+    func unreadableFontShorthand(font: String) throws {
+        let css = Self.olderCSS + "body { font-size: 18px; }\nbody { font: \(font); }\nhtml { font: \(font); }\n"
+        let heldBack = DesignSizeRules.heldBackTokens(in: css)
+        #expect(heldBack["font-size-body"] == .unreadableShorthand, "\(font)")
+        #expect(heldBack["line-height-body"] == .unreadableShorthand, "\(font)")
+        let result = try #require(DesignSizeRules.appending(to: css))
+        let added = String(result.dropFirst(css.count))
+        #expect(!added.contains("body {"))
+        #expect(!added.contains("html {"))
+        #expect(!added.contains("--font-size-body"))
+        #expect(added.contains("   Left out: body font-size, which this file sets with a font shorthand"))
+        #expect(added.contains("main {\n  max-width: var(--content-width, 72rem);\n}"))
+        #expect(DesignSizeRules.appending(to: result) == nil)
+    }
+
+    @Test("fontShorthand reads the size and line height of a valid shorthand only")
+    func fontShorthandParsing() {
+        let cases: [(String, String?, String?)] = [
+            ("18px/1.7 Georgia, serif", "18px", "1.7"),
+            ("italic small-caps bold 1.125rem / 150% 'Times New Roman', serif", "1.125rem", "150%"),
+            ("oblique 10deg 600 clamp(1rem, 2vw, 1.25rem)/normal system-ui", "clamp(1rem, 2vw, 1.25rem)", "normal"),
+            ("large serif", "large", "normal"),
+            ("inherit", nil, nil),
+            ("caption", nil, nil),
+            ("bold Georgia", nil, nil),
+            ("18px", nil, nil),
+            ("18px/ Georgia", nil, nil),
+            ("var(--font)", nil, nil),
+        ]
+        for (value, size, lineHeight) in cases {
+            let font = DesignSizeRules.fontShorthand(value)
+            #expect(font?.size == size, "\(value)")
+            #expect(font?.lineHeight == lineHeight, "\(value)")
+        }
     }
 
     @Test("the owner's own line height is the default, from the last html rule that sets it")
@@ -336,6 +491,56 @@ struct DesignSizeRulesTests {
         let reopened = DesignSettingsModel(package: package)
         #expect(reopened.textSize == .large)
         #expect(reopened.pageWidth == .wide)
+    }
+
+    @Test("a save after turning the sizes on writes the block's values back to DESIGN.md") @MainActor
+    func saveSyncsBlockValues() throws {
+        let design = """
+        ---
+        name: Bakery
+        layout:
+          content-width: 60rem
+        ---
+        """
+        let package = try DesignSettingsModelTests.package(designMD: design, css: Self.olderCSS)
+        let model = DesignSettingsModel(package: package)
+        model.turnOnSizes()
+        #expect(model.pageWidth == .standard)
+        model.name = "Corner Bakery"
+        model.save()
+        #expect((try? model.saveResult?.get()) != nil)
+        let written = try String(
+            contentsOf: package.sourceURL.appendingPathComponent(DesignApplyService.designContextRelativePath), encoding: .utf8)
+        #expect(written.contains("content-width: 72rem"))
+        #expect(!written.contains("60rem"))
+        #expect(written == model.designMarkdown)
+    }
+
+    @Test("a size the site sets in @media is held back, and the pane hides just that choice") @MainActor
+    func heldBackSizeHidden() throws {
+        let css = Self.olderCSS + """
+
+        @media (max-width: 40rem) {
+          body { font-size: 14px; }
+        }
+
+        """
+        let package = try DesignSettingsModelTests.package(designMD: nil, css: css)
+        let model = DesignSettingsModel(package: package)
+        #expect(!model.offersSizes)
+        model.turnOnSizes()
+        #expect(model.sizesFailure == nil)
+        #expect(model.offersSizes)
+        #expect(model.heldBackSizeTokens == ["font-size-body"])
+        model.textSize = .large
+        model.pageWidth = .wide
+        model.save()
+        let written = try String(contentsOf: package.sourceURL.appendingPathComponent("src/styles/global.css"), encoding: .utf8)
+        #expect(DesignApplyService.rootVars(in: written)["font-size-body"] == nil)
+        #expect(DesignApplyService.rootVars(in: written)["content-width"] == "90rem")
+        let reopened = DesignSettingsModel(package: package)
+        #expect(reopened.offersSizes)
+        #expect(reopened.heldBackSizeTokens == ["font-size-body"])
     }
 
     @Test("a block someone cut down is mended, not reported") @MainActor

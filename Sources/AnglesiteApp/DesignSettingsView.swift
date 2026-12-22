@@ -28,7 +28,7 @@ struct DesignSettingsView: View {
                 Section("Fonts") {
                     TextField("Headings", text: $model.headingFont)
                     TextField("Body text", text: $model.bodyFont)
-                    if model.offersSizes {
+                    if model.offersSizes, !model.heldBackSizeTokens.contains("font-size-body") {
                         Picker("Text size", selection: $model.textSize) {
                             Text("Small").tag(DesignSettingsModel.TextSize.small)
                             Text("Standard").tag(DesignSettingsModel.TextSize.standard)
@@ -50,7 +50,7 @@ struct DesignSettingsView: View {
                             Text("As in your design file").tag(DesignSettingsModel.Corners.custom)
                         }
                     }
-                    if model.offersSizes {
+                    if model.offersSizes, model.heldBackSizeTokens.isDisjoint(with: ["shadow-sm", "shadow-md"]) {
                         Picker("Shadows", selection: $model.shadows) {
                             Text("None").tag(DesignSettingsModel.Shadows.flat)
                             Text("Soft").tag(DesignSettingsModel.Shadows.soft)
@@ -62,14 +62,16 @@ struct DesignSettingsView: View {
                     }
                 }
                 if model.offersSizes {
-                    Section("Layout") {
-                        Picker("Page width", selection: $model.pageWidth) {
-                            Text("Narrow").tag(DesignSettingsModel.PageWidth.narrow)
-                            Text("Standard").tag(DesignSettingsModel.PageWidth.standard)
-                            Text("Wide").tag(DesignSettingsModel.PageWidth.wide)
-                            Text("Full window").tag(DesignSettingsModel.PageWidth.full)
-                            if model.offersCustomPageWidth {
-                                Text("As in your design file").tag(DesignSettingsModel.PageWidth.custom)
+                    if !model.heldBackSizeTokens.contains("content-width") {
+                        Section("Layout") {
+                            Picker("Page width", selection: $model.pageWidth) {
+                                Text("Narrow").tag(DesignSettingsModel.PageWidth.narrow)
+                                Text("Standard").tag(DesignSettingsModel.PageWidth.standard)
+                                Text("Wide").tag(DesignSettingsModel.PageWidth.wide)
+                                Text("Full window").tag(DesignSettingsModel.PageWidth.full)
+                                if model.offersCustomPageWidth {
+                                    Text("As in your design file").tag(DesignSettingsModel.PageWidth.custom)
+                                }
                             }
                         }
                     }
