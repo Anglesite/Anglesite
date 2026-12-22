@@ -152,6 +152,15 @@ struct DesignSizeRulesTests {
         #expect(result.contains("  --line-height-body: 1.6;\n"))
     }
 
+    @Test("the owner's own line height is the default, from the last html rule that sets it")
+    func keepsOwnersLineHeight() throws {
+        let css = Self.olderCSS + "html { line-height: 1.8; }\n"
+        let result = try #require(DesignSizeRules.appending(to: css))
+        let added = String(result.dropFirst(css.count))
+        #expect(added.contains("  --line-height-body: 1.8;\n"))
+        #expect(added.contains("html {\n  line-height: var(--line-height-body, 1.8);\n}"))
+    }
+
     @Test("a rule that already reads the token gives its fallback as the default")
     func defaultFromOwnFallback() throws {
         let css = Self.olderCSS + "main { max-width: var(--content-width, 50rem); }\n"
