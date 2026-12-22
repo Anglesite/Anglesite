@@ -17,9 +17,12 @@ public enum DesignDocumentEditor {
     ///
     /// A path that the file already defines, in its front matter or in a fenced `yaml` block, is
     /// changed on its own line: same indent, same quoting style, same trailing comment. A block
-    /// scalar (`description: >` and its indented lines) becomes one line. A path the file does not
-    /// define is added to the front matter when `addingMissing` is `true` — under its existing
-    /// group when there is one; a file with no front matter gets one — and skipped otherwise.
+    /// scalar (`description: >` and its indented lines) becomes one line. A path inside a one-line
+    /// flow mapping (`type.body.size` in `body: { size: 17 }`) is changed inside the braces. A path
+    /// the file does not define is added to the front matter when `addingMissing` is `true` —
+    /// under its existing group when there is one, or inside the flow mapping that holds its
+    /// group; a file with no front matter gets one — and skipped otherwise. A path under any
+    /// other scalar is skipped, since adding it would repeat that key.
     ///
     /// - Parameters:
     ///   - markdown: The file's current text.
@@ -35,6 +38,11 @@ public enum DesignDocumentEditor {
             let keys = YAMLLines.scan(lines)
             if let entry = keys.first(where: { $0.path == path && $0.isScalar }) {
                 lines.replaceSubrange(entry.lines, with: [YAMLLines.replacingValue(in: lines[entry.line], with: value)])
+            } else if let owner = scalarAncestor(of: path, in: keys) {
+                if let edited = YAMLLines.settingFlowValue(
+                    in: lines[owner.key.line], path: owner.rest, to: value, adding: addingMissing) {
+                    lines[owner.key.line] = edited
+                }
             } else if addingMissing {
                 missing.append((path, value))
             }
@@ -44,6 +52,21 @@ public enum DesignDocumentEditor {
         }
         text.lines = lines
         return text.string
+    }
+
+    /// The nearest key above `path` that holds a value rather than a group — the line of a flow
+    /// mapping such as `body: { size: 17 }` for `type.body.size` — with the rest of the path below
+    /// it.
+    static func scalarAncestor(of path: String, in keys: [YAMLLines.Key]) -> (key: YAMLLines.Key, rest: [String])? {
+        let components = path.split(separator: ".").map(String.init)
+        guard components.count > 1 else { return nil }
+        for depth in stride(from: components.count - 1, to: 0, by: -1) {
+            let prefix = components[0..<depth].joined(separator: ".")
+            if let key = keys.first(where: { $0.path == prefix && $0.isScalar }) {
+                return (key, Array(components[depth...]))
+            }
+        }
+        return nil
     }
 
     /// Removes the scalar at each of `paths` (its line, or its block scalar's lines). Groups and
@@ -516,6 +539,108 @@ enum YAMLLines {
         }
         let (style, tail) = scalarExtent(raw)
         return String(head) + (leading.isEmpty ? " " : String(leading)) + formatted(value, style: style) + tail
+    }
+
+    /// `line` — a key whose value is a one-line flow mapping, `body: { size: 17, leading: 1.5 }` —
+    /// with the entry at `path` inside that mapping set to `value`, and everything else on the
+    /// line kept as it was.
+    ///
+    /// - Parameters:
+    ///   - line: The key's line.
+    ///   - path: The keys below the line's own key, outermost first (`["size"]`).
+    ///   - value: The new value.
+    ///   - adding: Whether a missing last key is added at the end of its mapping.
+    /// - Returns: The edited line, or `nil` when the line holds no flow mapping, a key on the way
+    ///   is not a nested mapping, or the entry is missing and `adding` is `false`.
+    static func settingFlowValue(in line: String, path: [String], to value: String, adding: Bool) -> String? {
+        guard let colon = keyColon(in: line) else { return nil }
+        let afterColon = line[line.index(after: colon)...]
+        guard let open = afterColon.firstIndex(where: { $0 != " " }), line[open] == "{" else { return nil }
+        let rest = String(line[open...])
+        guard let close = DesignDocumentParser.closingBracket(in: rest),
+              let edited = editingFlowMapping(String(rest[...close]), path: path, to: value, adding: adding) else { return nil }
+        return String(line[..<open]) + edited + String(rest[rest.index(after: close)...])
+    }
+
+    /// `flow` — exactly `{ … }` — with the entry at `path` set; see
+    /// `settingFlowValue(in:path:to:adding:)`.
+    private static func editingFlowMapping(_ flow: String, path: [String], to value: String, adding: Bool) -> String? {
+        let chars = Array(flow)
+        guard chars.count >= 2, chars.first == "{", chars.last == "}", let wanted = path.first else { return nil }
+        // Each entry's character range between the braces, split at top-level commas.
+        var entries: [Range<Int>] = []
+        var start = 1
+        var depth = 0
+        var quote: Character?
+        var index = 1
+        while index < chars.count - 1 {
+            let c = chars[index]
+            if let open = quote {
+                if c == "\\", open == "\"" {
+                    index += 2
+                    continue
+                }
+                if c == open { quote = nil }
+            } else if c == "\"" || c == "'" {
+                quote = c
+            } else if c == "{" || c == "[" || c == "(" {
+                depth += 1
+            } else if c == "}" || c == "]" || c == ")" {
+                depth -= 1
+            } else if c == ",", depth == 0 {
+                entries.append(start..<index)
+                start = index + 1
+            }
+            index += 1
+        }
+        entries.append(start..<(chars.count - 1))
+
+        for entry in entries {
+            let entryText = String(chars[entry])
+            guard let pair = DesignDocumentParser.splitKey(entryText.trimmingCharacters(in: .whitespaces)),
+                  pair.0 == wanted, let colon = keyColon(in: entryText) else { continue }
+            // The value's extent inside the entry: after the colon and its spaces, before any
+            // trailing spaces.
+            var valueStart = entry.lowerBound + entryText.distance(from: entryText.startIndex, to: colon) + 1
+            while valueStart < entry.upperBound, chars[valueStart] == " " { valueStart += 1 }
+            var valueEnd = entry.upperBound
+            while valueEnd > valueStart, chars[valueEnd - 1] == " " { valueEnd -= 1 }
+            let replacement: String
+            if path.count == 1 {
+                let style = valueStart < valueEnd && (chars[valueStart] == "\"" || chars[valueStart] == "'")
+                    ? String(chars[valueStart]) : ""
+                replacement = flowFormatted(value, style: style)
+            } else {
+                guard valueStart < valueEnd, chars[valueStart] == "{",
+                      let nested = editingFlowMapping(
+                        String(chars[valueStart..<valueEnd]), path: Array(path.dropFirst()), to: value, adding: adding)
+                else { return nil }
+                replacement = nested
+            }
+            return String(chars[..<valueStart]) + replacement + String(chars[valueEnd...])
+        }
+
+        guard adding, path.count == 1 else { return nil }
+        var end = chars.count - 1
+        while end > 1, chars[end - 1] == " " { end -= 1 }
+        let added = "\(wanted): \(flowFormatted(value, style: ""))"
+        if end == 1 { return "{ \(added) }" }
+        let separator = chars[end - 1] == "," ? " " : ", "
+        return String(chars[..<end]) + separator + added + String(chars[end...])
+    }
+
+    /// `value` written for a flow mapping: plain when it is only letters, digits and `.`, `%`,
+    /// `_` or `-` and the old value was plain, single-quoted when the old one was, and
+    /// double-quoted otherwise — a comma, a brace or a `#` would end or break a plain value there.
+    static func flowFormatted(_ value: String, style: String) -> String {
+        let plain = !value.isEmpty && value.allSatisfy { $0.isLetter || $0.isNumber || ".%_-".contains($0) }
+        if style.isEmpty, plain { return value }
+        if style == "'", !value.contains("\n") { return "'" + value.replacingOccurrences(of: "'", with: "''") + "'" }
+        let escaped = value
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "\n", with: "\\n")
+        return "\"" + escaped + "\""
     }
 
     /// The `:` that ends the key on a key line.

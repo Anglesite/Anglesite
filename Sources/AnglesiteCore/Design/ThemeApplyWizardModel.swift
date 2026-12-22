@@ -94,8 +94,27 @@ public final class ThemeApplyWizardModel: Identifiable {
     /// when the owner picks the freedesignmd source. Empty until then — or on fetch failure, in
     /// which case ``fetchError`` says why.
     public var freedesignmdCandidates: [FreedesignmdSystem] = []
-    /// The chosen freedesignmd system's slug, when `source == .freedesignmd`.
-    public var selectedFreedesignmdSlug: String?
+    /// The chosen freedesignmd system's slug, when `source == .freedesignmd`. Choosing another
+    /// system discards the one read before (and so any contrast fixes made to it).
+    public var selectedFreedesignmdSlug: String? {
+        didSet {
+            if selectedFreedesignmdSlug != oldValue {
+                abandonFreedesignmdRead()
+                freedesignmdDesign = nil
+                freedesignmdReadSlug = nil
+            }
+        }
+    }
+    /// The chosen freedesignmd system's own `DESIGN.md`, read when the owner continues from the
+    /// system list (#2555). It goes through the same reader and token mapping as a design file
+    /// the owner imports, so the review step shows its colours and readability findings and
+    /// ``apply()`` writes its tokens. `nil` until then, or when the file couldn't be fetched —
+    /// apply then records only the system's description, as it did before the import existed.
+    public private(set) var freedesignmdDesign: DesignFile? {
+        didSet { if freedesignmdDesign != oldValue { tokenOverrides = [:] } }
+    }
+    /// `true` while the chosen system's `DESIGN.md` is being fetched; Continue waits for it.
+    public private(set) var isReadingFreedesignmdDesign = false
     /// The design file read on the design-file step, when `source == .designFile`. Reading
     /// another file discards any contrast fixes, like choosing a different theme does.
     public private(set) var designFile: DesignFile? {
@@ -135,22 +154,32 @@ public final class ThemeApplyWizardModel: Identifiable {
         selectedBuiltInID.flatMap(catalog.theme(id:))
     }
 
-    /// The colour tokens ``apply()`` will write: the selected built-in theme's `cssVars` with
-    /// ``tokenOverrides`` on top. Empty for the freedesignmd path, whose token translation is
-    /// still stubbed (see ``apply()``).
+    /// The tokens ``apply()`` will write: the selected built-in theme's `cssVars`, or what the
+    /// design file's or freedesignmd system's tokens map to, with ``tokenOverrides`` on top. Empty
+    /// for a freedesignmd system whose `DESIGN.md` hasn't been read (or couldn't be).
     public var effectiveCSSVars: [String: String] {
         let base: [String: String]
         switch source {
         case .builtIn:
             guard let theme = selectedBuiltInTheme else { return [:] }
             base = DesignTokenWriter.templateCSSVars(for: theme)
-        case .designFile:
-            guard let designFile else { return [:] }
-            base = designFile.mapping.cssVars
-        case .freedesignmd, nil:
+        case .designFile, .freedesignmd:
+            guard let file = importedDesign else { return [:] }
+            base = file.mapping.cssVars
+        case nil:
             return [:]
         }
         return base.merging(tokenOverrides) { _, override in override }
+    }
+
+    /// The design file whose tokens the current source applies: the imported or site
+    /// `DESIGN.md`, or the freedesignmd system's own one.
+    private var importedDesign: DesignFile? {
+        switch source {
+        case .designFile: return designFile
+        case .freedesignmd: return freedesignmdDesign
+        case .builtIn, nil: return nil
+        }
     }
 
     /// Reads a `DESIGN.md` the owner chose to import. Replaces any file read before.
@@ -178,12 +207,21 @@ public final class ThemeApplyWizardModel: Identifiable {
         designFile = DesignFile(fileName: "DESIGN.md", markdown: markdown, isSiteFile: true)
     }
 
+    /// `true` when the design being applied says it is made for dark mode — freedesignmd's
+    /// `default_mode: dark`, as in 9 of its 31 systems. The template's page is light, so the site
+    /// takes the file's light palette; the review step says so, so the system's description
+    /// ("acid-green chrome on black") isn't read as what the swatches show.
+    public var importedDesignPrefersDarkMode: Bool {
+        guard let value = importedDesign?.document.tokens["default_mode"] else { return false }
+        return value.trimmingCharacters(in: .whitespaces).lowercased() == "dark"
+    }
+
     /// Colour slots filled from the design file with a value the readability check can't
     /// measure (a named colour, `rgb()`, `oklch()`…), sorted. The review step says these
     /// weren't checked, so an empty ``contrastFindings`` isn't read as "all readable".
     public var uncheckedColorSlots: [String] {
-        guard source == .designFile, let designFile else { return [] }
-        return designFile.mapping.cssVars
+        guard let file = importedDesign else { return [] }
+        return file.mapping.cssVars
             .filter { key, value in
                 key.hasPrefix("color-") && !DesignDocumentTokenMapping.isCheckableHex(effectiveCSSVars[key] ?? value)
             }
@@ -221,7 +259,7 @@ public final class ThemeApplyWizardModel: Identifiable {
         switch step {
         case .pickSource: return source != nil
         case .pickBuiltIn: return selectedBuiltInID != nil
-        case .browseFreedesignmd: return selectedFreedesignmdSlug != nil
+        case .browseFreedesignmd: return selectedFreedesignmdSlug != nil && !isReadingFreedesignmdDesign
         case .pickDesignFile: return designFile.map { !$0.mapping.isEmpty } ?? false
         case .review: return true
         case .applying: return false
@@ -245,7 +283,17 @@ public final class ThemeApplyWizardModel: Identifiable {
                 if designFile == nil { loadSiteDesignFile() }
             case nil: break
             }
-        case .pickBuiltIn, .browseFreedesignmd, .pickDesignFile:
+        case .browseFreedesignmd:
+            guard let slug = selectedFreedesignmdSlug else { return }
+            // A read that failed before is tried again: Back then Continue is how the owner
+            // retries, as for the system list (#2292). Only apply() never retries.
+            if freedesignmdDesign == nil { freedesignmdReadSlug = nil }
+            // Back, or another system, while the file was read: the owner has moved on, and a
+            // later Continue runs its own read and moves on by itself.
+            guard await readFreedesignmdDesign(slug: slug),
+                  step == .browseFreedesignmd, selectedFreedesignmdSlug == slug else { return }
+            step = .review
+        case .pickBuiltIn, .pickDesignFile:
             step = .review
         case .review, .applying:
             break
@@ -255,6 +303,7 @@ public final class ThemeApplyWizardModel: Identifiable {
     /// Moves to the previous step, retracing the source-dependent branch. Deliberately inert on
     /// the first step and while applying — an in-flight apply can't be backed out of.
     public func back() {
+        abandonFreedesignmdRead()
         switch step {
         case .pickBuiltIn, .browseFreedesignmd, .pickDesignFile: step = .pickSource
         case .review:
@@ -289,12 +338,59 @@ public final class ThemeApplyWizardModel: Identifiable {
     /// Bumped by each ``loadFreedesignmdCandidates()``; see there.
     @ObservationIgnored private var fetchGeneration = 0
 
+    /// The slug whose `DESIGN.md` was last asked for, so a failed read isn't silently retried
+    /// at apply — apply must write only what the review step showed.
+    @ObservationIgnored private var freedesignmdReadSlug: String?
+
+    /// Bumped by each `readFreedesignmdDesign(slug:)` and by `abandonFreedesignmdRead()`. A
+    /// read whose number is no longer current writes nothing when it ends: Back stays enabled
+    /// while a file is read, and by then the owner may have picked another source and accepted
+    /// readability fixes for it, which a late ``freedesignmdDesign`` would clear.
+    @ObservationIgnored private var freedesignmdReadGeneration = 0
+
+    /// Drops a `DESIGN.md` read that is still running, so its result is ignored and the next
+    /// Continue reads again. A no-op when no read is running.
+    private func abandonFreedesignmdRead() {
+        guard isReadingFreedesignmdDesign else { return }
+        freedesignmdReadGeneration += 1
+        freedesignmdReadSlug = nil
+        isReadingFreedesignmdDesign = false
+    }
+
+    /// Fetches `slug`'s `DESIGN.md` into ``freedesignmdDesign``. A failure leaves it `nil` and is
+    /// not an error the owner sees: the system can still be applied by its description.
+    ///
+    /// - Returns: `false` when the read was abandoned or overtaken (see
+    ///   `freedesignmdReadGeneration`) and wrote nothing; `true` otherwise, including when
+    ///   `slug` was already read and nothing was fetched.
+    @discardableResult
+    private func readFreedesignmdDesign(slug: String) async -> Bool {
+        guard freedesignmdReadSlug != slug else { return true }
+        freedesignmdReadSlug = slug
+        freedesignmdReadGeneration += 1
+        let generation = freedesignmdReadGeneration
+        isReadingFreedesignmdDesign = true
+        let markdown = try? await FreedesignmdCatalog.fetchDesignMarkdown(slug: slug, session: session)
+        guard generation == freedesignmdReadGeneration else { return false }
+        isReadingFreedesignmdDesign = false
+        guard selectedFreedesignmdSlug == slug else { return false }
+        useFreedesignmdDesign(markdown: markdown, slug: slug)
+        return true
+    }
+
+    /// Reads `markdown` as `slug`'s design. Separate from the fetch so tests can give the text
+    /// directly.
+    func useFreedesignmdDesign(markdown: String?, slug: String) {
+        freedesignmdReadSlug = slug
+        freedesignmdDesign = markdown.map { DesignFile(fileName: "\(slug).md", markdown: $0, isSiteFile: false) }
+    }
+
     /// Runs the terminal apply for whichever source/selection the wizard holds, landing the
     /// outcome in ``applyResult``. A built-in theme writes its CSS vars via `DesignApplyService`;
-    /// the freedesignmd path currently records only the system's description as brand rationale
-    /// (its CSS-token translation is deliberately stubbed — see the inline note). A missing
-    /// selection becomes a failure result rather than a trap, since the UI's enablement guards
-    /// could be bypassed programmatically.
+    /// a freedesignmd system writes the tokens its `DESIGN.md` maps to (#2555), or records only
+    /// its description when that file couldn't be read. A missing selection becomes a failure
+    /// result rather than a trap, since the UI's enablement guards could be bypassed
+    /// programmatically.
     public func apply() async {
         step = .applying
         switch source {
@@ -327,24 +423,36 @@ public final class ThemeApplyWizardModel: Identifiable {
                 applyResult = .failure(.writeFailed(message: "No design system selected to apply.", partiallyWritten: []))
                 return
             }
-            // `try?` already flattens to `String??` -> `String?` (SE-0230); a fetch failure and a
-            // page with no `<meta description>` both land here as `nil` and get the same fallback
-            // brand summary below — that's an acceptable, intentional merge of the two cases.
-            let description = try? await FreedesignmdCatalog.fetchDescription(slug: slug, session: session)
-            // freedesignmd's per-system CSS-token translation (mapping a fetched DESIGN.md's
-            // described tokens onto the template's 12 vars) is deliberately stubbed to `[:]` —
-            // see the plan's Task 8/9 note. This flow currently only records the description as
-            // brand rationale; it does not yet write new CSS vars.
+            // Normally read on the way to the review step; a caller that set the slug and jumped
+            // there gets it read now. A read that already failed is not retried, so apply never
+            // writes tokens the review step didn't show.
+            await readFreedesignmdDesign(slug: slug)
+            let file = freedesignmdDesign.flatMap { $0.mapping.isEmpty ? nil : $0 }
+            // The system's tokens, with any readability fixes; none when its file couldn't be
+            // read or held nothing the template uses — then only the description is recorded.
+            let cssVars: [String: String] = file == nil ? [:] : effectiveCSSVars
+            // The file's own description first; then the catalog list's; otherwise the system
+            // page's. `try?` already flattens to `String?` (SE-0230): a fetch failure and a page
+            // with no `<meta description>` both get the same fallback below.
+            var description = file?.document.description
+                ?? freedesignmdCandidates.first { $0.slug == slug }?.summary
+            if description == nil {
+                description = try? await FreedesignmdCatalog.fetchDescription(slug: slug, session: session)
+            }
             let pickedSystem = FreedesignmdSystem(
-                slug: slug, name: freedesignmdCandidates.first { $0.slug == slug }?.name ?? slug
+                slug: slug,
+                name: freedesignmdCandidates.first { $0.slug == slug }?.name ?? file?.document.name ?? slug
             )
+            // DESIGN.md is rendered from the applied tokens with the system named in its
+            // Overview, rather than copied from freedesignmd: the site's file then says what the
+            // site does, and Anglesite keeps it in step later.
             let input = DesignApplyInput(
-                cssVars: [:],
+                cssVars: cssVars,
                 rationaleMarkdown: nil,
                 brandSummary: description ?? "Applied from freedesignmd.com/system/\(slug).",
                 sourceLabel: "freedesignmd: \(slug)",
                 designContextMarkdown: DesignContextDocument.render(
-                    axes: nil, cssVars: DesignApplyService.designContextVars([:], sourceDirectory: package.sourceURL),
+                    axes: nil, cssVars: DesignApplyService.designContextVars(cssVars, sourceDirectory: package.sourceURL),
                     brandVoicePreamble: BrandVoiceGuidance.preamble(conventions: nil, businessType: businessType),
                     freedesignmdSystem: pickedSystem, appliedThemeOrPackID: nil
                 ),

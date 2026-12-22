@@ -106,6 +106,63 @@ private final class FreedesignmdStubURLProtocol: URLProtocol, @unchecked Sendabl
         }
     }
 
+    @Test func fetchSystemListReadsLLMsTxtFirst() async throws {
+        // A line in the shape `https://freedesignmd.com/llms.txt` serves (2026-12-22).
+        FreedesignmdStubURLProtocol.statusCode = 200
+        FreedesignmdStubURLProtocol.body = """
+        ## Design system examples (31)
+
+        - [Acid Chrome](https://freedesignmd.com/system/acid-chrome.md): Y2K acid-green chrome on black.
+        """
+        let systems = try await FreedesignmdCatalog.fetchSystemList(session: FreedesignmdStubURLProtocol.makeSession())
+        #expect(systems == [FreedesignmdSystem(slug: "acid-chrome", name: "Acid Chrome", summary: "Y2K acid-green chrome on black.")])
+        #expect(FreedesignmdCatalog.llmsTxtURL.absoluteString == "https://freedesignmd.com/llms.txt")
+    }
+
+    @Test func fetchSystemListFallsBackToTheSystemsPage() async throws {
+        // llms.txt lists nothing here (every request gets the page HTML), so the JSON-LD is read.
+        FreedesignmdStubURLProtocol.statusCode = 200
+        FreedesignmdStubURLProtocol.body = sampleListHTML
+        let systems = try await FreedesignmdCatalog.fetchSystemList(session: FreedesignmdStubURLProtocol.makeSession())
+        #expect(systems.map(\.slug) == ["linear-orbit", "devshell-mono", "vinyl-noir"])
+    }
+
+    @Test func fetchDesignMarkdownReturnsTheFile() async throws {
+        FreedesignmdStubURLProtocol.statusCode = 200
+        FreedesignmdStubURLProtocol.body = "---\nname: Linear Orbit\n---\n"
+        let session = FreedesignmdStubURLProtocol.makeSession()
+        let markdown = try await FreedesignmdCatalog.fetchDesignMarkdown(slug: "linear-orbit", session: session)
+        #expect(markdown == "---\nname: Linear Orbit\n---\n")
+        #expect(FreedesignmdCatalog.markdownURL(slug: "linear-orbit")?.absoluteString
+            == "https://freedesignmd.com/system/linear-orbit.md")
+    }
+
+    @Test func fetchDesignMarkdownRefusesAnythingButA200() async {
+        FreedesignmdStubURLProtocol.statusCode = 204
+        FreedesignmdStubURLProtocol.body = ""
+        let session = FreedesignmdStubURLProtocol.makeSession()
+        await #expect(throws: FreedesignmdCatalogError.fetchFailed("bad design file for linear-orbit")) {
+            _ = try await FreedesignmdCatalog.fetchDesignMarkdown(slug: "linear-orbit", session: session)
+        }
+    }
+
+    @Test func fetchDesignMarkdownRefusesAnOversizedBody() async {
+        FreedesignmdStubURLProtocol.statusCode = 200
+        FreedesignmdStubURLProtocol.body = String(repeating: "a", count: FreedesignmdCatalog.maxDesignMarkdownBytes + 1)
+        let session = FreedesignmdStubURLProtocol.makeSession()
+        await #expect(throws: FreedesignmdCatalogError.fetchFailed("bad design file for linear-orbit")) {
+            _ = try await FreedesignmdCatalog.fetchDesignMarkdown(slug: "linear-orbit", session: session)
+        }
+    }
+
+    @Test func fetchDesignMarkdownRefusesASlugTheCatalogNeverLists() async {
+        #expect(FreedesignmdCatalog.markdownURL(slug: "../admin") == nil)
+        #expect(FreedesignmdCatalog.markdownURL(slug: "") == nil)
+        await #expect(throws: FreedesignmdCatalogError.fetchFailed("not a design system slug: ../admin")) {
+            _ = try await FreedesignmdCatalog.fetchDesignMarkdown(slug: "../admin")
+        }
+    }
+
     @Test func fetchDescriptionThrowsFetchFailedOnNon2xxStatus() async {
         FreedesignmdStubURLProtocol.statusCode = 500
         FreedesignmdStubURLProtocol.body = "server error"

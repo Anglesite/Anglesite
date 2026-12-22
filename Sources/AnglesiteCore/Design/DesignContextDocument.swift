@@ -29,7 +29,7 @@ public enum DesignContextDocument {
     ///     omitted in that case rather than guessing a mood from tokens alone).
     ///   - cssVars: The same `[String: String]` ``DesignApplyService`` writes into `global.css`
     ///     (see ``DesignTokenWriter``), keyed without the `--` prefix. Empty means no CSS was
-    ///     written this apply (e.g. the freedesignmd token-translation stub) — the front matter
+    ///     written this apply (e.g. a freedesignmd system whose file couldn't be read) — the front matter
     ///     then has no tokens, and the Colors/Typography/Layout/Shapes sections are omitted
     ///     rather than rendered with nothing in them.
     ///   - brandVoicePreamble: ``BrandVoiceGuidance/preamble(conventions:businessType:)``'s
