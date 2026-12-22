@@ -30,7 +30,8 @@ public enum InProcessEditPersistence {
     ///   - commit: The full OID the caller expects the bundle to carry; a mismatch is refused
     ///     so a stale or tampered export can't land as a different edit.
     ///   - sourceDirectory: The site's canonical `Source/` git repository.
-    /// - Throws: ``SiteRuntimePersistenceError``: `setAside` for an overlap, otherwise
+    /// - Throws: ``ContainerEditExport/MissingBase`` when the repository lacks the commit the edit
+    ///   is built on. Otherwise ``SiteRuntimePersistenceError``: `setAside` for an overlap, or
     ///   ``SiteRuntimePersistenceError/syncFailed(_:)`` with a human-readable reason.
     public static func importBundle(_ bundleURL: URL, commit: String, into sourceDirectory: URL) async throws {
         try await Task.detached(priority: .userInitiated) {
@@ -45,9 +46,15 @@ public enum InProcessEditPersistence {
         // Unpack the guest's pack straight into this repository's object database (a fork
         // addition: libgit2 has no bundle support — Anglesite/SwiftGit2#4, #988). The pack is thin
         // (exported `^parent`), so it resolves only against a repository that already has the
-        // edit's base commit; `unbundle` reports a missing prerequisite as such. A refused import
-        // leaves the guest's objects behind unreferenced — HEAD, the index and the worktree are
-        // untouched — and `git gc --auto` reaps them later.
+        // edit's base commit. When it doesn't, an earlier edit never got here (#2589), and
+        // `ContainerEditExport` saves that one first. A refused import leaves the guest's objects
+        // behind unreferenced — HEAD, the index and the worktree are untouched — and
+        // `git gc --auto` reaps them later.
+        for base in ContainerEditExport.requiredCommits(ofBundle: try Data(contentsOf: bundleURL)) {
+            guard let oid = OID(string: base), case .success = canonical.commit(oid) else {
+                throw ContainerEditExport.MissingBase(commit: base)
+            }
+        }
         let exported = try result(canonical.unbundle(at: bundleURL))
         guard exported.references.count == 1, let exportedCommit = exported.references.values.first else {
             throw SiteRuntimePersistenceError.syncFailed("exported bundle did not carry exactly one ref")
@@ -58,6 +65,12 @@ public enum InProcessEditPersistence {
         let guestCommit = try result(canonical.commit(exportedCommit))
         guard guestCommit.parents.count == 1 else {
             throw SiteRuntimePersistenceError.syncFailed("exported edit is not a single change")
+        }
+        // The host's own content on its way back, so there's nothing to save. Writing it would undo
+        // the other app's work if that app has changed the file again since; the edit built on it
+        // is checked against it instead.
+        if guestCommit.message.trimmingCharacters(in: .whitespacesAndNewlines) == ContainerEditExport.outsideChangeSubject {
+            return
         }
         let base = guestCommit.parents[0].oid
 
