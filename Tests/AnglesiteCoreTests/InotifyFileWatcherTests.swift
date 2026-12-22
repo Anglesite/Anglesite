@@ -7,6 +7,10 @@ import AnglesiteTestSupport
 
 @Suite("InotifyFileWatcher")
 struct InotifyFileWatcherTests {
+    // No settle after `start()` (unlike `SiteFileWatcherTests`' FSEvents one): it arms every watch
+    // before it returns, and the kernel queues events from then on, so a change made straight away
+    // is never missed.
+
     private final class BatchBox: @unchecked Sendable {
         let lock = NSLock()
         private var batches: [FileChangeBatch] = []
@@ -25,10 +29,6 @@ struct InotifyFileWatcherTests {
         try watcher.start(root: root) { box.add($0) }
         defer { watcher.stop() }
 
-        // Brief settle before the write this test is watching for — mirrors the FSEvents
-        // watcher's startup settle window; the watch itself is armed synchronously inside
-        // `start()`, but this gives the read source's queue a beat to begin draining.
-        try? await Task.sleep(nanoseconds: 200_000_000)  // sleep-is-subject: startup settle before the tracked write
         try Data("hi".utf8).write(to: root.appendingPathComponent("hello.astro"))
 
         try await waitUntil("the write to be reported", timeout: .seconds(10)) {
@@ -47,7 +47,6 @@ struct InotifyFileWatcherTests {
         try watcher.start(root: root) { box.add($0) }
         defer { watcher.stop() }
 
-        try? await Task.sleep(nanoseconds: 200_000_000)  // sleep-is-subject: startup settle before the tracked change
         let sub = root.appendingPathComponent("posts", isDirectory: true)
         try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
 
@@ -76,7 +75,6 @@ struct InotifyFileWatcherTests {
         try watcher.start(root: root) { box.add($0) }
         defer { watcher.stop() }
 
-        try? await Task.sleep(nanoseconds: 200_000_000)  // sleep-is-subject: startup settle before the tracked change
         let nodeModules = root.appendingPathComponent("node_modules", isDirectory: true)
         try FileManager.default.createDirectory(at: nodeModules, withIntermediateDirectories: true)
         try Data("noise".utf8).write(to: nodeModules.appendingPathComponent("pkg.js"))
@@ -101,7 +99,6 @@ struct InotifyFileWatcherTests {
         try watcher.start(root: root) { box.add($0) }
         defer { watcher.stop() }
 
-        try? await Task.sleep(nanoseconds: 200_000_000)  // sleep-is-subject: startup settle before the tracked move
         let outside = FileManager.default.temporaryDirectory
             .appendingPathComponent("inotify-outside-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.moveItem(at: sub, to: outside)

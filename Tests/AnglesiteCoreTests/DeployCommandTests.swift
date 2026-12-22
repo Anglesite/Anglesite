@@ -2,7 +2,6 @@ import Testing
 import Foundation
 import AnglesiteTestSupport
 @testable import AnglesiteCore
-import AnglesiteTestSupport
 
 struct DeployCommandTests {
     /// A real, existing directory — the host executor `cd`s into the site dir before spawning, so a
@@ -1129,14 +1128,9 @@ struct DeployCommandTests {
 
     /// Poll `center` for a marker line up to `timeout`. Returns true once it appears.
     private func waitForMarker(_ marker: String, in center: LogCenter, timeout: Duration = .seconds(3)) async -> Bool {
-        do {
-            try await waitUntil("marker \"\(marker)\" in log center", timeout: timeout) {
-                await center.snapshot().contains(where: { $0.text.contains(marker) })
-            }
-            return true
-        } catch {
-            return false
-        }
+        (try? await waitUntil("marker '\(marker)'", timeout: timeout) {
+            await center.snapshot().contains { $0.text.contains(marker) }
+        }) != nil
     }
 
     /// Budget for observing the fixture's readiness marker — a "has the wrangler step started
