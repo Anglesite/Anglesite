@@ -1,8 +1,8 @@
 ---
 // Static badge — no client-side fetch or third-party script (ADR-0008). The grams value below
 // starts as CO2_PLACEHOLDER; a post-build step (scripts/co2-badge.ts's astro:build:done hook)
-// measures this page's own final byte size and patches the real estimate in after Astro finishes
-// rendering. In `astro dev` (no build step runs), this renders the literal placeholder text —
+// weighs this page's HTML plus its stylesheets, scripts and images, and patches the real estimate
+// in after Astro finishes rendering. In `astro dev` (no build step runs), this renders the literal placeholder text —
 // expected, since the estimate is build-time-only by design.
 import { CO2_PLACEHOLDER } from "../../scripts/co2-badge";
 ---
