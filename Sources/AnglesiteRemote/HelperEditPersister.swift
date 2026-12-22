@@ -122,7 +122,13 @@ public actor HelperEditPersister {
                         onLog(line, stream)
                     })
             }
-            for path in outcome.conflicts + outcome.failed + outcome.tooLarge + outcome.unsafe {
+            if outcome.skippedUnsavedGuestWork {
+                onLog("didn't copy the site's version of \(paths.sorted().joined(separator: ", ")) into the preview, which has other unsaved work", .stderr)
+            }
+            if let failure = outcome.catchUpFailure {
+                onLog("couldn't bring the preview up to date with the site: \(failure)", .stderr)
+            }
+            for path in outcome.conflicts + outcome.failed + outcome.tooLarge + outcome.unsafe + outcome.ignored {
                 onLog("couldn't copy the site's version of \(path) into the preview", .stderr)
             }
         } catch {

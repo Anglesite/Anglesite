@@ -31,7 +31,8 @@ public enum InProcessEditPersistence {
     ///     so a stale or tampered export can't land as a different edit.
     ///   - sourceDirectory: The site's canonical `Source/` git repository.
     /// - Throws: ``ContainerEditExport/MissingBase`` when the repository lacks the commit the edit
-    ///   is built on. Otherwise ``SiteRuntimePersistenceError``: `setAside` for an overlap, or
+    ///   is built on, or ``ContainerEditExport/OutsideChange`` for a commit that isn't an edit.
+    ///   Otherwise ``SiteRuntimePersistenceError``: `setAside` for an overlap, or
     ///   ``SiteRuntimePersistenceError/syncFailed(_:)`` with a human-readable reason.
     public static func importBundle(_ bundleURL: URL, commit: String, into sourceDirectory: URL) async throws {
         try await Task.detached(priority: .userInitiated) {
@@ -69,8 +70,8 @@ public enum InProcessEditPersistence {
         // The host's own content on its way back, so there's nothing to save. Writing it would undo
         // the other app's work if that app has changed the file again since; the edit built on it
         // is checked against it instead.
-        if guestCommit.message.trimmingCharacters(in: .whitespacesAndNewlines) == ContainerEditExport.outsideChangeSubject {
-            return
+        if guestCommit.message.trimmingCharacters(in: .whitespacesAndNewlines) == ContainerEditExport.OutsideChange.subject {
+            throw ContainerEditExport.OutsideChange()
         }
         let base = guestCommit.parents[0].oid
 

@@ -85,6 +85,52 @@ struct UnsavedEditRecoveryTests {
         #expect(await host.saved == [second])
         // Not put back in the preview: a later edit may be on top of it.
         #expect(try site.previewed("p.md") == "one\n")
+        // Its text is kept with the site, as for any set-aside.
+        #expect(try site.setAsideCopies("p.md") == ["one\n"])
+    }
+
+    @Test("an edit that can never be saved holds back later edits to its own files only")
+    func savesOtherFilesPastAnEditThatNeverSaves() async throws {
+        let site = try EditedSite()
+        defer { site.cleanUp() }
+        let host = HostStandIn(repo: site.host)
+        let denied = try site.edit("p.md", "one\n")
+        await host.answer(denied, with: .syncFailed("permission denied"))
+        await #expect(throws: SiteRuntimePersistenceError.self) { try await site.save(denied, on: host) }
+
+        let other = try site.edit("q.md", "two\n")
+        try await site.save(other, on: host)
+        #expect(await host.saved == [other])
+
+        // Its own file waits, even when the edit puts back what the site has.
+        let same = try site.edit("p.md", "seed\n")
+        await #expect(throws: SiteRuntimePersistenceError.syncFailed("permission denied")) {
+            try await site.save(same, on: host)
+        }
+        // The next edit is built on one that was held and never sent.
+        let another = try site.edit("q.md", "three\n")
+        try await site.save(another, on: host)
+        #expect(await host.saved == [other, another])
+
+        await host.answer(denied, with: nil)
+        let last = try site.edit("q.md", "four\n")
+        try await site.save(last, on: host)
+        #expect(await host.saved == [other, another, denied, same, last])
+    }
+
+    @Test("an unsaved edit from before the site was reopened doesn't get in the way")
+    func forgetsEditsOfAnEarlierGuest() async throws {
+        let site = try EditedSite()
+        defer { site.cleanUp() }
+        let host = HostStandIn(repo: site.host)
+        let lost = try site.edit("p.md", "one\n")
+        await host.answer(lost, with: .syncFailed("permission denied"))
+        await #expect(throws: SiteRuntimePersistenceError.self) { try await site.save(lost, on: host) }
+
+        try site.reopen()
+        let edit = try site.edit("p.md", "two\n")
+        try await site.save(edit, on: host)
+        #expect(await host.saved == [edit])
     }
 
     @Test("a base that's the host's own commit is a failure, not an edit to save")
@@ -127,13 +173,28 @@ struct UnsavedEditRecoveryTests {
         #expect(try EditedSite.git(["status", "--porcelain"], in: site.host) == "")
     }
 
+    @Test("the real import saves an edit to another file past one it can't write")
+    func realImportSavesPastAnUnwritableFile() async throws {
+        let site = try EditedSite()
+        defer { site.cleanUp() }
+        let folder = site.host.appendingPathComponent("locked", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+        await #expect(throws: SiteRuntimePersistenceError.self) { try await site.save(try site.edit("locked/p.md", "one\n")) }
+        // Held without being sent, so the next bundle has to carry it too.
+        await #expect(throws: SiteRuntimePersistenceError.self) { try await site.save(try site.edit("locked/p.md", "two\n")) }
+        try await site.save(try site.edit("q.md", "three\n"))
+        #expect(try EditedSite.git(["show", "--name-only", "--format=", "HEAD"], in: site.host) == "q.md")
+    }
+
     @Test("an edit made on top of another app's change is saved (#2591)")
     func savesAnEditOnTopOfAnOutsideChange() async throws {
         let site = try EditedSite()
         defer { site.cleanUp() }
         try await site.save(try site.edit("p.md", "one\n"))
         try site.commitOnHost("q.md", "outside\n")
-        _ = try site.edit("q.md", "outside\n", subject: ContainerEditExport.outsideChangeSubject)
+        _ = try site.edit("q.md", "outside\n", subject: ContainerEditExport.OutsideChange.subject)
         try await site.save(try site.edit("q.md", "outside, then edited\n"))
 
         #expect(try String(contentsOf: site.host.appendingPathComponent("q.md"), encoding: .utf8) == "outside, then edited\n")
@@ -147,7 +208,7 @@ struct UnsavedEditRecoveryTests {
         let site = try EditedSite()
         defer { site.cleanUp() }
         // Shown in the preview while it was there, then undone in the other app.
-        _ = try site.edit("p.md", "outside\n", subject: ContainerEditExport.outsideChangeSubject)
+        _ = try site.edit("p.md", "outside\n", subject: ContainerEditExport.OutsideChange.subject)
         let edit = try site.edit("p.md", "outside, then edited\n")
         await #expect(throws: SiteRuntimePersistenceError.setAside(paths: ["p.md"], reason: .newerChanges)) {
             try await site.save(edit)
@@ -231,7 +292,9 @@ private struct EditedSite {
         host = root.appendingPathComponent("Source", isDirectory: true)
         guest = root.appendingPathComponent("guest", isDirectory: true)
         container = LocalGuest(clone: guest)
-        try FileManager.default.createDirectory(at: host, withIntermediateDirectories: true)
+        for directory in [host, root.appendingPathComponent("Config", isDirectory: true)] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
         try Self.git(["init", "-q", "-b", "main"], in: host)
         try Data("seed\n".utf8).write(to: host.appendingPathComponent("p.md"))
         try Self.git(["add", "-A"], in: host)
@@ -246,7 +309,9 @@ private struct EditedSite {
     func edit(_ path: String, _ contents: String, subject: String = "edit") throws -> String {
         let ref = "refs/heads/anglesite/edits"
         let parent = try (try? Self.git(["rev-parse", "-q", "--verify", ref], in: guest)) ?? Self.git(["rev-parse", "HEAD"], in: guest)
-        try Data(contents.utf8).write(to: guest.appendingPathComponent(path))
+        let file = guest.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(contents.utf8).write(to: file)
         try Self.git(["read-tree", parent], in: guest)
         try Self.git(["add", "--", path], in: guest)
         let tree = try Self.git(["write-tree"], in: guest)
@@ -260,6 +325,19 @@ private struct EditedSite {
         try Data(contents.utf8).write(to: host.appendingPathComponent(path))
         try Self.git(["add", "--", path], in: host)
         try Self.git(["commit", "-q", "-m", "outside"], in: host)
+    }
+
+    /// Closing and opening a site makes a new guest from the host's repository.
+    func reopen() throws {
+        try FileManager.default.removeItem(at: guest)
+        try Self.git(["clone", "-q", host.path, guest.path], in: root)
+    }
+
+    /// `path` as kept in each `Config/Set Aside/<time>/`.
+    func setAsideCopies(_ path: String) throws -> [String] {
+        let folder = root.appendingPathComponent("Config/Set Aside", isDirectory: true)
+        return try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            .map { try String(contentsOf: $0.appendingPathComponent(path), encoding: .utf8) }
     }
 
     func previewed(_ path: String) throws -> String {
