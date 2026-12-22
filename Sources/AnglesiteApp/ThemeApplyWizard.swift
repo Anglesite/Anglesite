@@ -164,7 +164,7 @@ struct ThemeApplyWizard: View {
                         }
                         DesignFileSwatches(cssVars: model.effectiveCSSVars)
                         if model.importedDesignPrefersDarkMode {
-                            Text("This system is designed for dark mode. Anglesite uses its light colors for your website.")
+                            Text("This system is designed for dark mode. Your website uses its light colors, and its dark colors in dark mode.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -235,7 +235,10 @@ struct ThemeApplyWizard: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
-                if findings.isEmpty, darkFindings.contains(where: { $0.suggestedValue != nil }) {
+                // The upper Fix All shows only when a light finding has a fix; this one covers
+                // every other case where a dark finding has one, so one of the two always shows.
+                if !findings.contains(where: { $0.suggestedValue != nil }),
+                   darkFindings.contains(where: { $0.suggestedValue != nil }) {
                     Button("Fix All") { model.fixAllContrast() }
                 }
             }

@@ -266,4 +266,180 @@ struct DesignDarkPaletteTests {
         model.loadDesignFile(markdown: ThemeApplyWizardDesignFileTests.kunuStyle, fileName: "DESIGN.md")
         #expect(model.darkContrastFindings.isEmpty)
     }
+
+    // MARK: - Review fixes (#2613)
+
+    @Test("the template dark palette list matches the template's global.css")
+    func templateDarkPaletteMatchesTheTemplate() throws {
+        var dark = DesignApplyService.darkRootVars(in: try DesignSizeTokensTests.templateCSS())
+        #expect(dark.removeValue(forKey: "color-link") == "var(--color-link-dark)")
+        #expect(dark == DesignApplyService.templateDarkPalette)
+    }
+
+    /// `css` with the template's own dark colours, as a new site has them.
+    static let templateDarkCSS = DesignDarkPaletteTests.css.replacingOccurrences(of: """
+        --color-link: var(--color-link-dark);
+      }
+    """, with: """
+        --color-link: var(--color-link-dark);
+        --color-accent: #fbbf24;
+        --color-surface: #1e293b;
+        --color-text-muted: #94a3b8;
+        --color-success: #4ade80;
+        --color-danger: #f87171;
+      }
+    """)
+
+    @Test("a built-in theme after a dark design file puts the template's dark colours back") @MainActor
+    func themeAfterDarkDesign() async throws {
+        let package = try Self.package(css: Self.templateDarkCSS)
+        let cssURL = package.sourceURL.appendingPathComponent("src/styles/global.css")
+        let fileModel = ThemeApplyWizardDesignFileTests.model(package)
+        await fileModel.advance()
+        fileModel.loadDesignFile(markdown: Self.darkFile, fileName: "DESIGN.md")
+        await fileModel.advance()
+        await fileModel.apply()
+        #expect((try? fileModel.applyResult?.get()) != nil)
+        #expect(DesignApplyService.darkRootVars(in: try String(contentsOf: cssURL, encoding: .utf8))["color-background"] == "#0e1013")
+
+        let theme = Theme(id: "warm", name: "Warm", blurb: "cozy", swatch: [], cssVars: [
+            "color-primary": "#9a3412", "color-background": "#fffbeb", "color-link-dark": "#fdba74",
+        ])
+        let themeModel = ThemeApplyWizardModel(catalog: ThemeCatalog(themes: [theme]), businessType: "bakery", package: package)
+        themeModel.source = .builtIn
+        themeModel.selectedBuiltInID = "warm"
+        themeModel.step = .review
+        await themeModel.apply()
+        #expect((try? themeModel.applyResult?.get()) != nil)
+
+        let css = try String(contentsOf: cssURL, encoding: .utf8)
+        var expected = DesignApplyService.templateDarkPalette
+        expected["color-link-dark"] = "#fdba74" // the theme's own dark link colour is kept
+        expected["color-link"] = "var(--color-link-dark)"
+        #expect(DesignApplyService.darkRootVars(in: css) == expected)
+        #expect(DesignApplyService.rootVars(in: css)["color-primary"] == "#9a3412")
+        // The design file stays the site's DESIGN.md, with its dark values in step with the site.
+        let design = DesignDocumentParser.parse(
+            try String(contentsOf: package.sourceURL.appendingPathComponent("DESIGN.md"), encoding: .utf8))
+        #expect(design.tokens["colors.dark.background"] == "#0f172a")
+        #expect(design.tokens["colors.dark.primary"] == "#60a5fa")
+    }
+
+    @Test("a Design Settings save leaves the dark block alone") @MainActor
+    func settingsKeepDarkBlock() throws {
+        let package = try Self.package(css: DesignSettingsModelTests.css + """
+
+
+        @media (prefers-color-scheme: dark) {
+          :root {
+            --color-primary: #f1f3f4;
+            --color-background: #0e1013;
+            --color-link-dark: #f1f3f4;
+            --color-link: var(--color-link-dark);
+          }
+        }
+
+        """)
+        let cssURL = package.sourceURL.appendingPathComponent("src/styles/global.css")
+        let before = DesignApplyService.darkRootVars(in: try String(contentsOf: cssURL, encoding: .utf8))
+        let model = DesignSettingsModel(package: package)
+        model.colors[0].value = "#14532d"
+        model.save()
+        #expect((try? model.saveResult?.get()) != nil)
+        let css = try String(contentsOf: cssURL, encoding: .utf8)
+        #expect(DesignApplyService.rootVars(in: css)["color-primary"] == "#14532d")
+        #expect(DesignApplyService.darkRootVars(in: css) == before)
+    }
+
+    @Test("whole-design vars restore only a base-template dark block, and only what differs")
+    func wholeDesignVars() throws {
+        let changed = Self.templateDarkCSS
+            .replacingOccurrences(of: "--color-background: #0f172a;", with: "--color-background: #0e1013;")
+        let site = try Self.package(css: changed)
+        let vars = DesignApplyService.wholeDesignVars(["color-primary": "#9a3412"], sourceDirectory: site.sourceURL)
+        #expect(vars == ["color-primary": "#9a3412", "dark-color-background": "#0f172a"])
+        // A design with dark colours of its own layers them over the site's, as before.
+        let dark = ["color-primary": "#9a3412", "dark-color-text": "#eeeeee"]
+        #expect(DesignApplyService.wholeDesignVars(dark, sourceDirectory: site.sourceURL) == dark)
+        // Nothing to apply: nothing changes.
+        #expect(DesignApplyService.wholeDesignVars([:], sourceDirectory: site.sourceURL).isEmpty)
+        // A pack's dark block (no `--color-link: var(--color-link-dark)` line) is the pack's own.
+        let pack = try Self.package(css: changed.replacingOccurrences(of: "    --color-link: var(--color-link-dark);\n", with: ""))
+        #expect(DesignApplyService.wholeDesignVars(["color-primary": "#9a3412"], sourceDirectory: pack.sourceURL)
+            == ["color-primary": "#9a3412"])
+    }
+
+    @Test("a regenerated DESIGN.md describes dark colours the site has that aren't the template's")
+    func designContextVarsDescribeTheDarkPalette() throws {
+        let site = try Self.package(css: Self.templateDarkCSS
+            .replacingOccurrences(of: "--color-background: #0f172a;", with: "--color-background: #0e1013;"))
+        let vars = DesignApplyService.designContextVars(["color-primary": "#9a3412"], sourceDirectory: site.sourceURL)
+        #expect(vars["dark-color-background"] == "#0e1013")
+        // The template's own dark colours are not written into DESIGN.md.
+        #expect(vars["dark-color-text"] == nil)
+        #expect(vars["color-link-dark"] == nil)
+        // The apply's own values win.
+        let own = DesignApplyService.designContextVars(
+            ["dark-color-background": "#000000"], sourceDirectory: site.sourceURL)
+        #expect(own["dark-color-background"] == "#000000")
+    }
+
+    @Test("dark links are checked on the dark background, and Fix All fixes them") @MainActor
+    func darkLinksBackgroundOnly() throws {
+        let model = ThemeApplyWizardDesignFileTests.model(try Self.package())
+        model.loadDesignFile(markdown: """
+        ---
+        colors:
+          dark:
+            background: "#334155"
+        ---
+        """, fileName: "slate.md")
+        #expect(model.contrastFindings.isEmpty)
+        let findings = model.darkContrastFindings
+        // The site's #60a5fa dark link and primary are 4.07:1 on #334155.
+        let links = try #require(findings.first { $0.pair.place == .links })
+        #expect(links.pair.foregroundToken == "color-link-dark")
+        #expect(findings.contains { $0.pair.place == .buttonLabels && $0.pair.backgroundToken == "color-primary" })
+
+        model.fixAllContrast()
+        #expect(model.darkContrastFindings.isEmpty)
+        let link = try #require(model.tokenOverrides["color-link-dark"])
+        #expect(WCAGContrast.contrastRatio(link, "#334155") >= 4.5)
+        #expect(model.effectiveCSSVars["color-link-dark"] == link)
+        #expect(model.tokenOverrides["dark-color-link-dark"] == nil)
+    }
+
+    @Test("an unreadable dark link colour is flagged even when the dark primary reads well") @MainActor
+    func unreadableDarkLink() throws {
+        let model = ThemeApplyWizardDesignFileTests.model(try Self.package())
+        model.loadDesignFile(markdown: """
+        ---
+        colors:
+          dark:
+            primary: "#f1f3f4"
+            link: "#1e293b"
+        ---
+        """, fileName: "link.md")
+        #expect(model.darkContrastFindings.contains {
+            $0.pair.place == .links && $0.pair.foregroundToken == "color-link-dark" && $0.foreground == "#1e293b"
+        })
+        #expect(!model.darkContrastFindings.contains { $0.pair.place == .buttonLabels })
+    }
+
+    @Test("dark colours the check can't read are listed as unchecked") @MainActor
+    func uncheckedDarkColours() throws {
+        let model = ThemeApplyWizardDesignFileTests.model(try Self.package())
+        model.loadDesignFile(markdown: """
+        ---
+        colors:
+          background: "#ffffff"
+          text: "#111111"
+          dark:
+            background: "oklch(0.2 0.02 260)"
+            text: "rgb(230 230 230)"
+        ---
+        """, fileName: "oklch.md")
+        #expect(model.darkContrastFindings.isEmpty)
+        #expect(model.uncheckedColorSlots == ["dark-color-background", "dark-color-text"])
+    }
 }
