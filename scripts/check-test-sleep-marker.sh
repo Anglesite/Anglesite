@@ -12,22 +12,13 @@
 # #1810's migration commits. Mark one of those with a `// sleep-is-subject` trailing comment on
 # the same line — this check accepts any line carrying that marker without asking why.
 #
-# scripts/lib/sleep-lint-baseline.txt grandfathers every site that already existed when this
-# lint was added, matched by trimmed line content (not line number, so unrelated edits nearby
-# don't trip it) — see that file's own header for why a one-time baseline instead of requiring
-# every existing site to be marked before this check could land. A NEW site (not in the
-# baseline) must either move to waitUntil or carry the marker; growing the baseline itself is
-# not an escape hatch.
-#
-# The matching lives entirely in awk, not a bash associative array: this runs on build-test's
-# macos-26 runner under the default `/bin/bash` step shell, which is Apple's ancient bash 3.2
-# (GPLv3-avoidance freeze) — `declare -A` is a bash 4+ feature and doesn't exist there.
+# There is no list of tolerated sites. The baseline this lint started with was emptied and removed
+# once every existing sleep was marked or replaced.
 set -euo pipefail
 
 repo_root="$(git rev-parse --show-toplevel)"
 cd "$repo_root"
 
-baseline_file="scripts/lib/sleep-lint-baseline.txt"
 marker="sleep-is-subject"
 # Tests/AnglesiteTestSupport hosts the shared polling primitives (WaitUntil.swift,
 # ManualDebounceGate.swift) and adjacent E2E test infrastructure (E2EServer.swift) — these
@@ -37,14 +28,8 @@ exempt_prefix="Tests/AnglesiteTestSupport/"
 
 violations="$(
   git grep -n -E 'Task\.sleep|Thread\.sleep|usleep\(' -- Tests 2>/dev/null | awk \
-    -F '\t' -v marker="$marker" -v exempt_prefix="$exempt_prefix" '
-  # First input (the baseline file, tab-separated `path<TAB>content`): record grandfathered keys.
-  NR == FNR {
-    if ($0 ~ /^#/ || $0 == "") next
-    baseline[$1 SUBSEP $2] = 1
-    next
-  }
-  # Second input (git grep -n output, colon-separated `path:lineno:content`): find violations.
+    -v marker="$marker" -v exempt_prefix="$exempt_prefix" '
+  # Input is `git grep -n` output, colon-separated `path:lineno:content`.
   {
     line = $0
     c1 = index(line, ":")
@@ -66,11 +51,9 @@ violations="$(
     # Marked inline — accepted without further checks.
     if (index(content, marker) > 0) next
 
-    if ((file SUBSEP trimmed) in baseline) next
-
     print file ":" lineno ": " trimmed
   }
-' "$baseline_file" - || true
+' || true
 )"
 
 if [[ -n "$violations" ]]; then
@@ -82,8 +65,7 @@ if [[ -n "$violations" ]]; then
   echo "ManualDebounceGate for a model's debounce seam) — see Tests/AnglesiteTestSupport/WaitUntil.swift" >&2
   echo "and CONTRIBUTING.md ▸ Testing. If the sleep genuinely is deliberate (the scenario under test," >&2
   echo "a negative assertion with no event to wait for, a real wall-clock-elapsed proof, a real" >&2
-  echo "E2E/subprocess retry, ...), add a \`// $marker\` trailing comment on that line instead of" >&2
-  echo "adding it to $baseline_file — that file is a one-time debt snapshot, not an escape hatch." >&2
+  echo "E2E/subprocess retry, ...), add a \`// $marker: <reason>\` trailing comment on that line." >&2
   exit 1
 fi
 
