@@ -1204,6 +1204,9 @@
     "Anglesite couldn't read this site's history. Your site on this Mac is unchanged." : {
 
     },
+    "Anglesite couldn't read this site's settings file, so typography can't be changed right now." : {
+
+    },
     "Anglesite couldn't read this site's settings." : {
 
     },
@@ -1598,6 +1601,9 @@
 
     },
     "Anyone who found it could use it to get into your accounts." : {
+
+    },
+    "Apostrophes" : {
 
     },
     "Apple Intelligence (On-Device)" : {
@@ -3093,6 +3099,12 @@
     "Critical" : {
 
     },
+    "Curly quotes, the right dashes, ellipses and more, by the rules of each page's language. What you typed stays as you typed it. The preview restarts to show a change; your site changes the next time you publish." : {
+
+    },
+    "Curly quotes" : {
+
+    },
     "Custom" : {
 
     },
@@ -3127,6 +3139,9 @@
 
     },
     "Dashboard" : {
+
+    },
+    "Dashes" : {
 
     },
     "Day" : {
@@ -3402,6 +3417,9 @@
     "Effects…" : {
 
     },
+    "Ellipses" : {
+
+    },
     "EmDash isn't set up for this site yet." : {
 
     },
@@ -3561,6 +3579,9 @@
     "Extra large" : {
 
     },
+    "Extra spaces" : {
+
+    },
     "Extract" : {
 
     },
@@ -3682,6 +3703,9 @@
 
     },
     "Fix it in Website ▸ Website Settings… ▸ Redirects, then try again." : {
+
+    },
+    "Fix punctuation when the site builds" : {
 
     },
     "Fixed. The file stays on this Mac, and Anglesite won't send it. If it holds passwords or keys that were backed up or published before, change them." : {
@@ -3970,6 +3994,9 @@
 
     },
     "How many products?" : {
+
+    },
+    "Hyphens in Russian and Ukrainian" : {
 
     },
     "I already own a domain" : {
@@ -4927,6 +4954,9 @@
     "No, mixed or other devices" : {
 
     },
+    "No-break spaces" : {
+
+    },
     "Non-commercial use, with credit" : {
 
     },
@@ -5027,6 +5057,9 @@
 
     },
     "Notify when site operations finish" : {
+
+    },
+    "Number ranges, such as 1–5" : {
 
     },
     "OK" : {
@@ -5693,6 +5726,9 @@
     "Publishing…" : {
 
     },
+    "Punctuation inside quotes" : {
+
+    },
     "Purchasing…" : {
 
     },
@@ -5898,6 +5934,9 @@
 
     },
     "Rename…" : {
+
+    },
+    "Reopen these settings once the file is fixed." : {
 
     },
     "Replace" : {
@@ -6967,6 +7006,9 @@
     "Switch to @%@" : {
 
     },
+    "Symbols, such as ©" : {
+
+    },
     "Sync will resume once this site's latest edits are saved into its history." : {
 
     },
@@ -7665,6 +7707,9 @@
 
     },
     "Type the name your provider shows for this record, for example zmail or sig1._domainkey." : {
+
+    },
+    "Typography" : {
 
     },
     "URL" : {

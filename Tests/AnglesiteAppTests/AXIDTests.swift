@@ -54,6 +54,15 @@ struct AXIDTests {
         #expect(AXID.settingsWorkerIssuesToggle == "settings.developerTools.workerIssues")
         #expect(AXID.settingsSafariMCPBridgePort == "settings.safariMCPBridge.port")
         #expect(AXID.settingsSafariMCPBridgeStatus == "settings.safariMCPBridge.status")
+        #expect(AXID.settingsTypographyToggle == "settings.typography.enabled")
+    }
+
+    /// Per-rule Typography ids (#2557) embed polytypo's rule id verbatim, hyphens included.
+    @Test func typographyRuleIdentifiersDeriveFromRuleIDs() {
+        #expect(AXID.settingsTypographyRule("quote-punctuation") == "settings.typography.rule.quote-punctuation")
+        let derived = DomainConfig.Typography.ruleNames.map(AXID.settingsTypographyRule)
+        #expect(Set(derived).count == derived.count)
+        #expect(!derived.contains(AXID.settingsTypographyToggle))
     }
 
     /// Per-worker ids embed the catalog's worker id verbatim — including its hyphens
@@ -91,6 +100,7 @@ struct AXIDTests {
         let generated = [
             AXID.settingsWorkerToggle("webmention"), AXID.settingsWorkerStatus("webmention"),
             AXID.debugWorkerRow("s1"), AXID.debugWorkerStatus("s1"),
+            AXID.settingsTypographyRule("quotes"),
         ]
         #expect(generated.allSatisfy { !AXID.allStatic.contains($0) })
     }

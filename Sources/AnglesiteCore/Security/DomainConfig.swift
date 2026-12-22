@@ -35,6 +35,10 @@ public struct DomainConfig: Equatable, Sendable {
     /// GitHub Pages deploy target has created (or been pointed at) one.
     public var githubPages: GitHubPages?
     public var experimental: Experimental?
+    /// Automatic typography (#2557): whether the template's build fixes punctuation, and which
+    /// rules it uses. `nil` (no `typography` key) means on with every default rule, the same as
+    /// the template's `scripts/typography.ts`. See ``Typography``.
+    public var typography: Typography?
 
     public init(
         version: Int = 1,
@@ -46,7 +50,8 @@ public struct DomainConfig: Equatable, Sendable {
         experiments: Experiments? = nil,
         deployTarget: String? = nil,
         githubPages: GitHubPages? = nil,
-        experimental: Experimental? = nil
+        experimental: Experimental? = nil,
+        typography: Typography? = nil
     ) {
         self.version = version
         self.domain = domain
@@ -58,6 +63,7 @@ public struct DomainConfig: Equatable, Sendable {
         self.deployTarget = deployTarget
         self.githubPages = githubPages
         self.experimental = experimental
+        self.typography = typography
     }
 
     /// The owner's declared hostname and attachment intent — replaces the `DOMAIN`/`DOMAIN_CHOICE`
@@ -313,6 +319,7 @@ public struct DomainConfig: Equatable, Sendable {
 extension DomainConfig: Codable {
     private enum CodingKeys: String, CodingKey {
         case version, domain, dns, edge, email, workers, experiments, deployTarget, githubPages, experimental
+        case typography
     }
 
     public init(from decoder: Decoder) throws {
@@ -327,6 +334,10 @@ extension DomainConfig: Codable {
         deployTarget = try container.decodeIfPresent(String.self, forKey: .deployTarget)
         githubPages = try container.decodeIfPresent(GitHubPages.self, forKey: .githubPages)
         experimental = try container.decodeIfPresent(Experimental.self, forKey: .experimental)
+        // Never fails the whole document (#2557): the template's build accepts any value here and
+        // treats one it can't read as "on", so a hand-written `"typography": "off"` reads as `nil`
+        // (on) instead of making `load()` throw. Not written back, so the value on disk survives.
+        typography = try? container.decodeIfPresent(Typography.self, forKey: .typography)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -341,5 +352,6 @@ extension DomainConfig: Codable {
         try container.encodeIfPresent(deployTarget, forKey: .deployTarget)
         try container.encodeIfPresent(githubPages, forKey: .githubPages)
         try container.encodeIfPresent(experimental, forKey: .experimental)
+        try container.encodeIfPresent(typography, forKey: .typography)
     }
 }
