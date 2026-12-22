@@ -10,7 +10,23 @@ struct ActivityPubKeyProvisioningTests {
         let secrets = try ActivityPubKeyProvisioning.secrets(siteID: "site-1", secretStore: store)
 
         #expect(secrets.privateKeyPem.hasPrefix("-----BEGIN PRIVATE KEY-----"))
-        try assertOpenSSLAccepts(pem: secrets.privateKeyPem, arguments: ["pkey", "-inform", "PEM", "-noout", "-check"])
+        #expect(try openSSLConfirmsRSAKey(pem: secrets.privateKeyPem))
+    }
+
+    /// Guards the check above, because `openssl rsa -check` can exit 0 for a bad key.
+    @Test("openssl rejects a private key with one damaged byte")
+    func damagedPrivateKeyIsRejected() throws {
+        let secrets = try ActivityPubKeyProvisioning.secrets(siteID: "site-1", secretStore: InMemorySecretStore())
+        let body = secrets.privateKeyPem.split(separator: "\n").filter { !$0.hasPrefix("-----") }.joined()
+        var der = try #require(Data(base64Encoded: body))
+        // The last byte belongs to the CRT coefficient, so the key still parses but no longer adds up.
+        der[der.count - 1] ^= 0x01
+        let damaged = "-----BEGIN PRIVATE KEY-----\n"
+            + der.base64EncodedString(options: [.lineLength64Characters, .endLineWithLineFeed])
+            + "\n-----END PRIVATE KEY-----\n"
+        // A non-zero exit (thrown) is a rejection too.
+        let confirmed = try? openSSLConfirmsRSAKey(pem: damaged)
+        #expect(confirmed != true)
     }
 
     @Test("generates an SPKI public key PEM that openssl accepts as valid")
@@ -105,6 +121,15 @@ private func runOpenSSL(arguments: [String], stdin: String) throws -> String {
         ])
     }
     return output
+}
+
+/// Whether `openssl` finds the RSA private key's numbers consistent with each other.
+///
+/// Uses `rsa -check`, not `pkey -check`: macOS's own `/usr/bin/openssl` is LibreSSL, whose `pkey`
+/// has no such option, so `pkey` works only where Homebrew's OpenSSL 3 comes first on `PATH`.
+/// `rsa -check` can exit 0 for a bad key, so the verdict is its "RSA key ok" line.
+private func openSSLConfirmsRSAKey(pem: String) throws -> Bool {
+    try runOpenSSL(arguments: ["rsa", "-inform", "PEM", "-noout", "-check"], stdin: pem).contains("RSA key ok")
 }
 
 private func assertOpenSSLAccepts(pem: String, arguments: [String]) throws {

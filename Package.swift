@@ -175,10 +175,10 @@ var packageTargets: [Target] = [
     // etc.), the two PodmanContainerControl test files — already #if canImport(Glibc)-gated, and
     // depending on nothing but AnglesiteCore/Testing/Foundation — get their own small target so
     // they actually build and run on the Linux CI leg instead of silently compiling to nothing
-    // everywhere. Depends only on AnglesiteCore, matching those files' actual imports.
+    // everywhere. AnglesiteTestSupport is here for `waitUntil` (InotifyFileWatcherTests).
     .testTarget(
         name: "AnglesiteCorePortableTests",
-        dependencies: ["AnglesiteCore"],
+        dependencies: ["AnglesiteCore", "AnglesiteTestSupport"],
         path: "Tests/AnglesiteCorePortableTests",
         // Tests/AnglesiteCorePortableTests/Fixtures/Kev/ holds the Kev tokenizer/packer golden
         // fixtures (#2059), generated from the released checkpoint by scripts/kev/. `.copy` keeps
@@ -632,6 +632,8 @@ if includeContainer {
 // PodmanContainerControl tests split out of AnglesiteCoreTests above so they actually run on
 // this leg instead of just compiling out — AnglesiteCoreTests itself is still not in this set,
 // since the rest of its ~300 files aren't purity-swept.
+// AnglesiteTestSupport joined with InotifyFileWatcherTests (#1810), which needs `waitUntil`. Keep
+// its helpers portable, or gate the file as TemporaryKeychainStore.swift does.
 // Filtering by name here (rather than duplicating target definitions in per-platform
 // lists) keeps the single source of truth above.
 #if !canImport(Darwin)
@@ -640,7 +642,7 @@ let portableTargets: Set<String> = [
     "AnglesiteQuickLookSupport", "AnglesiteQuickLookSupportTests",
     "AnglesiteCore",
     "AnglesiteBridgeCore", "AnglesiteBridgeCoreTests",
-    "AnglesiteCorePortableTests",
+    "AnglesiteCorePortableTests", "AnglesiteTestSupport",
 ]
 packageTargets.removeAll { !portableTargets.contains($0.name) }
 // Every library product above is named after its single target, so the same name set
