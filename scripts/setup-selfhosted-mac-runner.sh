@@ -34,7 +34,9 @@
 # To remove, from an admin account while anglesite-ci is logged in:
 #   sudo launchctl bootout gui/$(id -u anglesite-ci) /Users/anglesite-ci/Library/LaunchAgents/io.dwk.anglesite.ci-runner.plist
 # (or log the account out instead), delete that plist, remove the runner under the
-# repository's Settings ▸ Actions ▸ Runners, and delete the account.
+# repository's Settings ▸ Actions ▸ Runners, and delete the account. To remove only runner N>1,
+# use io.dwk.anglesite.ci-runner-N.plist in those steps and keep the account, which runner 1
+# still uses.
 #
 # A second runner on the same Mac, in the same account and with the same label, so two jobs
 # run at once: set ANGLESITE_CI_RUNNER_INDEX=2 (with a new registration token on stdin):
@@ -43,11 +45,12 @@
 #     | sudo ANGLESITE_CI_RUNNER_INDEX=2 bash scripts/setup-selfhosted-mac-runner.sh
 #
 # Runner N>1 lives in ~/actions-runner-N, registers as <host>-anglesite-ci-N and runs as the
-# LaunchAgent io.dwk.anglesite.ci-runner-N. Every runner gets its own TMPDIR (_tmp/ in its
-# folder), because test scratch files and the leaked-UserDefaults check
-# (scripts/check-test-userdefaults-leak.sh) use $TMPDIR and would see the other job's files.
-# Full `swift test` runs still take turns: scripts/swift-test.sh holds a lock in /tmp for the
-# whole Mac.
+# LaunchAgent io.dwk.anglesite.ci-runner-N. Every runner gets its own scratch folder for the
+# tests' UserDefaults suites (ANGLESITE_TEST_SCRATCH_DIR, _test-scratch/ in its folder), so one
+# job's leak check (scripts/check-test-userdefaults-leak.sh) does not see the other job's live
+# suites. Setting TMPDIR would not do it: Foundation on Darwin takes the per-user confstr
+# folder first. build-test's test steps go through scripts/swift-test.sh, whose lock in /tmp
+# makes them take turns across the whole Mac, the nightly included.
 #
 # `--print-plist` prints the LaunchAgent it would install (for `plutil -lint`) and exits.
 set -euo pipefail
@@ -90,7 +93,7 @@ agent_plist() { # <home directory>
     <key>USER</key><string>$RUNNER_USER</string>
     <key>LOGNAME</key><string>$RUNNER_USER</string>
     <key>PATH</key><string>/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin</string>
-    <key>TMPDIR</key><string>$1/$RUNNER_DIR/_tmp/</string>
+    <key>ANGLESITE_TEST_SCRATCH_DIR</key><string>$1/$RUNNER_DIR/_test-scratch</string>
   </dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
@@ -165,7 +168,7 @@ if [ -f "$OLD_DAEMON_PLIST" ]; then
 fi
 
 uid=$(id -u "$RUNNER_USER")
-as_runner mkdir -p -m 700 "$home/$RUNNER_DIR/_tmp"
+as_runner mkdir -p -m 700 "$home/$RUNNER_DIR/_test-scratch"
 agent_dir="$home/Library/LaunchAgents"
 agent_path="$agent_dir/$AGENT_LABEL.plist"
 as_runner mkdir -p "$agent_dir"

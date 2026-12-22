@@ -698,15 +698,21 @@ runner with `gh api repos/Anglesite/Anglesite/actions/runners`.
 
 **What differs from a hosted runner.** The Mac has Xcode 27, so a job moved
 there builds and tests the Swift 6.4-only targets that `macos-26` leaves
-out: a job can fail there on code hosted CI never ran. Each runner on it runs
-one job at a time; a second runner in the same account (see "Setup and
-removal") lets two jobs run at once, each with its own `TMPDIR`, while full
-`swift test` runs still take turns on the `scripts/swift-test.sh` lock. It
-is not wiped between jobs: `actions/checkout` cleans the workspace, but anything a job leaves elsewhere in the account's home (a leaked test
-`UserDefaults` suite, say) is still there for the next one. The account has
-no `sudo`, which is why the "Select latest available Xcode" steps use the
-Xcode the machine already has selected. Its tests share the machine-wide
-`scripts/swift-test.sh` lock with anyone else testing on that Mac.
+out: a job can fail there on code hosted CI never ran. Each runner on it
+runs one job at a time. A second runner in the same account (see "Setup and
+removal") lets two jobs run at once. Each runner sets its own
+`ANGLESITE_TEST_SCRATCH_DIR`, so one job's UserDefaults leak check does not
+see the other job's live test suites. The test steps still take turns:
+build-test runs them through `scripts/swift-test.sh`, whose lock in `/tmp`
+covers the whole Mac and the nightly, so builds and the other steps overlap
+but build-test's test runs do not (the ThreadSanitizer suites, a small
+filtered set, are not locked). It is not wiped between jobs:
+`actions/checkout` cleans the workspace, but anything a job leaves elsewhere
+in the account's home (a leaked test `UserDefaults` suite, say) is still
+there for the next one. The account has no `sudo`, which is why the "Select
+latest available Xcode" steps use the Xcode the machine already has
+selected. Its tests share the machine-wide `scripts/swift-test.sh` lock with
+anyone else testing on that Mac.
 
 **Security.** A workflow on any branch of this repository can target the
 runner, so anyone who can push a branch can run code on that Mac. That is

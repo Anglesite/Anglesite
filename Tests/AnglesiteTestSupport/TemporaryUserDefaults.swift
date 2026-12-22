@@ -34,6 +34,22 @@ public struct TemporaryUserDefaults: @unchecked Sendable {
     /// Prefix shared by every suite this helper creates. Nothing but tests writes it.
     public static let suitePrefix = "test-anglesite-"
 
+    /// Environment variable that, when set, names the folder for the scratch suites in place of
+    /// the user's temporary directory. Each self-hosted CI runner sets its own, so that one
+    /// runner's leak check does not see another runner's live suites. `TMPDIR` cannot do this:
+    /// on Darwin, Foundation's temporary directory comes from `confstr(_CS_DARWIN_USER_TEMP_DIR)`
+    /// first, which is the same for every process of one user.
+    public static let scratchDirectoryEnvironmentKey = "ANGLESITE_TEST_SCRATCH_DIR"
+
+    /// Where the scratch suites go: ``scratchDirectoryEnvironmentKey`` if set, else the user's
+    /// temporary directory.
+    static var scratchRoot: URL {
+        if let path = ProcessInfo.processInfo.environment[scratchDirectoryEnvironmentKey], !path.isEmpty {
+            return URL(fileURLWithPath: path, isDirectory: true)
+        }
+        return FileManager.default.temporaryDirectory
+    }
+
     /// The suite's leaf name, `test-anglesite-[<label>-]<UUID>`.
     public let name: String
 
@@ -57,7 +73,7 @@ public struct TemporaryUserDefaults: @unchecked Sendable {
         self.name = name
 
         #if canImport(Darwin)
-        let directory = FileManager.default.temporaryDirectory
+        let directory = Self.scratchRoot
             .appendingPathComponent(name, isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
