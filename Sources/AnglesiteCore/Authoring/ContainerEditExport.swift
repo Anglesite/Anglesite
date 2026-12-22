@@ -434,8 +434,9 @@ public enum ContainerEditExport {
         return ["sh", "-c", script, "anglesite-set-aside", commit, restoringGuest ? "restore" : "keep"]
     }
 
-    /// Parses ``setAsideArgv(commit:)``'s output: each touched path, with the editor's bytes or
-    /// `nil` for a removal. Unsafe paths (absolute, or with a `..` component) are dropped.
+    /// Parses ``setAsideArgv(commit:restoringGuest:)``'s output: each touched path, with the
+    /// editor's bytes or `nil` for a removal. Unsafe paths (absolute, or with a `..` component)
+    /// are dropped.
     public static func parseSetAside(_ stdout: String) -> [(path: String, contents: Data?)] {
         var files: [(path: String, contents: Data?)] = []
         var current: String?

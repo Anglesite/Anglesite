@@ -141,6 +141,9 @@ final class SiteWindowModel {
     var publish = PublishModel()
     var backup = BackupModel()
     var audit = AuditModel()
+    /// The weight of the page in the preview, for the toolbar chip (#2170). Measured after each
+    /// publish and audit by the `onPageWeights` hooks wired in `init`.
+    let pageWeight = PageWeightModel()
     /// The token from this window's `SourcePublishGateRegistry.shared.register(...)` call
     /// (#1959) — threaded to `close()` so its deferred `unregister` can't clobber a fresher
     /// registration for the same site id from a since-reopened window (PR #1981 review).
@@ -726,6 +729,12 @@ final class SiteWindowModel {
             // Website ▸ Resume Publishing follow it.
             if case .canceled = phase { Task { await self?.setPublishingPaused(true) } }
         }
+        deploy.onPageWeights = { [weak self] siteID, weights in
+            self?.pageWeight.record(weights, from: .publish, siteID: siteID)
+        }
+        audit.onPageWeights = { [weak self] siteID, weights in
+            self?.pageWeight.record(weights, from: .audit, siteID: siteID)
+        }
         // Publish Site publishes itself, so background publishing resumes on its normal schedule.
         deploy.onOwnerStartedPublish = { [weak self] in Task { await self?.setPublishingPaused(false) } }
     }
@@ -1248,6 +1257,7 @@ final class SiteWindowModel {
 
     func handleSiteChanged() {
         stopInvisiblePublishing()
+        pageWeight.open(siteID: site?.id)
         siriReadinessModel = nil
         // Undo records are site-relative paths plus captured contents — replaying a different
         // site into this window makes every pending one meaningless, and applying one would write
@@ -1397,6 +1407,14 @@ final class SiteWindowModel {
     var canRunDeploy: Bool { site?.isValid == true && !siteOperationRunning && preview.canDeploy && publishRefusal == nil }
     var canRunBackup: Bool { site?.isValid == true && !siteOperationRunning }
     var canRunAudit: Bool { site?.isValid == true && !siteOperationRunning && preview.canDeploy }
+    /// Whether the last audit's results include the weight finding for the page in the preview, so
+    /// the page-weight chip can open them instead of running another audit (#2170). The whole
+    /// finding has to match: its detail holds the size, and results with an older size would
+    /// contradict the chip.
+    var auditHasPageWeightFinding: Bool {
+        guard case .succeeded(let report, _) = audit.phase, let finding = pageWeight.page?.finding else { return false }
+        return report.findings.contains(finding)
+    }
     var canRunHarden: Bool { site?.isValid == true && !harden.isRunning }
     /// QR codes need an open, valid site; the sheet itself explains when it isn't published yet.
     var canMakeQRCode: Bool { site?.isValid == true && qrCodes.canOpen }

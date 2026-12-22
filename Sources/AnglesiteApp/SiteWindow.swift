@@ -597,6 +597,18 @@ struct SiteWindow: View {
             )
             .accessibilityIdentifier(AXID.toolbar(.publishStatus))
 
+        case .pageWeight:
+            PageWeightChipView(
+                // The chip is about the page in the preview, so it steps aside for the other panes.
+                page: model.mainPaneMode == .preview ? model.pageWeight.page : nil,
+                measurement: model.pageWeight.measurement,
+                auditHasFinding: model.auditHasPageWeightFinding,
+                canRunAudit: model.canRunAudit,
+                onShowAudit: { model.audit.sheetPresented = true },
+                onRunAudit: { model.auditSite() }
+            )
+            .accessibilityIdentifier(AXID.toolbar(.pageWeight))
+
         case .securityReports:
             SecurityReportsBadgeView(
                 model: model.securityReports,
@@ -1257,6 +1269,12 @@ struct SiteWindow: View {
                     // Waiting for connection / Not published / Couldn't publish.
                     ToolbarItem(id: SiteToolbarItemID.publishStatus.rawValue, placement: .primaryAction) {
                         toolbarItemContent(.publishStatus, site: site)
+                    }
+
+                    // What a first visit to the page in the preview downloads (#2170). Renders
+                    // nothing (an EmptyView) for a page that hasn't been measured.
+                    ToolbarItem(id: SiteToolbarItemID.pageWeight.rawValue, placement: .primaryAction) {
+                        toolbarItemContent(.pageWeight, site: site)
                     }
 
                     // Open GitHub security advisories/Dependabot alerts (#975). Renders nothing (an
@@ -2241,6 +2259,7 @@ struct SiteWindow: View {
                 onPreviewNavigated: { url in
                     model.effectPlacementController.cancel()
                     model.syncEditMode(afterNavigationTo: url)
+                    model.pageWeight.showPage(at: url?.path ?? model.preview.activeRoute ?? "/")
                 },
                 // The old page, with any open 3D DOM exploder, is gone once a navigation commits
                 // (#1999). Commit rather than finish, so a navigation that fails after commit

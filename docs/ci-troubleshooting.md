@@ -733,10 +733,10 @@ automatic login) and, if the runner was installed as a LaunchDaemon by an
 older version of the setup script, run that script again with `< /dev/null`;
 it removes the daemon and installs the agent.
 
-**The tests need OpenSSL 3.** macOS's own `/usr/bin/openssl` is LibreSSL, and
-its `pkey` has no `-check`, which `ActivityPubKeyProvisioningTests` uses. The
-nightly's test step puts `/opt/homebrew/opt/openssl@3/bin` first on `PATH`
-and stops if it is missing; `brew install openssl@3` on the Mac fixes that.
+**The tests must not need OpenSSL 3.** This Mac's `openssl` is macOS's own
+LibreSSL, which lacks some OpenSSL 3 options, such as `pkey -check`. Hosted
+runners have Homebrew's OpenSSL 3 first on `PATH`, so a test that uses such an
+option passes there and fails here.
 
 **Setup and removal:** `scripts/setup-selfhosted-mac-runner.sh` (usage at the
 top of the file).
