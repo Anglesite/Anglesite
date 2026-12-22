@@ -29,8 +29,11 @@ public struct SiteOperations: Sendable {
     /// access. Tests use the internal initializer instead, which additionally injects the
     /// scoped-access hop and the cached worker catalog.
     ///
-    /// - Parameter openSites: Pass `.shared` in the app, so ``deploy(site:onProgress:)`` publishes
-    ///   through the site's open window (#2616).
+    /// - Parameters:
+    ///   - factory: Makes the commands that the operations run.
+    ///   - store: Where sites are looked up.
+    ///   - openSites: Pass `.shared` in the app, so ``deploy(site:onProgress:)`` publishes
+    ///     through the site's open window (#2616).
     public init(
         factory: CommandFactory = LiveCommandFactory(), store: SiteStore = .shared,
         openSites: OpenSitePublisherRegistry? = nil
