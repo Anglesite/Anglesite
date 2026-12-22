@@ -37,7 +37,7 @@ const siteName = readConfig("SITE_NAME") ?? "Home";
     justify-content: space-between;
     flex-wrap: wrap;
     gap: calc(var(--spacing-unit) * 4);
-    max-width: 72rem;
+    max-width: var(--content-width, 72rem);
     margin-inline: auto;
     padding: calc(var(--spacing-unit) * 3) calc(var(--spacing-unit) * 6);
   }
