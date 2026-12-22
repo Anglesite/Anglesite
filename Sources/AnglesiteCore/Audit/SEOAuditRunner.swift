@@ -1,215 +1,213 @@
 import Foundation
 
-/// `AuditRunner` for the `.seo` category (#2004): flags built pages that are missing (or carry
-/// malformed) the basic on-page signals that determine search and share-preview quality — a
-/// `<title>`, a `<meta name="description">`, and a `<link rel="canonical">`.
+/// `AuditRunner` for the basic signals behind search results and link cards (#2004, #1995): a
+/// `<title>`, a `<meta name="description">` of a sensible length, a `<link rel="canonical">`, and
+/// a share image (`og:image`) big enough for a large card.
 ///
-/// Deliberately spawns nothing and ignores `executor`, the same posture
-/// `SecurityTxtAuditRunner` documents: it reads `dist/**/*.html` directly off the filesystem with
-/// `FileManager`. `AuditCommand` already runs the build step before any runner, so `dist/` is
-/// fresh. `og:image` dimension checks are out of scope (#1995 tracks that slice) — `AnglesiteCore`
-/// deliberately carries no image-decoding dependency (see `StandardSiteImageBlob`), and this
-/// runner must not become the first exception.
+/// Runs the template's `scripts/seo-audit.ts` with `--json` through the shared `AuditExecutor`
+/// and maps its structured output into `[AuditReport.Finding]`, as `PageWeightAuditRunner` does
+/// for `page-weight.ts`. The scan has to happen in the container: the build writes `dist/` to the
+/// guest's own clone of the site, never to the host's `Source/`, so a runner that reads `dist/`
+/// from the host finds nothing to check. It also keeps image parsing out of `AnglesiteCore`,
+/// which carries no image dependency (see ``StandardSiteImageBlob``).
 public struct SEOAuditRunner: AuditRunner {
     /// ``AuditRunner`` conformance — these findings file under the report's SEO section.
     public let category: AuditReport.Finding.Category = .seo
 
-    /// Search results and share-preview cards truncate descriptions past roughly this length;
-    /// flagged as `.info` since a long description still works, it just reads clipped.
-    private static let maxDescriptionLength = 160
-
     /// Nothing to configure — the runner is stateless (see the type doc).
     public init() {}
 
-    /// Walks `siteDirectory/dist` for `.html` pages (skipping `404.html`, which legitimately has
-    /// no canonical URL) and emits findings in sorted route order, so a re-audit produces a
-    /// stable list. Throws ``Error/distMissing`` when `dist/` doesn't exist — `AuditCommand`
-    /// records that as a skipped runner rather than failing the whole audit.
+    /// Runs the script through `executor`, parses its `--json` stdout, and maps the problems into
+    /// findings, in the script's order. One summary line per run goes to `logCenter`/`source` on
+    /// top of the script's own streamed output.
+    ///
+    /// Exit codes 0 (clean) and 1 (problems found) both mean "the script ran". Exit code 2 is the
+    /// script's own "couldn't scan" (no `dist/`), and a nil exit code is a pre-spawn refusal; both
+    /// throw so `AuditCommand` records a skipped runner rather than a clean result.
+    ///
+    /// - Throws: ``Error`` when the script didn't run, produced no JSON, or used a vocabulary this
+    ///   runner doesn't recognize.
     public func run(
         siteDirectory: URL,
         executor: any AuditExecutor,
         logCenter: LogCenter,
         source: String
     ) async throws -> [AuditReport.Finding] {
-        let distDirectory = siteDirectory.appendingPathComponent("dist")
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: distDirectory.path, isDirectory: &isDirectory),
-              isDirectory.boolValue
-        else {
-            throw Error.distMissing
+        let result = await executor.run(step: .seo, siteDirectory: siteDirectory, source: source)
+        guard let exitCode = result.exitCode, [0, 1].contains(exitCode) else {
+            throw Error.scriptFailed(exitCode: result.exitCode, output: result.output)
         }
-
-        return Self.htmlPages(in: distDirectory).flatMap(Self.findings(for:))
+        guard let jsonStart = result.output.firstIndex(of: "{") else {
+            throw Error.noJSONInOutput
+        }
+        let report = try Self.parse(json: Data(result.output[jsonStart...].utf8))
+        await logCenter.append(
+            source: source,
+            stream: .stdout,
+            text: "search and sharing check: \(report.pagesScanned) page\(report.pagesScanned == 1 ? "" : "s"), "
+                + "\(report.problems.count) problem\(report.problems.count == 1 ? "" : "s")")
+        return Self.findings(from: report)
     }
 
-    /// Why the runner produced nothing at all. Conforms to `CustomStringConvertible` because
-    /// `AuditCommand` records a thrown runner error via `"\(error)"` interpolation, which must
-    /// stay owner-facing (mirrors `A11yAuditRunner.Error`).
+    /// Why a run produced no findings at all. Owner-facing `description` for the same reason as
+    /// ``PageWeightAuditRunner/Error``: `AuditCommand` renders it verbatim in the audit sheet.
     public enum Error: Swift.Error, Equatable, CustomStringConvertible {
-        /// `dist/` doesn't exist (or isn't a directory) — there is nothing built to inspect.
-        case distMissing
+        /// The script exited with an unexpected code (its own `2` = "no built pages"), or never
+        /// spawned at all (`exitCode` nil).
+        case scriptFailed(exitCode: Int32?, output: String)
+        /// The script ran (accepted exit code) but its stdout contained no JSON object.
+        case noJSONInOutput
+        /// The report used a problem kind this runner doesn't know, or left out a value that kind
+        /// needs — thrown rather than guessed at, so a change in `seo-audit.ts` fails loudly.
+        case unrecognizedProblem(String)
 
+        /// Owner-facing text — see the enum doc.
         public var description: String {
             switch self {
-            case .distMissing:
-                return "the SEO check couldn't find a built site to inspect — see the Debug pane for details."
+            case .scriptFailed(let exitCode, let output):
+                if !output.isEmpty { return output }
+                return "the search and sharing check exited unexpectedly (code \(exitCode?.description ?? "unknown"))"
+            case .noJSONInOutput:
+                return "the search and sharing check didn’t produce a report — see the Debug pane for details."
+            case .unrecognizedProblem(let raw):
+                return "the search and sharing check reported a problem this version doesn’t recognize (\"\(raw)\")."
             }
         }
     }
 
-    // MARK: - Page discovery
+    // MARK: - Wire format
 
-    /// One built page: its file location and the route the finding's `location` should report.
-    struct Page {
-        let url: URL
-        let route: String
+    /// `scripts/seo-audit.ts --json` output. Mirrors the script's `SEOReport`.
+    public struct Report: Sendable, Equatable {
+        /// HTML pages checked (`404.html` isn't).
+        public let pagesScanned: Int
+        /// See ``Problem``; already sorted by the script (pages first, then share images).
+        public let problems: [Problem]
+
+        /// Memberwise; public so tests can build reports without going through JSON.
+        public init(pagesScanned: Int, problems: [Problem]) {
+            self.pagesScanned = pagesScanned
+            self.problems = problems
+        }
     }
 
-    /// Every `dist/**/*.html` file except `404.html`, sorted by route.
-    static func htmlPages(in distDirectory: URL) -> [Page] {
-        guard let enumerator = FileManager.default.enumerator(
-            at: distDirectory,
-            includingPropertiesForKeys: nil,
-            options: [.skipsHiddenFiles]
-        ) else {
-            return []
-        }
-
-        var pages: [Page] = []
-        for case let url as URL in enumerator {
-            guard url.pathExtension.lowercased() == "html", url.lastPathComponent != "404.html" else { continue }
-            var isDirectory: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), !isDirectory.boolValue
-            else { continue }
-            let relativePath = Self.relativePath(of: url, in: distDirectory)
-            pages.append(Page(url: url, route: Self.route(forRelativePath: relativePath)))
-        }
-        return pages.sorted { $0.route < $1.route }
+    /// One problem the script found.
+    public enum Problem: Sendable, Equatable {
+        /// The page at this route has no `<title>`, or an empty one.
+        case missingTitle(page: String)
+        /// The page at this route has no `<meta name="description">`, or an empty one.
+        case missingDescription(page: String)
+        /// The page's description is `length` characters, over the script's 160.
+        case longDescription(page: String, length: Int)
+        /// The page at this route has no `<link rel="canonical">`, or an empty one.
+        case missingCanonical(page: String)
+        /// The image at `asset` is `width` × `height` pixels, under 1200 × 630. One problem per
+        /// image: `pages` are all the pages that share it.
+        case smallShareImage(asset: String, width: Int, height: Int, pages: [String])
     }
 
-    /// `url`'s path relative to `directory` (`dist/about/index.html` in `dist/` → `about/index.html`).
+    /// The script's JSON as decoded, before each kind's own fields are required.
+    private struct WireReport: Decodable {
+        struct WireProblem: Decodable {
+            let kind: String
+            let page: String?
+            let length: Int?
+            let asset: String?
+            let width: Int?
+            let height: Int?
+            let pages: [String]?
+
+            var problem: Problem? {
+                switch kind {
+                case "missing-title": return page.map(Problem.missingTitle(page:))
+                case "missing-description": return page.map(Problem.missingDescription(page:))
+                case "missing-canonical": return page.map(Problem.missingCanonical(page:))
+                case "long-description":
+                    guard let page, let length else { return nil }
+                    return .longDescription(page: page, length: length)
+                case "small-share-image":
+                    guard let asset, let width, let height else { return nil }
+                    return .smallShareImage(asset: asset, width: width, height: height, pages: pages ?? [])
+                default: return nil
+                }
+            }
+        }
+        let pagesScanned: Int
+        let problems: [WireProblem]
+    }
+
+    /// Parses a `seo-audit.ts --json` report. Exposed for tests.
     ///
-    /// Both sides are resolved through `resolvingSymlinksInPath()` before comparing: on macOS,
-    /// `FileManager.default.temporaryDirectory` (what test fixtures pass as `directory`) returns
-    /// an unresolved `/var/folders/...` path, while `FileManager.enumerator(at:)` (what produces
-    /// `url`) yields the resolved `/private/var/folders/...` form — a bare string-prefix
-    /// comparison silently fails for every file and this falls back to `lastPathComponent`,
-    /// collapsing every page's route to the same value.
-    static func relativePath(of url: URL, in directory: URL) -> String {
-        let resolvedDirectory = directory.resolvingSymlinksInPath()
-        let directoryPath = resolvedDirectory.path.hasSuffix("/") ? resolvedDirectory.path : resolvedDirectory.path + "/"
-        let filePath = url.resolvingSymlinksInPath().path
-        guard filePath.hasPrefix(directoryPath) else { return url.lastPathComponent }
-        return String(filePath.dropFirst(directoryPath.count))
-    }
-
-    /// `index.html` → `/`, `about/index.html` → `/about/`, a non-index file `foo.html` → `/foo`.
-    static func route(forRelativePath relativePath: String) -> String {
-        if relativePath == "index.html" {
-            return "/"
+    /// - Throws: ``Error/unrecognizedProblem(_:)`` for a `kind` this runner doesn't know or can't
+    ///   use, or the decoder's own error for malformed JSON.
+    public static func parse(json data: Data) throws -> Report {
+        let wire = try JSONDecoder().decode(WireReport.self, from: data)
+        let problems = try wire.problems.map { wireProblem in
+            guard let problem = wireProblem.problem else { throw Error.unrecognizedProblem(wireProblem.kind) }
+            return problem
         }
-        if relativePath.hasSuffix("/index.html") {
-            return "/" + relativePath.dropLast("index.html".count)
-        }
-        if relativePath.hasSuffix(".html") {
-            return "/" + relativePath.dropLast(".html".count)
-        }
-        return "/" + relativePath
+        return Report(pagesScanned: wire.pagesScanned, problems: problems)
     }
 
     // MARK: - Findings
 
-    /// The findings for one page: at most one each for title, description, and canonical.
-    static func findings(for page: Page) -> [AuditReport.Finding] {
-        guard let html = try? String(contentsOf: page.url, encoding: .utf8) else {
-            // A build artifact this runner can't read shouldn't fail the whole audit — treat it
-            // as clean rather than throwing, since `AuditCommand`'s throw contract is per-runner,
-            // not per-page.
-            return []
-        }
-
-        var findings: [AuditReport.Finding] = []
-
-        if !Self.hasTitle(in: html) {
-            findings.append(AuditReport.Finding(
-                category: .seo,
-                severity: .critical,
-                title: "Missing page title",
-                detail: "\(page.route) has no <title>.",
-                remediation: "Add a title: field to this page's frontmatter.",
-                location: page.route
-            ))
-        }
-
-        if let description = Self.metaDescription(in: html) {
-            if description.count > maxDescriptionLength {
-                findings.append(AuditReport.Finding(
+    /// One finding per problem, in the report's order. Pure and static so tests can exercise the
+    /// wording without a script.
+    static func findings(from report: Report) -> [AuditReport.Finding] {
+        report.problems.map { problem in
+            switch problem {
+            case .missingTitle(let page):
+                return AuditReport.Finding(
+                    category: .seo,
+                    severity: .critical,
+                    title: "Missing page title",
+                    detail: "\(page) has no <title>.",
+                    remediation: "Add a title: field to this page's frontmatter.",
+                    location: page)
+            case .missingDescription(let page):
+                return AuditReport.Finding(
+                    category: .seo,
+                    severity: .warning,
+                    title: "Missing meta description",
+                    detail: "\(page) has no <meta name=\"description\">.",
+                    remediation: "Add a description: field to this page's frontmatter (summary: for an article).",
+                    location: page)
+            case .longDescription(let page, let length):
+                return AuditReport.Finding(
                     category: .seo,
                     severity: .info,
                     title: "Description is too long",
-                    detail: "\(page.route)'s description is \(description.count) characters; search results and share previews truncate past \(maxDescriptionLength).",
-                    remediation: "Shorten this page's description: field to \(maxDescriptionLength) characters or fewer.",
-                    location: page.route
-                ))
+                    detail: "\(page)'s description is \(length) characters; search results and share previews truncate past 160.",
+                    remediation: "Shorten this page's description: field to 160 characters or fewer.",
+                    location: page)
+            case .missingCanonical(let page):
+                return AuditReport.Finding(
+                    category: .seo,
+                    severity: .warning,
+                    title: "Missing canonical link",
+                    detail: "\(page) has no <link rel=\"canonical\">.",
+                    remediation: "Verify this page's canonical URL is configured correctly.",
+                    location: page)
+            case .smallShareImage(let asset, let width, let height, let pages):
+                return AuditReport.Finding(
+                    category: .seo,
+                    severity: .warning,
+                    title: "Share image is small",
+                    detail: "“\(asset)” is \(width) × \(height) pixels. When someone shares \(sharedPages(pages)), social apps can show it blurry or only as a small thumbnail.",
+                    remediation: "Use an image at least 1200 pixels wide and 630 pixels high.",
+                    location: asset)
             }
-        } else {
-            findings.append(AuditReport.Finding(
-                category: .seo,
-                severity: .warning,
-                title: "Missing meta description",
-                detail: "\(page.route) has no <meta name=\"description\">.",
-                remediation: "Add a description: field to this page's frontmatter.",
-                location: page.route
-            ))
         }
-
-        if !Self.hasCanonicalLink(in: html) {
-            findings.append(AuditReport.Finding(
-                category: .seo,
-                severity: .warning,
-                title: "Missing canonical link",
-                detail: "\(page.route) has no <link rel=\"canonical\">.",
-                remediation: "Verify this page's canonical URL is configured correctly.",
-                location: page.route
-            ))
-        }
-
-        return findings
     }
 
-    /// Whether the document has a literal `<title>` element with non-empty text content. Checks
-    /// the `<title>` tag directly rather than `LinkMetadataParser.parse(html:).title` — that
-    /// parser's `title` field prefers `og:title` when present, which would silently treat a page
-    /// with a broken/missing `<title>` but a present `og:title` as "has a title".
-    static func hasTitle(in html: String) -> Bool {
-        guard let text = LinkMetadataParser.titleText(in: html) else { return false }
-        return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    /// The trimmed `content` of the first `<meta name="description">` whose `content` is
-    /// non-empty after trimming, or nil when no such tag exists. Keeps scanning past a tag with
-    /// an empty/whitespace-only `content` rather than stopping there, so a bogus duplicate can't
-    /// shadow a real description elsewhere in the document.
-    static func metaDescription(in html: String) -> String? {
-        for attrs in HTMLLinkAttributeScanning.metaAttributeStrings(in: html) {
-            guard let name = HTMLLinkAttributeScanning.attributeValue("name", in: attrs),
-                  name.caseInsensitiveCompare("description") == .orderedSame,
-                  let content = HTMLLinkAttributeScanning.attributeValue("content", in: attrs)
-            else { continue }
-            let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty { return trimmed }
-        }
-        return nil
-    }
-
-    /// Whether the document has a `<link rel="canonical">` with a non-empty `href`.
-    static func hasCanonicalLink(in html: String) -> Bool {
-        HTMLLinkAttributeScanning.tagAttributeStrings(in: html).contains { attrs in
-            guard let rel = HTMLLinkAttributeScanning.attributeValue("rel", in: attrs),
-                  rel.caseInsensitiveCompare("canonical") == .orderedSame,
-                  let href = HTMLLinkAttributeScanning.attributeValue("href", in: attrs)
-            else { return false }
-            return !href.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    /// "/a/", "/a/ or /b/", "/a/, /b/ or 3 more pages".
+    private static func sharedPages(_ pages: [String]) -> String {
+        switch pages.count {
+        case 0: return "a page that uses it"
+        case 1: return pages[0]
+        case 2: return "\(pages[0]) or \(pages[1])"
+        case 3: return "\(pages[0]), \(pages[1]) or \(pages[2])"
+        default: return "\(pages[0]), \(pages[1]) or \(pages.count - 2) more pages"
         }
     }
 }
