@@ -324,9 +324,14 @@ public actor StandardSitePublishCommand {
 
         // Every further write would be refused too, deletions included.
         if isRateLimited {
+            // Only a pass that skips unchanged records picks up where this one stopped. A site
+            // whose posts are files starts from the first post every time.
+            let outcome = skipsUnchanged
+                ? "the next publish writes the rest"
+                : "the remaining posts weren't written this time"
             await logCenter.append(
                 source: source, stream: .stdout,
-                text: "standardsite: the account reached its limit on new records for now; the next publish writes the rest"
+                text: "standardsite: the account reached its limit on record writes for now; \(outcome)"
             )
         }
 

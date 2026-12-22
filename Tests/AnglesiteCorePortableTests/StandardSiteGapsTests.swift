@@ -253,10 +253,25 @@ struct StandardSiteEmDashArticleTests {
         await site.publish(command)
         #expect(await site.stub.paths() == ["/articles/a/", "/articles/b/"])
         #expect(StandardSitePublishLog.load(from: site.config)?.entries.map(\.path) == ["/articles/a/"])
-        #expect(await site.logged("limit on new records"))
+        #expect(await site.logged("limit on record writes for now; the next publish writes the rest"))
 
         await site.publish(command)
         #expect(await site.stub.paths() == ["/articles/a/", "/articles/b/", "/articles/b/", "/articles/c/"])
+    }
+
+    @Test("a rate limit on a site whose posts are files promises no progress at the next publish")
+    func rateLimitFiles() async throws {
+        let site = try Site(kind: .anglesite)
+        defer { try? FileManager.default.removeItem(at: site.root) }
+        for name in ["a", "b"] {
+            try site.write(
+                "---\ntitle: \(name)\npublishDate: 2026-01-01\n---\nBody.\n", to: "src/content/notes/\(name).md")
+        }
+        await site.stub.set(documentStatuses: [429])
+        await site.publish(try site.command())
+        #expect(await site.stub.paths().count == 1)
+        #expect(await site.logged("the remaining posts weren't written this time"))
+        #expect(await site.logged("the next publish writes the rest") == false)
     }
 
     @Test("an Anglesite site still plans from its files and never asks the site")
@@ -279,6 +294,7 @@ struct StandardSiteEmDashArticleTests {
         let source = try String(contentsOf: overlay.appendingPathComponent(route), encoding: .utf8)
         #expect(source.contains("export const prerender = false;"))
         #expect(source.contains("renderIssues("), "a withheld article must not reach a public record")
+        #expect(source.contains("standardSiteResponse(page"), "a failed query must not read as an empty list")
         let shapes = try String(
             contentsOf: overlay.appendingPathComponent("src/lib/standard-site-articles.ts"), encoding: .utf8)
         #expect(shapes.contains("STANDARD_SITE_LISTING_VERSION = \(EmDashArticleListing.version);"))

@@ -70,6 +70,34 @@ export function standardSiteListing(
   return { version: STANDARD_SITE_LISTING_VERSION, articles: listed, ...(next ? { next } : {}) };
 }
 
+/** The parts of EmDash's answer to a collection query that the listing takes. */
+export interface ArticlePage {
+  entries: { data: unknown }[];
+  /** Set when the query failed. EmDash reports this instead of throwing, with no entries. */
+  error?: Error;
+  nextCursor?: string;
+}
+
+/**
+ * The answer to one request for the listing. A failed query answers 503, because an empty list
+ * means "every article was removed" and the app would take down their records.
+ */
+export function standardSiteResponse(
+  page: ArticlePage,
+  isWithheld: (html: string, path: string) => boolean,
+): Response {
+  const headers = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
+  if (page.error) return new Response(null, { status: 503, headers });
+  const listing = standardSiteListing(
+    page.entries.map((e) => e.data as EmDashArticleData),
+    isWithheld,
+    page.entries.length > 0 ? page.nextCursor : undefined,
+  );
+  return new Response(JSON.stringify(listing), {
+    headers: { ...headers, "Content-Type": "application/json; charset=utf-8" },
+  });
+}
+
 /**
  * Whether the article's page may link to its record. Publish Site writes the records right after
  * it deploys the build, so an article published after that build has none until the next publish,

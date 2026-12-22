@@ -6,6 +6,7 @@ import {
   hasStandardSiteRecord,
   standardSiteArticle,
   standardSiteListing,
+  standardSiteResponse,
 } from "./standard-site-articles.ts";
 
 const published = new Date("2026-10-01T09:00:00Z");
@@ -78,6 +79,27 @@ test("an article whose page would be withheld is left out, whichever field is at
     const { articles } = standardSiteListing([article(overrides), article({ slug: "fine" })], isWithheld);
     assert.deepEqual(articles.map((a) => a.path), ["/articles/fine/"], JSON.stringify(overrides));
   }
+});
+
+test("a failed query is an error, never a list with no articles", async () => {
+  const failed = standardSiteResponse({ entries: [], error: new Error("D1_ERROR") }, nothingWithheld);
+  assert.equal(failed.status, 503);
+  assert.equal(failed.headers.get("Cache-Control"), "no-store");
+  assert.equal(await failed.text(), "");
+});
+
+test("a site with no articles answers an empty list, and an empty page ends the listing", async () => {
+  const empty = standardSiteResponse({ entries: [], nextCursor: "abc" }, nothingWithheld);
+  assert.equal(empty.status, 200);
+  assert.deepEqual(await empty.json(), { version: STANDARD_SITE_LISTING_VERSION, articles: [] });
+});
+
+test("a page of articles is served as uncached JSON with its next cursor", async () => {
+  const page = standardSiteResponse({ entries: [{ data: article() }], nextCursor: "abc" }, nothingWithheld);
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get("Content-Type") ?? "", /^application\/json/);
+  assert.equal(page.headers.get("Cache-Control"), "no-store");
+  assert.equal(((await page.json()) as { next?: string }).next, "abc");
 });
 
 test("a page links to its record only when the article was live at the build", () => {

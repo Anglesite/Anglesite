@@ -6,8 +6,7 @@
 import type { APIContext } from "astro";
 import { getEmDashCollection } from "emdash";
 import { renderIssues } from "../../../scripts/emdash-gate/render-backstop.ts";
-import type { EmDashArticleData } from "../../lib/emdash-articles.ts";
-import { STANDARD_SITE_PAGE_SIZE, standardSiteListing } from "../../lib/standard-site-articles.ts";
+import { STANDARD_SITE_PAGE_SIZE, standardSiteResponse } from "../../lib/standard-site-articles.ts";
 
 export const prerender = false;
 
@@ -18,16 +17,6 @@ export async function GET(context: APIContext) {
     limit: STANDARD_SITE_PAGE_SIZE,
     ...(cursor ? { cursor } : {}),
   });
-  const listing = standardSiteListing(
-    page.entries.map((e) => e.data as unknown as EmDashArticleData),
-    (html, path) => renderIssues(html, path).length > 0,
-    page.entries.length > 0 ? page.nextCursor : undefined,
-  );
-  return new Response(JSON.stringify(listing), {
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store",
-      "X-Robots-Tag": "noindex",
-    },
-  });
+  if (page.error) console.error("[anglesite] couldn't list the articles for Publish Site:", page.error);
+  return standardSiteResponse(page, (html, path) => renderIssues(html, path).length > 0);
 }
