@@ -169,10 +169,10 @@ test("patchDist: an absolute link to the site's own DOMAIN counts as one of its 
   assert.equal(patchedGrams({ "index.html": html, "big.jpg": 2_000_000 }, configPath), expected);
 });
 
-test("patchDist: warns and falls back to the HTML alone when the assets can't be weighed", { skip: process.getuid?.() === 0 }, () => {
+test("patchDist: warns once and falls back to the HTML alone when dist/ can't be listed", { skip: process.getuid?.() === 0 }, () => {
   const dist = makeTempDist();
-  const page = join(dist, "index.html");
-  writeFileSync(page, `<html><body>${FILLER}${badge}</body></html>`);
+  const pages = [join(dist, "index.html"), join(dist, "about.html")];
+  for (const page of pages) writeFileSync(page, `<html><body>${FILLER}${badge}</body></html>`);
   const locked = join(dist, "locked");
   mkdirSync(locked);
   chmodSync(locked, 0o000); // root ignores this, hence the skip above
@@ -187,8 +187,8 @@ test("patchDist: warns and falls back to the HTML alone when the assets can't be
     chmodSync(locked, 0o755);
   }
 
-  assert.ok(warnings.some((args) => String(args[0]).includes("HTML only")), "expected a warning about the assets");
-  assert.match(readFileSync(page, "utf-8"), /~\d+\.\d{2}g CO2/);
+  assert.equal(warnings.filter((args) => String(args[0]).includes("HTML only")).length, 1, "expected one warning, not one per page");
+  for (const page of pages) assert.match(readFileSync(page, "utf-8"), /~\d+\.\d{2}g CO2/);
 });
 
 test("patchDist: warns and continues past an unreadable file rather than throwing", { skip: process.getuid?.() === 0 }, () => {

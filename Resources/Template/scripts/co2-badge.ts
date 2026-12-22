@@ -75,8 +75,12 @@ function walkHtmlFiles(dir: string): string[] {
 /// Walks `distDir` and patches every built page carrying CO2_PLACEHOLDER with a real, per-page
 /// CO2 estimate of its HTML plus its assets. The assets are page-weight.ts's first-visit total, so
 /// the badge and the page-weight audit agree — including on what that total leaves out: lazy-loaded
-/// images, off-site files, video and audio, and fonts or images referenced from CSS. A complete no-op for sites that haven't installed the co2Badge integration (no
-/// page will contain the placeholder), matching redirects()'s always-registered-but-conditionally
+/// images, off-site files, video and audio, and fonts or images referenced from CSS. One difference:
+/// files that `postbuild` writes aren't in `distDir` yet, so the search page's estimate misses
+/// Pagefind's own CSS and JS, which the audit counts.
+///
+/// A complete no-op for sites that haven't installed the co2Badge integration (no page will
+/// contain the placeholder), matching redirects()'s always-registered-but-conditionally
 /// -active shape. `configPath` is forwarded to readConfig() for the green-hosting lookup — tests
 /// pass an explicit path to avoid readConfig's process.cwd()-keyed module-level cache; production
 /// (co2Badge()'s hook, below) omits it and gets the normal cwd-based `.site-config` lookup.
@@ -87,13 +91,23 @@ function walkHtmlFiles(dir: string): string[] {
 /// the page still gets an estimate from its HTML, since the raw placeholder must never ship.
 export function patchDist(distDir: string, configPath?: string): void {
   const greenHosting = readConfig("GREEN_HOST_VERIFIED", configPath) === "true";
-  // Built on the first page that carries the badge, so other sites don't pay for listing dist/.
-  let weigher: PageWeigher | undefined;
+  // Built on the first page that carries the badge, so other sites don't pay for listing dist/;
+  // null once that has failed, so a site-wide badge warns once instead of once per page.
+  let weigher: PageWeigher | null | undefined;
+  const pageWeigher = (): PageWeigher | null => {
+    if (weigher !== undefined) return weigher;
+    try {
+      weigher = new PageWeigher(distDir, { siteHosts: siteHostsFromDomain(readConfig("DOMAIN", configPath)) });
+    } catch (err) {
+      console.warn(`[anglesite-co2-badge] couldn't list ${distDir}, so every estimate covers the HTML only: ${err}`);
+      weigher = null;
+    }
+    return weigher;
+  };
   const assetBytes = (file: string, html: string): number => {
     try {
-      weigher ??= new PageWeigher(distDir, { siteHosts: siteHostsFromDomain(readConfig("DOMAIN", configPath)) });
       const htmlPath = relative(distDir, file).split(sep).join("/");
-      return weigher.weighAssets(htmlPath, extractPageReferences(html)).bytes;
+      return pageWeigher()?.weighAssets(htmlPath, extractPageReferences(html)).bytes ?? 0;
     } catch (err) {
       console.warn(`[anglesite-co2-badge] couldn't weigh the assets of ${file}, so its estimate covers the HTML only: ${err}`);
       return 0;
