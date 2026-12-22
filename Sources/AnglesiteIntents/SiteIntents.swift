@@ -33,28 +33,35 @@ public struct DeploySiteIntent: AppIntent {
     /// Shortcuts editor sentence: "Deploy *site*".
     public static var parameterSummary: some ParameterSummary { Summary("Deploy \(\.$site)") }
 
-    /// Confirms, resolves the site, and runs the deploy — long-running and cancellable on
+    /// What to ask before publishing. When the site is showing an earlier version its owner went
+    /// back to, the question says that publishing replaces it (#2604).
+    static func confirmation(
+        for site: SiteStore.Site, siteName: String, ops: any SiteOperationsService
+    ) async -> String {
+        if let earlier = await ops.earlierVersionOnShow(site: site) {
+            return earlier.confirmation(siteName: siteName)
+        }
+        return "Deploy \(siteName) to production?"
+    }
+
+    /// Resolves the site, confirms, and runs the deploy — long-running and cancellable on
     /// Xcode 27 (see the file-level note), inline otherwise.
     ///
     /// Returns the site as a value (like ``AuditSiteIntent``) so an agent/Shortcut can chain
     /// deploy→backup or audit→deploy→backup. The MCP bridge surfaces this as a typed output.
     public func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<SiteEntity> {
         let scoped = SiteOperationsOverride.scoped
-        let ops: any SiteOperationsService
-        if let scoped {
-            // Test scope: skip the confirmation prompt (no UI surface) and bypass @Dependency.
-            ops = scoped
-        } else {
+        let ops = scoped ?? self.ops
+        guard let resolved = await ops.site(id: site.id) else {
+            return .result(value: site, dialog: "Couldn't find \(site.displayName).")
+        }
+        // Test scope skips the confirmation prompt (no UI surface).
+        if scoped == nil {
             // Deploy is outward-facing (pushes to production), so confirm before running. The
             // pre-deploy security scan still gates inside DeployCommand — confirmation is an
             // additional guard against accidental voice/Shortcut triggers, not a replacement.
-            try await requestConfirmation(
-                dialog: "Deploy \(site.displayName) to production?"
-            )
-            ops = self.ops
-        }
-        guard let resolved = await ops.site(id: site.id) else {
-            return .result(value: site, dialog: "Couldn't find \(site.displayName).")
+            let question = await Self.confirmation(for: resolved, siteName: site.displayName, ops: ops)
+            try await requestConfirmation(dialog: IntentDialog(stringLiteral: question))
         }
         // Deploys (build + wrangler) routinely exceed the default budget. On Xcode 27 we run via
         // `performBackgroundTask(onCancel:)` so the system can offer Cancel and we get extended

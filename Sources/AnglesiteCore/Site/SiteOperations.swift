@@ -52,6 +52,15 @@ public struct SiteOperations: Sendable {
         await store.find(id: id)
     }
 
+    /// Whether publishing `site` would replace an earlier version its owner went back to (#2604).
+    /// `nil` too when the site's folder can't be opened: ``deploy(site:onProgress:)`` then fails
+    /// for that same reason, and says so.
+    public func earlierVersionOnShow(site: SiteStore.Site) async -> EarlierVersionOnShow? {
+        try? await SiteAccess.withScopedAccess(to: site, in: store) { url in
+            await EarlierVersionOnShow.read(sourceDirectory: url, configDirectory: site.configDirectory)
+        }
+    }
+
     // MARK: Operations
 
     /// Headless deploy with the same worker composition as the GUI Deploy button (see

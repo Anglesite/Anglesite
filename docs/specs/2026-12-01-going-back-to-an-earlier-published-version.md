@@ -245,6 +245,11 @@ owner decides what happens to that newer work.
   Publish Site publishes at once. While a sheet is open on the window (ending an A/B test, a new
   link post), the question waits until the sheet closes, and going back again drops it. Starting an A/B test needs its publish to finish, so
   its sheet says to use Publish Site first instead.
+- **Siri, Shortcuts and AppleScript** publish without the site's window (#2604). By the same rule,
+  Siri and Shortcuts say in their confirmation that the site is showing an earlier version and
+  that publishing replaces it. AppleScript stops with an error instead, since no one may be there
+  to answer. Such a publish leaves automatic publishing paused, so the pause ends only when the
+  owner ends it in the app.
 - **"Keep … and edit from there"** makes a **new** git commit whose files match
   the `sourceCommit` the `wentBack` entry copied from the version it `restoredFrom`, then publishes normally. It never rewrites
   history, so the newer work remains recoverable (#72). It appears only when that entry has a
