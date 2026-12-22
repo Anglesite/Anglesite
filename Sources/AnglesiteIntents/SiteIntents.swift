@@ -21,7 +21,7 @@ public struct DeploySiteIntent: AppIntent {
     /// The verb Siri/Shortcuts display and match against.
     public static let title: LocalizedStringResource = "Deploy Site"
     /// One-line explanation shown in the Shortcuts action gallery.
-    public static let description = IntentDescription("Deploy a site to production with Anglesite.")
+    public static let description = IntentDescription("Deploy a site to production with Anglesite. The site must be open in Anglesite.")
 
     /// The site to deploy, resolved through ``SiteEntity``'s `defaultQuery`.
     @Parameter(title: "Site") public var site: SiteEntity
@@ -80,9 +80,8 @@ public struct DeploySiteIntent: AppIntent {
             result = await ops.deploy(site: resolved)
             #endif
         }
-        if Task.isCancelled {
-            return .result(value: site, dialog: IntentDialog(stringLiteral: SiteOperations.canceledDialog(operation: "publish", siteName: site.displayName)))
-        }
+        // The result says whether a Cancel took effect. `Task.isCancelled` can't: a Cancel that
+        // comes once the upload has started doesn't stop the publish (#2616).
         return .result(value: site, dialog: IntentDialog(stringLiteral: SiteOperations.dialog(forDeploy: result)))
     }
 }
@@ -146,7 +145,7 @@ public struct AuditSiteIntent: AppIntent {
     /// app's plain-language UX (audiences here are site owners, not engineers).
     public static let title: LocalizedStringResource = "Check Site"
     /// One-line explanation shown in the Shortcuts action gallery.
-    public static let description = IntentDescription("Run an Anglesite audit and report findings.")
+    public static let description = IntentDescription("Run an Anglesite audit and report findings. The site must be open in Anglesite.")
 
     /// The site to check, resolved through ``SiteEntity``'s `defaultQuery`.
     @Parameter(title: "Site") public var site: SiteEntity

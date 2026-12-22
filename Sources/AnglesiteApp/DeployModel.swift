@@ -44,7 +44,7 @@ final class DeployModel {
     /// True once the owner has pressed Cancel and it took effect, until the run ends — drives the
     /// drawer's "Stopping…" state.
     private(set) var cancelRequested = false
-    /// The running foreground publish's gate. `DeployCommand` opens it when the build starts and
+    /// The gate of the running publish, if the owner asked for it. `DeployCommand` opens it when the build starts and
     /// commits it just before the upload; `cancelPublish()` succeeds only in between.
     @ObservationIgnored private var publishGate: PublishCancellation?
     /// Captured deploy + build log lines for the current/most-recent run.
@@ -247,7 +247,6 @@ final class DeployModel {
     /// a superseded deploy can't stomp the current deploy's state, even though
     /// `generateStructured` doesn't honour cooperative cancellation.
     private var summarizationGeneration: UInt = 0
-    private var inFlight: Task<Void, Never>?
     private let suddenTerminationController: SuddenTerminationController
     private let tokenAvailabilityOverride: (() -> Bool)?
     /// Site to retry once the user takes the action a parked deploy is waiting on — either
@@ -422,13 +421,9 @@ final class DeployModel {
         let suddenTerminationLease = suddenTerminationController.acquire()
         // #2315: the owner can stop a publish they started, between the build starting and the
         // upload starting. The gate travels to `DeployCommand` as a task-local.
-        // `onCommit` fires inside DeployCommand as the upload begins; hop to the main actor and
-        // stop offering Cancel for this run (a later run has its own gate).
-        let gate = PublishCancellation(onCommit: { [weak self] in
-            Task { @MainActor [weak self] in self?.gateDidCommit() }
-        })
+        let gate = makePublishGate()
         publishGate = gate
-        inFlight = Task { @MainActor [weak self, suddenTerminationLease] in
+        let run = Task { @MainActor [weak self, suddenTerminationLease] in
             await PublishCancellation.$current.withValue(gate) {
                 _ = await self?.runDeploy(
                     siteID: siteID, siteDirectory: siteDirectory,
@@ -439,12 +434,16 @@ final class DeployModel {
                     siteName: siteName)
             }
         }
+        gate.onCancel { run.cancel() }
     }
 
     /// Runs the same ordered publish pipeline without presenting foreground drawers, token sheets,
     /// or the security-block modal. The durable invisible-publish queue uses the returned result to
     /// decide whether its pending marker may be cleared. Terminal transitions still fire, so
     /// completion and security-block notifications use the normal app notification path.
+    ///
+    /// `isOtherWorkRunning` says whether something else builds in the same container. It's asked
+    /// again right before the publish starts.
     ///
     /// Also never raises the Keychain's own authorization dialog: the credential presence check
     /// runs through the store's `withoutUserInteraction` face, deferring instead when a stored
@@ -455,47 +454,25 @@ final class DeployModel {
         configDirectory: URL,
         currentRoutes: [String],
         containerControlProvider: @escaping ContainerControlProvider,
+        isOtherWorkRunning: @escaping @MainActor () -> Bool = { false },
         siteName: String? = nil
     ) async -> InvisiblePublishQueue.Result {
-        guard !isRunning else { return .deferred(reason: "another site operation is running") }
-        guard !awaitingUserAction else { return .deferred(reason: "a deploy prompt is waiting for a response") }
-        // Non-interactive on purpose: this runs after every `Source/` edit (the #357 invisible
-        // publish queue), and a Keychain read that can raise the login-keychain authorization
-        // dialog would turn each Duplicate/Delete/New Post into a system password prompt (#1717).
-        // A credential the app isn't authorized to read silently is left for the user's next
-        // Publish click, which reads interactively and may prompt — once, with "Always Allow".
-        switch credentialAvailability(allowingUserInteraction: false) {
-        case .available:
-            break
-        case .missing:
-            return .deferred(reason: "Cloudflare credentials are not configured")
-        case .needsUserInteraction:
-            await logCenter.append(
-                source: "deploy:\(siteID)", stream: .stderr,
-                text: "Background publish skipped: reading the Cloudflare sign-in from the keychain would need your permission. Choose Publish to grant it once.")
-            return .deferred(reason: "Anglesite needs your permission to read the Cloudflare sign-in from the keychain — choose Publish to grant it")
+        // No gate: Cancel is for a publish the owner asked for. Bound to `nil` because a task that
+        // starts as another publish ends inherits that publish's gate.
+        let outcome = await PublishCancellation.$current.withValue(nil) {
+            await self.deployUnattended(
+                siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory,
+                currentRoutes: currentRoutes, containerControlProvider: containerControlProvider,
+                isOtherWorkRunning: isOtherWorkRunning,
+                siteName: siteName, publishOrigin: .edit, onProgress: nil)
         }
-        guard hasChosenLicense(siteDirectory: siteDirectory) else {
-            return .deferred(reason: "a content license hasn't been chosen yet")
+        let result: DeployCommand.Result
+        switch outcome {
+        case .notReady(let why):
+            return .deferred(reason: why.queueReason)
+        case .finished(let finished):
+            result = finished
         }
-        // Resolved once (there's no user-facing prompt gap on this background path to make a
-        // second resolution meaningfully fresher) and reused both for the readiness guard and the
-        // actual run, so the two can't disagree about whether a container is available.
-        let resolvedContainerControl = await containerControlProvider()
-        guard resolvedContainerControl != nil else { return .deferred(reason: "the site runtime is not ready") }
-
-        phase = .running(siteID: siteID, since: Date.now)
-        let lease = suddenTerminationController.acquire()
-        let result = await runDeploy(
-            siteID: siteID,
-            siteDirectory: siteDirectory,
-            configDirectory: configDirectory,
-            currentRoutes: currentRoutes,
-            containerControlProvider: { resolvedContainerControl },
-            suddenTerminationLease: lease,
-            presentation: .background,
-            siteName: siteName
-        )
         switch result {
         case .succeeded(let url, _):
             return .succeeded(url: url)
@@ -510,6 +487,177 @@ final class DeployModel {
         case .failed(let reason, _):
             return .failed(reason: reason)
         }
+    }
+
+    /// Publishes because the owner asked outside the window: Siri, Shortcuts or AppleScript
+    /// (#2616). Like ``deployAutomatically(siteID:siteDirectory:configDirectory:currentRoutes:containerControlProvider:siteName:)``
+    /// it shows no sheet and no Keychain dialog, since no one may be at the window. It answers with
+    /// the full result, in words for the owner, instead of trying again later.
+    func deployOnRequest(
+        siteID: String,
+        siteDirectory: URL,
+        configDirectory: URL,
+        currentRoutes: [String],
+        containerControlProvider: @escaping ContainerControlProvider,
+        isOtherWorkRunning: @escaping @MainActor () -> Bool = { false },
+        siteName: String? = nil,
+        onProgress: ProgressHandler? = nil
+    ) async -> DeployCommand.Result {
+        // Publish Site asks this before the first publish of an EmDash site, so it can't be skipped.
+        guard !EmDashDeployTarget.needsWorkersPlanAnswer(sourceDirectory: siteDirectory, configDirectory: configDirectory)
+        else { return .failed(reason: NotReady.workersPlanUnanswered.ownerReason, exitCode: nil) }
+        // Siri and Shortcuts cancel the task that waits here. The publish runs in its own task, so
+        // that a Cancel stops it only where the drawer's Cancel would (#2315): never while hosting
+        // is being set up, nor once the upload has started.
+        let gate = makePublishGate()
+        let publish = Task { @MainActor in
+            await PublishCancellation.$current.withValue(gate) {
+                let outcome = await self.deployUnattended(
+                    siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory,
+                    currentRoutes: currentRoutes, containerControlProvider: containerControlProvider,
+                    isOtherWorkRunning: isOtherWorkRunning,
+                    siteName: siteName, publishOrigin: .manual, onProgress: onProgress)
+                return self.ownerAnswer(to: outcome, gate: gate)
+            }
+        }
+        gate.onCancel { publish.cancel() }
+        return await withTaskCancellationHandler {
+            await publish.value
+        } onCancel: {
+            gate.requestCancelOnceAllowed()
+        }
+    }
+
+    /// What ``deployOnRequest(siteID:siteDirectory:configDirectory:currentRoutes:containerControlProvider:siteName:onProgress:)``
+    /// answers. Reads the run's own state, so call it before another run can start.
+    private func ownerAnswer(to outcome: UnattendedOutcome, gate: PublishCancellation) -> DeployCommand.Result {
+        switch outcome {
+        case .notReady(let why):
+            return .failed(reason: why.ownerReason, exitCode: nil)
+        case .finished(let result):
+            if gate.isCanceled { return .failed(reason: PublishCancellation.canceledReason, exitCode: nil) }
+            // Publish Site asks these on a sheet. The next Publish Site asks them again.
+            if case .webmentionPaidPlanConfirmationNeeded = phase {
+                return .failed(reason: Self.paidPlanQuestionReason, exitCode: nil)
+            }
+            if activityPubHandleRenameChange != nil {
+                return .failed(reason: Self.handleChangeQuestionReason, exitCode: nil)
+            }
+            // The address the drawer shows: the site's own domain once it's connected (#1077).
+            if case .succeeded = result, case .succeeded(let url, let duration) = phase {
+                return .succeeded(url: url, duration: duration)
+            }
+            return result
+        }
+    }
+
+    nonisolated static let paidPlanQuestionReason =
+        "Some of this site's features need the Cloudflare Workers Paid plan. Choose Publish Site in Anglesite to confirm that."
+    nonisolated static let handleChangeQuestionReason =
+        "Your Fediverse handle changed, and that disconnects the people who already follow you. Choose Publish Site in Anglesite to pick the handle to use."
+
+    /// Why a publish that may not ask anything can't start now.
+    enum NotReady {
+        case operationRunning, promptWaiting, signInMissing, keychainNeedsPermission
+        case licenseNotChosen, workersPlanUnanswered, runtimeNotReady
+
+        /// For the invisible-publish queue, which tries again later.
+        var queueReason: String {
+            switch self {
+            case .operationRunning: "another site operation is running"
+            case .promptWaiting: "a deploy prompt is waiting for a response"
+            case .signInMissing: "Cloudflare credentials are not configured"
+            case .keychainNeedsPermission: "Anglesite needs your permission to read the Cloudflare sign-in from the keychain — choose Publish to grant it"
+            case .licenseNotChosen: "a content license hasn't been chosen yet"
+            case .workersPlanUnanswered: "the Cloudflare plan question hasn't been answered yet"
+            case .runtimeNotReady: "the site runtime is not ready"
+            }
+        }
+
+        /// For the owner, as Siri, Shortcuts and AppleScript say it (#2616). Not localized, like
+        /// the rest of their text (`SiteOperations.dialog(forDeploy:)`).
+        var ownerReason: String {
+            switch self {
+            case .operationRunning:
+                "Anglesite is already working on this site. Wait for that to finish, then publish again."
+            case .promptWaiting:
+                "Anglesite is waiting for your answer about the last publish. Answer it in the site's window, then publish again."
+            case .signInMissing:
+                "Anglesite needs your Cloudflare sign-in. Choose Publish Site in Anglesite to sign in."
+            case .keychainNeedsPermission:
+                "Anglesite needs your permission to use your Cloudflare sign-in. Choose Publish Site in Anglesite to give it."
+            case .licenseNotChosen:
+                "Choose how visitors may reuse your content first. Choose Publish Site in Anglesite to do that."
+            case .workersPlanUnanswered:
+                "Tell Anglesite which Cloudflare plan your account is on first. Choose Publish Site in Anglesite to do that."
+            case .runtimeNotReady:
+                "The site's preview isn't running yet. Wait for it to appear in Anglesite, then publish again."
+            }
+        }
+    }
+
+    private enum UnattendedOutcome {
+        case notReady(NotReady)
+        case finished(DeployCommand.Result)
+    }
+
+    /// The publish behind ``deployAutomatically(siteID:siteDirectory:configDirectory:currentRoutes:containerControlProvider:siteName:)``
+    /// and ``deployOnRequest(siteID:siteDirectory:configDirectory:currentRoutes:containerControlProvider:siteName:onProgress:)``:
+    /// checks everything Publish Site would otherwise ask about, then runs without presenting anything.
+    private func deployUnattended(
+        siteID: String,
+        siteDirectory: URL,
+        configDirectory: URL,
+        currentRoutes: [String],
+        containerControlProvider: @escaping ContainerControlProvider,
+        isOtherWorkRunning: @MainActor () -> Bool,
+        siteName: String?,
+        publishOrigin: PublishHistoryEntry.Origin,
+        onProgress: ProgressHandler?
+    ) async -> UnattendedOutcome {
+        guard !isRunning else { return .notReady(.operationRunning) }
+        guard !awaitingUserAction else { return .notReady(.promptWaiting) }
+        // Non-interactive on purpose: the invisible-publish queue (#357) runs this after every
+        // `Source/` edit, and a Keychain read that can raise the login-keychain authorization
+        // dialog would turn each Duplicate/Delete/New Post into a system password prompt (#1717).
+        // A credential the app isn't authorized to read silently is left for the user's next
+        // Publish click, which reads interactively and may prompt — once, with "Always Allow".
+        switch credentialAvailability(allowingUserInteraction: false) {
+        case .available:
+            break
+        case .missing:
+            return .notReady(.signInMissing)
+        case .needsUserInteraction:
+            await logCenter.append(
+                source: "deploy:\(siteID)", stream: .stderr,
+                text: "Background publish skipped: reading the Cloudflare sign-in from the keychain would need your permission. Choose Publish to grant it once.")
+            return .notReady(.keychainNeedsPermission)
+        }
+        guard hasChosenLicense(siteDirectory: siteDirectory) else { return .notReady(.licenseNotChosen) }
+        // Resolved once (there's no user-facing prompt gap on this background path to make a
+        // second resolution meaningfully fresher) and reused both for the readiness guard and the
+        // actual run, so the two can't disagree about whether a container is available.
+        let resolvedContainerControl = await containerControlProvider()
+        guard resolvedContainerControl != nil else { return .notReady(.runtimeNotReady) }
+        // Again, since a publish, a backup or a site check may have started during the `await`s
+        // since the caller looked. They all build in this container (#2616).
+        guard !isRunning, !isOtherWorkRunning() else { return .notReady(.operationRunning) }
+
+        phase = .running(siteID: siteID, since: Date.now)
+        publishGate = PublishCancellation.current
+        let lease = suddenTerminationController.acquire()
+        return .finished(await runDeploy(
+            siteID: siteID,
+            siteDirectory: siteDirectory,
+            configDirectory: configDirectory,
+            currentRoutes: currentRoutes,
+            containerControlProvider: { resolvedContainerControl },
+            suddenTerminationLease: lease,
+            presentation: .background,
+            siteName: siteName,
+            publishOrigin: publishOrigin,
+            onProgress: onProgress
+        ))
     }
 
     /// Puts the live site back to `entry` (#2213, design doc §3): a new version made from it,
@@ -580,8 +728,16 @@ final class DeployModel {
             return false
         }
         cancelRequested = true
-        inFlight?.cancel()
         return true
+    }
+
+    /// The gate for one publish the owner asked for. `onCommit` fires inside `DeployCommand` as
+    /// the upload begins; it hops to the main actor and stops offering Cancel for this run (a
+    /// later run has its own gate).
+    private func makePublishGate() -> PublishCancellation {
+        PublishCancellation(onCommit: { [weak self] in
+            Task { @MainActor [weak self] in self?.gateDidCommit() }
+        })
     }
 
     /// The running publish's gate committed to the upload: Cancel no longer applies.
@@ -1111,14 +1267,17 @@ final class DeployModel {
         containerControlProvider: @escaping ContainerControlProvider = { nil },
         suddenTerminationLease: SuddenTerminationController.Lease,
         presentation: Presentation,
-        siteName: String? = nil
+        siteName: String? = nil,
+        publishOrigin: PublishHistoryEntry.Origin = .manual,
+        onProgress: ProgressHandler? = nil
     ) async -> DeployCommand.Result {
         defer { suddenTerminationLease.release() }
-        // #2315: only a run bound to a gate (a foreground publish) offers Cancel.
+        // #2315: only a run bound to a gate (a publish the owner asked for) offers Cancel.
         let gate = PublishCancellation.current
         runIsCancellable = gate != nil
         cancelRequested = false
         stopCameTooLate = false
+        activityPubHandleRenameChange = nil   // this run asks again if the question still stands
         defer {
             if publishGate === gate { publishGate = nil }
             runIsCancellable = false
@@ -1441,15 +1600,16 @@ final class DeployModel {
                 Task { @MainActor in self?.markdownForAgentsStatus = outcome }
             },
             onProgress: { [weak self] progress in
+                onProgress?(progress)
                 Task { @MainActor in
                     self?.currentMilestone = progress.label
                     self?.currentMilestonePhase = progress.phase
                     self?.onMilestone?(siteID, progress)
                 }
             },
-            // #2213: the site's publish history records whether background publishing or Publish
-            // Now made each version.
-            publishOrigin: presentation == .background ? .edit : .manual
+            // #2213: the site's publish history records whether background publishing made each
+            // version, or the owner did.
+            publishOrigin: publishOrigin
         )
 
         // #1821 final review finding 1: persist the resources provisioned so far on EVERY

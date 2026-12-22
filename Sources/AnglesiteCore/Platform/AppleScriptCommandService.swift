@@ -111,7 +111,7 @@ public struct AppleScriptCommandService: Sendable {
         loadSites: (@Sendable () async throws -> Void)? = nil
     ) {
         self.store = store
-        self.operations = operations ?? SiteOperations(store: store)
+        self.operations = operations ?? SiteOperations(store: store, openSites: .shared)
         self.graph = graph
         self.loadSites = loadSites ?? { try await store.load() }
         self.content = content ?? ContentCreationWorkflow.native(

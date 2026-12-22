@@ -1638,6 +1638,247 @@ struct DeployModelTests {
         #expect(reason.contains("license"))
     }
 
+    // MARK: - deployOnRequest (#2616)
+
+    @Test("a publish asked for outside the window runs in the site's container and shows nothing")
+    func deployOnRequestRunsInTheContainer() async throws {
+        let fake = RecordingLocalContainerControl()
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }))
+        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let dir = try temporaryDirectory()
+
+        _ = await model.deployOnRequest(
+            siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [],
+            containerControlProvider: { (siteID: "s", control: fake) })
+
+        let calls = await fake.execCalls
+        #expect(!calls.isEmpty, "expected at least one step to run in the site's container")
+        let isRunning = model.isRunning
+        let drawerPresented = model.drawerPresented
+        let blockedPresented = model.blockedPresented
+        #expect(!isRunning)
+        #expect(!drawerPresented)
+        #expect(!blockedPresented)
+    }
+
+    @Test("a publish asked for outside the window says why it can't start, and shows no sheet")
+    func deployOnRequestSaysWhyItCannotStart() async throws {
+        func answer(signedIn: Bool, licensed: Bool) async throws -> DeployCommand.Result {
+            let model = DeployModel(logCenter: LogCenter(), tokenAvailabilityOverride: { signedIn })
+            let dir = licensed ? try temporaryDirectory() : try makeLicenseGateSiteDirectory()
+            let result = await model.deployOnRequest(
+                siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [],
+                containerControlProvider: { nil })
+            let tokenPromptPresented = model.tokenPromptPresented
+            let licenseGatePresented = model.licenseGatePresented
+            #expect(!tokenPromptPresented)
+            #expect(!licenseGatePresented)
+            return result
+        }
+        typealias NotReady = DeployModel.NotReady
+        #expect(try await answer(signedIn: false, licensed: true) == .failed(reason: NotReady.signInMissing.ownerReason, exitCode: nil))
+        #expect(try await answer(signedIn: true, licensed: false) == .failed(reason: NotReady.licenseNotChosen.ownerReason, exitCode: nil))
+        #expect(try await answer(signedIn: true, licensed: true) == .failed(reason: NotReady.runtimeNotReady.ownerReason, exitCode: nil))
+    }
+
+    @Test("a publish asked for outside the window doesn't start while another one runs")
+    func deployOnRequestWaitsItsTurn() async throws {
+        let executor = GatedDeployExecutor()
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: executor)
+        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let dir = try temporaryDirectory()
+        model.deploy(siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [])
+        try await executor.waitUntilBuildIsParked()
+
+        let result = await model.deployOnRequest(
+            siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [],
+            containerControlProvider: { nil })
+        #expect(result == .failed(reason: DeployModel.NotReady.operationRunning.ownerReason, exitCode: nil))
+
+        await executor.resumeBuild()
+        try await waitUntil("the first publish to finish") { !model.isRunning }
+        guard case .succeeded = model.phase else {
+            Issue.record("expected the first publish to finish normally, got \(model.phase)")
+            return
+        }
+    }
+
+    @Test("a publish without a window prompt doesn't start when other work began while it waited for the container")
+    func unattendedPublishLooksAgainAfterTheWait() async throws {
+        let control = ScriptedContainerControl()
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }))
+        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let dir = try temporaryDirectory()
+
+        let asked = await model.deployOnRequest(
+            siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [],
+            containerControlProvider: { (siteID: "s", control: control) },
+            isOtherWorkRunning: { true })
+        #expect(asked == .failed(reason: DeployModel.NotReady.operationRunning.ownerReason, exitCode: nil))
+
+        let automatic = await model.deployAutomatically(
+            siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [],
+            containerControlProvider: { (siteID: "s", control: control) },
+            isOtherWorkRunning: { true })
+        guard case .deferred = automatic else {
+            Issue.record("expected .deferred, got \(automatic)")
+            return
+        }
+        #expect(await control.builds == 0)
+    }
+
+    @Test("a Cancel from Siri during the build stops the publish, as the drawer's Cancel does")
+    func cancelOnRequestDuringBuild() async throws {
+        let control = ScriptedContainerControl()
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }))
+        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let dir = try temporaryDirectory()
+
+        let request = Task {
+            await model.deployOnRequest(
+                siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [],
+                containerControlProvider: { (siteID: "s", control: control) })
+        }
+        try await waitUntil("the build to start") { await control.builds == 1 }
+        request.cancel()
+
+        #expect(await request.value == .failed(reason: PublishCancellation.canceledReason, exitCode: nil))
+        guard case .canceled = model.phase else {
+            Issue.record("expected .canceled, got \(model.phase)")
+            return
+        }
+        #expect(await control.uploads == 0)
+        let failureSummary = model.failureSummary
+        #expect(failureSummary == nil)
+    }
+
+    @Test("the drawer's Cancel also stops a publish that Siri started")
+    func cancelInTheWindowStopsAPublishOnRequest() async throws {
+        let control = ScriptedContainerControl()
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }))
+        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let dir = try temporaryDirectory()
+
+        let request = Task {
+            await model.deployOnRequest(
+                siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [],
+                containerControlProvider: { (siteID: "s", control: control) })
+        }
+        try await waitUntil("the build to start") { await control.builds == 1 }
+        let stopped = model.cancelPublish()
+        #expect(stopped)
+
+        #expect(await request.value == .failed(reason: PublishCancellation.canceledReason, exitCode: nil))
+        #expect(await control.uploads == 0)
+    }
+
+    @Test("a Cancel from Siri before the build waits for it, then stops the publish")
+    func cancelOnRequestBeforeBuild() async throws {
+        let control = ScriptedContainerControl()
+        let signIn = AccountLookupLatch()
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: {
+            _ = await signIn.wait()
+            return "test-token"
+        }))
+        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let dir = try temporaryDirectory()
+
+        let request = Task {
+            await model.deployOnRequest(
+                siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [],
+                containerControlProvider: { (siteID: "s", control: control) })
+        }
+        try await waitUntil("the publish to read the sign-in") { await signIn.isWaiting }
+        request.cancel()
+        await signIn.open()
+
+        #expect(await request.value == .failed(reason: PublishCancellation.canceledReason, exitCode: nil))
+        #expect(await control.builds == 0)
+        #expect(await control.uploads == 0)
+    }
+
+    @Test("a Cancel from Siri once the upload has started doesn't stop it, and the address is reported")
+    func cancelOnRequestDuringUpload() async throws {
+        let control = ScriptedContainerControl()
+        let accountLookup = AccountLookupLatch()
+        // Held open between the gate's commit and the upload itself, as in
+        // `stopWithdrawnWhenGateCommits`.
+        let command = DeployCommand(target: CloudflareDeployTarget(
+            tokenSource: { "test-token" }, accountIDSource: { _ in await accountLookup.wait() }))
+        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let dir = try temporaryDirectory()
+
+        let request = Task {
+            await model.deployOnRequest(
+                siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [],
+                containerControlProvider: { (siteID: "s", control: control) })
+        }
+        await control.finishBuild()
+        try await waitUntil("the publish to reach the account lookup") { await accountLookup.isWaiting }
+        request.cancel()
+        await accountLookup.open()
+
+        guard case .succeeded(let url, _) = await request.value else {
+            Issue.record("expected the publish to finish")
+            return
+        }
+        #expect(url.absoluteString == "https://test.example.workers.dev")
+        #expect(await control.uploads == 1)
+    }
+
+    /// `activeWorkerIDs` only take effect with a matching catalog entry.
+    private func modelWithWorker(_ id: String) -> DeployModel {
+        let worker = WorkerDescriptor(
+            id: id, displayName: id, description: "d", group: "social",
+            binding: .settingsActivated, resources: .init(needsD1: false, needsKV: false, needsR2: false))
+        return DeployModel(
+            command: DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" })),
+            logCenter: LogCenter(), tokenAvailabilityOverride: { true }, workerCatalog: { [worker] })
+    }
+
+    @Test("a publish from Siri that needs the paid-plan answer sends the owner to Publish Site")
+    func deployOnRequestNeedsPaidPlanAnswer() async throws {
+        let control = ScriptedContainerControl()
+        await control.finishBuild()
+        let model = modelWithWorker(WorkerComposition.webmentionWorkerID)
+        let dir = try temporaryDirectory()
+        try await SiteConfigStore(configDirectory: dir)
+            .save(SiteSettings(activeWorkerIDs: [WorkerComposition.webmentionWorkerID]))
+
+        let result = await model.deployOnRequest(
+            siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [],
+            containerControlProvider: { (siteID: "s", control: control) })
+
+        #expect(result == .failed(reason: DeployModel.paidPlanQuestionReason, exitCode: nil))
+        let presented = model.webmentionPaidPlanConfirmationPresented
+        #expect(!presented)
+        #expect(await control.uploads == 0)
+    }
+
+    @Test("a publish from Siri after a Fediverse handle change sends the owner to Publish Site")
+    func deployOnRequestNeedsHandleAnswer() async throws {
+        let control = ScriptedContainerControl()
+        let model = modelWithWorker(WorkerComposition.activitypubWorkerID)
+        let dir = try temporaryDirectory()
+        try await SiteConfigStore(configDirectory: dir).save(SiteSettings(
+            activeWorkerIDs: [WorkerComposition.activitypubWorkerID], lastDeployedAPUsername: "old"))
+        try "AP_USERNAME=new\n".write(
+            to: dir.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
+        // Something already sent to followers is what makes the change worth asking about.
+        try ActivityPubOutboxLedger(entries: [
+            .init(canonicalURL: "https://example.com/a", activityID: "1", syncedAt: Date(timeIntervalSince1970: 0))
+        ]).save(to: dir)
+
+        let result = await model.deployOnRequest(
+            siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [],
+            containerControlProvider: { (siteID: "s", control: control) })
+
+        #expect(result == .failed(reason: DeployModel.handleChangeQuestionReason, exitCode: nil))
+        let presented = model.activityPubHandleRenameConfirmationPresented
+        #expect(!presented)
+        #expect(await control.builds == 0)
+    }
+
     /// The security-relevant path through `confirmLicenseChoice`: `LicensingStore.save` refuses
     /// an unsafe license URL, so nothing is persisted and nothing may publish. The deploy has to
     /// stay parked (not silently abandoned) and the user has to get a plain-language message
@@ -1751,6 +1992,73 @@ private actor RecordingLocalContainerControl: LocalContainerControl {
         // Valid scan JSON so a preflight step reached mid-pipeline doesn't just fail parsing —
         // only the routing (was `exec` called at all) matters to this test.
         return ContainerExecResult(exitCode: 0, stdout: #"{"version":1,"ok":true,"failures":[],"warnings":[]}"#, stderr: "")
+    }
+
+    func execInteractive(
+        siteID: String, argv: [String], environment: [String: String], workingDirectory: String,
+        onOutput: @escaping @Sendable (String, LogCenter.Stream) -> Void
+    ) async throws -> InteractiveExecHandle {
+        InteractiveExecHandle(write: { _ in }, terminate: {})
+    }
+}
+
+/// A container whose build runs until ``finishBuild()`` or the publish's task is canceled, and
+/// whose other steps succeed (#2616).
+private actor ScriptedContainerControl: LocalContainerControl {
+    private(set) var builds = 0
+    private(set) var uploads = 0
+    private let buildMayFinish: AsyncStream<Void>
+    private let releaseBuild: AsyncStream<Void>.Continuation
+
+    init() {
+        (buildMayFinish, releaseBuild) = AsyncStream.makeStream(of: Void.self)
+    }
+
+    /// Lets the build end; may be called before it starts.
+    func finishBuild() { releaseBuild.finish() }
+
+    func start(
+        siteID: String, sourceRepo: URL, ref: String,
+        onOutput: @escaping @Sendable (String, LogCenter.Stream) -> Void
+    ) async throws -> LocalContainerSession {
+        throw LocalContainerError.virtualizationUnavailable
+    }
+
+    func stop(siteID: String) async throws {}
+
+    func startWorkersDev(
+        siteID: String, workers: [WorkerDescriptor],
+        onOutput: @escaping @Sendable (String, LogCenter.Stream) -> Void
+    ) async throws -> URL {
+        throw LocalContainerError.virtualizationUnavailable
+    }
+
+    func stopWorkersDev(siteID: String) async throws {}
+
+    func exec(
+        siteID: String, argv: [String], environment: [String: String], workingDirectory: String,
+        onOutput: @escaping @Sendable (String, LogCenter.Stream) -> Void
+    ) async throws -> ContainerExecResult {
+        func answer(_ stdout: String) -> ContainerExecResult {
+            ContainerExecResult(exitCode: 0, stdout: stdout, stderr: "")
+        }
+        if argv.contains("anglesite-publish-checkout") {
+            return answer(String(repeating: "a", count: 40))
+        }
+        if argv.contains("scripts/pre-deploy-check.ts") {
+            return answer(#"{"version":1,"ok":true,"failures":[],"warnings":[]}"#)
+        }
+        if argv.contains(where: { $0.contains("npm run build") }) {
+            builds += 1
+            for await _ in buildMayFinish {}   // also ends when the task is canceled
+            try Task.checkCancellation()
+            return answer("")
+        }
+        if argv.contains(WranglerInvocation.deployScript) {
+            uploads += 1
+            return answer("Published test (0.1 sec)\n  https://test.example.workers.dev")
+        }
+        return answer("")
     }
 
     func execInteractive(

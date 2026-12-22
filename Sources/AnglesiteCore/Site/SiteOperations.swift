@@ -21,17 +21,30 @@ public struct SiteOperations: Sendable {
     /// descriptors instead of touching the real `~/Library/Application Support/Anglesite/`
     /// cache file `WorkerCatalogFetcher.cachedCatalog` reads from.
     private let cachedWorkerCatalog: @Sendable () -> [WorkerDescriptor]
+    /// The open windows that publish and check sites for this type (#2616). `nil` uses `factory`'s
+    /// own commands instead, whose production defaults have no container and so always fail.
+    private let openSites: OpenSitePublisherRegistry?
 
     /// Production entry point: live commands, the shared registry, and real security-scoped
     /// access. Tests use the internal initializer instead, which additionally injects the
     /// scoped-access hop and the cached worker catalog.
-    public init(factory: CommandFactory = LiveCommandFactory(), store: SiteStore = .shared) {
+    ///
+    /// - Parameters:
+    ///   - factory: Makes the commands that the operations run.
+    ///   - store: Where sites are looked up.
+    ///   - openSites: Pass `.shared` in the app, so ``deploy(site:onProgress:)`` and
+    ///     ``audit(site:onProgress:)`` run in the site's open window (#2616).
+    public init(
+        factory: CommandFactory = LiveCommandFactory(), store: SiteStore = .shared,
+        openSites: OpenSitePublisherRegistry? = nil
+    ) {
         self.init(
             factory: factory,
             store: store,
             socialWorkerAccess: { site, store, body in
                 try await SiteAccess.withScopedAccess(to: site, in: store, body)
-            }
+            },
+            openSites: openSites
         )
     }
 
@@ -39,12 +52,14 @@ public struct SiteOperations: Sendable {
         factory: CommandFactory,
         store: SiteStore,
         socialWorkerAccess: @escaping SocialWorkerAccess,
-        cachedWorkerCatalog: @escaping @Sendable () -> [WorkerDescriptor] = { WorkerCatalogFetcher.cachedCatalog() }
+        cachedWorkerCatalog: @escaping @Sendable () -> [WorkerDescriptor] = { WorkerCatalogFetcher.cachedCatalog() },
+        openSites: OpenSitePublisherRegistry? = nil
     ) {
         self.factory = factory
         self.store = store
         self.socialWorkerAccess = socialWorkerAccess
         self.cachedWorkerCatalog = cachedWorkerCatalog
+        self.openSites = openSites
     }
 
     /// Resolve a site id (as carried by `SiteEntity`) to the registry's `Site`.
@@ -63,10 +78,17 @@ public struct SiteOperations: Sendable {
 
     // MARK: Operations
 
-    /// Headless deploy with the same worker composition as the GUI Deploy button (see
-    /// `deployWithWorkerComposition` below). Never throws: access and lookup failures are folded
-    /// into `DeployCommand.Result.failed`, per the type's one-Result-per-operation contract.
+    /// Publishes the site. In the app that happens in the site's open window (#2616), which has
+    /// the container a publish is built in; a site that isn't open is refused with what to do.
+    /// Without `openSites`, a headless deploy with the same worker composition as the GUI Deploy
+    /// button (see `deployWithWorkerComposition` below). Never throws: access and lookup failures
+    /// are folded into `DeployCommand.Result.failed`, per the type's one-Result-per-operation
+    /// contract.
     public func deploy(site: SiteStore.Site, onProgress: ProgressHandler? = nil) async -> DeployCommand.Result {
+        if let openSites {
+            return await openSites.publish(siteID: site.id, onProgress: onProgress)
+                ?? .failed(reason: Self.siteNotOpenReason(siteName: site.name, next: "publish again"), exitCode: nil)
+        }
         do {
             return try await SiteAccess.withScopedAccess(to: site, in: store) { url in
                 // #745: this headless path (App Intents/Shortcuts/Siri) skipped both
@@ -269,9 +291,17 @@ public struct SiteOperations: Sendable {
         }
     }
 
-    /// Runs the site's audit inside scoped access; access and lookup failures fold into
-    /// `AuditCommand.Result.failed` (with an empty log tail, since no subprocess ever ran).
+    /// Checks the site. In the app that happens in the site's open window (#2616), as for
+    /// ``deploy(site:onProgress:)``. Without `openSites`, runs the audit inside scoped access;
+    /// access and lookup failures fold into `AuditCommand.Result.failed` (with an empty log tail,
+    /// since no subprocess ever ran).
     public func audit(site: SiteStore.Site, onProgress: ProgressHandler? = nil) async -> AuditCommand.Result {
+        if let openSites {
+            return await openSites.check(siteID: site.id, onProgress: onProgress)
+                ?? .failed(
+                    reason: Self.siteNotOpenReason(siteName: site.name, next: "check it again"),
+                    exitCode: nil, logTail: [])
+        }
         do {
             return try await SiteAccess.withScopedAccess(to: site, in: store) { url in
                 await factory.audit().audit(siteID: site.id, siteDirectory: url, onProgress: onProgress)
@@ -338,6 +368,12 @@ public struct SiteOperations: Sendable {
 
     // MARK: Dialog mapping (pure)
 
+    /// Why a site that isn't open can't be published or checked from outside its window (#2616).
+    /// `next` is the last step: what to ask for again.
+    static func siteNotOpenReason(siteName: String, next: String) -> String {
+        "\(siteName) isn't open. Open it in Anglesite, wait for its preview to appear, then \(next)."
+    }
+
     /// Maps a deploy result onto the sentence Siri/Shortcuts speaks or shows. Pure and static so
     /// intent tests can assert exact strings without running any operation. Worded for the owner
     /// (#2291): publishing, the safety check and the site's address — never Workers, deploys or
@@ -354,6 +390,8 @@ public struct SiteOperations: Sendable {
             return "Publishing stopped: \(driftSentence(findings.count))"
         case .webmentionPaidPlanConfirmationNeeded:
             return "Publishing didn't finish. Open the site in Anglesite and publish from there."
+        case .failed(PublishCancellation.canceledReason, _):
+            return "Publishing was canceled. Your live site didn't change."
         case .failed(let reason, _):
             return "Publishing failed: \(reason)"
         }
@@ -376,14 +414,20 @@ public struct SiteOperations: Sendable {
         }
     }
 
-    /// Audit counterpart to `dialog(forDeploy:)` — summarizes finding counts by severity.
+    /// Audit counterpart to `dialog(forDeploy:)` — summarizes finding counts by severity, and
+    /// names the checks that couldn't run, so a check that didn't happen never sounds clean.
     public static func dialog(forAudit result: AuditCommand.Result) -> String {
         switch result {
+        case .succeeded(let report, _) where report.runnersExecuted.isEmpty && !report.runnersSkipped.isEmpty:
+            return "Audit failed: none of the checks could run. Open the site in Anglesite and choose Audit to see why."
         case .succeeded(let report, _):
             let c = report.findings.filter { $0.severity == .critical }.count
             let w = report.findings.filter { $0.severity == .warning }.count
             let i = report.findings.filter { $0.severity == .info }.count
-            return "Audit complete: \(c) critical, \(w) warning, \(i) info."
+            let counts = "Audit complete: \(c) critical, \(w) warning, \(i) info."
+            return [counts, report.skippedSummary].compactMap { $0 }.joined(separator: " ")
+        case .failed(AuditCommand.buildFailedReason, _, _):
+            return "Audit failed: the site didn't build. Open it in Anglesite and choose Audit to see why."
         case .failed(let reason, _, _):
             return "Audit failed: \(reason)"
         }
