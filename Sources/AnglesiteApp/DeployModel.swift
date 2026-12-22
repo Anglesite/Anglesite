@@ -1272,32 +1272,22 @@ final class DeployModel {
         // one to work correctly, the same way `SocialWorkerProvisionCommand.Result`'s webmention
         // paid-plan case already folds into `.failed` for callers with no dedicated case.
         let hasActivityPub = workers.contains(where: { $0.id == WorkerComposition.activitypubWorkerID })
-        if hasActivityPub, let lastDeployedHandle = settings.lastDeployedAPUsername {
-            let resolvedHandle = DeployCoordinator.resolveEffectiveActivityPubUsername(siteDirectory: siteDirectory)
-            // `siteURL` is nilable here (an unresolvable/malformed site URL doesn't skip the
-            // check) — see `isActivityPubHandleLocked`'s own doc comment for why that matters.
-            let siteURL = DeployCoordinator.resolveSiteURL(siteDirectory: siteDirectory).flatMap(URL.init(string:))
-            let isHandleLocked = await DeployCoordinator.isActivityPubHandleLocked(
-                siteURL: siteURL, configDirectory: configDirectory
-            )
-            if DeployCoordinator.activityPubHandleRenameNeedsConfirmation(
-                lastDeployedUsername: lastDeployedHandle, resolvedUsername: resolvedHandle, isLocked: isHandleLocked,
-                acknowledgedUsername: settings.activityPubHandleRenameAcknowledged
-            ), let resolvedHandle {
-                let reason = "Changing your Fediverse handle from @\(lastDeployedHandle) to @\(resolvedHandle) disconnects the people who already follow you — confirm to continue"
-                subscription.cancel()
-                _ = await logTask.value
-                currentMilestone = nil
-                currentMilestonePhase = nil
-                workerNameConflictPresented = false
-                webmentionPaidPlanConfirmationPresented = false
-                pendingDeploy = (siteID, siteDirectory, configDirectory, currentRoutes, containerControlProvider, siteName)
-                activityPubHandleRenameChange = (from: lastDeployedHandle, to: resolvedHandle)
-                drawerPresented = false
-                activityPubHandleRenameConfirmationPresented = presentation == .foreground
-                transition(siteID: siteID, to: .failed(reason: reason, exitCode: nil))
-                return .failed(reason: reason, exitCode: nil)
-            }
+        if hasActivityPub, let change = await DeployCoordinator.unconfirmedActivityPubHandleRename(
+            settings: settings, siteDirectory: siteDirectory, configDirectory: configDirectory
+        ) {
+            let reason = "Changing your Fediverse handle from @\(change.from) to @\(change.to) disconnects the people who already follow you — confirm to continue"
+            subscription.cancel()
+            _ = await logTask.value
+            currentMilestone = nil
+            currentMilestonePhase = nil
+            workerNameConflictPresented = false
+            webmentionPaidPlanConfirmationPresented = false
+            pendingDeploy = (siteID, siteDirectory, configDirectory, currentRoutes, containerControlProvider, siteName)
+            activityPubHandleRenameChange = change
+            drawerPresented = false
+            activityPubHandleRenameConfirmationPresented = presentation == .foreground
+            transition(siteID: siteID, to: .failed(reason: reason, exitCode: nil))
+            return .failed(reason: reason, exitCode: nil)
         }
 
         // Both closures below only make sense against a Cloudflare target — `SocialWorkerProvisionCommand`
@@ -1365,29 +1355,13 @@ final class DeployModel {
         let workerSiteName = DeployCoordinator.resolveWorkerSiteName(
             siteDirectory: siteDirectory, siteID: siteID, siteName: siteName
         )
-        let siteURL = DeployCoordinator.resolveSiteURL(siteDirectory: siteDirectory)
-        let apUsername = DeployCoordinator.resolveActivityPubUsername(siteDirectory: siteDirectory)
-        // The actor's avatar (#1771): the owner's `.site-config` AP_ICON override, else the
-        // site's apple-touch-icon — the same file Settings ▸ Website Icon replaces.
-        let apIcon = DeployCoordinator.resolveActivityPubIcon(siteDirectory: siteDirectory)
+        // Every per-site setting the Worker is composed with (#2606), read the same way for a
+        // publish from Shortcuts, Siri or AppleScript.
+        let details = SitePublishDetails(settings: settings, siteDirectory: siteDirectory)
         // The handle this deploy will actually serve (override-or-hostname-default, #1239) — used
-        // below to advance the `lastDeployedAPUsername` baseline, distinct from `apUsername`
-        // (the raw `.site-config` override, `nil` unless the owner set one) threaded to
-        // `provision()` for the wrangler.toml var.
+        // below to advance the `lastDeployedAPUsername` baseline, distinct from
+        // `details.apUsername` (the raw `.site-config` override, `nil` unless the owner set one).
         let resolvedApUsername = DeployCoordinator.resolveEffectiveActivityPubUsername(siteDirectory: siteDirectory)
-        let acknowledgesPaidPlan = settings.webmentionReceivePaidPlanAcknowledged ?? false
-        let isHostedCommunity = DeployCoordinator.resolveIsHostedCommunity(siteDirectory: siteDirectory)
-        // #1515: a running experiment (declared in Source/anglesite.json, today only by a hand
-        // edit or a future slice-5 UI) provisions its D1 database and composes into the Worker on
-        // the very next ordinary deploy — mirrors resolveIsHostedCommunity's declared-config read
-        // just above.
-        let runningExperiments = DeployCoordinator.resolveRunningExperiments(sourceDirectory: siteDirectory)
-        let mcpEnabled = DeployCoordinator.resolveMCPEnabled(sourceDirectory: siteDirectory)
-        // #1570: reuses the owner's email address from EmailSetupPlanner/EmailSetupExecutor
-        // (already "in the stack") so /inbox submissions additionally forward there, alongside
-        // the existing KV→git capture — mirrors resolveRunningExperiments's identical
-        // declared-config read just above.
-        let inboxForwardEmail = DeployCoordinator.resolveInboxForwardEmail(sourceDirectory: siteDirectory)
         let provisionResult = await socialCommand.provision(
             siteID: siteID,
             siteDirectory: siteDirectory,
@@ -1396,21 +1370,10 @@ final class DeployModel {
             workers: workers,
             routeClaims: effectiveRouteClaims.map(\.claim),
             knownResources: settings.provisionedWorkerResources ?? .init(),
-            siteURL: siteURL,
-            displayName: settings.displayName,
-            apUsername: apUsername,
-            apIcon: apIcon,
-            alsoKnownAs: MovedFromAccounts.load(siteDirectory: siteDirectory),
-            acknowledgesPaidPlan: acknowledgesPaidPlan,
+            details: details,
             // #744: feeds the same already-validated active route claims (#746, computed above)
             // into DeployCommand's pre-build /.well-known/ collision check.
             wellKnownDynamicClaims: WorkerRouteClaims.wellKnownClaims(effectiveRouteClaims),
-            inboxCaptureEnabled: settings.inboxCaptureEnabled ?? false,
-            inboxForwardEmail: inboxForwardEmail,
-            activityPubActorType: isHostedCommunity ? "Group" : nil,
-            moderators: isHostedCommunity ? settings.moderators : nil,
-            experiments: runningExperiments,
-            mcpEnabled: mcpEnabled,
             // #2095: Settings ▸ Advanced ▸ Developer Tools opt-in. Threaded on every deploy —
             // wrangler turns Issues back off whenever the config omits the key.
             issuesEnabled: tracksWorkerIssues,
@@ -1522,7 +1485,7 @@ final class DeployModel {
                     serverRenderedDeploy: SiteEditingSurfaces.forSourceDirectory(siteDirectory).serverRenderedDeploy),
                 resources: resources,
                 apUsername: activitypubProvisioned ? resolvedApUsername : nil,
-                communityActorURL: (isHostedCommunity && activitypubProvisioned)
+                communityActorURL: (details.isHostedCommunity && activitypubProvisioned)
                     ? ActivityPubActor.actorURL(siteURL: communityActorSiteURL) : nil
             )
             websubProvisioned = workers.contains(where: { $0.id == WorkerComposition.websubWorkerID })
@@ -1606,7 +1569,7 @@ final class DeployModel {
                     // the deployed URL (whose request origin the un-var'd hub falls back to).
                     guard let self, websubProvisioned else { return }
                     _ = await self.websubPing.notify(
-                        siteURL: siteURL ?? url.absoluteString,
+                        siteURL: details.siteURL ?? url.absoluteString,
                         source: "websub:\(siteID)"
                     )
                 },

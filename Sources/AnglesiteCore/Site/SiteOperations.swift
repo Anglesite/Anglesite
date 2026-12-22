@@ -156,21 +156,24 @@ public struct SiteOperations: Sendable {
         let workerSiteName = SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: existingConfig)
             ?? WorkerSiteName.derive(from: site.name)
 
-        // #1263 final review finding 1: this headless path (App Intents/Shortcuts/Siri) skipped
-        // both the Group actor type and the moderator list before this — since `persistConfig`
-        // regenerates `wrangler.toml` from scratch on every deploy, a community correctly
-        // deployed once via the GUI, then re-deployed headlessly, silently reverted to a Person
-        // actor with no moderators. Mirrors `DeployModel.runDeploy`'s identical
-        // `resolveIsHostedCommunity` read and `activityPubActorType`/`moderators` args exactly.
-        let isHostedCommunity = DeployCoordinator.resolveIsHostedCommunity(siteDirectory: siteDirectory)
+        // #2606: `persistConfig` writes `wrangler.toml` from scratch on every publish, so a setting
+        // this path doesn't pass is removed from the live site. Read as one value, which
+        // `DeployModel.runDeploy` builds too, so the two paths can't drift.
+        let details = SitePublishDetails(settings: settings, siteDirectory: siteDirectory)
+        let activitypubProvisioned = workers.contains(where: { $0.id == WorkerComposition.activitypubWorkerID })
+        // The app asks before it publishes a handle change that would disconnect followers (#1239).
+        // This path has no one to ask, so it stops instead.
+        if activitypubProvisioned, let change = await DeployCoordinator.unconfirmedActivityPubHandleRename(
+            settings: settings, siteDirectory: siteDirectory, configDirectory: site.configDirectory
+        ) {
+            return .failed(
+                reason: "Your Fediverse handle would change from @\(change.from) to @\(change.to), and the people who follow you would be disconnected. Publish from Anglesite to confirm the change.",
+                exitCode: nil)
+        }
+        let publishedHandle = DeployCoordinator.resolveEffectiveActivityPubUsername(siteDirectory: siteDirectory)
 
         onProgress?(.deployBuilding)
         onProgress?(.deployDeploying)
-        // #1515: mirrors DeployModel.runDeploy's identical resolveRunningExperiments read, so
-        // this headless path (App Intents/Shortcuts/Siri) provisions a running experiment's D1
-        // database identically regardless of trigger.
-        let runningExperiments = DeployCoordinator.resolveRunningExperiments(sourceDirectory: siteDirectory)
-        let mcpEnabled = DeployCoordinator.resolveMCPEnabled(sourceDirectory: siteDirectory)
         let provisionResult = await factory.socialWorkerProvision().provision(
             siteID: site.id,
             siteDirectory: siteDirectory,
@@ -179,18 +182,12 @@ public struct SiteOperations: Sendable {
             workers: workers,
             routeClaims: effectiveRouteClaims.map(\.claim),
             knownResources: settings.provisionedWorkerResources ?? .init(),
-            // #2568: a publish from Shortcuts or Siri must not drop the site's "Moved from" list,
-            // or followers' servers would refuse a move that is still in progress.
-            alsoKnownAs: MovedFromAccounts.load(siteDirectory: siteDirectory),
+            details: details,
             // #934: this headless path (App Intents/Shortcuts/Siri) now sees the same active
             // dynamic /.well-known/ claims the GUI Deploy button already threads via
             // `DeployModel.runDeploy`'s custom deployer closure, so #744's collision check blocks
             // identically regardless of trigger.
             wellKnownDynamicClaims: WorkerRouteClaims.wellKnownClaims(effectiveRouteClaims),
-            activityPubActorType: isHostedCommunity ? "Group" : nil,
-            moderators: isHostedCommunity ? settings.moderators : nil,
-            experiments: runningExperiments,
-            mcpEnabled: mcpEnabled,
             // #2095: an app-wide Developer Tools opt-in, not a site setting — mirrors
             // DeployModel.runDeploy so a headless redeploy doesn't switch Issues back off.
             issuesEnabled: tracksWorkerIssues,
@@ -200,7 +197,6 @@ public struct SiteOperations: Sendable {
         )
         onProgress?(.deployFinalizing)
 
-        let activitypubProvisioned = workers.contains(where: { $0.id == WorkerComposition.activitypubWorkerID })
         // #1821 final review finding 1: persist the resources provisioned so far on EVERY outcome,
         // not just `.succeeded` — every `SocialWorkerProvisionCommand.Result` case carries them
         // (see that type's own doc comment), and since the TOML-rescrape fallback that used to
@@ -219,7 +215,10 @@ public struct SiteOperations: Sendable {
                 updated.provisionedWorkerResources = provisionResult.resources
                 if case .succeeded(let deployedURL, _, _) = provisionResult {
                     updated.lastDeployedWorkerIDs = Array(effectiveActiveIDs).sorted()
-                    if isHostedCommunity && activitypubProvisioned {
+                    if activitypubProvisioned, let publishedHandle {
+                        updated.lastDeployedAPUsername = publishedHandle
+                    }
+                    if details.isHostedCommunity && activitypubProvisioned {
                         // Same derivation `DeployModel.runDeploy` and `ModerationModel.ownActorURL` use —
                         // prefer the confirmed site URL (which may already carry a custom domain) over the
                         // workers.dev URL this particular deploy printed, falling back to it only before
