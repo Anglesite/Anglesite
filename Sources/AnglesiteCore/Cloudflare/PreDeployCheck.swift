@@ -194,6 +194,11 @@ public actor PreDeployCheck {
             /// path that resolves outside the scanned root. Advisory: the file is simply left out
             /// of the effective inventory, not itself a collision.
             case wellKnownArtifact = "well-known-artifact"
+            /// A Markdown file in the site's source has plain punctuation (straight quotes, `--`,
+            /// `...`) that the build fixes when it publishes (#2557). Only when the owner opts in
+            /// (`anglesite.json` `typography.sourceCheck`); see the template's
+            /// `scripts/typography-check.ts`. Carries ``Fix/typesetSource``.
+            case typographySource = "typography-source"
             /// Any category code this build doesn't recognize yet — decoding falls back here
             /// instead of throwing, so a future/typo'd category can't crash the whole scan (#742).
             case other = "other"
@@ -288,6 +293,9 @@ public actor PreDeployCheck {
         /// local history, which holds an environment file, is not sent. Swift-side, set by
         /// `SourcePublishGate` on an `.envFileInHistory` blocker.
         case snapshotBackup = "snapshot-backup"
+        /// Fix the plain punctuation in a Markdown file's source (#2557): the opt-in
+        /// ``ScanWarning/Category/typographySource`` advisory's repair (``TypesetSourceRepair``).
+        case typesetSource = "typeset-source"
         /// A repair this build doesn't know.
         case unsupported
 

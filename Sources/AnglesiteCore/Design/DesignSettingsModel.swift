@@ -2,8 +2,8 @@ import Foundation
 import Observation
 
 /// Drives the design settings pane (#2555): a form over the site's `DESIGN.md` — name,
-/// description, colours, fonts, corners and "Always"/"Never" rules, the fields a design-system
-/// generator such as the Kunu Labs one asks for.
+/// description, colours, fonts, text size, corners, shadows, page width and "Always"/"Never"
+/// rules, the fields a design-system generator such as the Kunu Labs one asks for.
 ///
 /// The pane opens on what the site shows now: the `global.css` values, with `DESIGN.md` filling
 /// any token `global.css` lacks. Saving writes the changed values into `global.css` and into
@@ -46,6 +46,97 @@ public final class DesignSettingsModel: Identifiable {
         }
     }
 
+    /// How large body text is — sets `font-size-body`.
+    public enum TextSize: String, CaseIterable, Sendable {
+        /// A little smaller than the template's.
+        case small
+        /// The template's own default.
+        case standard
+        /// A little larger.
+        case large
+        /// Larger still.
+        case extraLarge
+        /// A size that matches none of the choices above; saving leaves it as it is.
+        case custom
+
+        /// `font-size-body` for this choice; `nil` for ``custom``.
+        public var value: String? {
+            switch self {
+            case .small: return "0.9375rem"
+            case .standard: return "1rem"
+            case .large: return "1.125rem"
+            case .extraLarge: return "1.25rem"
+            case .custom: return nil
+            }
+        }
+
+        /// The choice whose size is `value` — the template's own when the site sets none.
+        static func matching(_ value: String?) -> TextSize {
+            allCases.first { $0.value == (value ?? "1rem") } ?? .custom
+        }
+    }
+
+    /// How wide the page's content gets — sets `content-width`.
+    public enum PageWidth: String, CaseIterable, Sendable {
+        /// About a book page: easy to read, more space either side.
+        case narrow
+        /// The template's own default.
+        case standard
+        /// Wider, for galleries and tables.
+        case wide
+        /// The whole window.
+        case full
+        /// A width that matches none of the choices above; saving leaves it as it is.
+        case custom
+
+        /// `content-width` for this choice; `nil` for ``custom``.
+        public var value: String? {
+            switch self {
+            case .narrow: return "48rem"
+            case .standard: return "72rem"
+            case .wide: return "90rem"
+            case .full: return "100%"
+            case .custom: return nil
+            }
+        }
+
+        /// The choice whose width is `value` — the template's own when the site sets none.
+        static func matching(_ value: String?) -> PageWidth {
+            allCases.first { $0.value == (value ?? "72rem") } ?? .custom
+        }
+    }
+
+    /// How much cards and other raised things stand off the page — sets `shadow-sm` and
+    /// `shadow-md`.
+    public enum Shadows: String, CaseIterable, Sendable {
+        /// Flat: the template's own default.
+        case flat
+        /// A light shadow.
+        case soft
+        /// A clear shadow.
+        case strong
+        /// Shadows that match none of the choices above; saving leaves them as they are.
+        case custom
+
+        /// `shadow-sm` and `shadow-md` for this choice; `nil` for ``custom``.
+        public var values: (sm: String, md: String)? {
+            switch self {
+            case .flat: return ("none", "none")
+            case .soft: return ("0 1px 2px rgb(0 0 0 / 0.06)", "0 2px 8px rgb(0 0 0 / 0.08)")
+            case .strong: return ("0 1px 3px rgb(0 0 0 / 0.12)", "0 6px 16px rgb(0 0 0 / 0.16)")
+            case .custom: return nil
+            }
+        }
+
+        /// The choice whose shadows are exactly these — flat when the site sets none.
+        static func matching(sm: String?, md: String?) -> Shadows {
+            allCases.first { choice in
+                guard let values = choice.values else { return false }
+                return values.sm == (sm ?? "none") && values.md == (md ?? "none")
+            } ?? .custom
+        }
+    }
+
     /// One colour field: the template token it sets and its current value.
     public struct ColorField: Identifiable, Sendable, Equatable {
         /// The template token, e.g. `color-primary`; also the identity.
@@ -70,6 +161,12 @@ public final class DesignSettingsModel: Identifiable {
     public var bodyFont: String
     /// How rounded corners are.
     public var corners: Corners
+    /// How large body text is.
+    public var textSize: TextSize
+    /// How wide the page's content gets.
+    public var pageWidth: PageWidth
+    /// How much cards stand off the page.
+    public var shadows: Shadows
     /// "Always" rules, one per line.
     public var alwaysRules: String
     /// "Never" rules, one per line.
@@ -83,6 +180,17 @@ public final class DesignSettingsModel: Identifiable {
     /// `true` when the site's radii matched none of the choices when the pane opened, so the
     /// "as in your design file" choice stays on offer after the owner tries another one.
     public let offersCustomCorners: Bool
+    /// The same for the text size.
+    public let offersCustomTextSize: Bool
+    /// The same for the page width.
+    public let offersCustomPageWidth: Bool
+    /// The same for the shadows.
+    public let offersCustomShadows: Bool
+    /// `true` when the site's `global.css` has the rules that read the text size, page width and
+    /// shadow tokens. A site made before they were added (#2555) has its own copy of the
+    /// stylesheet without them, so the pane hides those fields rather than offer settings that
+    /// change nothing.
+    public let offersSizes: Bool
     /// Outcome of the last ``save()``; `nil` until then.
     public internal(set) var saveResult: Result<AppliedDesign, DesignApplyError>?
 
@@ -136,6 +244,16 @@ public final class DesignSettingsModel: Identifiable {
         let corners = Corners.matching(sm: vars["radius-sm"], md: vars["radius-md"], lg: vars["radius-lg"])
         self.corners = corners
         offersCustomCorners = corners == .custom
+        offersSizes = Self.readsSizeTokens(css)
+        let textSize = TextSize.matching(vars["font-size-body"])
+        self.textSize = textSize
+        offersCustomTextSize = textSize == .custom
+        let pageWidth = PageWidth.matching(vars["content-width"])
+        self.pageWidth = pageWidth
+        offersCustomPageWidth = pageWidth == .custom
+        let shadows = Shadows.matching(sm: vars["shadow-sm"], md: vars["shadow-md"])
+        self.shadows = shadows
+        offersCustomShadows = shadows == .custom
         let always = DesignDocumentEditor.flatListItems(markdown ?? "", section: Self.rulesSection, subsection: "Always")
         let never = DesignDocumentEditor.flatListItems(markdown ?? "", section: Self.rulesSection, subsection: "Never")
         alwaysRulesLocked = always == nil
@@ -160,7 +278,21 @@ public final class DesignSettingsModel: Identifiable {
             vars["radius-md"] = radii.md
             vars["radius-lg"] = radii.lg
         }
+        if offersSizes {
+            if let size = textSize.value { vars["font-size-body"] = size }
+            if let width = pageWidth.value { vars["content-width"] = width }
+            if let values = shadows.values {
+                vars["shadow-sm"] = values.sm
+                vars["shadow-md"] = values.md
+            }
+        }
         return vars
+    }
+
+    /// `true` when `css` has a rule that reads each of the body text size, the page width and
+    /// the card shadow.
+    nonisolated static func readsSizeTokens(_ css: String) -> Bool {
+        ["var(--font-size-body", "var(--content-width", "var(--shadow-md"].allSatisfy { css.contains($0) }
     }
 
     /// The colour fields whose text is not a colour Anglesite can use, by token — the pane marks
@@ -183,17 +315,25 @@ public final class DesignSettingsModel: Identifiable {
         }
     }
 
-    /// The values the owner changed since the pane opened.
+    /// The values the owner changed since the pane opened. A size the site doesn't set yet
+    /// counts as the template's own, so opening and saving the pane doesn't add one.
     var changedVars: [String: String] {
-        cssVars.filter { Self.asWritten($0.key, originalVars[$0.key]) != $0.value }
+        cssVars.filter { Self.asWritten($0.key, originalVars[$0.key] ?? Self.templateDefaults[$0.key]) != $0.value }
     }
+
+    /// The template's own values for the size tokens, which the stylesheet's rules fall back to.
+    static let templateDefaults: [String: String] = [
+        "font-size-body": "1rem", "content-width": "72rem", "shadow-sm": "none", "shadow-md": "none",
+    ]
 
     /// `value` as the form would write it, so a hand-written `#fff` or `Inter` in `global.css`
     /// doesn't count as a change the moment the pane opens.
     private static func asWritten(_ token: String, _ value: String?) -> String? {
         guard let value else { return nil }
         if token.hasPrefix("color-") { return DesignDocumentTokenMapping.checked(value, as: .color) ?? value }
-        if token.hasPrefix("font-") { return DesignDocumentTokenMapping.checked(value, as: .fontFamily) ?? value }
+        if token == "font-heading" || token == "font-body" {
+            return DesignDocumentTokenMapping.checked(value, as: .fontFamily) ?? value
+        }
         return value
     }
 
