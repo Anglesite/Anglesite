@@ -59,7 +59,10 @@ public enum EditIntentDialogs {
             return "Anglesite couldn't use that value, so it didn't \(change). Nothing was changed. Try a different value."
         case .ambiguous:
             return "Anglesite couldn't tell which part of the page to change, so it didn't \(change). Nothing was changed. Try a more specific description."
-        case .nameTaken, .usesOuterValues, .nestsItself, .refused:
+        case .nestsItself:
+            // The same insert fails every time, so don't suggest trying again (#2625).
+            return "Anglesite didn't \(change), because a component can't contain itself. Nothing was changed."
+        case .nameTaken, .usesOuterValues, .refused:
             return "Anglesite couldn't \(change). Nothing was changed. Try again."
         }
     }

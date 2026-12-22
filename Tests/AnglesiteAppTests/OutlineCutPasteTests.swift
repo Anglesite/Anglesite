@@ -228,6 +228,27 @@ struct OutlineCutPasteTests {
         #expect(error.detail?.contains("reason: nests-itself") == true)
     }
 
+    @Test("a stale Paste shows the conflict, not an older error left in writeError")
+    func stalePasteDoesNotReportOldError() async throws {
+        let router = ScriptedRouter { _ in EditReply(id: "x", status: .failed, message: "changed", reason: "stale") }
+        let model = await loadedModel(router: router)
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let payload = try #require(WYSIWYGBlockClipboardPayload.cutNode(
+            kind: .element, componentName: "p",
+            deleteInverse: WireInverse(op: "insertBlock", component: Self.reinsert(markup: "<p></p>")),
+            siteID: "site-a"))
+        pasteboard.clearContents()
+        pasteboard.setData(try #require(payload.encoded()), forType: blockType)
+        model.writeError = OwnerFacingCopy.Failure(summary: "An older style error.", detail: nil)
+
+        #expect(!(await model.pasteNode(pasteboard: pasteboard)))
+
+        #expect(model.conflict)
+        #expect(model.outlineError == nil)
+        #expect(model.writeError == nil)
+    }
+
     @Test("Undo Cut replays the sidecar's reinsert, verbatim")
     func undoCut() async throws {
         let router = try cutAsideRouter()

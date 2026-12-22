@@ -769,6 +769,9 @@ final class ComponentEditorModel {
         }
         isTransferringNode = true
         defer { isTransferringNode = false }
+        // Clear an older error first, so any `writeError` found below came from this Paste: a
+        // stale reply or a missing router returns false without setting it.
+        writeError = nil
         let applied = await insertNode(
             parentId: parentID, index: index, node: .raw(markup: markup, imports: content.imports ?? []),
             undoActionName: String(localized: "Paste"))
