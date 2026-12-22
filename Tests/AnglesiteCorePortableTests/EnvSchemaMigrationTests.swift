@@ -80,10 +80,16 @@ struct EnvSchemaMigrationTests {
         try fixture.write(Self.schema, to: ".env.schema", in: fixture.source)
         #expect(fixture.apply().isEmpty)
 
+        // The scaffold's `.gitignore` has no exception line, so the first refresh adds it.
         let newer = Self.schema + "TOKEN=\n"
         try fixture.write(newer, to: ".env.schema", in: fixture.template)
-        #expect(fixture.apply() == [".env.schema"])
+        #expect(fixture.apply() == [".gitignore", ".env.schema"])
         #expect(fixture.read(".env.schema") == newer)
+
+        let newest = newer + "SECRET=\n"
+        try fixture.write(newest, to: ".env.schema", in: fixture.template)
+        #expect(fixture.apply() == [".env.schema"])
+        #expect(fixture.read(".env.schema") == newest)
     }
 
     @Test("the owner's own file, or one they changed or deleted, is left alone")
