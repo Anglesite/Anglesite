@@ -110,6 +110,15 @@ struct OwnerFacingCopyTests {
         #expect(detail.contains("settings.plist"))
     }
 
+    @Test("a page inspector save failure says what is safe and keeps the error in detail (#2292)")
+    func pageSaveFailure() throws {
+        let failure = OwnerFacingCopy.pageSaveFailure(PathError())
+        #expect(failure.summary == "Anglesite couldn't save your changes to this page. Your published site is unchanged.")
+        #expect(!failure.summary.contains("settings.plist"))
+        let detail = try #require(failure.detail)
+        #expect(detail.contains("settings.plist"))
+    }
+
     @Test("failure(_:) with no error has nothing to disclose")
     func failureWithoutError() {
         let failure = OwnerFacingCopy.failure("Nothing is waiting to publish.")
