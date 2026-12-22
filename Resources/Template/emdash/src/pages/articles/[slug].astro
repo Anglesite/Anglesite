@@ -64,6 +64,9 @@ const human = view.publishDate?.toLocaleDateString("en-US", {
   license={license}
   documentPath={permalink}
   image={view.image}
+  ogType="article"
+  publishedTime={view.publishDate}
+  modifiedTime={view.updated}
 >
   {jsonLd && <Schema slot="head" item={jsonLd} />}
   <article class="h-entry">

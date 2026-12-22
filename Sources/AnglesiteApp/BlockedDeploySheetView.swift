@@ -8,7 +8,8 @@ import AnglesiteCore
 /// no override button. Its actions only dismiss it ("Later"), go to the problem — a finding on a
 /// page gets a "Show the Page" button that closes the sheet and opens that page (#2288) — or
 /// repair it where the scan says the app may (#2306): "Remove It" keeps an environment file out
-/// of what Anglesite sends, and "Make It a Link" opens the page and makes an email a link. A
+/// of what Anglesite sends, and "Make It a Link" opens the page and makes an email a link. An
+/// advisory can have a repair too: "Fix Punctuation" on the opt-in typography check (#2557). A
 /// repair never retries the publish or backup; the owner does that when ready. The one
 /// exception is the snapshot (#2350): an environment file in earlier saved versions has no
 /// repair that keeps history, so its button *is* the retry — it backs up or publishes again,
@@ -67,6 +68,8 @@ struct BlockedDeploySheetView: View {
     /// earlier versions (#2350): closes the sheet and runs the backup or publish again as a
     /// snapshot. `nil` hides the button (a deploy sends no saved versions).
     var onSnapshot: (() -> Void)? = nil
+    /// "Fix Punctuation" on the opt-in typography advisory (#2557). `nil` hides the button.
+    var onFixPunctuation: ((String) async -> TypesetSourceRepair.Outcome)? = nil
     let onDismiss: () -> Void
 
     var body: some View {
@@ -80,7 +83,8 @@ struct BlockedDeploySheetView: View {
                     ForEach(Array(failures.enumerated()), id: \.offset) { _, failure in
                         FindingCard(
                             finding: OwnerFacingCopy.gate(failure), severity: .blocker, context: context,
-                            onShowPage: onShowPage, onRemoveFile: onRemoveFile, onSnapshot: onSnapshot)
+                            onShowPage: onShowPage, onRemoveFile: onRemoveFile, onSnapshot: onSnapshot,
+                            onFixPunctuation: nil)
                     }
                     if !warnings.isEmpty {
                         Divider().padding(.vertical, 4)
@@ -92,7 +96,8 @@ struct BlockedDeploySheetView: View {
                         ForEach(Array(warnings.enumerated()), id: \.offset) { _, warning in
                             FindingCard(
                                 finding: OwnerFacingCopy.gate(warning), severity: .advisory, context: context,
-                                onShowPage: onShowPage, onRemoveFile: nil, onSnapshot: nil)
+                                onShowPage: onShowPage, onRemoveFile: nil, onSnapshot: nil,
+                                onFixPunctuation: onFixPunctuation)
                         }
                     }
                 }
@@ -149,6 +154,7 @@ private struct FindingCard: View {
     let onShowPage: ((BlockedFindingTarget) -> Void)?
     let onRemoveFile: ((String) async -> IgnoreFileRepair.Outcome)?
     let onSnapshot: (() -> Void)?
+    let onFixPunctuation: ((String) async -> TypesetSourceRepair.Outcome)?
 
     /// Where "Remove It" is (#2306). Kept per card: the sheet's findings don't change while it's
     /// open, and the next publish or backup scans again.
@@ -211,6 +217,8 @@ extension FindingCard {
                 }
             case .ignoreFile(let path)?:
                 if let onRemoveFile { removeControl(path: path, onRemoveFile: onRemoveFile) }
+            case .typesetSource(let path)?:
+                if let onFixPunctuation { FixPunctuationButton(path: path, onFix: onFixPunctuation) }
             case .snapshotBackup?:
                 if let onSnapshot {
                     switch context {
@@ -286,9 +294,15 @@ extension FindingCard {
         ],
         warnings: [
             .init(category: .missingOgImage, message: "dist/blog/index.html lacks og:image", file: "dist/blog/index.html"),
+            .init(
+                category: .typographySource,
+                message: "src/content/blog/hello.md has 3 punctuation marks the build fixes when it publishes, starting at line 4 (\" → “).",
+                file: "src/content/blog/hello.md", location: .init(line: 4, column: 10, excerpt: "\" → “"),
+                fix: .typesetSource),
         ],
         onShowPage: { _ in },
         onRemoveFile: { _ in .repaired },
+        onFixPunctuation: { _ in .repaired },
         onDismiss: {}
     )
 }

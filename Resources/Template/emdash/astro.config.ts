@@ -152,8 +152,8 @@ function templateAliases(): Array<{ find: string | RegExp; replacement: string }
  * The copy is taken when this config loads, so it is only a fallback: a dev server, and the
  * `astro build` prerender, still read the files themselves, and a Worker sees an edit after the
  * next build and deploy. Each module that reads a value declares its global (`declare const` in
- * `scripts/config.ts`, `scripts/typography.ts` and `src/lib/utm-codes.ts`), so `astro check`
- * passes in the site too.
+ * `scripts/config.ts`, `scripts/typography-settings.ts` and `src/lib/utm-codes.ts`), so
+ * `astro check` passes in the site too.
  */
 function bundledSiteFiles(): Record<string, string> {
   const files = {

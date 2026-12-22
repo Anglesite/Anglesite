@@ -51,6 +51,22 @@ struct AppleScriptCommandServiceTests {
         #expect(dialog == "Published to https://example.com.")
     }
 
+    @Test("deploy refuses to replace an earlier version, even with the opt-in (#2604)")
+    func deployKeepsEarlierVersion() async throws {
+        let fixture = try await Fixture()
+        let earlier = EarlierVersionOnShow(publishedAt: Date(timeIntervalSince1970: 1_800_000_000), newerWorkConfirmed: true)
+        let service = fixture.service(
+            operations: FakeSiteOperations(
+                earlierVersion: earlier,
+                deployResult: .succeeded(url: URL(string: "https://example.com")!, duration: 1)))
+
+        let refused = AppleScriptCommandService.CommandError.showingEarlierVersion("Alpha", earlier)
+        await #expect(throws: refused) {
+            _ = try await service.deploySite("Alpha", allowingUnattended: true)
+        }
+        #expect(AppleScriptCommandService.scriptErrorMessage(for: refused).contains("Nothing was published."))
+    }
+
     @Test("script error text keeps command errors and hides other errors' raw text (#2292)")
     func scriptErrorMessage() {
         typealias Service = AppleScriptCommandService
@@ -234,11 +250,13 @@ struct AppleScriptCommandServiceTests {
 }
 
 private struct FakeSiteOperations: SiteOperationsService {
+    var earlierVersion: EarlierVersionOnShow?
     var deployResult: DeployCommand.Result = .failed(reason: "unstubbed deploy", exitCode: nil)
     var backupResult: BackupCommand.Result = .failed(reason: "unstubbed backup", exitCode: nil)
     var auditResult: AuditCommand.Result = .failed(reason: "unstubbed audit", exitCode: nil, logTail: [])
 
     func site(id: String) async -> SiteStore.Site? { nil }
+    func earlierVersionOnShow(site: SiteStore.Site) async -> EarlierVersionOnShow? { earlierVersion }
     func deploy(site: SiteStore.Site, onProgress: ProgressHandler?) async -> DeployCommand.Result { deployResult }
     func backup(site: SiteStore.Site, onProgress: ProgressHandler?) async -> BackupCommand.Result { backupResult }
     func audit(site: SiteStore.Site, onProgress: ProgressHandler?) async -> AuditCommand.Result { auditResult }

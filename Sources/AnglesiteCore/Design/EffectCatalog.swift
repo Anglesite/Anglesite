@@ -135,8 +135,16 @@ public struct EffectCatalog: Sendable {
 
     // MARK: - Search (#2180)
 
+    /// Words that say nothing about how an effect looks. The later rows are what owners wrap a
+    /// description in ("make my page look like…"). Counting those as matches would list unrelated
+    /// effects and hide that nothing was found (#2171).
     private static let stopWords: Set<String> = [
         "a", "an", "and", "at", "by", "for", "in", "is", "it", "its", "my", "of", "on", "one", "the", "to", "with",
+        "are", "as", "be", "can", "do", "does", "from", "has", "have", "i", "me", "or", "our", "so", "that", "their",
+        "them", "there", "these", "they", "this", "those", "we", "when", "where", "which", "while", "you", "your",
+        "feel", "feeling", "feels", "kind", "like", "look", "looking", "looks", "make", "makes", "making", "need",
+        "needs", "please", "show", "showing", "shows", "some", "something", "sort", "thing", "things", "want", "wants",
+        "effect", "effects", "page", "pages", "website",
     ]
 
     /// Folds case/diacritics, splits on non-alphanumerics, drops stop words, and lightly stems.

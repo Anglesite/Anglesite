@@ -441,6 +441,27 @@ public enum DeployCoordinator {
         return lastDeployedUsername != resolvedUsername
     }
 
+    /// The handle change this publish would make that the owner hasn't confirmed, or `nil` when it
+    /// can go ahead — the disk and network half of
+    /// ``DeployCoordinator/activityPubHandleRenameNeedsConfirmation(lastDeployedUsername:resolvedUsername:isLocked:acknowledgedUsername:)``.
+    /// `DeployModel` asks the owner; ``SiteOperations``, with no one to ask, stops the publish
+    /// (#2606). Call it only when the ActivityPub worker is active. Followers are looked up only
+    /// when the handle did change.
+    public static func unconfirmedActivityPubHandleRename(
+        settings: SiteSettings, siteDirectory: URL, configDirectory: URL
+    ) async -> (from: String, to: String)? {
+        let resolved = resolveEffectiveActivityPubUsername(siteDirectory: siteDirectory)
+        guard let from = settings.lastDeployedAPUsername, let to = resolved,
+            activityPubHandleRenameNeedsConfirmation(
+                lastDeployedUsername: from, resolvedUsername: to, isLocked: true,
+                acknowledgedUsername: settings.activityPubHandleRenameAcknowledged)
+        else { return nil }
+        // An unresolvable site URL doesn't skip the check — see `isActivityPubHandleLocked`.
+        let siteURL = resolveSiteURL(siteDirectory: siteDirectory).flatMap(URL.init(string:))
+        guard await isActivityPubHandleLocked(siteURL: siteURL, configDirectory: configDirectory) else { return nil }
+        return (from: from, to: to)
+    }
+
     /// Persists the newly-provisioned Cloudflare resources and advances the `lastDeployedWorkerIDs`
     /// baseline to `effectiveActiveIDs` (#709) after a successful provision — the diff baseline
     /// `WorkerActivation.removedIDs` compares the *next* deploy's plan against. Best-effort, like

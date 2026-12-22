@@ -27,6 +27,7 @@ interface HentryFields {
   summary?: string;
   caption?: string;
   publishDate?: Date;
+  updated?: Date;
   image?: string;
   images?: string[];
   tags?: string[];
@@ -52,6 +53,9 @@ const iso = d.publishDate ? d.publishDate.toISOString() : undefined;
 const human = d.publishDate
   ? d.publishDate.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" })
   : undefined;
+// Only articles are long-form pages with an `updated` date, so only they carry Open Graph's
+// `article:` tags; every other collection stays a plain "website" page (#1995).
+const isArticle = entry.collection === "articles";
 const images: string[] = Array.isArray(d.images) ? d.images : [];
 const tags: string[] = Array.isArray(d.tags) ? d.tags : [];
 
@@ -88,6 +92,9 @@ const repostCite = cited(d.repostOf);
   typography={d.typography}
   documentPath={Astro.url.pathname}
   image={d.image ?? images[0]}
+  ogType={isArticle ? "article" : undefined}
+  publishedTime={isArticle ? d.publishDate : undefined}
+  modifiedTime={isArticle ? d.updated : undefined}
 >
   {jsonLd && <Schema slot="head" item={jsonLd} />}
   <article class="h-entry">

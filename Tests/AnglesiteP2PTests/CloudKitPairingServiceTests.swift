@@ -108,9 +108,9 @@ struct CloudKitPairingServiceLifecycleTests {
 
         await service.stopObserving()
         // Let any in-flight iteration finish before sampling, so the baseline isn't racy.
-        try await Task.sleep(for: .milliseconds(50))
+        try await Task.sleep(for: .milliseconds(50))  // sleep-is-subject: let a tick already in flight land; there is no event for it
         let settled = await service.pollCount
-        try await Task.sleep(for: .milliseconds(100))
+        try await Task.sleep(for: .milliseconds(100))  // sleep-is-subject: negative assertion, no event to wait for
 
         #expect(await service.isObserving == false)
         #expect(await service.pollCount == settled)
@@ -129,7 +129,7 @@ struct CloudKitPairingServiceLifecycleTests {
         // guessing how long it takes under load.
         try await waitUntil("cancellation to stop the poll loop") { await service.isObserving == false }
         let settled = await service.pollCount
-        try await Task.sleep(for: .milliseconds(100))
+        try await Task.sleep(for: .milliseconds(100))  // sleep-is-subject: negative assertion, no event to wait for
 
         #expect(await service.isObserving == false)
         #expect(await service.pollCount == settled)
@@ -191,7 +191,7 @@ struct CloudKitPairingServiceTests {
                 return nil
             }
             group.addTask {
-                try? await Task.sleep(for: timeout)
+                try? await Task.sleep(for: timeout)  // sleep-is-subject: the timeout side of a race against real CloudKit
                 return nil
             }
             let first = await group.next() ?? nil

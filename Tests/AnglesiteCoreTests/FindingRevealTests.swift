@@ -74,6 +74,29 @@ struct FindingRepairTests {
         #expect(FindingRepair(fix: failure.fix, file: failure.file, page: nil, reveal: nil) == .snapshotBackup)
     }
 
+    @Test("a typeset-source fix on a Markdown file under src/ is Fix Punctuation (#2557)")
+    func typesetSource() {
+        #expect(FindingRepair(fix: .typesetSource, file: "src/content/blog/hello.md", page: nil, reveal: nil)
+            == .typesetSource(path: "src/content/blog/hello.md"))
+        #expect(FindingRepair(fix: .typesetSource, file: "./src/pages/about.mdx", page: nil, reveal: nil)
+            == .typesetSource(path: "src/pages/about.mdx"))
+        for bad in ["src/../README.md", "README.md", "src/lib/rsl.ts", "/src/a.md", nil] as [String?] {
+            #expect(FindingRepair(fix: .typesetSource, file: bad, page: nil, reveal: nil) == nil, "\(bad ?? "nil")")
+        }
+    }
+
+    @Test("an advisory's typeset-source fix and category decode from the scan's report (#2557)")
+    func typesetSourceDecodes() throws {
+        let json = #"{"version":1,"ok":true,"failures":[],"warnings":[{"severity":"warning","category":"typography-source","message":"m","file":"src/content/blog/a.md","location":{"line":4,"column":10,"excerpt":"\" → “"},"fix":"typeset-source"}]}"#
+        guard case .passed(let warnings) = PreDeployCheck.parse(output: json, exitCode: 0) else {
+            Issue.record("expected .passed")
+            return
+        }
+        #expect(warnings.map(\.category) == [.typographySource])
+        #expect(warnings.map(\.fix) == [.typesetSource])
+        #expect(warnings.first?.location == .init(line: 4, column: 10, excerpt: "\" → “"))
+    }
+
     @Test("no fix, or one this build doesn't know, offers no repair")
     func noRepair() {
         #expect(FindingRepair(fix: nil, file: ".env", page: nil, reveal: nil) == nil)

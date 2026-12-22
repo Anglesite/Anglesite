@@ -68,7 +68,58 @@ struct PublishCancellationTests {
         #expect(canceled.state == .canceled)
     }
 
+    @Test("A Cancel runs the stop once, and only when it takes effect")
+    func cancelRunsStopOnce() {
+        let stops = CommitCounter()
+        let gate = PublishCancellation()
+        gate.onCancel { stops.increment() }
+        gate.requestCancel()
+        #expect(stops.value == 0)
+        gate.openForCancel()
+        gate.requestCancel()
+        gate.requestCancel()
+        #expect(stops.value == 1)
+    }
+
+    @Test("A Cancel that can't be repeated waits for the build, and is refused once the upload has started (#2616)")
+    func cancelOnceAllowed() {
+        let stops = CommitCounter()
+        let early = PublishCancellation()
+        early.onCancel { stops.increment() }
+        early.requestCancelOnceAllowed()
+        #expect(early.state == .waiting)
+        #expect(stops.value == 0)
+        early.openForCancel()
+        #expect(early.isCanceled)
+        #expect(stops.value == 1)
+
+        let building = PublishCancellation()
+        building.openForCancel()
+        building.requestCancelOnceAllowed()
+        #expect(building.isCanceled)
+
+        let late = PublishCancellation()
+        late.openForCancel()
+        #expect(late.commitToPublish())
+        late.requestCancelOnceAllowed()
+        #expect(late.state == .committed)
+    }
+
     // MARK: DeployCommand
+
+    @Test("A Cancel from before the build stops the publish before it builds anything (#2616)")
+    func cancelBeforeBuild() async {
+        let gate = PublishCancellation()
+        gate.requestCancelOnceAllowed()
+        let executor = CancellingExecutor(cancelDuring: nil)
+        let target = RecordingTarget()
+        let result = await PublishCancellation.$current.withValue(gate) {
+            await deploy(executor: executor, target: target)
+        }
+        #expect(result == .failed(reason: PublishCancellation.canceledReason, exitCode: nil))
+        #expect(executor.steps().isEmpty)
+        #expect(target.publishCount() == 0)
+    }
 
     @Test("Cancel during the build stops the publish: no safety check, no upload")
     func cancelDuringBuild() async {

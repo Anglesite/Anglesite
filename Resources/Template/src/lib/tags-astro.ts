@@ -1,6 +1,7 @@
 import { getCollection } from "astro:content";
 import { TAGGED_COLLECTIONS } from "./collections.ts";
 import type { TaggedEntry } from "./tags.ts";
+import { siteTypesetter, typesetFields } from "./typeset-text.ts";
 
 /**
  * Fetches every entry across `TAGGED_COLLECTIONS` that carries at least one tag, flattened into
@@ -14,8 +15,12 @@ import type { TaggedEntry } from "./tags.ts";
  * Drafts are excluded in PROD, matching `blog/index.astro` and `[collection]/[...slug].astro`'s
  * convention — a draft's tags shouldn't surface (or inflate counts) on a page whose own entry
  * page isn't built.
+ *
+ * Each entry's title, summary and caption are typeset by its language (#2605), like the entry's
+ * own page. Its body, which a tag page may cut an excerpt from, is left as written.
  */
 export async function collectTaggedEntries(): Promise<TaggedEntry[]> {
+  const typeset = await siteTypesetter();
   const entries: TaggedEntry[] = [];
   for (const collection of TAGGED_COLLECTIONS) {
     const items = await getCollection(collection, ({ data }) =>
@@ -31,16 +36,22 @@ export async function collectTaggedEntries(): Promise<TaggedEntry[]> {
       };
       const tags = Array.isArray(data.tags) ? data.tags : [];
       if (tags.length === 0) continue;
-      entries.push({
-        id: item.id,
-        collection,
-        tags,
-        title: data.title,
-        summary: data.summary,
-        caption: data.caption,
-        body: item.body,
-        publishDate: data.publishDate,
-      });
+      entries.push(
+        typesetFields(
+          {
+            id: item.id,
+            collection,
+            tags,
+            title: data.title,
+            summary: data.summary,
+            caption: data.caption,
+            body: item.body,
+            publishDate: data.publishDate,
+          },
+          item.data as { lang?: unknown; typography?: unknown },
+          typeset,
+        ),
+      );
     }
   }
   return entries;

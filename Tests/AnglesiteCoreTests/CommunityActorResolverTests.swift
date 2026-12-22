@@ -63,6 +63,66 @@ struct CommunityActorResolverTests {
         #expect(await fake.requestedURLs.count == 1)
     }
 
+    // resolveActorID (#2568): the "Moved from" list needs only the actor IRI.
+
+    @Test("resolveActorID takes a handle's IRI from webfinger, without fetching the actor document")
+    func resolveActorIDStopsAtWebfinger() async throws {
+        let fake = FakeTransport([
+            "https://mastodon.social/.well-known/webfinger?resource=acct:alice@mastodon.social": (200, """
+                {"links":[
+                  {"rel":"http://webfinger.net/rel/profile-page","type":"text/html","href":"https://mastodon.social/@alice"},
+                  {"rel":"self","type":"application/activity+json","href":"https://mastodon.social/users/alice"}
+                ]}
+                """),
+        ])
+
+        let actorID = try await CommunityActorResolver(transport: fake.transport).resolveActorID(" @alice@mastodon.social ")
+
+        #expect(actorID == "https://mastodon.social/users/alice")
+        #expect(await fake.requestedURLs.count == 1)
+    }
+
+    @Test("resolveActorID turns a profile address, with or without https://, into the actor's id",
+          arguments: ["https://mastodon.social/@alice", "mastodon.social/@alice"])
+    func resolveActorIDFromProfileAddress(input: String) async throws {
+        let fake = FakeTransport([
+            "https://mastodon.social/@alice": (200, #"{"id":"https://mastodon.social/users/alice","type":"Person"}"#),
+        ])
+
+        let actorID = try await CommunityActorResolver(transport: fake.transport).resolveActorID(input)
+
+        #expect(actorID == "https://mastodon.social/users/alice")
+    }
+
+    @Test("resolveActorID keeps the server's own spelling of an IRI that isn't plain ASCII")
+    func resolveActorIDKeepsServerSpelling() async throws {
+        let jose = "https://old.example/users/jos\u{E9}"
+        let fake = FakeTransport([
+            "https://old.example/.well-known/webfinger?resource=acct:jose@old.example": (200, """
+                {"links":[{"rel":"self","type":"application/activity+json","href":"\(jose)"}]}
+                """),
+            "https://old.example/@jose": (200, #"{"id":"\#(jose)","type":"Person"}"#),
+        ])
+        let resolver = CommunityActorResolver(transport: fake.transport)
+
+        #expect(try await resolver.resolveActorID("@jose@old.example") == jose)
+        #expect(try await resolver.resolveActorID("https://old.example/@jose") == jose)
+    }
+
+    @Test("resolveActorID rejects a name with no server and an insecure address, without a request")
+    func resolveActorIDRejectsBadInput() async throws {
+        let fake = FakeTransport([:])
+        let resolver = CommunityActorResolver(transport: fake.transport)
+
+        await #expect(throws: CommunityActorResolverError.invalidHandle) {
+            _ = try await resolver.resolveActorID("alice")
+        }
+        await #expect(throws: CommunityActorResolverError.insecureURL) {
+            _ = try await resolver.resolveActorID("http://mastodon.social/@alice")
+        }
+        #expect(await fake.requestedURLs.isEmpty)
+    }
+
     /// The actor document's `id` is attacker-controlled content (the remote server writes it, not
     /// the transport layer), so an insecure self-declared `id` must be rejected exactly like an
     /// insecure fetch URL or redirect — it's the same trust boundary, just expressed in the body

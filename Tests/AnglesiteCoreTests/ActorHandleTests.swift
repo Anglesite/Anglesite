@@ -29,6 +29,14 @@ struct ActorHandleTests {
         #expect(ActorHandle.derive(from: actor) == nil)
     }
 
+    @Test("returns nil for a newer Mastodon IRI, whose last segment is a number and not the name (#2568)")
+    func returnsNilForNumericMastodonPath() throws {
+        let numeric = try #require(URL(string: "https://mastodon.social/ap/users/115790224489321651"))
+        #expect(ActorHandle.derive(from: numeric) == nil)
+        let named = try #require(URL(string: "https://example.social/ap/users/alice"))
+        #expect(ActorHandle.derive(from: named) == "@alice@example.social")
+    }
+
     @Test("returns nil when the IRI has no path segments")
     func returnsNilForBareHost() throws {
         let actor = try #require(URL(string: "https://example.com"))

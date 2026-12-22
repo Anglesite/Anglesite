@@ -64,3 +64,34 @@ test("a rule switched off in anglesite.json is not applied", async () => {
   assert.match(html, /\u201Chi\u201D/);
   assert.doesNotMatch(html, /\u2014/);
 });
+
+/** A loader for packages that aren't installed: Node's own "not found" error, as on an older site. */
+const notInstalled = () =>
+  import(/* @vite-ignore */ ["no-such-package", "2605"].join("-")) as Promise<never>;
+
+test("without the packages, pages are left as typed, with one warning per build (#2605)", async () => {
+  const warnings: string[] = [];
+  const processor = await createMarkdownProcessor({
+    smartypants: false,
+    syntaxHighlight: false,
+    remarkPlugins: [[remarkTypography, { siteLang: "en", config: undefined, warn: (m: string) => warnings.push(m), load: notInstalled }]],
+  });
+  const first = (await processor.render('She said "it\'s -- fine..."', { frontmatter: {} })).code;
+  const second = (await processor.render('"Again" -- here', { frontmatter: { lang: "de" } })).code;
+  assert.equal(first, '<p>She said "it\'s -- fine..."</p>');
+  assert.equal(second, '<p>"Again" -- here</p>');
+  assert.equal(warnings.length, 1, warnings.join("\n"));
+  assert.match(warnings[0], /hasn't installed polytypo and remark-polytypo yet/);
+});
+
+test("a site or page with typography off doesn't load the packages", async () => {
+  let loads = 0;
+  const load = () => {
+    loads += 1;
+    return notInstalled();
+  };
+  const html = await render('"hi" -- ok', { siteLang: "en", config: { enabled: false }, load });
+  const optedOut = await render('"hi" -- ok', { siteLang: "en", config: undefined, load }, { typography: false });
+  assert.equal(loads, 0);
+  assert.doesNotMatch(html + optedOut, /[\u201C\u2014]/);
+});

@@ -139,7 +139,8 @@ export interface WorkerEnv extends IndieAuthEnv {
    * degrade gracefully (503 / ack-without-work) rather than throwing. Provisioning wires them —
    * a Cloudflare Queue for async verification, a D1 database for the verified-mention inbox, and
    * the site's canonical origin (the `queue` consumer has no request to derive it from).
-   * See `WorkerComposition.generateWranglerToml` (Swift) for the binding generation.
+   * See `WorkerComposition.generateWranglerToml` (Swift) for the binding generation. `SITE_URL` is
+   * set for every site with a social feature, once the site has an address.
    */
   WEBMENTION_QUEUE?: Queue<WebmentionJob>;
   WEBMENTION_INBOX?: D1Database;
@@ -184,6 +185,8 @@ export interface WorkerEnv extends IndieAuthEnv {
    * resolved against the serving origin at request time (`resolveApIcon` below), surfaced as
    * the actor document's `icon`; the app defaults it to the site's `apple-touch-icon.png`.
    * Unset (or unusable) means no `icon`, and every platform shows its placeholder avatar.
+   * `AP_ALSO_KNOWN_AS` is a comma-joined list of the owner's old accounts, as actor IRIs (#2568) —
+   * see `resolveAlsoKnownAs` below. Unset means the actor document has no `alsoKnownAs`.
    * See `WorkerComposition.generateWranglerToml` (Swift) for the binding generation.
    */
   ACTOR?: DurableObjectNamespace<ActivityPubObject>;
@@ -195,6 +198,7 @@ export interface WorkerEnv extends IndieAuthEnv {
   AP_MODERATORS?: string;
   AP_USERNAME?: string;
   AP_ICON?: string;
+  AP_ALSO_KNOWN_AS?: string;
   /**
    * Solid-OIDC signing key (V-storage, identity layer for `@dwk/solid-pod`). Optional: a site
    * that hasn't provisioned Solid-OIDC has none of it bound, and every `/oidc/*` route degrades
@@ -1515,7 +1519,7 @@ async function sendPostWebmentions(
 }
 
 async function notifyFeedSubscribers(env: WorkerEnv): Promise<SyndicationOutcome["websub"]> {
-  const origin = websubOrigin(env);
+  const origin = siteOrigin(env);
   if (!env.WEBSUB_QUEUE || !env.WEBSUB_DB || !origin) return "unavailable";
   const notify = createPublishNotifier(websubConfig(origin));
   const websubEnv: WebSubEnv = { WEBSUB_DB: env.WEBSUB_DB, WEBSUB_QUEUE: env.WEBSUB_QUEUE };
@@ -1609,9 +1613,25 @@ export function resolveApIcon(env: WorkerEnv, baseUrl: string): string | undefin
 }
 
 /**
+ * The owner's old accounts from `env.AP_ALSO_KNOWN_AS` (#2568), for the actor's `alsoKnownAs`.
+ * Mastodon moves followers here only from an account on this list. Each IRI is passed through as
+ * written, because peers compare it as an exact string. An entry that is not an absolute
+ * `http(s)` URL is dropped: `.site-config` is hand-editable, and `@dwk/activitypub` throws on a
+ * bad alias, which would take the whole actor down. No usable entry yields `undefined`.
+ */
+export function resolveAlsoKnownAs(env: WorkerEnv): string[] | undefined {
+  const aliases = (env.AP_ALSO_KNOWN_AS ?? "")
+    .split(",")
+    .map((iri) => iri.trim())
+    .filter((iri) => URL.canParse(iri) && /^https?:$/.test(new URL(iri).protocol));
+  return aliases.length > 0 ? [...new Set(aliases)] : undefined;
+}
+
+/**
  * Exported for `worker.test.ts` — a pure, synchronous mapping from `env` to
- * `@dwk/activitypub`'s config shape, so the `AP_ACTOR_TYPE`/`AP_MODERATORS` wiring (V-5.1b, #907)
- * and the `AP_ICON` avatar (#1771) are testable without standing up a real Durable Object.
+ * `@dwk/activitypub`'s config shape, so the `AP_ACTOR_TYPE`/`AP_MODERATORS` wiring (V-5.1b, #907),
+ * the `AP_ICON` avatar (#1771) and the `AP_ALSO_KNOWN_AS` list (#2568) are testable without
+ * standing up a real Durable Object.
  */
 export function activityPubConfig(request: Request, env: WorkerEnv): ActivityPubConfig | null {
   if (!env.ACTOR || !env.AP_PRIVATE_KEY || !env.AP_PUBLIC_KEY) return null;
@@ -1627,6 +1647,7 @@ export function activityPubConfig(request: Request, env: WorkerEnv): ActivityPub
       // @dwk/activitypub renders this as `icon: { type: "Image", url }` and omits `icon`
       // entirely when undefined.
       icon: resolveApIcon(env, baseUrl),
+      alsoKnownAs: resolveAlsoKnownAs(env),
     },
     // Only meaningful for a Group actor — @dwk/activitypub ignores this for a Person, but the
     // check here also guards against a stray AP_MODERATORS on an otherwise-Person site.
@@ -1863,14 +1884,14 @@ function websubConfig(origin: string): WebSubConfig {
 }
 
 /**
- * The canonical origin WebSub topics are keyed on, or `null` when `SITE_URL` isn't provisioned
- * or isn't a valid URL. Both the hub route and the queue consumer require this — subscriptions
- * are keyed on exact topic URLs, and a hub that fell back to the request's origin could accept
- * a subscription the queue consumer (which has no request to derive an origin from, and always
- * requires `SITE_URL`) would then silently never fan out to. Failing the hub route closed here
- * keeps both sides of the same feature agreeing on what "provisioned" means.
+ * The site's canonical origin, or `null` when `SITE_URL` isn't provisioned or isn't a valid URL.
+ * WebSub's hub route and queue consumer both require this — subscriptions are keyed on exact topic
+ * URLs, and a hub that fell back to the request's origin could accept a subscription the queue
+ * consumer (which has no request to derive an origin from, and always requires `SITE_URL`) would
+ * then silently never fan out to. Failing the hub route closed here keeps both sides of the same
+ * feature agreeing on what "provisioned" means.
  */
-function websubOrigin(env: WorkerEnv): string | null {
+function siteOrigin(env: WorkerEnv): string | null {
   if (!env.SITE_URL) return null;
   try {
     return new URL(env.SITE_URL).origin;
@@ -1888,10 +1909,10 @@ function websubOrigin(env: WorkerEnv): string | null {
  * consumer fetches the feed once and POSTs it to every verified subscriber, HMAC-signing
  * the body (`X-Hub-Signature`) for subscribers that registered a secret. Returns 503 when
  * the hub isn't provisioned for this site (no queue/store binding, or no canonical `SITE_URL`
- * — see `websubOrigin`), mirroring `handleWebmentionReceive`'s degrade-gracefully contract.
+ * — see `siteOrigin`), mirroring `handleWebmentionReceive`'s degrade-gracefully contract.
  */
 function handleWebSubHub(request: Request, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
-  const origin = websubOrigin(env);
+  const origin = siteOrigin(env);
   if (!env.WEBSUB_QUEUE || !env.WEBSUB_DB || !origin) {
     return Promise.resolve(new Response("WebSub hub is not configured", { status: 503 }));
   }
@@ -1913,7 +1934,7 @@ function handleWebSubQueue(
   env: WorkerEnv,
   ctx: ExecutionContext,
 ): Promise<void> {
-  const origin = websubOrigin(env);
+  const origin = siteOrigin(env);
   if (!env.WEBSUB_QUEUE || !env.WEBSUB_DB || !origin) {
     return Promise.resolve();
   }
@@ -2108,61 +2129,134 @@ export async function handleInbox(
   return new Response(null, { status: 202 });
 }
 
+/** One endpoint of a live API, as an RFC 9727 linkset member. */
+interface APILink {
+  anchor: string;
+  "service-desc": { href: string }[];
+}
+
+/** An API this Worker serves for the site right now, described once for both catalogs. */
+interface LiveAPI {
+  /** Stable name for the AI Catalog identifier. Never change one: registries key entries on it. */
+  name: string;
+  displayName: string;
+  description: string;
+  /** What a person might ask an agent for that this API answers; ARD asks for 2 to 5. */
+  representativeQueries: string[];
+  links: APILink[];
+}
+
 /**
- * RFC 9727 API Catalog (#1659) — one of Cloudflare's Agent Readiness checks (#1278/#1326).
- * Advertises whichever of this site's agent-usable APIs are actually live as a
- * `linkset+json` document at `/.well-known/api-catalog`. Each entry's gate mirrors the exact
- * "actually live" binding check its own handler already performs (`handleWebmentionReceive`,
+ * The site's agent-usable APIs that are actually live. Each gate mirrors the exact "actually live"
+ * binding check the API's own handler already performs (`handleWebmentionReceive`,
  * `handleMicropub`, `handleWebSubHub`, `activityPubConfig`), so an un-provisioned protocol never
- * appears here — the catalog can never advertise capability this Worker doesn't actually serve.
+ * appears here — a catalog can never advertise capability this Worker doesn't actually serve.
  * IndieAuth is unconditional, mirroring `handleOAuthProtectedResourceMetadata`'s own reasoning:
- * its endpoints are always live for every site.
+ * its endpoints are always live for every site. `baseUrl` is the origin to name them on.
  */
-function handleApiCatalog(request: Request, env: WorkerEnv): Response {
-  const baseUrl = new URL(request.url).origin;
-  const serviceDesc = (href: string) => [{ href }];
-  const linkset: Record<string, unknown>[] = [
+function liveAPIs(baseUrl: string, request: Request, env: WorkerEnv): LiveAPI[] {
+  const host = new URL(baseUrl).hostname;
+  const link = (path: string, specification: string): APILink => ({
+    anchor: `${baseUrl}${path}`,
+    "service-desc": [{ href: specification }],
+  });
+  const apis: LiveAPI[] = [
     {
-      anchor: `${baseUrl}/.well-known/oauth-authorization-server`,
-      "service-desc": serviceDesc("https://indieauth.spec.indieweb.org/"),
+      name: "indieauth",
+      displayName: "IndieAuth sign-in",
+      description: `Lets the owner of ${host} sign in to other apps with their website address.`,
+      representativeQueries: [
+        `sign in to an app as the owner of ${host}`,
+        `get permission from the owner of ${host} to post to their site`,
+      ],
+      links: [link("/.well-known/oauth-authorization-server", "https://indieauth.spec.indieweb.org/")],
     },
   ];
   if (env.WEBMENTION_QUEUE) {
-    linkset.push({
-      anchor: `${baseUrl}/webmention`,
-      "service-desc": serviceDesc("https://www.w3.org/TR/webmention/"),
+    apis.push({
+      name: "webmention",
+      displayName: "Webmention",
+      description: `Tells ${host} that another web page links to one of its pages.`,
+      representativeQueries: [
+        `tell ${host} that my post links to one of its pages`,
+        `send my reply to a post on ${host}`,
+      ],
+      links: [link("/webmention", "https://www.w3.org/TR/webmention/")],
     });
   }
   if (env.MICROPUB_DB && env.MEDIA && env.AUTH_DB && env.TOKEN_SIGNING_KEY) {
-    linkset.push({
-      anchor: `${baseUrl}/micropub`,
-      "service-desc": serviceDesc("https://www.w3.org/TR/micropub/"),
+    apis.push({
+      name: "micropub",
+      displayName: "Micropub publishing",
+      description: `Lets the owner of ${host} publish and edit posts from other apps, after they sign in.`,
+      representativeQueries: [`publish a note on ${host}`, `post a photo to ${host}`],
+      links: [link("/micropub", "https://www.w3.org/TR/micropub/")],
     });
   }
-  if (env.WEBSUB_QUEUE && env.WEBSUB_DB && websubOrigin(env)) {
-    linkset.push({
-      anchor: `${baseUrl}/websub`,
-      "service-desc": serviceDesc("https://www.w3.org/TR/websub/"),
+  if (env.WEBSUB_QUEUE && env.WEBSUB_DB && siteOrigin(env)) {
+    apis.push({
+      name: "websub",
+      displayName: "WebSub updates",
+      description: `Notifies subscribers when ${host} publishes something new.`,
+      representativeQueries: [
+        `notify me when ${host} publishes a new post`,
+        `subscribe to updates from ${host}`,
+      ],
+      links: [link("/websub", "https://www.w3.org/TR/websub/")],
     });
   }
   if (activityPubConfig(request, env)) {
-    linkset.push(
-      {
-        anchor: `${baseUrl}/users/${ACTIVITYPUB_USERNAME}`,
-        "service-desc": serviceDesc("https://www.w3.org/TR/activitypub/"),
-      },
-      {
-        anchor: `${baseUrl}/.well-known/webfinger`,
-        "service-desc": serviceDesc("https://www.rfc-editor.org/rfc/rfc7033"),
-      },
-      {
-        anchor: `${baseUrl}/.well-known/nodeinfo`,
-        "service-desc": serviceDesc("https://nodeinfo.diaspora.software/"),
-      },
-    );
+    apis.push({
+      name: "activitypub",
+      displayName: "ActivityPub",
+      description: `Lets people on Mastodon and other fediverse services follow ${host}.`,
+      representativeQueries: [`follow ${host} from Mastodon`, `find the fediverse account of ${host}`],
+      links: [
+        link(`/users/${ACTIVITYPUB_USERNAME}`, "https://www.w3.org/TR/activitypub/"),
+        link("/.well-known/webfinger", "https://www.rfc-editor.org/rfc/rfc7033"),
+        link("/.well-known/nodeinfo", "https://nodeinfo.diaspora.software/"),
+      ],
+    });
   }
+  return apis;
+}
+
+/**
+ * RFC 9727 API Catalog (#1659) — one of Cloudflare's Agent Readiness checks (#1278/#1326): the
+ * endpoints in `liveAPIs` as a `linkset+json` document at `/.well-known/api-catalog`.
+ */
+function handleApiCatalog(request: Request, env: WorkerEnv): Response {
+  const linkset = liveAPIs(new URL(request.url).origin, request, env).flatMap((api) => api.links);
   return new Response(JSON.stringify({ linkset }), {
     headers: { "content-type": "application/linkset+json" },
+  });
+}
+
+/**
+ * Agentic Resource Discovery catalog (#1661) at `/.well-known/ai-catalog.json`: the same APIs as
+ * the API Catalog, one searchable entry each. Entry form: https://agenticresourcediscovery.org/
+ *
+ * An entry's artifact is that API's part of the API Catalog, inline. A `url` has to be a document
+ * a registry can fetch, and most of these endpoints only answer a POST.
+ *
+ * Everything names the site's canonical origin, never the requested one: this Worker also answers
+ * on its workers.dev address and `mta-sts.<domain>`, and a registry reads another host as another
+ * publisher. With no canonical origin yet there is no lasting identifier to give, so it's a 404.
+ */
+function handleAiCatalog(request: Request, env: WorkerEnv): Response {
+  const baseUrl = siteOrigin(env);
+  if (!baseUrl) return notFound();
+  const host = new URL(baseUrl).hostname;
+  const entries = liveAPIs(baseUrl, request, env).map(({ name, displayName, description, representativeQueries, links }) => ({
+    identifier: `urn:air:${host}:${name}`,
+    displayName,
+    type: "application/linkset+json",
+    description,
+    representativeQueries,
+    data: { linkset: links },
+  }));
+  return new Response(JSON.stringify({ specVersion: "1.0", host: { displayName: host }, entries }), {
+    headers: { "content-type": "application/ai-catalog+json" },
   });
 }
 
@@ -2200,6 +2294,13 @@ export const ROUTES: readonly WorkerRoute[] = [
     match: "exact",
     methods: ["GET", "HEAD"],
     handler: (request, env) => handleApiCatalog(request, env),
+  },
+  {
+    // Agentic Resource Discovery catalog (#1661) — see handleAiCatalog.
+    path: "/.well-known/ai-catalog.json",
+    match: "exact",
+    methods: ["GET", "HEAD"],
+    handler: (request, env) => handleAiCatalog(request, env),
   },
   {
     // GET renders/redirects the authorization request; POST redeems an authorization code for

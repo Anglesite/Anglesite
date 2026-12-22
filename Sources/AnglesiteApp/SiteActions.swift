@@ -136,8 +136,20 @@ enum SiteActions {
         var existing = fileManager.fileExists(atPath: url.path)
             ? try String(contentsOf: url, encoding: .utf8)
             : ""
-        let lines = Set(existing.split(whereSeparator: \.isNewline).map(String.init))
-        let missing = required.filter { !lines.contains($0) }
+        let lines = existing.split(whereSeparator: \.isNewline).map(String.init)
+        var missing = required.filter { !lines.contains($0) }
+        // The names-only list of the site's secrets is committed (#2374). Git goes by the last
+        // matching line, so this one has to come after `.env*`. A list that holds a value stays
+        // ignored, and so does one that the owner's own line names.
+        let schemaLine = "!/\(EnvSchemaFile.path)"
+        let envLine = lines.lastIndex(of: ".env*")
+        let isListed = envLine.map { lines[$0...].contains(schemaLine) } ?? false
+        if !isListed,
+           !EnvSchemaMigration.ignoresSchemaByName(existing),
+           fileManager.fileExists(atPath: sourceDirectory.appendingPathComponent(EnvSchemaFile.path).path),
+           EnvSchemaFile.isCommittable(EnvSchemaFile.path, sourceDirectory: sourceDirectory) {
+            missing.append(schemaLine)
+        }
         guard !missing.isEmpty else { return }
 
         if !existing.isEmpty && !existing.hasSuffix("\n") { existing += "\n" }

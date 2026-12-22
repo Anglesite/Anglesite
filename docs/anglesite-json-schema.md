@@ -136,21 +136,48 @@ are never changed. Read at build time only (`scripts/typography.ts`); a change n
 
 On by default: a missing `typography` section means on. `"typography": false` is shorthand for
 `{ "enabled": false }`. The owner changes these in the site's Website Settings ▸ Website ▸
-Typography: a switch for the whole site and one checkbox per rule. The app always writes the object
-form with explicit values (`"enabled": true`, not a missing key), because a save merges over the
-file and a missing key would leave an earlier `false` in place; a `"typography": false` it hasn't
-changed stays as written.
+Typography: a switch for the whole site, one checkbox per rule, and the source check. The app
+always writes the object form with explicit values (`"enabled": true`, not a missing key), because a
+save merges over the file and a missing key would leave an earlier `false` in place; a
+`"typography": false` it hasn't changed stays as written.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `enabled` | boolean | `false` turns typography off for the whole site. |
 | `rules` | object | Turns single rules on (`true`) or off (`false`): `quotes`, `apostrophe`, `dashes`, `ellipsis`, `nbsp`, `spaces`, `symbols`, `hyphen`, `ranges`, `quote-punctuation`. All are on by default except `quote-punctuation` (moves a period or comma inside closing quotes, US style). An unknown name or a non-boolean value is ignored with a build warning. |
+| `sourceCheck` | boolean | Off unless `true`. Has the safety check before publishing point out plain punctuation (straight quotes, `--`, `...`) in the site's own Markdown files under `src/content/` and `src/pages/`: one advisory per file, never a blocker (`scripts/typography-source-gate.ts`), not even under `npm run build:ci`, whose `--strict` makes every other warning a failure (`STRICT_EXEMPT_CATEGORIES` in `scripts/pre-deploy-check.ts`). Each advisory offers to fix that one file in place (`npm run typography:fix -- <file>`, or the app's Fix Punctuation button), the one time Anglesite changes the source for typography, and only when the owner asks. Ignored while typography is off. Owner switch: Settings ▸ Website ▸ Typography ▸ "Check my writing for plain quotes before publishing". |
 
 The language is the entry's `lang` frontmatter, else the site's (`.site-config` `LANG`). A
 language polytypo has no rules for gets no changes at all, rather than English rules. Any content
 entry (a blog post, note, article, event and the rest) or a Markdown page under `src/pages/` opts
 out with `typography: false` in its frontmatter and is then shown exactly as written. A missing key
 means on; the app's editors show it as "Site default".
+
+On a Markdown site the titles and summaries that feeds, collection index pages, the timeline and
+tag pages list are typeset too, by each entry's `lang` and opt-out (`src/lib/typeset-text.ts`,
+#2605); feed bodies stay as their Markdown renders, without these rules. The template's `src/lib/`
+loads polytypo only while the build runs, so a site that hasn't installed it yet builds with those
+texts as typed and one build warning.
+
+A Markdown site made before December 21, 2026 got these rules for its Markdown bodies only through
+its own `astro.config.ts`, which is the site's file. When the site opens, the app makes the
+template's change to it (`MarkdownTypographyMigration`, #2605): it imports `remarkTypography` from
+`scripts/remark-typography.ts`, runs it first, and turns Astro's `smartypants` off. The change
+waits until `polytypo` and `remark-polytypo` are in the site's `package.json` (dependency sync puts
+them there, at any version) and the app has synced the template's typography scripts, and is made
+only while the config still has the template's own lines, which it had from July 30 to December
+21, 2026. It doesn't wait for the packages to be installed: a build that runs before the next
+install (a deploy's or an audit's, or a resumed preview) leaves the Markdown bodies as typed, with
+one build warning, because `remark-typography.ts` loads both packages when the config loads and
+falls back when they're missing. That fallback is the chosen default; recording what the preview's
+install put in place, or checking the preview's `node_modules` once it's running, would let the
+change wait for the packages instead. A config that was changed there, or that sets
+`smartypants`, is left as it is: its Markdown bodies keep Astro's English-only SmartyPants, and
+this section and `typography: false` don't reach them until someone makes that change by hand
+(the site log says what to change). Such a site's layouts and pages are its own files too, so
+their titles keep what they printed before. On a site made before then, only notes and articles
+take `typography: false` (their schemas come from the app-owned `src/lib/content-schemas.ts`);
+the other collections' schemas in its `src/content.config.ts` refuse the unknown key.
 
 An EmDash site's articles get the same rules as they render, in the site's language
 (`scripts/typeset-portable-text.ts`): the article page's title, summary and body, and the titles
