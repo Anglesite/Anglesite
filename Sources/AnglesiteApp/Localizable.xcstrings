@@ -102,6 +102,12 @@
     "%@ was removed, but the change isn't recorded in this site's history yet. Run Backup to record it." : {
 
     },
+    "%@ · JS" : {
+
+    },
+    "%@ · no JS" : {
+
+    },
     "%@ — %@ — %@" : {
       "localizations" : {
         "en" : {
@@ -343,6 +349,9 @@
 
     },
     "A file that apps and other sites look for won't be published." : {
+
+    },
+    "A first visit to this page downloads at least %@." : {
 
     },
     "A full, growing catalog" : {
@@ -1739,6 +1748,12 @@
     "Association" : {
 
     },
+    "At least %@, no JavaScript" : {
+
+    },
+    "At least %@, with JavaScript" : {
+
+    },
     "At Zoho, sign in and enter this code to let Anglesite get your key:" : {
 
     },
@@ -1752,6 +1767,9 @@
 
     },
     "Audit" : {
+
+    },
+    "Audit Site" : {
 
     },
     "Audit summary: %@" : {
@@ -1905,6 +1923,9 @@
 
     },
     "Build failed" : {
+
+    },
+    "Build this site and check every page for problems" : {
 
     },
     "Build, scan, and publish this site to Cloudflare" : {
@@ -4182,6 +4203,9 @@
     "Issues" : {
 
     },
+    "It also runs JavaScript in the visitor's browser, which can take longer on an older phone." : {
+
+    },
     "It contains something that looks like a password or access key." : {
 
     },
@@ -4204,6 +4228,9 @@
 
     },
     "It links to a page for editing the site." : {
+
+    },
+    "It runs no JavaScript, so visitors can read it as soon as it arrives." : {
 
     },
     "It shares what your visitors do on your site with that company." : {
@@ -4545,6 +4572,12 @@
 
     },
     "Me, in Anglesite" : {
+
+    },
+    "Measured when your site was last audited, %@. Changes since then aren't counted yet." : {
+
+    },
+    "Measured when your site was last published, %@. Changes since then aren't counted yet." : {
 
     },
     "Media loaded from another service" : {
@@ -5306,6 +5339,12 @@
 
     },
     "Page background" : {
+
+    },
+    "Page Weight" : {
+
+    },
+    "Page weight" : {
 
     },
     "Pages" : {
@@ -6451,6 +6490,9 @@
     "Short link" : {
 
     },
+    "Show Audit Results" : {
+
+    },
     "Show Chat" : {
 
     },
@@ -6563,6 +6605,9 @@
 
     },
     "Shows what the safety check found" : {
+
+    },
+    "Shows what this page downloads and when it was measured" : {
 
     },
     "Shows what went wrong and Try Again" : {

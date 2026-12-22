@@ -203,6 +203,11 @@ final class DeployModel {
     /// cases that don't surface through `phase`.
     var onScanComplete: ((PreDeployCheck.Outcome) -> Void)?
 
+    /// Fires after a successful publish with every page's weight, for the toolbar's page-weight
+    /// chip (#2170), when the site could be measured. The site id is delivered per run, like
+    /// `onPhaseTransition`'s. Nothing is measured while this is `nil`.
+    @ObservationIgnored var onPageWeights: ((_ siteID: String, _ weights: PageWeights) -> Void)?
+
     /// Fires on every phase change — start and terminal alike — with the site id of the run the
     /// transition belongs to. The id is delivered per-run (not captured at wiring time) so a
     /// window replayed onto a different site can't mis-attribute a still-in-flight deploy's
@@ -1665,6 +1670,14 @@ final class DeployModel {
             hasPublishedBefore = true
             storedBlocked = nil
             transition(siteID: siteID, to: .succeeded(url: displayURL, duration: duration))
+            // An EmDash site renders its pages on request, so it has no built pages to weigh.
+            if onPageWeights != nil, !resolvedTarget.rendersOnServer,
+               let executor = containerExecutor as? ContainerDeployExecutor {
+                Task { @MainActor [weak self] in
+                    guard let weights = await executor.pageWeights(source: "page-weight:\(siteID)") else { return }
+                    self?.onPageWeights?(siteID, weights)
+                }
+            }
         case .failed(let reason, let exit):
             workerNameConflictPresented = false
             webmentionPaidPlanConfirmationPresented = false

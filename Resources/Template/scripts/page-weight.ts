@@ -27,10 +27,12 @@
  * Usage:
  *   tsx scripts/page-weight.ts          # human-readable report
  *   tsx scripts/page-weight.ts --json   # machine-readable report (what the app's audit consumes)
+ *   tsx scripts/page-weight.ts --pages  # every page's weight, as one line of JSON (what the app's
+ *                                       # page-weight chip consumes, #2170)
  *
  * Exit codes mirror `broken-links.ts`: 0 — no problems, or only advisory ones (`INFO_KINDS`);
  * 1 — at least one warning or critical problem; 2 — the scan couldn't run (no `dist/` or no
- * built pages in it).
+ * built pages in it). `--pages` measures and doesn't judge, so it exits 0 or 2.
  */
 
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -110,6 +112,27 @@ export interface PageWeightReport {
   problems: PageWeightProblem[];
 }
 
+/** Which side of the two page thresholds a page's weight falls on. */
+export type PageWeightLevel = "ok" | "heavy" | "very-heavy";
+
+/** What a first visit to one page costs. */
+export interface PageWeight {
+  /** Route of the page. */
+  page: string;
+  /** The page's total weight, counted as the audit counts it. */
+  bytes: number;
+  level: PageWeightLevel;
+  /** Whether the page carries any `<script>` that runs, inline or from a file on any site. */
+  shipsScript: boolean;
+}
+
+/** What `--pages` prints. */
+export interface PageWeightList {
+  version: 1;
+  /** One entry per built page, sorted by route. */
+  pages: PageWeight[];
+}
+
 export class NoBuiltPagesError extends Error {
   constructor(public readonly distDir: string) {
     super(`no built pages found under ${distDir} — run \`npm run build\` first`);
@@ -120,6 +143,8 @@ export class NoBuiltPagesError extends Error {
 export interface ScanOptions {
   /** Hosts treated as this site (from `.site-config` `DOMAIN`), so absolute self-links still count. */
   siteHosts?: Set<string>;
+  /** Called with each page's weight as it's measured, problem or not. */
+  onPage?: (weight: PageWeight) => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -140,6 +165,8 @@ export interface PageReferences {
   groups: ImageGroup[];
   /** Every `<img>`: its `src` and whether it reserves its space (both `width` and `height`, or a CSS `aspect-ratio`). */
   images: Array<{ src: string; hasDimensions: boolean }>;
+  /** Whether any `<script>` runs in the visitor's browser: one with a JavaScript type, not a data block such as JSON-LD. */
+  shipsScript: boolean;
 }
 
 export interface ImageGroup {
@@ -153,6 +180,13 @@ export interface ImageGroup {
 
 function attributes(source: string): Map<string, string | null> {
   return new Map(parseAttributes(source));
+}
+
+/** `type` values that make a `<script>` run. Any other value (JSON-LD, speculation rules, an import map) is data. */
+const SCRIPT_TYPES = new Set(["", "module", "text/javascript", "application/javascript"]);
+
+function runsInBrowser(scriptAttributes: Map<string, string | null>): boolean {
+  return SCRIPT_TYPES.has((scriptAttributes.get("type") ?? "").trim().toLowerCase());
 }
 
 function srcsetCandidates(srcset: string | null | undefined): string[] {
@@ -197,12 +231,14 @@ function collectImages(html: string, refs: PageReferences, into?: ImageGroup): v
 }
 
 export function extractPageReferences(html: string): PageReferences {
-  const refs: PageReferences = { single: [], groups: [], images: [] };
+  const refs: PageReferences = { single: [], groups: [], images: [], shipsScript: false };
   let rest = html.replace(COMMENT_PATTERN, " ");
   // Scripts: keep the `src`, then drop the block so inline code can't produce phantom tags.
   for (const block of rest.matchAll(SCRIPT_BLOCK_PATTERN)) {
-    const src = attributes(block[1]).get("src");
+    const attrs = attributes(block[1]);
+    const src = attrs.get("src");
     if (src) refs.single.push(src);
+    refs.shipsScript ||= runsInBrowser(attrs);
   }
   rest = rest.replace(SCRIPT_BLOCK_PATTERN, " ");
   // A <picture> is one image, whichever of its sources the browser picks.
@@ -306,6 +342,7 @@ export function scan(distDir: string, options: ScanOptions = {}): PageWeightRepo
     heaviest = Math.max(heaviest, bytes);
     if (bytes > VERY_HEAVY_PAGE_BYTES) problems.push({ kind: "very-heavy-page", page, bytes });
     else if (bytes > HEAVY_PAGE_BYTES) problems.push({ kind: "heavy-page", page, bytes });
+    options.onPage?.({ page, bytes, level: levelFor(bytes), shipsScript: refs.shipsScript });
 
     const undimensioned = refs.images.filter((image) => !image.hasDimensions);
     if (undimensioned.length > 0) {
@@ -351,6 +388,19 @@ export function scan(distDir: string, options: ScanOptions = {}): PageWeightRepo
   };
 }
 
+function levelFor(bytes: number): PageWeightLevel {
+  if (bytes > VERY_HEAVY_PAGE_BYTES) return "very-heavy";
+  return bytes > HEAVY_PAGE_BYTES ? "heavy" : "ok";
+}
+
+/** Every page's weight, from the same scan as the audit, so the two can't disagree about a page. */
+export function pageWeights(distDir: string, options: ScanOptions = {}): PageWeightList {
+  const pages: PageWeight[] = [];
+  scan(distDir, { ...options, onPage: (weight) => pages.push(weight) });
+  pages.sort((a, b) => compare(a.page, b.page));
+  return { version: 1, pages };
+}
+
 // ---------------------------------------------------------------------------
 // Reporting
 // ---------------------------------------------------------------------------
@@ -393,13 +443,20 @@ export function exitCodeFor(report: PageWeightReport): number {
 
 if (process.argv[1]?.endsWith("page-weight.ts")) {
   const wantJson = process.argv.slice(2).includes("--json");
+  const wantPages = process.argv.slice(2).includes("--pages");
   const siteRoot = process.cwd();
   const distDir = join(siteRoot, "dist");
   try {
     if (!existsSync(distDir)) throw new NoBuiltPagesError(distDir);
-    const report = scan(distDir, { siteHosts: collectSiteInputs(siteRoot, distDir).siteHosts });
-    console.log(wantJson ? JSON.stringify(report, null, 2) : formatReport(report));
-    process.exit(exitCodeFor(report));
+    const { siteHosts } = collectSiteInputs(siteRoot, distDir);
+    if (wantPages) {
+      // Not `process.exit()`: a pipe can still be draining this line, which grows with the site.
+      console.log(JSON.stringify(pageWeights(distDir, { siteHosts })));
+    } else {
+      const report = scan(distDir, { siteHosts });
+      console.log(wantJson ? JSON.stringify(report, null, 2) : formatReport(report));
+      process.exit(exitCodeFor(report));
+    }
   } catch (err) {
     if (err instanceof NoBuiltPagesError) {
       console.error(`Page-weight check couldn't run: ${err.message}`);

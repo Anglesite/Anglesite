@@ -55,6 +55,9 @@ public enum SiteToolbarItemID: String, CaseIterable, Sendable {
     /// defaults by `allCases`, so there it comes last, after `publishStatus`; the two inspector
     /// toggles are already apart there too. Accepted for now, rather than an explicit AppKit order.
     case setupTasks
+    /// What a first visit to the page in the preview downloads, and whether it runs JavaScript
+    /// (#2170). Renders nothing until the site has been published or audited once.
+    case pageWeight
 
     /// Whether this item starts in the toolbar's curated default set, vs. hidden in the palette
     /// until a user adds it via View ▸ Customize Toolbar… (#510). `SiteWindow` drives each item's
@@ -68,7 +71,7 @@ public enum SiteToolbarItemID: String, CaseIterable, Sendable {
              .aiSearch, .domain, .integration, .siriReadiness, .relatedPages, .github, .styleGuide:
             return false
         case .openInBrowser, .insert, .deploy, .chat, .inspector, .wysiwygPalette, .sync,
-             .securityReports, .websiteInspector, .saveStatus, .publishStatus, .setupTasks:
+             .securityReports, .websiteInspector, .saveStatus, .publishStatus, .setupTasks, .pageWeight:
             return true
         }
     }
