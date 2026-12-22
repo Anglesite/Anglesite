@@ -150,7 +150,7 @@ import Foundation
             func execute(_ request: BridgeRequestHead, body: Data?) async throws
                 -> (head: BridgeResponseHead, body: AsyncThrowingStream<Data, Error>) {
                 await started.fire()
-                try await Task.sleep(for: .seconds(60)) // cancelled when serverTask is torn down
+                try await Task.sleep(for: .seconds(60))  // sleep-is-subject: never meant to elapse; cancelled when serverTask is torn down
                 fatalError("unreachable: cancellation always fires first")
             }
         }

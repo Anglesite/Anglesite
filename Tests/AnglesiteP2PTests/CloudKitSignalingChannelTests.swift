@@ -217,7 +217,7 @@ struct CloudKitSignalingChannelTests {
         let neverArrives = await withTaskGroup(of: SignalingEnvelope?.self) { group in
             group.addTask { await hostIterator.next() }
             group.addTask {
-                try? await Task.sleep(for: .seconds(5))
+                try? await Task.sleep(for: .seconds(5))  // sleep-is-subject: negative assertion, no event to wait for
                 return nil
             }
             let first = await group.next() ?? nil
@@ -244,7 +244,7 @@ struct CloudKitSignalingChannelTests {
         var clientIterator = client.envelopes().makeAsyncIterator()
 
         try await host.send(SignalingEnvelope(seq: 2, sender: "host", kind: .candidate, payload: "two"))
-        try await Task.sleep(for: .seconds(3))
+        try await Task.sleep(for: .seconds(3))  // sleep-is-subject: holds seq 1 back past a 2 s poll tick, the scenario under test
         try await host.send(SignalingEnvelope(seq: 1, sender: "host", kind: .offer, payload: "one"))
 
         let first = try #require(await clientIterator.next())
