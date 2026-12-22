@@ -242,8 +242,8 @@ owner decides what happens to that newer work.
 - **Publish Site asks the same question** while publishing is paused after going back (#2486,
   owner decision 2026-12-21), so one click can't replace the version the owner went back to.
   "Publish My Newer Changes" then runs that publish. With no newer work, or after a plain pause,
-  Publish Site publishes at once. Asked from a sheet (ending an A/B test, a new link post), the
-  question waits until the sheet closes. Starting an A/B test needs its publish to finish, so
+  Publish Site publishes at once. While a sheet is open on the window (ending an A/B test, a new
+  link post), the question waits until the sheet closes, and going back again drops it. Starting an A/B test needs its publish to finish, so
   its sheet says to use Publish Site first instead.
 - **"Keep … and edit from there"** makes a **new** git commit whose files match
   the `sourceCommit` the `wentBack` entry copied from the version it `restoredFrom`, then publishes normally. It never rewrites

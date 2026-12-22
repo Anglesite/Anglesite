@@ -45,9 +45,35 @@ struct PublishSiteAfterGoingBackTests {
         [entry("v1"), entry("v2", at: Self.monday + 60), entry("v3", .wentBack, restoredFrom: "v1", at: Self.monday + 120)]
     }
 
+    /// Makes `directory` a repository with one commit, and returns that commit.
+    private func commitFiles(in directory: URL) throws -> String {
+        func git(_ arguments: String...) throws -> String {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+            process.arguments = ["-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"] + arguments
+            process.currentDirectoryURL = directory
+            let pipe = Pipe()
+            process.standardOutput = pipe
+            try process.run()
+            let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            process.waitUntilExit()
+            guard process.terminationStatus == 0 else { throw CocoaError(.fileWriteUnknown) }
+            return output.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        try Data("home".utf8).write(to: directory.appendingPathComponent("index.txt"))
+        _ = try git("init", "-q", "-b", "main")
+        _ = try git("add", "-A")
+        _ = try git("commit", "-q", "-m", "v1")
+        return try git("rev-parse", "HEAD")
+    }
+
     /// Runs `body` with a model whose site is open, ready to publish, and paused, with `history`
-    /// as its publishes.
-    private func withPausedSite(_ history: [PublishHistoryEntry], _ body: @MainActor (SiteWindowModel) async throws -> Void) async throws {
+    /// as its publishes. With `builtFromCurrentFiles`, the newest publish was built from the commit
+    /// the site's files are at, so there's no newer work.
+    private func withPausedSite(
+        _ history: [PublishHistoryEntry], builtFromCurrentFiles: Bool = false,
+        _ body: @MainActor (SiteWindowModel) async throws -> Void
+    ) async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("publish-after-going-back-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -57,6 +83,10 @@ struct PublishSiteAfterGoingBackTests {
         let site = SiteStore.Site(
             id: "publish-after-going-back-\(UUID().uuidString)", name: "Test", packageURL: packageURL,
             isValid: true, missingSentinels: [], lastSeen: Date(), bookmarkData: nil)
+        var history = history
+        if builtFromCurrentFiles {
+            history[history.count - 1].sourceCommit = try commitFiles(in: site.sourceDirectory)
+        }
         let store = PublishHistoryStore(configDirectory: site.configDirectory)
         for entry in history { try await store.append(entry) }
         // The pause as an earlier session left it.
@@ -108,18 +138,47 @@ struct PublishSiteAfterGoingBackTests {
         }
     }
 
-    @Test("a publish asked for from a sheet asks once the sheet has closed")
-    func waitsForSheet() async throws {
-        try await withPausedSite(wentBack) { model in
-            try await waitUntil("the go-back to be read") { model.publishSiteMayAskFirst }
-            model.quickCapturePresented = true
+    @Test("gone back, but with no newer work, publishes without asking")
+    func noNewerWork() async throws {
+        try await withPausedSite(wentBack, builtFromCurrentFiles: true) { model in
             model.deploySite()
+            try await waitUntil("the publish") { model.deploy.tokenPromptPresented }
             #expect(model.resumeQuestion == nil)
+        }
+    }
 
-            model.quickCapturePresented = false
-            model.sheetDidClose()
-            try await waitUntil("the question") { model.resumeQuestion != nil }
+    @Test("with a sheet open, the question waits until it closes", arguments: [true, false])
+    func waitsForSheet(publishesSite: Bool) async throws {
+        try await withPausedSite(wentBack) { model in
+            var sheetShowing = true
+            var checked = false
+            model.isSheetShowing = { checked = true; return sheetShowing }
+            if publishesSite { model.deploySite() } else { model.resumePublishing() }
+            try await waitUntil("the sheet check") { checked }
+            #expect(model.resumeQuestion == nil)
             #expect(!model.deploy.tokenPromptPresented)
+
+            sheetShowing = false
+            // Again on each pass: the command that is still finishing ignores a repeat.
+            try await waitUntil("the question") {
+                model.sheetDidClose()
+                return model.resumeQuestion != nil
+            }
+            #expect(model.resumeQuestion?.publishesSite == publishesSite)
+            #expect(!model.deploy.tokenPromptPresented)
+        }
+    }
+
+    @Test("an A/B test can't start its publish while the question might be asked")
+    func experimentStart() async throws {
+        try await withPausedSite(wentBack) { model in
+            let source = try #require(model.site).sourceDirectory
+            #expect(model.publishSiteMayAskFirst, "also before the history has been read")
+            let reason = try #require(model.experimentPublishUnavailableReason(sourceDirectory: source))
+            #expect(reason.contains("earlier version"))
+        }
+        try await withPausedSite([entry("v1"), entry("v2")]) { model in
+            try await waitUntil("the history to be read") { !model.publishSiteMayAskFirst }
         }
     }
 }

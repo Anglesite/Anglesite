@@ -1186,6 +1186,7 @@ struct SiteWindow: View {
         // Titlebar edited-dot (#1588 Task 17): reflects uncommitted in-memory WYSIWYG ops against
         // the stub backend, not a real git-dirty state — see `WindowEditedStateBridge`'s doc comment.
         .background(WindowEditedStateBridge(isEdited: model.preview.wysiwygCanvas?.hasUncommittedOps ?? false))
+        .background(WindowSheetBridge(model: model))
         // Leading title, free center — the document-style layout (Pages/Freeform). No `.principal`
         // item occupies that center anymore: Editor/Graph/Cleanup are drill-in takeovers reached
         // by opening a file or a Website-menu command, not a toolbar-centered mode switch.
@@ -1484,10 +1485,7 @@ struct SiteWindow: View {
         .sheet(isPresented: $bindableModel.aiSearch.sheetPresented) {
             AISearchSheetView(model: model.aiSearch, sourceDirectory: site.sourceDirectory)
         }
-        .sheet(isPresented: $bindableModel.earlierVersions.sheetPresented, onDismiss: {
-            model.earlierVersions.close()
-            model.sheetDidClose()
-        }) {
+        .sheet(isPresented: $bindableModel.earlierVersions.sheetPresented, onDismiss: { model.earlierVersions.close() }) {
             EarlierVersionsSheetView(
                 model: model.earlierVersions,
                 siteURL: model.deploy.lastPublished?.url,
@@ -1720,24 +1718,13 @@ struct SiteWindow: View {
         .sheet(item: $bindableModel.emailSetupModel) { setupModel in
             EmailSetupSheetView(model: setupModel, onDone: { model.emailSetupModel = nil })
         }
-        .sheet(item: $bindableModel.experimentStatsModel, onDismiss: { model.sheetDidClose() }) { statsModel in
+        .sheet(item: $bindableModel.experimentStatsModel) { statsModel in
             ExperimentStatsSheetView(
                 model: statsModel,
                 deployModel: model.deploy,
                 deploySite: { model.deploySite() },
                 deployUnavailableReason: {
-                    // `deploySite()`'s own `canRunDeploy` guard first — it returns silently, which
-                    // would strand the sheet on "Starting your test…" — then `DeployModel`'s
-                    // token/license/in-flight preconditions, whose sheets can't present over this
-                    // one anyway (#1518 review, I5).
-                    guard model.canRunDeploy else {
-                        return "Your site isn't ready to publish yet. Wait for the preview to finish starting (or for the current task to end), then start your test."
-                    }
-                    // Publish Site may ask a question first, which can't show over this sheet (#2486).
-                    guard !model.publishSiteMayAskFirst else {
-                        return "Your site is showing an earlier version. Close this and choose Publish Site to publish your latest changes, then start your test."
-                    }
-                    return model.deploy.deployUnavailableReason(siteDirectory: statsModel.sourceDirectory)
+                    model.experimentPublishUnavailableReason(sourceDirectory: statsModel.sourceDirectory)
                 },
                 onDone: { model.experimentStatsModel = nil },
                 enterGoalPickMode: {
@@ -1846,7 +1833,7 @@ struct SiteWindow: View {
         }
         // Resuming after going back (#2213 §4): one question, about the site, never about files.
         .alert(
-            "Resume Publishing",
+            ResumeQuestionCopy.title(publishesSite: model.resumeQuestionPublishesSite),
             isPresented: Binding(
                 get: { model.resumeQuestion != nil },
                 set: { if !$0 { model.resumeQuestion = nil } }),
@@ -1947,7 +1934,7 @@ struct SiteWindow: View {
                 await model.createComponent(name: name)
             }
         }
-        .sheet(isPresented: $bindableModel.quickCapturePresented, onDismiss: { model.sheetDidClose() }) {
+        .sheet(isPresented: $bindableModel.quickCapturePresented) {
             QuickCaptureSheet(
                 pickerSites: nil,
                 defaultSiteID: nil,
