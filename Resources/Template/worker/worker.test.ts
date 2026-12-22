@@ -662,6 +662,67 @@ test("routing: api-catalog rejects undeclared methods and mirrors HEAD", async (
   expect(await head.text()).toBe("");
 });
 
+interface AICatalog {
+  specVersion: string;
+  host: { displayName: string };
+  entries: {
+    identifier: string;
+    displayName: string;
+    type: string;
+    description: string;
+    representativeQueries: string[];
+    data: { linkset: { anchor: string }[] };
+  }[];
+}
+
+const aiCatalogRequest = (method = "GET") =>
+  new Request("https://owner.example/.well-known/ai-catalog.json", { method });
+
+test("the AI catalog has one searchable entry for each live API (#1661)", async () => {
+  const response = await fetchWorker(aiCatalogRequest());
+  expect(response.status).toBe(200);
+  expect(response.headers.get("content-type")).toBe("application/ai-catalog+json");
+  const catalog = (await response.json()) as AICatalog;
+  expect(catalog.specVersion).toBe("1.0");
+  expect(catalog.host).toStrictEqual({ displayName: "owner.example" });
+  expect(catalog.entries.map((entry) => entry.identifier)).toStrictEqual([
+    "urn:air:owner.example:indieauth",
+    "urn:air:owner.example:webmention",
+    "urn:air:owner.example:micropub",
+    "urn:air:owner.example:websub",
+    "urn:air:owner.example:activitypub",
+  ]);
+  for (const entry of catalog.entries) {
+    expect(entry.type).toBe("application/linkset+json");
+    expect(entry.displayName).toBeTruthy();
+    // The specification asks for 2 to 5; an entry outside that can't be found by search.
+    expect(entry.representativeQueries.length).toBeGreaterThanOrEqual(2);
+    expect(entry.representativeQueries.length).toBeLessThanOrEqual(5);
+    // Exactly one of `url` and `data`.
+    expect(entry).not.toHaveProperty("url");
+  }
+});
+
+test("the AI catalog and the API catalog list the same endpoints", async () => {
+  for (const env of [testEnv, { ...testEnv, MICROPUB_DB: undefined, ACTOR: undefined } as unknown as WorkerEnv]) {
+    const ai = (await (await worker.fetch(aiCatalogRequest(), env, createExecutionContext())).json()) as AICatalog;
+    const api = (await (
+      await worker.fetch(new Request("https://owner.example/.well-known/api-catalog"), env, createExecutionContext())
+    ).json()) as { linkset: { anchor: string }[] };
+    expect(ai.entries.flatMap((entry) => entry.data.linkset)).toStrictEqual(api.linkset);
+  }
+});
+
+test("routing: ai-catalog rejects undeclared methods and mirrors HEAD", async () => {
+  const post = await fetchWorker(aiCatalogRequest("POST"));
+  expect(post.status).toBe(405);
+  expect(post.headers.get("allow")).toBe("GET, HEAD");
+  const head = await fetchWorker(aiCatalogRequest("HEAD"));
+  expect(head.status).toBe(200);
+  expect(head.headers.get("content-type")).toBe("application/ai-catalog+json");
+  expect(await head.text()).toBe("");
+});
+
 test("IndieAuth owner consent completes PKCE sign-in and issues a DPoP token", async () => {
   const verifier = "anglesite-indieauth-verifier-with-more-than-forty-three-characters";
   const challenge = await pkceChallenge(verifier);

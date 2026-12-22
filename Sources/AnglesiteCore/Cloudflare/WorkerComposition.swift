@@ -138,7 +138,7 @@ public enum WorkerComposition {
     /// `mcpRouteClaim`: it's Anglesite's own aggregation of whichever social endpoints are
     /// actually live, not a package any single `@dwk/workers` catalog entry publishes. Unlike
     /// `mcpRouteClaim`/`inboxCaptureRouteClaim`, its path sits under `/.well-known/`, so it's
-    /// appended via ``withAPICatalogClaim(_:workers:)`` rather than inline in
+    /// appended via ``withCatalogClaims(_:workers:)`` rather than inline in
     /// `generateWranglerToml` — callers need it in the *owner-attributed* claim list (before
     /// `generateWranglerToml` strips ownership) so #744's `WellKnownInventory` collision check
     /// sees it too, not just `[assets].run_worker_first`.
@@ -155,6 +155,20 @@ public enum WorkerComposition {
     /// prefix convention for the same reason: naming the source without pretending it's a
     /// catalog package.
     public static let apiCatalogOwnerID = "app:api-catalog"
+
+    /// Route claim for the Agentic Resource Discovery catalog (#1661): the template Worker lists
+    /// the same live endpoints there as at `apiCatalogRouteClaim`, in the form agent registries
+    /// search. Appended with it, for the same reasons.
+    public static let aiCatalogRouteClaim = WorkerRouteClaim(
+        path: "/.well-known/ai-catalog.json",
+        match: .exact,
+        methods: ["GET", "HEAD"],
+        handler: "ai-catalog",
+        specificationURL: URL(string: "https://agenticresourcediscovery.org/")
+    )
+
+    /// Owner id for `aiCatalogRouteClaim` — the same `"app:…"` convention as `apiCatalogOwnerID`.
+    public static let aiCatalogOwnerID = "app:ai-catalog"
 
     /// Route claim for the Workers Issues relay's domain proof (#2095 slice 5): the template
     /// Worker serves `ANGLESITE_ISSUES_PROOF` here, and the relay fetches it to confirm the
@@ -175,7 +189,7 @@ public enum WorkerComposition {
     /// packages (`!workers.isEmpty`). Without packages there is nothing for the relay to attribute,
     /// so the site never registers and needs no proof. Callers feed the result to both
     /// `generateWranglerToml` and the `.well-known` collision check, the same single append point
-    /// as ``withAPICatalogClaim(_:workers:)``.
+    /// as ``withCatalogClaims(_:workers:)``.
     public static func withIssuesProofClaim(
         _ claims: [WorkerRouteClaims.OwnedClaim], workers: [WorkerDescriptor], enabled: Bool
     ) -> [WorkerRouteClaims.OwnedClaim] {
@@ -183,18 +197,21 @@ public enum WorkerComposition {
         return claims + [WorkerRouteClaims.OwnedClaim(owner: issuesProofOwnerID, claim: issuesProofRouteClaim)]
     }
 
-    /// Appends `apiCatalogRouteClaim` to `claims` whenever the site has any active social Worker
-    /// (`!workers.isEmpty` — the same `hasSocialFeatures` gate `generateWranglerToml` computes
-    /// internally): the catalog has nothing to report until the social layer is composed at all
-    /// (#1659). Callers pass the result both to `generateWranglerToml`'s `routeClaims` (so
+    /// Appends `apiCatalogRouteClaim` and `aiCatalogRouteClaim` to `claims` whenever the site has
+    /// any active social Worker (`!workers.isEmpty` — the same `hasSocialFeatures` gate
+    /// `generateWranglerToml` computes internally): the catalogs have nothing to report until the
+    /// social layer is composed at all (#1659, #1661). Callers pass the result both to `generateWranglerToml`'s `routeClaims` (so
     /// `[assets].run_worker_first` actually routes the path to the Worker) and to
     /// `SocialWorkerProvisionCommand.provision`'s `wellKnownDynamicClaims` (so #744's collision
     /// check sees it) — a single append point keeps the two from silently diverging.
-    public static func withAPICatalogClaim(
+    public static func withCatalogClaims(
         _ claims: [WorkerRouteClaims.OwnedClaim], workers: [WorkerDescriptor]
     ) -> [WorkerRouteClaims.OwnedClaim] {
         guard !workers.isEmpty else { return claims }
-        return claims + [WorkerRouteClaims.OwnedClaim(owner: apiCatalogOwnerID, claim: apiCatalogRouteClaim)]
+        return claims + [
+            WorkerRouteClaims.OwnedClaim(owner: apiCatalogOwnerID, claim: apiCatalogRouteClaim),
+            WorkerRouteClaims.OwnedClaim(owner: aiCatalogOwnerID, claim: aiCatalogRouteClaim),
+        ]
     }
 
     /// The Cloudflare resource identifiers/names provisioning has created for a site. Every field
