@@ -52,6 +52,15 @@ struct MovedFromAccountsTests {
         #expect(MovedFromAccounts.entries(in: "SITE_URL=https://example.com\n").isEmpty)
     }
 
+    @Test("an indented line can be added to and removed from, and stays one line")
+    func editsIndentedLine() {
+        let contents = "  AP_ALSO_KNOWN_AS=https://a.example/u/a\n  AP_USERNAME=alice\n"
+
+        let added = MovedFromAccounts.adding(alice, to: contents)
+        #expect(added == "AP_ALSO_KNOWN_AS=https://a.example/u/a,https://mastodon.social/users/alice\n  AP_USERNAME=alice\n")
+        #expect(MovedFromAccounts.removing("https://a.example/u/a", from: contents) == "  AP_USERNAME=alice\n")
+    }
+
     @Test("load reads the site's .site-config, and is empty when there is none")
     func load() throws {
         let dir = FileManager.default.temporaryDirectory

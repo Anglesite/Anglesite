@@ -19,7 +19,9 @@ public enum ActorHandle {
         let segments = actor.pathComponents.filter { $0 != "/" && !$0.isEmpty }
         guard let last = segments.last else { return nil }
         // Newer Mastodon accounts use `/ap/users/<number>`, where the number isn't the name.
-        guard segments.first != "ap" else { return nil }
+        if segments.count == 3, segments[0] == "ap", segments[1] == "users", last.allSatisfy(\.isNumber) {
+            return nil
+        }
 
         let name: String
         if last.hasPrefix("@") {

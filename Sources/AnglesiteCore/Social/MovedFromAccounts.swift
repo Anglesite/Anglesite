@@ -59,7 +59,17 @@ public enum MovedFromAccounts {
     }
 
     private static func writing(_ entries: [String], to contents: String) -> String {
-        entries.isEmpty
+        // `configValue` reads an indented line, but `SiteConfigFile` finds a line only at its first
+        // column. Without this, a hand-indented list could not be edited, and an added account
+        // would go into a second line that is never read.
+        let contents = contents.replacingOccurrences(of: "\r\n", with: "\n")
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .map { line -> String in
+                let trimmed = line.trimmingCharacters(in: .whitespaces)
+                return trimmed.hasPrefix("\(configKey)=") ? trimmed : String(line)
+            }
+            .joined(separator: "\n")
+        return entries.isEmpty
             ? SiteConfigFile.remove([configKey], from: contents)
             : SiteConfigFile.upsert([(configKey, entries.joined(separator: ","))], into: contents)
     }
