@@ -662,6 +662,83 @@ test("routing: api-catalog rejects undeclared methods and mirrors HEAD", async (
   expect(await head.text()).toBe("");
 });
 
+interface AICatalog {
+  specVersion: string;
+  host: { displayName: string };
+  entries: {
+    identifier: string;
+    displayName: string;
+    type: string;
+    description: string;
+    representativeQueries: string[];
+    data: { linkset: { anchor: string }[] };
+  }[];
+}
+
+// `testEnv`'s SITE_URL.
+const canonicalOrigin = "https://test.example";
+const aiCatalogRequest = (method = "GET", origin = canonicalOrigin) =>
+  new Request(`${origin}/.well-known/ai-catalog.json`, { method });
+
+test("the AI catalog has one searchable entry for each live API (#1661)", async () => {
+  const response = await fetchWorker(aiCatalogRequest());
+  expect(response.status).toBe(200);
+  expect(response.headers.get("content-type")).toBe("application/ai-catalog+json");
+  const catalog = (await response.json()) as AICatalog;
+  expect(catalog.specVersion).toBe("1.0");
+  expect(catalog.host).toStrictEqual({ displayName: "test.example" });
+  expect(catalog.entries.map((entry) => entry.identifier)).toStrictEqual([
+    "urn:air:test.example:indieauth",
+    "urn:air:test.example:webmention",
+    "urn:air:test.example:micropub",
+    "urn:air:test.example:websub",
+    "urn:air:test.example:activitypub",
+  ]);
+  for (const entry of catalog.entries) {
+    expect(entry.type).toBe("application/linkset+json");
+    expect(entry.displayName).toBeTruthy();
+    // The specification asks for 2 to 5; an entry outside that can't be found by search.
+    expect(entry.representativeQueries.length).toBeGreaterThanOrEqual(2);
+    expect(entry.representativeQueries.length).toBeLessThanOrEqual(5);
+    // Exactly one of `url` and `data`.
+    expect(entry).not.toHaveProperty("url");
+  }
+});
+
+test("the AI catalog is the same document on every host the Worker answers on", async () => {
+  const canonical = await (await fetchWorker(aiCatalogRequest())).text();
+  for (const origin of ["https://my-site.workers.dev", "https://mta-sts.test.example"]) {
+    expect(await (await fetchWorker(aiCatalogRequest("GET", origin))).text()).toBe(canonical);
+  }
+});
+
+test("a site with no canonical URL yet publishes no AI catalog", async () => {
+  for (const SITE_URL of [undefined, "not a url"]) {
+    const response = await worker.fetch(aiCatalogRequest(), { ...testEnv, SITE_URL }, createExecutionContext());
+    expect(response.status).toBe(404);
+  }
+});
+
+test("the AI catalog and the API catalog list the same endpoints", async () => {
+  for (const env of [testEnv, { ...testEnv, MICROPUB_DB: undefined, ACTOR: undefined } as unknown as WorkerEnv]) {
+    const ai = (await (await worker.fetch(aiCatalogRequest(), env, createExecutionContext())).json()) as AICatalog;
+    const api = (await (
+      await worker.fetch(new Request(`${canonicalOrigin}/.well-known/api-catalog`), env, createExecutionContext())
+    ).json()) as { linkset: { anchor: string }[] };
+    expect(ai.entries.flatMap((entry) => entry.data.linkset)).toStrictEqual(api.linkset);
+  }
+});
+
+test("routing: ai-catalog rejects undeclared methods and mirrors HEAD", async () => {
+  const post = await fetchWorker(aiCatalogRequest("POST"));
+  expect(post.status).toBe(405);
+  expect(post.headers.get("allow")).toBe("GET, HEAD");
+  const head = await fetchWorker(aiCatalogRequest("HEAD"));
+  expect(head.status).toBe(200);
+  expect(head.headers.get("content-type")).toBe("application/ai-catalog+json");
+  expect(await head.text()).toBe("");
+});
+
 test("IndieAuth owner consent completes PKCE sign-in and issues a DPoP token", async () => {
   const verifier = "anglesite-indieauth-verifier-with-more-than-forty-three-characters";
   const challenge = await pkceChallenge(verifier);
@@ -1571,6 +1648,20 @@ test("activitypub: actor document omits icon when AP_ICON is unset (#1771)", asy
   expect(body.icon).toBeUndefined();
 });
 
+test("activitypub: actor document lists AP_ALSO_KNOWN_AS accounts, and omits the field when unset (#2568)", async () => {
+  const moved = await worker.fetch(
+    new Request("https://owner.example/users/site"),
+    { ...testEnv, AP_ALSO_KNOWN_AS: "https://mastodon.social/users/alice,not-a-url" } as WorkerEnv,
+    createExecutionContext(),
+  );
+  expect(moved.status).toBe(200);
+  const body = await moved.json() as { alsoKnownAs?: string[] };
+  expect(body.alsoKnownAs).toEqual(["https://mastodon.social/users/alice"]);
+
+  const plain = await fetchWorker(new Request("https://owner.example/users/site"));
+  expect(await plain.json()).not.toHaveProperty("alsoKnownAs");
+});
+
 // --- Fediverse handle: AP_USERNAME default/override/validation (#1239) ---------------------
 // `preferredUsername` and the WebFinger map both derive from `resolvePreferredUsername`; the
 // actor IRI (`/users/site`) never changes regardless of the resolved handle.
@@ -2141,7 +2232,7 @@ test("websub queue consumer: no-ops (does not throw) when the hub is unprovision
 });
 
 test("websub queue consumer: dispatches into @dwk/websub's consumer without throwing when provisioned", async () => {
-  // An empty batch exercises the real provisioned path — env validated, websubOrigin resolved,
+  // An empty batch exercises the real provisioned path — env validated, siteOrigin resolved,
   // createWebSubQueueConsumer instantiated, consumer(batch, ...) invoked — without triggering any
   // verify/distribute/deliver job (there are none), so it's safe to run against the real
   // `@dwk/websub` consumer rather than a stub, unlike a populated batch (see vitest.config.ts's
@@ -2581,6 +2672,42 @@ test("activityPubConfig: a non-http(s) or unparseable AP_ICON is dropped rather 
   expect(
     activityPubConfig(request, makeActivityPubEnv({ AP_ICON: "http://[not a url" }))?.actor.icon,
   ).toBeUndefined();
+});
+
+// activityPubConfig: AP_ALSO_KNOWN_AS → actor.alsoKnownAs (#2568).
+test("activityPubConfig: splits AP_ALSO_KNOWN_AS into actor.alsoKnownAs, keeping each IRI as written", () => {
+  const request = new Request("https://example.com/users/site");
+  const config = activityPubConfig(
+    request,
+    makeActivityPubEnv({
+      AP_ALSO_KNOWN_AS: "https://mastodon.social/users/Alice, https://old.example/users/josé,https://mastodon.social/users/Alice",
+    }),
+  );
+  expect(config?.actor.alsoKnownAs).toEqual([
+    "https://mastodon.social/users/Alice",
+    "https://old.example/users/josé",
+  ]);
+});
+
+test("activityPubConfig: drops AP_ALSO_KNOWN_AS entries that are not http(s) URLs", () => {
+  const request = new Request("https://example.com/users/site");
+  const config = activityPubConfig(
+    request,
+    makeActivityPubEnv({
+      AP_ALSO_KNOWN_AS: "@alice@mastodon.social,javascript:alert(1),,https://[bad,https://mastodon.social/users/alice",
+    }),
+  );
+  expect(config?.actor.alsoKnownAs).toEqual(["https://mastodon.social/users/alice"]);
+});
+
+test("activityPubConfig: actor.alsoKnownAs is undefined when AP_ALSO_KNOWN_AS is unset or has no usable entry", () => {
+  const request = new Request("https://example.com/users/site");
+  expect(activityPubConfig(request, makeActivityPubEnv())?.actor.alsoKnownAs).toBeUndefined();
+  for (const value of ["", " , ", "@alice@mastodon.social"]) {
+    expect(
+      activityPubConfig(request, makeActivityPubEnv({ AP_ALSO_KNOWN_AS: value }))?.actor.alsoKnownAs,
+    ).toBeUndefined();
+  }
 });
 
 // --- Worker read gate (#1568) ------------------------------------------------------------

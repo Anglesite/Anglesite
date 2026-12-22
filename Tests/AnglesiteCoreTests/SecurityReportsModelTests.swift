@@ -195,29 +195,38 @@ struct SecurityReportsModelTests {
 
     @Test("recheck cancels a prior in-flight run and discards its stale result")
     func recheckCancelsPrior() async {
-        // The first call's fetch is slow and returns data distinguishable from the second
-        // (superseding) call's — so this proves the superseded run's result never lands in
-        // `openAdvisories`, not merely that both Tasks finish without hanging or crashing (that
-        // weaker check passed even before the `Task.isCancelled` guard existed).
-        actor CountingReader: RepoAdvisoryReading {
-            private var callCount = 0
+        // The first call's fetch ignores cancellation, ends after the second call has settled, and
+        // returns data distinguishable from the second's. So this proves the superseded run's
+        // result never lands in `openAdvisories`, not merely that both Tasks finish without
+        // hanging or crashing (that weaker check passed even before the `Task.isCancelled` guard
+        // existed). The token tells the calls apart: their fetches can reach the reader in either
+        // order.
+        actor GatedReader: RepoAdvisoryReading {
             private let staleAdvisory: SecurityAdvisory
+            private var isReleased = false
+            private var waiters: [CheckedContinuation<Void, Never>] = []
             init(staleAdvisory: SecurityAdvisory) { self.staleAdvisory = staleAdvisory }
+            func release() {
+                isReleased = true
+                waiters.forEach { $0.resume() }
+                waiters = []
+            }
             func openSecurityAdvisories(owner: String, name: String, token: String) async throws -> [SecurityAdvisory] {
-                callCount += 1
-                guard callCount == 1 else { return [] }
-                try await Task.sleep(nanoseconds: 200_000_000) // sleep-is-subject: deliberate simulated latency so the second call supersedes this one
+                guard token == "first" else { return [] }
+                if !isReleased { await withCheckedContinuation { waiters.append($0) } }
                 return [staleAdvisory]
             }
             func openDependabotAlerts(owner: String, name: String, token: String) async throws -> [DependabotAlert] {
                 []
             }
         }
-        let model = SecurityReportsModel(reader: CountingReader(staleAdvisory: Self.highAdvisory))
-        let first = model.recheck(repo: Self.repo, token: "tok")
-        let second = model.recheck(repo: Self.repo, token: "tok")
-        await first.value
+        let reader = GatedReader(staleAdvisory: Self.highAdvisory)
+        let model = SecurityReportsModel(reader: reader)
+        let first = model.recheck(repo: Self.repo, token: "first")
+        let second = model.recheck(repo: Self.repo, token: "second")
         await second.value
+        await reader.release()
+        await first.value
         #expect(!model.isRunning)
         #expect(model.openAdvisories.isEmpty)
     }

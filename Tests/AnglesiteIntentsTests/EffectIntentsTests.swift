@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import AnglesiteTestSupport
 @testable import AnglesiteIntents
 @testable import AnglesiteCore
 
@@ -124,6 +125,24 @@ import Foundation
         let insertion = AddEffectIntent.defaultInsertion(for: entry, in: model)
         #expect(insertion?.parentId == model.tree.id)
         #expect(insertion?.index == model.tree.children.count)
+    }
+
+    // MARK: - EffectAppEnum
+
+    @Test("Siri offers every placeable effect in the template's catalog, and no other")
+    func enumMatchesTheCatalog() throws {
+        let catalog = try EffectCatalog.load(templateDirectory: try templateRoot())
+        let placeable = Set(catalog.entries.filter { $0.placement != nil }.map(\.title))
+        #expect(Set(EffectAppEnum.allCases.map(\.rawValue)) == placeable)
+    }
+
+    @Test("Siri accepts the same everyday words for an effect as the gallery's search", arguments: EffectAppEnum.allCases)
+    func synonymsMatchTheCatalogAliases(effect: EffectAppEnum) throws {
+        let catalog = try EffectCatalog.load(templateDirectory: try templateRoot())
+        let entry = try #require(catalog.entries.first { $0.title == effect.rawValue })
+        let representation = try #require(EffectAppEnum.caseDisplayRepresentations[effect])
+        #expect(representation.synonyms.map { String(localized: $0) } == entry.aliases)
+        #expect(!entry.aliases.isEmpty)
     }
 
     // MARK: - EffectDialogs (pure)

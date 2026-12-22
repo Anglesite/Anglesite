@@ -106,8 +106,9 @@ public actor SocialWorkerProvisionCommand {
     private let markdownForAgentsCommand: MarkdownForAgentsCommand
     private let domainConfigDriftSource: CloudflareDeployTarget.DomainConfigDriftSource
     private let emdashEncryptionKeySource: EmDashDeployTarget.EncryptionKeySource
-    /// Forwarded into the internal `CloudflareDeployTarget` (#2213).
-    private let publishHistoryRecorder: PublishHistoryRecorder?
+    /// Forwarded into the internal `CloudflareDeployTarget` (#2213). Internal so a test can check
+    /// that ``LiveCommandFactory`` passes one (#2604).
+    nonisolated let publishHistoryRecorder: PublishHistoryRecorder?
 
     /// Creates a provisioner. Every dependency defaults to its production conformer; tests (and
     /// `DeployModel`, which threads its own executor) override only the seams they need.
@@ -139,7 +140,8 @@ public actor SocialWorkerProvisionCommand {
         /// An EmDash site's `EMDASH_ENCRYPTION_KEY` (#2103), for `EmDashDeployTarget`.
         emdashEncryptionKeySource: @escaping EmDashDeployTarget.EncryptionKeySource = EmDashDeployTarget.defaultEncryptionKeySource,
         /// Mirrors `CloudflareDeployTarget.publishHistoryRecorder` (#2213): `nil` (no publish
-        /// history, no network) unless a caller forwards one, as `DeployModel` does.
+        /// history, no network) unless a caller passes one, as `DeployModel` and
+        /// `LiveCommandFactory` do.
         publishHistoryRecorder: PublishHistoryRecorder? = nil
     ) {
         self.tokenSource = tokenSource
@@ -204,6 +206,9 @@ public actor SocialWorkerProvisionCommand {
         /// no image — the composed Worker's actor document then carries no `icon` (`worker.ts`'s
         /// concern, not this function's).
         apIcon: String? = nil,
+        /// Actor IRIs of the owner's old Fediverse accounts (``MovedFromAccounts``, #2568),
+        /// threaded into `AP_ALSO_KNOWN_AS` via `WorkerComposition.generateWranglerToml`.
+        alsoKnownAs: [String] = [],
         /// Explicit per-deploy opt-in that the user has acknowledged inbound Webmention requires
         /// the Cloudflare Workers Paid plan (#359) — `DeployModel` sets this from
         /// `SiteSettings.webmentionReceivePaidPlanAcknowledged` plus the in-flight confirmation
@@ -337,7 +342,7 @@ public actor SocialWorkerProvisionCommand {
                         cloudflareTarget: cloudflareTarget,
                         siteName: siteName, workers: composable, routeClaims: routeClaims, knownResources: resources,
                         siteURL: siteURL, displayName: displayName, apUsername: apUsername, apIcon: apIcon,
-                        acknowledgesPaidPlan: acknowledgesPaidPlan,
+                        alsoKnownAs: alsoKnownAs, acknowledgesPaidPlan: acknowledgesPaidPlan,
                         activityPubActorType: activityPubActorType, moderators: moderators,
                         keyPairSource: keyPairSource, solidOidcSigningKeySource: solidOidcSigningKeySource,
                         webdavPepperSource: webdavPepperSource, secretRunner: secretRunner,
@@ -364,7 +369,7 @@ public actor SocialWorkerProvisionCommand {
             cloudflareTarget: cloudflareTarget,
             siteName: siteName, workers: workers, routeClaims: routeClaims, knownResources: resources,
             siteURL: siteURL, displayName: displayName, apUsername: apUsername, apIcon: apIcon,
-            acknowledgesPaidPlan: acknowledgesPaidPlan, inboxCaptureEnabled: inboxCaptureEnabled,
+            alsoKnownAs: alsoKnownAs, acknowledgesPaidPlan: acknowledgesPaidPlan, inboxCaptureEnabled: inboxCaptureEnabled,
             inboxForwardEmail: inboxForwardEmail, activityPubActorType: activityPubActorType,
             moderators: moderators, experiments: experiments, mcpEnabled: mcpEnabled,
             issuesEnabled: issuesEnabled, issuesProof: issuesProof,

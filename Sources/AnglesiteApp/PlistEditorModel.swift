@@ -300,6 +300,17 @@ final class PlistEditorModel {
     private(set) var activityPubUsernameLocked = false
     private(set) var activityPubUsernameError: String?
 
+    /// The owner's old Fediverse accounts ("Moved From", #2568), as the actor IRIs stored in
+    /// `.site-config` — see `MovedFromAccounts`. Loaded by `loadWorkers()`.
+    private(set) var movedFromAccounts: [String] = []
+    /// The Moved From section's text field: a handle or a profile address, not yet looked up.
+    var newMovedFromAccount = ""
+    private(set) var isCheckingMovedFromAccount = false
+    private(set) var movedFromFailure: OwnerFacingCopy.Failure?
+    var movedFromError: String? { movedFromFailure?.summary }
+    var movedFromErrorDetail: String? { movedFromFailure?.detail }
+    private let accountResolverTransport: CommunityActorResolver.Transport
+
     private let configDirectory: URL?
     private let workerCatalogProvider: @Sendable () async -> [WorkerDescriptor]
     private let graphSnapshotProvider: @MainActor () -> SiteGraphExplorerSnapshot?
@@ -387,6 +398,8 @@ final class PlistEditorModel {
          dependencySyncOffers: DependencySyncOffers = DependencySyncOffers(),
          onOpenDependencyFix: @escaping (DependencyUpdateOffer) -> Void = { _ in },
          onTypographyChanged: @escaping () -> Void = {},
+         accountResolverTransport: @escaping CommunityActorResolver.Transport
+             = CommunityActorResolver.defaultTransport,
          gitCommit: @escaping NativeContentOperations.GitCommit = NativeContentOperations.processGitCommit) {
         self.file = file
         self.initialWebsiteTitle = websiteTitle
@@ -424,6 +437,7 @@ final class PlistEditorModel {
         self.dependencySyncOffers = dependencySyncOffers
         self.onOpenDependencyFix = onOpenDependencyFix
         self.onTypographyChanged = onTypographyChanged
+        self.accountResolverTransport = accountResolverTransport
         self.gitCommit = gitCommit
         self.hasWebsiteIcons = WebsiteIconInstaller.hasInstalledIcons(in: sourceDirectory)
     }
@@ -1529,6 +1543,8 @@ final class PlistEditorModel {
             : nil
         activityPubUsername = DeployCoordinator.resolveEffectiveActivityPubUsername(siteDirectory: sourceDirectory) ?? ""
         activityPubUsernameError = nil
+        movedFromAccounts = MovedFromAccounts.load(siteDirectory: sourceDirectory)
+        movedFromFailure = nil
         // `siteURL` is nilable here (an unresolvable/malformed site URL doesn't skip the check,
         // it just narrows it to the local outbox ledger) — see `isActivityPubHandleLocked`'s own
         // doc comment for why that matters.
@@ -1571,6 +1587,76 @@ final class PlistEditorModel {
         }
         guard updated != existing else { return }
         try? updated.write(to: configURL, atomically: true, encoding: .utf8)
+    }
+
+    /// Looks up the account typed in the Moved From field and adds its actor IRI to `.site-config`
+    /// (#2568). The field keeps its text on a failure, so the owner can correct it.
+    func addMovedFromAccount() async {
+        let input = newMovedFromAccount.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !input.isEmpty, !isCheckingMovedFromAccount else { return }
+        isCheckingMovedFromAccount = true
+        movedFromFailure = nil
+        defer { isCheckingMovedFromAccount = false }
+        do {
+            let actor = try await CommunityActorResolver(transport: accountResolverTransport).resolveActorID(input)
+            guard MovedFromAccounts.canList(actor) else { throw CommunityActorResolverError.invalidHandle }
+            if updateMovedFromAccounts({ MovedFromAccounts.adding(actor, to: $0) }) {
+                newMovedFromAccount = ""
+            }
+        } catch {
+            movedFromFailure = Self.movedFromLookupFailure(input, error)
+        }
+    }
+
+    /// Takes one old account off the Moved From list.
+    func removeMovedFromAccount(_ account: String) {
+        updateMovedFromAccounts { MovedFromAccounts.removing(account, from: $0) }
+    }
+
+    /// Edits `.site-config`'s Moved From line and reloads the list from the result. An unreadable
+    /// file fails here rather than being replaced by one that holds only this line.
+    @discardableResult
+    private func updateMovedFromAccounts(_ edit: (String) -> String) -> Bool {
+        do {
+            let existing = try WebsiteAnalyticsAsset.loadConfig(siteDirectory: sourceDirectory)
+            let updated = edit(existing)
+            if updated != existing {
+                try updated.write(
+                    to: sourceDirectory.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
+            }
+            movedFromAccounts = MovedFromAccounts.entries(in: updated)
+            movedFromFailure = nil
+            return true
+        } catch {
+            movedFromFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save your old accounts."),
+                safe: String(localized: "Your list is unchanged."),
+                next: String(localized: "Try again."),
+                error: error)
+            return false
+        }
+    }
+
+    private static func movedFromLookupFailure(_ input: String, _ error: any Error) -> OwnerFacingCopy.Failure {
+        let next: String
+        switch error {
+        case CommunityActorResolverError.requestFailed(status: 0, body: _),
+             CommunityActorResolverError.requestFailed(status: 500..., body: _),
+             CommunityActorResolverError.webfingerFailed(status: 500..., body: _):
+            next = String(localized: "Check the address and your internet connection, then try again.")
+        default:
+            next = String(localized: "Enter it like @you@mastodon.social, then try again.")
+        }
+        return OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't find the account \(input)."),
+            safe: String(localized: "Nothing was added."),
+            next: next,
+            error: error)
+    }
+
+    /// How the Moved From list names an old account: its handle when the IRI shows one, else the IRI.
+    static func movedFromDisplayName(_ account: String) -> String {
+        URL(string: account).flatMap(ActorHandle.derive(from:)) ?? DisplayString.safe(account)
     }
 
     /// Persists a settings-activated worker toggle immediately (design doc §8): read-modify-write
@@ -1771,6 +1857,20 @@ final class PlistEditorModel {
     func setTypographyEnabled(_ on: Bool) {
         guard on != typographyEnabled else { return }
         writeTypography { $0.settingEnabled(on) }
+    }
+
+    /// Whether the safety check before publishing points out plain punctuation in the site's
+    /// Markdown source (`typography.sourceCheck`, #2557). Off unless the owner turns it on, and
+    /// never while typography itself is off.
+    var typographySourceCheckEnabled: Bool {
+        typography?.isSourceCheckEnabled ?? false
+    }
+
+    /// Turns the source check on or off. Writes `"sourceCheck"` explicitly either way, for the
+    /// same reason as `setTypographyEnabled(_:)`.
+    func setTypographySourceCheck(_ on: Bool) {
+        guard on != typographySourceCheckEnabled else { return }
+        writeTypography { $0.settingSourceCheck(on) }
     }
 
     /// Turns one polytypo rule on or off. Writes the value explicitly, also when it is the rule's

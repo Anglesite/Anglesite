@@ -4,13 +4,16 @@
  *
  * Checks:
  * - No PII patterns (emails, phone numbers) in generated output
- * - No exposed API tokens or secrets
+ * - No exposed API tokens or secrets, and no values in `.env.schema` (#2374)
  * - No third-party tracking scripts
  * - No Keystatic admin routes in production output
  * - No inline <script> bodies the site's own CSP would block (#2228)
  * - No inline event handlers or javascript: URLs the site's own CSP would block (#2232)
  * - `anglesite.json` (if present) parses, is a JSON object, and declares a recognized schema
  *   version (#1173) — structural only; stays network-free, no declared-vs-live comparison here
+ * - Only when `anglesite.json` opts in (`"typography": { "sourceCheck": true }`, #2557): plain
+ *   punctuation in the Markdown source that the build fixes, one warning per file
+ *   (`typography-source-gate.ts`). Runs with and without `--source`.
  *
  * Usage: npx tsx scripts/pre-deploy-check.ts [--json] [--strict] [--source]
  *
@@ -23,7 +26,9 @@
  * With --json: prints the versioned {version, ok, failures, warnings} envelope (#742).
  * With --strict: warnings are promoted into `failures` (both in the --json envelope and for
  * exit-code purposes) — used by `npm run build:ci`, the single entry point for non-interactive
- * runners (#799), where a warning-only issue must still block an automated bake/deploy.
+ * runners (#799), where a warning-only issue must still block an automated bake/deploy. The
+ * opt-in plain-punctuation advisory (`typography-source`) is the exception and stays a warning
+ * (`STRICT_EXEMPT_CATEGORIES`).
  *
  * A server-rendered (EmDash) build puts its public files in `dist/client/` and its Worker in
  * `dist/server/` (#2055 slice 2, the deploy layer of the re-scoped gate), or on adapter 15 in
@@ -46,6 +51,7 @@ import { GOAL_BEACON_SCRIPT_PATH } from "./experiments-paths.ts";
 import { REQUIRED_GATE_MODULES, sha256 } from "./anglesite-build-manifest.ts";
 import { BUILD_MANIFEST_PATHS, resolveBuildOutput, type BuildOutput } from "./build-output.ts";
 import type { Issue } from "./gate-checks";
+import { checkTypographySource } from "./typography-source-gate.ts";
 import {
   checkSecrets,
   checkBlockedScripts,
@@ -110,6 +116,50 @@ export function isDotenvFile(name: string): boolean {
   return name === ".env" || name.startsWith(".env.");
 }
 
+/** The one dotenv file a site commits (#2374): it names the secrets and settings the Worker reads,
+ * and holds no values. Only the file at the site's root counts. */
+export const ENV_SCHEMA_FILE = ".env.schema";
+
+/**
+ * The first line of an `.env.schema` that holds, or could hold, a value (1-based), or `null` when
+ * the file holds names only. Anything but a blank line, a comment or a bare `NAME=` counts. In a
+ * comment, a commented-out assignment counts, and so do `NAME=value` and `SOME_NAME: value`
+ * anywhere in it and an example value (`@example`, `@placeholder`). A value written as plain prose
+ * isn't found. (`NAME: value` needs an underscore in the name, so "NOTE: …" is fine.) The app
+ * applies the same rule in `EnvSchemaFile.firstValueLine` (Swift); keep the two and their tests in
+ * step.
+ */
+export function envSchemaValueLine(content: string): number | null {
+  const lines = content.split(/\r\n|[\n\v\f\r\x85\u2028\u2029]/);
+  for (const [index, raw] of lines.entries()) {
+    const line = raw.trim();
+    const allowed = line.startsWith("#")
+      ? !/^[#\s]*(export\s+)?[A-Za-z_][\w.-]*\s*=\s*\S/.test(line)
+        && !/\b[A-Z][A-Z0-9_]*\s*=\s*\S|\b[A-Z][A-Z0-9]*_[A-Z0-9_]*\s*:\s*\S/.test(line)
+        && !/@(example|placeholder)\b/i.test(line)
+      : /^((export\s+)?[A-Za-z_][\w.-]*\s*=)?$/.test(line);
+    if (!allowed) return index + 1;
+  }
+  return null;
+}
+
+/** Blocks an `.env.schema` that holds a value, or a secret-shaped string in a comment. Names the
+ * line, never what's on it. */
+export function checkEnvSchema(content: string): Issue[] {
+  const line = envSchemaValueLine(content);
+  if (line === null) return checkSecrets(content, ENV_SCHEMA_FILE);
+  return [
+    {
+      severity: "error",
+      category: "exposed-token",
+      message: `${ENV_SCHEMA_FILE} holds a value on line ${line}. It may only list names.`,
+      file: ENV_SCHEMA_FILE,
+      remediation: `Remove the value from ${ENV_SCHEMA_FILE} before publishing. If it was a real password or key, change it.`,
+      fix: "ignore-file",
+    },
+  ];
+}
+
 /** Directories the `--source` sweep never descends into: build output and dependency/tool caches
  * (`dist/` is covered by the deploy scan; the rest never ships in a push), and `.git` itself. */
 export const SOURCE_SCAN_SKIP_DIRS = new Set(["node_modules", "dist", ".git", ".astro", ".wrangler", ".cache"]);
@@ -131,7 +181,7 @@ export const SOURCE_SCAN_TEST_FILES = /(^|\/)(vitest(\.[\w-]+)?\.config\.[cm]?[j
 /**
  * The `--source` sweep (#1959): walks the site source tree under `root` and reports every dotenv
  * file (it would be pushed verbatim — `.gitignore` is the fix) and every text file carrying a
- * secret-shaped string. Paths are reported relative to `root`, POSIX-style.
+ * secret-shaped string. The root `.env.schema` is reported only when it holds a value (#2374). Paths are reported relative to `root`, POSIX-style.
  *
  * `contentDir`, when given, folds `checkNoRestrictedContentInSource` into this same walk for
  * `.md`/`.mdx`/`.json` files under it, reusing the content this walk already read instead of a
@@ -155,6 +205,10 @@ export async function scanSourceTree(root: string, options: { contentDir?: strin
   for await (const file of walkSource(root)) {
     const rel = relative(root, file).split("\\").join("/");
     const name = rel.slice(rel.lastIndexOf("/") + 1);
+    if (rel === ENV_SCHEMA_FILE) {
+      issues.push(...checkEnvSchema(await readFile(file, "utf-8")));
+      continue;
+    }
     if (isDotenvFile(name)) {
       issues.push({
         severity: "error",
@@ -1294,6 +1348,9 @@ async function scan(): Promise<Issue[]> {
   );
   issues.push(...checkAnglesiteConfig(anglesiteConfigContent));
   issues.push(...checkExperimentalSection(anglesiteConfigContent));
+  // The opt-in punctuation check (#2557) reads the Markdown source, so it runs in both modes,
+  // before either walks anything. Advisory only, and it reports nothing where it can't run.
+  issues.push(...(await checkTypographySource(process.cwd())));
 
   if (SOURCE_MODE) {
     // The push-gate subset (#1959): `scanSourceTree` covers both restricted-content-in-
@@ -1303,6 +1360,10 @@ async function scan(): Promise<Issue[]> {
     issues.push(...(await scanSourceTree(process.cwd(), { contentDir: SOURCE_CONTENT_DIR })));
     return issues;
   }
+
+  // `--source` reads it in its own walk, above.
+  const envSchema = await readOrNull(join(process.cwd(), ENV_SCHEMA_FILE));
+  if (envSchema !== null) issues.push(...checkEnvSchema(envSchema));
 
   try {
     for await (const file of walk(SOURCE_CONTENT_DIR)) {
@@ -1466,15 +1527,30 @@ async function scan(): Promise<Issue[]> {
   return issues;
 }
 
+/**
+ * Warning categories `--strict` leaves as warnings. `typography-source` (#2557) is advice the
+ * owner opted into: visitors already see the fixed punctuation, so a site with plain quotes left
+ * in its Markdown must still bake and deploy under `build:ci`. It stays in the JSON `warnings`.
+ */
+export const STRICT_EXEMPT_CATEGORIES: ReadonlySet<string> = new Set(["typography-source"]);
+
+/**
+ * `issues` split into the report's `failures` and `warnings`. With `strict`, every warning but
+ * the `STRICT_EXEMPT_CATEGORIES` ones becomes a failure.
+ */
+export function partitionIssues(issues: Issue[], strict: boolean): { failures: Issue[]; warnings: Issue[] } {
+  const failures = issues.filter((i) => i.severity === "error");
+  const warnings = issues.filter((i) => i.severity === "warning");
+  if (!strict) return { failures, warnings };
+  return {
+    failures: failures.concat(warnings.filter((w) => !STRICT_EXEMPT_CATEGORIES.has(w.category))),
+    warnings: warnings.filter((w) => STRICT_EXEMPT_CATEGORIES.has(w.category)),
+  };
+}
+
 async function main() {
   const issues = await scan();
-  let failures = issues.filter((i) => i.severity === "error");
-  let warnings = issues.filter((i) => i.severity === "warning");
-
-  if (STRICT_MODE) {
-    failures = failures.concat(warnings);
-    warnings = [];
-  }
+  const { failures, warnings } = partitionIssues(issues, STRICT_MODE);
 
   if (JSON_MODE) {
     const report: ScanReport = { version: 1, ok: failures.length === 0, failures, warnings };

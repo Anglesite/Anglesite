@@ -213,7 +213,10 @@ struct EmDashOverlayTemplateTests {
         #expect(utm.contains("__ANGLESITE_UTM_CODES__"))
         // #2557: the article pages typeset with the owner's typography switches, not the defaults.
         #expect(config.contains("__ANGLESITE_TYPOGRAPHY__: typographySettingText()"))
-        let typography = try String(contentsOf: Self.template.appendingPathComponent("scripts/typography.ts"), encoding: .utf8)
-        #expect(typography.contains("__ANGLESITE_TYPOGRAPHY__"))
+        // The module that reads the bundled value declares its global (#2605 moved it out of
+        // typography.ts, so the template's src/lib/ can read the settings without polytypo).
+        let typography = try String(
+            contentsOf: Self.template.appendingPathComponent("scripts/typography-settings.ts"), encoding: .utf8)
+        #expect(typography.contains("declare const __ANGLESITE_TYPOGRAPHY__"))
     }
 }

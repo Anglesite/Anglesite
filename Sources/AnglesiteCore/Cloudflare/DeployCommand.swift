@@ -360,6 +360,10 @@ public actor DeployCommand {
         // #2315: the owner's Cancel applies from here (hosting resources are created and
         // recorded by `prepare` above) until `commitToPublish()` just before the upload.
         PublishCancellation.current?.openForCancel()
+        // A Cancel that was waiting for the build to start (#2616).
+        if PublishCancellation.current?.isCanceled == true {
+            return .failed(reason: PublishCancellation.canceledReason, exitCode: nil)
+        }
         var wellKnownArtifactWarnings: [PreDeployCheck.ScanWarning] = []
         let buildResult: DeployStepResult
         switch await executor.runBuildWithClaimManifest(

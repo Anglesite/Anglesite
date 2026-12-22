@@ -102,6 +102,12 @@ test("lastmodFor prefers updatedDate over the original publication date", () => 
   assert.deepEqual(lastmodFor(data), new Date("2026-06-07"));
 });
 
+test("lastmodFor uses the owner's `updated` date for blog posts and articles", () => {
+  const updated = new Date("2026-06-07");
+  assert.deepEqual(lastmodFor({ pubDate: new Date("2026-01-02"), updated }), updated);
+  assert.deepEqual(lastmodFor({ publishDate: new Date("2026-01-02"), updated }), updated);
+});
+
 test("lastmodFor coerces a string date", () => {
   assert.deepEqual(lastmodFor({ publishDate: "2026-03-04" }), new Date("2026-03-04"));
 });

@@ -128,6 +128,7 @@ public actor CloudKitPairingService {
     ///     `DevicePairingKeyPair.publicKeyData`. 65 bytes, stored as a plain `Data` field:
     ///     CloudKit's per-record ceiling is 1 MB, so `CKAsset` (which exists for multi-megabyte
     ///     blobs) would add a round trip and a temp file for nothing.
+    ///   - displayName: owner-facing device name for the pairing UI's device list.
     public func announce(deviceID: String, publicKeyData: Data, displayName: String) async throws {
         guard let database else { throw CloudKitUnavailable() }
         let record = DeviceAnnounceRecord(
@@ -312,7 +313,7 @@ public struct DeviceAnnounceRecord: Sendable, Equatable {
     /// When the announcement was written. Also the freshness signal a re-announce changes.
     public let createdAt: Date
 
-    /// Creates an announcement. The pairing flow builds these to publish; ``init(record:)`` builds
+    /// Creates an announcement. The pairing flow builds these to publish; `init(record:)` builds
     /// them when reading peers' announcements back out of CloudKit.
     ///
     /// - Parameters:

@@ -145,4 +145,27 @@ import AnglesiteTestSupport
         #expect(!results.isEmpty, "\(phrase)")
         #expect(results.first?.component == expected, "\(phrase) → \(results.first?.component ?? "none")")
     }
+
+    /// The gallery asks the on-device model only when search finds nothing (#2171), so the words
+    /// around a description must not count as a match.
+    @Test(arguments: [
+        "something that looks like jelly",
+        "make my page feel like the ocean",
+        "I want it to look like falling snow",
+        "like a disco ball",
+        "tax return",
+    ])
+    func realCatalogFindsNothingForFillerWords(phrase: String) throws {
+        let results = try EffectCatalog.load(templateDirectory: try templateRoot()).search(phrase)
+        #expect(results.isEmpty, "\(phrase) → \(results.map(\.component))")
+    }
+
+    @Test func realCatalogStillFindsEveryAlias() throws {
+        let catalog = try EffectCatalog.load(templateDirectory: try templateRoot())
+        for entry in catalog.entries {
+            for phrase in [entry.title] + entry.aliases {
+                #expect(catalog.search(phrase).first?.component == entry.component, "\(phrase)")
+            }
+        }
+    }
 }

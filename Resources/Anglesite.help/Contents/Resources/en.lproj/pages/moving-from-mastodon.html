@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="robots" content="anchor">
+	<meta name="description" content="How to move your followers from a Mastodon account to your own site, and what does not move.">
+	<title>Moving from Mastodon — Anglesite Help</title>
+	<link rel="stylesheet" href="../shrd/help.css">
+</head>
+<body>
+	<h1>Moving from Mastodon</h1>
+	<p class="lead">If you have a Mastodon account, you can move its followers to your site. They then follow your site, and see the posts you publish there.</p>
+
+	<h2>Before you start</h2>
+	<ul>
+		<li>Turn on <strong>Fediverse</strong> in <strong>Website Settings ▸ Workers</strong>, and publish your site.</li>
+		<li>Look at <strong>Fediverse Handle</strong> in the same tab. This is your new name, and it cannot change after people follow you.</li>
+		<li>Save what you need from your old account. After the move, you can no longer use it as before.</li>
+	</ul>
+
+	<h2>Moving your followers</h2>
+	<ol>
+		<li>In <strong>Website Settings ▸ Workers</strong>, find <strong>Moved From</strong>. Enter your old account, for example <code>@you@mastodon.social</code>, and click <strong>Add</strong>.</li>
+		<li>Publish your site.</li>
+		<li>Sign in to your old account on its website. Go to <strong>Preferences ▸ Account</strong>, and find <strong>Moving to a different account</strong>.</li>
+		<li>Enter your new handle: <code>@</code>, your Fediverse handle, <code>@</code> and your site's address. For example, <code>@example.com@example.com</code>.</li>
+		<li>Enter the password of your old account, and click <strong>Move followers</strong>.</li>
+	</ol>
+	<p>If your old server says that the new account is not an alias of the old one, make sure that you published your site after you added the account. Your old server can keep an earlier copy of your site's details for up to a day, so try again later.</p>
+
+	<h2>What moves, and what does not</h2>
+	<ul>
+		<li><strong>Followers</strong> move. If you have many followers, this can take some time.</li>
+		<li><strong>Posts</strong> do not move. Your old posts stay on your old server.</li>
+		<li><strong>The people you follow</strong> do not move.</li>
+	</ul>
+	<p>Your old account cannot get moved followers back. After a move, Mastodon makes you wait 30 days before you can move again.</p>
+	<p>Keep your old account in <strong>Moved From</strong> after the move. The servers of your followers check it while they move.</p>
+
+	<p class="related">
+		<strong>See also:</strong>
+		<a href="website-settings.html">Website settings</a>
+		<a href="deploying.html">Deploying your site</a>
+		<a href="../index.html">Help home</a>
+	</p>
+</body>
+</html>

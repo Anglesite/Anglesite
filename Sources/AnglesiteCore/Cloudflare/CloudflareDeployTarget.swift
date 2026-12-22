@@ -128,6 +128,13 @@ public struct CloudflareDeployTarget: DeployTarget {
     /// attach, Markdown for Agents, `.site-config` persistence, and the optional R2 source-bundle
     /// upload — matches `DeployCommand.deploy`'s original wrangler-step-and-after sequence exactly.
     public func publish(context: DeployTargetContext) async -> DeployCommand.Result {
+        await publish(context: context, serverRendered: false)
+    }
+
+    /// ``publish(context:)`` for a target that wraps this one. `serverRendered` is whether the
+    /// site's pages render on request (`EmDashDeployTarget`), which changes how the publish is
+    /// summarized in Cloudflare's version list (#2484).
+    func publish(context: DeployTargetContext, serverRendered: Bool) async -> DeployCommand.Result {
         var wranglerEnvironment = context.baseEnvironment
         wranglerEnvironment["CLOUDFLARE_API_TOKEN"] = context.credential
         // #1853: resolve the account ourselves and hand it to wrangler explicitly, rather than
@@ -150,7 +157,8 @@ public struct CloudflareDeployTarget: DeployTarget {
         if publishHistoryRecorder != nil {
             assetManifest = await context.executor.assetManifest(
                 siteDirectory: context.siteDirectory, source: "deploy:\(context.siteID)")
-            if let message = await PublishHistoryRecorder.message(for: assetManifest, configDirectory: context.configDirectory) {
+            if let message = await PublishHistoryRecorder.message(
+                for: assetManifest, configDirectory: context.configDirectory, serverRendered: serverRendered) {
                 wranglerEnvironment[DeployVersionMessage.environmentKey] = message
             }
         }
