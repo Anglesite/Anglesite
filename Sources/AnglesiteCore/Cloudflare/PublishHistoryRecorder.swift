@@ -101,10 +101,16 @@ public struct PublishHistoryRecorder: Sendable {
 
     /// The plain-text summary for `wrangler deploy --message`, or `nil` when there's nothing to say
     /// (no manifest to compare). Pages are named by route; the owner-facing names come with the
-    /// Earlier Versions window (slice 3).
-    public static func message(for manifest: AssetManifest?, configDirectory: URL) async -> String? {
-        guard let manifest else { return nil }
+    /// Earlier Versions window (slice 3). A `serverRendered` (EmDash) site's pages aren't in the
+    /// manifest, so its summary names none and doesn't depend on the manifest (#2484).
+    public static func message(
+        for manifest: AssetManifest?, configDirectory: URL, serverRendered: Bool = false
+    ) async -> String? {
         let store = PublishHistoryStore(configDirectory: configDirectory)
+        if serverRendered {
+            return await store.entries().isEmpty ? "Published with Anglesite" : "Design or code changed"
+        }
+        guard let manifest else { return nil }
         guard let previous = await store.entries().last(where: { $0.assetManifest != nil }),
               let before = await store.manifest(for: previous)
         else { return "Published with Anglesite" }

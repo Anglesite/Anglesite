@@ -88,7 +88,8 @@ The deploy also gains `--tag anglesite --message "<summary>"`, so the history re
 Cloudflare's own dashboard. The summary is plain text built from the same manifest comparison as
 `changedPages`, naming up to ten routes ("Changed /, /menu/ and 3 more", within Cloudflare's
 1000-byte limit), "No page changes", or "Published with Anglesite" for the first recorded
-publish. Owner-facing page names come with the Earlier Versions window (slice 3).
+publish. On an EmDash site it is "Design or code changed" (§2). Owner-facing page names come with
+the Earlier Versions window (slice 3).
 
 The file keeps the entries for versions Cloudflare still has, and is trimmed to the 100 most
 recent. Versions published before this feature, or from outside the app (e.g. `wrangler deploy`
@@ -143,7 +144,9 @@ going back (§3) depends on the app's own copy.
 the site window:
 
 - **List**, newest first. Each row shows when it was published and what changed, e.g. "Today,
-  3:12 PM — Changed Home, Menu". The live version is marked "Live now". A `wentBack` entry isn't
+  3:12 PM — Changed Home, Menu". On an EmDash site it says "Design or code changed" instead: its
+  pages render on request, so the asset manifests don't show which ones changed, and article
+  edits never make a version. The live version is marked "Live now". A `wentBack` entry isn't
   a row of its own: it marks the row it `restoredFrom` as "Live now", so the list shows the
   version the owner chose, not a copy of it. Rows that can't be gone back to are not shown:
   versions Cloudflare no longer keeps and, on a Static Assets site, versions with no verified
@@ -151,7 +154,8 @@ the site window:
   (open question 3).
 - **Detail** for the selected row:
   - what going back will undo, as page names: "Your site will lose these changes: Menu (edited
-    today), About (edited yesterday)";
+    today), About (edited yesterday)". Left out on an EmDash site, for the same reason as the
+    list's page names;
   - the address it affects (the live URL from `lastPublished`);
   - on an EmDash site, the line "Your articles stay as they are; this changes the design and
     pages only", because article content lives in EmDash and is not part of a version.
@@ -397,9 +401,9 @@ list never shows them: it is built from the app's own publish history (§1), not
    for files" case needs a better answer than "can't be restored": for example, keeping each
    publish's built `dist/` in `Config/`, or rebuilding from `sourceCommit`. Ask Cloudflare, or
    repeat the session check against a version a few weeks old.
-2. **What counts as "changed pages"** for a site whose pages render on request (EmDash). The
-   route snapshot lists routes, not article edits. The likely answer is "Design or code changed"
-   for those sites.
+2. **What counts as "changed pages"** for a site whose pages render on request (EmDash).
+   *Resolved 2026-12-21 (owner, #2484): nothing page by page.* Those sites show "Design or code
+   changed" instead of a page list (§2).
 3. **Retention wording.** *Resolved 2026-12-21 (owner, #2485): "You can go back to your last 100
    publishes."* Cloudflare also keeps versions for 30 days, but the app's own list
    (`PublishHistoryStore`) keeps only the 100 most recent publishes, so a rule that names a month

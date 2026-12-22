@@ -58,6 +58,35 @@ struct EarlierVersionsTests {
         #expect(EarlierVersions.pagesChanged(goingBackTo: nil, from: live) == nil)
     }
 
+    @Test("a static site's row names the changed pages, when they're known")
+    func changedPages() {
+        func changes(_ changedPages: [String]?) -> EarlierVersions.Changes? {
+            var publish = entry("v2")
+            publish.changedPages = changedPages
+            return EarlierVersions.changes(
+                in: EarlierVersion(entry: publish, isLive: true, isFirst: false), serverRendered: false)
+        }
+        #expect(changes(["/menu/"]) == .pages(["/menu/"]))
+        #expect(changes([]) == .pages([]))
+        #expect(changes(nil) == nil)
+    }
+
+    @Test("every EmDash row but the first says design or code changed, with or without a file list (#2484)")
+    func changesServerRendered() {
+        // v2's file list couldn't be verified, so neither v2 nor v3 has pages to compare.
+        var fourth = entry("v4")
+        fourth.changedPages = []
+        let entries = [entry("v1"), entry("v2", manifest: false), entry("v3"), fourth]
+        let rows = EarlierVersions.rows(from: entries)
+        #expect(rows.map(\.id) == ["v4", "v3", "v1"])
+        #expect(rows.map { EarlierVersions.changes(in: $0, serverRendered: true) } == [.designOrCode, .designOrCode, nil],
+                "no changed files doesn't mean no changed pages, and nothing came before the first publish")
+
+        let live = EarlierVersions.rows(from: Array(entries.prefix(2))).first
+        #expect(live?.id == "v2")
+        #expect(live.flatMap { EarlierVersions.changes(in: $0, serverRendered: true) } == .designOrCode)
+    }
+
     @Test("page names from routes", arguments: [
         ("/", nil), ("/menu/", "Menu"), ("/our-menu/", "Our menu"), ("/blog/first_post/", "First post"), ("/404.html", "404"),
     ] as [(String, String?)])

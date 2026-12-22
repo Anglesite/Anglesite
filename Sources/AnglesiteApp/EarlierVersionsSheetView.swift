@@ -10,7 +10,8 @@ struct EarlierVersionsSheetView: View {
     @Bindable var model: EarlierVersionsModel
     /// The live address, for "This changes …".
     let siteURL: URL?
-    /// Whether the site's articles live in EmDash, so going back changes design and pages only.
+    /// Whether the site's articles live in EmDash, so going back changes design and pages only, and
+    /// which pages a publish changed isn't known (#2484).
     let isEmDashSite: Bool
     let onSignIn: () -> Void
     /// The sheet's own undo manager: the one Edit ▸ Undo uses while the sheet is key.
@@ -65,7 +66,7 @@ struct EarlierVersionsSheetView: View {
                             .foregroundStyle(.green)
                     }
                 }
-                if let changes = changesSummary(row.entry.changedPages) {
+                if let changes = changesSummary(row) {
                     Text(changes)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -86,7 +87,7 @@ struct EarlierVersionsSheetView: View {
         let date = row.entry.publishedAt.formatted(.dateTime.weekday(.wide).month(.wide).day().hour().minute())
         var parts = [date]
         if row.isLive { parts.append(String(localized: "Live now")) }
-        if let changes = changesSummary(row.entry.changedPages) { parts.append(changes) }
+        if let changes = changesSummary(row) { parts.append(changes) }
         return parts.joined(separator: ", ")
     }
 
@@ -102,7 +103,9 @@ struct EarlierVersionsSheetView: View {
                     Text("Visitors see this version now.")
                         .foregroundStyle(.secondary)
                 } else {
-                    if let pages = model.pagesChanged(goingBackTo: row) {
+                    // An EmDash site's pages aren't files, so a comparison of files would say they
+                    // stay the same. The line about articles below says what changes instead.
+                    if !isEmDashSite, let pages = model.pagesChanged(goingBackTo: row) {
                         Text(pages.isEmpty
                              ? String(localized: "Your pages will look the same; only design or code will change.")
                              : String(localized: "These pages will go back to how they were: \(pageList(pages))"))
@@ -168,11 +171,13 @@ struct EarlierVersionsSheetView: View {
 
     // MARK: Copy
 
-    private func changesSummary(_ routes: [String]?) -> String? {
-        guard let routes else { return nil }
-        return routes.isEmpty
-            ? String(localized: "No page changes")
-            : String(localized: "Changed \(pageList(routes))")
+    private func changesSummary(_ row: EarlierVersion) -> String? {
+        switch EarlierVersions.changes(in: row, serverRendered: isEmDashSite) {
+        case .pages(let routes) where routes.isEmpty: String(localized: "No page changes")
+        case .pages(let routes): String(localized: "Changed \(pageList(routes))")
+        case .designOrCode: String(localized: "Design or code changed")
+        case nil: nil
+        }
     }
 
     private func pageList(_ routes: [String]) -> String {
