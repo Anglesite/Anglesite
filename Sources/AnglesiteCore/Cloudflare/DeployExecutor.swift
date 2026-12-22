@@ -290,6 +290,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
         if Self.stepReadsWranglerConfig(step), let failure = await stageWranglerConfig(source: source, step: step) {
             return failure
         }
+        if case .build = step { await stageAtmosphereIdentity(siteDirectory: siteDirectory, source: source) }
         // Stream guest output to LogCenter LIVE (matching the host path) and drain fully on every
         // exit path (success or thrown error) — `WranglerInvocation.exec` (#1821) owns that
         // AsyncStream/detached-task mechanics now, so there's no local `continuation`/`drain` to
@@ -475,6 +476,50 @@ public struct ContainerDeployExecutor: DeployExecutor {
         }
     }
 
+    /// Puts the site's current Atmosphere identity into the committed checkout's `.site-config`
+    /// before the build. Publish builds committed work (#2255), but the app writes these two
+    /// values itself, in the same publish, and nothing has committed them yet, so without this
+    /// the build would leave out the Standard.site verification links. Only the throwaway
+    /// checkout is changed, never the site's repository.
+    ///
+    /// Best effort: a failure leaves the links out of this version and stops nothing. No-op for
+    /// ``WorkTree/preview`` and for a site with no connected account.
+    private func stageAtmosphereIdentity(siteDirectory: URL, source: String) async {
+        guard workTree == .committed,
+              let argv = Self.atmosphereIdentityStagingArgv(siteDirectory: siteDirectory) else { return }
+        do {
+            let result = try await WranglerInvocation.exec(
+                control: control, siteID: siteID, argv: argv, environment: [:],
+                workingDirectory: guestDirectory, logCenter: logCenter, source: source)
+            guard result.exitCode != 0 else { return }
+            await logCenter.append(
+                source: source, stream: .stderr,
+                text: "couldn't add the site's Atmosphere identity to this build (exit \(result.exitCode))")
+        } catch {
+            await logCenter.append(
+                source: source, stream: .stderr,
+                text: "couldn't add the site's Atmosphere identity to this build: \(error)")
+        }
+    }
+
+    /// The guest command that sets `ATPROTO_DID` and `ATPROTO_SITE_ID` in the working directory's
+    /// `.site-config` to the host's values, or `nil` when the host's file doesn't have both. The
+    /// values travel as positional parameters, never spliced into the script.
+    static func atmosphereIdentityStagingArgv(siteDirectory: URL) -> [String]? {
+        guard let config = try? WebsiteAnalyticsAsset.loadConfig(siteDirectory: siteDirectory) else { return nil }
+        let keys = [StandardSitePublishCommand.didConfigKey, StandardSitePublishCommand.siteIDConfigKey]
+        let lines = keys.compactMap { key in
+            SiteConfigFile.value(forKey: key, in: config).flatMap { $0.isEmpty ? nil : "\(key)=\($0)" }
+        }
+        guard lines.count == keys.count else { return nil }
+        let patterns = keys.map { "-e '^\($0)='" }.joined(separator: " ")
+        let script = """
+            f=.site-config; t=.site-config.anglesite; \
+            { if [ -f "$f" ]; then grep -v \(patterns) "$f"; fi; printf '%s\\n' "$@"; } > "$t" && mv -f "$t" "$f"
+            """
+        return ["sh", "-c", script, "sh"] + lines
+    }
+
     /// Runs the `.build` step with the #748 claim manifest delivered through `/tmp` scratch
     /// files in the guest (never `/workspace/site` — see the path constants above), then splits
     /// the seam's JSON result blob out of stdout at the marker line so the ordinary build output
@@ -499,6 +544,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
         if Self.stepReadsWranglerConfig(.build), let failure = await stageWranglerConfig(source: source, step: .build) {
             return .completed(failure, WellKnownBuildSeamResult())
         }
+        await stageAtmosphereIdentity(siteDirectory: siteDirectory, source: source)
 
         // `WranglerInvocation.exec` (#1821) owns the stream-to-LogCenter/drain mechanics now — it
         // drains fully on both the success and throw paths, so there's no local

@@ -72,6 +72,11 @@ export function imageURL(image: EmDashImage | undefined): string | undefined {
   return key ? `${EMDASH_MEDIA_ROUTE}${encodeURIComponent(key)}` : undefined;
 }
 
+/** The path an article's page answers at and names as its own. */
+export function articlePermalink(slug: string): string {
+  return `/articles/${slug}/`;
+}
+
 /** Maps one entry. Returns `null` for an entry with no slug, which has no public URL. */
 export function articleView(data: EmDashArticleData): ArticleView | null {
   if (!data.slug) return null;

@@ -1535,6 +1535,10 @@ final class DeployModel {
         // below to advance the `lastDeployedAPUsername` baseline, distinct from
         // `details.apUsername` (the raw `.site-config` override, `nil` unless the owner set one).
         let resolvedApUsername = DeployCoordinator.resolveEffectiveActivityPubUsername(siteDirectory: siteDirectory)
+        // Before the build, so a first publish already carries the Standard.site verification
+        // links. The records themselves are written after the deploy (`publishStandardSite`).
+        await standardSitePublishCommand.prepareIdentity(
+            siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory)
         let provisionResult = await socialCommand.provision(
             siteID: siteID,
             siteDirectory: siteDirectory,

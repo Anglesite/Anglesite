@@ -462,6 +462,10 @@ async function main() {
   // The Worker has no site files, so a `.site-config` value reaches the page only through the copy
   // captured into the server bundle (#2133). check-emdash-overlay.sh sets this one before the build.
   check(cleanPage.text.includes(`<meta name="theme-color" content="${SITE_CONFIG_THEME_COLOR}">`), "a .site-config value reaches a page rendered in the Worker");
+  // Publish Site writes an article's Standard.site record right after it deploys a build, so an
+  // article published after this build has none yet and its page must not link to one.
+  check(cleanPage.text.includes('rel="site.standard.publication"'), "the article page links to the site's Standard.site publication");
+  check(!cleanPage.text.includes('rel="site.standard.document"'), "an article published after the build doesn't link to a record it doesn't have yet");
 
   // The social endpoints, when the build was given them (#2162). `/webmention` takes only POST, so
   // the template Worker's router answers a GET with 405 and an Allow header; Astro would 404.
@@ -515,6 +519,19 @@ async function main() {
   check(tags.status === 200 && tags.text.includes('href="/tags/local-politics/"') && tags.text.includes("Local Politics</a> (1)"), "/tags/ lists the tag, linked at the slug the article page uses, with its count");
   const tagPage = await request(base, "/tags/local-politics/");
   check(tagPage.status === 200 && tagPage.text.includes(`href="${articlePath}"`) && tagPage.text.includes("Council approves budget"), "/tags/local-politics/ lists the tagged article");
+  // What Publish Site reads to write the articles' Standard.site records.
+  const listing = await request(base, "/articles/standard-site.json");
+  const listed = listing.json?.articles?.find((article) => article.path === articlePath);
+  check(
+    listing.status === 200 && listing.json?.version === 1 && listing.json.next === undefined && listed !== undefined,
+    `/articles/standard-site.json lists the published article (HTTP ${listing.status}: ${listing.text.slice(0, 300)})`,
+  );
+  check(
+    listed.title === "Council approves budget" && listed.description === "The vote" && listed.textContent === "The council voted 5–2 on Tuesday." &&
+      !Number.isNaN(Date.parse(listed.publishedAt)) && JSON.stringify(listed.tags) === '["Local Politics"]',
+    `the listing carries what a record needs (${JSON.stringify(listed)})`,
+  );
+  check(!listing.text.includes("Leaked key"), "the listing doesn't carry the refused draft");
   const unknownTag = await request(base, "/tags/no-such-tag/");
   check(unknownTag.status === 404, "a tag no published article carries is a 404");
 
@@ -602,6 +619,8 @@ async function main() {
     check(removal === articlePath, `unpublishing it makes its URL answer 410 for the Webmention re-send (${removal ?? "no removal logged"})`);
     const gone = await request(base, articlePath);
     check(gone.status === 410, `the unpublished article's URL answers 410 Gone (HTTP ${gone.status})`);
+    const without = await request(base, "/articles/standard-site.json");
+    check(without.status === 200 && !without.text.includes(articlePath), "an unpublished article leaves the listing, so its record is taken back");
     const beforeReturn = serverLog.length;
     const back = await request(base, `/_emdash/api/content/articles/${cleanID}/publish`, { method: "POST", token, body: {} });
     check(back.status === 200, `publishing it again succeeds (HTTP ${back.status})`);

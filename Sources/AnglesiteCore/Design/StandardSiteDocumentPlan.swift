@@ -5,6 +5,8 @@ import Foundation
 /// walks — independent of any `posse:`/`syndicateTo` opt-in, since a Standard.site document is
 /// Atmosphere presence, not a cross-post. Reuses `SocialPublishPlan`'s file-walk, draft, and
 /// date-parsing helpers so the two planners can't drift on what counts as "published."
+///
+/// An EmDash site keeps its articles in EmDash, so its entries come from ``EmDashArticleListing``.
 public enum StandardSiteDocumentPlan {
     /// One document-eligible content entry.
     public struct Entry: Equatable, Sendable {
@@ -129,7 +131,8 @@ public enum StandardSiteDocumentPlan {
         return String(fileName[..<dot])
     }
 
-    private static func fallbackTitle(_ path: String) -> String {
+    /// A readable title from the path's last part, for an entry that has none.
+    static func fallbackTitle(_ path: String) -> String {
         let slug = path.split(separator: "/").last.map(String.init) ?? "New post"
         return slug.replacing("-", with: " ")
     }

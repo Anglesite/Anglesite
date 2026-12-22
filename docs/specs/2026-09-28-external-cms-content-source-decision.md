@@ -378,7 +378,9 @@ correction, retraction or takedown must never be blocked by the gate.
     - Webmention: sent to the article's links on every publish.
     - WebSub: the hub is told the feeds changed.
     - POSSE and Standard.site stay with Publish Site, because they use credentials held in the
-      app's Keychain.
+      app's Keychain. For Standard.site, Publish Site reads the published articles from the site
+      after the deploy (`/articles/standard-site.json`) and writes their records, so an article
+      published in EmDash gets its record at the next Publish Site (2026-12-22).
     - Removal (#2221). Unpublishing or deleting an article makes its URL answer `410 Gone`
       through an EmDash redirect rule. The plugin has `redirects:write`, and its rules are
       grouped as "Removed articles (Anglesite)" in EmDash's admin. The sites the article linked
