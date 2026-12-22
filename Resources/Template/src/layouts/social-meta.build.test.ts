@@ -50,6 +50,21 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 <BaseLayout title="With Image" description="A page with a picture." image="/images/share.jpg"><p>Picture.</p></BaseLayout>
 `;
 
+const UPDATED_POST = `---
+title: Updated Post
+pubDate: 2026-01-02
+updated: 2026-06-07
+---
+Changed after publishing.
+`;
+const UPDATED_ARTICLE = `---
+title: Updated Article
+publishDate: 2026-01-03
+updated: 2026-06-08
+---
+Changed after publishing.
+`;
+
 function build(fixtureDir: string): void {
   execFileSync("npx", ["astro", "build"], { cwd: fixtureDir, stdio: "inherit" });
 }
@@ -67,6 +82,8 @@ test("BaseLayout emits Open Graph and Twitter Card tags", async (t) => {
     });
     await writeFile(join(fixtureDir, "src/pages/social-no-description.astro"), NO_DESCRIPTION_PAGE, "utf8");
     await writeFile(join(fixtureDir, "src/pages/social-with-image.astro"), WITH_IMAGE_PAGE, "utf8");
+    await writeFile(join(fixtureDir, "src/content/blog/updated-post.md"), UPDATED_POST, "utf8");
+    await writeFile(join(fixtureDir, "src/content/articles/updated-article.md"), UPDATED_ARTICLE, "utf8");
     await writeFile(join(fixtureDir, ".site-config"), "SITE_NAME=Fixture Bakery\nLANG=en-US\n", "utf8");
 
     execFileSync("npm", ["install", "--no-audit", "--no-fund", "--prefer-offline"], {
@@ -108,6 +125,18 @@ test("BaseLayout emits Open Graph and Twitter Card tags", async (t) => {
       assert.equal(meta(post, "article:published_time"), "2026-01-01T00:00:00.000Z");
       const home = await page(fixtureDir, "");
       assert.doesNotMatch(home, /property="article:/);
+    });
+
+    await t.test("a post or article with an `updated` date carries article:modified_time (#1995)", async () => {
+      const post = await page(fixtureDir, "blog/updated-post");
+      assert.equal(meta(post, "article:published_time"), "2026-01-02T00:00:00.000Z");
+      assert.equal(meta(post, "article:modified_time"), "2026-06-07T00:00:00.000Z");
+      const article = await page(fixtureDir, "articles/updated-article");
+      assert.equal(meta(article, "og:type"), "article");
+      assert.equal(meta(article, "article:published_time"), "2026-01-03T00:00:00.000Z");
+      assert.equal(meta(article, "article:modified_time"), "2026-06-08T00:00:00.000Z");
+      const neverUpdated = await page(fixtureDir, "blog/welcome-to-your-blog");
+      assert.equal(meta(neverUpdated, "article:modified_time"), undefined);
     });
 
     await t.test("og:site_name is SITE_NAME when set", async () => {

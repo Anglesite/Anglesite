@@ -1,0 +1,157 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { NoBuiltPagesError } from "./broken-links";
+import { exitCodeFor, formatReport, scan, type ScanOptions } from "./seo-audit";
+
+function scanFiles(files: Record<string, string | Uint8Array>, options: ScanOptions = {}) {
+  const root = mkdtempSync(join(tmpdir(), "anglesite-seo-audit-"));
+  try {
+    for (const [path, contents] of Object.entries(files)) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), contents);
+    }
+    return scan(root, options);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+const TITLE = "<title>About Acme</title>";
+const DESCRIPTION = '<meta name="description" content="A short, useful description.">';
+const CANONICAL = '<link rel="canonical" href="https://example.com/about/">';
+const page = (...head: string[]) => `<!doctype html><html><head>${head.join("\n")}</head><body></body></html>`;
+const sharing = (image: string) =>
+  page(TITLE, DESCRIPTION, CANONICAL, `<meta property="og:image" content="${image}">`);
+
+/** The start of a GIF of the given size — all the size check reads. */
+function gif(width: number, height: number): Uint8Array {
+  const bytes = Buffer.alloc(10);
+  bytes.write("GIF89a", "latin1");
+  bytes.writeUInt16LE(width, 6);
+  bytes.writeUInt16LE(height, 8);
+  return bytes;
+}
+
+// ---------------------------------------------------------------------------
+// Title, description, canonical (#2004)
+// ---------------------------------------------------------------------------
+
+test("complete pages have no problems", () => {
+  const report = scanFiles({
+    "index.html": page(TITLE, DESCRIPTION, CANONICAL),
+    "about/index.html": page(TITLE, DESCRIPTION, CANONICAL),
+  });
+  assert.deepEqual(report, { version: 1, pagesScanned: 2, problems: [] });
+  assert.equal(exitCodeFor(report), 0);
+  assert.match(formatReport(report), /ready for search and sharing/);
+});
+
+test("each missing tag is one problem at the page's route, in a stable order", () => {
+  const report = scanFiles({ "index.html": page(TITLE, DESCRIPTION, CANONICAL), "about/index.html": page(), "team.html": page() });
+  assert.deepEqual(
+    report.problems.map((p) => `${p.page} ${p.kind}`),
+    [
+      "/about/ missing-title", "/about/ missing-description", "/about/ missing-canonical",
+      "/team missing-title", "/team missing-description", "/team missing-canonical",
+    ],
+  );
+  assert.equal(exitCodeFor(report), 1);
+});
+
+test("an empty tag counts as missing, and doesn't hide a real one after it", () => {
+  const empty = '<meta name="description" content="  ">';
+  assert.deepEqual(
+    scanFiles({ "index.html": page("<title> </title>", empty, '<link rel="canonical" href="">') }).problems.map((p) => p.kind),
+    ["missing-title", "missing-description", "missing-canonical"],
+  );
+  assert.deepEqual(scanFiles({ "index.html": page(TITLE, empty, DESCRIPTION, CANONICAL) }).problems, []);
+});
+
+test("og:title and og:description don't stand in for the page's own tags", () => {
+  const og = '<meta property="og:title" content="Acme"><meta property="og:description" content="Text">';
+  assert.deepEqual(
+    scanFiles({ "index.html": page(og, CANONICAL) }).problems.map((p) => p.kind),
+    ["missing-title", "missing-description"],
+  );
+});
+
+test("tags inside a comment or a script don't count", () => {
+  const report = scanFiles({ "index.html": page(`<!-- ${TITLE} -->`, `<script>const s = '${DESCRIPTION}';</script>`, CANONICAL) });
+  assert.deepEqual(report.problems.map((p) => p.kind), ["missing-title", "missing-description"]);
+});
+
+test("a `>` inside a description doesn't end the tag", () => {
+  const report = scanFiles({ "index.html": page(TITLE, '<meta name="description" content="Tea > coffee">', CANONICAL) });
+  assert.deepEqual(report.problems, []);
+});
+
+test("a description over 160 characters is advisory; an entity counts as one character", () => {
+  const described = (text: string) =>
+    scanFiles({ "index.html": page(TITLE, `<meta name="description" content="${text}">`, CANONICAL) });
+  const long = described("a".repeat(161));
+  assert.deepEqual(long.problems, [{ kind: "long-description", page: "/", length: 161 }]);
+  assert.equal(exitCodeFor(long), 0);
+  assert.deepEqual(described("a".repeat(159) + "&#39;").problems, []);
+});
+
+test("a missing description is reported only where the owner can add one", () => {
+  const bare = page(TITLE, CANONICAL);
+  const paths = ["notes/hi/index.html", "likes/hi/index.html", "events/party/index.html", "notes/index.html", "articles/hi/index.html", "blog/hi/index.html"];
+  const report = scanFiles(Object.fromEntries(paths.map((path) => [path, bare])));
+  assert.deepEqual(report.problems.map((p) => p.page), ["/articles/hi/", "/blog/hi/", "/notes/"]);
+});
+
+test("404.html is skipped", () => {
+  assert.deepEqual(scanFiles({ "404.html": page() }), { version: 1, pagesScanned: 0, problems: [] });
+});
+
+test("no dist/ or no pages throws, so it can't read as a clean site", () => {
+  assert.throws(() => scan(join(tmpdir(), "anglesite-seo-audit-does-not-exist")), NoBuiltPagesError);
+  assert.throws(() => scanFiles({ "style.css": "" }), NoBuiltPagesError);
+});
+
+// ---------------------------------------------------------------------------
+// Share images (#1995)
+// ---------------------------------------------------------------------------
+
+test("a share image under 1200×630 is one problem, listing every page that shares it", () => {
+  const report = scanFiles({
+    "b/index.html": sharing("https://example.com/images/small.gif"),
+    "a/index.html": sharing("https://example.com/images/small.gif"),
+    "images/small.gif": gif(800, 600),
+  });
+  assert.deepEqual(report.problems, [
+    { kind: "small-share-image", asset: "/images/small.gif", width: 800, height: 600, pages: ["/a/", "/b/"] },
+  ]);
+  assert.equal(exitCodeFor(report), 1);
+  assert.match(formatReport(report), /800×600, under 1200×630, shared by 2 page\(s\)/);
+});
+
+test("both sides must be big enough", () => {
+  const kinds = (width: number, height: number) =>
+    scanFiles({ "index.html": sharing("/share.gif"), "share.gif": gif(width, height) }).problems.map((p) => p.kind);
+  assert.deepEqual(kinds(1200, 630), []);
+  assert.deepEqual(kinds(1199, 630), ["small-share-image"]);
+  assert.deepEqual(kinds(1200, 629), ["small-share-image"]);
+});
+
+test("the image is found by DOMAIN, by the canonical host, by a relative path, and through escapes", () => {
+  const found = (image: string, file: string, options?: ScanOptions) =>
+    scanFiles({ "blog/post/index.html": sharing(image), [file]: gif(10, 10) }, options).problems.map((p) => p.asset);
+  assert.deepEqual(found("https://acme.test/s.gif", "s.gif", { siteHosts: new Set(["acme.test"]) }), ["/s.gif"]);
+  assert.deepEqual(found("https://example.com/s.gif?v=2", "s.gif"), ["/s.gif"]);
+  assert.deepEqual(found("s.gif", "blog/post/s.gif"), ["/blog/post/s.gif"]);
+  assert.deepEqual(found("https://example.com/my%20cat%20&amp;%20dog.gif", "my cat & dog.gif"), ["/my cat & dog.gif"]);
+});
+
+test("nothing is said about an image that can't be measured", () => {
+  const problems = (image: string, files: Record<string, string | Uint8Array> = {}) =>
+    scanFiles({ "index.html": sharing(image), ...files }).problems;
+  assert.deepEqual(problems("https://cdn.other.test/s.gif", { "s.gif": gif(10, 10) }), [], "another host");
+  assert.deepEqual(problems("/gone.gif"), [], "not in dist/");
+  assert.deepEqual(problems("/art.svg", { "art.svg": "<svg/>" }), [], "no pixel size");
+  assert.deepEqual(problems("data:image/gif;base64,R0lGODlh"), [], "not a file");
+});

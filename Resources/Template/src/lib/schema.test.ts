@@ -32,6 +32,13 @@ test("entrySchema: likes still project nothing at all", () => {
   assert.equal(entrySchema("likes", {}, ctx({ license: LICENSE })), null);
 });
 
+test("blogPostingSchema: dateModified comes from `updated`, and is absent without it", () => {
+  const pubDate = new Date("2026-01-02");
+  const out = blogPostingSchema({ title: "Hi", pubDate, updated: new Date("2026-06-07") }, ctx());
+  assert.equal((out as unknown as Record<string, unknown>).dateModified, "2026-06-07T00:00:00.000Z");
+  assert.ok(!("dateModified" in blogPostingSchema({ title: "Hi", pubDate }, ctx())));
+});
+
 test("blogPostingSchema: carries the license URL", () => {
   const out = blogPostingSchema({ title: "Hi" }, ctx({ license: LICENSE }));
   assert.equal((out as unknown as Record<string, unknown>).license, LICENSE);

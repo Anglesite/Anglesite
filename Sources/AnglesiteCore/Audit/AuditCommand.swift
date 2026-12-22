@@ -189,6 +189,11 @@ public actor AuditCommand {
         .unavailable(reason: HostNodeRetirement.reason("page-weight check"))
     }
 
+    /// Same as `resolveA11yCommand`, for the `.seo` step (#1995).
+    public static let resolveSEOCommand: CommandResolver = { siteDirectory in
+        .unavailable(reason: HostNodeRetirement.reason("search and sharing check"))
+    }
+
     /// Default runner set: `A11yAuditRunner`, `SecurityTxtAuditRunner` (#843),
     /// `BrokenLinkAuditRunner` (#1996) and `SEOAuditRunner` (#2004) — the `.seo` category's two
     /// runners — and `PageWeightAuditRunner` (#2020), the first `.performance` runner. Further
