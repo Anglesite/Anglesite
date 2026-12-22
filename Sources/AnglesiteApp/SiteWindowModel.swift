@@ -3811,6 +3811,7 @@ final class SiteWindowModel {
             configDirectory: site.configDirectory,
             currentRoutes: pageRoutes + postRoutes,
             containerControlProvider: { [preview] in await preview.activeContainerControl() },
+            isOtherWorkRunning: { [backup, audit] in backup.isRunning || audit.isRunning },
             siteName: site.name
         )
     }
@@ -3852,6 +3853,7 @@ final class SiteWindowModel {
             configDirectory: site.configDirectory,
             currentRoutes: pageRoutes + postRoutes,
             containerControlProvider: { [preview] in await preview.activeContainerControl() },
+            isOtherWorkRunning: { [backup, audit] in backup.isRunning || audit.isRunning },
             siteName: site.name,
             onProgress: onProgress
         )
@@ -3867,6 +3869,7 @@ final class SiteWindowModel {
         return await audit.auditOnRequest(
             siteID: site.id, siteDirectory: site.sourceDirectory,
             containerControlProvider: { [preview] in await preview.activeContainerControl() },
+            isOtherWorkRunning: { [deploy, backup] in deploy.isRunning || backup.isRunning },
             onProgress: onProgress)
     }
 }

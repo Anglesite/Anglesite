@@ -143,6 +143,9 @@ public actor AuditCommand {
 
     // MARK: - Build step
 
+    /// ``Result/failed(reason:exitCode:logTail:)`` reason for a site that doesn't build.
+    static let buildFailedReason = "build failed"
+
     private enum BuildOutcome { case success; case failure(Result) }
 
     private func runBuild(siteID: String, siteDirectory: URL) async -> BuildOutcome {
@@ -158,7 +161,7 @@ public actor AuditCommand {
             return .failure(.failed(reason: result.output, exitCode: nil, logTail: tail))
         }
         guard code == 0 else {
-            return .failure(.failed(reason: "build failed", exitCode: code, logTail: tail))
+            return .failure(.failed(reason: Self.buildFailedReason, exitCode: code, logTail: tail))
         }
         return .success
     }

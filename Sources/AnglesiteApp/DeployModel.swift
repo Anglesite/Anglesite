@@ -437,6 +437,9 @@ final class DeployModel {
     /// decide whether its pending marker may be cleared. Terminal transitions still fire, so
     /// completion and security-block notifications use the normal app notification path.
     ///
+    /// `isOtherWorkRunning` says whether something else builds in the same container. It's asked
+    /// again right before the publish starts.
+    ///
     /// Also never raises the Keychain's own authorization dialog: the credential presence check
     /// runs through the store's `withoutUserInteraction` face, deferring instead when a stored
     /// credential would need the user's OK to read (#1717).
@@ -446,6 +449,7 @@ final class DeployModel {
         configDirectory: URL,
         currentRoutes: [String],
         containerControlProvider: @escaping ContainerControlProvider,
+        isOtherWorkRunning: @escaping @MainActor () -> Bool = { false },
         siteName: String? = nil
     ) async -> InvisiblePublishQueue.Result {
         // No gate: Cancel is for a publish the owner asked for. Bound to `nil` because a task that
@@ -454,6 +458,7 @@ final class DeployModel {
             await self.deployUnattended(
                 siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory,
                 currentRoutes: currentRoutes, containerControlProvider: containerControlProvider,
+                isOtherWorkRunning: isOtherWorkRunning,
                 siteName: siteName, publishOrigin: .edit, onProgress: nil)
         }
         let result: DeployCommand.Result
@@ -489,6 +494,7 @@ final class DeployModel {
         configDirectory: URL,
         currentRoutes: [String],
         containerControlProvider: @escaping ContainerControlProvider,
+        isOtherWorkRunning: @escaping @MainActor () -> Bool = { false },
         siteName: String? = nil,
         onProgress: ProgressHandler? = nil
     ) async -> DeployCommand.Result {
@@ -504,6 +510,7 @@ final class DeployModel {
                 let outcome = await self.deployUnattended(
                     siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory,
                     currentRoutes: currentRoutes, containerControlProvider: containerControlProvider,
+                    isOtherWorkRunning: isOtherWorkRunning,
                     siteName: siteName, publishOrigin: .manual, onProgress: onProgress)
                 return self.ownerAnswer(to: outcome, gate: gate)
             }
@@ -598,6 +605,7 @@ final class DeployModel {
         configDirectory: URL,
         currentRoutes: [String],
         containerControlProvider: @escaping ContainerControlProvider,
+        isOtherWorkRunning: @MainActor () -> Bool,
         siteName: String?,
         publishOrigin: PublishHistoryEntry.Origin,
         onProgress: ProgressHandler?
@@ -626,8 +634,9 @@ final class DeployModel {
         // actual run, so the two can't disagree about whether a container is available.
         let resolvedContainerControl = await containerControlProvider()
         guard resolvedContainerControl != nil else { return .notReady(.runtimeNotReady) }
-        // Again, since another publish may have started during the `await` above.
-        guard !isRunning else { return .notReady(.operationRunning) }
+        // Again, since a publish, a backup or a site check may have started during the `await`s
+        // since the caller looked. They all build in this container (#2616).
+        guard !isRunning, !isOtherWorkRunning() else { return .notReady(.operationRunning) }
 
         phase = .running(siteID: siteID, since: Date.now)
         publishGate = PublishCancellation.current

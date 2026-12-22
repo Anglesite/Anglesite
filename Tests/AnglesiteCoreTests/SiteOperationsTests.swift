@@ -121,6 +121,24 @@ struct SiteOperationsTests {
         #expect(dialog == "Audit complete: 1 critical, 2 warning, 0 info.")
     }
 
+    @Test("audit dialog says which checks couldn't run, and doesn't sound clean when none could (#2616)")
+    func auditDialogSkippedChecks() {
+        let skipped = [AuditReport.SkippedRunner(category: .performance, reason: "no output")]
+        let some = AuditReport(findings: [], runnersExecuted: [.seo], runnersSkipped: skipped)
+        #expect(SiteOperations.dialog(forAudit: .succeeded(report: some, duration: 1))
+            == "Audit complete: 0 critical, 0 warning, 0 info. The performance check couldn't run.")
+        let none = AuditReport(findings: [], runnersExecuted: [], runnersSkipped: skipped)
+        #expect(SiteOperations.dialog(forAudit: .succeeded(report: none, duration: 1))
+            == "Audit failed: none of the checks could run. Open the site in Anglesite and choose Audit to see why.")
+    }
+
+    @Test("audit dialog says what to do when the site doesn't build (#2616)")
+    func auditDialogBuildFailed() {
+        let result = AuditCommand.Result.failed(reason: AuditCommand.buildFailedReason, exitCode: 1, logTail: [])
+        #expect(SiteOperations.dialog(forAudit: result)
+            == "Audit failed: the site didn't build. Open it in Anglesite and choose Audit to see why.")
+    }
+
     @Test("deploy success dialog shows the published address")
     func deploySuccessDialog() {
         let url = URL(string: "https://portfolio.example.workers.dev")!

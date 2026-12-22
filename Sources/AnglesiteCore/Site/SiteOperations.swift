@@ -402,14 +402,20 @@ public struct SiteOperations: Sendable {
         }
     }
 
-    /// Audit counterpart to `dialog(forDeploy:)` — summarizes finding counts by severity.
+    /// Audit counterpart to `dialog(forDeploy:)` — summarizes finding counts by severity, and
+    /// names the checks that couldn't run, so a check that didn't happen never sounds clean.
     public static func dialog(forAudit result: AuditCommand.Result) -> String {
         switch result {
+        case .succeeded(let report, _) where report.runnersExecuted.isEmpty && !report.runnersSkipped.isEmpty:
+            return "Audit failed: none of the checks could run. Open the site in Anglesite and choose Audit to see why."
         case .succeeded(let report, _):
             let c = report.findings.filter { $0.severity == .critical }.count
             let w = report.findings.filter { $0.severity == .warning }.count
             let i = report.findings.filter { $0.severity == .info }.count
-            return "Audit complete: \(c) critical, \(w) warning, \(i) info."
+            let counts = "Audit complete: \(c) critical, \(w) warning, \(i) info."
+            return [counts, report.skippedSummary].compactMap { $0 }.joined(separator: " ")
+        case .failed(AuditCommand.buildFailedReason, _, _):
+            return "Audit failed: the site didn't build. Open it in Anglesite and choose Audit to see why."
         case .failed(let reason, _, _):
             return "Audit failed: \(reason)"
         }

@@ -1703,6 +1703,30 @@ struct DeployModelTests {
         }
     }
 
+    @Test("a publish without a window prompt doesn't start when other work began while it waited for the container")
+    func unattendedPublishLooksAgainAfterTheWait() async throws {
+        let control = ScriptedContainerControl()
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }))
+        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let dir = try temporaryDirectory()
+
+        let asked = await model.deployOnRequest(
+            siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [],
+            containerControlProvider: { (siteID: "s", control: control) },
+            isOtherWorkRunning: { true })
+        #expect(asked == .failed(reason: DeployModel.NotReady.operationRunning.ownerReason, exitCode: nil))
+
+        let automatic = await model.deployAutomatically(
+            siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [],
+            containerControlProvider: { (siteID: "s", control: control) },
+            isOtherWorkRunning: { true })
+        guard case .deferred = automatic else {
+            Issue.record("expected .deferred, got \(automatic)")
+            return
+        }
+        #expect(await control.builds == 0)
+    }
+
     @Test("a Cancel from Siri during the build stops the publish, as the drawer's Cancel does")
     func cancelOnRequestDuringBuild() async throws {
         let control = ScriptedContainerControl()

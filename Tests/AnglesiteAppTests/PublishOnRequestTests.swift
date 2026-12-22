@@ -1,11 +1,19 @@
 import Foundation
 import Testing
 import AnglesiteCore
+import AnglesiteTestSupport
 @testable import AnglesiteAppCore
 
 /// A container that runs every step at once and prints nothing useful, and counts the steps.
+/// After ``holdSteps()``, a step runs until its task is canceled.
 private actor StepCountingContainerControl: LocalContainerControl {
     private(set) var steps = 0
+    private var held: AsyncStream<Void>?
+    private var holder: AsyncStream<Void>.Continuation?
+
+    func holdSteps() {
+        (held, holder) = AsyncStream.makeStream(of: Void.self)
+    }
 
     func start(
         siteID: String, sourceRepo: URL, ref: String,
@@ -24,6 +32,10 @@ private actor StepCountingContainerControl: LocalContainerControl {
         onOutput: @escaping @Sendable (String, LogCenter.Stream) -> Void
     ) async throws -> ContainerExecResult {
         steps += 1
+        if let held {
+            for await _ in held {}   // ends when the task is canceled
+            try Task.checkCancellation()
+        }
         return ContainerExecResult(exitCode: 0, stdout: "", stderr: "")
     }
     func execInteractive(
@@ -107,5 +119,71 @@ struct PublishOnRequestTests {
         let isRunning = model.isRunning
         #expect(!sheetPresented)
         #expect(!isRunning)
+    }
+    @Test("a check from outside the window keeps an open sheet open")
+    func checkKeepsTheSheetOpen() async throws {
+        let control = StepCountingContainerControl()
+        let model = AuditModel(logCenter: LogCenter())
+        model.sheetPresented = true
+        var presentedWhileRunning: Bool?
+        model.onPhaseTransition = { _, phase in
+            if case .running = phase { presentedWhileRunning = model.sheetPresented }
+        }
+
+        _ = await model.auditOnRequest(
+            siteID: "s", siteDirectory: FileManager.default.temporaryDirectory,
+            containerControlProvider: { (siteID: "s", control: control) })
+
+        #expect(presentedWhileRunning == true)
+        let sheetPresented = model.sheetPresented
+        #expect(sheetPresented)
+    }
+
+    @Test("a canceled check isn't a failed one, and the last report stays")
+    func canceledCheckKeepsTheLastReport() async throws {
+        let control = StepCountingContainerControl()
+        let model = AuditModel(logCenter: LogCenter())
+        let dir = FileManager.default.temporaryDirectory
+        _ = await model.auditOnRequest(
+            siteID: "s", siteDirectory: dir,
+            containerControlProvider: { (siteID: "s", control: control) })
+        let lastPhase = model.phase
+        guard case .succeeded = lastPhase else {
+            Issue.record("expected a report, got \(lastPhase)")
+            return
+        }
+        var phases: [AuditModel.Phase] = []
+        model.onPhaseTransition = { _, phase in phases.append(phase) }
+
+        let stepsBefore = await control.steps
+        await control.holdSteps()
+        let request = Task {
+            await model.auditOnRequest(
+                siteID: "s", siteDirectory: dir,
+                containerControlProvider: { (siteID: "s", control: control) })
+        }
+        try await waitUntil("the build to start") { await control.steps > stepsBefore }
+        request.cancel()
+        _ = await request.value
+
+        // `.idle` posts no notice (`CompletionNotificationHub`).
+        #expect(phases.count == 2)
+        #expect(phases.last == .idle)
+        let phase = model.phase
+        #expect(phase == lastPhase)
+    }
+
+    @Test("a check doesn't start when other work began while it waited for the container")
+    func checkLooksAgainAfterTheWait() async throws {
+        let control = StepCountingContainerControl()
+        let model = AuditModel(logCenter: LogCenter())
+
+        let result = await model.auditOnRequest(
+            siteID: "s", siteDirectory: FileManager.default.temporaryDirectory,
+            containerControlProvider: { (siteID: "s", control: control) },
+            isOtherWorkRunning: { true })
+
+        #expect(result == .failed(reason: AuditModel.busyReason, exitCode: nil, logTail: []))
+        #expect(await control.steps == 0)
     }
 }

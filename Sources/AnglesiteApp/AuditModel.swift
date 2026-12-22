@@ -77,16 +77,20 @@ final class AuditModel {
     }
 
     /// Runs an audit because the owner asked outside the window: Siri, Shortcuts or AppleScript
-    /// (#2616). It opens no sheet, since the caller says the result.
+    /// (#2616). It opens no sheet, since the caller says the result; one that's open stays open.
+    ///
+    /// `isOtherWorkRunning` says whether something else builds in the same container.
     func auditOnRequest(
         siteID: String,
         siteDirectory: URL,
         containerControlProvider: @escaping ContainerControlProvider,
+        isOtherWorkRunning: @MainActor () -> Bool = { false },
         onProgress: ProgressHandler? = nil
     ) async -> AuditCommand.Result {
         let containerControl = await containerControlProvider()
-        // Checked after the `await` above, during which another audit may have started.
-        guard !isRunning else { return .failed(reason: Self.busyReason, exitCode: nil, logTail: []) }
+        // Checked after the `await` above, during which other work may have started. Nothing
+        // suspends between here and `.running`, so none can start in between.
+        guard !isRunning, !isOtherWorkRunning() else { return .failed(reason: Self.busyReason, exitCode: nil, logTail: []) }
         guard containerControl != nil else {
             return .failed(reason: Self.notReadyReason, exitCode: nil, logTail: [])
         }
@@ -122,10 +126,11 @@ final class AuditModel {
         onProgress: ProgressHandler? = nil
     ) async -> AuditCommand.Result {
         let started = Date()
+        let previousPhase = phase
         transition(siteID: siteID, to: .running(siteID: siteID, since: started))
         // Don't open the sheet during the build/audit — the running spinner lives in the
         // toolbar button. Sheet opens on terminal state so the owner sees the result.
-        sheetPresented = false
+        if presentsSheet { sheetPresented = false }
 
         // Select the executor: in-container when the runtime is a started container; the
         // injected default (host, explicit failure) otherwise. Mirrors
@@ -142,13 +147,20 @@ final class AuditModel {
         }
 
         let result = await activeCommand.audit(siteID: siteID, siteDirectory: siteDirectory, onProgress: onProgress)
+        // Only Siri and Shortcuts can cancel (#2616). The owner stopped the check, so it isn't a
+        // failure to announce, and the last report stays.
+        if Task.isCancelled, case .failed = result {
+            transition(siteID: siteID, to: .idle)
+            phase = previousPhase
+            return result
+        }
         switch result {
         case .succeeded(let report, let duration):
             transition(siteID: siteID, to: .succeeded(report: report, duration: duration))
         case .failed(let reason, let exit, let logTail):
             transition(siteID: siteID, to: .failed(reason: reason, exitCode: exit, logTail: logTail))
         }
-        sheetPresented = presentsSheet
+        if presentsSheet { sheetPresented = true }
         return result
     }
 }
