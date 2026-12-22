@@ -398,7 +398,7 @@ public actor EmDashDeployTarget: DeployTarget {
         if let secrets = Self.deploySecretsJSON(deploySecrets) {
             context = context.adding(environment: [WranglerInvocation.deploySecretsEnvironmentKey: secrets])
         }
-        let result = await cloudflareTarget.publish(context: context)
+        let result = await cloudflareTarget.publish(context: context, serverRendered: rendersOnServer)
         if case .succeeded(let url, _) = result, let adminURL = Self.adminURL(siteURL: url) {
             let store = SiteConfigStore(configDirectory: context.configDirectory)
             do {

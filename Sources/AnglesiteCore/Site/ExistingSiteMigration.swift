@@ -2,6 +2,7 @@ import Foundation
 
 /// Runs every existing-site migration step — app-owned script-file sync (`scripts/`, `src/lib/`),
 /// `DeployStateRelocation` (#1960: `wrangler.toml`/deploy markers from `Source/` to `Config/`),
+/// `EnvSchemaMigration` (#2374: the names-only list of the site's secrets),
 /// `EmDashBuildMigration` (#2081: an EmDash site's build scripts and `.gitignore` for adapter 15),
 /// `MarkdownTypographyMigration` (#2605: a Markdown site's Astro config runs the typography plugin),
 /// and `SecurityTxtMigrationChecker`/`Applier` — for both the windowed site-open path
@@ -40,7 +41,7 @@ public enum ExistingSiteMigration {
         /// Files a later template dropped whose site copy had been changed: left in place as the
         /// owner's, and no longer kept by the app (#2179). Nothing was written for them.
         public var releasedPaths: [String] = []
-        /// Non-script paths this pass touched (`.site-config`, `.gitignore`,
+        /// Non-script paths this pass touched (`.site-config`, `.gitignore`, `.env.schema`,
         /// `public/.well-known/security.txt`).
         public var otherTouchedPaths: [String] = []
         /// `true` when this pass turned on automatic typography in a Markdown site's
@@ -64,9 +65,9 @@ public enum ExistingSiteMigration {
     }
 
     /// Runs the migration. `templateDirectory` is `nil` when the app's template can't be resolved
-    /// (matches the existing `TemplateRuntime` guards); script-file migration, and an EmDash
-    /// site's npm script change that depends on it, are skipped in that case, but
-    /// `security.txt`/`.gitignore` migration still runs since it needs no template.
+    /// (matches the existing `TemplateRuntime` guards); script-file migration, and the
+    /// `.env.schema` and an EmDash site's npm script change that depend on it, are skipped in that
+    /// case, but `security.txt`/`.gitignore` migration still runs since it needs no template.
     /// `securityTxtDecision` is only invoked for `SecurityTxtMigrationPlan.needsDecision`.
     public static func run(
         sourceDirectory: URL,
@@ -160,6 +161,12 @@ public enum ExistingSiteMigration {
                     text: "Existing-site migration left \(plan.releasedCustomized.joined(separator: ", ")) in place: the template no longer includes it, and this copy had been changed, so it is the site's own now."
                 )
             }
+            // #2374: the names-only list of the site's secrets. After the sync above, which brings
+            // the safety check that lets the file through. An owner's own list is never changed.
+            let schemaPaths = EnvSchemaMigration.apply(
+                sourceDirectory: sourceDirectory, configDirectory: configDirectory, templateDirectory: templateDirectory)
+            let alreadyTouched = report.otherTouchedPaths
+            report.otherTouchedPaths += schemaPaths.filter { !alreadyTouched.contains($0) }
         }
 
         // #2081: an EmDash site's build scripts and `.gitignore` move to the files Cloudflare's

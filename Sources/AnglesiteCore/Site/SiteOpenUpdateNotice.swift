@@ -14,6 +14,7 @@ public enum AppOwnedFileDescription {
         case "scripts/csp.ts": return "Content security policy"
         case "scripts/well-known.ts": return "Well-known site files"
         case "scripts/redirects.ts": return "Redirects"
+        case EnvSchemaFile.path: return "List of the secrets this site can use"
         // An EmDash site's overlay routes (#2177): what its readers see of each article.
         case "src/pages/articles/[slug].astro", "src/pages/articles/index.astro": return "Article pages"
         case "src/pages/tags/index.astro", "src/pages/tags/[tag]/index.astro": return "Tag pages"

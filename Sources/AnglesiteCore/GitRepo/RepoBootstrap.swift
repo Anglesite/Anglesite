@@ -134,7 +134,7 @@ public actor RepoBootstrap {
         // Refuse to stage likely-secret files. Staging everything would otherwise sweep
         // .env/.env.local etc. into the repo; "private by default" doesn't protect a repo later
         // made public or visible org-wide, and secrets persist in history even after a force-push.
-        let secrets = Self.dotenvFiles(inStatus: entries)
+        let secrets = Self.dotenvFiles(inStatus: entries, sourceDirectory: source)
         guard secrets.isEmpty else {
             throw RepoBootstrapError(reason: "Refusing to publish: \(secrets.joined(separator: ", ")) "
                 + "would be committed. Add \(secrets.count == 1 ? "it" : "them") to .gitignore first.", kind: .secretFiles)
@@ -178,12 +178,13 @@ public actor RepoBootstrap {
     }
 
     /// Paths among `status(options:)` entries whose filename is a dotenv secret (`.env` or
-    /// `.env.<anything>`).
-    static func dotenvFiles(inStatus entries: [StatusEntry]) -> [String] {
+    /// `.env.<anything>`), except a names-only `.env.schema` (``EnvSchemaFile``).
+    static func dotenvFiles(inStatus entries: [StatusEntry], sourceDirectory: URL) -> [String] {
         entries.compactMap { entry -> String? in
             guard let path = statusPath(entry) else { return nil }
             let name = (path as NSString).lastPathComponent
-            return (name == ".env" || name.hasPrefix(".env.")) ? path : nil
+            guard name == ".env" || name.hasPrefix(".env.") else { return nil }
+            return EnvSchemaFile.isCommittable(path, sourceDirectory: sourceDirectory) ? nil : path
         }
     }
     #else
@@ -213,7 +214,7 @@ public actor RepoBootstrap {
         // Refuse to stage likely-secret files. `git add -A` would otherwise sweep .env/.env.local
         // etc. into the repo; "private by default" doesn't protect a repo later made public or
         // visible org-wide, and secrets persist in history even after a force-push.
-        let secrets = Self.dotenvFiles(inPorcelain: status.stdout)
+        let secrets = Self.dotenvFiles(inPorcelain: status.stdout, sourceDirectory: source)
         guard secrets.isEmpty else {
             throw RepoBootstrapError(reason: "Refusing to publish: \(secrets.joined(separator: ", ")) "
                 + "would be committed. Add \(secrets.count == 1 ? "it" : "them") to .gitignore first.", kind: .secretFiles)
@@ -227,14 +228,16 @@ public actor RepoBootstrap {
     }
 
     /// Paths in `git status --porcelain` output whose filename is a dotenv secret (`.env` or
-    /// `.env.<anything>`). Porcelain v1 lines are `XY <path>` (or `XY <old> -> <new>` for renames).
-    static func dotenvFiles(inPorcelain porcelain: String) -> [String] {
+    /// `.env.<anything>`), except a names-only `.env.schema` (``EnvSchemaFile``). Porcelain v1
+    /// lines are `XY <path>` (or `XY <old> -> <new>` for renames).
+    static func dotenvFiles(inPorcelain porcelain: String, sourceDirectory: URL) -> [String] {
         porcelain.split(whereSeparator: \.isNewline).compactMap { line in
             guard line.count > 3 else { return nil }
             let entry = String(line.dropFirst(3))                       // strip the 2 status cols + space
             let path = entry.components(separatedBy: " -> ").last ?? entry   // rename → use the new path
             let name = (path as NSString).lastPathComponent
-            return (name == ".env" || name.hasPrefix(".env.")) ? path : nil
+            guard name == ".env" || name.hasPrefix(".env.") else { return nil }
+            return EnvSchemaFile.isCommittable(path, sourceDirectory: sourceDirectory) ? nil : path
         }
     }
     #endif
