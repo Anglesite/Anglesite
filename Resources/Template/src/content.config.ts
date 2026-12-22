@@ -28,6 +28,8 @@ const blog = defineCollection({
     typography: z.boolean().optional(),
     title: z.string(),
     pubDate: z.coerce.date(),
+    // #1995: when the owner last changed the post for readers. Same name as in `articles`.
+    updated: z.coerce.date().optional(),
     description: z.string().optional(),
     draft: z.boolean().default(false),
   }).strict(),

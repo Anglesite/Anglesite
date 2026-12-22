@@ -1251,13 +1251,13 @@ final class DeployModel {
             transition(siteID: siteID, to: .failed(reason: reason, exitCode: nil))
             return .failed(reason: reason, exitCode: nil)
         }
-        // #1659: adds the app-owned RFC 9727 API Catalog claim whenever the social layer is
-        // composed at all, before either downstream use below — see `withAPICatalogClaim`.
+        // #1659, #1661: adds the app-owned catalog claims whenever the social layer is
+        // composed at all, before either downstream use below — see `withCatalogClaims`.
         // #2095 slice 5: the Workers Issues domain-proof route rides the same owner-attributed
         // claim list, so the `.well-known` collision check sees it.
         let tracksWorkerIssues = AppSettings.shared.tracksWorkerIssues
         let effectiveRouteClaims = WorkerComposition.withIssuesProofClaim(
-            WorkerComposition.withAPICatalogClaim(routeClaims, workers: workers),
+            WorkerComposition.withCatalogClaims(routeClaims, workers: workers),
             workers: workers, enabled: tracksWorkerIssues)
 
         // ActivityPub handle-rename confirmation (#1239, design doc §"Owner-chosen username"):
