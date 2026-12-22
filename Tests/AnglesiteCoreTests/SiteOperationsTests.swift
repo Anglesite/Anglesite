@@ -422,8 +422,8 @@ struct SiteOperationsTests {
         #expect(saved.communityActorURL == URL(string: "https://blue-bottle-cafe.example.workers.dev/users/site"))
     }
 
-    /// #2606: each setting below was missing from a publish through Shortcuts, Siri or AppleScript,
-    /// and so was removed from the live Worker until the next publish from the app.
+    /// #2606: `SiteOperations.deploy` (Shortcuts, Siri, AppleScript) did not pass the settings below,
+    /// so a publish that finished on this path would remove them from the live Worker.
     @Test("headless deploy publishes the site's Fediverse, address and inbox settings (#2606)")
     func headlessDeployPublishesPerSiteSettings() async throws {
         let package = try temporaryPackage()
