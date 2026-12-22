@@ -36,7 +36,8 @@
 /* Dark palette (#1012). Applying a built-in theme rewrites the keys that theme lists in this
    block too (ThemeApplier replaces `--key:` values file-wide), so a themed site stays a single
    consistent palette in both schemes; the design-apply flow upserts the top-level `:root` block
-   above and, of this block, only --color-link-dark (DesignApplyService.darkSchemeKeys).
+   above and, of this block, --color-link-dark (DesignApplyService.darkSchemeKeys) and the dark
+   colours a DESIGN.md gives under `colors.dark` (#2555).
    Built-in themes list only primary, accent, their dark link colour and fonts, so this block's
    surfaces and status colours (#2267) stay a dark pair. A theme's primary is tuned for a light
    page, so it stays a fill colour here and text links read --color-link-dark, which only this

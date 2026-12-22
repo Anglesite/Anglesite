@@ -73,9 +73,11 @@ public struct DesignDocument: Sendable, Equatable {
 /// Reads a `DESIGN.md` file into a ``DesignDocument``.
 ///
 /// The YAML reader is a deliberately small subset — block mappings by indentation, quoted and
-/// plain scalars, and block sequences of scalars — which is all the design.md token schema uses.
-/// That keeps the import free of a new YAML dependency (`CONTRIBUTING.md` ▸ new dependencies
-/// need approval). Flow collections (`{a: 1}`, `[a, b]`), anchors, tags and multi-line scalars
+/// plain scalars, block sequences of scalars, and one-line flow mappings
+/// (`body: { size: 17, leading: 1.5 }`, as freedesignmd.com writes its type styles) — which is
+/// all the design.md token schema and the generators that feed it use. That keeps the import free
+/// of a new YAML dependency (`CONTRIBUTING.md` ▸ new dependencies need approval). A flow
+/// sequence as a value (`spacing: [4, 8]`), anchors, tags and flow collections that span lines
 /// are not part of the token schema; a line that uses them is skipped with a warning rather than
 /// guessed at.
 public enum DesignDocumentParser {
@@ -251,6 +253,8 @@ public enum DesignDocumentParser {
                     index += 1
                 }
                 entries.append((key: key, value: YAMLNode.scalar(parts.joined(separator: style == ">" ? " " : "\n"))))
+            } else if rest.hasPrefix("{"), let mapping = flowMapping(rest) {
+                entries.append((key: key, value: mapping))
             } else if let value = scalarValue(rest) {
                 entries.append((key: key, value: YAMLNode.scalar(value)))
             } else {
@@ -275,6 +279,127 @@ public enum DesignDocumentParser {
             }
         }
         return items
+    }
+
+    /// How deep one-line flow mappings may nest before the reader refuses the line.
+    static let maxFlowDepth = 4
+
+    /// Reads a one-line flow mapping — `{ size: 17, leading: 1.53, tracking: "-0.01em" }` — into
+    /// a mapping node, so its entries become tokens like any block mapping's (`type.body.size`).
+    /// A nested `{…}` is a nested mapping. A nested `[…]` of scalars is kept as a sequence, which
+    /// holds no tokens, so the rest of the line still reads.
+    ///
+    /// - Parameters:
+    ///   - raw: The value after `key:`, starting with `{`.
+    ///   - depth: How deep this mapping is nested; refused at `maxFlowDepth`.
+    /// - Returns: The mapping, or `nil` — the line is then skipped with a warning — for anything
+    ///   else: no closing brace on the line, text after it other than a comment, an entry that is
+    ///   not `key: value`, or deeper nesting.
+    static func flowMapping(_ raw: String, depth: Int = 0) -> YAMLNode? {
+        let s = raw.trimmingCharacters(in: .whitespaces)
+        guard depth < maxFlowDepth, s.first == "{", let close = closingBracket(in: s) else { return nil }
+        let tail = s[s.index(after: close)...].trimmingCharacters(in: .whitespaces)
+        guard tail.isEmpty || tail.hasPrefix("#") else { return nil }
+        guard let items = flowItems(String(s[s.index(after: s.startIndex)..<close])) else { return nil }
+        var entries: [(key: String, value: YAMLNode)] = []
+        for item in items {
+            guard let pair = splitKey(item), !pair.1.isEmpty else { return nil }
+            let (key, rest) = pair
+            if rest.first == "{" {
+                guard let child = flowMapping(rest, depth: depth + 1) else { return nil }
+                entries.append((key: key, value: child))
+            } else if rest.first == "[" {
+                guard let sequence = flowSequence(rest) else { return nil }
+                entries.append((key: key, value: YAMLNode.sequence(sequence)))
+            } else if let value = scalarValue(rest) {
+                entries.append((key: key, value: YAMLNode.scalar(value)))
+            } else {
+                return nil
+            }
+        }
+        return YAMLNode.mapping(entries)
+    }
+
+    /// The scalars of a flow sequence that is the whole of `raw` (`[a, "b"]`), or `nil` when it
+    /// holds anything but scalars.
+    static func flowSequence(_ raw: String) -> [String]? {
+        let s = raw.trimmingCharacters(in: .whitespaces)
+        guard s.first == "[", let close = closingBracket(in: s), s.index(after: close) == s.endIndex,
+              let items = flowItems(String(s[s.index(after: s.startIndex)..<close])) else { return nil }
+        var values: [String] = []
+        for item in items {
+            guard let first = item.first, first != "{", first != "[", let value = scalarValue(item) else { return nil }
+            values.append(value)
+        }
+        return values
+    }
+
+    /// The index of the bracket that closes the `{` or `[` that `s` starts with, skipping quoted
+    /// text and nested brackets; `nil` when it does not close.
+    static func closingBracket(in s: String) -> String.Index? {
+        var depth = 0
+        var quote: Character?
+        var escaped = false
+        var i = s.startIndex
+        while i < s.endIndex {
+            let c = s[i]
+            if let open = quote {
+                if escaped {
+                    escaped = false
+                } else if c == "\\", open == "\"" {
+                    escaped = true
+                } else if c == open {
+                    quote = nil
+                }
+            } else if c == "\"" || c == "'" {
+                quote = c
+            } else if c == "{" || c == "[" || c == "(" {
+                depth += 1
+            } else if c == "}" || c == "]" || c == ")" {
+                depth -= 1
+                if depth == 0 { return i }
+                if depth < 0 { return nil }
+            }
+            i = s.index(after: i)
+        }
+        return nil
+    }
+
+    /// `inner` — the text between a flow collection's brackets — split at its top-level commas,
+    /// each item trimmed and empty ones (a trailing comma) dropped; `nil` when a quote or bracket
+    /// is left open.
+    static func flowItems(_ inner: String) -> [String]? {
+        var items: [String] = []
+        var current = ""
+        var depth = 0
+        var quote: Character?
+        var escaped = false
+        for c in inner {
+            if let open = quote {
+                if escaped {
+                    escaped = false
+                } else if c == "\\", open == "\"" {
+                    escaped = true
+                } else if c == open {
+                    quote = nil
+                }
+            } else if c == "\"" || c == "'" {
+                quote = c
+            } else if c == "{" || c == "[" || c == "(" {
+                depth += 1
+            } else if c == "}" || c == "]" || c == ")" {
+                depth -= 1
+                if depth < 0 { return nil }
+            } else if c == ",", depth == 0 {
+                items.append(current.trimmingCharacters(in: .whitespaces))
+                current = ""
+                continue
+            }
+            current.append(c)
+        }
+        guard depth == 0, quote == nil else { return nil }
+        items.append(current.trimmingCharacters(in: .whitespaces))
+        return items.filter { !$0.isEmpty }
     }
 
     /// Splits `key: value` (or `key:`) at the first `:` that is followed by a space or the end of
@@ -313,8 +438,8 @@ public enum DesignDocumentParser {
     }
 
     /// Reads a plain or quoted scalar, dropping a trailing ` # comment` from a plain one.
-    /// Returns `nil` for YAML outside the subset (flow collections, anchors, tags, block
-    /// scalars).
+    /// Returns `nil` for YAML outside the subset (flow collections, which
+    /// `flowMapping(_:depth:)` reads instead, anchors, tags, block scalars).
     ///
     /// One leniency: a plain value that is entirely a hex colour (`primary: #1A1C1E`) is read as
     /// that colour. Strict YAML reads it as a comment (an empty value), but hand-written token

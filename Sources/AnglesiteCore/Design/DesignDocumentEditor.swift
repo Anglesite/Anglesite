@@ -17,9 +17,12 @@ public enum DesignDocumentEditor {
     ///
     /// A path that the file already defines, in its front matter or in a fenced `yaml` block, is
     /// changed on its own line: same indent, same quoting style, same trailing comment. A block
-    /// scalar (`description: >` and its indented lines) becomes one line. A path the file does not
-    /// define is added to the front matter when `addingMissing` is `true` — under its existing
-    /// group when there is one; a file with no front matter gets one — and skipped otherwise.
+    /// scalar (`description: >` and its indented lines) becomes one line. A path inside a one-line
+    /// flow mapping (`type.body.size` in `body: { size: 17 }`) is changed inside the braces. A path
+    /// the file does not define is added to the front matter when `addingMissing` is `true` —
+    /// under its existing group when there is one, or inside the flow mapping that holds its
+    /// group; a file with no front matter gets one — and skipped otherwise. A path under any
+    /// other scalar is skipped, since adding it would repeat that key.
     ///
     /// - Parameters:
     ///   - markdown: The file's current text.
@@ -35,6 +38,11 @@ public enum DesignDocumentEditor {
             let keys = YAMLLines.scan(lines)
             if let entry = keys.first(where: { $0.path == path && $0.isScalar }) {
                 lines.replaceSubrange(entry.lines, with: [YAMLLines.replacingValue(in: lines[entry.line], with: value)])
+            } else if let owner = scalarAncestor(of: path, in: keys) {
+                if let edited = YAMLLines.settingFlowValue(
+                    in: lines[owner.key.line], path: owner.rest, to: value, adding: addingMissing) {
+                    lines[owner.key.line] = edited
+                }
             } else if addingMissing {
                 missing.append((path, value))
             }
@@ -44,6 +52,21 @@ public enum DesignDocumentEditor {
         }
         text.lines = lines
         return text.string
+    }
+
+    /// The nearest key above `path` that holds a value rather than a group — the line of a flow
+    /// mapping such as `body: { size: 17 }` for `type.body.size` — with the rest of the path below
+    /// it.
+    static func scalarAncestor(of path: String, in keys: [YAMLLines.Key]) -> (key: YAMLLines.Key, rest: [String])? {
+        let components = path.split(separator: ".").map(String.init)
+        guard components.count > 1 else { return nil }
+        for depth in stride(from: components.count - 1, to: 0, by: -1) {
+            let prefix = components[0..<depth].joined(separator: ".")
+            if let key = keys.first(where: { $0.path == prefix && $0.isScalar }) {
+                return (key, Array(components[depth...]))
+            }
+        }
+        return nil
     }
 
     /// Removes the scalar at each of `paths` (its line, or its block scalar's lines). Groups and
@@ -291,9 +314,11 @@ public enum DesignDocumentEditor {
 /// Keeps a `DESIGN.md`'s tokens in step with the template values a design apply writes (#2555).
 public enum DesignDocumentSync {
     /// Template token → the design.md path Anglesite writes it under when a file has no token of
-    /// its own for it. Template tokens with no entry — `color-link` (a `var()`), `color-link-dark`
-    /// (the mapping has no dark slot to read it back from) and the decoration lightness range
-    /// (derived from the background) — never go into a `DESIGN.md`.
+    /// its own for it. The dark palette (`dark-color-…` keys, see
+    /// ``DesignDocumentTokenMapping/darkKeyPrefix``) goes under `colors.dark`, with the dark link
+    /// colour as `colors.dark.link`. Template tokens with no entry — `color-link` (a `var()`) and
+    /// the decoration lightness range (derived from the background) — never go into a
+    /// `DESIGN.md`.
     public static let defaultPaths: [(cssVar: String, path: String)] = [
         ("color-primary", "colors.primary"),
         ("color-accent", "colors.accent"),
@@ -303,7 +328,17 @@ public enum DesignDocumentSync {
         ("color-text-muted", "colors.text-muted"),
         ("color-success", "colors.success"),
         ("color-danger", "colors.error"),
-        // Each group's tokens stay together: the generated front matter opens a group once.
+        // Each group's tokens stay together: the generated front matter opens a group once, so
+        // the dark palette sits inside `colors`, right after the light one.
+        ("dark-color-primary", "colors.dark.primary"),
+        ("dark-color-accent", "colors.dark.accent"),
+        ("dark-color-background", "colors.dark.background"),
+        ("dark-color-surface", "colors.dark.surface"),
+        ("dark-color-text", "colors.dark.text"),
+        ("dark-color-text-muted", "colors.dark.text-muted"),
+        ("dark-color-success", "colors.dark.success"),
+        ("dark-color-danger", "colors.dark.error"),
+        ("color-link-dark", "colors.dark.link"),
         ("font-heading", "typography.headline-lg.fontFamily"),
         ("font-size-h1", "typography.headline-lg.fontSize"),
         ("font-size-h2", "typography.headline-md.fontSize"),
@@ -339,7 +374,9 @@ public enum DesignDocumentSync {
         // read and swap the two.
         let lightGroup = sources.values.contains { $0.hasPrefix("colors.light.") }
         let defaults = Dictionary(defaultPaths.map { entry -> (String, String) in
-            guard lightGroup, entry.path.hasPrefix("colors.") else { return (entry.cssVar, entry.path) }
+            guard lightGroup, entry.path.hasPrefix("colors."), !entry.path.hasPrefix("colors.dark.") else {
+                return (entry.cssVar, entry.path)
+            }
             return (entry.cssVar, "colors.light." + entry.path.dropFirst("colors.".count))
         }, uniquingKeysWith: { first, _ in first })
         // A path another slot already reads from is never a default: with `colors.surface` as
@@ -410,16 +447,22 @@ public enum DesignDocumentSync {
     }
 
     /// `true` when every template value `markdown`'s tokens map to equals `cssVars`' value — the
-    /// file says nothing `global.css` doesn't already do. A file with no tokens matches.
+    /// file says nothing `global.css` doesn't already do. A file with no tokens matches. When
+    /// `cssVars` has no dark palette at all (a stylesheet without a dark block, which drops those
+    /// values on apply), the file's dark colours are not compared.
     ///
     /// - Parameters:
     ///   - markdown: A `DESIGN.md`.
-    ///   - cssVars: The site's current template values.
+    ///   - cssVars: The site's current template values, dark palette included — see
+    ///     ``DesignApplyService/siteVars(in:)``.
     /// - Returns: Whether the two agree.
     public static func matches(_ markdown: String, cssVars: [String: String]) -> Bool {
         let mapped = DesignDocumentTokenMapping.map(DesignDocumentParser.parse(markdown)).cssVars
+        let hasDarkPalette = cssVars.keys.contains(where: DesignApplyService.isDarkPaletteKey)
         return mapped.allSatisfy { key, value in
-            key.hasPrefix("ui-lightness") || cssVars[key].map { $0.lowercased() == value.lowercased() } ?? false
+            key.hasPrefix("ui-lightness")
+                || (!hasDarkPalette && DesignApplyService.isDarkPaletteKey(key))
+                || cssVars[key].map { $0.lowercased() == value.lowercased() } ?? false
         }
     }
 }
@@ -516,6 +559,108 @@ enum YAMLLines {
         }
         let (style, tail) = scalarExtent(raw)
         return String(head) + (leading.isEmpty ? " " : String(leading)) + formatted(value, style: style) + tail
+    }
+
+    /// `line` — a key whose value is a one-line flow mapping, `body: { size: 17, leading: 1.5 }` —
+    /// with the entry at `path` inside that mapping set to `value`, and everything else on the
+    /// line kept as it was.
+    ///
+    /// - Parameters:
+    ///   - line: The key's line.
+    ///   - path: The keys below the line's own key, outermost first (`["size"]`).
+    ///   - value: The new value.
+    ///   - adding: Whether a missing last key is added at the end of its mapping.
+    /// - Returns: The edited line, or `nil` when the line holds no flow mapping, a key on the way
+    ///   is not a nested mapping, or the entry is missing and `adding` is `false`.
+    static func settingFlowValue(in line: String, path: [String], to value: String, adding: Bool) -> String? {
+        guard let colon = keyColon(in: line) else { return nil }
+        let afterColon = line[line.index(after: colon)...]
+        guard let open = afterColon.firstIndex(where: { $0 != " " }), line[open] == "{" else { return nil }
+        let rest = String(line[open...])
+        guard let close = DesignDocumentParser.closingBracket(in: rest),
+              let edited = editingFlowMapping(String(rest[...close]), path: path, to: value, adding: adding) else { return nil }
+        return String(line[..<open]) + edited + String(rest[rest.index(after: close)...])
+    }
+
+    /// `flow` — exactly `{ … }` — with the entry at `path` set; see
+    /// `settingFlowValue(in:path:to:adding:)`.
+    private static func editingFlowMapping(_ flow: String, path: [String], to value: String, adding: Bool) -> String? {
+        let chars = Array(flow)
+        guard chars.count >= 2, chars.first == "{", chars.last == "}", let wanted = path.first else { return nil }
+        // Each entry's character range between the braces, split at top-level commas.
+        var entries: [Range<Int>] = []
+        var start = 1
+        var depth = 0
+        var quote: Character?
+        var index = 1
+        while index < chars.count - 1 {
+            let c = chars[index]
+            if let open = quote {
+                if c == "\\", open == "\"" {
+                    index += 2
+                    continue
+                }
+                if c == open { quote = nil }
+            } else if c == "\"" || c == "'" {
+                quote = c
+            } else if c == "{" || c == "[" || c == "(" {
+                depth += 1
+            } else if c == "}" || c == "]" || c == ")" {
+                depth -= 1
+            } else if c == ",", depth == 0 {
+                entries.append(start..<index)
+                start = index + 1
+            }
+            index += 1
+        }
+        entries.append(start..<(chars.count - 1))
+
+        for entry in entries {
+            let entryText = String(chars[entry])
+            guard let pair = DesignDocumentParser.splitKey(entryText.trimmingCharacters(in: .whitespaces)),
+                  pair.0 == wanted, let colon = keyColon(in: entryText) else { continue }
+            // The value's extent inside the entry: after the colon and its spaces, before any
+            // trailing spaces.
+            var valueStart = entry.lowerBound + entryText.distance(from: entryText.startIndex, to: colon) + 1
+            while valueStart < entry.upperBound, chars[valueStart] == " " { valueStart += 1 }
+            var valueEnd = entry.upperBound
+            while valueEnd > valueStart, chars[valueEnd - 1] == " " { valueEnd -= 1 }
+            let replacement: String
+            if path.count == 1 {
+                let style = valueStart < valueEnd && (chars[valueStart] == "\"" || chars[valueStart] == "'")
+                    ? String(chars[valueStart]) : ""
+                replacement = flowFormatted(value, style: style)
+            } else {
+                guard valueStart < valueEnd, chars[valueStart] == "{",
+                      let nested = editingFlowMapping(
+                        String(chars[valueStart..<valueEnd]), path: Array(path.dropFirst()), to: value, adding: adding)
+                else { return nil }
+                replacement = nested
+            }
+            return String(chars[..<valueStart]) + replacement + String(chars[valueEnd...])
+        }
+
+        guard adding, path.count == 1 else { return nil }
+        var end = chars.count - 1
+        while end > 1, chars[end - 1] == " " { end -= 1 }
+        let added = "\(wanted): \(flowFormatted(value, style: ""))"
+        if end == 1 { return "{ \(added) }" }
+        let separator = chars[end - 1] == "," ? " " : ", "
+        return String(chars[..<end]) + separator + added + String(chars[end...])
+    }
+
+    /// `value` written for a flow mapping: plain when it is only letters, digits and `.`, `%`,
+    /// `_` or `-` and the old value was plain, single-quoted when the old one was, and
+    /// double-quoted otherwise — a comma, a brace or a `#` would end or break a plain value there.
+    static func flowFormatted(_ value: String, style: String) -> String {
+        let plain = !value.isEmpty && value.allSatisfy { $0.isLetter || $0.isNumber || ".%_-".contains($0) }
+        if style.isEmpty, plain { return value }
+        if style == "'", !value.contains("\n") { return "'" + value.replacingOccurrences(of: "'", with: "''") + "'" }
+        let escaped = value
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "\n", with: "\\n")
+        return "\"" + escaped + "\""
     }
 
     /// The `:` that ends the key on a key line.

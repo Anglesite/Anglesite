@@ -228,7 +228,7 @@ public final class DesignSettingsModel: Identifiable {
             contentsOf: package.sourceURL.appendingPathComponent(DesignApplyService.globalCSSRelativePath),
             encoding: .utf8)) ?? ""
         // global.css is what the site shows, so it wins; DESIGN.md fills what global.css lacks.
-        let vars = mapping.cssVars.merging(DesignApplyService.rootVars(in: css)) { _, fromCSS in fromCSS }
+        let vars = mapping.cssVars.merging(DesignApplyService.siteVars(in: css)) { _, fromCSS in fromCSS }
         originalVars = vars
         baseMarkdown = markdown ?? DesignContextDocument.render(
             axes: nil, cssVars: vars, brandVoicePreamble: nil, freedesignmdSystem: nil, appliedThemeOrPackID: nil)

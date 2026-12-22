@@ -16,8 +16,7 @@ import Foundation
 public enum DesignContextDocument {
     /// Template token → design.md token path, in the order the front matter lists them — the
     /// same paths ``DesignDocumentSync`` keeps in step later. Template tokens with no entry
-    /// (`color-link`, which holds a `var()`; `color-link-dark`, which the design.md mapping has no
-    /// dark slot to read back from; the decoration lightness range, which follows the
+    /// (`color-link`, which holds a `var()`; the decoration lightness range, which follows the
     /// background) stay out of the front matter.
     static var tokenPaths: [(cssVar: String, path: [String])] {
         DesignDocumentSync.defaultPaths.map { ($0.cssVar, $0.path.split(separator: ".").map(String.init)) }
@@ -29,7 +28,7 @@ public enum DesignContextDocument {
     ///     omitted in that case rather than guessing a mood from tokens alone).
     ///   - cssVars: The same `[String: String]` ``DesignApplyService`` writes into `global.css`
     ///     (see ``DesignTokenWriter``), keyed without the `--` prefix. Empty means no CSS was
-    ///     written this apply (e.g. the freedesignmd token-translation stub) — the front matter
+    ///     written this apply (e.g. a freedesignmd system whose file couldn't be read) — the front matter
     ///     then has no tokens, and the Colors/Typography/Layout/Shapes sections are omitted
     ///     rather than rendered with nothing in them.
     ///   - brandVoicePreamble: ``BrandVoiceGuidance/preamble(conventions:businessType:)``'s
@@ -81,6 +80,16 @@ public enum DesignContextDocument {
 
         let colorRows = tokenRows(cssVars, prefixes: ["color-"])
         if !colorRows.isEmpty {
+            // The dark palette has the same token names in another block, so it is described
+            // rather than listed: a table row is matched by token name when values change.
+            let hasDarkPalette = cssVars.keys.contains { $0.hasPrefix(DesignDocumentTokenMapping.darkKeyPrefix + "color-") }
+            let darkNote = hasDarkPalette ? """
+
+
+            The dark-mode colors are in the front matter under `colors.dark`. They go in the \
+            `@media (prefers-color-scheme: dark)` block of `src/styles/global.css`, under the same \
+            names.
+            """ : ""
             sections.append("""
             ## Colors
 
@@ -91,7 +100,7 @@ public enum DesignContextDocument {
             | Token | Value |
             |-------|-------|
             \(colorRows.joined(separator: "\n"))
-            """)
+            """ + darkNote)
         }
 
         let typeRows = tokenRows(cssVars, prefixes: ["font-", "line-height-"])

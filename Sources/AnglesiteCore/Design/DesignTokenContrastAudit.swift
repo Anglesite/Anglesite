@@ -108,10 +108,26 @@ public enum DesignTokenContrastAudit {
         Pair(foregroundToken: "color-primary", backgroundToken: "color-surface", place: .cardLinks, isLinkOrButton: true),
     ]
 
+    /// The pairings the template's dark palette renders (#2555): ``pairs``, with text links read
+    /// from `color-link-dark`, the colour the dark block points `--color-link` at. Button labels
+    /// stay on `color-primary`, which the dark block keeps as the fill colour.
+    public static let darkPairs: [Pair] = pairs.map { pair in
+        guard pair.place == .links || pair.place == .cardLinks else { return pair }
+        return Pair(foregroundToken: "color-link-dark", backgroundToken: pair.backgroundToken,
+                    place: pair.place, isLinkOrButton: pair.isLinkOrButton)
+    }
+
     /// Every pairing in `cssVars` below 4.5:1. Keys may be written with or without the leading
     /// `--` (when a map has both spellings of one token, the `--` one wins); a missing or
     /// unparseable token skips its pairings silently.
-    public static func findings(for cssVars: [String: String]) -> [DesignTokenContrastFinding] {
+    ///
+    /// - Parameters:
+    ///   - cssVars: The palette to check.
+    ///   - pairs: The pairings to check: ``pairs`` for the light page, ``darkPairs`` for the
+    ///     dark palette.
+    public static func findings(
+        for cssVars: [String: String], pairs: [Pair] = DesignTokenContrastAudit.pairs
+    ) -> [DesignTokenContrastFinding] {
         let tokens = normalized(cssVars)
         return pairs.compactMap { pair in
             guard let foreground = tokens[pair.foregroundToken], let background = tokens[pair.backgroundToken],
@@ -142,10 +158,16 @@ public enum DesignTokenContrastAudit {
     /// `cssVars` with every fixable finding fixed. Re-audits between passes, because one token
     /// can sit in several pairings (body text on the background *and* on cards); bounded, so two
     /// pairings pulling a token in opposite directions can't loop.
-    public static func applyingAllFixes(to cssVars: [String: String]) -> [String: String] {
+    ///
+    /// - Parameters:
+    ///   - cssVars: The palette to fix.
+    ///   - pairs: The pairings to check, as for ``findings(for:pairs:)``.
+    public static func applyingAllFixes(
+        to cssVars: [String: String], pairs: [Pair] = DesignTokenContrastAudit.pairs
+    ) -> [String: String] {
         var current = cssVars
         for _ in 0..<pairs.count {
-            let next = findings(for: current).reduce(current) { applyingFix($1, to: $0) }
+            let next = findings(for: current, pairs: pairs).reduce(current) { applyingFix($1, to: $0) }
             if next == current { break }
             current = next
         }
