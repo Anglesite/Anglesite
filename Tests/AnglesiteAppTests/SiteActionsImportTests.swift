@@ -120,10 +120,11 @@ struct SiteActionsImportTests {
         )
     }
 
-    @Test("import commits a names-only .env.schema, and keeps one with a value ignored (#2374)", arguments: [
+    @Test("import commits a names-only .env.schema, and keeps one ignored that holds a value or is ignored by name (#2374)", arguments: [
         ("API_KEY=\n", "", true),
         ("API_KEY=\n", "!/.env.schema\n.env*\n", true),
         ("API_KEY=abc\n", "", false),
+        ("API_KEY=\n", "/.env.schema\n", false),
     ])
     func importKeepsEnvSchema(schema: String, gitignore: String, committed: Bool) async throws {
         let root = try tempDir()

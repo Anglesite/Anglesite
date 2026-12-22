@@ -47,7 +47,7 @@ public enum EnvSchemaMigration {
 
     /// Whether `contents` (a `.gitignore`) names the schema itself as a file to ignore: the
     /// owner's own choice to keep it out of the repo.
-    static func ignoresSchemaByName(_ contents: String) -> Bool {
+    public static func ignoresSchemaByName(_ contents: String) -> Bool {
         contents.split(whereSeparator: \.isNewline)
             .contains { line in
                 ["", "/", "**/"].contains { "\($0)\(EnvSchemaFile.path)" == line.trimmingCharacters(in: .whitespaces) }
