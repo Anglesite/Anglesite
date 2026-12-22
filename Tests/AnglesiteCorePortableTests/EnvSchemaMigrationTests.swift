@@ -124,15 +124,49 @@ struct EnvSchemaMigrationTests {
 
     @Test("a site that ignores the schema by name keeps doing so; one with no .gitignore isn't given one")
     func gitignoreChoices() async throws {
-        let ignoring = try Fixture(gitignore: "wrangler.toml\n/.env.schema\n")
-        defer { ignoring.remove() }
-        #expect(await ignoring.open().otherTouchedPaths.isEmpty)
-        #expect(ignoring.read(".env.schema") == nil)
+        for rule in [".env.schema", "/.env.schema", "**/.env.schema"] {
+            let ignoring = try Fixture(gitignore: "wrangler.toml\n\(rule)\n")
+            defer { ignoring.remove() }
+            #expect(await ignoring.open().otherTouchedPaths.isEmpty, "\(rule)")
+            #expect(ignoring.read(".env.schema") == nil, "\(rule)")
+        }
 
         let without = try Fixture(gitignore: nil)
         defer { without.remove() }
         #expect(await without.open().otherTouchedPaths == [".env.schema"])
         #expect(without.read(".gitignore") == nil)
+    }
+
+    @Test("a refresh leaves a file the owner has since ignored by name, and gets past a wider rule")
+    func refreshChecksGitignore() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        _ = await fixture.open()
+        let newer = Self.schema + "TOKEN=\n"
+        try fixture.write(newer, to: ".env.schema", in: fixture.template)
+
+        let ignored = try #require(fixture.read(".gitignore")) + "/.env.schema\n"
+        try fixture.write(ignored, to: ".gitignore", in: fixture.source)
+        #expect(fixture.apply().isEmpty)
+        #expect(fixture.read(".env.schema") == Self.schema)
+        #expect(fixture.read(".gitignore") == ignored)
+
+        try fixture.write("wrangler.toml\n.env*\n", to: ".gitignore", in: fixture.source)
+        #expect(fixture.apply() == [".gitignore", ".env.schema"])
+        #expect(fixture.read(".env.schema") == newer)
+    }
+
+    @Test("a commit that is tried again leaves out a schema that holds a value by then")
+    func retryLeavesOutValue() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try fixture.write("API_KEY=abc\n", to: ".env.schema", in: fixture.source)
+        try ExistingSiteMigrationPendingCommit(pendingPaths: [".env.schema", ".gitignore"]).save(to: fixture.site.configURL)
+
+        #expect(await ExistingSiteMigrationCommitter.retryPendingCommit(
+            sourceDirectory: fixture.source, configDirectory: fixture.site.configURL, message: "test",
+            gitCommitBatch: { _, paths, _ in paths == [".gitignore"] ? "sha" : nil }))
+        #expect(ExistingSiteMigrationPendingCommit.load(from: fixture.site.configURL).pendingPaths.isEmpty)
     }
 
     @Test("the exception is added after any rule that hides the file, and only when it isn't in effect")

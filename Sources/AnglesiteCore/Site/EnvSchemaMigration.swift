@@ -14,7 +14,8 @@ import Foundation
 ///   last wrote is kept with the app-owned files' in ``TemplateScriptsBaseline``.
 /// - **Any other copy:** it is the owner's, and is never written.
 ///
-/// Nothing is written until the site has the template's safety check, since an older one stops a
+/// A `.gitignore` that names the file is the owner's choice to keep it out of the repo, so the app
+/// writes nothing then. Nothing is written either until the site has the template's safety check, since an older one stops a
 /// publish on any `.env` file. Best-effort, like every step of ``ExistingSiteMigration``: a file
 /// that can't be read or written is left as it was and tried again on the next open.
 public enum EnvSchemaMigration {
@@ -48,7 +49,9 @@ public enum EnvSchemaMigration {
     /// owner's own choice to keep it out of the repo.
     static func ignoresSchemaByName(_ contents: String) -> Bool {
         contents.split(whereSeparator: \.isNewline)
-            .contains { ["/\(EnvSchemaFile.path)", EnvSchemaFile.path].contains($0.trimmingCharacters(in: .whitespaces)) }
+            .contains { line in
+                ["", "/", "**/"].contains { "\($0)\(EnvSchemaFile.path)" == line.trimmingCharacters(in: .whitespaces) }
+            }
     }
 
     /// Creates or refreshes the schema in the site whose `Source/` is `sourceDirectory`, and
@@ -71,10 +74,6 @@ public enum EnvSchemaMigration {
             baseline.files[path] = TemplateScriptsBaseline.Entry(baselineHash: VectorMath.stableHash(template))
             try? baseline.save(to: configDirectory)
         }
-        func writeSchema() -> Bool {
-            let url = sourceDirectory.appendingPathComponent(path)
-            return (try? template.write(to: url, atomically: true, encoding: .utf8)) != nil
-        }
 
         if isPresent(path, in: sourceDirectory) {
             // Unreadable: left alone, rather than guessing whose it is.
@@ -85,27 +84,27 @@ public enum EnvSchemaMigration {
                 if lastWritten != siteHash { record() }
                 return []
             }
-            guard lastWritten == siteHash, writeSchema() else { return [] }
-            record()
-            return [path]
+            guard lastWritten == siteHash else { return [] }
+        } else {
+            // The app wrote one before: the owner deleted it.
+            guard lastWritten == nil else { return [] }
         }
 
-        guard lastWritten == nil else { return [] }
         var touched: [String] = []
-        // A site with no `.gitignore` is not given one, as in `DeployStateRelocation`.
+        // Before the schema: committing a file that is ignored would fail the whole migration
+        // commit. A site with no `.gitignore` is not given one, as in `DeployStateRelocation`.
         if isPresent(".gitignore", in: sourceDirectory) {
             guard let gitignore = read(".gitignore", in: sourceDirectory),
                   !ignoresSchemaByName(gitignore) else { return [] }
             let updated = addingIgnoreException(to: gitignore)
             if updated != gitignore {
-                // Before the schema: committing a file that is still ignored would fail the whole
-                // migration commit.
                 let url = sourceDirectory.appendingPathComponent(".gitignore")
                 guard (try? updated.write(to: url, atomically: true, encoding: .utf8)) != nil else { return [] }
                 touched.append(".gitignore")
             }
         }
-        guard writeSchema() else { return touched }
+        let url = sourceDirectory.appendingPathComponent(path)
+        guard (try? template.write(to: url, atomically: true, encoding: .utf8)) != nil else { return touched }
         record()
         return touched + [path]
     }
