@@ -120,6 +120,37 @@ struct SiteActionsImportTests {
         )
     }
 
+    @Test("import commits a names-only .env.schema, and keeps one ignored that holds a value or is ignored by name (#2374)", arguments: [
+        ("API_KEY=\n", "", true),
+        ("API_KEY=\n", "!/.env.schema\n.env*\n", true),
+        ("API_KEY=abc\n", "", false),
+        ("API_KEY=\n", "/.env.schema\n", false),
+    ])
+    func importKeepsEnvSchema(schema: String, gitignore: String, committed: Bool) async throws {
+        let root = try tempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("plain-site", isDirectory: true)
+        try makePlainSite(at: source)
+        try schema.write(to: source.appendingPathComponent(".env.schema"), atomically: true, encoding: .utf8)
+        try gitignore.write(to: source.appendingPathComponent(".gitignore"), atomically: true, encoding: .utf8)
+        _ = try await SiteActions.importDirectory(
+            source,
+            toPackageAt: root.appendingPathComponent("Imported.anglesite", isDirectory: true),
+            displayName: "Imported",
+            bootstrapGit: { sourceDirectory in
+                let lines = try String(
+                    contentsOf: sourceDirectory.appendingPathComponent(".gitignore"), encoding: .utf8
+                ).split(separator: "\n")
+                let ignored = try #require(lines.lastIndex(of: ".env*"))
+                #expect(lines[ignored...].contains("!/.env.schema") == committed)
+            },
+            register: { package in
+                SiteStore.Site(
+                    id: "site-id", name: "Imported", packageURL: package.url, isValid: true, missingSentinels: [])
+            }
+        )
+    }
+
     @Test("import removes copied package when git bootstrap fails")
     func importCleansUpWhenBootstrapFails() async throws {
         struct Boom: Error {}

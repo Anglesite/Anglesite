@@ -9,10 +9,13 @@ public struct EarlierVersion: Sendable, Equatable, Identifiable {
     /// Whether visitors see this version now: the newest publish, or the one the newest
     /// go-back copied.
     public let isLive: Bool
+    /// Whether this is the oldest publish the history holds, so nothing came before it to change.
+    public let isFirst: Bool
 
-    public init(entry: PublishHistoryEntry, isLive: Bool) {
+    public init(entry: PublishHistoryEntry, isLive: Bool, isFirst: Bool) {
         self.entry = entry
         self.isLive = isLive
+        self.isFirst = isFirst
     }
 }
 
@@ -44,8 +47,27 @@ public enum EarlierVersions {
             guard entry.origin != .wentBack else { return nil }
             let isLive = entry.versionID == live?.versionID
             guard isLive || entry.assetManifest != nil else { return nil }
-            return EarlierVersion(entry: entry, isLive: isLive)
+            return EarlierVersion(
+                entry: entry, isLive: isLive, isFirst: entry.versionID == entries.first?.versionID)
         }
+    }
+
+    /// What a publish changed, as its row says it.
+    public enum Changes: Sendable, Equatable {
+        /// The pages whose files changed, as routes. Empty when none did.
+        case pages([String])
+        /// A server-rendered (EmDash) site: its pages aren't files, so which ones changed isn't
+        /// known, and its articles aren't part of a publish. What a publish carries is the
+        /// site's design and code (#2484).
+        case designOrCode
+    }
+
+    /// What `row`'s publish changed, or `nil` when that isn't known. A server-rendered site's
+    /// answer doesn't come from comparing files, so it doesn't need them: every publish after the
+    /// first changed design or code, even when this one or the one before has no file list.
+    public static func changes(in row: EarlierVersion, serverRendered: Bool) -> Changes? {
+        if serverRendered { return row.isFirst ? nil : .designOrCode }
+        return row.entry.changedPages.map(Changes.pages)
     }
 
     /// The pages going from `live` back to `chosen` would change, as routes (`/`, `/menu/`):

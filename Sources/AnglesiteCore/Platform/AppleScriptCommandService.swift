@@ -21,6 +21,9 @@ public struct AppleScriptCommandService: Sendable {
         /// `deploy` was called without `with allowing unattended` (see
         /// ``AppleScriptCommandService/deploySite(_:allowingUnattended:)``).
         case deployRequiresUnattendedOptIn(String)
+        /// `deploy` would replace an earlier version the owner went back to (#2604). Even the
+        /// unattended opt-in doesn't cover that: the script can't have known.
+        case showingEarlierVersion(String, EarlierVersionOnShow)
         /// A required command parameter (e.g. `name` on `add page`) was missing or blank.
         case missingParameter(String)
 
@@ -36,6 +39,8 @@ public struct AppleScriptCommandService: Sendable {
                 return "More than one site matches \(specifier): \(matches.joined(separator: ", ")). Specify the site by its UUID or package path instead."
             case .deployRequiresUnattendedOptIn(let name):
                 return "Deploying \(name) from AppleScript requires `with allowing unattended`."
+            case .showingEarlierVersion(let name, let earlier):
+                return earlier.refusal(siteName: name)
             case .missingParameter(let name):
                 return "The command needs a \(name) parameter. Add it, then run the script again."
             }
@@ -106,7 +111,7 @@ public struct AppleScriptCommandService: Sendable {
         loadSites: (@Sendable () async throws -> Void)? = nil
     ) {
         self.store = store
-        self.operations = operations ?? SiteOperations(store: store)
+        self.operations = operations ?? SiteOperations(store: store, openSites: .shared)
         self.graph = graph
         self.loadSites = loadSites ?? { try await store.load() }
         self.content = content ?? ContentCreationWorkflow.native(
@@ -165,11 +170,15 @@ public struct AppleScriptCommandService: Sendable {
     /// Deploys the site and returns the human-readable outcome dialog. Publishing to the live
     /// site from an unattended script is consequential enough that it requires the explicit
     /// AppleScript opt-in (`with allowing unattended`) — without it this throws instead of
-    /// deploying, so an automation can't publish by accident.
+    /// deploying, so an automation can't publish by accident. It also throws when the site is
+    /// showing an earlier version its owner went back to, which publishing would replace (#2604).
     public func deploySite(_ specifier: String, allowingUnattended: Bool) async throws -> String {
         let site = try await resolveSite(specifier)
         guard allowingUnattended else {
             throw CommandError.deployRequiresUnattendedOptIn(site.name)
+        }
+        if let earlier = await operations.earlierVersionOnShow(site: site) {
+            throw CommandError.showingEarlierVersion(site.name, earlier)
         }
         return SiteOperations.dialog(forDeploy: await operations.deploy(site: site))
     }

@@ -51,6 +51,8 @@ struct AXIDTests {
         #expect(AXID.settingsWorkersAnalytics == "settings.workers.analytics")
         #expect(AXID.settingsWorkersIssues == "settings.workers.issues")
         #expect(AXID.settingsWorkersIssuesSetup == "settings.workers.issuesSetup")
+        #expect(AXID.settingsMovedFromField == "settings.workers.movedFrom.field")
+        #expect(AXID.settingsMovedFromAdd == "settings.workers.movedFrom.add")
         #expect(AXID.settingsWorkerIssuesToggle == "settings.developerTools.workerIssues")
         #expect(AXID.settingsSafariMCPBridgePort == "settings.safariMCPBridge.port")
         #expect(AXID.settingsSafariMCPBridgeStatus == "settings.safariMCPBridge.status")

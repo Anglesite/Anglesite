@@ -20,7 +20,7 @@ extension DomainConfig {
         case shorthand(Bool)
         case settings(enabled: Bool?, rules: [String: Bool]?, sourceCheck: Bool? = nil)
 
-        /// The rule names `scripts/typography.ts`' `TYPOGRAPHY_RULES` lists, in the same order.
+        /// The rule names `scripts/typography-settings.ts`' `TYPOGRAPHY_RULES` lists, in the same order.
         public static let ruleNames: [String] = [
             "spaces", "ellipsis", "dashes", "ranges", "hyphen",
             "quotes", "quote-punctuation", "apostrophe", "symbols", "nbsp",

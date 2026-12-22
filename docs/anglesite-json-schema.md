@@ -153,6 +153,32 @@ entry (a blog post, note, article, event and the rest) or a Markdown page under 
 out with `typography: false` in its frontmatter and is then shown exactly as written. A missing key
 means on; the app's editors show it as "Site default".
 
+On a Markdown site the titles and summaries that feeds, collection index pages, the timeline and
+tag pages list are typeset too, by each entry's `lang` and opt-out (`src/lib/typeset-text.ts`,
+#2605); feed bodies stay as their Markdown renders, without these rules. The template's `src/lib/`
+loads polytypo only while the build runs, so a site that hasn't installed it yet builds with those
+texts as typed and one build warning.
+
+A Markdown site made before December 21, 2026 got these rules for its Markdown bodies only through
+its own `astro.config.ts`, which is the site's file. When the site opens, the app makes the
+template's change to it (`MarkdownTypographyMigration`, #2605): it imports `remarkTypography` from
+`scripts/remark-typography.ts`, runs it first, and turns Astro's `smartypants` off. The change
+waits until `polytypo` and `remark-polytypo` are in the site's `package.json` (dependency sync puts
+them there, at any version) and the app has synced the template's typography scripts, and is made
+only while the config still has the template's own lines, which it had from July 30 to December
+21, 2026. It doesn't wait for the packages to be installed: a build that runs before the next
+install (a deploy's or an audit's, or a resumed preview) leaves the Markdown bodies as typed, with
+one build warning, because `remark-typography.ts` loads both packages when the config loads and
+falls back when they're missing. That fallback is the chosen default; recording what the preview's
+install put in place, or checking the preview's `node_modules` once it's running, would let the
+change wait for the packages instead. A config that was changed there, or that sets
+`smartypants`, is left as it is: its Markdown bodies keep Astro's English-only SmartyPants, and
+this section and `typography: false` don't reach them until someone makes that change by hand
+(the site log says what to change). Such a site's layouts and pages are its own files too, so
+their titles keep what they printed before. On a site made before then, only notes and articles
+take `typography: false` (their schemas come from the app-owned `src/lib/content-schemas.ts`);
+the other collections' schemas in its `src/content.config.ts` refuse the unknown key.
+
 An EmDash site's articles get the same rules as they render, in the site's language
 (`scripts/typeset-portable-text.ts`): the article page's title, summary and body, and the titles
 and summaries on the article index, the feeds and the tag pages (their bodies and excerpts stay as

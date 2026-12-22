@@ -1648,6 +1648,20 @@ test("activitypub: actor document omits icon when AP_ICON is unset (#1771)", asy
   expect(body.icon).toBeUndefined();
 });
 
+test("activitypub: actor document lists AP_ALSO_KNOWN_AS accounts, and omits the field when unset (#2568)", async () => {
+  const moved = await worker.fetch(
+    new Request("https://owner.example/users/site"),
+    { ...testEnv, AP_ALSO_KNOWN_AS: "https://mastodon.social/users/alice,not-a-url" } as WorkerEnv,
+    createExecutionContext(),
+  );
+  expect(moved.status).toBe(200);
+  const body = await moved.json() as { alsoKnownAs?: string[] };
+  expect(body.alsoKnownAs).toEqual(["https://mastodon.social/users/alice"]);
+
+  const plain = await fetchWorker(new Request("https://owner.example/users/site"));
+  expect(await plain.json()).not.toHaveProperty("alsoKnownAs");
+});
+
 // --- Fediverse handle: AP_USERNAME default/override/validation (#1239) ---------------------
 // `preferredUsername` and the WebFinger map both derive from `resolvePreferredUsername`; the
 // actor IRI (`/users/site`) never changes regardless of the resolved handle.
@@ -2658,6 +2672,42 @@ test("activityPubConfig: a non-http(s) or unparseable AP_ICON is dropped rather 
   expect(
     activityPubConfig(request, makeActivityPubEnv({ AP_ICON: "http://[not a url" }))?.actor.icon,
   ).toBeUndefined();
+});
+
+// activityPubConfig: AP_ALSO_KNOWN_AS → actor.alsoKnownAs (#2568).
+test("activityPubConfig: splits AP_ALSO_KNOWN_AS into actor.alsoKnownAs, keeping each IRI as written", () => {
+  const request = new Request("https://example.com/users/site");
+  const config = activityPubConfig(
+    request,
+    makeActivityPubEnv({
+      AP_ALSO_KNOWN_AS: "https://mastodon.social/users/Alice, https://old.example/users/josé,https://mastodon.social/users/Alice",
+    }),
+  );
+  expect(config?.actor.alsoKnownAs).toEqual([
+    "https://mastodon.social/users/Alice",
+    "https://old.example/users/josé",
+  ]);
+});
+
+test("activityPubConfig: drops AP_ALSO_KNOWN_AS entries that are not http(s) URLs", () => {
+  const request = new Request("https://example.com/users/site");
+  const config = activityPubConfig(
+    request,
+    makeActivityPubEnv({
+      AP_ALSO_KNOWN_AS: "@alice@mastodon.social,javascript:alert(1),,https://[bad,https://mastodon.social/users/alice",
+    }),
+  );
+  expect(config?.actor.alsoKnownAs).toEqual(["https://mastodon.social/users/alice"]);
+});
+
+test("activityPubConfig: actor.alsoKnownAs is undefined when AP_ALSO_KNOWN_AS is unset or has no usable entry", () => {
+  const request = new Request("https://example.com/users/site");
+  expect(activityPubConfig(request, makeActivityPubEnv())?.actor.alsoKnownAs).toBeUndefined();
+  for (const value of ["", " , ", "@alice@mastodon.social"]) {
+    expect(
+      activityPubConfig(request, makeActivityPubEnv({ AP_ALSO_KNOWN_AS: value }))?.actor.alsoKnownAs,
+    ).toBeUndefined();
+  }
 });
 
 // --- Worker read gate (#1568) ------------------------------------------------------------

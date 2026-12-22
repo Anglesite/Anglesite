@@ -153,6 +153,9 @@ final class SiteWindowModel {
     /// (#1959) — threaded to `close()` so its deferred `unregister` can't clobber a fresher
     /// registration for the same site id from a since-reopened window (PR #1981 review).
     private var sourcePublishGateGeneration: SourcePublishGateRegistry.Generation?
+    /// This window's place in the registry that Siri, Shortcuts and AppleScript publish and check
+    /// sites through (#2616), while its site is open.
+    private var openSiteRegistration: (registry: OpenSitePublisherRegistry, registration: OpenSitePublisherRegistry.Registration)?
     /// Drives this site's iCloud git sync (#881): status surface, `NSMetadataQuery` bundle-change
     /// observation, and the conflict banner/resolution sheet. No-ops entirely for a package that
     /// doesn't live in iCloud Drive — see `SyncModel.start(package:)`.
@@ -1346,6 +1349,7 @@ final class SiteWindowModel {
             }
         }
         sourcePublishGateGeneration = nil
+        stopAnsweringRequests()
         chat = nil
         styleGuide = nil
         copyEditModel = nil
@@ -1511,11 +1515,17 @@ final class SiteWindowModel {
         return deploy.deployUnavailableReason(siteDirectory: sourceDirectory)
     }
 
+    /// True from Publish Site until `deploy` takes over, while the page list is read. A site check
+    /// from outside the window must not start in between (#2616).
+    @ObservationIgnored private var isStartingPublish = false
+
     /// Build, scan, and `wrangler deploy` — the container control is resolved by `DeployModel`
     /// itself, via the provider below, at the moment the deploy actually runs (#823).
     private func startPublish() {
         guard let site, canRunDeploy else { return }
+        isStartingPublish = true
         Task { @MainActor in
+            defer { isStartingPublish = false }
             // Posts are routed too (#584) — a vanished post's URL must trip the same
             // orphaned-route scan as a vanished page's, not vanish silently from the snapshot.
             let pageRoutes = await contentGraph.pages(for: site.id).map(\.route)
@@ -3561,6 +3571,7 @@ final class SiteWindowModel {
         // of being left unregistered (PR #1981 review).
         sourcePublishGateGeneration = SourcePublishGateRegistry.shared.register(
             PreviewModel.sourcePublishGateProvider(for: preview), for: resolved.id)
+        startAnsweringRequests(for: resolved.id)
         startInvisiblePublishing(for: currentSite)
         designDocumentFollow.start(for: currentSite) { [weak self] outcome in
             self?.designDocumentFollowed(outcome, siteID: currentSite.id)
@@ -3767,16 +3778,11 @@ final class SiteWindowModel {
         // newer work, and would land on top of the earlier version once publishing resumes.
         await saveAllEdits()
         await preview.syncContentFromHost()
-        let entries = await PublishHistoryStore(configDirectory: site.configDirectory).entries()
-        // Only a go-back leaves the site behind its files; skip reading the repository otherwise.
-        var hasNewerWork: Bool?
-        if EarlierVersions.isGoneBack(in: entries), let commit = entries.last?.sourceCommit {
-            hasNewerWork = await SourceRestore.hasNewerWork(siteDirectory: site.sourceDirectory, than: commit)
-        }
-        guard case .ask(let date, let restoring) = ResumeDecision.decide(entries: entries, hasNewerWork: hasNewerWork)
-        else { return nil }
+        let (decision, newerWorkConfirmed) = await ResumeDecision.read(
+            sourceDirectory: site.sourceDirectory, configDirectory: site.configDirectory)
+        guard case .ask(let date, let restoring) = decision else { return nil }
         return ResumeQuestion(
-            liveVersionDate: date, restoring: restoring, newerWorkConfirmed: hasNewerWork == true,
+            liveVersionDate: date, restoring: restoring, newerWorkConfirmed: newerWorkConfirmed,
             publishesSite: publishesSite)
     }
 
@@ -3962,7 +3968,73 @@ final class SiteWindowModel {
             configDirectory: site.configDirectory,
             currentRoutes: pageRoutes + postRoutes,
             containerControlProvider: { [preview] in await preview.activeContainerControl() },
+            isOtherWorkRunning: { [backup, audit] in backup.isRunning || audit.isRunning },
             siteName: site.name
         )
+    }
+
+    // MARK: - Publishing and checking from Siri, Shortcuts and AppleScript (#2616)
+
+    /// Lets a publish or a site check that starts outside this window run in it, while `siteID` is open here.
+    /// Internal, with ``stopAnsweringRequests()``, for tests; `loadAndStart()` is the only caller.
+    func startAnsweringRequests(for siteID: String, in registry: OpenSitePublisherRegistry = .shared) {
+        stopAnsweringRequests()
+        let registration = registry.register({ [weak self] onProgress in
+            await self?.publishOnRequest(siteID: siteID, onProgress: onProgress)
+        }, checker: { [weak self] onProgress in
+            await self?.checkOnRequest(siteID: siteID, onProgress: onProgress)
+        }, for: siteID)
+        openSiteRegistration = (registry, registration)
+    }
+
+    func stopAnsweringRequests() {
+        guard let (registry, registration) = openSiteRegistration else { return }
+        openSiteRegistration = nil
+        registry.unregister(registration)
+    }
+
+    /// Publishes the open site as Publish Site does, without presenting anything. `nil` when this
+    /// window doesn't show `siteID` any more. A pause stays as it is: whoever asked has already
+    /// been told when the site shows an earlier version (#2604).
+    private func publishOnRequest(siteID: String, onProgress: ProgressHandler?) async -> DeployCommand.Result? {
+        guard let site, site.id == siteID else { return nil }
+        if let publishRefusal { return .failed(reason: publishRefusal, exitCode: nil) }
+        guard !backup.isRunning, !audit.isRunning else {
+            return .failed(reason: DeployModel.NotReady.operationRunning.ownerReason, exitCode: nil)
+        }
+        let pageRoutes = await contentGraph.pages(for: site.id).map(\.route)
+        let postRoutes = await contentGraph.posts(for: site.id).map(postRoute(for:))
+        return await deploy.deployOnRequest(
+            siteID: site.id,
+            siteDirectory: site.sourceDirectory,
+            configDirectory: site.configDirectory,
+            currentRoutes: pageRoutes + postRoutes,
+            containerControlProvider: { [preview] in await preview.activeContainerControl() },
+            isOtherWorkRunning: { [backup, audit] in backup.isRunning || audit.isRunning },
+            siteName: site.name,
+            onProgress: onProgress
+        )
+    }
+
+    /// Checks the open site as Check Site does, without opening the sheet. `nil` when this window
+    /// doesn't show `siteID` any more.
+    private func checkOnRequest(siteID: String, onProgress: ProgressHandler?) async -> AuditCommand.Result? {
+        guard let site, site.id == siteID else { return nil }
+        guard !isPublishingOrBackingUp else {
+            return .failed(reason: AuditModel.busyReason, exitCode: nil, logTail: [])
+        }
+        // The owner's answer would start the publish while the check runs.
+        guard !deploy.isWaitingForAnswerToPublish else {
+            return .failed(reason: AuditModel.publishWaitingReason, exitCode: nil, logTail: [])
+        }
+        return await audit.auditOnRequest(
+            siteID: site.id, siteDirectory: site.sourceDirectory,
+            containerControlProvider: { [preview] in await preview.activeContainerControl() },
+            isOtherWorkRunning: { isPublishingOrBackingUp || deploy.isWaitingForAnswerToPublish },
+            onProgress: onProgress)
+    }
+
+    private var isPublishingOrBackingUp: Bool {
+        deploy.isRunning || isStartingPublish || backup.isRunning
     }
 }

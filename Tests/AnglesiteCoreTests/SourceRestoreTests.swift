@@ -71,6 +71,33 @@ struct SourceRestoreTests {
         #expect(await SourceRestore.hasNewerWork(siteDirectory: dir, than: earlier) == false)
     }
 
+    @Test("a publish from outside the window warns only when the files hold newer work (#2604)")
+    func earlierVersionOnShow() async throws {
+        let (dir, earlier) = try makeRepo()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let newest = try git(["rev-parse", "HEAD"], in: dir)
+        let config = FileManager.default.temporaryDirectory.appendingPathComponent("SourceRestore-Config-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: config) }
+        let queue = InvisiblePublishQueue(configDirectory: config, publisher: { .deferred(reason: "not in this test") })
+        await queue.start(isOnline: false)
+        await queue.pause()
+        let history = PublishHistoryStore(configDirectory: config)
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        func wentBack(to commit: String, as version: String) -> PublishHistoryEntry {
+            PublishHistoryEntry(versionID: version, deploymentID: "d-\(version)", publishedAt: date + 120,
+                                sourceCommit: commit, origin: .wentBack, restoredFrom: "v1")
+        }
+        try await history.append(PublishHistoryEntry(versionID: "v1", deploymentID: "d-v1", publishedAt: date, origin: .edit))
+
+        try await history.append(wentBack(to: earlier, as: "v2"))
+        #expect(await EarlierVersionOnShow.read(sourceDirectory: dir, configDirectory: config)
+            == EarlierVersionOnShow(publishedAt: date, newerWorkConfirmed: true))
+
+        try await history.append(wentBack(to: newest, as: "v3"))
+        #expect(await EarlierVersionOnShow.read(sourceDirectory: dir, configDirectory: config) == nil)
+    }
+
     @Test("uncommitted changes are committed first, on their own")
     func savesUncommittedWork() async throws {
         let (dir, earlier) = try makeRepo()
