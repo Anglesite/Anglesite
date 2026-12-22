@@ -147,6 +147,13 @@ struct SiteOperationsTests {
         #expect(dialog == "Publishing failed: network down")
     }
 
+    @Test("a publish the owner canceled isn't called a failure (#2616)")
+    func deployCanceledDialog() {
+        let dialog = SiteOperations.dialog(
+            forDeploy: .failed(reason: PublishCancellation.canceledReason, exitCode: nil))
+        #expect(dialog == "Publishing was canceled. Your live site didn't change.")
+    }
+
     @Test("deploy name-clash dialog names the taken name and says Anglesite picks a free one (#2291)")
     func deployWorkerNameConflictDialog() {
         let dialog = SiteOperations.dialog(forDeploy: .workerNameConflict(name: "taken-name"))
