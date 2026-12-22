@@ -3369,6 +3369,9 @@
     "Earlier versions" : {
 
     },
+    "Earlier versions cover about the last month, and at least your last 100 publishes." : {
+
+    },
     "Edit" : {
 
     },
@@ -7854,9 +7857,6 @@
 
     },
     "Versions appear here each time your site is published." : {
-
-    },
-    "Versions older than 30 days aren't kept." : {
 
     },
     "Vertically" : {

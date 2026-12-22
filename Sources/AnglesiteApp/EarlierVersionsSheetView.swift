@@ -140,9 +140,10 @@ struct EarlierVersionsSheetView: View {
 
     private var footer: some View {
         HStack {
-            Text("Versions older than 30 days aren't kept.")
+            Text("Earlier versions cover about the last month, and at least your last 100 publishes.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer()
             if model.isGoingBack {
                 ProgressView().controlSize(.small)

@@ -155,6 +155,11 @@ final class SiteWindowModel {
     /// go-back copied (#2213). Refreshed when publishing pauses and after going back, so the
     /// Publishing paused popover names the right version.
     private(set) var liveVersionDate: Date?
+    /// Whether the newest publish is a go-back. Refreshed with ``liveVersionDate``.
+    private var isGoneBack = false
+    /// Whether Publish Site may ask about newer work before it publishes: publishing is paused
+    /// after going back to an earlier version (#2486).
+    var publishSiteMayAskFirst: Bool { isPublishingPaused && isGoneBack }
     // Chat is now on both targets and backed by the on-device `FoundationModelAssistant`;
     // the panel UI is target-agnostic.
     /// `nil` until the site resolves in `loadAndStart`. The `didSet` hands a pending input-focus
@@ -1330,6 +1335,8 @@ final class SiteWindowModel {
         socialPlanModel = nil
         repurposeModel = nil
         emailSetupModel = nil
+        // Closing the window drops a publish that was waiting for a sheet.
+        publishesWhenSheetCloses = false
         experimentStatsModel = nil
         navigator?.stop()
         navigator = nil
@@ -1418,9 +1425,53 @@ final class SiteWindowModel {
     var canShowGraph: Bool { site != nil }
     var canPublishToGitHub: Bool { site?.isValid == true && !publish.isRunning }
 
+    /// Publish Site. While publishing is paused after going back to an earlier version, and the
+    /// site's files hold newer work, it asks the same question as Resume Publishing first, so one
+    /// click can't replace the version the owner went back to (#2486).
+    func deploySite() {
+        guard let site, canRunDeploy else { return }
+        guard isPublishingPaused else {
+            startPublish()
+            return
+        }
+        guard !resumeInFlight, resumeQuestion == nil else { return }
+        // The question can't show over a sheet, so it waits for the sheet to close.
+        if publishSiteMayAskFirst, isSheetCoveringResumeQuestion {
+            publishesWhenSheetCloses = true
+            return
+        }
+        resumeInFlight = true
+        Task {
+            defer { resumeInFlight = false }
+            // Read again rather than trust the flag: this decides whether to publish over a version.
+            await refreshLiveVersion()
+            if isGoneBack, let question = await newerWorkQuestion(for: site, publishesSite: true) {
+                resumeQuestion = question
+            } else {
+                startPublish()
+            }
+        }
+    }
+
+    /// Set when ``deploySite()`` was called from a sheet its question can't show over.
+    private var publishesWhenSheetCloses = false
+
+    /// The sheets that can be open when the site is asked to publish: the A/B test and link post
+    /// sheets publish themselves, and Publish Site's menu item works while Earlier Versions is open.
+    private var isSheetCoveringResumeQuestion: Bool {
+        experimentStatsModel != nil || quickCapturePresented || earlierVersions.sheetPresented
+    }
+
+    /// Carries on with a publish that was waiting for a sheet to close (`SiteWindow`'s `onDismiss`).
+    func sheetDidClose() {
+        guard publishesWhenSheetCloses else { return }
+        publishesWhenSheetCloses = false
+        deploySite()
+    }
+
     /// Build, scan, and `wrangler deploy` — the container control is resolved by `DeployModel`
     /// itself, via the provider below, at the moment the deploy actually runs (#823).
-    func deploySite() {
+    private func startPublish() {
         guard let site, canRunDeploy else { return }
         Task { @MainActor in
             // Posts are routed too (#584) — a vanished post's URL must trip the same
@@ -3521,7 +3572,8 @@ final class SiteWindowModel {
 
     // MARK: - Invisible publishing (#357)
 
-    private func startInvisiblePublishing(for site: CurrentSite) {
+    /// Internal, with ``stopInvisiblePublishing()``, for tests; `loadAndStart()` is the only caller.
+    func startInvisiblePublishing(for site: CurrentSite) {
         invisiblePublish.start(
             for: site,
             publisher: { [weak self] in
@@ -3531,12 +3583,12 @@ final class SiteWindowModel {
             onStateChange: { [weak self] state in self?.invisiblePublishState = state },
             onPausedChange: { [weak self] paused in
                 self?.isPublishingPaused = paused
-                if paused { Task { await self?.refreshLiveVersionDate() } }
+                if paused { Task { await self?.refreshLiveVersion() } }
             }
         )
     }
 
-    private func stopInvisiblePublishing() {
+    func stopInvisiblePublishing() {
         invisiblePublish.stop()
         invisiblePublishState = .idle
         isPublishingPaused = false
@@ -3580,24 +3632,32 @@ final class SiteWindowModel {
         Task {
             defer { resumeInFlight = false }
             guard let site else { return }
-            // An unsaved edit has to be on disk before deciding: otherwise it isn't counted as
-            // newer work, and would land on top of the earlier version once publishing resumes.
-            await saveAllEdits()
-            await preview.syncContentFromHost()
-            let entries = await PublishHistoryStore(configDirectory: site.configDirectory).entries()
-            // Only a go-back leaves the site behind its files; skip reading the repository otherwise.
-            var hasNewerWork: Bool?
-            if let newest = entries.last, newest.origin == .wentBack, let commit = newest.sourceCommit {
-                hasNewerWork = await SourceRestore.hasNewerWork(siteDirectory: site.sourceDirectory, than: commit)
-            }
-            switch ResumeDecision.decide(entries: entries, hasNewerWork: hasNewerWork) {
-            case .resume:
+            if let question = await newerWorkQuestion(for: site, publishesSite: false) {
+                resumeQuestion = question
+            } else {
                 await resumeNow(publishingSiteFiles: false)
-            case .ask(let date, let restoring):
-                resumeQuestion = ResumeQuestion(
-                    liveVersionDate: date, restoring: restoring, newerWorkConfirmed: hasNewerWork == true)
             }
         }
+    }
+
+    /// The question to ask before `site`'s newer work replaces the version visitors see, or `nil`
+    /// when there's nothing to ask. Shared by Resume Publishing and Publish Site (#2486).
+    private func newerWorkQuestion(for site: SiteStore.Site, publishesSite: Bool) async -> ResumeQuestion? {
+        // An unsaved edit has to be on disk before deciding: otherwise it isn't counted as
+        // newer work, and would land on top of the earlier version once publishing resumes.
+        await saveAllEdits()
+        await preview.syncContentFromHost()
+        let entries = await PublishHistoryStore(configDirectory: site.configDirectory).entries()
+        // Only a go-back leaves the site behind its files; skip reading the repository otherwise.
+        var hasNewerWork: Bool?
+        if EarlierVersions.isGoneBack(in: entries), let commit = entries.last?.sourceCommit {
+            hasNewerWork = await SourceRestore.hasNewerWork(siteDirectory: site.sourceDirectory, than: commit)
+        }
+        guard case .ask(let date, let restoring) = ResumeDecision.decide(entries: entries, hasNewerWork: hasNewerWork)
+        else { return nil }
+        return ResumeQuestion(
+            liveVersionDate: date, restoring: restoring, newerWorkConfirmed: hasNewerWork == true,
+            publishesSite: publishesSite)
     }
 
     /// The resume question (#2213 §4), while it's showing.
@@ -3608,17 +3668,26 @@ final class SiteWindowModel {
         /// Whether the site's files were checked and do hold newer work; `false` when they
         /// couldn't be read, so the question doesn't claim more than the app knows.
         var newerWorkConfirmed = true
+        /// Whether Publish Site asked (#2486), so "Publish My Newer Changes" runs that publish.
+        var publishesSite = false
     }
 
     var resumeQuestion: ResumeQuestion?
-    /// Set while ``resumePublishing()`` decides, so a repeated command doesn't run it twice.
+    /// Set while ``resumePublishing()`` or ``deploySite()`` decides, so a repeated command doesn't
+    /// run it twice.
     private var resumeInFlight = false
     /// Shown when "Keep … and Edit From There" couldn't put the site's pages back.
     var resumeFailureMessage: String?
 
-    /// "Publish My Newer Changes": resumes, and publishes the site's files as they are.
-    func publishNewerChanges() {
+    /// "Publish My Newer Changes": resumes, and publishes the site's files as they are. After
+    /// Publish Site, that's the publish the owner asked for, which resumes automatic publishing
+    /// as it starts (`deploy.onOwnerStartedPublish`).
+    func publishNewerChanges(_ question: ResumeQuestion) {
         resumeQuestion = nil
+        if question.publishesSite, canRunDeploy {
+            startPublish()
+            return
+        }
         Task { await resumeNow(publishingSiteFiles: true) }
     }
 
@@ -3682,6 +3751,8 @@ final class SiteWindowModel {
         if let now = await invisiblePublish.setPaused(
             paused, publishingNow: publishingNow, publishingSiteFiles: publishingSiteFiles) {
             isPublishingPaused = now
+            // The live version may have changed since the last pause.
+            if now { await refreshLiveVersion() }
         }
     }
 
@@ -3727,7 +3798,7 @@ final class SiteWindowModel {
             message: String(localized: "Went back to the version from \(date)"))
         switch result {
         case .success:
-            await refreshLiveVersionDate()
+            await refreshLiveVersion()
             if !leavingPaused { await setPublishingPaused(false, publishingNow: true) }
             return nil
         case .failure(let failure):
@@ -3736,10 +3807,11 @@ final class SiteWindowModel {
         }
     }
 
-    private func refreshLiveVersionDate() async {
-        guard let site else { liveVersionDate = nil; return }
+    private func refreshLiveVersion() async {
+        guard let site else { liveVersionDate = nil; isGoneBack = false; return }
         let entries = await PublishHistoryStore(configDirectory: site.configDirectory).entries()
         liveVersionDate = EarlierVersions.liveVersion(in: entries)?.publishedAt
+        isGoneBack = EarlierVersions.isGoneBack(in: entries)
     }
 
     private func performInvisiblePublish(siteID: String) async -> InvisiblePublishQueue.Result {

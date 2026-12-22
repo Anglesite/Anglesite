@@ -1484,7 +1484,10 @@ struct SiteWindow: View {
         .sheet(isPresented: $bindableModel.aiSearch.sheetPresented) {
             AISearchSheetView(model: model.aiSearch, sourceDirectory: site.sourceDirectory)
         }
-        .sheet(isPresented: $bindableModel.earlierVersions.sheetPresented, onDismiss: { model.earlierVersions.close() }) {
+        .sheet(isPresented: $bindableModel.earlierVersions.sheetPresented, onDismiss: {
+            model.earlierVersions.close()
+            model.sheetDidClose()
+        }) {
             EarlierVersionsSheetView(
                 model: model.earlierVersions,
                 siteURL: model.deploy.lastPublished?.url,
@@ -1717,7 +1720,7 @@ struct SiteWindow: View {
         .sheet(item: $bindableModel.emailSetupModel) { setupModel in
             EmailSetupSheetView(model: setupModel, onDone: { model.emailSetupModel = nil })
         }
-        .sheet(item: $bindableModel.experimentStatsModel) { statsModel in
+        .sheet(item: $bindableModel.experimentStatsModel, onDismiss: { model.sheetDidClose() }) { statsModel in
             ExperimentStatsSheetView(
                 model: statsModel,
                 deployModel: model.deploy,
@@ -1729,6 +1732,10 @@ struct SiteWindow: View {
                     // one anyway (#1518 review, I5).
                     guard model.canRunDeploy else {
                         return "Your site isn't ready to publish yet. Wait for the preview to finish starting (or for the current task to end), then start your test."
+                    }
+                    // Publish Site may ask a question first, which can't show over this sheet (#2486).
+                    guard !model.publishSiteMayAskFirst else {
+                        return "Your site is showing an earlier version. Close this and choose Publish Site to publish your latest changes, then start your test."
                     }
                     return model.deploy.deployUnavailableReason(siteDirectory: statsModel.sourceDirectory)
                 },
@@ -1845,7 +1852,7 @@ struct SiteWindow: View {
                 set: { if !$0 { model.resumeQuestion = nil } }),
             presenting: model.resumeQuestion
         ) { question in
-            Button("Publish My Newer Changes") { model.publishNewerChanges() }
+            Button("Publish My Newer Changes") { model.publishNewerChanges(question) }
             if question.restoring != nil {
                 Button(ResumeQuestionCopy.keepTitle(question.liveVersionDate)) { model.keepLiveVersionAndEdit() }
             }
@@ -1940,7 +1947,7 @@ struct SiteWindow: View {
                 await model.createComponent(name: name)
             }
         }
-        .sheet(isPresented: $bindableModel.quickCapturePresented) {
+        .sheet(isPresented: $bindableModel.quickCapturePresented, onDismiss: { model.sheetDidClose() }) {
             QuickCaptureSheet(
                 pickerSites: nil,
                 defaultSiteID: nil,

@@ -147,7 +147,8 @@ the site window:
   a row of its own: it marks the row it `restoredFrom` as "Live now", so the list shows the
   version the owner chose, not a copy of it. Rows that can't be gone back to are not shown:
   versions Cloudflare no longer keeps and, on a Static Assets site, versions with no verified
-  `assetManifest` (§1). A footnote says "Versions older than 30 days aren't kept".
+  `assetManifest` (§1). A footnote says "Earlier versions cover about the last month, and at least
+  your last 100 publishes" (open question 3).
 - **Detail** for the selected row:
   - what going back will undo, as page names: "Your site will lose these changes: Menu (edited
     today), About (edited yesterday)";
@@ -238,6 +239,12 @@ owner decides what happens to that newer work.
   >   Tuesday, and publishing resumes from there. Your newer changes stay in the site's
   >   history and can be brought back from Earlier Versions.
   > - Cancel
+- **Publish Site asks the same question** while publishing is paused after going back (#2486,
+  owner decision 2026-12-21), so one click can't replace the version the owner went back to.
+  "Publish My Newer Changes" then runs that publish. With no newer work, or after a plain pause,
+  Publish Site publishes at once. Asked from a sheet (ending an A/B test, a new link post), the
+  question waits until the sheet closes. Starting an A/B test needs its publish to finish, so
+  its sheet says to use Publish Site first instead.
 - **"Keep … and edit from there"** makes a **new** git commit whose files match
   the `sourceCommit` the `wentBack` entry copied from the version it `restoredFrom`, then publishes normally. It never rewrites
   history, so the newer work remains recoverable (#72). It appears only when that entry has a
@@ -393,7 +400,9 @@ list never shows them: it is built from the app's own publish history (§1), not
 2. **What counts as "changed pages"** for a site whose pages render on request (EmDash). The
    route snapshot lists routes, not article edits. The likely answer is "Design or code changed"
    for those sites.
-3. **Retention wording.** Should the footnote name 30 days, or the owner-facing rule "about the
-   last month, and at least your last 100 publishes"?
+3. **Retention wording.** *Resolved 2026-12-21 (owner, #2485): the owner-facing rule, "about the
+   last month, and at least your last 100 publishes".* That is Cloudflare's rule for versions.
+   The app's own list is shorter for a busy site: `PublishHistoryStore` keeps the 100 most recent
+   publishes, so more than 100 in a month reach back less than a month.
 4. **Manual pause scope.** *Resolved 2026-12-08 (owner): per site.* The pause lives in each
    site's `Config/invisible-publish-queue.json`.
