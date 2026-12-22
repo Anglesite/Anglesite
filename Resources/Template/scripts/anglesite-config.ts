@@ -55,9 +55,12 @@ export interface AnglesiteWorkersConfig {
 /// Automatic typography (#2557, docs/anglesite-json-schema.md ▸ Typography). On by default; the
 /// shorthand `"typography": false` turns it off. `rules` switches single polytypo rules
 /// (`quotes`, `dashes`, `ellipsis`, `nbsp`, …) on or off. Read by `scripts/typography.ts`.
+/// `sourceCheck: true` has the pre-deploy check point out plain punctuation in the Markdown source
+/// itself (`scripts/typography-source-gate.ts`); off unless the owner turns it on.
 export interface AnglesiteTypographyConfig {
   enabled?: boolean;
   rules?: Record<string, boolean>;
+  sourceCheck?: boolean;
 }
 
 export interface AnglesiteExperimentalConfig {

@@ -136,15 +136,16 @@ are never changed. Read at build time only (`scripts/typography.ts`); a change n
 
 On by default: a missing `typography` section means on. `"typography": false` is shorthand for
 `{ "enabled": false }`. The owner changes these in the site's Website Settings ▸ Website ▸
-Typography: a switch for the whole site and one checkbox per rule. The app always writes the object
-form with explicit values (`"enabled": true`, not a missing key), because a save merges over the
-file and a missing key would leave an earlier `false` in place; a `"typography": false` it hasn't
-changed stays as written.
+Typography: a switch for the whole site, one checkbox per rule, and the source check. The app
+always writes the object form with explicit values (`"enabled": true`, not a missing key), because a
+save merges over the file and a missing key would leave an earlier `false` in place; a
+`"typography": false` it hasn't changed stays as written.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `enabled` | boolean | `false` turns typography off for the whole site. |
 | `rules` | object | Turns single rules on (`true`) or off (`false`): `quotes`, `apostrophe`, `dashes`, `ellipsis`, `nbsp`, `spaces`, `symbols`, `hyphen`, `ranges`, `quote-punctuation`. All are on by default except `quote-punctuation` (moves a period or comma inside closing quotes, US style). An unknown name or a non-boolean value is ignored with a build warning. |
+| `sourceCheck` | boolean | Off unless `true`. Has the safety check before publishing point out plain punctuation (straight quotes, `--`, `...`) in the site's own Markdown files under `src/content/` and `src/pages/`: one advisory per file, never a blocker (`scripts/typography-source-gate.ts`), not even under `npm run build:ci`, whose `--strict` makes every other warning a failure (`STRICT_EXEMPT_CATEGORIES` in `scripts/pre-deploy-check.ts`). Each advisory offers to fix that one file in place (`npm run typography:fix -- <file>`, or the app's Fix Punctuation button), the one time Anglesite changes the source for typography, and only when the owner asks. Ignored while typography is off. Owner switch: Settings ▸ Website ▸ Typography ▸ "Check my writing for plain quotes before publishing". |
 
 The language is the entry's `lang` frontmatter, else the site's (`.site-config` `LANG`). A
 language polytypo has no rules for gets no changes at all, rather than English rules. Any content

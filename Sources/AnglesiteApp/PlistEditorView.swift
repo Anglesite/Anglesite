@@ -390,6 +390,17 @@ struct PlistEditorView: View {
                     .disabled(!model.typographyEnabled || model.typographyLoadFailed)
                     .padding(.top, 4)
                 }
+                Toggle(
+                    "Check my writing for plain quotes before publishing",
+                    isOn: Binding(
+                        get: { model.typographySourceCheckEnabled },
+                        set: { model.setTypographySourceCheck($0) }))
+                    .disabled(!model.typographyEnabled || model.typographyLoadFailed)
+                    .accessibilityIdentifier(AXID.settingsTypographySourceCheck)
+                Text("Lists the pages whose own text still has straight quotes or plain dashes, with a button to fix each one. This is the only time Anglesite changes what you typed, and only when you press the button.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 if let typographyError = model.typographyError {
                     StatusLabel(typographyError, tone: .danger)
                         .font(.callout)

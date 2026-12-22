@@ -79,6 +79,9 @@ enum AXID {
     /// One Typography rule's checkbox, keyed by polytypo's rule id (`quotes`, `quote-punctuation`,
     /// …) — stable and non-localized, and hyphenated like the per-worker family above.
     static func settingsTypographyRule(_ rule: String) -> String { "settings.typography.rule.\(rule)" }
+    /// The Typography group's "Check my writing for plain quotes" checkbox (#2557):
+    /// `typography.sourceCheck`.
+    static let settingsTypographySourceCheck = "settings.typography.sourceCheck"
 
     // MARK: Debug pane
 
@@ -151,6 +154,7 @@ enum AXID {
         mainPaneTakeoverHeader, mainPaneTakeoverDone,
         settingsTabs, settingsWorkersLogs, settingsWorkersAnalytics,
         settingsWorkersIssues, settingsWorkersIssuesSetup, settingsTypographyToggle,
+        settingsTypographySourceCheck,
         debugSourceFilter, debugStreamFilter, debugSearchField,
         debugPauseToggle, debugAutoScrollToggle,
         debugClearButton, debugCopyButton, debugSaveButton,
