@@ -234,10 +234,109 @@ public enum EffectAppEnum: String, AppEnum {
     case dotGridPulse = "Dot Grid Pulse"
 
     public static var typeDisplayRepresentation: TypeDisplayRepresentation = "Effect"
+    /// Each effect with the everyday words Siri also accepts for it, such as "flashlight effect" for
+    /// Cursor Glow (#2171). They are the manifest's `aliases`, the same phrases the Effects gallery
+    /// searches. They are repeated here as literals because App Intents reads them at build time;
+    /// `EffectIntentsTests` fails when the two lists differ, but only on a Mac and in the nightly:
+    /// pull request CI compiles that target without running it. After an alias changes in the
+    /// manifest, change it here too.
     public static var caseDisplayRepresentations: [EffectAppEnum: DisplayRepresentation] = [
-        .particleField: "Particle Field", .auroraGradient: "Aurora Gradient", .grainOverlay: "Grain Overlay",
-        .magneticButton: "Magnetic Button", .cursorGlow: "Cursor Glow", .tiltCard: "Tilt Card",
-        .parallaxLayers: "Parallax Layers", .revealMask: "Reveal Mask", .scrollProgressTrace: "Scroll Progress Trace",
-        .blobMorph: "Blob Morph", .meshGradient: "Mesh Gradient", .dotGridPulse: "Dot Grid Pulse",
+        .particleField: DisplayRepresentation(
+            title: "Particle Field",
+            synonyms: [
+                "floating dots with connecting lines",
+                "starry network of specks",
+                "drifting particles",
+                "constellation of moving points",
+            ]),
+        .auroraGradient: DisplayRepresentation(
+            title: "Aurora Gradient",
+            synonyms: [
+                "background colors slowly shimmer",
+                "northern lights effect",
+                "slow shifting glow behind the page",
+                "glowing color waves",
+            ]),
+        .grainOverlay: DisplayRepresentation(
+            title: "Grain Overlay",
+            synonyms: [
+                "old film texture",
+                "grainy noise on top",
+                "vintage speckled look",
+                "flickering film grain",
+            ]),
+        .magneticButton: DisplayRepresentation(
+            title: "Magnetic Button",
+            synonyms: [
+                "button follows the mouse",
+                "button pulled toward the cursor",
+                "button leans toward the pointer",
+                "button snaps back after the mouse leaves",
+            ]),
+        .cursorGlow: DisplayRepresentation(
+            title: "Cursor Glow",
+            synonyms: [
+                "light that follows the mouse",
+                "spotlight under the cursor",
+                "glowing halo around the pointer",
+                "flashlight effect",
+            ]),
+        .tiltCard: DisplayRepresentation(
+            title: "Tilt Card",
+            synonyms: [
+                "card tips as the mouse moves",
+                "three dimensional card",
+                "card leans toward the pointer",
+                "card swivels under the cursor",
+            ]),
+        .parallaxLayers: DisplayRepresentation(
+            title: "Parallax Layers",
+            synonyms: [
+                "background moves slower than the page",
+                "depth effect while scrolling",
+                "layers shifting at different speeds",
+                "floating scenery as you scroll",
+            ]),
+        .revealMask: DisplayRepresentation(
+            title: "Reveal Mask",
+            synonyms: [
+                "content wipes into view on scroll",
+                "section uncovers itself",
+                "curtain pulls back as you scroll",
+                "block revealed by a sweeping edge",
+            ]),
+        .scrollProgressTrace: DisplayRepresentation(
+            title: "Scroll Progress Trace",
+            synonyms: [
+                "reading progress line",
+                "thin bar showing how far down you are",
+                "line fills as you scroll",
+                "page position indicator",
+            ]),
+        .blobMorph: DisplayRepresentation(
+            title: "Blob Morph",
+            synonyms: [
+                "wobbly shape that changes form",
+                "squishy blob",
+                "lava lamp shape",
+                "organic shape that keeps reshaping",
+                "rounded shape melting into another",
+            ]),
+        .meshGradient: DisplayRepresentation(
+            title: "Mesh Gradient",
+            synonyms: [
+                "blurry colors drifting around",
+                "soft color clouds",
+                "dreamy colorful backdrop",
+                "moving blobs of color",
+            ]),
+        .dotGridPulse: DisplayRepresentation(
+            title: "Dot Grid Pulse",
+            synonyms: [
+                "dots light up in a wave",
+                "rippling dots",
+                "pulsing dot pattern",
+                "rhythmic dots that throb",
+            ]),
     ]
 }

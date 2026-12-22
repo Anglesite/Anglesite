@@ -10,7 +10,7 @@ extension SiteToolbarItemID {
     /// Each value is the wording that item's SwiftUI content already uses in
     /// `SiteWindow.toolbarItemContent(_:site:)`, so the palette and the button agree. The
     /// exceptions have no single `Label` to copy and take an equivalent string: `sync`,
-    /// `securityReports`, `saveStatus` and `publishStatus` are badge views (their content carries
+    /// `securityReports`, `saveStatus`, `publishStatus` and `pageWeight` are badge views (their content carries
     /// only an `accessibilityLabel`), and `github` renders one of two labels depending on whether the
     /// site already has a remote, while a palette label has to be stable.
     ///
@@ -47,6 +47,7 @@ extension SiteToolbarItemID {
         case .saveStatus: String(localized: "Save Status")
         case .publishStatus: String(localized: "Publish Status")
         case .setupTasks: String(localized: "Setup Tasks")
+        case .pageWeight: String(localized: "Page Weight")
         }
     }
 }

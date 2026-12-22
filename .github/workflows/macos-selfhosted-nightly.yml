@@ -96,15 +96,6 @@ jobs:
           ANGLESITE_CONTAINER_TESTS: '1'
         run: |
           set -o pipefail
-          # ActivityPubKeyProvisioningTests runs `openssl pkey -check`, which macOS's own
-          # /usr/bin/openssl (LibreSSL) rejects ("Unknown cipher check"). Hosted runners and
-          # developer Macs find Homebrew's OpenSSL 3 first; do the same here.
-          openssl_bin=/opt/homebrew/opt/openssl@3/bin
-          if [ ! -x "$openssl_bin/openssl" ]; then
-            echo "::error title=OpenSSL 3 missing::Install it on the runner Mac: brew install openssl@3"
-            exit 1
-          fi
-          export PATH="$openssl_bin:$PATH"
           scripts/swift-test.sh --package-path . 2>&1 | tee "$RUNNER_TEMP/nightly-swift-test.log"
 
       - name: Surface Swift errors (annotations + job summary)

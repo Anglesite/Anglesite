@@ -147,6 +147,35 @@ struct InProcessEditPersistenceTests {
         #expect(try await fixture.hostStatus() == "")
     }
 
+    @Test("importBundle saves every edit of a session, though the guest never learns the host's commits (#1443)")
+    func importsLaterEditsOfTheSameSession() async throws {
+        // The sidecar parents each edit on its own previous one (`anglesite/edits`), never on the
+        // commit the host recorded for it. So from the second edit on, the edit's parent isn't the
+        // host's HEAD, and the Anywhere helper has no host-to-guest sync to bring them together.
+        let fixture = try await EditSyncFixture.make(hostIdentity: .configured)
+        defer { fixture.cleanUp() }
+        try await InProcessEditPersistence.importBundle(fixture.bundle, commit: fixture.guestCommit, into: fixture.host)
+        let firstHead = try await fixture.hostHead()
+        try #require(firstHead != fixture.guestCommit)
+
+        // The same file again: the case the issue reports.
+        let second = try await fixture.exportNextGuestEdit(file: "p.astro", contents: "three\n")
+        try await InProcessEditPersistence.importBundle(second.bundle, commit: second.commit, into: fixture.host)
+
+        #expect(try String(contentsOf: fixture.host.appendingPathComponent("p.astro"), encoding: .utf8) == "three\n")
+        #expect(try await fixture.hostParent() == firstHead)
+        let secondHead = try await fixture.hostHead()
+
+        // Then a file the session hasn't touched.
+        let third = try await fixture.exportNextGuestEdit(file: "about.astro", contents: "about\n")
+        try await InProcessEditPersistence.importBundle(third.bundle, commit: third.commit, into: fixture.host)
+
+        #expect(try await fixture.hostCommittedFiles() == ["about.astro"])
+        #expect(try await fixture.hostParent() == secondHead)
+        #expect(try String(contentsOf: fixture.host.appendingPathComponent("p.astro"), encoding: .utf8) == "three\n")
+        #expect(try await fixture.hostStatus() == "")
+    }
+
     @Test("importBundle commits a dynamic-route file by its literal name, not as a pattern (#2251)")
     func commitsBracketedPathLiterally() async throws {
         let page = "src/pages/[slug].astro"
@@ -203,13 +232,7 @@ private struct EditSyncFixture {
         try "two\n".write(to: guest.appendingPathComponent(file), atomically: true, encoding: .utf8)
         try await git(["add", "-A"], in: guest)
         try await git(["commit", "-m", "overlay edit"], in: guest)
-        let guestCommit = try await git(["rev-parse", "HEAD"], in: guest)
-        let parent = try await git(["rev-parse", "HEAD^"], in: guest)
-        try await git(["update-ref", "refs/heads/anglesite-persist", guestCommit], in: guest)
-        // Thin, against the parent — the same `git bundle create "$ref" "^$parent"` the guest
-        // script runs, so the fixture stands or falls on the real transport.
-        let bundle = root.appendingPathComponent("edit.bundle")
-        try await git(["bundle", "create", bundle.path, "refs/heads/anglesite-persist", "^\(parent)"], in: guest)
+        let (bundle, guestCommit) = try await exportGuestHead(root: root)
 
         // Set the host identity last, so the seed commit above could still be made.
         switch hostIdentity {
@@ -221,6 +244,28 @@ private struct EditSyncFixture {
             try await git(["config", "user.name", "host"], in: host)
         }
         return EditSyncFixture(root: root, host: host, bundle: bundle, guestCommit: guestCommit)
+    }
+
+    /// The guest's next edit: one commit on top of its own last one, exported like the first.
+    func exportNextGuestEdit(file: String, contents: String) async throws -> (bundle: URL, commit: String) {
+        let guest = root.appendingPathComponent("guest", isDirectory: true)
+        try contents.write(to: guest.appendingPathComponent(file), atomically: true, encoding: .utf8)
+        try await Self.git(["add", "-A"], in: guest)
+        try await Self.git(["commit", "-m", "later overlay edit"], in: guest)
+        return try await Self.exportGuestHead(root: root)
+    }
+
+    /// Bundles the guest's last commit thin, against its parent: the same
+    /// `git bundle create "$ref" "^$parent"` `ContainerEditExport`'s guest script runs, so the
+    /// fixture stands or falls on the real transport.
+    private static func exportGuestHead(root: URL) async throws -> (bundle: URL, commit: String) {
+        let guest = root.appendingPathComponent("guest", isDirectory: true)
+        let commit = try await git(["rev-parse", "HEAD"], in: guest)
+        let parent = try await git(["rev-parse", "HEAD^"], in: guest)
+        try await git(["update-ref", "refs/heads/anglesite-persist", commit], in: guest)
+        let bundle = root.appendingPathComponent("edit-\(commit).bundle")
+        try await git(["bundle", "create", bundle.path, "refs/heads/anglesite-persist", "^\(parent)"], in: guest)
+        return (bundle, commit)
     }
 
     /// A native host-side commit landing after the guest's bundle was exported.

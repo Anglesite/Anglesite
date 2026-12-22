@@ -65,6 +65,9 @@ enum AXID {
     /// The Workers tab's one-time error-report setup guide (#2095 slice 3).
     static let settingsWorkersIssuesSetup = "settings.workers.issuesSetup"
     static let settingsWorkersAnalytics = "settings.workers.analytics"
+    /// The Workers tab's Moved From field and its Add button (#2568).
+    static let settingsMovedFromField = "settings.workers.movedFrom.field"
+    static let settingsMovedFromAdd = "settings.workers.movedFrom.add"
     /// A Workers-tab row's activation switch, keyed by the catalog's worker id
     /// (`WorkerDescriptor.id`, e.g. `solid-pod`) — stable and non-localized, unlike the
     /// catalog-supplied display name that is the switch's only label.
@@ -154,6 +157,7 @@ enum AXID {
         mainPaneTakeoverHeader, mainPaneTakeoverDone,
         settingsTabs, settingsWorkersLogs, settingsWorkersAnalytics,
         settingsWorkersIssues, settingsWorkersIssuesSetup, settingsTypographyToggle,
+        settingsMovedFromField, settingsMovedFromAdd,
         settingsTypographySourceCheck,
         debugSourceFilter, debugStreamFilter, debugSearchField,
         debugPauseToggle, debugAutoScrollToggle,

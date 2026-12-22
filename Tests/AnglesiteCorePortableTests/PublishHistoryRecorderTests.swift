@@ -253,6 +253,22 @@ struct PublishHistoryRecorderTests {
         #expect(await PublishHistoryRecorder.message(for: next, configDirectory: dir) == "Changed /, /menu/")
     }
 
+    @Test("an EmDash site's deploy message names no pages (#2484)")
+    func messageServerRendered() async throws {
+        let dir = try configDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        #expect(await PublishHistoryRecorder.message(for: manifest, configDirectory: dir, serverRendered: true)
+            == "Published with Anglesite")
+
+        try await PublishHistoryStore(configDirectory: dir).append(
+            PublishHistoryEntry(versionID: "v1", deploymentID: "d1", publishedAt: started, sourceCommit: nil, origin: .manual),
+            manifest: manifest)
+        #expect(await PublishHistoryRecorder.message(for: manifest, configDirectory: dir, serverRendered: true)
+            == "Design or code changed")
+        #expect(await PublishHistoryRecorder.message(for: nil, configDirectory: dir, serverRendered: true)
+            == "Design or code changed", "it doesn't depend on a file list")
+    }
+
     @Test("a long list of pages is cut to ten and Cloudflare's 1000 bytes")
     func messageLimits() {
         let pages = (1...12).map { "/p\($0)/" }

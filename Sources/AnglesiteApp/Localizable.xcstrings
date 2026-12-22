@@ -102,6 +102,12 @@
     "%@ was removed, but the change isn't recorded in this site's history yet. Run Backup to record it." : {
 
     },
+    "%@ · JS" : {
+
+    },
+    "%@ · no JS" : {
+
+    },
     "%@ — %@ — %@" : {
       "localizations" : {
         "en" : {
@@ -244,6 +250,9 @@
     "%lld chars" : {
 
     },
+    "%lld close matches found" : {
+
+    },
     "%lld effects found" : {
 
     },
@@ -297,6 +306,9 @@
     "/old-path" : {
 
     },
+    "1 close match found" : {
+
+    },
     "1 effect found" : {
 
     },
@@ -316,6 +328,9 @@
 
     },
     "@media %@" : {
+
+    },
+    "@you@mastodon.social" : {
 
     },
     "A BCP 47 language tag, e.g. \"en\", \"fr-CA\", \"es\". Screen readers and search engines use this to pronounce and index your content correctly." : {
@@ -343,6 +358,9 @@
 
     },
     "A file that apps and other sites look for won't be published." : {
+
+    },
+    "A first visit to this page downloads at least %@." : {
 
     },
     "A full, growing catalog" : {
@@ -979,6 +997,9 @@
     "Anglesite couldn't find a channel to follow this feed in. Click Try Again." : {
 
     },
+    "Anglesite couldn't find the account %@." : {
+
+    },
     "Anglesite couldn't find the place for this integration in your site, so it didn't change anything. This can happen after a page was edited by hand. Undo that edit, then try again." : {
 
     },
@@ -1372,6 +1393,9 @@
     "Anglesite couldn't save your license choice." : {
 
     },
+    "Anglesite couldn't save your old accounts." : {
+
+    },
     "Anglesite couldn't save your redirects." : {
 
     },
@@ -1745,6 +1769,12 @@
     "Association" : {
 
     },
+    "At least %@, no JavaScript" : {
+
+    },
+    "At least %@, with JavaScript" : {
+
+    },
     "At Zoho, sign in and enter this code to let Anglesite get your key:" : {
 
     },
@@ -1758,6 +1788,9 @@
 
     },
     "Audit" : {
+
+    },
+    "Audit Site" : {
 
     },
     "Audit summary: %@" : {
@@ -1911,6 +1944,9 @@
 
     },
     "Build failed" : {
+
+    },
+    "Build this site and check every page for problems" : {
 
     },
     "Build, scan, and publish this site to Cloudflare" : {
@@ -2146,6 +2182,9 @@
 
     },
     "Check the AI usage settings in the Website inspector, then try again." : {
+
+    },
+    "Check the address and your internet connection, then try again." : {
 
     },
     "Check the address, then try again." : {
@@ -2495,6 +2534,9 @@
 
     },
     "Closes this message, opens %@, and makes the email address a link visitors can use." : {
+
+    },
+    "Closest matches" : {
 
     },
     "Cloudflare" : {
@@ -3231,6 +3273,9 @@
     "Design It For Me" : {
 
     },
+    "Design or code changed" : {
+
+    },
     "Design Settings…" : {
 
     },
@@ -3502,6 +3547,9 @@
 
     },
     "Enter an absolute URL, e.g. https://example.com/post" : {
+
+    },
+    "Enter it like @you@mastodon.social, then try again." : {
 
     },
     "Enter the address to manage" : {
@@ -4206,6 +4254,9 @@
     "Issues" : {
 
     },
+    "It also runs JavaScript in the visitor's browser, which can take longer on an older phone." : {
+
+    },
     "It contains something that looks like a password or access key." : {
 
     },
@@ -4228,6 +4279,9 @@
 
     },
     "It links to a page for editing the site." : {
+
+    },
+    "It runs no JavaScript, so visitors can read it as soon as it arrives." : {
 
     },
     "It shares what your visitors do on your site with that company." : {
@@ -4513,6 +4567,9 @@
     "Logs…" : {
 
     },
+    "Looking for close matches…" : {
+
+    },
     "Looking for this site's Micropub endpoint…" : {
 
     },
@@ -4578,6 +4635,12 @@
 
     },
     "Me, in Anglesite" : {
+
+    },
+    "Measured after a publish %@. Changes since then aren't counted yet." : {
+
+    },
+    "Measured after an audit %@. Changes since then aren't counted yet." : {
 
     },
     "Media loaded from another service" : {
@@ -4652,6 +4715,9 @@
     "Move to Drafts" : {
 
     },
+    "Moved From" : {
+
+    },
     "Moved down. Position %lld of %lld." : {
       "localizations" : {
         "en" : {
@@ -4671,6 +4737,9 @@
           }
         }
       }
+    },
+    "Moving from Mastodon? Add your old account here, then publish your site. After that, start the move in your old account's settings. Your followers move to your site. Your old posts stay where they are." : {
+
     },
     "Moving from WordPress? Choose File ▸ Import WordPress Export (WXR)… to bring your posts along." : {
 
@@ -5044,6 +5113,9 @@
     "Nothing to sync yet — this site has no saved changes." : {
 
     },
+    "Nothing was added." : {
+
+    },
     "Nothing was bought." : {
 
     },
@@ -5345,6 +5417,12 @@
 
     },
     "Page background" : {
+
+    },
+    "Page Weight" : {
+
+    },
+    "Page weight" : {
 
     },
     "Pages" : {
@@ -6505,6 +6583,9 @@
     "Short link" : {
 
     },
+    "Show Audit Results" : {
+
+    },
     "Show Chat" : {
 
     },
@@ -6617,6 +6698,9 @@
 
     },
     "Shows what the safety check found" : {
+
+    },
+    "Shows what this page downloads and when it was measured" : {
 
     },
     "Shows what went wrong and Try Again" : {
@@ -7919,9 +8003,6 @@
     "Versions appear here each time your site is published." : {
 
     },
-    "Versions older than 30 days aren't kept." : {
-
-    },
     "Vertically" : {
 
     },
@@ -8192,6 +8273,9 @@
     "You aren't signed in yet, and your feeds are unchanged." : {
 
     },
+    "You can go back to your last 100 publishes." : {
+
+    },
     "You can still apply this design as it is." : {
 
     },
@@ -8315,6 +8399,9 @@
     "Your latest changes will go live when your Mac is back online." : {
 
     },
+    "Your list is unchanged." : {
+
+    },
     "Your list of moderators is unchanged." : {
 
     },
@@ -8334,6 +8421,9 @@
 
     },
     "Your new title is still in the Title field, and your published site is unchanged." : {
+
+    },
+    "Your old account" : {
 
     },
     "Your other DNS records are unchanged." : {
