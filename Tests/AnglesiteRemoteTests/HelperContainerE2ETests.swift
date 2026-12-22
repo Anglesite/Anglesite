@@ -219,7 +219,7 @@ struct HelperContainerE2ETests {
     /// relayed through the helper's `mcp` channel — which reliably gets a real guest-side commit,
     /// per `AnglesiteContainerProbe`'s daily proof of the same tool, same as `create_page` does now
     /// (see the sibling test above) — lands in the HOST's canonical `Source/` repository: the file
-    /// changes on disk and `git log` shows a new commit whose parent is the pre-edit HEAD.
+    /// changes on disk and `git log` shows one new commit per edit on top of the pre-edit HEAD.
     ///
     /// A second edit to the same heading, in the same session, must land too (#1443): its guest
     /// commit's parent is the guest's own first commit, which is never the host's HEAD.
@@ -365,7 +365,7 @@ struct HelperContainerE2ETests {
 
     /// Runs `git`, returning trimmed stdout. Existing call sites (`makeThrowawayAstroRepo`'s
     /// `init`/`add`/`commit`) ignore the return value; `secondProcessPersistsAnApplyEditToHostSource`
-    /// uses it to capture `rev-parse HEAD` before and after the edit.
+    /// uses it to read the pre-edit `HEAD` and count the commits on top of it afterwards.
     @discardableResult
     fileprivate static func git(_ arguments: [String], in directory: URL) throws -> String {
         let process = Process()

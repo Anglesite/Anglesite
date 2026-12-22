@@ -232,13 +232,7 @@ private struct EditSyncFixture {
         try "two\n".write(to: guest.appendingPathComponent(file), atomically: true, encoding: .utf8)
         try await git(["add", "-A"], in: guest)
         try await git(["commit", "-m", "overlay edit"], in: guest)
-        let guestCommit = try await git(["rev-parse", "HEAD"], in: guest)
-        let parent = try await git(["rev-parse", "HEAD^"], in: guest)
-        try await git(["update-ref", "refs/heads/anglesite-persist", guestCommit], in: guest)
-        // Thin, against the parent — the same `git bundle create "$ref" "^$parent"` the guest
-        // script runs, so the fixture stands or falls on the real transport.
-        let bundle = root.appendingPathComponent("edit.bundle")
-        try await git(["bundle", "create", bundle.path, "refs/heads/anglesite-persist", "^\(parent)"], in: guest)
+        let (bundle, guestCommit) = try await exportGuestHead(root: root)
 
         // Set the host identity last, so the seed commit above could still be made.
         switch hostIdentity {
@@ -258,11 +252,19 @@ private struct EditSyncFixture {
         try contents.write(to: guest.appendingPathComponent(file), atomically: true, encoding: .utf8)
         try await Self.git(["add", "-A"], in: guest)
         try await Self.git(["commit", "-m", "later overlay edit"], in: guest)
-        let commit = try await Self.git(["rev-parse", "HEAD"], in: guest)
-        let parent = try await Self.git(["rev-parse", "HEAD^"], in: guest)
-        try await Self.git(["update-ref", "refs/heads/anglesite-persist", commit], in: guest)
+        return try await Self.exportGuestHead(root: root)
+    }
+
+    /// Bundles the guest's last commit thin, against its parent: the same
+    /// `git bundle create "$ref" "^$parent"` `ContainerEditExport`'s guest script runs, so the
+    /// fixture stands or falls on the real transport.
+    private static func exportGuestHead(root: URL) async throws -> (bundle: URL, commit: String) {
+        let guest = root.appendingPathComponent("guest", isDirectory: true)
+        let commit = try await git(["rev-parse", "HEAD"], in: guest)
+        let parent = try await git(["rev-parse", "HEAD^"], in: guest)
+        try await git(["update-ref", "refs/heads/anglesite-persist", commit], in: guest)
         let bundle = root.appendingPathComponent("edit-\(commit).bundle")
-        try await Self.git(["bundle", "create", bundle.path, "refs/heads/anglesite-persist", "^\(parent)"], in: guest)
+        try await git(["bundle", "create", bundle.path, "refs/heads/anglesite-persist", "^\(parent)"], in: guest)
         return (bundle, commit)
     }
 
