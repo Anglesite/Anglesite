@@ -3666,16 +3666,11 @@ final class SiteWindowModel {
         // newer work, and would land on top of the earlier version once publishing resumes.
         await saveAllEdits()
         await preview.syncContentFromHost()
-        let entries = await PublishHistoryStore(configDirectory: site.configDirectory).entries()
-        // Only a go-back leaves the site behind its files; skip reading the repository otherwise.
-        var hasNewerWork: Bool?
-        if EarlierVersions.isGoneBack(in: entries), let commit = entries.last?.sourceCommit {
-            hasNewerWork = await SourceRestore.hasNewerWork(siteDirectory: site.sourceDirectory, than: commit)
-        }
-        guard case .ask(let date, let restoring) = ResumeDecision.decide(entries: entries, hasNewerWork: hasNewerWork)
-        else { return nil }
+        let (decision, newerWorkConfirmed) = await ResumeDecision.read(
+            sourceDirectory: site.sourceDirectory, configDirectory: site.configDirectory)
+        guard case .ask(let date, let restoring) = decision else { return nil }
         return ResumeQuestion(
-            liveVersionDate: date, restoring: restoring, newerWorkConfirmed: hasNewerWork == true,
+            liveVersionDate: date, restoring: restoring, newerWorkConfirmed: newerWorkConfirmed,
             publishesSite: publishesSite)
     }
 

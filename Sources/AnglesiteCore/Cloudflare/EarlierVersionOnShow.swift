@@ -23,16 +23,10 @@ public struct EarlierVersionOnShow: Equatable, Sendable {
     /// Reads `Source/` and `Config/`, so call it with access to the package.
     public static func read(sourceDirectory: URL, configDirectory: URL) async -> EarlierVersionOnShow? {
         guard InvisiblePublishQueue.isPublishingPaused(configDirectory: configDirectory) else { return nil }
-        let entries = await PublishHistoryStore(configDirectory: configDirectory).entries()
-        var hasNewerWork: Bool?
-        #if canImport(Darwin)
-        if EarlierVersions.isGoneBack(in: entries), let commit = entries.last?.sourceCommit {
-            hasNewerWork = await SourceRestore.hasNewerWork(siteDirectory: sourceDirectory, than: commit)
-        }
-        #endif
-        guard case .ask(let date, _) = ResumeDecision.decide(entries: entries, hasNewerWork: hasNewerWork)
-        else { return nil }
-        return EarlierVersionOnShow(publishedAt: date, newerWorkConfirmed: hasNewerWork == true)
+        let (decision, newerWorkConfirmed) = await ResumeDecision.read(
+            sourceDirectory: sourceDirectory, configDirectory: configDirectory)
+        guard case .ask(let date, _) = decision else { return nil }
+        return EarlierVersionOnShow(publishedAt: date, newerWorkConfirmed: newerWorkConfirmed)
     }
 
     /// What Siri and Shortcuts ask before they publish `siteName`.
@@ -48,8 +42,7 @@ public struct EarlierVersionOnShow: Equatable, Sendable {
 
     /// The weekday within the last week, and the date before that, as the app's own question says it.
     private func when(now: Date) -> String {
-        now.timeIntervalSince(publishedAt) < 6 * 24 * 60 * 60
-            ? publishedAt.formatted(.dateTime.weekday(.wide))
-            : publishedAt.formatted(.dateTime.month(.wide).day())
+        ResumeDecision.recentWeekday(publishedAt, now: now)
+            ?? publishedAt.formatted(.dateTime.month(.wide).day())
     }
 }

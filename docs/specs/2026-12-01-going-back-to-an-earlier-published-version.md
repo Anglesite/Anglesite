@@ -248,8 +248,9 @@ owner decides what happens to that newer work.
 - **Siri, Shortcuts and AppleScript** publish without the site's window (#2604). By the same rule,
   Siri and Shortcuts say in their confirmation that the site is showing an earlier version and
   that publishing replaces it. AppleScript stops with an error instead, since no one may be there
-  to answer. Such a publish leaves automatic publishing paused, so the pause ends only when the
-  owner ends it in the app.
+  to answer. Such a publish is recorded in the publish history like any other, so the site no
+  longer counts as showing the earlier version. It leaves automatic publishing paused, so the
+  pause ends only when the owner ends it in the app.
 - **"Keep … and edit from there"** makes a **new** git commit whose files match
   the `sourceCommit` the `wentBack` entry copied from the version it `restoredFrom`, then publishes normally. It never rewrites
   history, so the newer work remains recoverable (#72). It appears only when that entry has a
