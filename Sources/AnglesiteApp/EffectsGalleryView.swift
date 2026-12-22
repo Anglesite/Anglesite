@@ -30,9 +30,40 @@ final class EffectsGalleryModel {
         return catalog.search(query)
     }
 
+    /// The on-device model's guesses for a query that search finds nothing for (#2171); empty
+    /// otherwise.
+    private(set) var closestMatches: [EffectCatalogEntry] = []
+    /// True while the model is looking.
+    private(set) var isFindingClosestMatches = false
+
+    /// `catalog` lets tests skip ``load()``, which reads the bundled template.
+    init(catalog: EffectCatalog? = nil) {
+        self.catalog = catalog
+    }
+
+    /// Whether search came up empty for enough text to describe an effect.
+    var wantsClosestMatches: Bool {
+        query.trimmingCharacters(in: .whitespacesAndNewlines).count >= 3 && results.isEmpty && catalog != nil
+    }
+
+    /// Asks `matcher` for the current query and selects its best match. The answer is dropped if
+    /// the owner typed on meanwhile.
+    func findClosestMatches(using matcher: EffectClosestMatcher) async {
+        guard wantsClosestMatches, let catalog else { return }
+        let asked = query
+        isFindingClosestMatches = true
+        let matches = await matcher.matches(for: asked, in: catalog)
+        guard query == asked else { return }
+        isFindingClosestMatches = false
+        closestMatches = matches
+        if let first = matches.first { selectedComponent = first.component }
+    }
+
     /// Keeps the detail pane on something visible: if the selection fell out of the results, move
     /// to the top result; with zero results the existing selection stays.
     func queryDidChange() {
+        closestMatches = []
+        isFindingClosestMatches = false
         guard isSearching, let first = results.first else { return }
         if !results.contains(where: { $0.component == selectedComponent }) {
             selectedComponent = first.component
@@ -118,6 +149,9 @@ struct EffectsGalleryView: View {
     let controller: EffectPlacementController
     let enterOverlayMode: () -> Void
     let exitOverlayMode: () -> Void
+    /// Finds near misses when search finds nothing (#2171); `nil` when the on-device model can't be
+    /// used, and then the gallery works as it does without it.
+    var closestMatcher: EffectClosestMatcher?
     @Environment(\.dismiss) private var dismiss
     @FocusState private var searchFocused: Bool
     @State private var lastAnnouncedCount: Int?
@@ -142,6 +176,17 @@ struct EffectsGalleryView: View {
         .onChange(of: model.query) { _, _ in
             model.queryDidChange()
             announceResultCount()
+        }
+        // Restarts on every keystroke, so the model is asked only once the owner pauses.
+        .task(id: model.query) {
+            guard let closestMatcher, model.wantsClosestMatches else { return }
+            do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+            await model.findClosestMatches(using: closestMatcher)
+            guard !Task.isCancelled, !model.closestMatches.isEmpty else { return }
+            let count = model.closestMatches.count
+            AccessibilityNotification.Announcement(count == 1
+                ? String(localized: "1 close match found")
+                : String(localized: "\(count) close matches found")).post()
         }
         // Any dismissal that isn't a placement hand-off cancels an in-progress pick (#768 final
         // review, Finding 2). `.onExitCommand` alone covered Esc but not Done — or a click on the
@@ -243,13 +288,30 @@ struct EffectsGalleryView: View {
         }
     }
 
-    /// Flat, rank-ordered "Results" list, or the empty state with one button per category.
+    /// Flat, rank-ordered "Results" list; with no results, the model's "Closest matches" when it
+    /// has any (#2171), or the empty state with one button per category.
     @ViewBuilder
     private func searchSidebar(_ catalog: EffectCatalog) -> some View {
         let results = model.results
-        if results.isEmpty {
+        if results.isEmpty, !model.closestMatches.isEmpty {
+            List(selection: $model.selectedComponent) {
+                Section("Closest matches") {
+                    ForEach(model.closestMatches) { entry in
+                        Text(entry.title).tag(entry.component)
+                    }
+                }
+            }
+        } else if results.isEmpty {
             VStack(spacing: 8) {
                 ContentUnavailableView.search(text: model.query)
+                if model.isFindingClosestMatches {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text("Looking for close matches…")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 ForEach(EffectCategory.allCases.filter { !catalog.entries(in: $0).isEmpty }, id: \.self) { category in
                     Button(category.displayName) { model.browse(category) }
                 }
