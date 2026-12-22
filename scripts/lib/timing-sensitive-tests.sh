@@ -38,6 +38,13 @@
 # the suite's own doc comment. Unlike the suites above, it has no remaining real-I/O or
 # shared-resource contention to isolate, so it no longer belongs in this lane.
 #
+# The other four suites #1810 named were re-checked once their sleeps were settled, and they stay.
+# AuditCommandTests and MCPClientTests wait on a real subprocess, E2EServerReadinessTests does too
+# and also asserts an elapsed time under 5 s, and LocalContainerSiteRuntimeReindexTests polls an
+# unstructured Task under a 5 s budget. `waitUntil` removes a guessed interval, not a deadline:
+# #2466 measured unrelated pure-logic tests taking 30-170 s in the full-parallel run, which is
+# longer than every one of those budgets.
+#
 # ProcessSupervisorRunLoggingTests + ProcessSupervisorRunLoggingPortableTests (#1966, PR #1979):
 # both suites' `runDetaching` daemon cases spawn a real `/bin/sh` that backgrounds a 5s
 # grandchild and assert `ContinuousClock.now - start < .seconds(...)` to prove `runDetaching`

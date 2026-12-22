@@ -37,7 +37,7 @@ import Foundation
         // across multiple ticks) rather than just a same-tick sort of two files that both showed
         // up before the first poll ever ran. Delivery to `b` must still be 1 then 2.
         try await a.send(SignalingEnvelope(seq: 2, sender: "a", kind: .candidate, payload: "two"))
-        try await Task.sleep(for: .milliseconds(150))
+        try await Task.sleep(for: .milliseconds(150))  // sleep-is-subject: holds seq 1 back past a 100 ms poll tick, the scenario under test
         try await a.send(SignalingEnvelope(seq: 1, sender: "a", kind: .offer, payload: "one"))
 
         let first = await bIterator.next()
@@ -81,7 +81,7 @@ import Foundation
                 return await iterator.next()
             }
             group.addTask {
-                try? await Task.sleep(for: timeout)
+                try? await Task.sleep(for: timeout)  // sleep-is-subject: negative assertion, no event to wait for
                 return nil
             }
             let result = await group.next() ?? nil

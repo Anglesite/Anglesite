@@ -78,7 +78,7 @@ struct SignedSignalingChannelTests {
         var iterator = bobChannel.envelopes().makeAsyncIterator()
         let raceResult = await withTaskGroup(of: SignalingEnvelope?.self) { group in
             group.addTask { await iterator.next() }
-            group.addTask { try? await Task.sleep(for: .milliseconds(300)); return nil }
+            group.addTask { try? await Task.sleep(for: .milliseconds(300)); return nil }  // sleep-is-subject: negative assertion, no event to wait for
             let first = await group.next() ?? nil
             group.cancelAll()
             return first
@@ -103,7 +103,7 @@ struct SignedSignalingChannelTests {
         var iterator = bobChannel.envelopes().makeAsyncIterator()
         let raceResult = await withTaskGroup(of: SignalingEnvelope?.self) { group in
             group.addTask { await iterator.next() }
-            group.addTask { try? await Task.sleep(for: .milliseconds(300)); return nil }
+            group.addTask { try? await Task.sleep(for: .milliseconds(300)); return nil }  // sleep-is-subject: negative assertion, no event to wait for
             let first = await group.next() ?? nil
             group.cancelAll()
             return first
@@ -122,7 +122,7 @@ struct SignedSignalingChannelTests {
         var iterator = bobChannel.envelopes().makeAsyncIterator()
         let raceResult = await withTaskGroup(of: SignalingEnvelope?.self) { group in
             group.addTask { await iterator.next() }
-            group.addTask { try? await Task.sleep(for: .milliseconds(300)); return nil }
+            group.addTask { try? await Task.sleep(for: .milliseconds(300)); return nil }  // sleep-is-subject: negative assertion, no event to wait for
             let first = await group.next() ?? nil
             group.cancelAll()
             return first
