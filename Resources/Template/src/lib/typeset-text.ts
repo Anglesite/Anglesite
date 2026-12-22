@@ -82,12 +82,37 @@ export interface TypesetFields {
 
 /**
  * `item` with its `title`, `summary` and `caption` typeset for `entry` (the entry's frontmatter,
- * for its `lang` and `typography` fields). Every other field is passed through unchanged.
+ * for its `lang` and `typography` fields). Every other field is passed through unchanged, so the
+ * caller hands over only fields the author wrote as plain text.
  */
 export function typesetFields<T extends TypesetFields>(item: T, entry: TypographyEntryFields | undefined, typeset: Typesetter): T {
   const result = { ...item };
   if ("title" in item) result.title = typeset(item.title, entry);
   if ("summary" in item) result.summary = typeset(item.summary, entry);
   if ("caption" in item) result.caption = typeset(item.caption, entry);
+  return result;
+}
+
+/** The frontmatter a feed item is made from: its language, its opt-out, and its own summary. */
+export interface FeedEntryFields extends TypographyEntryFields {
+  summary?: unknown;
+  caption?: unknown;
+}
+
+/**
+ * A feed item with its title typeset for `entry`, and its summary too when the summary is the
+ * entry's own `summary` or `caption`. When the entry has neither, `toFeedItem` (`feeds.ts`) cuts
+ * the summary from the body's Markdown source, and that excerpt is left as written: polytypo's
+ * text mode would change the addresses and link targets in it, as it would a body.
+ */
+export function typesetFeedItem<T extends { title?: string; summary: string }>(
+  item: T,
+  entry: FeedEntryFields | undefined,
+  typeset: Typesetter,
+): T {
+  // The same choice `toFeedItem` makes: `summary ?? caption`, and the body only when both are missing.
+  const ownSummary = (entry?.summary ?? entry?.caption) != null;
+  const result = { ...item, title: typeset(item.title, entry) };
+  if (ownSummary) result.summary = typeset(item.summary, entry);
   return result;
 }
