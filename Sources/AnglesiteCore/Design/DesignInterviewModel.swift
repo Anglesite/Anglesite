@@ -128,7 +128,8 @@ public final class DesignInterviewModel: Identifiable {
         let cssVars = DesignTokenWriter.templateCSSVars(for: config)
         let brandVoicePreamble = BrandVoiceGuidance.preamble(conventions: nil, businessType: draft.businessType)
         let designContextMarkdown = DesignContextDocument.render(
-            axes: draft.axes, cssVars: cssVars, brandVoicePreamble: brandVoicePreamble,
+            axes: draft.axes, cssVars: DesignApplyService.designContextVars(cssVars, sourceDirectory: package.sourceURL),
+            brandVoicePreamble: brandVoicePreamble,
             freedesignmdSystem: nil, appliedThemeOrPackID: nil
         )
         let productContextMarkdown = ProductContextDocument.render(

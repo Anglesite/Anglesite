@@ -64,7 +64,7 @@ public struct ApplyThemeIntent: AppIntent {
             brandSummary: theme.blurb,
             sourceLabel: "Built-in theme: \(theme.name)",
             designContextMarkdown: DesignContextDocument.render(
-                axes: nil, cssVars: cssVars,
+                axes: nil, cssVars: DesignApplyService.designContextVars(cssVars, sourceDirectory: package.sourceURL),
                 brandVoicePreamble: BrandVoiceGuidance.preamble(conventions: nil, businessType: businessType),
                 freedesignmdSystem: nil, appliedThemeOrPackID: theme.id
             ),

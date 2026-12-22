@@ -3,7 +3,8 @@ import SwiftUI
 import AnglesiteCore
 
 /// Website ▸ Design Settings… (#2555): a form over the site's `DESIGN.md` — name, colours, fonts,
-/// corners and Always/Never rules, the fields a design-system generator asks for. The logic is in
+/// text size, corners, shadows, page width and Always/Never rules, the fields a design-system
+/// generator asks for. The logic is in
 /// `DesignSettingsModel` (AnglesiteCore), so this view only lays out fields.
 struct DesignSettingsView: View {
     @Bindable var model: DesignSettingsModel
@@ -27,6 +28,17 @@ struct DesignSettingsView: View {
                 Section("Fonts") {
                     TextField("Headings", text: $model.headingFont)
                     TextField("Body text", text: $model.bodyFont)
+                    if model.offersSizes {
+                        Picker("Text size", selection: $model.textSize) {
+                            Text("Small").tag(DesignSettingsModel.TextSize.small)
+                            Text("Standard").tag(DesignSettingsModel.TextSize.standard)
+                            Text("Large").tag(DesignSettingsModel.TextSize.large)
+                            Text("Extra large").tag(DesignSettingsModel.TextSize.extraLarge)
+                            if model.offersCustomTextSize {
+                                Text("As in your design file").tag(DesignSettingsModel.TextSize.custom)
+                            }
+                        }
+                    }
                 }
                 Section("Shape") {
                     Picker("Corners", selection: $model.corners) {
@@ -36,6 +48,29 @@ struct DesignSettingsView: View {
                         Text("Pill buttons").tag(DesignSettingsModel.Corners.pill)
                         if model.offersCustomCorners {
                             Text("As in your design file").tag(DesignSettingsModel.Corners.custom)
+                        }
+                    }
+                    if model.offersSizes {
+                        Picker("Shadows", selection: $model.shadows) {
+                            Text("None").tag(DesignSettingsModel.Shadows.flat)
+                            Text("Soft").tag(DesignSettingsModel.Shadows.soft)
+                            Text("Strong").tag(DesignSettingsModel.Shadows.strong)
+                            if model.offersCustomShadows {
+                                Text("As in your design file").tag(DesignSettingsModel.Shadows.custom)
+                            }
+                        }
+                    }
+                }
+                if model.offersSizes {
+                    Section("Layout") {
+                        Picker("Page width", selection: $model.pageWidth) {
+                            Text("Narrow").tag(DesignSettingsModel.PageWidth.narrow)
+                            Text("Standard").tag(DesignSettingsModel.PageWidth.standard)
+                            Text("Wide").tag(DesignSettingsModel.PageWidth.wide)
+                            Text("Full window").tag(DesignSettingsModel.PageWidth.full)
+                            if model.offersCustomPageWidth {
+                                Text("As in your design file").tag(DesignSettingsModel.PageWidth.custom)
+                            }
                         }
                     }
                 }
