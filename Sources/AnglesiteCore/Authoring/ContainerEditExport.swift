@@ -329,7 +329,7 @@ public enum ContainerEditExport {
           git -C "$runtime" bundle create "$bundle" "$ref"
         fi
         printf '%s\n' "$full"
-        base64 "$bundle"
+        base64 < "$bundle"
         """#
 
         let options = isEarlier || oldest != nil
