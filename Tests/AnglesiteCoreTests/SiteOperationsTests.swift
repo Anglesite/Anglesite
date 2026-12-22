@@ -521,6 +521,52 @@ struct SiteOperationsTests {
         #expect(await recorder.arguments.isEmpty)
     }
 
+    @Test("a headless publish over an earlier version is recorded, so the site stops counting as gone back (#2604)")
+    func headlessDeployAfterGoingBackIsRecorded() async throws {
+        let package = try temporaryPackage()
+        defer { try? FileManager.default.removeItem(at: package) }
+        let site = makeSite(name: "Blue Bottle Cafe", packageURL: package)
+        try FileManager.default.createDirectory(at: site.configDirectory, withIntermediateDirectories: true)
+        let queue = InvisiblePublishQueue(
+            configDirectory: site.configDirectory, publisher: { .deferred(reason: "not in this test") })
+        await queue.start(isOnline: false)
+        await queue.pause()
+        let history = PublishHistoryStore(configDirectory: site.configDirectory)
+        let earlier = Date(timeIntervalSince1970: 1_700_000_000)
+        try await history.append(PublishHistoryEntry(
+            versionID: "v1", deploymentID: "d-v1", publishedAt: earlier, origin: .edit))
+        try await history.append(PublishHistoryEntry(
+            versionID: "v2", deploymentID: "d-v2", publishedAt: earlier + 60, origin: .wentBack, restoredFrom: "v1"))
+        let publishHistoryRecorder = PublishHistoryRecorder(
+            latestDeployment: { _, _, _ in
+                WorkerDeploymentSummary(deploymentID: "d-v3", versionID: "v3", createdOn: Date())
+            },
+            sessionNeedsFiles: { _, _, _, _ in false },
+            sleep: { _ in })
+        let ops = SiteOperations(
+            factory: SocialWorkerFactory(
+                recorder: SocialWorkerRecorder(), publishHistoryRecorder: publishHistoryRecorder),
+            store: throwawayStore())
+        #expect(await ops.earlierVersionOnShow(site: site) != nil)
+
+        let result = await ops.deploy(site: site)
+
+        guard case .succeeded = result else {
+            Issue.record("expected success, got \(result)")
+            return
+        }
+        // Read from disk again: the publish wrote through its own store.
+        let newest = await PublishHistoryStore(configDirectory: site.configDirectory).entries().last
+        #expect(newest?.versionID == "v3")
+        #expect(newest?.origin == .manual)
+        #expect(await ops.earlierVersionOnShow(site: site) == nil)
+    }
+
+    @Test("the live factory's publishes are recorded in the publish history (#2604)")
+    func liveFactoryRecordsPublishes() {
+        #expect(LiveCommandFactory().socialWorkerProvision().publishHistoryRecorder != nil)
+    }
+
     @Test("headless deploy backfills SECURITY_TXT_MODE before the deploy proceeds (#745)")
     func headlessDeployBackfillsSecurityTxtMode() async throws {
         let package = try temporaryPackage()
@@ -758,6 +804,8 @@ private actor HeadlessDeployProgressRecorder {
 
 private struct SocialWorkerFactory: CommandFactory {
     let recorder: SocialWorkerRecorder
+    /// `nil` records nothing, as in every test that isn't about the publish history.
+    var publishHistoryRecorder: PublishHistoryRecorder?
 
     func deploy() -> DeployCommand { DeployCommand() }
     func backup() -> BackupCommand { BackupCommand(runner: { _, _ in .init(stdout: "", stderr: "", exitCode: 1) }, streamer: { _, _, _ in (1, "") }, gate: .passing) }
@@ -774,7 +822,11 @@ private struct SocialWorkerFactory: CommandFactory {
             // Only exercised when the activitypub worker is active (it's the only one that pushes
             // a secret, `AP_PRIVATE_KEY`) — always-succeeds is fine for the indieauth/webfinger
             // fixtures elsewhere in this file, which never call it.
-            secretRunner: { _, _, _, _, _ in .init(stdout: "Success!", stderr: "", exitCode: 0) }
+            secretRunner: { _, _, _, _, _ in .init(stdout: "Success!", stderr: "", exitCode: 0) },
+            // The recorder needs an account; no test here should ask Cloudflare for one.
+            accountIDSource: publishHistoryRecorder == nil
+                ? SocialWorkerProvisionCommand.defaultAccountIDSource : { _ in "account" },
+            publishHistoryRecorder: publishHistoryRecorder
         )
     }
 }

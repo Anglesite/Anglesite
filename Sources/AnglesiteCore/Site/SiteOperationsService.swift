@@ -10,6 +10,10 @@ public protocol SiteOperationsService: Sendable {
     /// Resolves a site id (as carried by `SiteEntity`) to the registry's site, or `nil` when it
     /// is unknown — the intent's "site not found" path.
     func site(id: String) async -> SiteStore.Site?
+    /// The earlier version that publishing `site` would replace, when its owner went back to one
+    /// and has, or may have, newer work; `nil` otherwise. ``deploy(site:onProgress:)`` doesn't
+    /// check this, so ask first (#2604).
+    func earlierVersionOnShow(site: SiteStore.Site) async -> EarlierVersionOnShow?
     /// Deploys the site. Never throws: failures arrive as the result's own `.failed` case so
     /// intents map exactly one result type to dialog.
     func deploy(site: SiteStore.Site, onProgress: ProgressHandler?) async -> DeployCommand.Result

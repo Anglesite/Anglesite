@@ -57,6 +57,19 @@ extension AppIntentsTests {
             #expect(fake.deployCalls.count == 1)
         }
 
+        @Test("the confirmation says when publishing replaces an earlier version (#2604)")
+        func confirmationNamesEarlierVersion() async {
+            let (fake, site) = makeFakeAndSite()
+            #expect(await DeploySiteIntent.confirmation(for: site, siteName: "Portfolio", ops: fake)
+                == "Deploy Portfolio to production?")
+
+            let earlier = EarlierVersionOnShow(
+                publishedAt: Date(timeIntervalSince1970: 1_800_000_000), newerWorkConfirmed: true)
+            fake.earlierVersion = earlier
+            #expect(await DeploySiteIntent.confirmation(for: site, siteName: "Portfolio", ops: fake)
+                == earlier.confirmation(siteName: "Portfolio"))
+        }
+
         private func makeFakeAndSite() -> (FakeOperations, SiteStore.Site) {
             let fake = FakeOperations()
             let site = TestStore.site(id: "s1", name: "Portfolio")

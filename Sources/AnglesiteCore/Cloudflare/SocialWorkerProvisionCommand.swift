@@ -106,8 +106,9 @@ public actor SocialWorkerProvisionCommand {
     private let markdownForAgentsCommand: MarkdownForAgentsCommand
     private let domainConfigDriftSource: CloudflareDeployTarget.DomainConfigDriftSource
     private let emdashEncryptionKeySource: EmDashDeployTarget.EncryptionKeySource
-    /// Forwarded into the internal `CloudflareDeployTarget` (#2213).
-    private let publishHistoryRecorder: PublishHistoryRecorder?
+    /// Forwarded into the internal `CloudflareDeployTarget` (#2213). Internal so a test can check
+    /// that ``LiveCommandFactory`` passes one (#2604).
+    nonisolated let publishHistoryRecorder: PublishHistoryRecorder?
 
     /// Creates a provisioner. Every dependency defaults to its production conformer; tests (and
     /// `DeployModel`, which threads its own executor) override only the seams they need.
@@ -139,7 +140,8 @@ public actor SocialWorkerProvisionCommand {
         /// An EmDash site's `EMDASH_ENCRYPTION_KEY` (#2103), for `EmDashDeployTarget`.
         emdashEncryptionKeySource: @escaping EmDashDeployTarget.EncryptionKeySource = EmDashDeployTarget.defaultEncryptionKeySource,
         /// Mirrors `CloudflareDeployTarget.publishHistoryRecorder` (#2213): `nil` (no publish
-        /// history, no network) unless a caller forwards one, as `DeployModel` does.
+        /// history, no network) unless a caller passes one, as `DeployModel` and
+        /// `LiveCommandFactory` do.
         publishHistoryRecorder: PublishHistoryRecorder? = nil
     ) {
         self.tokenSource = tokenSource

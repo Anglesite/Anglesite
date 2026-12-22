@@ -25,6 +25,10 @@ public struct LiveCommandFactory: CommandFactory {
     public func backup() -> BackupCommand { BackupCommand() }
     /// Returns a live ``AuditCommand``.
     public func audit() -> AuditCommand { AuditCommand() }
-    /// Returns a live ``SocialWorkerProvisionCommand``.
-    public func socialWorkerProvision() -> SocialWorkerProvisionCommand { SocialWorkerProvisionCommand() }
+    /// Returns a live ``SocialWorkerProvisionCommand``. It records each publish in the site's
+    /// publish history, as Publish Site does. Without that, a site its owner went back on would
+    /// still count as showing the earlier version after a publish replaced it (#2604).
+    public func socialWorkerProvision() -> SocialWorkerProvisionCommand {
+        SocialWorkerProvisionCommand(publishHistoryRecorder: .live)
+    }
 }
