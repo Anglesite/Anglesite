@@ -147,8 +147,8 @@ the site window:
   a row of its own: it marks the row it `restoredFrom` as "Live now", so the list shows the
   version the owner chose, not a copy of it. Rows that can't be gone back to are not shown:
   versions Cloudflare no longer keeps and, on a Static Assets site, versions with no verified
-  `assetManifest` (§1). A footnote says "Earlier versions cover about the last month, and at least
-  your last 100 publishes" (open question 3).
+  `assetManifest` (§1). A footnote says "You can go back to your last 100 publishes."
+  (open question 3).
 - **Detail** for the selected row:
   - what going back will undo, as page names: "Your site will lose these changes: Menu (edited
     today), About (edited yesterday)";
@@ -400,9 +400,9 @@ list never shows them: it is built from the app's own publish history (§1), not
 2. **What counts as "changed pages"** for a site whose pages render on request (EmDash). The
    route snapshot lists routes, not article edits. The likely answer is "Design or code changed"
    for those sites.
-3. **Retention wording.** *Resolved 2026-12-21 (owner, #2485): the owner-facing rule, "about the
-   last month, and at least your last 100 publishes".* That is Cloudflare's rule for versions.
-   The app's own list is shorter for a busy site: `PublishHistoryStore` keeps the 100 most recent
-   publishes, so more than 100 in a month reach back less than a month.
+3. **Retention wording.** *Resolved 2026-12-21 (owner, #2485): "You can go back to your last 100
+   publishes."* Cloudflare also keeps versions for 30 days, but the app's own list
+   (`PublishHistoryStore`) keeps only the 100 most recent publishes, so a rule that names a month
+   would be wrong for a site that publishes more than 100 times in one.
 4. **Manual pause scope.** *Resolved 2026-12-08 (owner): per site.* The pause lives in each
    site's `Config/invisible-publish-queue.json`.

@@ -140,7 +140,7 @@ struct EarlierVersionsSheetView: View {
 
     private var footer: some View {
         HStack {
-            Text("Earlier versions cover about the last month, and at least your last 100 publishes.")
+            Text("You can go back to your last 100 publishes.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

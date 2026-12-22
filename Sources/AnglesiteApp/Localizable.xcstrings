@@ -3369,9 +3369,6 @@
     "Earlier versions" : {
 
     },
-    "Earlier versions cover about the last month, and at least your last 100 publishes." : {
-
-    },
     "Edit" : {
 
     },
@@ -8121,6 +8118,9 @@
 
     },
     "You aren't signed in yet, and your feeds are unchanged." : {
+
+    },
+    "You can go back to your last 100 publishes." : {
 
     },
     "You can still apply this design as it is." : {
