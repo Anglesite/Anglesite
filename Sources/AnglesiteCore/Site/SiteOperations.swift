@@ -395,6 +395,32 @@ public struct SiteOperations: Sendable {
         case .failed(PublishCancellation.canceledReason, _):
             return "Publishing was canceled. Your live site didn't change."
         case .failed(let reason, _):
+            return publishFailedSentence(reason)
+        }
+    }
+
+    /// Why a publish failed, without the build tools' own words. These are the drawer's sentences
+    /// (`OwnerFacingCopy.operation`), so keep the two in step; that copy is localized and lives in
+    /// the app. Shortcuts has no Show Details, so a next step is added where the log would help.
+    private static func publishFailedSentence(_ reason: String) -> String {
+        switch OwnerPhrasing.operationKind(for: reason) {
+        case .buildFailed:
+            return "Anglesite couldn't build this site. Nothing was published, and your edits are saved. Open the site in Anglesite and choose Publish Site to see why."
+        case .buildInterrupted:
+            return "Building this site was interrupted. Nothing was published, and your edits are saved."
+        case .publishRejected:
+            return "Cloudflare didn't accept this publish. Your site online is unchanged, and your edits are saved. Open the site in Anglesite and choose Publish Site to see why."
+        case .publishUnconfirmed:
+            return "Anglesite couldn't confirm this publish went through — it may have already succeeded. Check again in a few minutes before trying once more."
+        case .publishInterrupted:
+            return "Publishing was interrupted. Your edits are saved. Try again in a few minutes."
+        case .safetyCheckUnavailable:
+            return "Anglesite's safety check couldn't run, so nothing was published. Your edits are saved."
+        case .cloudflareSignInUnreadable:
+            return "Anglesite couldn't read your Cloudflare sign-in. Your edits are saved. Sign in again in Settings."
+        case .canceled:
+            return "Publishing was canceled."
+        case .unknown:
             return "Publishing failed: \(reason)"
         }
     }

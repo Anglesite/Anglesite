@@ -109,6 +109,8 @@ final class AuditModel {
     /// say (`SiteOperations.dialog(forAudit:)`).
     nonisolated static let busyReason =
         "Anglesite is already working on this site. Wait for that to finish, then check it again."
+    nonisolated static let publishWaitingReason =
+        "Anglesite is waiting for your answer before it publishes this site. Answer it in the site's window, then check the site again."
     nonisolated static let notReadyReason =
         "The site's preview isn't running yet. Wait for it to appear in Anglesite, then check the site again."
 

@@ -1509,11 +1509,17 @@ final class SiteWindowModel {
         return deploy.deployUnavailableReason(siteDirectory: sourceDirectory)
     }
 
+    /// True from Publish Site until `deploy` takes over, while the page list is read. A site check
+    /// from outside the window must not start in between (#2616).
+    @ObservationIgnored private var isStartingPublish = false
+
     /// Build, scan, and `wrangler deploy` — the container control is resolved by `DeployModel`
     /// itself, via the provider below, at the moment the deploy actually runs (#823).
     private func startPublish() {
         guard let site, canRunDeploy else { return }
+        isStartingPublish = true
         Task { @MainActor in
+            defer { isStartingPublish = false }
             // Posts are routed too (#584) — a vanished post's URL must trip the same
             // orphaned-route scan as a vanished page's, not vanish silently from the snapshot.
             let pageRoutes = await contentGraph.pages(for: site.id).map(\.route)
@@ -3979,13 +3985,21 @@ final class SiteWindowModel {
     /// doesn't show `siteID` any more.
     private func checkOnRequest(siteID: String, onProgress: ProgressHandler?) async -> AuditCommand.Result? {
         guard let site, site.id == siteID else { return nil }
-        guard !deploy.isRunning, !backup.isRunning else {
+        guard !isPublishingOrBackingUp else {
             return .failed(reason: AuditModel.busyReason, exitCode: nil, logTail: [])
+        }
+        // The owner's answer would start the publish while the check runs.
+        guard !deploy.isWaitingForAnswerToPublish else {
+            return .failed(reason: AuditModel.publishWaitingReason, exitCode: nil, logTail: [])
         }
         return await audit.auditOnRequest(
             siteID: site.id, siteDirectory: site.sourceDirectory,
             containerControlProvider: { [preview] in await preview.activeContainerControl() },
-            isOtherWorkRunning: { [deploy, backup] in deploy.isRunning || backup.isRunning },
+            isOtherWorkRunning: { isPublishingOrBackingUp || deploy.isWaitingForAnswerToPublish },
             onProgress: onProgress)
+    }
+
+    private var isPublishingOrBackingUp: Bool {
+        deploy.isRunning || isStartingPublish || backup.isRunning
     }
 }

@@ -165,6 +165,28 @@ struct SiteOperationsTests {
         #expect(dialog == "Publishing failed: network down")
     }
 
+    @Test("a site that doesn't build gets a next step, not the build tool's words (#2616)")
+    func deployBuildFailedDialog() {
+        let dialog = SiteOperations.dialog(forDeploy: .failed(reason: "npm run build failed (exit 1)", exitCode: 1))
+        #expect(dialog == "Anglesite couldn't build this site. Nothing was published, and your edits are saved. Open the site in Anglesite and choose Publish Site to see why.")
+    }
+
+    @Test("an upload Cloudflare refused isn't reported in wrangler's words (#2616)")
+    func deployRejectedDialog() {
+        let dialog = SiteOperations.dialog(forDeploy: .failed(reason: "wrangler exited with code 1", exitCode: 1))
+        #expect(dialog.hasPrefix("Cloudflare didn't accept this publish."))
+        #expect(!dialog.contains("wrangler"))
+    }
+
+    @Test("an upload Anglesite couldn't confirm says it may have succeeded (#2616)")
+    func deployUnconfirmedDialog() {
+        let dialog = SiteOperations.dialog(forDeploy: .failed(
+            reason: "wrangler exited successfully (code 0), but no deployed URL could be found in its output — the deploy likely succeeded; check the deploy log for the URL",
+            exitCode: 0))
+        #expect(dialog.contains("it may have already succeeded"))
+        #expect(!dialog.contains("failed"))
+    }
+
     @Test("a publish the owner canceled isn't called a failure (#2616)")
     func deployCanceledDialog() {
         let dialog = SiteOperations.dialog(

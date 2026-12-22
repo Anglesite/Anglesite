@@ -84,6 +84,12 @@ struct PublishOnRequestTests {
         let checked = await registry.check(siteID: site.id, onProgress: nil)
         #expect(checked == .failed(reason: AuditModel.notReadyReason, exitCode: nil, logTail: []))
 
+        // Publish Site waits for the owner to sign in. Their answer starts it, so no check may run.
+        model.deploy.tokenPromptPresented = true
+        let checkedWhileAsking = await registry.check(siteID: site.id, onProgress: nil)
+        #expect(checkedWhileAsking == .failed(reason: AuditModel.publishWaitingReason, exitCode: nil, logTail: []))
+        model.deploy.tokenPromptPresented = false
+
         // The window now shows another site, but the old registration is still there.
         model.site = SiteStore.Site(
             id: "another", name: "Another", packageURL: packageURL, isValid: true, missingSentinels: [])

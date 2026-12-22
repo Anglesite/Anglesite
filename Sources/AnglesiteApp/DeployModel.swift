@@ -340,6 +340,15 @@ final class DeployModel {
             || automaticRenameBase != nil
     }
 
+    /// True while the owner's answer on a sheet would start a publish. `isRunning` is `false` then,
+    /// so a site check from outside the window asks this too (#2616). Reads the sheets rather than
+    /// `pendingDeploy`, which a background publish can leave set with nothing on screen.
+    var isWaitingForAnswerToPublish: Bool {
+        tokenPromptPresented || licenseGatePresented || workersPlanQuestionPresented
+            || workerNameConflictPresented || webmentionPaidPlanConfirmationPresented
+            || activityPubHandleRenameConfirmationPresented || automaticRenameBase != nil
+    }
+
     /// Why calling `deploy(...)` right now would *not* run a deploy through to a terminal phase —
     /// `nil` when it would. Each case below is one of `deploy(...)`'s own silent early returns (or,
     /// for `awaitingUserAction`, a prompt already on screen that a second run would clobber): the
