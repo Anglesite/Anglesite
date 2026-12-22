@@ -10,8 +10,8 @@ public struct DesignApplyInput: Sendable {
     /// `:root` instead), keyed *without* the `--` prefix (``DesignApplyService`` adds it). Empty means "no CSS change" —
     /// the docs are still written (see the inline note in `apply`).
     public let cssVars: [String: String]
-    /// Full design rationale for `docs/DESIGN.md`; `nil` skips that file entirely (the file is
-    /// overwritten, not appended — it documents the *current* design).
+    /// Full design rationale for `docs/design-rationale.md`; `nil` skips that file entirely (the
+    /// file is overwritten, not appended — it documents the *current* design).
     public let rationaleMarkdown: String?
     /// Short brand description appended to `docs/brand.md` under a ``sourceLabel`` heading —
     /// appended, not overwritten, so the brand doc accumulates a history of applied designs.
@@ -87,7 +87,14 @@ public enum DesignApplyError: Error, Sendable, Equatable {
 /// there is exactly one "write design to disk" implementation.
 public enum DesignApplyService {
     static let globalCSSRelativePath = "src/styles/global.css"
-    static let rationaleRelativePath = "docs/DESIGN.md"
+    static let rationaleRelativePath = "docs/design-rationale.md"
+    /// Where the rationale lived before #2555. The name was easy to confuse with the site's
+    /// `DESIGN.md` (the design.md token file agents read), so it moved to
+    /// `rationaleRelativePath`; see `removingLegacyRationale(in:fileManager:)`.
+    static let legacyRationaleRelativePath = "docs/DESIGN.md"
+    /// The first line of every rationale Anglesite writes (`DesignTokenWriter.rationaleMarkdown`).
+    /// A legacy file that starts with it is Anglesite's own; anything else is the owner's.
+    static let rationaleHeading = "# Your Design System"
     static let brandRelativePath = "docs/brand.md"
     static let designContextRelativePath = "DESIGN.md"
     static let productContextRelativePath = "PRODUCT.md"
@@ -98,7 +105,7 @@ public enum DesignApplyService {
     public static func relativePaths(writtenBy input: DesignApplyInput) -> [String] {
         var paths: [String] = []
         if !input.cssVars.isEmpty { paths.append(globalCSSRelativePath) }
-        if input.rationaleMarkdown != nil { paths.append(rationaleRelativePath) }
+        if input.rationaleMarkdown != nil { paths += [rationaleRelativePath, legacyRationaleRelativePath] }
         if input.recordsBrandEntry { paths.append(brandRelativePath) }
         // DESIGN.md is (re)generated when the caller renders one, and an existing one has its
         // tokens kept in step whenever CSS changes (#2555).
@@ -109,12 +116,13 @@ public enum DesignApplyService {
     }
 
     /// Applies `input` to a site's `Source/` directory: upserts the CSS vars into `global.css`
-    /// (skipped when `cssVars` is empty — see the inline note), overwrites `docs/DESIGN.md` with
-    /// the rationale, appends the brand summary to `docs/brand.md`, and (re)generates the
+    /// (skipped when `cssVars` is empty — see the inline note), overwrites
+    /// `docs/design-rationale.md` with the rationale (and removes Anglesite's own rationale from
+    /// its old place, `docs/DESIGN.md`), appends the brand summary to `docs/brand.md`, and (re)generates the
     /// root-level `DESIGN.md`/`PRODUCT.md` agent-context documents when the caller provides them —
     /// skipping either one, with a note in ``AppliedDesign/skippedNotices``, if it's been
     /// hand-edited since this generator last wrote it (see ``GeneratedDesignDocument``). The two
-    /// root-level documents are a distinct artifact from `docs/DESIGN.md`: that file is an
+    /// root-level documents are a distinct artifact from `docs/design-rationale.md`: that file is an
     /// owner-facing rationale for *this* apply, while `Source/DESIGN.md` is a living, external-
     /// agent-facing summary of the site's *current* design (#1947).
     ///
@@ -166,6 +174,9 @@ public enum DesignApplyService {
                 try fileManager.createDirectory(at: rationaleURL.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try rationaleMarkdown.write(to: rationaleURL, atomically: true, encoding: .utf8)
                 written.append(rationaleRelativePath)
+                if try removingLegacyRationale(in: sourceDirectory, fileManager: fileManager) {
+                    written.append(legacyRationaleRelativePath)
+                }
             }
 
             if input.recordsBrandEntry {
@@ -217,6 +228,23 @@ public enum DesignApplyService {
         }
 
         return .success(AppliedDesign(updatedVars: input.cssVars, writtenFiles: written, skippedNotices: notices))
+    }
+
+    /// Removes `docs/DESIGN.md` when it is a rationale Anglesite wrote (it starts with
+    /// `rationaleHeading`), now that the rationale lives at `docs/design-rationale.md`. Every
+    /// apply already replaced that file whole, so removing it loses nothing an apply would have
+    /// kept. A file that starts any other way is the owner's and stays.
+    ///
+    /// - Returns: `true` when the file was removed.
+    static func removingLegacyRationale(in sourceDirectory: URL, fileManager: FileManager) throws -> Bool {
+        let url = sourceDirectory.appendingPathComponent(legacyRationaleRelativePath)
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return false }
+        let firstLine = text.replacingOccurrences(of: "\r\n", with: "\n")
+            .split(separator: "\n", omittingEmptySubsequences: true).first
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+        guard firstLine == rationaleHeading else { return false }
+        try fileManager.removeItem(at: url)
+        return true
     }
 
     /// Writes `markdown` to `relativePath` unless a hand-edited file is already there — absent or

@@ -2,7 +2,7 @@ import Foundation
 
 /// Translates a design — a generated ``DesignConfig`` or a built-in ``Theme`` — into the two
 /// artifacts the template actually consumes: the CSS custom-property values for
-/// `src/styles/global.css`, and the owner-facing `DESIGN.md` rationale. Pure string mapping;
+/// `src/styles/global.css`, and the owner-facing design rationale (`docs/design-rationale.md`). Pure string mapping;
 /// writing the files is the caller's job so this stays trivially testable.
 public enum DesignTokenWriter {
     /// The OKLCH lightness range content-block decoration is clamped into on a light page and on
@@ -47,7 +47,7 @@ public enum DesignTokenWriter {
     /// `Resources/Template/scripts/themes.json`) — pass through unchanged.
     public static func templateCSSVars(for theme: Theme) -> [String: String] { theme.cssVars }
 
-    /// Human-readable `DESIGN.md` rationale, ported from `generateDesignRationale` in
+    /// Human-readable design rationale for `docs/design-rationale.md`, ported from `generateDesignRationale` in
     /// `scripts/design.ts`.
     public static func rationaleMarkdown(for config: DesignConfig) -> String {
         let axes = config.axes
