@@ -402,6 +402,7 @@ struct SiteOperationsTests {
     /// once via the GUI then re-deployed headlessly silently reverted to a Person actor with no
     /// moderators, and `communityActorURL` was never written by this path either. Confirms both
     /// are now threaded through, mirroring `DeployModel.runDeploy`'s GUI-path wiring.
+    /// Also covers the "Moved from" list (#2568), which this path reads from `.site-config` itself.
     @Test("headless deploy of a hosted community composes a Group actor with moderators and persists communityActorURL")
     func headlessDeployOfHostedCommunityComposesGroupActor() async throws {
         let package = try temporaryPackage()
@@ -412,7 +413,10 @@ struct SiteOperationsTests {
             activeWorkerIDs: ["activitypub"],
             moderators: ["https://mastodon.social/users/mod"]
         ))
-        let siteConfigContents = SiteConfigFile.upsert([("SITE_TYPE", SiteType.community.rawValue)], into: "")
+        let siteConfigContents = SiteConfigFile.upsert([
+            ("SITE_TYPE", SiteType.community.rawValue),
+            (MovedFromAccounts.configKey, "https://old.example/users/club"),
+        ], into: "")
         try siteConfigContents.write(
             to: site.sourceDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath),
             atomically: true,
@@ -437,9 +441,119 @@ struct SiteOperationsTests {
             contentsOf: site.configDirectory.appendingPathComponent("wrangler.toml"), encoding: .utf8)
         #expect(wranglerToml.contains(#"AP_ACTOR_TYPE = "Group""#))
         #expect(wranglerToml.contains(#"AP_MODERATORS = "https://mastodon.social/users/mod""#))
+        #expect(wranglerToml.contains(#"AP_ALSO_KNOWN_AS = "https://old.example/users/club""#))
 
         let saved = try await configStore.load()
         #expect(saved.communityActorURL == URL(string: "https://blue-bottle-cafe.example.workers.dev/users/site"))
+    }
+
+    /// #2606: `SiteOperations.deploy` (Shortcuts, Siri, AppleScript) did not pass the settings below,
+    /// so a publish that finished on this path would remove them from the live Worker.
+    @Test("headless deploy publishes the site's Fediverse, address and inbox settings (#2606)")
+    func headlessDeployPublishesPerSiteSettings() async throws {
+        let package = try temporaryPackage()
+        defer { try? FileManager.default.removeItem(at: package) }
+        let site = makeSite(name: "Blue Bottle Cafe", packageURL: package)
+        let configStore = SiteConfigStore(configDirectory: site.configDirectory)
+        try await configStore.save(SiteSettings(
+            displayName: "Alice's Cafe",
+            activeWorkerIDs: ["activitypub", "webmention"],
+            provisionedWorkerResources: .init(
+                d1DatabaseID: "d1-id", kvNamespaceID: "kv-id", queueName: "cafe-webmention",
+                inboxKVNamespaceID: "inbox-kv-id", inboxAccountID: "account-id"),
+            inboxCaptureEnabled: true
+        ))
+        try "SITE_URL=https://cafe.example\nAP_USERNAME=alice\nAP_ICON=/images/alice.jpg\n".write(
+            to: site.sourceDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath),
+            atomically: true, encoding: .utf8)
+        try DomainConfigStore(sourceDirectory: site.sourceDirectory).save(
+            DomainConfig(email: .init(inboxForwardAddress: "alice@cafe.example")))
+        let ops = SiteOperations(
+            factory: SocialWorkerFactory(recorder: SocialWorkerRecorder()),
+            store: throwawayStore(),
+            socialWorkerAccess: { site, store, body in try await SiteAccess.withScopedAccess(to: site, in: store, body) },
+            cachedWorkerCatalog: { [self.descriptor(id: "activitypub"), self.descriptor(id: "webmention")] }
+        )
+
+        let result = await ops.deploy(site: site)
+
+        guard case .succeeded = result else {
+            Issue.record("expected success, got \(result)")
+            return
+        }
+        let toml = try String(
+            contentsOf: site.configDirectory.appendingPathComponent("wrangler.toml"), encoding: .utf8)
+        #expect(toml.contains(#"AP_USERNAME = "alice""#))
+        #expect(toml.contains(#"AP_DISPLAY_NAME = "Alice's Cafe""#))
+        #expect(toml.contains(#"AP_ICON = "/images/alice.jpg""#))
+        #expect(toml.contains(#"SITE_URL = "https://cafe.example""#))
+        #expect(toml.contains("inbox-kv-id"))
+        #expect(toml.contains(#"INBOX_FORWARD_EMAIL = "alice@cafe.example""#))
+        // The baseline the next publish compares the handle against.
+        #expect(try await configStore.load().lastDeployedAPUsername == "alice")
+    }
+
+    /// The acknowledgement is only read when a Queue still has to be created, so this site has none.
+    @Test("headless deploy creates the webmention Queue for a site that acknowledged the paid plan (#2606)")
+    func headlessDeployForwardsPaidPlanAcknowledgement() async throws {
+        let package = try temporaryPackage()
+        defer { try? FileManager.default.removeItem(at: package) }
+        let site = makeSite(name: "Blue Bottle Cafe", packageURL: package)
+        let configStore = SiteConfigStore(configDirectory: site.configDirectory)
+        try await configStore.save(SiteSettings(
+            activeWorkerIDs: ["webmention"], webmentionReceivePaidPlanAcknowledged: true))
+        let recorder = SocialWorkerRecorder()
+        let ops = SiteOperations(
+            factory: SocialWorkerFactory(recorder: recorder),
+            store: throwawayStore(),
+            socialWorkerAccess: { site, store, body in try await SiteAccess.withScopedAccess(to: site, in: store, body) },
+            cachedWorkerCatalog: { [self.descriptor(id: "webmention")] }
+        )
+
+        let result = await ops.deploy(site: site)
+
+        guard case .succeeded = result else {
+            Issue.record("expected success, got \(result)")
+            return
+        }
+        #expect(await recorder.arguments.contains(["queues", "create", "blue-bottle-cafe-webmention"]))
+    }
+
+    @Test("headless deploy stops before a handle change that would disconnect followers (#2606)")
+    func headlessDeployStopsAtUnconfirmedHandleChange() async throws {
+        let package = try temporaryPackage()
+        defer { try? FileManager.default.removeItem(at: package) }
+        let site = makeSite(name: "Blue Bottle Cafe", packageURL: package)
+        let configStore = SiteConfigStore(configDirectory: site.configDirectory)
+        try await configStore.save(SiteSettings(activeWorkerIDs: ["activitypub"], lastDeployedAPUsername: "alice"))
+        // A synced post means the actor has federated, with no network lookup.
+        try ActivityPubOutboxLedger(entries: [
+            .init(canonicalURL: "https://cafe.example/hello/", activityID: "a1", syncedAt: Date(timeIntervalSince1970: 0)),
+        ]).save(to: site.configDirectory)
+        let siteConfig = site.sourceDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
+        try "AP_USERNAME=bob\n".write(to: siteConfig, atomically: true, encoding: .utf8)
+        let recorder = SocialWorkerRecorder()
+        let ops = SiteOperations(
+            factory: SocialWorkerFactory(recorder: recorder),
+            store: throwawayStore(),
+            socialWorkerAccess: { site, store, body in try await SiteAccess.withScopedAccess(to: site, in: store, body) },
+            cachedWorkerCatalog: { [self.descriptor(id: "activitypub", d1: false, kv: false)] }
+        )
+
+        guard case .failed(let reason, _) = await ops.deploy(site: site) else {
+            Issue.record("expected the publish to stop")
+            return
+        }
+        #expect(reason.contains("from @alice to @bob"))
+        #expect(await recorder.ran(.build) == false)
+
+        // The owner confirmed this change in the app, so the same publish goes ahead.
+        try await configStore.update { $0.activityPubHandleRenameAcknowledged = "bob" }
+        guard case .succeeded = await ops.deploy(site: site) else {
+            Issue.record("expected success after the owner confirmed the change")
+            return
+        }
+        #expect(try await configStore.load().lastDeployedAPUsername == "bob")
     }
 
     @Test("headless deploy resolves the Worker name from CF_PROJECT_NAME before deriving from the site's display name")
@@ -749,6 +863,9 @@ private actor SocialWorkerRecorder: DeployExecutor {
             }
             if args.first == "kv" {
                 return DeployStepResult(exitCode: 0, output: #"{"id":"kv-id"}"#)
+            }
+            if args.first == "queues" {
+                return DeployStepResult(exitCode: 0, output: "")
             }
             return DeployStepResult(exitCode: 127, output: "unexpected arguments \(args)")
         }

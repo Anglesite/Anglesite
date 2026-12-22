@@ -372,6 +372,10 @@ public enum WorkerComposition {
     ///     no `icon` (`worker.ts`'s concern, not this function's). A root-relative value is
     ///     resolved against the serving origin at request time, so it stays valid even before
     ///     the site's public URL is known.
+    ///   - alsoKnownAs: Actor IRIs of the owner's old Fediverse accounts (#2568,
+    ///     ``MovedFromAccounts``) — emitted as a comma-joined `AP_ALSO_KNOWN_AS` var, filtered like
+    ///     `moderators`. Empty omits the var, so the actor document of a site that doesn't use it
+    ///     stays unchanged.
     ///   - experiments: The site's declared experiments (`DomainConfig.Experiments.active`,
     ///     #1270 slice 3) — only entries with `status == "running"` contribute anything. A
     ///     running experiment is Worker composition's third enabler (alongside
@@ -434,6 +438,7 @@ public enum WorkerComposition {
         moderators: [String]? = nil,
         apUsername: String? = nil,
         apIcon: String? = nil,
+        alsoKnownAs: [String] = [],
         experiments: [DomainConfig.Experiments.Experiment] = [],
         mcpEnabled: Bool = false,
         issuesEnabled: Bool = false,
@@ -816,20 +821,19 @@ public enum WorkerComposition {
             varsLines.append("AP_ICON = \"\(apIcon)\"")
             bindingSet.add("AP_ICON", .text(apIcon))
         }
+        // AP_ALSO_KNOWN_AS (#2568): the old accounts this actor may take followers from.
+        let oldAccounts = commaJoinableIRIs(alsoKnownAs)
+        if hasActivityPub, !oldAccounts.isEmpty {
+            varsLines.append("AP_ALSO_KNOWN_AS = \"\(oldAccounts.joined(separator: ","))\"")
+            bindingSet.add("AP_ALSO_KNOWN_AS", .text(oldAccounts.joined(separator: ",")))
+        }
         // Group actor config (V-5.1b, #907, design doc §4.1 D3): only "Group" ever emits a var —
         // an ordinary Person actor (the overwhelming common case) leaves both vars out entirely,
         // matching AP_DISPLAY_NAME's "only emit when there's something to say" convention.
         if hasActivityPub, activityPubActorType == "Group" {
             varsLines.append("AP_ACTOR_TYPE = \"Group\"")
             bindingSet.add("AP_ACTOR_TYPE", .text("Group"))
-            // `,` joins the list below (Wrangler vars have no native list type), so an IRI
-            // containing a literal comma — legal in a URL path/query per RFC 3986 — would
-            // silently collide with the delimiter and split into bogus entries downstream
-            // (worker.ts splits AP_MODERATORS on `,`). Excluded entirely here, same as any other
-            // unsafe entry, rather than corrupting the join.
-            let safeModerators = (moderators ?? []).filter {
-                !$0.isEmpty && !$0.contains(",") && isSafeTomlStringValue($0)
-            }
+            let safeModerators = commaJoinableIRIs(moderators ?? [])
             if !safeModerators.isEmpty {
                 varsLines.append("AP_MODERATORS = \"\(safeModerators.joined(separator: ","))\"")
                 bindingSet.add("AP_MODERATORS", .text(safeModerators.joined(separator: ",")))
@@ -951,6 +955,15 @@ public enum WorkerComposition {
     static func isSafeTomlStringValue(_ value: String) -> Bool {
         !value.contains("\"") && !value.contains("\\")
             && !value.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F })
+    }
+
+    /// The entries of `iris` that can go into a comma-joined var (Wrangler vars have no native list
+    /// type). An IRI containing a literal comma — legal in a URL path/query per RFC 3986 — would
+    /// silently collide with the delimiter and split into bogus entries downstream (`worker.ts`
+    /// splits on `,`). Excluded entirely here, same as any other unsafe entry, rather than
+    /// corrupting the join.
+    private static func commaJoinableIRIs(_ iris: [String]) -> [String] {
+        iris.filter { !$0.isEmpty && !$0.contains(",") && isSafeTomlStringValue($0) }
     }
 
     /// A light plausibility check for `inboxForwardEmail` — not RFC 5322 validation (nothing
