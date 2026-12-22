@@ -21,17 +21,27 @@ public struct SiteOperations: Sendable {
     /// descriptors instead of touching the real `~/Library/Application Support/Anglesite/`
     /// cache file `WorkerCatalogFetcher.cachedCatalog` reads from.
     private let cachedWorkerCatalog: @Sendable () -> [WorkerDescriptor]
+    /// The open windows that publish for this type (#2616). `nil` publishes with `factory`'s own
+    /// command instead, whose production default has no container and so always fails.
+    private let openSites: OpenSitePublisherRegistry?
 
     /// Production entry point: live commands, the shared registry, and real security-scoped
     /// access. Tests use the internal initializer instead, which additionally injects the
     /// scoped-access hop and the cached worker catalog.
-    public init(factory: CommandFactory = LiveCommandFactory(), store: SiteStore = .shared) {
+    ///
+    /// - Parameter openSites: Pass `.shared` in the app, so ``deploy(site:onProgress:)`` publishes
+    ///   through the site's open window (#2616).
+    public init(
+        factory: CommandFactory = LiveCommandFactory(), store: SiteStore = .shared,
+        openSites: OpenSitePublisherRegistry? = nil
+    ) {
         self.init(
             factory: factory,
             store: store,
             socialWorkerAccess: { site, store, body in
                 try await SiteAccess.withScopedAccess(to: site, in: store, body)
-            }
+            },
+            openSites: openSites
         )
     }
 
@@ -39,12 +49,14 @@ public struct SiteOperations: Sendable {
         factory: CommandFactory,
         store: SiteStore,
         socialWorkerAccess: @escaping SocialWorkerAccess,
-        cachedWorkerCatalog: @escaping @Sendable () -> [WorkerDescriptor] = { WorkerCatalogFetcher.cachedCatalog() }
+        cachedWorkerCatalog: @escaping @Sendable () -> [WorkerDescriptor] = { WorkerCatalogFetcher.cachedCatalog() },
+        openSites: OpenSitePublisherRegistry? = nil
     ) {
         self.factory = factory
         self.store = store
         self.socialWorkerAccess = socialWorkerAccess
         self.cachedWorkerCatalog = cachedWorkerCatalog
+        self.openSites = openSites
     }
 
     /// Resolve a site id (as carried by `SiteEntity`) to the registry's `Site`.
@@ -54,10 +66,17 @@ public struct SiteOperations: Sendable {
 
     // MARK: Operations
 
-    /// Headless deploy with the same worker composition as the GUI Deploy button (see
-    /// `deployWithWorkerComposition` below). Never throws: access and lookup failures are folded
-    /// into `DeployCommand.Result.failed`, per the type's one-Result-per-operation contract.
+    /// Publishes the site. In the app that happens in the site's open window (#2616), which has
+    /// the container a publish is built in; a site that isn't open is refused with what to do.
+    /// Without `openSites`, a headless deploy with the same worker composition as the GUI Deploy
+    /// button (see `deployWithWorkerComposition` below). Never throws: access and lookup failures
+    /// are folded into `DeployCommand.Result.failed`, per the type's one-Result-per-operation
+    /// contract.
     public func deploy(site: SiteStore.Site, onProgress: ProgressHandler? = nil) async -> DeployCommand.Result {
+        if let openSites {
+            return await openSites.publish(siteID: site.id, onProgress: onProgress)
+                ?? .failed(reason: Self.siteNotOpenReason(siteName: site.name), exitCode: nil)
+        }
         do {
             return try await SiteAccess.withScopedAccess(to: site, in: store) { url in
                 // #745: this headless path (App Intents/Shortcuts/Siri) skipped both
@@ -328,6 +347,11 @@ public struct SiteOperations: Sendable {
     }
 
     // MARK: Dialog mapping (pure)
+
+    /// Why a site that isn't open can't be published from outside its window (#2616).
+    static func siteNotOpenReason(siteName: String) -> String {
+        "\(siteName) isn't open. Open it in Anglesite, wait for its preview to appear, then publish again."
+    }
 
     /// Maps a deploy result onto the sentence Siri/Shortcuts speaks or shows. Pure and static so
     /// intent tests can assert exact strings without running any operation. Worded for the owner

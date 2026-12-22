@@ -452,45 +452,17 @@ final class DeployModel {
         containerControlProvider: @escaping ContainerControlProvider,
         siteName: String? = nil
     ) async -> InvisiblePublishQueue.Result {
-        guard !isRunning else { return .deferred(reason: "another site operation is running") }
-        guard !awaitingUserAction else { return .deferred(reason: "a deploy prompt is waiting for a response") }
-        // Non-interactive on purpose: this runs after every `Source/` edit (the #357 invisible
-        // publish queue), and a Keychain read that can raise the login-keychain authorization
-        // dialog would turn each Duplicate/Delete/New Post into a system password prompt (#1717).
-        // A credential the app isn't authorized to read silently is left for the user's next
-        // Publish click, which reads interactively and may prompt — once, with "Always Allow".
-        switch credentialAvailability(allowingUserInteraction: false) {
-        case .available:
-            break
-        case .missing:
-            return .deferred(reason: "Cloudflare credentials are not configured")
-        case .needsUserInteraction:
-            await logCenter.append(
-                source: "deploy:\(siteID)", stream: .stderr,
-                text: "Background publish skipped: reading the Cloudflare sign-in from the keychain would need your permission. Choose Publish to grant it once.")
-            return .deferred(reason: "Anglesite needs your permission to read the Cloudflare sign-in from the keychain — choose Publish to grant it")
+        let result: DeployCommand.Result
+        switch await deployUnattended(
+            siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory,
+            currentRoutes: currentRoutes, containerControlProvider: containerControlProvider,
+            siteName: siteName, publishOrigin: .edit, onProgress: nil
+        ) {
+        case .notReady(let why):
+            return .deferred(reason: why.queueReason)
+        case .finished(let finished):
+            result = finished
         }
-        guard hasChosenLicense(siteDirectory: siteDirectory) else {
-            return .deferred(reason: "a content license hasn't been chosen yet")
-        }
-        // Resolved once (there's no user-facing prompt gap on this background path to make a
-        // second resolution meaningfully fresher) and reused both for the readiness guard and the
-        // actual run, so the two can't disagree about whether a container is available.
-        let resolvedContainerControl = await containerControlProvider()
-        guard resolvedContainerControl != nil else { return .deferred(reason: "the site runtime is not ready") }
-
-        phase = .running(siteID: siteID, since: Date.now)
-        let lease = suddenTerminationController.acquire()
-        let result = await runDeploy(
-            siteID: siteID,
-            siteDirectory: siteDirectory,
-            configDirectory: configDirectory,
-            currentRoutes: currentRoutes,
-            containerControlProvider: { resolvedContainerControl },
-            suddenTerminationLease: lease,
-            presentation: .background,
-            siteName: siteName
-        )
         switch result {
         case .succeeded(let url, _):
             return .succeeded(url: url)
@@ -505,6 +477,139 @@ final class DeployModel {
         case .failed(let reason, _):
             return .failed(reason: reason)
         }
+    }
+
+    /// Publishes because the owner asked outside the window: Siri, Shortcuts or AppleScript
+    /// (#2616). Like ``deployAutomatically(siteID:siteDirectory:configDirectory:currentRoutes:containerControlProvider:siteName:)``
+    /// it shows no sheet and no Keychain dialog, since no one may be at the window. It answers with
+    /// the full result, in words for the owner, instead of trying again later.
+    func deployOnRequest(
+        siteID: String,
+        siteDirectory: URL,
+        configDirectory: URL,
+        currentRoutes: [String],
+        containerControlProvider: @escaping ContainerControlProvider,
+        siteName: String? = nil,
+        onProgress: ProgressHandler? = nil
+    ) async -> DeployCommand.Result {
+        // Publish Site asks this before the first publish of an EmDash site, so it can't be skipped.
+        guard !EmDashDeployTarget.needsWorkersPlanAnswer(sourceDirectory: siteDirectory, configDirectory: configDirectory)
+        else { return .failed(reason: NotReady.workersPlanUnanswered.ownerReason, exitCode: nil) }
+        switch await deployUnattended(
+            siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory,
+            currentRoutes: currentRoutes, containerControlProvider: containerControlProvider,
+            siteName: siteName, publishOrigin: .manual, onProgress: onProgress
+        ) {
+        case .notReady(let why):
+            return .failed(reason: why.ownerReason, exitCode: nil)
+        case .finished(let result):
+            // The address the drawer shows: the site's own domain once it's connected (#1077).
+            if case .succeeded = result, case .succeeded(let url, let duration) = phase {
+                return .succeeded(url: url, duration: duration)
+            }
+            return result
+        }
+    }
+
+    /// Why a publish that may not ask anything can't start now.
+    enum NotReady {
+        case operationRunning, promptWaiting, signInMissing, keychainNeedsPermission
+        case licenseNotChosen, workersPlanUnanswered, runtimeNotReady
+
+        /// For the invisible-publish queue, which tries again later.
+        var queueReason: String {
+            switch self {
+            case .operationRunning: "another site operation is running"
+            case .promptWaiting: "a deploy prompt is waiting for a response"
+            case .signInMissing: "Cloudflare credentials are not configured"
+            case .keychainNeedsPermission: "Anglesite needs your permission to read the Cloudflare sign-in from the keychain — choose Publish to grant it"
+            case .licenseNotChosen: "a content license hasn't been chosen yet"
+            case .workersPlanUnanswered: "the Cloudflare plan question hasn't been answered yet"
+            case .runtimeNotReady: "the site runtime is not ready"
+            }
+        }
+
+        /// For the owner, as Siri, Shortcuts and AppleScript say it (#2616). Not localized, like
+        /// the rest of their text (`SiteOperations.dialog(forDeploy:)`).
+        var ownerReason: String {
+            switch self {
+            case .operationRunning:
+                "Anglesite is already working on this site. Wait for that to finish, then publish again."
+            case .promptWaiting:
+                "Anglesite is waiting for your answer about the last publish. Answer it in the site's window, then publish again."
+            case .signInMissing:
+                "Anglesite needs your Cloudflare sign-in. Choose Publish Site in Anglesite to sign in."
+            case .keychainNeedsPermission:
+                "Anglesite needs your permission to use your Cloudflare sign-in. Choose Publish Site in Anglesite to give it."
+            case .licenseNotChosen:
+                "Choose how visitors may reuse your content first. Choose Publish Site in Anglesite to do that."
+            case .workersPlanUnanswered:
+                "Tell Anglesite which Cloudflare plan your account is on first. Choose Publish Site in Anglesite to do that."
+            case .runtimeNotReady:
+                "The site's preview isn't running yet. Wait for it to appear in Anglesite, then publish again."
+            }
+        }
+    }
+
+    private enum UnattendedOutcome {
+        case notReady(NotReady)
+        case finished(DeployCommand.Result)
+    }
+
+    /// The publish behind ``deployAutomatically(siteID:siteDirectory:configDirectory:currentRoutes:containerControlProvider:siteName:)``
+    /// and ``deployOnRequest(siteID:siteDirectory:configDirectory:currentRoutes:containerControlProvider:siteName:onProgress:)``:
+    /// checks everything Publish Site would otherwise ask about, then runs without presenting anything.
+    private func deployUnattended(
+        siteID: String,
+        siteDirectory: URL,
+        configDirectory: URL,
+        currentRoutes: [String],
+        containerControlProvider: @escaping ContainerControlProvider,
+        siteName: String?,
+        publishOrigin: PublishHistoryEntry.Origin,
+        onProgress: ProgressHandler?
+    ) async -> UnattendedOutcome {
+        guard !isRunning else { return .notReady(.operationRunning) }
+        guard !awaitingUserAction else { return .notReady(.promptWaiting) }
+        // Non-interactive on purpose: the invisible-publish queue (#357) runs this after every
+        // `Source/` edit, and a Keychain read that can raise the login-keychain authorization
+        // dialog would turn each Duplicate/Delete/New Post into a system password prompt (#1717).
+        // A credential the app isn't authorized to read silently is left for the user's next
+        // Publish click, which reads interactively and may prompt — once, with "Always Allow".
+        switch credentialAvailability(allowingUserInteraction: false) {
+        case .available:
+            break
+        case .missing:
+            return .notReady(.signInMissing)
+        case .needsUserInteraction:
+            await logCenter.append(
+                source: "deploy:\(siteID)", stream: .stderr,
+                text: "Background publish skipped: reading the Cloudflare sign-in from the keychain would need your permission. Choose Publish to grant it once.")
+            return .notReady(.keychainNeedsPermission)
+        }
+        guard hasChosenLicense(siteDirectory: siteDirectory) else { return .notReady(.licenseNotChosen) }
+        // Resolved once (there's no user-facing prompt gap on this background path to make a
+        // second resolution meaningfully fresher) and reused both for the readiness guard and the
+        // actual run, so the two can't disagree about whether a container is available.
+        let resolvedContainerControl = await containerControlProvider()
+        guard resolvedContainerControl != nil else { return .notReady(.runtimeNotReady) }
+        // Again, since another publish may have started during the `await` above.
+        guard !isRunning else { return .notReady(.operationRunning) }
+
+        phase = .running(siteID: siteID, since: Date.now)
+        let lease = suddenTerminationController.acquire()
+        return .finished(await runDeploy(
+            siteID: siteID,
+            siteDirectory: siteDirectory,
+            configDirectory: configDirectory,
+            currentRoutes: currentRoutes,
+            containerControlProvider: { resolvedContainerControl },
+            suddenTerminationLease: lease,
+            presentation: .background,
+            siteName: siteName,
+            publishOrigin: publishOrigin,
+            onProgress: onProgress
+        ))
     }
 
     /// Puts the live site back to `entry` (#2213, design doc §3): a new version made from it,
@@ -1106,7 +1211,9 @@ final class DeployModel {
         containerControlProvider: @escaping ContainerControlProvider = { nil },
         suddenTerminationLease: SuddenTerminationController.Lease,
         presentation: Presentation,
-        siteName: String? = nil
+        siteName: String? = nil,
+        publishOrigin: PublishHistoryEntry.Origin = .manual,
+        onProgress: ProgressHandler? = nil
     ) async -> DeployCommand.Result {
         defer { suddenTerminationLease.release() }
         // #2315: only a run bound to a gate (a foreground publish) offers Cancel.
@@ -1436,15 +1543,16 @@ final class DeployModel {
                 Task { @MainActor in self?.markdownForAgentsStatus = outcome }
             },
             onProgress: { [weak self] progress in
+                onProgress?(progress)
                 Task { @MainActor in
                     self?.currentMilestone = progress.label
                     self?.currentMilestonePhase = progress.phase
                     self?.onMilestone?(siteID, progress)
                 }
             },
-            // #2213: the site's publish history records whether background publishing or Publish
-            // Now made each version.
-            publishOrigin: presentation == .background ? .edit : .manual
+            // #2213: the site's publish history records whether background publishing made each
+            // version, or the owner did.
+            publishOrigin: publishOrigin
         )
 
         // #1821 final review finding 1: persist the resources provisioned so far on EVERY

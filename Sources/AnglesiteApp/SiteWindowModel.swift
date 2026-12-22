@@ -145,6 +145,9 @@ final class SiteWindowModel {
     /// (#1959) — threaded to `close()` so its deferred `unregister` can't clobber a fresher
     /// registration for the same site id from a since-reopened window (PR #1981 review).
     private var sourcePublishGateGeneration: SourcePublishGateRegistry.Generation?
+    /// This window's place in the registry that Siri, Shortcuts and AppleScript publish through
+    /// (#2616), while its site is open.
+    private var publishRequests: (registry: OpenSitePublisherRegistry, registration: OpenSitePublisherRegistry.Registration)?
     /// Drives this site's iCloud git sync (#881): status surface, `NSMetadataQuery` bundle-change
     /// observation, and the conflict banner/resolution sheet. No-ops entirely for a package that
     /// doesn't live in iCloud Drive — see `SyncModel.start(package:)`.
@@ -1324,6 +1327,7 @@ final class SiteWindowModel {
             }
         }
         sourcePublishGateGeneration = nil
+        stopAnsweringPublishRequests()
         chat = nil
         styleGuide = nil
         copyEditModel = nil
@@ -3468,6 +3472,7 @@ final class SiteWindowModel {
         // of being left unregistered (PR #1981 review).
         sourcePublishGateGeneration = SourcePublishGateRegistry.shared.register(
             PreviewModel.sourcePublishGateProvider(for: preview), for: resolved.id)
+        startAnsweringPublishRequests(for: resolved.id)
         startInvisiblePublishing(for: currentSite)
         // Warm the content graph now rather than waiting for the first create/delete (#660), so
         // `SearchContentTool`'s `isPopulated` check is already reliable by the time the chat
@@ -3807,6 +3812,46 @@ final class SiteWindowModel {
             currentRoutes: pageRoutes + postRoutes,
             containerControlProvider: { [preview] in await preview.activeContainerControl() },
             siteName: site.name
+        )
+    }
+
+    // MARK: - Publishing from Siri, Shortcuts and AppleScript (#2616)
+
+    /// Lets a publish that starts outside this window run in it, while `siteID` is open here.
+    /// Internal, with ``stopAnsweringPublishRequests()``, for tests; `loadAndStart()` is the only caller.
+    func startAnsweringPublishRequests(for siteID: String, in registry: OpenSitePublisherRegistry = .shared) {
+        stopAnsweringPublishRequests()
+        let registration = registry.register({ [weak self] onProgress in
+            await self?.publishOnRequest(siteID: siteID, onProgress: onProgress)
+        }, for: siteID)
+        publishRequests = (registry, registration)
+    }
+
+    func stopAnsweringPublishRequests() {
+        guard let (registry, registration) = publishRequests else { return }
+        publishRequests = nil
+        registry.unregister(registration)
+    }
+
+    /// Publishes the open site as Publish Site does, without presenting anything. `nil` when this
+    /// window doesn't show `siteID` any more. A pause stays as it is: whoever asked has already
+    /// been told when the site shows an earlier version (#2604).
+    private func publishOnRequest(siteID: String, onProgress: ProgressHandler?) async -> DeployCommand.Result? {
+        guard let site, site.id == siteID else { return nil }
+        if let publishRefusal { return .failed(reason: publishRefusal, exitCode: nil) }
+        guard !backup.isRunning, !audit.isRunning else {
+            return .failed(reason: DeployModel.NotReady.operationRunning.ownerReason, exitCode: nil)
+        }
+        let pageRoutes = await contentGraph.pages(for: site.id).map(\.route)
+        let postRoutes = await contentGraph.posts(for: site.id).map(postRoute(for:))
+        return await deploy.deployOnRequest(
+            siteID: site.id,
+            siteDirectory: site.sourceDirectory,
+            configDirectory: site.configDirectory,
+            currentRoutes: pageRoutes + postRoutes,
+            containerControlProvider: { [preview] in await preview.activeContainerControl() },
+            siteName: site.name,
+            onProgress: onProgress
         )
     }
 }

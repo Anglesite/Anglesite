@@ -1638,6 +1638,71 @@ struct DeployModelTests {
         #expect(reason.contains("license"))
     }
 
+    // MARK: - deployOnRequest (#2616)
+
+    @Test("a publish asked for outside the window runs in the site's container and shows nothing")
+    func deployOnRequestRunsInTheContainer() async throws {
+        let fake = RecordingLocalContainerControl()
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }))
+        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let dir = try temporaryDirectory()
+
+        _ = await model.deployOnRequest(
+            siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [],
+            containerControlProvider: { (siteID: "s", control: fake) })
+
+        let calls = await fake.execCalls
+        #expect(!calls.isEmpty, "expected at least one step to run in the site's container")
+        let isRunning = model.isRunning
+        let drawerPresented = model.drawerPresented
+        let blockedPresented = model.blockedPresented
+        #expect(!isRunning)
+        #expect(!drawerPresented)
+        #expect(!blockedPresented)
+    }
+
+    @Test("a publish asked for outside the window says why it can't start, and shows no sheet")
+    func deployOnRequestSaysWhyItCannotStart() async throws {
+        func answer(signedIn: Bool, licensed: Bool) async throws -> DeployCommand.Result {
+            let model = DeployModel(logCenter: LogCenter(), tokenAvailabilityOverride: { signedIn })
+            let dir = licensed ? try temporaryDirectory() : try makeLicenseGateSiteDirectory()
+            let result = await model.deployOnRequest(
+                siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [],
+                containerControlProvider: { nil })
+            let tokenPromptPresented = model.tokenPromptPresented
+            let licenseGatePresented = model.licenseGatePresented
+            #expect(!tokenPromptPresented)
+            #expect(!licenseGatePresented)
+            return result
+        }
+        typealias NotReady = DeployModel.NotReady
+        #expect(try await answer(signedIn: false, licensed: true) == .failed(reason: NotReady.signInMissing.ownerReason, exitCode: nil))
+        #expect(try await answer(signedIn: true, licensed: false) == .failed(reason: NotReady.licenseNotChosen.ownerReason, exitCode: nil))
+        #expect(try await answer(signedIn: true, licensed: true) == .failed(reason: NotReady.runtimeNotReady.ownerReason, exitCode: nil))
+    }
+
+    @Test("a publish asked for outside the window doesn't start while another one runs")
+    func deployOnRequestWaitsItsTurn() async throws {
+        let executor = GatedDeployExecutor()
+        let command = DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }), executor: executor)
+        let model = DeployModel(command: command, logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let dir = try temporaryDirectory()
+        model.deploy(siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [])
+        try await executor.waitUntilBuildIsParked()
+
+        let result = await model.deployOnRequest(
+            siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [],
+            containerControlProvider: { nil })
+        #expect(result == .failed(reason: DeployModel.NotReady.operationRunning.ownerReason, exitCode: nil))
+
+        await executor.resumeBuild()
+        try await waitUntil("the first publish to finish") { !model.isRunning }
+        guard case .succeeded = model.phase else {
+            Issue.record("expected the first publish to finish normally, got \(model.phase)")
+            return
+        }
+    }
+
     /// The security-relevant path through `confirmLicenseChoice`: `LicensingStore.save` refuses
     /// an unsafe license URL, so nothing is persisted and nothing may publish. The deploy has to
     /// stay parked (not silently abandoned) and the user has to get a plain-language message

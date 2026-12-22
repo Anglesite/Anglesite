@@ -49,7 +49,7 @@ public enum AnglesiteIntents {
         // per-resolution, but our graph is process-wide, so we capture and re-yield.
         AppDependencyManager.shared.add { () -> SiteContentGraph in contentGraph }
         AppDependencyManager.shared.add { () -> any SiteOperationsService in
-            SiteOperations(factory: LiveCommandFactory())
+            SiteOperations(factory: LiveCommandFactory(), openSites: .shared)
         }
         // Content create intents (A.5 #139) now use native in-process scaffolding (Bucket 1,
         // Slice 2). Replaces the MCP-routed ContentOperations; the Node create_page/create_post

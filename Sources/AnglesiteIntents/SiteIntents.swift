@@ -21,7 +21,7 @@ public struct DeploySiteIntent: AppIntent {
     /// The verb Siri/Shortcuts display and match against.
     public static let title: LocalizedStringResource = "Deploy Site"
     /// One-line explanation shown in the Shortcuts action gallery.
-    public static let description = IntentDescription("Deploy a site to production with Anglesite.")
+    public static let description = IntentDescription("Deploy a site to production with Anglesite. The site must be open in Anglesite.")
 
     /// The site to deploy, resolved through ``SiteEntity``'s `defaultQuery`.
     @Parameter(title: "Site") public var site: SiteEntity
