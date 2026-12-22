@@ -181,9 +181,10 @@ public enum ExistingSiteMigration {
 
         // #2605: a static Markdown site made before #2557 still runs Astro's English-only
         // SmartyPants. Its Astro config is its own file, so only the template's own lines are
-        // changed, and only once the site has installed polytypo and the template sync above has
-        // brought the scripts the plugin loads (`MarkdownTypographyMigration`); until then nothing
-        // is written and this is tried again on the next open.
+        // changed, and only once the site's package.json declares polytypo and remark-polytypo
+        // and the template sync above has brought the scripts the plugin loads, which build
+        // without the packages (`MarkdownTypographyMigration`); until then nothing is written
+        // and this is tried again on the next open.
         if SiteEditingSurfaces.forSourceDirectory(sourceDirectory).staticDeploy {
             switch MarkdownTypographyMigration.apply(sourceDirectory: sourceDirectory, templateDirectory: templateDirectory) {
             case .turnedOn:

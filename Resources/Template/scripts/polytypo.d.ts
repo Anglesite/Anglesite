@@ -9,9 +9,11 @@
 // packages only arrive once the owner accepts the dependency-sync offer. `astro check` (the
 // first step of `npm run build`) type-checks every file under `scripts/`, imported or not, so
 // without these a site in between would fail its build with TS2307. On an older Markdown site
-// nothing imports the scripts until its own config does (the site-open migration changes that
-// only once polytypo is installed), and the template's `src/lib/` imports only
-// `typography-settings.ts`, loading polytypo while the build runs (`src/lib/typeset-text.ts`). An
+// the config names `remark-typography.ts` once `package.json` declares both packages (the
+// site-open migration), before they may be installed, so that script imports neither: it loads
+// them when the config loads and leaves pages as typed when they're missing. The template's
+// `src/lib/` imports only `typography-settings.ts`, loading polytypo while the build runs
+// (`src/lib/typeset-text.ts`). An
 // EmDash site's article pages import them, so its Astro config points `polytypo/text` at
 // `polytypo-text-fallback.ts` until polytypo is installed. The pre-deploy check loads
 // `typography-check.ts` with a dynamic `import()` and skips it when polytypo is missing
