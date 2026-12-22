@@ -177,6 +177,7 @@ struct ContainerAuditExecutorTests {
         #expect(ContainerAuditExecutorTestHook.guestArgv(for: .a11y) == ["npx", "tsx", "scripts/a11y-audit.ts", "--json"])
         #expect(ContainerAuditExecutorTestHook.guestArgv(for: .brokenLinks) == ["npx", "tsx", "scripts/broken-links.ts", "--json"])
         #expect(ContainerAuditExecutorTestHook.guestArgv(for: .pageWeight) == ["npx", "tsx", "scripts/page-weight.ts", "--json"])
+        #expect(ContainerAuditExecutorTestHook.guestArgv(for: .seo) == ["npx", "tsx", "scripts/seo-audit.ts", "--json"])
     }
 }
 

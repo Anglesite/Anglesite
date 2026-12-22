@@ -43,11 +43,17 @@ interface Props {
   /** Root-relative path to this page's social preview image (e.g. `/images/photo.jpg`), when it
    * has one — renders `og:image`. Omit for pages with no image. */
   image?: string;
-  /** The `og:type` this page advertises. Defaults to "website"; BlogPost overrides "article". */
+  /** The `og:type` this page advertises. Defaults to "website"; blog posts and articles
+   * pass "article". */
   ogType?: string;
-  /** When this page was first published — renders `article:published_time`. BlogPost passes its
-   * `pubDate`; omit for every other page, which then carries no `article:` tag at all. */
+  /** When this page was first published — renders `article:published_time`. Blog posts and
+   * articles pass their own date; omit for every other page, which then carries no `article:`
+   * tag at all. */
   publishedTime?: Date;
+  /** When this page was last changed in a way readers should know about — renders
+   * `article:modified_time` (#1995). Comes from the entry's optional `updated` date, or
+   * on an EmDash site from the article's last save; omit when there is none. */
+  modifiedTime?: Date;
   /**
    * Overrides the canonical URL this page advertises, as a root-relative path (e.g. `/pricing`).
    * Omit for ordinary pages, which canonicalize to their own URL. Set by a scaffolded A/B-test
@@ -57,7 +63,7 @@ interface Props {
   canonicalPath?: string;
 }
 
-const { title, description, lang, documentPath, image, ogType = "website", publishedTime } = Astro.props;
+const { title, description, lang, documentPath, image, ogType = "website", publishedTime, modifiedTime } = Astro.props;
 // Standard.site (Atmosphere) verification links (#1232, increment 2 of #1230): both at-URIs are
 // computable at build time with no network call — see standard-site.ts's doc comment. Gated on
 // both `.site-config` keys `StandardSitePublishCommand` persists on first successful publish
@@ -159,6 +165,7 @@ const siteName = readConfig("SITE_NAME");
     {siteName && <meta property="og:site_name" content={siteName} />}
     {effectiveLang && <meta property="og:locale" content={effectiveLang} />}
     {publishedTime && <meta property="article:published_time" content={publishedTime.toISOString()} />}
+    {modifiedTime && <meta property="article:modified_time" content={modifiedTime.toISOString()} />}
     <meta name="twitter:card" content={ogImage ? "summary_large_image" : "summary"} />
     {effectiveTitle && <meta name="twitter:title" content={effectiveTitle} />}
     {effectiveDescription && <meta name="twitter:description" content={effectiveDescription} />}

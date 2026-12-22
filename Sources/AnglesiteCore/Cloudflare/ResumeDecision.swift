@@ -1,7 +1,8 @@
 import Foundation
 
 /// What resuming publishing does after going back (#2213, design doc §4, slice 4): resume at
-/// once, or ask the owner one question about their newer work first.
+/// once, or ask the owner one question about their newer work first. Publish Site asks the same
+/// question while publishing is paused after going back (#2486); there, `resume` means publish.
 ///
 /// The question is about the site, not files ("The app advises; it does not delegate the
 /// decision"): the live site shows an earlier version, and the site's files hold newer work. The
@@ -21,7 +22,7 @@ public enum ResumeDecision: Equatable, Sendable {
     ///     couldn't be read), which asks rather than risk publishing over the earlier version.
     public static func decide(entries: [PublishHistoryEntry], hasNewerWork: Bool?) -> ResumeDecision {
         // Only a go-back leaves the site behind its files. A plain pause resumes as it paused.
-        guard let newest = entries.last, newest.origin == .wentBack,
+        guard EarlierVersions.isGoneBack(in: entries), let newest = entries.last,
               let live = EarlierVersions.liveVersion(in: entries)
         else { return .resume }
         if hasNewerWork == false { return .resume }

@@ -84,10 +84,10 @@ export function buildSitemapUrls(
  * Date keys the content collections use, most-recently-meaningful first. A single precedence
  * list rather than a per-collection table: every routed collection in `content.config.ts` dates
  * its entries with one of these, and a collection added later inherits the behavior for free.
- * `updatedDate` isn't in any schema yet — it's here so that adding it anywhere immediately means
- * "this is the date crawlers should re-check", which is exactly what `<lastmod>` is for.
+ * `updated` (blog posts and articles) comes first: "this is the date crawlers should re-check" is
+ * exactly what `<lastmod>` is for. `updatedDate`, Astro's own name for it, isn't in any schema.
  */
-const LASTMOD_KEYS = ["updatedDate", "pubDate", "publishDate", "start"] as const;
+const LASTMOD_KEYS = ["updated", "updatedDate", "pubDate", "publishDate", "start"] as const;
 
 /**
  * The `<lastmod>` for one entry, or undefined when it has no usable date — the element is
