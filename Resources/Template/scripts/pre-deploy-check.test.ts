@@ -23,6 +23,8 @@ import {
   scanSourceTree,
   checkServerBuild,
   checkPublicPII,
+  partitionIssues,
+  STRICT_EXEMPT_CATEGORIES,
 } from "./pre-deploy-check";
 import { REQUIRED_GATE_MODULES, sha256 } from "./anglesite-build-manifest";
 import { execFile } from "node:child_process";
@@ -318,6 +320,18 @@ test("--strict promotes warnings into failures for exit-code purposes (unit-leve
   const warnings = checkArtifactPresence([]);
   assert.equal(warnings.length, 1);
   assert.ok(warnings.every((w) => w.severity === "warning"));
+});
+
+test("partitionIssues: --strict promotes every warning but the opt-in typography advisory (#2557)", () => {
+  const error = { severity: "error" as const, category: "secret-in-dist", message: "e" };
+  const missing = checkArtifactPresence([])[0];
+  const typography = { severity: "warning" as const, category: "typography-source", message: "t", fix: "typeset-source" as const };
+  const issues = [error, missing, typography];
+
+  assert.deepEqual(partitionIssues(issues, false), { failures: [error], warnings: [missing, typography] });
+  assert.deepEqual(partitionIssues(issues, true), { failures: [error, missing], warnings: [typography] });
+  assert.deepEqual(partitionIssues([typography], true).failures, [], "plain quotes alone never fail build:ci");
+  assert.deepEqual([...STRICT_EXEMPT_CATEGORIES], ["typography-source"]);
 });
 
 const NOW = new Date("2026-07-20T12:00:00Z");

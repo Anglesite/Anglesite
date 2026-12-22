@@ -244,6 +244,9 @@
     "%lld chars" : {
 
     },
+    "%lld close matches found" : {
+
+    },
     "%lld effects found" : {
 
     },
@@ -295,6 +298,9 @@
 
     },
     "/old-path" : {
+
+    },
+    "1 close match found" : {
 
     },
     "1 effect found" : {
@@ -1004,6 +1010,9 @@
 
     },
     "Anglesite couldn't finish signing in to your site." : {
+
+    },
+    "Anglesite couldn't fix it. Try again, or change the quotes in the file yourself." : {
 
     },
     "Anglesite couldn't follow %@." : {
@@ -2079,6 +2088,9 @@
     "Changes some text on this page." : {
 
     },
+    "Changes the punctuation in this file to match what visitors see." : {
+
+    },
     "Changes waiting" : {
 
     },
@@ -2110,6 +2122,9 @@
 
     },
     "Check for Reports" : {
+
+    },
+    "Check my writing for plain quotes before publishing" : {
 
     },
     "Check that it is an Anglesite site folder, then try again." : {
@@ -2483,6 +2498,9 @@
 
     },
     "Closes this message, opens %@, and makes the email address a link visitors can use." : {
+
+    },
+    "Closest matches" : {
 
     },
     "Cloudflare" : {
@@ -3579,6 +3597,9 @@
     "Extra copies iCloud saved" : {
 
     },
+    "Extra large" : {
+
+    },
     "Extra spaces" : {
 
     },
@@ -3696,6 +3717,9 @@
     "Fix All" : {
 
     },
+    "Fix Punctuation" : {
+
+    },
     "Fix each item below, then back up again." : {
 
     },
@@ -3709,6 +3733,9 @@
 
     },
     "Fixed. The file stays on this Mac, and Anglesite won't send it. If it holds passwords or keys that were backed up or published before, change them." : {
+
+    },
+    "Fixed. Your file now has the same punctuation visitors see." : {
 
     },
     "Flip Horizontally" : {
@@ -3772,6 +3799,9 @@
 
     },
     "Frontmatter (read from content.config.ts)" : {
+
+    },
+    "Full window" : {
 
     },
     "Future writing suggestions will follow it." : {
@@ -4317,6 +4347,9 @@
     "Language & Region…" : {
 
     },
+    "Large" : {
+
+    },
     "Last 7 days: %lld pageviews · %lld visits" : {
       "localizations" : {
         "en" : {
@@ -4334,6 +4367,9 @@
 
     },
     "Later" : {
+
+    },
+    "Layout" : {
 
     },
     "Learn more about Atmosphere" : {
@@ -4435,6 +4471,9 @@
     "List Item" : {
 
     },
+    "Lists the pages whose own text still has straight quotes or plain dashes, with a button to fix each one. This is the only time Anglesite changes what you typed, and only when you press the button." : {
+
+    },
     "Live" : {
 
     },
@@ -4481,6 +4520,9 @@
 
     },
     "Logs…" : {
+
+    },
+    "Looking for close matches…" : {
 
     },
     "Looking for this site's Micropub endpoint…" : {
@@ -4655,6 +4697,9 @@
 
     },
     "MyComponent" : {
+
+    },
+    "Narrow" : {
 
     },
     "NLWeb enablement is still manual — finish setup in the Cloudflare dashboard:" : {
@@ -5290,6 +5335,9 @@
     "Overview of the whole graph — click to jump to a node" : {
 
     },
+    "Page width" : {
+
+    },
     "PDF (print)" : {
 
     },
@@ -5415,6 +5463,9 @@
 
     },
     "Place the effect before or after the element you click" : {
+
+    },
+    "Plain quotes in your writing" : {
 
     },
     "Plan social media for ${site}" : {
@@ -6137,6 +6188,18 @@
 
     },
     "SEO" : {
+
+    },
+    "Shadows" : {
+
+    },
+    "Small" : {
+
+    },
+    "Soft" : {
+
+    },
+    "Standard" : {
 
     },
     "SVG (web)" : {
@@ -6988,6 +7051,9 @@
     "Syndication recorded" : {
 
     },
+    "Text size" : {
+
+    },
     "These rules aren't a simple list, so you can change them only in DESIGN.md." : {
 
     },
@@ -7367,6 +7433,9 @@
 
     },
     "This file has been customized. An update is available with changes it doesn't include yet." : {
+
+    },
+    "This file has characters Anglesite can't read, so it wasn't changed. Change the quotes in the file yourself." : {
 
     },
     "This file has no colors, fonts or corner sizes that Anglesite can use." : {
@@ -7859,9 +7928,6 @@
     "Versions appear here each time your site is published." : {
 
     },
-    "Versions older than 30 days aren't kept." : {
-
-    },
     "Vertically" : {
 
     },
@@ -7890,6 +7956,9 @@
 
     },
     "Visitors" : {
+
+    },
+    "Visitors already see curly quotes and proper dashes, because your site fixes punctuation when it's published. Fix Punctuation changes your file too, so it matches what visitors see." : {
 
     },
     "Visitors can only reach it if they already know its address." : {
@@ -8063,6 +8132,9 @@
     "Who writes this website's articles. This can't be changed after the website is created." : {
 
     },
+    "Wide" : {
+
+    },
     "Will activate on next publish." : {
 
     },
@@ -8124,6 +8196,9 @@
 
     },
     "You aren't signed in yet, and your feeds are unchanged." : {
+
+    },
+    "You can go back to your last 100 publishes." : {
 
     },
     "You can still apply this design as it is." : {

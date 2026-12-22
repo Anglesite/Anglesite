@@ -4,6 +4,11 @@ import Foundation
 /// within the last week ("Tuesday's version"), and by its date before that, so an older pause
 /// never points at the wrong Tuesday.
 enum ResumeQuestionCopy {
+    /// The command the owner chose, so the alert is recognizably its answer.
+    static func title(publishesSite: Bool) -> String {
+        publishesSite ? String(localized: "Publish Site") : String(localized: "Resume Publishing")
+    }
+
     static func keepTitle(_ date: Date, now: Date = .now) -> String {
         if let weekday = recentWeekday(date, now: now) {
             return String(localized: "Keep \(weekday)'s Version and Edit From There")

@@ -31,6 +31,16 @@ struct EarlierVersionsTests {
         #expect(EarlierVersions.liveVersion(in: entries)?.versionID == "v1")
     }
 
+    @Test("the site has gone back only while the newest publish is a go-back (#2486)")
+    func isGoneBack() {
+        let wentBack = [entry("v1"), entry("v2"), entry("v3", .wentBack, restoredFrom: "v1")]
+        #expect(EarlierVersions.isGoneBack(in: wentBack))
+        // A publish after going back replaces that version, so there's nothing left to protect.
+        #expect(!EarlierVersions.isGoneBack(in: wentBack + [entry("v4", .manual)]))
+        #expect(!EarlierVersions.isGoneBack(in: [entry("v1"), entry("v2")]))
+        #expect(!EarlierVersions.isGoneBack(in: []))
+    }
+
     @Test("the live version is shown even without a file list")
     func liveWithoutManifest() {
         let rows = EarlierVersions.rows(from: [entry("v1"), entry("v2", manifest: false)])

@@ -232,7 +232,7 @@ struct WYSIWYGDropFailureTests {
     func hostErrorPromisesNothing() {
         let failure = WYSIWYGDropFailure.refused(reason: .hostError, message: "edit applied but re-fetch failed", subject: .image)
         #expect(!failure.summary.contains("unchanged"))
-        #expect(failure.detail == "hostError: edit applied but re-fetch failed")
+        #expect(failure.detail == "host-error: edit applied but re-fetch failed")
     }
 
     @Test("a set-aside insert shows the message that comes with it")

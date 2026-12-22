@@ -283,4 +283,53 @@ struct DomainConfigTypographyTests {
         #expect(typography?["futureField"] as? String == "x")
         #expect(typography?["enabled"] as? Bool == false)
     }
+
+    // MARK: Source check (#2557)
+
+    @Test("the source check is off unless sourceCheck is true, and never while typography is off")
+    func sourceCheckDecoding() throws {
+        #expect(try !decode(#"{"version":1}"#).typographySourceCheckEnabled)
+        #expect(try !decode(#"{"version":1,"typography":true}"#).typographySourceCheckEnabled)
+        #expect(try !decode(#"{"version":1,"typography":{"rules":{}}}"#).typographySourceCheckEnabled)
+        #expect(try !decode(#"{"version":1,"typography":{"sourceCheck":"yes"}}"#).typographySourceCheckEnabled)
+        #expect(try !decode(#"{"version":1,"typography":{"enabled":false,"sourceCheck":true}}"#).typographySourceCheckEnabled)
+        let on = try decode(#"{"version":1,"typography":{"sourceCheck":true}}"#)
+        #expect(on.typography == .settings(enabled: nil, rules: nil, sourceCheck: true))
+        #expect(on.typographySourceCheckEnabled)
+        #expect(on.typographyEnabled)
+    }
+
+    @Test("turning the source check on writes it explicitly and keeps the rest")
+    func sourceCheckWrite() throws {
+        let dir = try tempSourceDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try write(#"{"version":1,"typography":{"rules":{"dashes":false}}}"#, in: dir)
+        DomainConfigStore.update(sourceDirectory: dir) { config in
+            config.typography = (config.typography ?? .settings(enabled: nil, rules: nil)).settingSourceCheck(true)
+        }
+        let raw = try rawTypography(in: dir) as? [String: Any]
+        #expect(raw?["sourceCheck"] as? Bool == true)
+        #expect(raw?["enabled"] == nil)
+        #expect((raw?["rules"] as? [String: Any])?["dashes"] as? Bool == false)
+
+        // Switching a rule or the whole site afterwards keeps the source check.
+        DomainConfigStore.update(sourceDirectory: dir) { config in
+            config.typography = config.typography?.settingRule("quotes", enabled: false).settingEnabled(true)
+        }
+        let loaded = try DomainConfigStore(sourceDirectory: dir).load()
+        #expect(loaded.typographySourceCheckEnabled)
+        #expect(!loaded.typographyRuleEnabled("quotes"))
+
+        DomainConfigStore.update(sourceDirectory: dir) { config in
+            config.typography = config.typography?.settingSourceCheck(false)
+        }
+        #expect((try rawTypography(in: dir) as? [String: Any])?["sourceCheck"] as? Bool == false)
+    }
+
+    @Test("turning the source check on over the false shorthand keeps typography off")
+    func sourceCheckOverShorthand() {
+        #expect(Typography.shorthand(false).settingSourceCheck(true) == .settings(enabled: false, rules: nil, sourceCheck: true))
+        #expect(!Typography.shorthand(false).settingSourceCheck(true).isSourceCheckEnabled)
+        #expect(Typography.shorthand(true).settingSourceCheck(true).isSourceCheckEnabled)
+    }
 }

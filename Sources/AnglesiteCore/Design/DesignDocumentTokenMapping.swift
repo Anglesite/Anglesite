@@ -33,8 +33,8 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
     /// For each key of ``cssVars`` that came from the file, the token path it came from. Keys
     /// derived rather than read (`ui-lightness-min`/`-max`) have no entry.
     public let sources: [String: String]
-    /// Token paths no template slot uses yet, sorted — type sizes, dark-mode colours, motion,
-    /// components and so on.
+    /// Token paths no template slot uses yet, sorted — dark-mode colours, motion, components and
+    /// so on.
     public let unusedTokens: [String]
     /// Tokens that matched a slot but carried a value the checks refused.
     public let rejected: [Rejection]
@@ -55,6 +55,16 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
     /// What kind of value a slot holds, which decides the check its value must pass.
     enum ValueKind {
         case color, length, fontFamily
+        /// A length where a bare number means pixels, as design.md tools often write a font size
+        /// or a width (`fontSize: 16`); `16` becomes `16px`, which CSS needs.
+        case size
+        /// A line height, written back as a multiplier (`1.5`) or a fixed length. A bare number
+        /// above ``maxLineHeightMultiplier`` is pixels (`lineHeight: 24` beside `fontSize: 16`),
+        /// and `150%` or `1.5em` become `1.5`, so the height follows the body text size rather
+        /// than the root's.
+        case lineHeight
+        /// `none`, or one or more `box-shadow` layers of lengths and colours.
+        case shadow
     }
 
     /// One template slot and the token paths that can fill it, most specific first.
@@ -99,6 +109,40 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
             slots.append(Slot(cssVar: "radius-\(size)", kind: .length, candidates: ["rounded.\(size)"]))
         }
         slots.append(Slot(cssVar: "spacing-unit", kind: .length, candidates: ["spacing.unit", "spacing.base"]))
+        slots += sizeSlots
+        return slots
+    }
+
+    /// Body text size and line height, the three largest heading sizes, two shadows and the page
+    /// width — the template tokens added for #2555's fifth part. They are kept apart from
+    /// ``slots``'s first tokens because a site made before them has no CSS rule that reads them
+    /// (see ``DesignSettingsModel/offersSizes``).
+    static var sizeSlots: [Slot] {
+        var slots = [
+            Slot(cssVar: "font-size-body", kind: .size,
+                 candidates: bodyStyles.map { "typography.\($0).fontSize" } + ["typography.fontSize.body"]),
+            Slot(cssVar: "line-height-body", kind: .lineHeight,
+                 candidates: bodyStyles.map { "typography.\($0).lineHeight" } + ["typography.lineHeight.body"]),
+        ]
+        // Most specific first: `headline-lg` is the spec's name for the page heading, and the
+        // display styles are larger than any heading the template draws outside the hero.
+        let headings: [(level: Int, names: [String])] = [
+            (1, ["headline-lg", "h1", "heading-1"]),
+            (2, ["headline-md", "h2", "heading-2"]),
+            (3, ["headline-sm", "h3", "heading-3"]),
+        ]
+        for heading in headings {
+            slots.append(Slot(cssVar: "font-size-h\(heading.level)", kind: .size,
+                              candidates: heading.names.map { "typography.\($0).fontSize" }))
+        }
+        for size in ["sm", "md"] {
+            slots.append(Slot(cssVar: "shadow-\(size)", kind: .shadow,
+                              candidates: ["shadows.\(size)", "shadow.\(size)", "elevation.\(size)"]))
+        }
+        slots.append(Slot(cssVar: "content-width", kind: .size, candidates: [
+            "layout.content-width", "layout.contentWidth", "layout.max-width", "layout.maxWidth",
+            "layout.container", "spacing.container", "sizes.container",
+        ]))
         return slots
     }
 
@@ -174,7 +218,81 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
             return value
         case .length: return isLength(value) ? value : nil
         case .fontFamily: return fontStack(value)
+        case .size:
+            guard isLength(value), !value.hasPrefix("-") else { return nil }
+            return value.allSatisfy({ $0.isNumber || $0 == "." }) && Double(value) != 0 ? value + "px" : value
+        case .lineHeight:
+            guard isLength(value), !value.hasPrefix("-") else { return nil }
+            if let number = Double(value) {
+                return number > maxLineHeightMultiplier ? value + "px" : value
+            }
+            for (unit, scale) in [("%", 100.0), ("em", 1.0)] where value.hasSuffix(unit) && !value.hasSuffix("rem") {
+                guard let number = Double(value.dropLast(unit.count)) else { return nil }
+                return multiplier(number / scale)
+            }
+            return value
+        case .shadow: return isShadow(value) ? value : nil
         }
+    }
+
+    /// The largest bare number read as a line-height multiplier; a larger one is pixels.
+    static let maxLineHeightMultiplier = 4.0
+
+    /// `number` as a plain multiplier, without a trailing `.0`.
+    static func multiplier(_ number: Double) -> String {
+        let rounded = (number * 10_000).rounded() / 10_000
+        return rounded == rounded.rounded() ? String(Int(rounded)) : String(rounded)
+    }
+
+    /// `none`, or comma-separated `box-shadow` layers: each one 2 to 4 lengths, an optional
+    /// `inset` and at most one colour that passes ``isColor(_:)``. A value can therefore never
+    /// load a URL or reach outside the declaration, and an elevation level such as `3` is
+    /// refused rather than written as a shadow the browser drops.
+    static func isShadow(_ value: String) -> Bool {
+        if value.lowercased() == "none" { return true }
+        guard let layers = splitTopLevel(value, on: ","), !layers.isEmpty else { return false }
+        return layers.allSatisfy(isShadowLayer)
+    }
+
+    /// One `box-shadow` layer; see ``isShadow(_:)``.
+    static func isShadowLayer(_ layer: String) -> Bool {
+        guard let parts = splitTopLevel(layer, on: " ") else { return false }
+        var lengths = 0
+        var colors = 0
+        var insets = 0
+        for part in parts where !part.isEmpty {
+            if part.lowercased() == "inset" {
+                insets += 1
+            } else if isLength(part) {
+                lengths += 1
+            } else if isColor(part) {
+                colors += 1
+            } else {
+                return false
+            }
+        }
+        return (2...4).contains(lengths) && colors <= 1 && insets <= 1
+    }
+
+    /// `value` split on `separator` outside brackets, each part trimmed; `nil` when the
+    /// brackets don't balance.
+    static func splitTopLevel(_ value: String, on separator: Character) -> [String]? {
+        var parts: [String] = []
+        var current = ""
+        var depth = 0
+        for c in value {
+            if c == "(" { depth += 1 }
+            if c == ")" { depth -= 1; if depth < 0 { return nil } }
+            if c == separator, depth == 0 {
+                parts.append(current.trimmingCharacters(in: .whitespaces))
+                current = ""
+            } else {
+                current.append(c)
+            }
+        }
+        guard depth == 0 else { return nil }
+        parts.append(current.trimmingCharacters(in: .whitespaces))
+        return parts
     }
 
     /// Hex, a named colour, or a CSS colour function (`rgb()`, `oklch()`, `color-mix()`, …)
@@ -227,10 +345,10 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
         yellowgreen transparent currentcolor
         """.split(separator: " ").map(String.init))
 
-    /// A number with an optional `px`, `rem`, `em` or `%` unit.
+    /// A number with an optional `px`, `rem`, `em`, `ch` or `%` unit.
     static func isLength(_ value: String) -> Bool {
         var number = Substring(value)
-        for unit in ["rem", "px", "em", "%"] where number.hasSuffix(unit) {
+        for unit in ["rem", "px", "em", "ch", "%"] where number.hasSuffix(unit) {
             number = number.dropLast(unit.count)
             break
         }

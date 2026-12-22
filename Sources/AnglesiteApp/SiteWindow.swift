@@ -808,7 +808,8 @@ struct SiteWindow: View {
                         guard let chat = model.chat else { return }
                         model.chatPresented = true
                         chat.send(SiteWindowModel.healthAssistantPrompt)
-                    }
+                    },
+                    onFixPunctuation: { await model.fixFindingPunctuation($0) }
                 )
                 Button {
                     model.deploySite()
@@ -1186,6 +1187,7 @@ struct SiteWindow: View {
         // Titlebar edited-dot (#1588 Task 17): reflects uncommitted in-memory WYSIWYG ops against
         // the stub backend, not a real git-dirty state — see `WindowEditedStateBridge`'s doc comment.
         .background(WindowEditedStateBridge(isEdited: model.preview.wysiwygCanvas?.hasUncommittedOps ?? false))
+        .background(WindowSheetBridge(model: model))
         // Leading title, free center — the document-style layout (Pages/Freeform). No `.principal`
         // item occupies that center anymore: Editor/Graph/Cleanup are drill-in takeovers reached
         // by opening a file or a Website-menu command, not a toolbar-centered mode switch.
@@ -1402,7 +1404,8 @@ struct SiteWindow: View {
                         model.pendingBlockedFinding = target
                         model.deploy.dismissBlocked()
                     },
-                    onRemoveFile: { await model.removeFindingFile($0) }
+                    onRemoveFile: { await model.removeFindingFile($0) },
+                    onFixPunctuation: { await model.fixFindingPunctuation($0) }
                 ) {
                     model.deploy.dismissBlocked()
                 }
@@ -1553,7 +1556,8 @@ struct SiteWindow: View {
                         model.publish.dismissBlocked()
                     },
                     onRemoveFile: { await model.removeFindingFile($0) },
-                    onSnapshot: { model.publish.publishCurrentFilesOnly() }
+                    onSnapshot: { model.publish.publishCurrentFilesOnly() },
+                    onFixPunctuation: { await model.fixFindingPunctuation($0) }
                 ) {
                     model.publish.dismissBlocked()
                 }
@@ -1569,7 +1573,8 @@ struct SiteWindow: View {
                         model.backup.dismissBlocked()
                     },
                     onRemoveFile: { await model.removeFindingFile($0) },
-                    onSnapshot: { model.backup.backupCurrentFilesOnly() }
+                    onSnapshot: { model.backup.backupCurrentFilesOnly() },
+                    onFixPunctuation: { await model.fixFindingPunctuation($0) }
                 ) {
                     model.backup.dismissBlocked()
                 }
@@ -1723,14 +1728,7 @@ struct SiteWindow: View {
                 deployModel: model.deploy,
                 deploySite: { model.deploySite() },
                 deployUnavailableReason: {
-                    // `deploySite()`'s own `canRunDeploy` guard first — it returns silently, which
-                    // would strand the sheet on "Starting your test…" — then `DeployModel`'s
-                    // token/license/in-flight preconditions, whose sheets can't present over this
-                    // one anyway (#1518 review, I5).
-                    guard model.canRunDeploy else {
-                        return "Your site isn't ready to publish yet. Wait for the preview to finish starting (or for the current task to end), then start your test."
-                    }
-                    return model.deploy.deployUnavailableReason(siteDirectory: statsModel.sourceDirectory)
+                    model.experimentPublishUnavailableReason(sourceDirectory: statsModel.sourceDirectory)
                 },
                 onDone: { model.experimentStatsModel = nil },
                 enterGoalPickMode: {
@@ -1839,13 +1837,13 @@ struct SiteWindow: View {
         }
         // Resuming after going back (#2213 §4): one question, about the site, never about files.
         .alert(
-            "Resume Publishing",
+            ResumeQuestionCopy.title(publishesSite: model.resumeQuestionPublishesSite),
             isPresented: Binding(
                 get: { model.resumeQuestion != nil },
                 set: { if !$0 { model.resumeQuestion = nil } }),
             presenting: model.resumeQuestion
         ) { question in
-            Button("Publish My Newer Changes") { model.publishNewerChanges() }
+            Button("Publish My Newer Changes") { model.publishNewerChanges(question) }
             if question.restoring != nil {
                 Button(ResumeQuestionCopy.keepTitle(question.liveVersionDate)) { model.keepLiveVersionAndEdit() }
             }
@@ -1994,7 +1992,10 @@ struct SiteWindow: View {
                 },
                 exitOverlayMode: {
                     model.preview.webView?.evaluateJavaScript("window.anglesite?._exitPlacementMode?.()")
-                }
+                },
+                closestMatcher: EffectClosestMatcher.onDevice(
+                    siteID: site.id, siteDirectory: site.sourceDirectory,
+                    log: { await LogCenter.shared.append(source: "effects", stream: .stderr, text: $0) })
             )
         }
         .sheet(isPresented: $bindableModel.micropubConnectPresented) {

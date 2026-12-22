@@ -30,6 +30,13 @@ public enum EarlierVersions {
         return entries.last { $0.versionID == newest.restoredFrom && $0.origin != .wentBack } ?? newest
     }
 
+    /// Whether the newest publish is a go-back, so the site's files may hold newer work than
+    /// visitors see. While publishing is paused after one, Resume Publishing and Publish Site ask
+    /// first (``ResumeDecision``, #2486).
+    public static func isGoneBack(in entries: [PublishHistoryEntry]) -> Bool {
+        entries.last?.origin == .wentBack
+    }
+
     /// The list, newest first. A `wentBack` entry isn't a row of its own: it marks the row it
     /// copied as live, so the list shows versions the owner chose, not copies. Rows that can't
     /// be gone back to (no verified file list) are left out, except the live one, which is

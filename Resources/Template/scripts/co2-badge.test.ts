@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, chmodSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import co2Badge, {
   CO2_PLACEHOLDER,
@@ -119,6 +119,76 @@ test("patchDist: passes green hosting through to the estimate when GREEN_HOST_VE
   const notGreenResult = Number(readFileSync(page, "utf-8").match(/~(\d+\.\d{2})g/)![1]);
 
   assert.ok(greenResult < notGreenResult, "green hosting should produce a lower estimate");
+});
+
+/// The grams patchDist writes into `index.html` for a dist/ holding `files` (a number is a file of
+/// that many bytes).
+function patchedGrams(files: Record<string, string | number>, configPath?: string): string {
+  const dist = makeTempDist();
+  for (const [path, contents] of Object.entries(files)) {
+    mkdirSync(dirname(join(dist, path)), { recursive: true });
+    writeFileSync(join(dist, path), typeof contents === "number" ? Buffer.alloc(contents) : contents);
+  }
+  patchDist(dist, configPath);
+  return readFileSync(join(dist, "index.html"), "utf-8").match(/~(\d+\.\d{2})g CO2/)![1];
+}
+
+const badge = `~${CO2_PLACEHOLDER}g CO2`;
+
+test("patchDist: the estimate covers the page's stylesheets, scripts and images, not only its HTML", () => {
+  const html = `<link rel="stylesheet" href="/a.css"><script src="/b.js"></script><img src="/c.jpg">${badge}`;
+  const grams = patchedGrams({ "index.html": html, "a.css": 200_000, "b.js": 300_000, "c.jpg": 1_500_000 });
+  assert.equal(grams, formatGrams(estimateGramsPerByte(estimatedFinalByteLength(html) + 2_000_000, false)));
+  assert.ok(Number(grams) > Number(patchedGrams({ "index.html": html })), "assets should raise the estimate");
+});
+
+test("patchDist: a nested page's relative references resolve against that page", () => {
+  const dist = makeTempDist();
+  mkdirSync(join(dist, "blog", "hello"), { recursive: true });
+  writeFileSync(join(dist, "blog", "hero.jpg"), Buffer.alloc(2_000_000));
+  const page = join(dist, "blog", "hello", "index.html");
+  const html = `<img src="../hero.jpg">${badge}`;
+  writeFileSync(page, html);
+
+  patchDist(dist);
+
+  const expected = formatGrams(estimateGramsPerByte(estimatedFinalByteLength(html) + 2_000_000, false));
+  assert.ok(readFileSync(page, "utf-8").includes(`~${expected}g CO2`));
+});
+
+test("patchDist: lazy-loaded and off-site images stay out of the estimate, as in the page-weight audit", () => {
+  const html = `<img src="/big.jpg" loading="lazy"><img src="https://cdn.example.net/big.jpg">${badge}`;
+  assert.equal(patchedGrams({ "index.html": html, "big.jpg": 2_000_000 }), formatGrams(estimateGramsPerByte(estimatedFinalByteLength(html), false)));
+});
+
+test("patchDist: an absolute link to the site's own DOMAIN counts as one of its assets", () => {
+  const configPath = join(mkdtempSync(join(tmpdir(), "co2-badge-config-")), ".site-config");
+  writeFileSync(configPath, "DOMAIN=example.com\n");
+  const html = `<img src="https://example.com/big.jpg">${badge}`;
+  const expected = formatGrams(estimateGramsPerByte(estimatedFinalByteLength(html) + 2_000_000, false));
+  assert.equal(patchedGrams({ "index.html": html, "big.jpg": 2_000_000 }, configPath), expected);
+});
+
+test("patchDist: warns once and falls back to the HTML alone when dist/ can't be listed", { skip: process.getuid?.() === 0 }, () => {
+  const dist = makeTempDist();
+  const pages = [join(dist, "index.html"), join(dist, "about.html")];
+  for (const page of pages) writeFileSync(page, `<html><body>${FILLER}${badge}</body></html>`);
+  const locked = join(dist, "locked");
+  mkdirSync(locked);
+  chmodSync(locked, 0o000); // root ignores this, hence the skip above
+
+  const originalWarn = console.warn;
+  const warnings: unknown[][] = [];
+  console.warn = (...args: unknown[]) => warnings.push(args);
+  try {
+    assert.doesNotThrow(() => patchDist(dist));
+  } finally {
+    console.warn = originalWarn;
+    chmodSync(locked, 0o755);
+  }
+
+  assert.equal(warnings.filter((args) => String(args[0]).includes("HTML only")).length, 1, "expected one warning, not one per page");
+  for (const page of pages) assert.match(readFileSync(page, "utf-8"), /~\d+\.\d{2}g CO2/);
 });
 
 test("patchDist: warns and continues past an unreadable file rather than throwing", { skip: process.getuid?.() === 0 }, () => {

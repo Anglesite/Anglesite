@@ -165,19 +165,24 @@ import AnglesiteTestSupport
         // Windows scaled up for load tolerance: this is inherently sleep-based (proving an
         // absence isn't event-driven), but generous enough not to flake under CI scheduling
         // delay while still catching a real "keeps firing forever" regression.
-        try await Task.sleep(for: .milliseconds(500))
+        try await Task.sleep(for: .milliseconds(500))  // sleep-is-subject: let a straggler `onMiss` land; there is no event for it
         let countAtClose = counter.latest ?? 0
-        try await Task.sleep(for: .seconds(3))
+        try await Task.sleep(for: .seconds(3))  // sleep-is-subject: negative assertion, no event to wait for
         #expect(counter.latest == countAtClose)
     }
 
     @Test(.timeLimit(.minutes(1)))
     func cancellingTaskStopsHeartbeat() async throws {
         let pair = InProcessP2PPair.make()
-        let heartbeat = ControlHeartbeat(connection: pair.a, interval: .milliseconds(20), missLimit: 1) { _ in }
+        let firstMiss = MissSignal(target: 1)
+        let heartbeat = ControlHeartbeat(connection: pair.a, interval: .milliseconds(20), missLimit: 1) { _ in
+            Task { await firstMiss.record() }
+        }
         let heartbeatTask = Task { await heartbeat.run() }
 
-        try await Task.sleep(for: .milliseconds(50))
+        // Cancel a heartbeat known to be running: no responder is wired to `pair.b`, so the first
+        // miss proves the ping loop has gone round.
+        try await waitUntil("the first miss", timeout: .seconds(15)) { await firstMiss.reached }
         heartbeatTask.cancel()
 
         // Bounded generously (liveness, not latency) — see `closingConnectionStops...` above.

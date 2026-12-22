@@ -43,6 +43,7 @@ final class DomainConfigAuditModel {
     private let keychain: any SecretStore
     private let resolutionProbe: any DomainResolutionProbing
     private let servedHeadersProbe: any ServedHeadersProbing
+    private let certificateProbe: any TLSCertificateProbing
     private var inFlight: Task<Void, Never>?
 
     private var currentSite: CurrentSite?
@@ -52,13 +53,15 @@ final class DomainConfigAuditModel {
         writer: any CloudflareWriting = HTTPCloudflareClient(),
         keychain: any SecretStore = KeychainStore(),
         resolutionProbe: any DomainResolutionProbing = SystemDomainResolutionProbe(),
-        servedHeadersProbe: any ServedHeadersProbing = HTTPServedHeadersProbe()
+        servedHeadersProbe: any ServedHeadersProbing = HTTPServedHeadersProbe(),
+        certificateProbe: any TLSCertificateProbing = SystemTLSCertificateProbe()
     ) {
         self.reader = reader
         self.writer = writer
         self.keychain = keychain
         self.resolutionProbe = resolutionProbe
         self.servedHeadersProbe = servedHeadersProbe
+        self.certificateProbe = certificateProbe
     }
 
     /// Threaded from `SiteWindowModel.loadAndStart`, mirroring `HardenModel.configure(site:)`.
@@ -185,12 +188,14 @@ final class DomainConfigAuditModel {
 
             async let apexResolution = resolutionProbe.resolve(host: domain)
             async let wwwResolution = resolutionProbe.resolve(host: "www.\(domain)")
+            async let certificate = certificateProbe.probe(host: domain)
 
             let state = try await reader.zoneState(zoneID: zoneID, domain: domain, apiToken: token)
             let records = try await reader.listDNSRecords(zoneID: zoneID, apiToken: token)
             let findings = DomainConfigAudit.evaluate(
                 declared: declared, live: state, liveDNSRecords: records, domain: domain)
                 + DomainResolutionAudit.evaluate(domain: domain, apex: await apexResolution, www: await wwwResolution)
+                + TLSCertificateAudit.evaluate(domain: domain, result: await certificate)
                 + (await servedHeaderFindings(declared: declared, domain: domain, sourceDirectory: sourceDirectory))
             let planItems = findings.compactMap { finding -> DomainConfigReconcileItem? in
                 guard case .autoApply(let item) = finding.remediation else { return nil }

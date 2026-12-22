@@ -34,8 +34,10 @@ export interface Issue {
  * - `ignore-file`: add `file` to `.gitignore` and stop tracking it, so it is never pushed.
  * - `mailto-link`: make the email at `location` a `mailto:` link, which this scan accepts as
  *   published on purpose.
+ * - `typeset-source`: fix the plain punctuation in the Markdown `file` itself
+ *   (`scripts/typography-check.ts --fix`, #2557). Only on the opt-in `typography-source` warning.
  */
-export type IssueFix = "ignore-file" | "mailto-link";
+export type IssueFix = "ignore-file" | "mailto-link" | "typeset-source";
 
 /** A 1-based line and column (UTF-16 code units, as JavaScript counts them) plus a masked excerpt. */
 export interface IssueLocation {
