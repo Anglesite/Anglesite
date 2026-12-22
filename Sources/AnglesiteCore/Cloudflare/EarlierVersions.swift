@@ -41,6 +41,22 @@ public enum EarlierVersions {
         }
     }
 
+    /// What a publish changed, as its row says it.
+    public enum Changes: Sendable, Equatable {
+        /// The pages whose files changed, as routes. Empty when none did.
+        case pages([String])
+        /// A server-rendered (EmDash) site: its pages aren't files, so which ones changed isn't
+        /// known, and its articles aren't part of a publish. What a publish carries is the
+        /// site's design and code (#2484).
+        case designOrCode
+    }
+
+    /// What `entry` changed, or `nil` when there was nothing to compare it against.
+    public static func changes(in entry: PublishHistoryEntry, serverRendered: Bool) -> Changes? {
+        guard let pages = entry.changedPages else { return nil }
+        return serverRendered ? .designOrCode : .pages(pages)
+    }
+
     /// The pages going from `live` back to `chosen` would change, as routes (`/`, `/menu/`):
     /// what the owner's site "will lose". `nil` when either file list is unknown.
     public static func pagesChanged(goingBackTo chosen: AssetManifest?, from live: AssetManifest?) -> [String]? {

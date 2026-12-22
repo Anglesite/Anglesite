@@ -48,6 +48,24 @@ struct EarlierVersionsTests {
         #expect(EarlierVersions.pagesChanged(goingBackTo: nil, from: live) == nil)
     }
 
+    @Test("a row names the changed pages, or on an EmDash site says design or code changed (#2484)")
+    func changes() {
+        func published(changedPages: [String]?) -> PublishHistoryEntry {
+            var publish = entry("v2")
+            publish.changedPages = changedPages
+            return publish
+        }
+        #expect(EarlierVersions.changes(in: published(changedPages: ["/menu/"]), serverRendered: false) == .pages(["/menu/"]))
+        #expect(EarlierVersions.changes(in: published(changedPages: []), serverRendered: false) == .pages([]))
+        #expect(EarlierVersions.changes(in: published(changedPages: ["/404.html"]), serverRendered: true) == .designOrCode)
+        #expect(EarlierVersions.changes(in: published(changedPages: []), serverRendered: true) == .designOrCode,
+                "no changed files doesn't mean no changed pages")
+        for serverRendered in [false, true] {
+            #expect(EarlierVersions.changes(in: published(changedPages: nil), serverRendered: serverRendered) == nil,
+                    "nothing to compare the first publish against")
+        }
+    }
+
     @Test("page names from routes", arguments: [
         ("/", nil), ("/menu/", "Menu"), ("/our-menu/", "Our menu"), ("/blog/first_post/", "First post"), ("/404.html", "404"),
     ] as [(String, String?)])
