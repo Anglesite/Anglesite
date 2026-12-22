@@ -3,6 +3,9 @@ import Foundation
 @testable import AnglesiteCore
 
 @Suite struct ContainerEditExportTests {
+    /// Its own path per test: a failed save is remembered by `Source/` path and tried again.
+    private let source = URL(fileURLWithPath: "/tmp/source-\(UUID().uuidString)")
+
     @Test func isPlausibleCommitAcceptsSevenToSixtyFourHexChars() {
         #expect(ContainerEditExport.isPlausibleCommit("abc1234"))
         #expect(ContainerEditExport.isPlausibleCommit(String(repeating: "a", count: 64)))
@@ -45,7 +48,7 @@ import Foundation
             commit: "abcdef0",
             siteID: "site-1",
             control: control,
-            sourceDirectory: URL(fileURLWithPath: "/tmp/source"),
+            sourceDirectory: source,
             onLog: { line, stream in loggedLines.append((line, stream)) },
             importBundle: { (bundle: URL, commit: String, source: URL) async throws -> Void in
                 imported = (bundle, commit, source)
@@ -54,7 +57,7 @@ import Foundation
         )
 
         #expect(imported?.commit == "abcdef0123456789abcdef0123456789abcdef01")
-        #expect(imported?.source == URL(fileURLWithPath: "/tmp/source"))
+        #expect(imported?.source == source)
         #expect(loggedLines.contains { $0.0.contains("persisted") && $0.1 == .stdout })
         #expect(await control.lastArgv?.contains("abcdef0") == true)
     }
@@ -64,7 +67,7 @@ import Foundation
         await #expect(throws: SiteRuntimePersistenceError.self) {
             try await ContainerEditExport.exportAndImport(
                 commit: "abcdef0", siteID: "site-1", control: control,
-                sourceDirectory: URL(fileURLWithPath: "/tmp/source"),
+                sourceDirectory: source,
                 onLog: { _, _ in }, importBundle: { _, _, _ in Issue.record("must not import on exec failure") })
         }
     }
@@ -74,7 +77,7 @@ import Foundation
         await #expect(throws: SiteRuntimePersistenceError.self) {
             try await ContainerEditExport.exportAndImport(
                 commit: "abcdef0", siteID: "site-1", control: control,
-                sourceDirectory: URL(fileURLWithPath: "/tmp/source"),
+                sourceDirectory: source,
                 onLog: { _, _ in }, importBundle: { _, _, _ in Issue.record("must not import on malformed stdout") })
         }
     }
@@ -89,7 +92,7 @@ import Foundation
         await #expect(throws: SiteRuntimePersistenceError.self) {
             try await ContainerEditExport.exportAndImport(
                 commit: "abcdef0", siteID: "site-1", control: control,
-                sourceDirectory: URL(fileURLWithPath: "/tmp/source"),
+                sourceDirectory: source,
                 onLog: { line, stream in loggedLines.append((line, stream)) },
                 importBundle: { _, _, _ in throw SiteRuntimePersistenceError.syncFailed("nope") })
         }

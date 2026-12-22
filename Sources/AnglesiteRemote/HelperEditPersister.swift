@@ -23,8 +23,9 @@ import os.log
 /// files onto whatever the host's `HEAD` is, refusing only where an edited file itself changed
 /// there. Such a refusal sets the edit aside — `ContainerEditExport` keeps a copy in the site's
 /// `Config/` and puts the guest's files back — and the reply carries the owner-facing message
-/// as is. Unlike `LocalContainerSiteRuntime`, this helper has no host-to-guest sync, so the
-/// guest's files go back to the guest's own `HEAD` rather than to the host's newest version.
+/// as is. The host's versions of those files are then copied into the guest, as
+/// `LocalContainerSiteRuntime` does, so the next edit starts from what the site has now (#2591).
+/// That's the only host-to-guest sync here: nothing watches `Source/` for other changes.
 public actor HelperEditPersister {
     private static let logger = os.Logger(subsystem: "io.dwk.anglesite.remote", category: "HelperEditPersister")
 
@@ -91,12 +92,47 @@ public actor HelperEditPersister {
             // injected `onLog` (e.g. a debug pane) would see.
             onLog(logLine, .stderr)
             // A set-aside (#2251) already explains itself to the owner: not saved, a copy kept.
-            let isSetAside = (error as? SiteRuntimePersistenceError)?.isSetAside == true
+            var isSetAside = false
+            if case .setAside(let paths, _)? = error as? SiteRuntimePersistenceError {
+                isSetAside = true
+                await copyFromHost(paths)
+            }
             return Self.errorResponse(
                 replacing: reply,
                 message: isSetAside
                     ? error.localizedDescription
                     : "the edit applied but could not be saved to Source: \(error.localizedDescription)")
+        }
+    }
+
+    /// Puts the host's versions of `paths` into the guest. Best effort: a failure is logged, and
+    /// leaves the guest with an older version, which the next edit is then refused for again.
+    private func copyFromHost(_ paths: [String]) async {
+        let control = self.control, siteID = self.siteID, onLog = self.onLog
+        do {
+            let outcome = try await HostSourceSync.run(
+                paths: paths.sorted(), sourceDirectory: sourceDirectory, lastSynced: [:]
+            ) { argv in
+                try await control.exec(
+                    siteID: siteID, argv: argv, environment: [:],
+                    workingDirectory: HostSourceSync.guestWorkingDirectory,
+                    onOutput: { line, stream in
+                        // Script stdout is data, not log.
+                        guard stream == .stderr else { return }
+                        onLog(line, stream)
+                    })
+            }
+            if outcome.skippedUnsavedGuestWork {
+                onLog("didn't copy the site's version of \(paths.sorted().joined(separator: ", ")) into the preview, which has other unsaved work", .stderr)
+            }
+            if let failure = outcome.catchUpFailure {
+                onLog("couldn't bring the preview up to date with the site: \(failure)", .stderr)
+            }
+            for path in outcome.conflicts + outcome.failed + outcome.tooLarge + outcome.unsafe + outcome.ignored {
+                onLog("couldn't copy the site's version of \(path) into the preview", .stderr)
+            }
+        } catch {
+            onLog("couldn't copy the site's files into the preview: \(error)", .stderr)
         }
     }
 

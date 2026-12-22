@@ -15,38 +15,5 @@
 # Do not add new entries here to silence a fresh violation — mark the line instead
 # (`// sleep-is-subject`) with a comment explaining why, matching the existing style in the
 # suites #1810 already migrated. This baseline is a one-time debt snapshot, not an escape hatch.
-Tests/AnglesiteCoreTests/ACPClientTests.swift	try await Task.sleep(nanoseconds: .max)
-Tests/AnglesiteCoreTests/AvatarLoaderTests.swift	try? await Task.sleep(for: .milliseconds(100))
-Tests/AnglesiteCoreTests/CMSModeLiveE2ETests.swift	try await Task.sleep(nanoseconds: 3_000_000_000)
-Tests/AnglesiteCoreTests/ContainerAuditExecutorTests.swift	try await Task.sleep(for: .seconds(3600))
-Tests/AnglesiteCoreTests/ContainerDeployExecutorTests.swift	try await Task.sleep(for: .seconds(3600))
-Tests/AnglesiteCoreTests/DeployCommandTests.swift	try? await Task.sleep(for: .milliseconds(50))
-Tests/AnglesiteCoreTests/E2EServerReadinessTests.swift	try await Task.sleep(nanoseconds: 50_000_000)
-Tests/AnglesiteCoreTests/E2EServerReadinessTests.swift	while true { try await Task.sleep(nanoseconds: 50_000_000) }
-Tests/AnglesiteCoreTests/ExternalLLMBackendTests.swift	fatalError("unreachable — Task.sleep(nanoseconds: .max) never returns normally")
-Tests/AnglesiteCoreTests/ExternalLLMBackendTests.swift	try await Task.sleep(nanoseconds: .max)
-Tests/AnglesiteCoreTests/FoundationModelAssistantTests.swift	try await Task.sleep(for: .seconds(1))
-Tests/AnglesiteCoreTests/GitIdentityTests.swift	try await Task.sleep(for: .milliseconds(20))
-Tests/AnglesiteCoreTests/InotifyFileWatcherTests.swift	try? await Task.sleep(nanoseconds: 1_000_000_000)
-Tests/AnglesiteCoreTests/InotifyFileWatcherTests.swift	try? await Task.sleep(nanoseconds: 200_000_000)
-Tests/AnglesiteCoreTests/InotifyFileWatcherTests.swift	try? await Task.sleep(nanoseconds: 2_000_000_000)
-Tests/AnglesiteIntentsTests/SiteEntityUbiquityDiscoveryTests.swift	try await Task.sleep(for: .milliseconds(150))
-Tests/AnglesiteP2PTests/CloudKitPairingServiceTests.swift	try await Task.sleep(for: .milliseconds(100))
-Tests/AnglesiteP2PTests/CloudKitPairingServiceTests.swift	try await Task.sleep(for: .milliseconds(50))
-Tests/AnglesiteP2PTests/CloudKitPairingServiceTests.swift	try? await Task.sleep(for: timeout)
-Tests/AnglesiteP2PTests/CloudKitSignalingChannelTests.swift	try await Task.sleep(for: .seconds(3))
-Tests/AnglesiteP2PTests/CloudKitSignalingChannelTests.swift	try? await Task.sleep(for: .seconds(5))
-Tests/AnglesiteP2PTests/FetchBridgeTests.swift	try await Task.sleep(for: .seconds(60)) // cancelled when serverTask is torn down
-Tests/AnglesiteP2PTests/FileSignalingChannelTests.swift	try await Task.sleep(for: .milliseconds(150))
-Tests/AnglesiteP2PTests/FileSignalingChannelTests.swift	try? await Task.sleep(for: timeout)
-Tests/AnglesiteP2PTests/HMRRelayTests.swift	try await Task.sleep(for: .milliseconds(50))
-Tests/AnglesiteP2PTests/HMRRelayTests.swift	try await Task.sleep(for: .milliseconds(500))
-Tests/AnglesiteP2PTests/HMRRelayTests.swift	try await Task.sleep(for: .seconds(3))
-Tests/AnglesiteP2PTests/PresenceHeartbeatWriterTests.swift	try await Task.sleep(for: .seconds(2))
-Tests/AnglesiteP2PTests/SignedSignalingChannelTests.swift	group.addTask { try? await Task.sleep(for: .milliseconds(300)); return nil }
-Tests/AnglesiteP2PTests/TwoProcessE2ETests.swift	try await Task.sleep(for: .milliseconds(100))
-Tests/AnglesiteRemoteTests/HelperContainerE2ETests.swift	try await Task.sleep(for: .milliseconds(500))
-Tests/AnglesiteRemoteTests/HelperContainerE2ETests.swift	try? await Task.sleep(for: .milliseconds(100))
-Tests/AnglesiteRemoteTests/HelperContainerE2ETests.swift	try? await Task.sleep(for: .milliseconds(250))
-Tests/AnglesiteRemoteTests/HelperContainerE2ETests.swift	try? await Task.sleep(for: .milliseconds(500))
-Tests/AnglesiteRemoteTests/HelperContainerE2ETests.swift	try? await Task.sleep(for: timeout)
+#
+# Empty since #1810 closed out: every sleep under Tests/ is marked or gone. Keep it empty.

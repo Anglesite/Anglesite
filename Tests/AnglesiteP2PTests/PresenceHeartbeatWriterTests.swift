@@ -1,20 +1,19 @@
 import Testing
 import Foundation
+import AnglesiteTestSupport
 @testable import AnglesiteP2P
 
 @Suite
 struct PresenceHeartbeatWriterTests {
     @Test func writesImmediatelyOnStart() async throws {
-        // A 3600s interval means there is zero risk of a second write sneaking into any
-        // human-scale wait window, no matter how loaded the CI runner is — unlike
-        // `writesAgainAfterInterval` below, widening this margin can't introduce flakiness in
-        // either direction, so a generous plain sleep (rather than event-driven waiting) is both
-        // simpler and safe here.
+        // A 3600s interval means the only write that can happen here is the immediate one, however
+        // loaded the CI runner is.
         let writes = LockedArray<Date>()
         let writer = PresenceHeartbeatWriter(save: { date in writes.append(date) }, interval: .seconds(3600))
         let task = Task { await writer.run() }
-        try await Task.sleep(for: .seconds(2))
+        try await waitUntil("the immediate write") { writes.count >= 1 }
         task.cancel()
+        await task.value
         #expect(writes.count == 1)
     }
 
@@ -41,7 +40,7 @@ struct PresenceHeartbeatWriterTests {
     }
 }
 
-/// Thread-safe append-only collector for `writesImmediatelyOnStart`'s timing assertion.
+/// Thread-safe append-only collector for `writesImmediatelyOnStart`'s count assertion.
 final class LockedArray<T>: @unchecked Sendable {
     private let lock = NSLock()
     private var values: [T] = []
