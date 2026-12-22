@@ -369,9 +369,16 @@ enum OwnerFacingCopy {
     /// tool (Domain, Harden, AI Search, Onion Routing, Domain Config Audit, email security) so
     /// they no longer each carry their own "Zone not found… Zone Read permission" copy. The
     /// technical reading goes in `detail`, for the sheet's Details disclosure (D1, #1963).
-    static func addressNotOnAccount(_ domain: String) -> Failure {
+    ///
+    /// A step that can say what is safe (Harden, Domain Config Audit, Onion Routing) passes it
+    /// as `safe`, and it goes between what happened and the next step. All callers share this
+    /// one source, so their words and detail can't drift apart.
+    static func addressNotOnAccount(_ domain: String, safe: String? = nil) -> Failure {
         Failure(
-            summary: String(localized: "Anglesite can't find \(domain) in your Cloudflare account. Check the spelling. If the address is new, add it to Cloudflare first, or sign in again in Settings."),
+            summary: OwnerPhrasing.compose(
+                happened: String(localized: "Anglesite can't find \(domain) in your Cloudflare account."),
+                safe: safe,
+                next: String(localized: "Check the spelling. If the address is new, add it to Cloudflare first, or sign in again in Settings.")),
             detail: "No Cloudflare zone named \"\(domain)\" is visible to the stored API token (zone lookup returned nothing). The token needs Zone:Read on that zone.")
     }
 
