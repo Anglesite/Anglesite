@@ -102,13 +102,13 @@ public struct CommunityActorResolver: Sendable {
         if let url = URL(string: trimmed), let scheme = url.scheme, url.host != nil,
            ["http", "https"].contains(scheme.lowercased()) {
             try Self.requireHTTPS(url)
-            return try await fetchActor(at: url, handle: nil)
+            return try await fetchActor(at: url, handle: nil).actor
         }
         guard let (name, host) = Self.parseHandle(trimmed) else {
             throw CommunityActorResolverError.invalidHandle
         }
-        let actorURL = try await webfingerResolve(name: name, host: host)
-        return try await fetchActor(at: actorURL, handle: DisplayString.safe("@\(name)@\(host)"))
+        let actorURL = try await webfingerResolve(name: name, host: host).url
+        return try await fetchActor(at: actorURL, handle: DisplayString.safe("@\(name)@\(host)")).actor
     }
 
     /// Resolves owner input to an account's actor IRI alone, for the "Moved from" list (#2568).
@@ -118,8 +118,11 @@ public struct CommunityActorResolver: Sendable {
     /// refuses unsigned actor fetches (Mastodon's "authorized fetch"). A pasted profile address
     /// (with or without `https://`) can only be turned into the `id` by fetching the document.
     ///
+    /// Returns the IRI as the server wrote it. Peers compare `alsoKnownAs` as an exact string, and
+    /// a `URL` would respell one that isn't plain ASCII (`…/josé` as `…/jos%C3%A9`).
+    ///
     /// - Throws: ``CommunityActorResolverError``, on the same terms as ``resolve(_:)``.
-    public func resolveActorID(_ input: String) async throws -> URL {
+    public func resolveActorID(_ input: String) async throws -> String {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.contains("/") {
             let address = trimmed.contains("://") ? trimmed : "https://\(trimmed)"
@@ -127,12 +130,12 @@ public struct CommunityActorResolver: Sendable {
                 throw CommunityActorResolverError.invalidHandle
             }
             try Self.requireHTTPS(url)
-            return try await fetchActor(at: url, handle: nil).actorID
+            return try await fetchActor(at: url, handle: nil).id
         }
         guard let (name, host) = Self.parseHandle(trimmed) else {
             throw CommunityActorResolverError.invalidHandle
         }
-        return try await webfingerResolve(name: name, host: host)
+        return try await webfingerResolve(name: name, host: host).href
     }
 
     /// Strips an optional leading `@`/`!` sigil, then splits on the *last* `@` so a name segment
@@ -149,7 +152,8 @@ public struct CommunityActorResolver: Sendable {
         return (name, host)
     }
 
-    private func webfingerResolve(name: String, host: String) async throws -> URL {
+    /// The account's actor address, both parsed and as the webfinger answer spells it.
+    private func webfingerResolve(name: String, host: String) async throws -> (url: URL, href: String) {
         var components = URLComponents()
         components.scheme = "https"
         components.host = host
@@ -188,10 +192,11 @@ public struct CommunityActorResolver: Sendable {
             throw CommunityActorResolverError.noActorLink
         }
         try Self.requireHTTPS(actorURL)
-        return actorURL
+        return (url: actorURL, href: href)
     }
 
-    private func fetchActor(at url: URL, handle: String?) async throws -> ResolvedCommunityActor {
+    /// The actor at `url`, with its `id` as the document spells it.
+    private func fetchActor(at url: URL, handle: String?) async throws -> (actor: ResolvedCommunityActor, id: String) {
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.setValue(ActivityPubFollowersClient.acceptHeader, forHTTPHeaderField: "Accept")
@@ -231,13 +236,14 @@ public struct CommunityActorResolver: Sendable {
             try Self.requireHTTPS(actorID)
             let outboxURL = dto.outbox.flatMap(URL.init(string:))
                 .flatMap { ActorProfileFetcher.isHTTPS($0) ? $0 : nil }
-            return ResolvedCommunityActor(
+            let actor = ResolvedCommunityActor(
                 actorID: actorID,
                 outboxURL: outboxURL,
                 type: dto.type,
                 preferredUsername: dto.preferredUsername.map(DisplayString.safe),
                 name: dto.name.map(DisplayString.safe),
                 handle: handle)
+            return (actor: actor, id: dto.id)
         } catch let error as CommunityActorResolverError {
             throw error
         } catch {

@@ -33,21 +33,22 @@ public enum MovedFromAccounts {
             .filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 
-    /// Whether the app may add `actor` to the list: an absolute `https` IRI with no comma, which
-    /// would split it in two. A legal IRI can hold a comma, but it can't be escaped here: peers
-    /// compare IRIs as exact strings.
-    public static func canList(_ actor: URL) -> Bool {
-        actor.scheme?.lowercased() == "https" && actor.host?.isEmpty == false
-            && !actor.absoluteString.contains(",")
-            && WorkerComposition.isSafeTomlStringValue(actor.absoluteString)
+    /// Whether the app may add `actor` to the list: an absolute `https` IRI with no spaces, and no
+    /// comma, which would split it in two. A legal IRI can hold a comma, but it can't be escaped
+    /// here: peers compare IRIs as exact strings.
+    public static func canList(_ actor: String) -> Bool {
+        guard let url = URL(string: actor), url.scheme?.lowercased() == "https", url.host?.isEmpty == false
+        else { return false }
+        return !actor.contains(",") && !actor.contains(where: \.isWhitespace)
+            && WorkerComposition.isSafeTomlStringValue(actor)
     }
 
     /// `contents` with `actor` added to the end of the list; unchanged when it is already there or
     /// ``canList(_:)`` refuses it.
-    public static func adding(_ actor: URL, to contents: String) -> String {
+    public static func adding(_ actor: String, to contents: String) -> String {
         let current = entries(in: contents)
-        guard canList(actor), !current.contains(actor.absoluteString) else { return contents }
-        return writing(current + [actor.absoluteString], to: contents)
+        guard canList(actor), !current.contains(actor) else { return contents }
+        return writing(current + [actor], to: contents)
     }
 
     /// `contents` without `entry`, and without the whole ``configKey`` line once the list is empty;
