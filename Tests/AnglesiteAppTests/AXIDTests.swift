@@ -57,6 +57,7 @@ struct AXIDTests {
         #expect(AXID.settingsSafariMCPBridgePort == "settings.safariMCPBridge.port")
         #expect(AXID.settingsSafariMCPBridgeStatus == "settings.safariMCPBridge.status")
         #expect(AXID.settingsTypographyToggle == "settings.typography.enabled")
+        #expect(AXID.settingsTypographySourceCheck == "settings.typography.sourceCheck")
     }
 
     /// Per-rule Typography ids (#2557) embed polytypo's rule id verbatim, hyphens included.

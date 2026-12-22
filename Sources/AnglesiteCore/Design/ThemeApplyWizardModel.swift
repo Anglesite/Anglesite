@@ -310,7 +310,7 @@ public final class ThemeApplyWizardModel: Identifiable {
                 brandSummary: theme.blurb,
                 sourceLabel: "Built-in theme: \(theme.name)",
                 designContextMarkdown: DesignContextDocument.render(
-                    axes: nil, cssVars: cssVars,
+                    axes: nil, cssVars: DesignApplyService.designContextVars(cssVars, sourceDirectory: package.sourceURL),
                     brandVoicePreamble: BrandVoiceGuidance.preamble(conventions: nil, businessType: businessType),
                     freedesignmdSystem: nil, appliedThemeOrPackID: theme.id
                 ),
@@ -344,7 +344,7 @@ public final class ThemeApplyWizardModel: Identifiable {
                 brandSummary: description ?? "Applied from freedesignmd.com/system/\(slug).",
                 sourceLabel: "freedesignmd: \(slug)",
                 designContextMarkdown: DesignContextDocument.render(
-                    axes: nil, cssVars: [:],
+                    axes: nil, cssVars: DesignApplyService.designContextVars([:], sourceDirectory: package.sourceURL),
                     brandVoicePreamble: BrandVoiceGuidance.preamble(conventions: nil, businessType: businessType),
                     freedesignmdSystem: pickedSystem, appliedThemeOrPackID: nil
                 ),

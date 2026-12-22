@@ -1128,12 +1128,9 @@ struct DeployCommandTests {
 
     /// Poll `center` for a marker line up to `timeout`. Returns true once it appears.
     private func waitForMarker(_ marker: String, in center: LogCenter, timeout: Duration = .seconds(3)) async -> Bool {
-        let deadline = ContinuousClock.now.advanced(by: timeout)
-        while ContinuousClock.now < deadline {
-            if await center.snapshot().contains(where: { $0.text.contains(marker) }) { return true }
-            try? await Task.sleep(for: .milliseconds(50))
-        }
-        return false
+        (try? await waitUntil("marker '\(marker)'", timeout: timeout) {
+            await center.snapshot().contains { $0.text.contains(marker) }
+        }) != nil
     }
 
     /// Budget for observing the fixture's readiness marker — a "has the wrangler step started

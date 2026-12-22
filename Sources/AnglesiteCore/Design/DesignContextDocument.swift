@@ -8,7 +8,7 @@ import Foundation
 /// (#2555): the tokens sit in YAML front matter, named so ``DesignDocumentParser`` and
 /// ``DesignDocumentTokenMapping`` read them straight back into the same `global.css` values, and
 /// the prose sections use the spec's headings in its order (Overview, Colors, Typography, Layout,
-/// Shapes, Voice & Content Strategy). `Colors` and `Typography` are also
+/// Elevation & Depth, Shapes, Voice & Content Strategy). `Colors` and `Typography` are also
 /// [Impeccable](https://impeccable.style/docs)'s headings, so its commands keep reading the file.
 /// Pure string rendering — no I/O — so it's unit-testable without a filesystem; writing (and the
 /// hand-authored-file gate) is ``DesignApplyService``'s job, same division of labor as
@@ -79,7 +79,7 @@ public enum DesignContextDocument {
             sections.append((["## Overview"] + overview).joined(separator: "\n\n"))
         }
 
-        let colorRows = tokenRows(cssVars, prefix: "color-")
+        let colorRows = tokenRows(cssVars, prefixes: ["color-"])
         if !colorRows.isEmpty {
             sections.append("""
             ## Colors
@@ -94,7 +94,7 @@ public enum DesignContextDocument {
             """)
         }
 
-        let typeRows = tokenRows(cssVars, prefix: "font-")
+        let typeRows = tokenRows(cssVars, prefixes: ["font-", "line-height-"])
         if !typeRows.isEmpty {
             sections.append("""
             ## Typography
@@ -105,12 +105,19 @@ public enum DesignContextDocument {
             """)
         }
 
-        let spacingRows = tokenRows(cssVars, prefix: "spacing-")
+        let spacingRows = tokenRows(cssVars, prefixes: ["spacing-", "content-width"])
         if !spacingRows.isEmpty {
+            var layoutNotes: [String] = []
+            if cssVars["spacing-unit"] != nil {
+                layoutNotes.append("Spacing is a multiple of this unit (`calc(var(--spacing-unit) * n)`).")
+            }
+            if cssVars["content-width"] != nil {
+                layoutNotes.append("`--content-width` is the widest the page's content gets.")
+            }
             sections.append("""
             ## Layout
 
-            Spacing is a multiple of this unit (`calc(var(--spacing-unit) * n)`).
+            \(layoutNotes.joined(separator: " "))
 
             | Token | Value |
             |-------|-------|
@@ -118,7 +125,21 @@ public enum DesignContextDocument {
             """)
         }
 
-        let radiusRows = tokenRows(cssVars, prefix: "radius-")
+        let shadowRows = tokenRows(cssVars, prefixes: ["shadow-"])
+        if !shadowRows.isEmpty {
+            sections.append("""
+            ## Elevation & Depth
+
+            `--shadow-sm` is for small raised things and `--shadow-md` for cards; `none` keeps \
+            the design flat.
+
+            | Token | Value |
+            |-------|-------|
+            \(shadowRows.joined(separator: "\n"))
+            """)
+        }
+
+        let radiusRows = tokenRows(cssVars, prefixes: ["radius-"])
         if !radiusRows.isEmpty {
             sections.append("""
             ## Shapes
@@ -175,8 +196,8 @@ public enum DesignContextDocument {
     /// ``GeneratedDesignDocument``) and therefore safe for ``DesignApplyService`` to overwrite.
     public static func isOwned(_ content: String?) -> Bool { GeneratedDesignDocument.isOwned(content) }
 
-    private static func tokenRows(_ cssVars: [String: String], prefix: String) -> [String] {
-        cssVars.filter { $0.key.hasPrefix(prefix) }
+    private static func tokenRows(_ cssVars: [String: String], prefixes: [String]) -> [String] {
+        cssVars.filter { entry in prefixes.contains { entry.key.hasPrefix($0) } }
             .sorted { $0.key < $1.key }
             .map { "| `--\($0.key)` | `\($0.value)` |" }
     }

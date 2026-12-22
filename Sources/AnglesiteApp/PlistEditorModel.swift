@@ -1859,6 +1859,20 @@ final class PlistEditorModel {
         writeTypography { $0.settingEnabled(on) }
     }
 
+    /// Whether the safety check before publishing points out plain punctuation in the site's
+    /// Markdown source (`typography.sourceCheck`, #2557). Off unless the owner turns it on, and
+    /// never while typography itself is off.
+    var typographySourceCheckEnabled: Bool {
+        typography?.isSourceCheckEnabled ?? false
+    }
+
+    /// Turns the source check on or off. Writes `"sourceCheck"` explicitly either way, for the
+    /// same reason as `setTypographyEnabled(_:)`.
+    func setTypographySourceCheck(_ on: Bool) {
+        guard on != typographySourceCheckEnabled else { return }
+        writeTypography { $0.settingSourceCheck(on) }
+    }
+
     /// Turns one polytypo rule on or off. Writes the value explicitly, also when it is the rule's
     /// default, for the same reason as `setTypographyEnabled(_:)`.
     func setTypographyRule(_ rule: String, enabled: Bool) {
