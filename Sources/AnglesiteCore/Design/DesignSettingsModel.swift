@@ -137,6 +137,12 @@ public final class DesignSettingsModel: Identifiable {
         }
     }
 
+    /// Why ``turnOnSizes()`` didn't turn on the text size, shadows and page width fields.
+    public enum SizesFailure: Equatable, Sendable {
+        /// Reading or writing the stylesheet failed; `message` says why.
+        case writeFailed(message: String)
+    }
+
     /// One colour field: the template token it sets and its current value.
     public struct ColorField: Identifiable, Sendable, Equatable {
         /// The template token, e.g. `color-primary`; also the identity.
@@ -180,17 +186,20 @@ public final class DesignSettingsModel: Identifiable {
     /// `true` when the site's radii matched none of the choices when the pane opened, so the
     /// "as in your design file" choice stays on offer after the owner tries another one.
     public let offersCustomCorners: Bool
-    /// The same for the text size.
-    public let offersCustomTextSize: Bool
+    /// The same for the text size. Read again after ``turnOnSizes()``, from the values it wrote.
+    public private(set) var offersCustomTextSize: Bool
     /// The same for the page width.
-    public let offersCustomPageWidth: Bool
+    public private(set) var offersCustomPageWidth: Bool
     /// The same for the shadows.
-    public let offersCustomShadows: Bool
+    public private(set) var offersCustomShadows: Bool
     /// `true` when the site's `global.css` has the rules that read the text size, page width and
     /// shadow tokens. A site made before they were added (#2555) has its own copy of the
     /// stylesheet without them, so the pane hides those fields rather than offer settings that
-    /// change nothing.
-    public let offersSizes: Bool
+    /// change nothing, and offers ``turnOnSizes()`` instead.
+    public internal(set) var offersSizes: Bool
+    /// Why the last ``turnOnSizes()`` didn't turn the fields on; `nil` when it did, or before it
+    /// was called.
+    public internal(set) var sizesFailure: SizesFailure?
     /// Outcome of the last ``save()``; `nil` until then.
     public internal(set) var saveResult: Result<AppliedDesign, DesignApplyError>?
 
@@ -207,8 +216,11 @@ public final class DesignSettingsModel: Identifiable {
     /// The text edits start from: the site's `DESIGN.md`, or — when it has none — one rendered
     /// from its current tokens, so a first save writes a whole design file, not a bare stub.
     private let baseMarkdown: String
-    /// The template values the form opened with, to tell which ones the owner changed.
-    private let originalVars: [String: String]
+    /// The template values the form opened with, to tell which ones the owner changed. The size
+    /// values are read again after ``turnOnSizes()`` writes them.
+    private var originalVars: [String: String]
+    /// The template values `DESIGN.md` gives, which fill any token `global.css` lacks.
+    private let designVars: [String: String]
     private let originalName: String
     private let originalSummary: String
     private let originalAlways: [String]
@@ -227,8 +239,8 @@ public final class DesignSettingsModel: Identifiable {
         let css = (try? String(
             contentsOf: package.sourceURL.appendingPathComponent(DesignApplyService.globalCSSRelativePath),
             encoding: .utf8)) ?? ""
-        // global.css is what the site shows, so it wins; DESIGN.md fills what global.css lacks.
-        let vars = mapping.cssVars.merging(DesignApplyService.rootVars(in: css)) { _, fromCSS in fromCSS }
+        designVars = mapping.cssVars
+        let vars = Self.currentVars(design: mapping.cssVars, css: css)
         originalVars = vars
         baseMarkdown = markdown ?? DesignContextDocument.render(
             axes: nil, cssVars: vars, brandVoicePreamble: nil, freedesignmdSystem: nil, appliedThemeOrPackID: nil)
@@ -287,6 +299,59 @@ public final class DesignSettingsModel: Identifiable {
             }
         }
         return vars
+    }
+
+    /// What the pane shows for each token: `global.css` is what the site shows, so it wins —
+    /// its top-level `:root`, then the defaults of ``DesignSizeRules``' block — and `DESIGN.md`
+    /// fills what `global.css` lacks. A size token that only points at another
+    /// (`var(--ap-measure)`) is read as the value it stands for, so the pickers can match it.
+    nonisolated static func currentVars(design: [String: String], css: String) -> [String: String] {
+        let fromCSS = DesignSizeRules.declaredVars(in: css)
+        var vars = design.merging(fromCSS) { _, fromCSS in fromCSS }
+        for token in DesignSizeRules.tokens.map({ $0.name }) {
+            if let value = fromCSS[token] { vars[token] = DesignSizeRules.resolved(value, in: css) }
+        }
+        return vars
+    }
+
+    /// Adds the rules that read the text size, shadow and page width tokens to the end of a site's
+    /// `global.css` made before the template had them (``DesignSizeRules``), then shows those
+    /// fields. No existing line of the file changes, and each default it adds is the value the
+    /// file used before, so the site keeps its look until the owner picks a size. A block that
+    /// was partly deleted gets its missing parts back. The size fields are then read again from
+    /// the file, so they show what the site uses; unsaved changes to the other fields are kept.
+    /// Lands any failure in ``sizesFailure``.
+    public func turnOnSizes() {
+        let cssURL = package.sourceURL.appendingPathComponent(DesignApplyService.globalCSSRelativePath)
+        do {
+            var css = try String(contentsOf: cssURL, encoding: .utf8)
+            // `nil` when the file already reads the tokens: another window or an agent added
+            // them since the pane opened.
+            if let updated = DesignSizeRules.appending(to: css) {
+                try updated.write(to: cssURL, atomically: true, encoding: .utf8)
+                css = updated
+            }
+            offersSizes = Self.readsSizeTokens(css)
+            sizesFailure = nil
+            reloadSizes(from: css)
+        } catch {
+            sizesFailure = .writeFailed(message: (error as NSError).localizedDescription)
+        }
+    }
+
+    /// Sets the text size, page width and shadow fields, and the values they count changes
+    /// from, to what `css` gives. The other fields keep what the owner typed.
+    private func reloadSizes(from css: String) {
+        let vars = Self.currentVars(design: designVars, css: css)
+        for token in DesignSizeRules.tokens.map({ $0.name }) {
+            originalVars[token] = vars[token]
+        }
+        textSize = TextSize.matching(vars["font-size-body"])
+        offersCustomTextSize = textSize == .custom
+        pageWidth = PageWidth.matching(vars["content-width"])
+        offersCustomPageWidth = pageWidth == .custom
+        shadows = Shadows.matching(sm: vars["shadow-sm"], md: vars["shadow-md"])
+        offersCustomShadows = shadows == .custom
     }
 
     /// `true` when `css` has a rule that reads each of the body text size, the page width and

@@ -32,8 +32,21 @@
   --cactus-rule: #e2e2de;
   /* Cactus's meta voice: dates, nav, and the note stream's timestamps are monospaced. */
   --cactus-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
-  /* The single-column measure the whole theme hangs off — narrow on purpose. */
-  --cactus-measure: 48rem;
+  /* The single-column measure the whole theme hangs off — narrow on purpose. It follows
+     --content-width, so the header and footer stay in line with the page. */
+  --cactus-measure: var(--content-width, 48rem);
+  /* Text sizes, shadows and page width (#2555), read by Design Settings and a DESIGN.md
+     import. The defaults are this pack's own look; the h1-h3 sizes are the browser's own,
+     which the pack never set. Each rule that reads one repeats its default as the var()
+     fallback, so nothing changes until a size is picked. */
+  --font-size-body: 1rem;
+  --line-height-body: 1.75;
+  --font-size-h1: 2em;
+  --font-size-h2: 1.5em;
+  --font-size-h3: 1.17em;
+  --shadow-sm: none;
+  --shadow-md: none;
+  --content-width: 48rem;
 }
 
 /* Dark palette. Only tokens *outside* the catalog entry's `vars` may differ per scheme (see
@@ -82,12 +95,13 @@ html {
   color: var(--color-text);
   background-color: var(--color-background);
   /* Cactus reads long-form: a looser measure-relative rhythm than the chassis default. */
-  line-height: 1.75;
+  line-height: var(--line-height-body, 1.75);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 body {
+  font-size: var(--font-size-body, 1rem);
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
@@ -101,6 +115,18 @@ h1, h2, h3, h4, h5, h6 {
   line-height: 1.25;
   letter-spacing: -0.01em;
   text-wrap: balance;
+}
+
+h1 {
+  font-size: var(--font-size-h1, 2em);
+}
+
+h2 {
+  font-size: var(--font-size-h2, 1.5em);
+}
+
+h3 {
+  font-size: var(--font-size-h3, 1.17em);
 }
 
 a {
@@ -133,8 +159,10 @@ a:hover {
   transform: translateY(calc(-100% - var(--spacing-unit) * 4));
 }
 
+/* The shadow only while shown: a large one would reach past the hidden link's edge. */
 .skip-link:focus {
   transform: none;
+  box-shadow: var(--shadow-sm, none);
 }
 
 /* The single narrow column — the whole point of the Cactus layout. The block padding is on
@@ -143,7 +171,7 @@ a:hover {
 main {
   flex: 1;
   width: 100%;
-  max-width: var(--cactus-measure);
+  max-width: var(--content-width, 48rem);
   margin-inline: auto;
   padding-block-start: calc(var(--spacing-unit) * 8);
   padding-inline: calc(var(--spacing-unit) * 6);
@@ -291,6 +319,7 @@ time,
   border: 1px solid var(--cactus-rule);
   border-radius: var(--radius-md);
   background-color: var(--color-surface);
+  box-shadow: var(--shadow-md, none);
 }
 
 .embed-card__author {
