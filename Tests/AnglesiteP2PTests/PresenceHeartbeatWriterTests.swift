@@ -5,7 +5,8 @@ import AnglesiteTestSupport
 
 @Suite
 struct PresenceHeartbeatWriterTests {
-    @Test func writesImmediatelyOnStart() async throws {
+    // `.timeLimit` bounds the await below: a `run()` that ignored cancellation would hang for 3600 s.
+    @Test(.timeLimit(.minutes(5))) func writesImmediatelyOnStart() async throws {
         // A 3600s interval means the only write that can happen here is the immediate one, however
         // loaded the CI runner is.
         let writes = LockedArray<Date>()
