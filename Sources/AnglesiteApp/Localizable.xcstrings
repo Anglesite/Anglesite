@@ -244,6 +244,9 @@
     "%lld chars" : {
 
     },
+    "%lld close matches found" : {
+
+    },
     "%lld effects found" : {
 
     },
@@ -295,6 +298,9 @@
 
     },
     "/old-path" : {
+
+    },
+    "1 close match found" : {
 
     },
     "1 effect found" : {
@@ -2494,6 +2500,9 @@
     "Closes this message, opens %@, and makes the email address a link visitors can use." : {
 
     },
+    "Closest matches" : {
+
+    },
     "Cloudflare" : {
 
     },
@@ -4508,6 +4517,9 @@
 
     },
     "Logs…" : {
+
+    },
+    "Looking for close matches…" : {
 
     },
     "Looking for this site's Micropub endpoint…" : {
@@ -7913,9 +7925,6 @@
     "Versions appear here each time your site is published." : {
 
     },
-    "Versions older than 30 days aren't kept." : {
-
-    },
     "Vertically" : {
 
     },
@@ -8184,6 +8193,9 @@
 
     },
     "You aren't signed in yet, and your feeds are unchanged." : {
+
+    },
+    "You can go back to your last 100 publishes." : {
 
     },
     "You can still apply this design as it is." : {
