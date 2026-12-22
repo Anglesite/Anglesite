@@ -20,8 +20,9 @@ public enum TLSCertificateProblem: Sendable, Equatable {
 /// ``SitemapPreflightResult`` and ``DomainResolutionResult``: this probe is advisory, so only a
 /// definitive answer may be reported to the owner (#1994).
 public enum TLSCertificateResult: Sendable, Equatable {
-    /// The system trusts the certificate for this host; `expires` is the end of its validity.
-    case trusted(expires: Date)
+    /// The system trusts the certificate for this host. The dates are its validity period, whose
+    /// length decides how early a host renews it.
+    case trusted(issued: Date, expires: Date)
     /// The server answered, and a browser would refuse or warn.
     case problem(TLSCertificateProblem)
     /// Anything that isn't a definitive answer: no DNS answer, a timeout, a dropped connection, or
@@ -89,14 +90,18 @@ public struct SystemTLSCertificateProbe: TLSCertificateProbing {
             return result(forTrustErrorCode: error.map { OSStatus(truncatingIfNeeded: CFErrorGetCode($0)) })
         }
         guard let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate],
-              let leaf = chain.first, let expires = expiry(of: leaf)
+              let leaf = chain.first, let period = validity(of: leaf)
         else { return .indeterminate }
-        return .trusted(expires: expires)
+        return .trusted(issued: period.start, expires: period.end)
     }
 
-    /// The end of a certificate's validity period.
-    static func expiry(of certificate: SecCertificate) -> Date? {
-        SecCertificateCopyNotValidAfterDate(certificate) as Date?
+    /// A certificate's validity period.
+    static func validity(of certificate: SecCertificate) -> DateInterval? {
+        guard let start = SecCertificateCopyNotValidBeforeDate(certificate) as Date?,
+              let end = SecCertificateCopyNotValidAfterDate(certificate) as Date?,
+              start <= end
+        else { return nil }
+        return DateInterval(start: start, end: end)
     }
 
     static func result(forTrustErrorCode code: OSStatus?) -> TLSCertificateResult {

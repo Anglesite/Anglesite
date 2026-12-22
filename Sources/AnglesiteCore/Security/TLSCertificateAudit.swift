@@ -7,9 +7,16 @@ import Foundation
 /// Every finding is `.informational`: Cloudflare and GitHub Pages issue and renew the certificate
 /// themselves, so the app has nothing to apply.
 public enum TLSCertificateAudit {
-    /// A certificate that ends this soon should already have been replaced: hosts renew weeks
-    /// ahead, so a short remainder means renewal is failing.
-    static let expiryWarning: TimeInterval = 14 * 24 * 60 * 60
+    /// The longest remainder worth a warning (#1994).
+    private static let longestWarning: TimeInterval = 14 * 24 * 60 * 60
+
+    /// How close to its end a certificate should already have been replaced. Hosts renew a short
+    /// certificate later than a long one: Cloudflare starts 30 days before the end of a 90-day
+    /// certificate, but only 3 days before the end of a 14-day one. A fixth of the lifetime is
+    /// inside each of those windows, so a healthy certificate never reaches it.
+    static func warningPeriod(issued: Date, expires: Date) -> TimeInterval {
+        min(longestWarning, expires.timeIntervalSince(issued) / 5)
+    }
 
     /// Grades the certificate the live site presents.
     ///
@@ -25,8 +32,8 @@ public enum TLSCertificateAudit {
         switch result {
         case .indeterminate:
             return []
-        case .trusted(let expires):
-            guard expires.timeIntervalSince(now) < expiryWarning else { return [] }
+        case .trusted(let issued, let expires):
+            guard expires.timeIntervalSince(now) < warningPeriod(issued: issued, expires: expires) else { return [] }
             let date = expires.formatted(date: .long, time: .omitted)
             return [finding(
                 title: "Security certificate ends soon",

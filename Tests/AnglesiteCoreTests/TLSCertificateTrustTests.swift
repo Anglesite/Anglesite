@@ -22,10 +22,11 @@ struct TLSCertificateTrustTests {
         return try #require(SecCertificateCreateWithData(nil, der as CFData))
     }
 
-    @Test("reads the end of a certificate's validity period")
-    func readsExpiry() throws {
-        let expires = try #require(SystemTLSCertificateProbe.expiry(of: certificate()))
-        #expect(expires == Date(timeIntervalSince1970: 1_740_787_200))
+    @Test("reads a certificate's validity period")
+    func readsValidity() throws {
+        let validity = try #require(SystemTLSCertificateProbe.validity(of: certificate()))
+        #expect(validity.start == Date(timeIntervalSince1970: 1_735_689_600))
+        #expect(validity.end == Date(timeIntervalSince1970: 1_740_787_200))
     }
 
     @Test("a certificate the system rejects is a problem, not \"don't know\"")

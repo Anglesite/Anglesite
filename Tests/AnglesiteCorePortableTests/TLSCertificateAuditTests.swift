@@ -5,22 +5,33 @@ import Testing
 struct TLSCertificateAuditTests {
     private let domain = "example.com"
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
-    private let day: TimeInterval = 24 * 60 * 60
+    private static let day: TimeInterval = 24 * 60 * 60
+
+    /// A trusted certificate with this many days of validity in total and left from `now`.
+    private func trusted(lifetime: Double, left: Double) -> TLSCertificateResult {
+        let expires = now.addingTimeInterval(left * Self.day)
+        return .trusted(issued: expires.addingTimeInterval(-lifetime * Self.day), expires: expires)
+    }
 
     @Test("no answer from the probe produces no finding")
     func indeterminateProducesNoFinding() {
         #expect(TLSCertificateAudit.evaluate(domain: domain, result: .indeterminate, now: now).isEmpty)
     }
 
-    @Test("a trusted certificate with 14 days or more left produces no finding")
-    func longValidityProducesNoFinding() {
-        let result = TLSCertificateResult.trusted(expires: now.addingTimeInterval(14 * day))
+    /// The days left are where Cloudflare starts to renew a certificate of that lifetime.
+    @Test("a certificate its host is on time to renew produces no finding", arguments: [
+        (90.0, 30.0), (90.0, 14.0), (30.0, 7.0), (14.0, 3.0), (365.0, 14.0),
+    ])
+    func healthyCertificateProducesNoFinding(lifetime: Double, left: Double) {
+        let result = trusted(lifetime: lifetime, left: left)
         #expect(TLSCertificateAudit.evaluate(domain: domain, result: result, now: now).isEmpty)
     }
 
-    @Test("a trusted certificate with less than 14 days left is a warning")
-    func shortValidityIsAWarning() throws {
-        let result = TLSCertificateResult.trusted(expires: now.addingTimeInterval(14 * day - 1))
+    @Test("a certificate past the time its host should have renewed it is a warning", arguments: [
+        (90.0, 13.9), (30.0, 5.9), (14.0, 2.7), (365.0, 13.9),
+    ])
+    func lateRenewalIsAWarning(lifetime: Double, left: Double) throws {
+        let result = trusted(lifetime: lifetime, left: left)
         let findings = TLSCertificateAudit.evaluate(domain: domain, result: result, now: now)
         let finding = try #require(findings.first)
         #expect(findings.count == 1)
@@ -32,9 +43,9 @@ struct TLSCertificateAuditTests {
 
     @Test("the same certificate keeps the same finding id on a later check")
     func findingIDIsStable() {
-        let result = TLSCertificateResult.trusted(expires: now.addingTimeInterval(10 * day))
+        let result = trusted(lifetime: 90, left: 10)
         let first = TLSCertificateAudit.evaluate(domain: domain, result: result, now: now)
-        let later = TLSCertificateAudit.evaluate(domain: domain, result: result, now: now.addingTimeInterval(3 * day))
+        let later = TLSCertificateAudit.evaluate(domain: domain, result: result, now: now.addingTimeInterval(3 * Self.day))
         #expect(first.count == 1)
         #expect(first.map(\.id) == later.map(\.id))
     }
@@ -84,13 +95,13 @@ struct SystemTLSCertificateProbeTests {
 
     @Test("a refused handshake that then succeeds reports the second answer")
     func refusedOnceIsNotReported() async {
-        let trusted = TLSCertificateResult.trusted(expires: .distantFuture)
+        let trusted = TLSCertificateResult.trusted(issued: .distantPast, expires: .distantFuture)
         let (result, _) = await probe(.problem(.noCertificate), trusted)
         #expect(result == trusted)
     }
 
     @Test("any other answer is final", arguments: [
-        TLSCertificateResult.indeterminate, .problem(.expired), .trusted(expires: .distantFuture),
+        TLSCertificateResult.indeterminate, .problem(.expired), .trusted(issued: .distantPast, expires: .distantFuture),
     ])
     func otherAnswersAreFinal(answer: TLSCertificateResult) async {
         let (result, hosts) = await probe(answer)
