@@ -160,6 +160,10 @@ function bundledSiteFiles(): Record<string, string> {
     __ANGLESITE_SITE_CONFIG__: siteFile(".site-config"),
     __ANGLESITE_UTM_CODES__: siteFile("utm-codes.json"),
     __ANGLESITE_TYPOGRAPHY__: typographySettingText(),
+    // Not a file: when this build was made. An article page links to its Standard.site record only
+    // if the article was live by then, because Publish Site writes the records right after the
+    // deploy (`hasStandardSiteRecord` in `src/lib/standard-site-articles.ts`).
+    __ANGLESITE_BUILT_AT__: new Date().toISOString(),
   };
   return Object.fromEntries(
     Object.entries(files).map(([name, text]) => [name, text === undefined ? "undefined" : JSON.stringify(text)]),

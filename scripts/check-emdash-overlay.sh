@@ -65,6 +65,9 @@ git init -q
 # A distinctive .site-config value the runtime check looks for on a page the Worker renders:
 # the Worker has no site files, so it can only get there through the server bundle (#2133).
 printf 'PWA_THEME_COLOR=#213300\n' >> .site-config
+# A connected Bluesky account, as Publish Site stages it before the build: the pages carry the
+# Standard.site verification links, which the runtime check reads.
+printf 'ATPROTO_DID=did:plc:overlaycheck\nATPROTO_SITE_ID=11111111-2222-3333-4444-555555555555\n' >> .site-config
 # The Worker config Publish Site writes, with the site's social endpoints composed in (#2162):
 # the container stages Config/wrangler.toml and, on @astrojs/cloudflare 15, Config/cloudflare.config.ts
 # here before the build (#2081), and the adapter builds the Worker from cloudflare.config.ts.

@@ -20,6 +20,11 @@ public enum NetworkTimeouts {
     /// entire published content in one JSON document, so far longer than a single image.
     public static let emdashSnapshotResource: TimeInterval = 300
 
+    /// `EmDashArticleListing`'s ephemeral session: per-request bound for one page of articles.
+    public static let emdashArticleListingRequest: TimeInterval = 30
+    /// `EmDashArticleListing`'s ephemeral session: whole-fetch bound for one page of articles.
+    public static let emdashArticleListingResource: TimeInterval = 60
+
     /// `ActivityPubFollowers.fetch(_:)`'s per-request bound.
     public static let activityPubFollowersRequest: TimeInterval = 10
 
