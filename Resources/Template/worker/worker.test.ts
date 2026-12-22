@@ -2603,12 +2603,12 @@ test("activityPubConfig: splits AP_ALSO_KNOWN_AS into actor.alsoKnownAs, keeping
   const config = activityPubConfig(
     request,
     makeActivityPubEnv({
-      AP_ALSO_KNOWN_AS: "https://mastodon.social/users/Alice, https://old.example/ap/users/1,https://mastodon.social/users/Alice",
+      AP_ALSO_KNOWN_AS: "https://mastodon.social/users/Alice, https://old.example/users/josé,https://mastodon.social/users/Alice",
     }),
   );
   expect(config?.actor.alsoKnownAs).toEqual([
     "https://mastodon.social/users/Alice",
-    "https://old.example/ap/users/1",
+    "https://old.example/users/josé",
   ]);
 });
 

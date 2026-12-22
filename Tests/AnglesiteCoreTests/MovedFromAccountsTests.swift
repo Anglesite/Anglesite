@@ -4,8 +4,8 @@ import Foundation
 
 @Suite("MovedFromAccounts (#2568)")
 struct MovedFromAccountsTests {
-    private let alice = URL(string: "https://mastodon.social/users/alice")!
-    private let old = URL(string: "https://old.example/ap/users/1")!
+    private let alice = "https://mastodon.social/users/alice"
+    private let old = "https://old.example/ap/users/1"
 
     @Test("adding appends to the list and changes only its own line")
     func addingChangesOnlyItsLine() {
@@ -16,7 +16,13 @@ struct MovedFromAccountsTests {
 
         let two = MovedFromAccounts.adding(old, to: one)
         #expect(two == start + "AP_ALSO_KNOWN_AS=https://mastodon.social/users/alice,https://old.example/ap/users/1\n")
-        #expect(MovedFromAccounts.entries(in: two) == [alice.absoluteString, old.absoluteString])
+        #expect(MovedFromAccounts.entries(in: two) == [alice, old])
+    }
+
+    @Test("an IRI that isn't plain ASCII is stored as its server spells it")
+    func keepsServerSpelling() {
+        let jose = "https://old.example/users/jos\u{E9}"
+        #expect(MovedFromAccounts.adding(jose, to: "") == "AP_ALSO_KNOWN_AS=\(jose)\n")
     }
 
     @Test("adding an account that is already listed changes nothing")
@@ -26,11 +32,10 @@ struct MovedFromAccountsTests {
     }
 
     @Test("adding refuses an actor that isn't https or that would split the list")
-    func addingRefusesUnusableActors() throws {
-        for address in ["http://mastodon.social/users/alice", "https://old.example/users/a,b", "acct:alice@mastodon.social"] {
-            let actor = try #require(URL(string: address))
-            #expect(!MovedFromAccounts.canList(actor), "\(address)")
-            #expect(MovedFromAccounts.adding(actor, to: "SITE_URL=https://example.com\n") == "SITE_URL=https://example.com\n")
+    func addingRefusesUnusableActors() {
+        for address in ["http://mastodon.social/users/alice", "https://old.example/users/a,b", "acct:alice@mastodon.social", "https://old.example/users/a b"] {
+            #expect(!MovedFromAccounts.canList(address), "\(address)")
+            #expect(MovedFromAccounts.adding(address, to: "SITE_URL=https://example.com\n") == "SITE_URL=https://example.com\n")
         }
     }
 
@@ -39,9 +44,9 @@ struct MovedFromAccountsTests {
         let start = "SITE_URL=https://example.com\n"
         let both = MovedFromAccounts.adding(old, to: MovedFromAccounts.adding(alice, to: start))
 
-        let one = MovedFromAccounts.removing(alice.absoluteString, from: both)
-        #expect(MovedFromAccounts.entries(in: one) == [old.absoluteString])
-        #expect(MovedFromAccounts.removing(old.absoluteString, from: one) == start)
+        let one = MovedFromAccounts.removing(alice, from: both)
+        #expect(MovedFromAccounts.entries(in: one) == [old])
+        #expect(MovedFromAccounts.removing(old, from: one) == start)
         #expect(MovedFromAccounts.removing("https://not.listed/", from: both) == both)
     }
 
@@ -71,6 +76,6 @@ struct MovedFromAccountsTests {
         #expect(MovedFromAccounts.load(siteDirectory: dir).isEmpty)
         try MovedFromAccounts.adding(alice, to: "").write(
             to: dir.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
-        #expect(MovedFromAccounts.load(siteDirectory: dir) == [alice.absoluteString])
+        #expect(MovedFromAccounts.load(siteDirectory: dir) == [alice])
     }
 }

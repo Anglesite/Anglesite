@@ -78,7 +78,7 @@ struct CommunityActorResolverTests {
 
         let actorID = try await CommunityActorResolver(transport: fake.transport).resolveActorID(" @alice@mastodon.social ")
 
-        #expect(actorID.absoluteString == "https://mastodon.social/users/alice")
+        #expect(actorID == "https://mastodon.social/users/alice")
         #expect(await fake.requestedURLs.count == 1)
     }
 
@@ -91,7 +91,22 @@ struct CommunityActorResolverTests {
 
         let actorID = try await CommunityActorResolver(transport: fake.transport).resolveActorID(input)
 
-        #expect(actorID.absoluteString == "https://mastodon.social/users/alice")
+        #expect(actorID == "https://mastodon.social/users/alice")
+    }
+
+    @Test("resolveActorID keeps the server's own spelling of an IRI that isn't plain ASCII")
+    func resolveActorIDKeepsServerSpelling() async throws {
+        let jose = "https://old.example/users/jos\u{E9}"
+        let fake = FakeTransport([
+            "https://old.example/.well-known/webfinger?resource=acct:jose@old.example": (200, """
+                {"links":[{"rel":"self","type":"application/activity+json","href":"\(jose)"}]}
+                """),
+            "https://old.example/@jose": (200, #"{"id":"\#(jose)","type":"Person"}"#),
+        ])
+        let resolver = CommunityActorResolver(transport: fake.transport)
+
+        #expect(try await resolver.resolveActorID("@jose@old.example") == jose)
+        #expect(try await resolver.resolveActorID("https://old.example/@jose") == jose)
     }
 
     @Test("resolveActorID rejects a name with no server and an insecure address, without a request")
