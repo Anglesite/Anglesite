@@ -44,7 +44,7 @@ final class DeployModel {
     /// True once the owner has pressed Cancel and it took effect, until the run ends — drives the
     /// drawer's "Stopping…" state.
     private(set) var cancelRequested = false
-    /// The running foreground publish's gate. `DeployCommand` opens it when the build starts and
+    /// The gate of the running publish, if the owner asked for it. `DeployCommand` opens it when the build starts and
     /// commits it just before the upload; `cancelPublish()` succeeds only in between.
     @ObservationIgnored private var publishGate: PublishCancellation?
     /// Captured deploy + build log lines for the current/most-recent run.
@@ -242,7 +242,6 @@ final class DeployModel {
     /// a superseded deploy can't stomp the current deploy's state, even though
     /// `generateStructured` doesn't honour cooperative cancellation.
     private var summarizationGeneration: UInt = 0
-    private var inFlight: Task<Void, Never>?
     private let suddenTerminationController: SuddenTerminationController
     private let tokenAvailabilityOverride: (() -> Bool)?
     /// Site to retry once the user takes the action a parked deploy is waiting on — either
@@ -417,13 +416,9 @@ final class DeployModel {
         let suddenTerminationLease = suddenTerminationController.acquire()
         // #2315: the owner can stop a publish they started, between the build starting and the
         // upload starting. The gate travels to `DeployCommand` as a task-local.
-        // `onCommit` fires inside DeployCommand as the upload begins; hop to the main actor and
-        // stop offering Cancel for this run (a later run has its own gate).
-        let gate = PublishCancellation(onCommit: { [weak self] in
-            Task { @MainActor [weak self] in self?.gateDidCommit() }
-        })
+        let gate = makePublishGate()
         publishGate = gate
-        inFlight = Task { @MainActor [weak self, suddenTerminationLease] in
+        let run = Task { @MainActor [weak self, suddenTerminationLease] in
             await PublishCancellation.$current.withValue(gate) {
                 _ = await self?.runDeploy(
                     siteID: siteID, siteDirectory: siteDirectory,
@@ -434,6 +429,7 @@ final class DeployModel {
                     siteName: siteName)
             }
         }
+        gate.onCancel { run.cancel() }
     }
 
     /// Runs the same ordered publish pipeline without presenting foreground drawers, token sheets,
@@ -452,12 +448,16 @@ final class DeployModel {
         containerControlProvider: @escaping ContainerControlProvider,
         siteName: String? = nil
     ) async -> InvisiblePublishQueue.Result {
+        // No gate: Cancel is for a publish the owner asked for. Bound to `nil` because a task that
+        // starts as another publish ends inherits that publish's gate.
+        let outcome = await PublishCancellation.$current.withValue(nil) {
+            await self.deployUnattended(
+                siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory,
+                currentRoutes: currentRoutes, containerControlProvider: containerControlProvider,
+                siteName: siteName, publishOrigin: .edit, onProgress: nil)
+        }
         let result: DeployCommand.Result
-        switch await deployUnattended(
-            siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory,
-            currentRoutes: currentRoutes, containerControlProvider: containerControlProvider,
-            siteName: siteName, publishOrigin: .edit, onProgress: nil
-        ) {
+        switch outcome {
         case .notReady(let why):
             return .deferred(reason: why.queueReason)
         case .finished(let finished):
@@ -495,14 +495,42 @@ final class DeployModel {
         // Publish Site asks this before the first publish of an EmDash site, so it can't be skipped.
         guard !EmDashDeployTarget.needsWorkersPlanAnswer(sourceDirectory: siteDirectory, configDirectory: configDirectory)
         else { return .failed(reason: NotReady.workersPlanUnanswered.ownerReason, exitCode: nil) }
-        switch await deployUnattended(
-            siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory,
-            currentRoutes: currentRoutes, containerControlProvider: containerControlProvider,
-            siteName: siteName, publishOrigin: .manual, onProgress: onProgress
-        ) {
+        // Siri and Shortcuts cancel the task that waits here. The publish runs in its own task, so
+        // that a Cancel stops it only where the drawer's Cancel would (#2315): never while hosting
+        // is being set up, nor once the upload has started.
+        let gate = makePublishGate()
+        let publish = Task { @MainActor in
+            await PublishCancellation.$current.withValue(gate) {
+                let outcome = await self.deployUnattended(
+                    siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory,
+                    currentRoutes: currentRoutes, containerControlProvider: containerControlProvider,
+                    siteName: siteName, publishOrigin: .manual, onProgress: onProgress)
+                return self.ownerAnswer(to: outcome, gate: gate)
+            }
+        }
+        gate.onCancel { publish.cancel() }
+        return await withTaskCancellationHandler {
+            await publish.value
+        } onCancel: {
+            gate.requestCancelOnceAllowed()
+        }
+    }
+
+    /// What ``deployOnRequest(siteID:siteDirectory:configDirectory:currentRoutes:containerControlProvider:siteName:onProgress:)``
+    /// answers. Reads the run's own state, so call it before another run can start.
+    private func ownerAnswer(to outcome: UnattendedOutcome, gate: PublishCancellation) -> DeployCommand.Result {
+        switch outcome {
         case .notReady(let why):
             return .failed(reason: why.ownerReason, exitCode: nil)
         case .finished(let result):
+            if gate.isCanceled { return .failed(reason: PublishCancellation.canceledReason, exitCode: nil) }
+            // Publish Site asks these on a sheet. The next Publish Site asks them again.
+            if case .webmentionPaidPlanConfirmationNeeded = phase {
+                return .failed(reason: Self.paidPlanQuestionReason, exitCode: nil)
+            }
+            if activityPubHandleRenameChange != nil {
+                return .failed(reason: Self.handleChangeQuestionReason, exitCode: nil)
+            }
             // The address the drawer shows: the site's own domain once it's connected (#1077).
             if case .succeeded = result, case .succeeded(let url, let duration) = phase {
                 return .succeeded(url: url, duration: duration)
@@ -510,6 +538,11 @@ final class DeployModel {
             return result
         }
     }
+
+    nonisolated static let paidPlanQuestionReason =
+        "Some of this site's features need the Cloudflare Workers Paid plan. Choose Publish Site in Anglesite to confirm that."
+    nonisolated static let handleChangeQuestionReason =
+        "Your Fediverse handle changed, and that disconnects the people who already follow you. Choose Publish Site in Anglesite to pick the handle to use."
 
     /// Why a publish that may not ask anything can't start now.
     enum NotReady {
@@ -597,6 +630,7 @@ final class DeployModel {
         guard !isRunning else { return .notReady(.operationRunning) }
 
         phase = .running(siteID: siteID, since: Date.now)
+        publishGate = PublishCancellation.current
         let lease = suddenTerminationController.acquire()
         return .finished(await runDeploy(
             siteID: siteID,
@@ -680,8 +714,16 @@ final class DeployModel {
             return false
         }
         cancelRequested = true
-        inFlight?.cancel()
         return true
+    }
+
+    /// The gate for one publish the owner asked for. `onCommit` fires inside `DeployCommand` as
+    /// the upload begins; it hops to the main actor and stops offering Cancel for this run (a
+    /// later run has its own gate).
+    private func makePublishGate() -> PublishCancellation {
+        PublishCancellation(onCommit: { [weak self] in
+            Task { @MainActor [weak self] in self?.gateDidCommit() }
+        })
     }
 
     /// The running publish's gate committed to the upload: Cancel no longer applies.
@@ -1216,11 +1258,12 @@ final class DeployModel {
         onProgress: ProgressHandler? = nil
     ) async -> DeployCommand.Result {
         defer { suddenTerminationLease.release() }
-        // #2315: only a run bound to a gate (a foreground publish) offers Cancel.
+        // #2315: only a run bound to a gate (a publish the owner asked for) offers Cancel.
         let gate = PublishCancellation.current
         runIsCancellable = gate != nil
         cancelRequested = false
         stopCameTooLate = false
+        activityPubHandleRenameChange = nil   // this run asks again if the question still stands
         defer {
             if publishGate === gate { publishGate = nil }
             runIsCancellable = false

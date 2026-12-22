@@ -369,6 +369,8 @@ public struct SiteOperations: Sendable {
             return "Publishing stopped: \(driftSentence(findings.count))"
         case .webmentionPaidPlanConfirmationNeeded:
             return "Publishing didn't finish. Open the site in Anglesite and publish from there."
+        case .failed(PublishCancellation.canceledReason, _):
+            return "Publishing was canceled. Your live site didn't change."
         case .failed(let reason, _):
             return "Publishing failed: \(reason)"
         }

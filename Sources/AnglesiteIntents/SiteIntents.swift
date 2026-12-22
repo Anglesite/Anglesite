@@ -73,9 +73,8 @@ public struct DeploySiteIntent: AppIntent {
             result = await ops.deploy(site: resolved)
             #endif
         }
-        if Task.isCancelled {
-            return .result(value: site, dialog: IntentDialog(stringLiteral: SiteOperations.canceledDialog(operation: "publish", siteName: site.displayName)))
-        }
+        // The result says whether a Cancel took effect. `Task.isCancelled` can't: a Cancel that
+        // comes once the upload has started doesn't stop the publish (#2616).
         return .result(value: site, dialog: IntentDialog(stringLiteral: SiteOperations.dialog(forDeploy: result)))
     }
 }

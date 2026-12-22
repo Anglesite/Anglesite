@@ -11,8 +11,9 @@ import Foundation
 /// either wins (the upload never starts) or loses (``requestCancel()`` returns `false` and the
 /// publish completes) — never both.
 ///
-/// `DeployModel` binds one to ``current`` for each publish the owner can see; a background
-/// publish, the App Intents path and tests bind none, so `DeployCommand` behaves as before.
+/// `DeployModel` binds one to ``current`` for each publish the owner asks for, in the window or
+/// from Siri, Shortcuts or AppleScript (#2616); a background publish and most tests bind none, so
+/// `DeployCommand` behaves as before.
 public final class PublishCancellation: @unchecked Sendable {
     /// Where the publish stands, as far as Cancel is concerned.
     public enum State: Equatable, Sendable {
@@ -31,6 +32,8 @@ public final class PublishCancellation: @unchecked Sendable {
 
     private let lock = NSLock()
     private var _state: State = .waiting
+    private var cancelWanted = false
+    private var stop: (@Sendable () -> Void)?
     private let onCommit: @Sendable () -> Void
 
     /// `onCommit` runs once, outside the lock, when ``commitToPublish()`` closes the window — so a
@@ -48,20 +51,45 @@ public final class PublishCancellation: @unchecked Sendable {
     /// True once the owner's Cancel has taken effect.
     public var isCanceled: Bool { state == .canceled }
 
-    /// Called by `DeployCommand` as the build starts. Only moves `waiting` → `cancellable`.
-    public func openForCancel() {
+    /// Sets what stops the publish's work: `stop` runs once, outside the lock, when a Cancel takes
+    /// effect. Set it before anything can cancel.
+    public func onCancel(_ stop: @escaping @Sendable () -> Void) {
         lock.lock(); defer { lock.unlock() }
-        if _state == .waiting { _state = .cancellable }
+        self.stop = stop
     }
 
-    /// The owner's Cancel. Returns `true` if it took effect; the caller then cancels the publish
-    /// task. Returns `false` before the build or once the upload has started.
+    /// Called by `DeployCommand` as the build starts. Only moves `waiting` → `cancellable`, or on
+    /// to `canceled` if ``requestCancelOnceAllowed()`` was called before.
+    public func openForCancel() {
+        lock.lock()
+        guard _state == .waiting else { lock.unlock(); return }
+        _state = .cancellable
+        let cancelWanted = cancelWanted
+        lock.unlock()
+        if cancelWanted { requestCancel() }
+    }
+
+    /// The owner's Cancel. Returns `true` if it took effect. Returns `false`, and changes nothing,
+    /// before the build or once the upload has started.
     @discardableResult
     public func requestCancel() -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        guard _state == .cancellable else { return false }
+        lock.lock()
+        guard _state == .cancellable else { lock.unlock(); return false }
         _state = .canceled
+        let stop = stop
+        lock.unlock()
+        stop?()
         return true
+    }
+
+    /// A Cancel the owner can't press a second time, such as Siri's (#2616). Before the build it
+    /// waits, and takes effect as the build starts, so the site isn't published after all. Once
+    /// the upload has started it does nothing, like ``requestCancel()``.
+    public func requestCancelOnceAllowed() {
+        lock.lock()
+        if _state == .waiting { cancelWanted = true }
+        lock.unlock()
+        requestCancel()
     }
 
     /// Called by `DeployCommand` just before the upload. Returns `false` if the owner already
