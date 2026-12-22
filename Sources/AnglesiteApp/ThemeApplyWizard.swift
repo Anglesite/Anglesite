@@ -164,7 +164,7 @@ struct ThemeApplyWizard: View {
                         }
                         DesignFileSwatches(cssVars: model.effectiveCSSVars)
                         if model.importedDesignPrefersDarkMode {
-                            Text("This system is designed for dark mode. Anglesite uses its light colors for your website.")
+                            Text("This system is designed for dark mode. Your website uses its light colors, and its dark colors in dark mode.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -181,7 +181,7 @@ struct ThemeApplyWizard: View {
                         Text(verbatim: description).foregroundStyle(.secondary)
                     }
                     if !file.mapping.unusedTokens.isEmpty || !file.mapping.rejected.isEmpty {
-                        Text("Some settings in this file, such as type sizes or dark-mode colors, aren't used yet.")
+                        Text("Some settings in this file, such as motion or components, aren't used yet.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -225,6 +225,23 @@ struct ThemeApplyWizard: View {
             }
             .font(.caption)
             .foregroundStyle(.secondary)
+        }
+        // Dark-mode findings get one line rather than rows: each row's sample and wording are
+        // for the light page. Fix All fixes both palettes.
+        let darkFindings = model.darkContrastFindings
+        if !darkFindings.isEmpty {
+            HStack {
+                Text("Some colors are hard to read in dark mode.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                // The upper Fix All shows only when a light finding has a fix; this one covers
+                // every other case where a dark finding has one, so one of the two always shows.
+                if !findings.contains(where: { $0.suggestedValue != nil }),
+                   darkFindings.contains(where: { $0.suggestedValue != nil }) {
+                    Button("Fix All") { model.fixAllContrast() }
+                }
+            }
         }
         if !model.uncheckedColorSlots.isEmpty {
             Text("Some colors in this file couldn't be checked for readability.")

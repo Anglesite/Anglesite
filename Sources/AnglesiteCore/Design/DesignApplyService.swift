@@ -6,12 +6,12 @@ import Foundation
 /// design is never applied without its rationale landing in the repo too.
 public struct DesignApplyInput: Sendable {
     /// CSS custom properties to upsert into `global.css`'s top-level `:root` block (dark-palette
-    /// keys such as `color-link-dark` go to the dark `:root` instead), keyed *without* the `--`
-    /// prefix (``DesignApplyService`` adds it). Empty means "no CSS change" —
+    /// keys — `color-link-dark`, and `dark-` keys such as `dark-color-background` — go to the dark
+    /// `:root` instead), keyed *without* the `--` prefix (``DesignApplyService`` adds it). Empty means "no CSS change" —
     /// the docs are still written (see the inline note in `apply`).
     public let cssVars: [String: String]
-    /// Full design rationale for `docs/DESIGN.md`; `nil` skips that file entirely (the file is
-    /// overwritten, not appended — it documents the *current* design).
+    /// Full design rationale for `docs/design-rationale.md`; `nil` skips that file entirely (the
+    /// file is overwritten, not appended — it documents the *current* design).
     public let rationaleMarkdown: String?
     /// Short brand description appended to `docs/brand.md` under a ``sourceLabel`` heading —
     /// appended, not overwritten, so the brand doc accumulates a history of applied designs.
@@ -87,7 +87,14 @@ public enum DesignApplyError: Error, Sendable, Equatable {
 /// there is exactly one "write design to disk" implementation.
 public enum DesignApplyService {
     static let globalCSSRelativePath = "src/styles/global.css"
-    static let rationaleRelativePath = "docs/DESIGN.md"
+    static let rationaleRelativePath = "docs/design-rationale.md"
+    /// Where the rationale lived before #2555. The name was easy to confuse with the site's
+    /// `DESIGN.md` (the design.md token file agents read), so it moved to
+    /// `rationaleRelativePath`; see `removingLegacyRationale(in:fileManager:)`.
+    static let legacyRationaleRelativePath = "docs/DESIGN.md"
+    /// The first line of every rationale Anglesite writes (`DesignTokenWriter.rationaleMarkdown`).
+    /// A legacy file that starts with it is Anglesite's own; anything else is the owner's.
+    static let rationaleHeading = "# Your Design System"
     static let brandRelativePath = "docs/brand.md"
     static let designContextRelativePath = "DESIGN.md"
     static let productContextRelativePath = "PRODUCT.md"
@@ -98,7 +105,7 @@ public enum DesignApplyService {
     public static func relativePaths(writtenBy input: DesignApplyInput) -> [String] {
         var paths: [String] = []
         if !input.cssVars.isEmpty { paths.append(globalCSSRelativePath) }
-        if input.rationaleMarkdown != nil { paths.append(rationaleRelativePath) }
+        if input.rationaleMarkdown != nil { paths += [rationaleRelativePath, legacyRationaleRelativePath] }
         if input.recordsBrandEntry { paths.append(brandRelativePath) }
         // DESIGN.md is (re)generated when the caller renders one, and an existing one has its
         // tokens kept in step whenever CSS changes (#2555).
@@ -109,12 +116,13 @@ public enum DesignApplyService {
     }
 
     /// Applies `input` to a site's `Source/` directory: upserts the CSS vars into `global.css`
-    /// (skipped when `cssVars` is empty — see the inline note), overwrites `docs/DESIGN.md` with
-    /// the rationale, appends the brand summary to `docs/brand.md`, and (re)generates the
+    /// (skipped when `cssVars` is empty — see the inline note), overwrites
+    /// `docs/design-rationale.md` with the rationale (and removes Anglesite's own rationale from
+    /// its old place, `docs/DESIGN.md`), appends the brand summary to `docs/brand.md`, and (re)generates the
     /// root-level `DESIGN.md`/`PRODUCT.md` agent-context documents when the caller provides them —
     /// skipping either one, with a note in ``AppliedDesign/skippedNotices``, if it's been
     /// hand-edited since this generator last wrote it (see ``GeneratedDesignDocument``). The two
-    /// root-level documents are a distinct artifact from `docs/DESIGN.md`: that file is an
+    /// root-level documents are a distinct artifact from `docs/design-rationale.md`: that file is an
     /// owner-facing rationale for *this* apply, while `Source/DESIGN.md` is a living, external-
     /// agent-facing summary of the site's *current* design (#1947).
     ///
@@ -140,7 +148,7 @@ public enum DesignApplyService {
         let cssBefore = (try? String(
             contentsOf: sourceDirectory.appendingPathComponent(globalCSSRelativePath), encoding: .utf8)) ?? ""
         let designIsRegenerable = existingDesign.map {
-            GeneratedDesignDocument.isOwned($0) && DesignDocumentSync.matches($0, cssVars: rootVars(in: cssBefore))
+            GeneratedDesignDocument.isOwned($0) && DesignDocumentSync.matches($0, cssVars: siteVars(in: cssBefore))
         } ?? true
 
         if !input.cssVars.isEmpty {
@@ -166,6 +174,9 @@ public enum DesignApplyService {
                 try fileManager.createDirectory(at: rationaleURL.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try rationaleMarkdown.write(to: rationaleURL, atomically: true, encoding: .utf8)
                 written.append(rationaleRelativePath)
+                if try removingLegacyRationale(in: sourceDirectory, fileManager: fileManager) {
+                    written.append(legacyRationaleRelativePath)
+                }
             }
 
             if input.recordsBrandEntry {
@@ -219,6 +230,23 @@ public enum DesignApplyService {
         return .success(AppliedDesign(updatedVars: input.cssVars, writtenFiles: written, skippedNotices: notices))
     }
 
+    /// Removes `docs/DESIGN.md` when it is a rationale Anglesite wrote (it starts with
+    /// `rationaleHeading`), now that the rationale lives at `docs/design-rationale.md`. Every
+    /// apply already replaced that file whole, so removing it loses nothing an apply would have
+    /// kept. A file that starts any other way is the owner's and stays.
+    ///
+    /// - Returns: `true` when the file was removed.
+    static func removingLegacyRationale(in sourceDirectory: URL, fileManager: FileManager) throws -> Bool {
+        let url = sourceDirectory.appendingPathComponent(legacyRationaleRelativePath)
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return false }
+        let firstLine = text.replacingOccurrences(of: "\r\n", with: "\n")
+            .split(separator: "\n", omittingEmptySubsequences: true).first
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+        guard firstLine == rationaleHeading else { return false }
+        try fileManager.removeItem(at: url)
+        return true
+    }
+
     /// Writes `markdown` to `relativePath` unless a hand-edited file is already there — absent or
     /// still owned by this generator (``GeneratedDesignDocument/isOwned(_:)``) means safe to
     /// (re)write; anything else is left untouched and reported back as a one-line notice instead.
@@ -246,10 +274,78 @@ public enum DesignApplyService {
     ///   - applied: The template values a design apply is about to write.
     ///   - sourceDirectory: The site's `Source/` folder.
     /// - Returns: `applied`, with the site's size tokens added.
+    ///
+    /// The site's dark colours that `applied` doesn't set are added too, under their `dark-` keys
+    /// (and `color-link-dark`), where they differ from the template's own
+    /// (`templateDarkPalette`): a dark palette a design left behind, or a pack's, is then
+    /// described in `DESIGN.md`, while a site with the template's dark colours gets no
+    /// `colors.dark` group it never chose.
     public static func designContextVars(_ applied: [String: String], sourceDirectory: URL) -> [String: String] {
         let css = (try? String(contentsOf: sourceDirectory.appendingPathComponent(globalCSSRelativePath), encoding: .utf8)) ?? ""
         let sizeKeys = Set(DesignDocumentTokenMapping.sizeSlots.map(\.cssVar))
-        return applied.merging(rootVars(in: css).filter { sizeKeys.contains($0.key) }) { applied, _ in applied }
+        var vars = applied.merging(rootVars(in: css).filter { sizeKeys.contains($0.key) }) { applied, _ in applied }
+        for (name, value) in darkRootVars(in: css) {
+            guard let template = templateDarkPalette[name], template.lowercased() != value.lowercased() else { continue }
+            let key = darkPaletteKey(name)
+            if vars[key] == nil { vars[key] = value }
+        }
+        return vars
+    }
+
+    /// The template's own dark palette (`Resources/Template/src/styles/global.css`, the `:root`
+    /// inside `@media (prefers-color-scheme: dark)`), by the names in that block, without its
+    /// `--color-link: var(--color-link-dark)` line. A test keeps it equal to the template's file.
+    static let templateDarkPalette: [String: String] = [
+        "color-primary": "#60a5fa",
+        "color-accent": "#fbbf24",
+        "color-background": "#0f172a",
+        "color-surface": "#1e293b",
+        "color-text": "#e2e8f0",
+        "color-text-muted": "#94a3b8",
+        "color-link-dark": "#60a5fa",
+        "color-success": "#4ade80",
+        "color-danger": "#f87171",
+    ]
+
+    /// The design key for a dark-block name: `color-link-dark` as itself, any other name with
+    /// the `dark-` prefix (``DesignDocumentTokenMapping/darkKeyPrefix``).
+    static func darkPaletteKey(_ name: String) -> String {
+        darkSchemeKeys.contains(name) ? name : DesignDocumentTokenMapping.darkKeyPrefix + name
+    }
+
+    /// `applied`, made a whole design for dark mode too (#2555): when it sets no dark colours of
+    /// its own (no `dark-` key), the site's dark palette goes back to the template's, so a theme
+    /// or interview applied after a design with `colors.dark` doesn't keep that design's dark
+    /// background, text and primary under its own light colours. A `color-link-dark` that
+    /// `applied` sets (a built-in theme's, chosen for the template's dark background) is kept.
+    ///
+    /// Callers that apply a whole design (a built-in theme, the design interview, a freedesignmd
+    /// system, a design file) pass their tokens through this before rendering `DESIGN.md` and
+    /// applying; Design Settings, which adjusts single values, doesn't, so its saves leave the
+    /// dark block alone.
+    ///
+    /// Only a stylesheet whose dark block is the base template's (it has the
+    /// `--color-link: var(--color-link-dark)` line) is changed, and only the names that block
+    /// already declares whose values differ: a theme pack's dark palette, or a stylesheet with no
+    /// dark block, is left as it is.
+    ///
+    /// - Parameters:
+    ///   - applied: The template values a whole-design apply is about to write.
+    ///   - sourceDirectory: The site's `Source/` folder.
+    /// - Returns: `applied`, with the template's dark values added where the site's differ.
+    public static func wholeDesignVars(_ applied: [String: String], sourceDirectory: URL) -> [String: String] {
+        let prefix = DesignDocumentTokenMapping.darkKeyPrefix
+        guard !applied.isEmpty, !applied.keys.contains(where: { $0.hasPrefix(prefix) }) else { return applied }
+        let css = (try? String(contentsOf: sourceDirectory.appendingPathComponent(globalCSSRelativePath), encoding: .utf8)) ?? ""
+        let dark = darkRootVars(in: css)
+        guard dark["color-link"]?.replacingOccurrences(of: " ", with: "") == "var(--color-link-dark)" else { return applied }
+        var vars = applied
+        for (name, value) in templateDarkPalette {
+            guard let current = dark[name], current.lowercased() != value.lowercased() else { continue }
+            let key = darkPaletteKey(name)
+            if vars[key] == nil { vars[key] = value }
+        }
+        return vars
     }
 
     /// The `--name: value;` declarations of the first top-level `:root` block in `css`, keyed
@@ -261,8 +357,42 @@ public enum DesignApplyService {
         let stripped = css.replacingOccurrences(of: #"/\*[\s\S]*?\*/"#, with: "", options: .regularExpression)
         guard let open = stripped.range(of: ":root {") ?? stripped.range(of: ":root{"),
               let close = stripped[open.upperBound...].firstIndex(of: "}") else { return [:] }
+        return declarations(in: stripped[open.upperBound..<close])
+    }
+
+    /// The `--name: value;` declarations of the dark palette's `:root` block — the one directly
+    /// inside `@media (prefers-color-scheme: dark)` — keyed without `--` and by their names in that
+    /// block (`color-background`, not `dark-color-background`). Comments go first, as in
+    /// ``rootVars(in:)``.
+    ///
+    /// - Parameter css: A stylesheet, usually the site's `global.css`.
+    /// - Returns: Name → value; empty when there is no dark block.
+    public static func darkRootVars(in css: String) -> [String: String] {
+        let stripped = css.replacingOccurrences(of: #"/\*[\s\S]*?\*/"#, with: "", options: .regularExpression)
+        guard let dark = darkRootBlockRange(in: stripped) else { return [:] }
+        return declarations(in: stripped[dark.open..<dark.close])
+    }
+
+    /// The site's template values as a design reads them (#2555): ``rootVars(in:)``, plus the
+    /// dark palette from ``darkRootVars(in:)`` under its `dark-` keys
+    /// (``DesignDocumentTokenMapping/darkKeyPrefix``) and `color-link-dark` as itself. The dark
+    /// block's `--color-link` (a `var()`) is left out. This is what a `DESIGN.md` is compared with
+    /// to tell whether it says anything `global.css` doesn't.
+    ///
+    /// - Parameter css: A stylesheet, usually the site's `global.css`.
+    /// - Returns: Key → value.
+    public static func siteVars(in css: String) -> [String: String] {
+        var vars = rootVars(in: css)
+        for (key, value) in darkRootVars(in: css) where key != "color-link" {
+            vars[darkSchemeKeys.contains(key) ? key : DesignDocumentTokenMapping.darkKeyPrefix + key] = value
+        }
+        return vars
+    }
+
+    /// The `--name: value` declarations in a block's body, keyed without `--`.
+    private static func declarations(in body: Substring) -> [String: String] {
         var vars: [String: String] = [:]
-        for declaration in stripped[open.upperBound..<close].split(separator: ";") {
+        for declaration in body.split(separator: ";") {
             let parts = declaration.split(separator: ":", maxSplits: 1)
             guard parts.count == 2 else { continue }
             let key = parts[0].trimmingCharacters(in: .whitespacesAndNewlines)
@@ -278,14 +408,33 @@ public enum DesignApplyService {
     /// be dead and the dark block would keep the previous theme's value.
     static let darkSchemeKeys: Set<String> = ["color-link-dark"]
 
+    /// `true` for a key that goes into the dark palette's block: one of `darkSchemeKeys`, or a
+    /// `dark-` key (``DesignDocumentTokenMapping/darkKeyPrefix``) such as `dark-color-background`.
+    static func isDarkPaletteKey(_ key: String) -> Bool {
+        darkSchemeKeys.contains(key) || key.hasPrefix(DesignDocumentTokenMapping.darkKeyPrefix)
+    }
+
+    /// The dark-block declarations among `vars`, by their names in that block:
+    /// `darkSchemeKeys` as they are, `dark-` keys without the prefix (#2555). `dark-color-link` is
+    /// dropped, so the block's own `--color-link: var(--color-link-dark)` line never changes.
+    static func darkBlockVars(_ vars: [String: String]) -> [String: String] {
+        var dark: [String: String] = [:]
+        for (key, value) in vars where isDarkPaletteKey(key) {
+            let name = darkSchemeKeys.contains(key) ? key : String(key.dropFirst(DesignDocumentTokenMapping.darkKeyPrefix.count))
+            guard name != "color-link", !name.isEmpty else { continue }
+            dark[name] = value
+        }
+        return dark
+    }
+
     /// Replaces or appends `--<key>: <value>;` lines inside the top-level `:root { ... }` block,
-    /// leaving everything else in the file untouched. Keys in `darkSchemeKeys` go to the dark
-    /// palette's `:root` instead, and are dropped when the file has none: a stylesheet without
-    /// that block has nothing that reads them. Returns `nil` if no top-level `:root` block is
-    /// found.
+    /// leaving everything else in the file untouched. Dark-palette keys (`darkSchemeKeys`, and
+    /// `dark-` keys under their names without the prefix) go to the dark palette's `:root`
+    /// instead, and are dropped when the file has none: a stylesheet without that block has
+    /// nothing that reads them. Returns `nil` if no top-level `:root` block is found.
     static func upsertRootVars(_ vars: [String: String], in css: String) -> String? {
-        let darkVars = vars.filter { darkSchemeKeys.contains($0.key) }
-        let lightVars = vars.filter { !darkSchemeKeys.contains($0.key) }
+        let darkVars = darkBlockVars(vars)
+        let lightVars = vars.filter { !isDarkPaletteKey($0.key) }
         guard let (openBrace, closeBrace) = topLevelRootBlockRange(in: css) else { return nil }
         let updated = upsertVars(lightVars, in: css, body: openBrace..<closeBrace)
         guard !darkVars.isEmpty, let dark = darkRootBlockRange(in: updated) else { return updated }
@@ -319,10 +468,20 @@ public enum DesignApplyService {
         }
 
         if !remaining.isEmpty {
-            let additions = remaining.sorted(by: { $0.key < $1.key })
-                .map { "  --\($0.key): \($0.value);" }.joined(separator: "\n")
-            if !body.hasSuffix("\n") { body += "\n" }
-            body += additions + "\n"
+            let sorted = remaining.sorted(by: { $0.key < $1.key })
+            // A nested block (the dark palette's `:root` inside its `@media`) ends with the
+            // closing brace's indent. New lines go above it, one level deeper, so the brace stays
+            // where it was.
+            let closingIndent = String(body.reversed().prefix { $0 == " " || $0 == "\t" }.reversed())
+            if !closingIndent.isEmpty, let lastBreak = body.lastIndex(of: "\n"),
+               body[body.index(after: lastBreak)...].allSatisfy({ $0 == " " || $0 == "\t" }) {
+                let additions = sorted.map { "\(closingIndent)  --\($0.key): \($0.value);" }.joined(separator: "\n")
+                body = String(body[...lastBreak]) + additions + "\n" + closingIndent
+            } else {
+                let additions = sorted.map { "  --\($0.key): \($0.value);" }.joined(separator: "\n")
+                if !body.hasSuffix("\n") { body += "\n" }
+                body += additions + "\n"
+            }
         }
 
         return String(css[css.startIndex..<openBrace]) + body + String(css[closeBrace...])

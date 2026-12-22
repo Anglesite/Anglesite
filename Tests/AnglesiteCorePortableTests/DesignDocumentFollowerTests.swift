@@ -429,4 +429,63 @@ struct DesignDocumentFollowSessionTests {
         #expect(all.first?.followUp.cssVars == ["color-primary": "#14532d"])
         await session.stop()
     }
+
+    // MARK: - Dark palette (#2609 with #2613)
+
+    /// `DesignDarkPaletteTests.css` after Anglesite applied `darkFile`.
+    static func darkAppliedCSS() throws -> String {
+        let mapping = DesignDocumentTokenMapping.map(DesignDocumentParser.parse(DesignDarkPaletteTests.darkFile))
+        return try #require(DesignApplyService.upsertRootVars(mapping.cssVars, in: DesignDarkPaletteTests.css))
+    }
+
+    @Test("a dark design Anglesite applied itself is not followed again")
+    func ownDarkApplyNotFollowed() throws {
+        let css = try Self.darkAppliedCSS()
+        // The file before the apply had no dark colours; the apply wrote both the file and global.css.
+        let before = """
+        ---
+        colors:
+          primary: "#2563eb"
+        ---
+        """
+        let followUp = DesignDocumentFollower.followUp(previous: before, current: DesignDarkPaletteTests.darkFile, css: css)
+        #expect(followUp.isEmpty)
+    }
+
+    @Test("a dark colour edit on a stylesheet with no dark block writes nothing")
+    func darkEditWithoutDarkBlock() {
+        let lightOnly = """
+        :root {
+          --color-primary: #16181d;
+          --color-background: #ffffff;
+          --color-text: #111318;
+        }
+        """
+        let edited = DesignDarkPaletteTests.darkFile.replacingOccurrences(of: "#0e1013", with: "#202124")
+        let followUp = DesignDocumentFollower.followUp(previous: DesignDarkPaletteTests.darkFile, current: edited, css: lightOnly)
+        #expect(followUp.isEmpty)
+    }
+
+    @Test("an edit to the dark primary moves the dark link colour with it")
+    func darkPrimaryMovesLink() throws {
+        let edited = DesignDarkPaletteTests.darkFile.replacingOccurrences(of: "#f1f3f4", with: "#ffd23f")
+        let followUp = DesignDocumentFollower.followUp(
+            previous: DesignDarkPaletteTests.darkFile, current: edited, css: try Self.darkAppliedCSS())
+        #expect(followUp.cssVars["dark-color-primary"] == "#ffd23f")
+        #expect(followUp.cssVars["color-link-dark"] == "#ffd23f")
+    }
+
+    @Test("hard-to-read dark text is reported, with a note that sends the owner to DESIGN.md")
+    func darkContrast() throws {
+        let edited = DesignDarkPaletteTests.darkFile.replacingOccurrences(of: "#e8eaed", with: "#1a1a1a")
+        let followUp = DesignDocumentFollower.followUp(
+            previous: DesignDarkPaletteTests.darkFile, current: edited, css: try Self.darkAppliedCSS())
+        #expect(followUp.cssVars["dark-color-text"] == "#1a1a1a")
+        #expect(followUp.contrastFindings.isEmpty)
+        #expect(followUp.darkContrastFindings.contains { $0.pair.foregroundToken == "color-text" })
+        let notice = DesignDocumentFollowOutcome(
+            followUp: followUp, result: .success(AppliedDesign(updatedVars: followUp.cssVars, writtenFiles: []))).notice
+        #expect(notice.message.contains("hard to read"))
+        #expect(notice.details.contains { $0.contains("colors.dark") })
+    }
 }

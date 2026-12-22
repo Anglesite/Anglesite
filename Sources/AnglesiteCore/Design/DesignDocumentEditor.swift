@@ -314,9 +314,11 @@ public enum DesignDocumentEditor {
 /// Keeps a `DESIGN.md`'s tokens in step with the template values a design apply writes (#2555).
 public enum DesignDocumentSync {
     /// Template token → the design.md path Anglesite writes it under when a file has no token of
-    /// its own for it. Template tokens with no entry — `color-link` (a `var()`), `color-link-dark`
-    /// (the mapping has no dark slot to read it back from) and the decoration lightness range
-    /// (derived from the background) — never go into a `DESIGN.md`.
+    /// its own for it. The dark palette (`dark-color-…` keys, see
+    /// ``DesignDocumentTokenMapping/darkKeyPrefix``) goes under `colors.dark`, with the dark link
+    /// colour as `colors.dark.link`. Template tokens with no entry — `color-link` (a `var()`) and
+    /// the decoration lightness range (derived from the background) — never go into a
+    /// `DESIGN.md`.
     public static let defaultPaths: [(cssVar: String, path: String)] = [
         ("color-primary", "colors.primary"),
         ("color-accent", "colors.accent"),
@@ -326,7 +328,17 @@ public enum DesignDocumentSync {
         ("color-text-muted", "colors.text-muted"),
         ("color-success", "colors.success"),
         ("color-danger", "colors.error"),
-        // Each group's tokens stay together: the generated front matter opens a group once.
+        // Each group's tokens stay together: the generated front matter opens a group once, so
+        // the dark palette sits inside `colors`, right after the light one.
+        ("dark-color-primary", "colors.dark.primary"),
+        ("dark-color-accent", "colors.dark.accent"),
+        ("dark-color-background", "colors.dark.background"),
+        ("dark-color-surface", "colors.dark.surface"),
+        ("dark-color-text", "colors.dark.text"),
+        ("dark-color-text-muted", "colors.dark.text-muted"),
+        ("dark-color-success", "colors.dark.success"),
+        ("dark-color-danger", "colors.dark.error"),
+        ("color-link-dark", "colors.dark.link"),
         ("font-heading", "typography.headline-lg.fontFamily"),
         ("font-size-h1", "typography.headline-lg.fontSize"),
         ("font-size-h2", "typography.headline-md.fontSize"),
@@ -362,7 +374,9 @@ public enum DesignDocumentSync {
         // read and swap the two.
         let lightGroup = sources.values.contains { $0.hasPrefix("colors.light.") }
         let defaults = Dictionary(defaultPaths.map { entry -> (String, String) in
-            guard lightGroup, entry.path.hasPrefix("colors.") else { return (entry.cssVar, entry.path) }
+            guard lightGroup, entry.path.hasPrefix("colors."), !entry.path.hasPrefix("colors.dark.") else {
+                return (entry.cssVar, entry.path)
+            }
             return (entry.cssVar, "colors.light." + entry.path.dropFirst("colors.".count))
         }, uniquingKeysWith: { first, _ in first })
         // A path another slot already reads from is never a default: with `colors.surface` as
@@ -433,16 +447,22 @@ public enum DesignDocumentSync {
     }
 
     /// `true` when every template value `markdown`'s tokens map to equals `cssVars`' value — the
-    /// file says nothing `global.css` doesn't already do. A file with no tokens matches.
+    /// file says nothing `global.css` doesn't already do. A file with no tokens matches. When
+    /// `cssVars` has no dark palette at all (a stylesheet without a dark block, which drops those
+    /// values on apply), the file's dark colours are not compared.
     ///
     /// - Parameters:
     ///   - markdown: A `DESIGN.md`.
-    ///   - cssVars: The site's current template values.
+    ///   - cssVars: The site's current template values, dark palette included — see
+    ///     ``DesignApplyService/siteVars(in:)``.
     /// - Returns: Whether the two agree.
     public static func matches(_ markdown: String, cssVars: [String: String]) -> Bool {
         let mapped = DesignDocumentTokenMapping.map(DesignDocumentParser.parse(markdown)).cssVars
+        let hasDarkPalette = cssVars.keys.contains(where: DesignApplyService.isDarkPaletteKey)
         return mapped.allSatisfy { key, value in
-            key.hasPrefix("ui-lightness") || cssVars[key].map { $0.lowercased() == value.lowercased() } ?? false
+            key.hasPrefix("ui-lightness")
+                || (!hasDarkPalette && DesignApplyService.isDarkPaletteKey(key))
+                || cssVars[key].map { $0.lowercased() == value.lowercased() } ?? false
         }
     }
 }

@@ -122,7 +122,7 @@ not a sheet — the owner's surface carries no infrastructure vocabulary (decisi
   `wrangler.toml` and the deploy markers (`workerDeployed` / `workerProvisioned` /
   `sourceBundleBucket` in `settings.plist`) live in the package's `Config/`, never in the git
   repo; the deploy path stages `wrangler.toml` into the guest before every wrangler call that
-  reads it. `.site-config`'s template-read keys, `annotations.json` and `docs/DESIGN.md` /
+  reads it. `.site-config`'s template-read keys, `annotations.json` and `docs/design-rationale.md` /
   `docs/brand.md` are content and stay committed — the full classification and the test that
   decides a borderline file are in
   [`specs/2026-09-08-site-file-ownership-classification-decision.md`](specs/2026-09-08-site-file-ownership-classification-decision.md).

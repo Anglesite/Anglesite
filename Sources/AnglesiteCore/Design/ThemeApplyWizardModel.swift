@@ -136,6 +136,9 @@ public final class ThemeApplyWizardModel: Identifiable {
     public let catalog: ThemeCatalog
     private let package: AnglesitePackage
     private let session: URLSession
+    /// The site's dark palette as `global.css` had it when the wizard opened, by its names in the
+    /// dark block — what a design's dark colours are checked against (``darkContrastFindings``).
+    private let siteDarkPalette: [String: String]
 
     /// Creates one wizard run for `package`. `session` is injectable so tests can stub the
     /// freedesignmd fetches without network access.
@@ -146,6 +149,10 @@ public final class ThemeApplyWizardModel: Identifiable {
         self.businessType = businessType
         self.package = package
         self.session = session
+        let css = (try? String(
+            contentsOf: package.sourceURL.appendingPathComponent(DesignApplyService.globalCSSRelativePath),
+            encoding: .utf8)) ?? ""
+        siteDarkPalette = DesignApplyService.darkRootVars(in: css)
     }
 
     /// The full ``Theme`` for ``selectedBuiltInID``, resolved against ``catalog`` — `nil` when
@@ -203,27 +210,31 @@ public final class ThemeApplyWizardModel: Identifiable {
         let css = (try? String(
             contentsOf: package.sourceURL.appendingPathComponent(DesignApplyService.globalCSSRelativePath),
             encoding: .utf8)) ?? ""
-        guard !DesignDocumentSync.matches(markdown, cssVars: DesignApplyService.rootVars(in: css)) else { return }
+        guard !DesignDocumentSync.matches(markdown, cssVars: DesignApplyService.siteVars(in: css)) else { return }
         designFile = DesignFile(fileName: "DESIGN.md", markdown: markdown, isSiteFile: true)
     }
 
     /// `true` when the design being applied says it is made for dark mode — freedesignmd's
     /// `default_mode: dark`, as in 9 of its 31 systems. The template's page is light, so the site
-    /// takes the file's light palette; the review step says so, so the system's description
-    /// ("acid-green chrome on black") isn't read as what the swatches show.
+    /// takes the file's light palette, and its dark palette only in dark mode; the review step
+    /// says so, so the system's description ("acid-green chrome on black") isn't read as what the
+    /// swatches show.
     public var importedDesignPrefersDarkMode: Bool {
         guard let value = importedDesign?.document.tokens["default_mode"] else { return false }
         return value.trimmingCharacters(in: .whitespaces).lowercased() == "dark"
     }
 
     /// Colour slots filled from the design file with a value the readability check can't
-    /// measure (a named colour, `rgb()`, `oklch()`…), sorted. The review step says these
-    /// weren't checked, so an empty ``contrastFindings`` isn't read as "all readable".
+    /// measure (a named colour, `rgb()`, `oklch()`…), sorted — dark-mode ones (`dark-color-…`)
+    /// included. The review step says these weren't checked, so an empty ``contrastFindings``
+    /// or ``darkContrastFindings`` isn't read as "all readable".
     public var uncheckedColorSlots: [String] {
         guard let file = importedDesign else { return [] }
+        let darkColor = DesignDocumentTokenMapping.darkKeyPrefix + "color-"
         return file.mapping.cssVars
             .filter { key, value in
-                key.hasPrefix("color-") && !DesignDocumentTokenMapping.isCheckableHex(effectiveCSSVars[key] ?? value)
+                (key.hasPrefix("color-") || key.hasPrefix(darkColor))
+                    && !DesignDocumentTokenMapping.isCheckableHex(effectiveCSSVars[key] ?? value)
             }
             .map(\.key)
             .sorted()
@@ -241,9 +252,55 @@ public final class ThemeApplyWizardModel: Identifiable {
         recordOverrides(from: DesignTokenContrastAudit.applyingFix(finding, to: effectiveCSSVars))
     }
 
-    /// Accepts every suggested colour at once.
+    /// Unreadable colour pairings in dark mode (#2555): the design's dark colours (its `dark-`
+    /// tokens) over the dark palette the site has now, so a file that sets only a dark background
+    /// is checked against the dark text the site already has. Only pairings that use a colour the
+    /// design sets are listed, and none when it sets no dark colours. Advisory, like
+    /// ``contrastFindings``; ``fixAllContrast()`` fixes these too.
+    ///
+    /// Text links in dark mode read `color-link-dark` (the design's, else the site's), so the
+    /// link pairings check that colour on the dark background and surface
+    /// (``DesignTokenContrastAudit/darkPairs``); button labels still check `color-primary`, the
+    /// dark fill. A site whose dark block has no link colour of its own is checked with the
+    /// light pairings, where links read the dark primary.
+    public var darkContrastFindings: [DesignTokenContrastFinding] {
+        let dark = darkAuditPalette
+        guard !dark.designed.isEmpty else { return [] }
+        return DesignTokenContrastAudit.findings(for: dark.palette, pairs: dark.pairs).filter {
+            dark.designed.contains($0.pair.foregroundToken) || dark.designed.contains($0.pair.backgroundToken)
+        }
+    }
+
+    /// The dark palette the audit reads — the site's, with the design's dark colours on top, by
+    /// their names in the dark block — the names the design sets, and the pairings to check.
+    /// `color-link-dark` is a dark-block name already, so it is taken as it is.
+    private var darkAuditPalette: (palette: [String: String], designed: Set<String>, pairs: [DesignTokenContrastAudit.Pair]) {
+        let prefix = DesignDocumentTokenMapping.darkKeyPrefix
+        var designed: [String: String] = [:]
+        for (key, value) in effectiveCSSVars where key.hasPrefix(prefix) {
+            designed[String(key.dropFirst(prefix.count))] = value
+        }
+        // The design's dark link colour counts only beside dark colours of its own: a built-in
+        // theme sets `color-link-dark` alone, for the template's dark palette.
+        if !designed.isEmpty, let link = effectiveCSSVars["color-link-dark"] {
+            designed["color-link-dark"] = link
+        }
+        let palette = siteDarkPalette.merging(designed) { _, design in design }
+        let pairs = palette["color-link-dark"] != nil ? DesignTokenContrastAudit.darkPairs : DesignTokenContrastAudit.pairs
+        return (palette, Set(designed.keys), pairs)
+    }
+
+    /// Accepts every suggested colour at once, in the light palette and in the dark one.
     public func fixAllContrast() {
         recordOverrides(from: DesignTokenContrastAudit.applyingAllFixes(to: effectiveCSSVars))
+        let dark = darkAuditPalette
+        guard !dark.designed.isEmpty else { return }
+        let prefix = DesignDocumentTokenMapping.darkKeyPrefix
+        let fixed = DesignTokenContrastAudit.applyingAllFixes(to: dark.palette, pairs: dark.pairs)
+        for (name, value) in fixed where dark.palette[name] != value {
+            // The dark link colour is written under its own name; the rest under `dark-` keys.
+            tokenOverrides[DesignApplyService.darkSchemeKeys.contains(name) ? name : prefix + name] = value
+        }
     }
 
     private func recordOverrides(from fixed: [String: String]) {
@@ -399,7 +456,8 @@ public final class ThemeApplyWizardModel: Identifiable {
                 applyResult = .failure(.writeFailed(message: "No theme selected to apply.", partiallyWritten: []))
                 return
             }
-            let cssVars = effectiveCSSVars
+            // A whole design: the dark palette goes back to the template's unless it sets its own.
+            let cssVars = DesignApplyService.wholeDesignVars(effectiveCSSVars, sourceDirectory: package.sourceURL)
             let input = DesignApplyInput(
                 cssVars: cssVars,
                 rationaleMarkdown: nil,
@@ -430,7 +488,8 @@ public final class ThemeApplyWizardModel: Identifiable {
             let file = freedesignmdDesign.flatMap { $0.mapping.isEmpty ? nil : $0 }
             // The system's tokens, with any readability fixes; none when its file couldn't be
             // read or held nothing the template uses — then only the description is recorded.
-            let cssVars: [String: String] = file == nil ? [:] : effectiveCSSVars
+            let cssVars: [String: String] = file == nil
+                ? [:] : DesignApplyService.wholeDesignVars(effectiveCSSVars, sourceDirectory: package.sourceURL)
             // The file's own description first; then the catalog list's; otherwise the system
             // page's. `try?` already flattens to `String?` (SE-0230): a fetch failure and a page
             // with no `<meta description>` both get the same fallback below.
@@ -474,7 +533,7 @@ public final class ThemeApplyWizardModel: Identifiable {
             // `DesignApplyService` still writes it only over a missing or generated file, so an
             // owner's hand-written DESIGN.md is never replaced (only its tokens follow the new
             // values). The site's own file gets the same token sync from the service.
-            let cssVars = effectiveCSSVars
+            let cssVars = DesignApplyService.wholeDesignVars(effectiveCSSVars, sourceDirectory: package.sourceURL)
             let input = DesignApplyInput(
                 cssVars: cssVars,
                 rationaleMarkdown: nil,

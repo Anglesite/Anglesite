@@ -16,16 +16,22 @@ public struct DesignDocumentFollowUp: Sendable, Equatable {
     /// Readability findings for the site's colours after ``cssVars`` are written, limited to
     /// pairings that involve a value this edit changes. Advisory only: they never stop a write.
     public let contrastFindings: [DesignTokenContrastFinding]
+    /// Readability findings for the site's dark palette after ``cssVars`` are written, keyed by
+    /// the dark block's names, limited to pairings that involve a dark colour this edit changes.
+    /// Advisory only, like ``contrastFindings``.
+    public let darkContrastFindings: [DesignTokenContrastFinding]
 
     /// Creates a follow-up. Public so tests can state expectations directly.
     public init(
         cssVars: [String: String], sources: [String: String],
-        rejected: [DesignDocumentTokenMapping.Rejection], contrastFindings: [DesignTokenContrastFinding]
+        rejected: [DesignDocumentTokenMapping.Rejection], contrastFindings: [DesignTokenContrastFinding],
+        darkContrastFindings: [DesignTokenContrastFinding] = []
     ) {
         self.cssVars = cssVars
         self.sources = sources
         self.rejected = rejected
         self.contrastFindings = contrastFindings
+        self.darkContrastFindings = darkContrastFindings
     }
 
     /// `true` when the edit changes nothing in `global.css`.
@@ -128,7 +134,10 @@ public enum DesignDocumentFollower {
     ) -> (followUp: DesignDocumentFollowUp, state: DesignDocumentFollowState) {
         let after = DesignDocumentParser.parse(current)
         let new = DesignDocumentTokenMapping.map(after)
-        let site = DesignApplyService.rootVars(in: css)
+        // The dark palette counts too, under its `dark-` keys, so Anglesite's own dark applies
+        // match what global.css has. A stylesheet with no dark block can't take dark values.
+        let site = DesignApplyService.siteVars(in: css)
+        let hasDarkPalette = site.keys.contains(where: DesignApplyService.isDarkPaletteKey)
         let kinds = Dictionary(DesignDocumentTokenMapping.slots.map { ($0.cssVar, $0.kind) }, uniquingKeysWith: { first, _ in first })
         let sizeKeys = Set(DesignDocumentTokenMapping.sizeSlots.map(\.cssVar))
         let readsSizes = DesignSettingsModel.readsSizeTokens(css)
@@ -158,6 +167,7 @@ public enum DesignDocumentFollower {
             next.sources[key] = source
             guard !same(state.values[key], value, kind: kind), !same(site[key], value, kind: kind) else { continue }
             if sizeKeys.contains(key), !readsSizes { continue }
+            if DesignApplyService.isDarkPaletteKey(key), !hasDarkPalette { continue }
             if key == "font-heading", headingFollowsBody, !siteUsesOneFont { continue }
             cssVars[key] = value
             sources[key] = source
@@ -168,12 +178,41 @@ public enum DesignDocumentFollower {
                 if let value = new.cssVars[key], !same(site[key], value, kind: nil) { cssVars[key] = value }
             }
         }
+        // Dark links follow the dark primary when the file names no dark link colour, as an
+        // import of the same file does.
+        let darkPrimaryKey = DesignDocumentTokenMapping.darkKeyPrefix + "color-primary"
+        if cssVars[darkPrimaryKey] != nil, new.sources["color-link-dark"] == nil,
+           let link = new.cssVars["color-link-dark"], !same(site["color-link-dark"], link, kind: .color) {
+            cssVars["color-link-dark"] = link
+        }
 
         let rejected = new.rejected.filter { state.tokens[$0.tokenPath] != after.tokens[$0.tokenPath] }
-        let findings = cssVars.isEmpty ? [] : DesignTokenContrastAudit.findings(for: site.merging(cssVars) { _, changed in changed })
-            .filter { cssVars[$0.pair.foregroundToken] != nil || cssVars[$0.pair.backgroundToken] != nil }
-        let followUp = DesignDocumentFollowUp(cssVars: cssVars, sources: sources, rejected: rejected, contrastFindings: findings)
+        let lightChanged = cssVars.filter { !DesignApplyService.isDarkPaletteKey($0.key) }
+        let findings = lightChanged.isEmpty ? [] : DesignTokenContrastAudit.findings(for: site.merging(lightChanged) { _, changed in changed })
+            .filter { lightChanged[$0.pair.foregroundToken] != nil || lightChanged[$0.pair.backgroundToken] != nil }
+        let followUp = DesignDocumentFollowUp(
+            cssVars: cssVars, sources: sources, rejected: rejected, contrastFindings: findings,
+            darkContrastFindings: darkFindings(changed: cssVars, css: css))
         return (followUp, next)
+    }
+
+    /// Readability findings for the dark palette once `changed` is written: the site's dark block
+    /// with the changed dark colours on top, by the block's names, checked with
+    /// ``DesignTokenContrastAudit/darkPairs`` when the block has its own link colour (else with
+    /// the light pairings, where links read the dark primary), as the theme wizard checks a
+    /// design. Only pairings that use a changed colour are listed.
+    static func darkFindings(changed: [String: String], css: String) -> [DesignTokenContrastFinding] {
+        let prefix = DesignDocumentTokenMapping.darkKeyPrefix
+        var designed: [String: String] = [:]
+        for (key, value) in changed where DesignApplyService.isDarkPaletteKey(key) {
+            designed[key.hasPrefix(prefix) ? String(key.dropFirst(prefix.count)) : key] = value
+        }
+        guard !designed.isEmpty else { return [] }
+        let palette = DesignApplyService.darkRootVars(in: css).merging(designed) { _, changed in changed }
+        let pairs = palette["color-link-dark"] != nil ? DesignTokenContrastAudit.darkPairs : DesignTokenContrastAudit.pairs
+        return DesignTokenContrastAudit.findings(for: palette, pairs: pairs).filter {
+            designed[$0.pair.foregroundToken] != nil || designed[$0.pair.backgroundToken] != nil
+        }
     }
 
     /// The apply request for `followUp`: its values only. `DESIGN.md` is not rendered again (it
@@ -224,8 +263,13 @@ public struct DesignDocumentFollowOutcome: Sendable, Equatable {
         details += followUp.rejected.map { "Left out \($0.tokenPath): \"\($0.value)\" isn't a value Anglesite can use." }
         switch result {
         case .success?:
-            if !followUp.contrastFindings.isEmpty {
-                details.append("Website ▸ Design Settings… shows which colors and how to fix them.")
+            if !followUp.contrastFindings.isEmpty || !followUp.darkContrastFindings.isEmpty {
+                if !followUp.contrastFindings.isEmpty {
+                    details.append("Website ▸ Design Settings… shows which colors and how to fix them.")
+                }
+                if !followUp.darkContrastFindings.isEmpty {
+                    details.append("Some dark-mode text may be hard to read. Change the colors under colors.dark in DESIGN.md.")
+                }
                 return SiteOpenUpdateNotice(
                     message: "Updated the site's design from DESIGN.md. Some text may be hard to read with the new colors.",
                     details: details)

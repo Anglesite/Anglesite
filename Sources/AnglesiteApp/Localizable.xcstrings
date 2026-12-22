@@ -6892,6 +6892,9 @@
     "Software or SaaS" : {
 
     },
+    "Some colors are hard to read in dark mode." : {
+
+    },
     "Some colors in this file couldn't be checked for readability." : {
 
     },
@@ -6920,7 +6923,7 @@
     "Some of your site's regular checkups haven't run for a while." : {
 
     },
-    "Some settings in this file, such as type sizes or dark-mode colors, aren't used yet." : {
+    "Some settings in this file, such as motion or components, aren't used yet." : {
 
     },
     "Some text will be hard to read with these colors." : {
@@ -7672,7 +7675,7 @@
     "This sound file isn't on your site yet. Choose a file." : {
 
     },
-    "This system is designed for dark mode. Anglesite uses its light colors for your website." : {
+    "This system is designed for dark mode. Your website uses its light colors, and its dark colors in dark mode." : {
 
     },
     "This takes a few seconds." : {

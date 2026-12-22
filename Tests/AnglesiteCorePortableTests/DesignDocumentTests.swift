@@ -284,14 +284,15 @@ struct DesignDocumentTokenMappingTests {
         #expect(mapping.cssVars["ui-lightness-min"] == DesignTokenWriter.darkPageDecorationLightness.min)
     }
 
-    @Test("light-group colours are used when there is no flat one")
+    @Test("light-group colours are used when there is no flat one, and dark ones for dark mode")
     func lightGroup() {
         let doc = DesignDocument(name: nil, description: nil, version: nil, tokens: [
             "colors.light.primary": "#3355ff", "colors.dark.primary": "#99aaff",
         ], sections: [], warnings: [])
         let mapping = DesignDocumentTokenMapping.map(doc)
         #expect(mapping.cssVars["color-primary"] == "#3355ff")
-        #expect(mapping.unusedTokens == ["colors.dark.primary"])
+        #expect(mapping.cssVars["dark-color-primary"] == "#99aaff")
+        #expect(mapping.unusedTokens.isEmpty)
     }
 
     @Test("values that could break out of global.css are refused")
