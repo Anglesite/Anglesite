@@ -98,6 +98,11 @@ final class SiteWindowModel {
     /// Owns the invisible-publish (#357) queue/watcher/connectivity-monitor lifecycle — see
     /// `InvisiblePublishCoordinator`'s own doc comment (one of #822's four extracted subsystems).
     @ObservationIgnored private let invisiblePublish = InvisiblePublishCoordinator()
+    /// Keeps `global.css` following edits to the site's `DESIGN.md` made outside Anglesite's
+    /// design flows (#2555) — see `DesignDocumentFollowCoordinator`.
+    @ObservationIgnored private let designDocumentFollow = DesignDocumentFollowCoordinator()
+    /// The banner `designDocumentFollowed` last showed by itself, which a newer one replaces.
+    @ObservationIgnored private var lastDesignFollowNotice: SiteOpenUpdateNotice?
     @ObservationIgnored
     private var dismissSiteWindow: (() -> Void)?
 
@@ -432,7 +437,8 @@ final class SiteWindowModel {
     private(set) var dependencySyncOffers = DependencySyncOffers()
     /// Non-nil ⟺ the non-blocking "Anglesite updated the parts of this site it maintains" banner
     /// is showing (#1962). Set once per site open by `loadAndStart()` from what
-    /// `ExistingSiteMigration.run` and the dependency sync actually applied; cleared by the
+    /// `ExistingSiteMigration.run` and the dependency sync actually applied, and again when an
+    /// edit to `DESIGN.md` restyles the site (#2555, `designDocumentFollowed`); cleared by the
     /// banner's dismiss control. Never a sheet — the site stays fully usable while it's up.
     var siteUpdateNotice: SiteOpenUpdateNotice?
     /// Non-nil ⟺ the security.txt Adopt/Preserve sheet is presented (`.sheet(item:)`), set by the
@@ -3567,6 +3573,9 @@ final class SiteWindowModel {
             PreviewModel.sourcePublishGateProvider(for: preview), for: resolved.id)
         startAnsweringRequests(for: resolved.id)
         startInvisiblePublishing(for: currentSite)
+        designDocumentFollow.start(for: currentSite) { [weak self] outcome in
+            self?.designDocumentFollowed(outcome, siteID: currentSite.id)
+        }
         // Warm the content graph now rather than waiting for the first create/delete (#660), so
         // `SearchContentTool`'s `isPopulated` check is already reliable by the time the chat
         // assistant is wired up below. Kicked off in the background (not awaited here) so its
@@ -3688,6 +3697,32 @@ final class SiteWindowModel {
         invisiblePublish.stop()
         invisiblePublishState = .idle
         isPublishingPaused = false
+        // Stopped alongside: both follow the same open site's `Source/` (#2555).
+        designDocumentFollow.stop()
+    }
+
+    // MARK: - DESIGN.md follow (#2555)
+
+    /// Tells the owner, without interrupting, that an edit to `DESIGN.md` changed the site's
+    /// design (or couldn't), in the site-update banner. A banner still up from the site's open
+    /// keeps its message and gains this one as a detail line, so neither is lost.
+    private func designDocumentFollowed(_ outcome: DesignDocumentFollowOutcome, siteID: String) {
+        guard site?.id == siteID else { return }
+        let notice = outcome.notice
+        if let current = siteUpdateNotice, current != lastDesignFollowNotice {
+            siteUpdateNotice = SiteOpenUpdateNotice(
+                message: current.message, details: current.details + [notice.message] + notice.details)
+        } else {
+            siteUpdateNotice = notice
+            lastDesignFollowNotice = notice
+        }
+        if case .failure(let error)? = outcome.result {
+            Task {
+                await LogCenter.shared.append(
+                    source: "design:\(siteID)", stream: .stderr,
+                    text: "design: couldn't follow DESIGN.md: \(error)")
+            }
+        }
     }
 
     /// Whether Website ▸ Pause Automatic Publishing applies: a site is open, it has been

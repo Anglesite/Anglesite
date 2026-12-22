@@ -406,12 +406,12 @@ public final class DesignSettingsModel: Identifiable {
     /// changed values and rules set in place, every token it already has brought into step with
     /// `global.css`, and — once anything changed — Anglesite's marker removed.
     public var designMarkdown: String {
-        designMarkdown(from: baseMarkdown)
+        designMarkdown(from: baseMarkdown, syncingTo: originalVars.merging(cssVars) { _, new in new })
     }
 
     /// The same edits made to `base` — the text when the pane opened, or the file as it is at
-    /// save time.
-    private func designMarkdown(from base: String) -> String {
+    /// save time — with the tokens it already has brought into step with `siteVars`.
+    private func designMarkdown(from base: String, syncingTo siteVars: [String: String]) -> String {
         var values = DesignDocumentSync.values(for: changedVars, in: base)
         var removed: Set<String> = []
         let trimmedName = name.trimmingCharacters(in: .whitespaces)
@@ -424,7 +424,7 @@ public final class DesignSettingsModel: Identifiable {
         }
         var markdown = DesignDocumentEditor.settingValues(base, values)
         markdown = DesignDocumentEditor.removingValues(markdown, removed)
-        markdown = DesignDocumentSync.updatingExistingTokens(markdown, to: originalVars.merging(cssVars) { _, new in new })
+        markdown = DesignDocumentSync.updatingExistingTokens(markdown, to: siteVars)
         for (subsection, items) in changedRules {
             // `nil` only for a locked list, which `changedRules` never holds.
             if let replaced = DesignDocumentEditor.replacingFlatList(
@@ -460,7 +460,6 @@ public final class DesignSettingsModel: Identifiable {
         // Make the edits to the file as it is now, not as it was when the pane opened, so a
         // change an agent or another window made meanwhile is kept.
         let current = try? String(contentsOf: designURL, encoding: .utf8)
-        let markdown = designMarkdown(from: current ?? baseMarkdown)
         let input = DesignApplyInput(
             cssVars: changedVars, rationaleMarkdown: nil,
             brandSummary: summary.isEmpty ? "Updated the design settings." : summary,
@@ -470,6 +469,14 @@ public final class DesignSettingsModel: Identifiable {
             saveResult = result
             return
         }
+        // Bring DESIGN.md into step with global.css as it is now — this save's values over
+        // whatever the site has since the pane opened — not with the values the pane opened on:
+        // those would undo an edit made to DESIGN.md (and followed into global.css) meanwhile.
+        let css = (try? String(
+            contentsOf: package.sourceURL.appendingPathComponent(DesignApplyService.globalCSSRelativePath),
+            encoding: .utf8)) ?? ""
+        let siteVars = DesignApplyService.rootVars(in: css).merging(changedVars) { _, changed in changed }
+        let markdown = designMarkdown(from: current ?? baseMarkdown, syncingTo: siteVars)
         do {
             if markdown != (try? String(contentsOf: designURL, encoding: .utf8)) {
                 try markdown.write(to: designURL, atomically: true, encoding: .utf8)
