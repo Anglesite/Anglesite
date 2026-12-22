@@ -12,6 +12,13 @@ struct DesignDocumentFollowerTests {
     /// `imported` with its primary colour changed, as an owner or agent would edit it.
     static let newPrimary = imported.replacingOccurrences(of: "#9a3412", with: "#14532d")
 
+    /// `importedCSS` after a later Design Settings change the file never picked up.
+    static let blackPrimaryCSS = importedCSS.replacingOccurrences(of: "--color-primary: #9a3412;", with: "--color-primary: #000000;")
+
+    /// `imported` with a `secondary` colour too, as design.md tools often write.
+    static let withSecondary = imported.replacingOccurrences(
+        of: "  accent: '#f59e0b'\n", with: "  accent: '#f59e0b'\n  secondary: \"#123456\"\n")
+
     /// `importedCSS` plus the rules that read the size tokens, as a site made after #2573 has.
     static let cssWithSizeRules = importedCSS + """
 
@@ -91,6 +98,43 @@ struct DesignDocumentFollowerTests {
     func removedToken() {
         let removed = Self.imported.replacingOccurrences(of: "  primary: \"#9a3412\" # brand rust\n", with: "")
         #expect(DesignDocumentFollower.followUp(previous: Self.imported, current: removed, css: Self.importedCSS).isEmpty)
+    }
+
+    @Test("a typo in a token doesn't write the token that stands in for it")
+    func typoDoesNotFallBack() {
+        let typo = Self.withSecondary.replacingOccurrences(of: "'#f59e0b'", with: "'#f59e0'")
+        let followUp = DesignDocumentFollower.followUp(previous: Self.withSecondary, current: typo, css: Self.importedCSS)
+        #expect(followUp.cssVars["color-accent"] == nil)
+        #expect(followUp.isEmpty)
+        #expect(followUp.rejected.map(\.tokenPath) == ["colors.accent"])
+    }
+
+    @Test("a removed token doesn't write the token that stands in for it")
+    func removalDoesNotFallBack() {
+        let removed = Self.withSecondary.replacingOccurrences(of: "  accent: '#f59e0b'\n", with: "")
+        let followUp = DesignDocumentFollower.followUp(previous: Self.withSecondary, current: removed, css: Self.importedCSS)
+        #expect(followUp.isEmpty)
+        #expect(followUp.rejected.isEmpty)
+    }
+
+    @Test("renaming a token to one the file didn't have is followed")
+    func renameFollowed() {
+        let renamed = Self.imported.replacingOccurrences(of: "  accent: '#f59e0b'", with: "  secondary: '#22c55e'")
+        let followUp = DesignDocumentFollower.followUp(previous: Self.imported, current: renamed, css: Self.importedCSS)
+        #expect(followUp.cssVars == ["color-accent": "#22c55e"])
+        #expect(followUp.sources == ["color-accent": "colors.secondary"])
+    }
+
+    @Test("a refused value keeps the last valid one, so correcting it back writes nothing")
+    func refusedThenCorrected() {
+        let bad = Self.imported.replacingOccurrences(of: "\"#9a3412\"", with: "\"red; x\"")
+        let start = DesignDocumentFollowState(markdown: Self.imported)
+        let (refused, state) = DesignDocumentFollower.followUp(from: start, current: bad, css: Self.blackPrimaryCSS)
+        #expect(refused.isEmpty)
+        #expect(state.values["color-primary"] == "#9a3412")
+        let (corrected, _) = DesignDocumentFollower.followUp(from: state, current: Self.imported, css: Self.blackPrimaryCSS)
+        #expect(corrected.isEmpty)
+        #expect(corrected.rejected.isEmpty)
     }
 
     @Test("a heading font the file only falls back to follows only when the site uses one font")
@@ -218,6 +262,122 @@ struct DesignDocumentFollowSessionTests {
         #expect(await session.followNow() == nil)
         #expect(try Self.read(source, "src/styles/global.css") == cssAfterSave)
         #expect(try Self.read(source, "DESIGN.md") == designAfterSave)
+    }
+
+    @Test("a DESIGN.md deleted and put back doesn't undo a newer value in global.css")
+    func deletedAndRestored() async throws {
+        let package = try DesignSettingsModelTests.package(
+            designMD: DesignDocumentFollowerTests.imported, css: DesignDocumentFollowerTests.blackPrimaryCSS)
+        let source = package.sourceURL
+        let designURL = source.appendingPathComponent("DESIGN.md")
+        let session = DesignDocumentFollowSession(sourceDirectory: source) { _ in }
+        try FileManager.default.removeItem(at: designURL)
+        #expect(await session.followNow() == nil)
+        try DesignDocumentFollowerTests.imported.write(to: designURL, atomically: true, encoding: .utf8)
+        #expect(await session.followNow() == nil)
+        // An edit to its prose once it's back still writes nothing.
+        try DesignDocumentFollowerTests.imported.replacingOccurrences(of: "Buttons are pills.", with: "Buttons are round.")
+            .write(to: designURL, atomically: true, encoding: .utf8)
+        #expect(await session.followNow() == nil)
+        #expect(try Self.read(source, "src/styles/global.css") == DesignDocumentFollowerTests.blackPrimaryCSS)
+    }
+
+    @Test("a DESIGN.md saved with broken front matter and then fixed doesn't undo a newer value")
+    func brokenThenFixed() async throws {
+        let package = try DesignSettingsModelTests.package(
+            designMD: DesignDocumentFollowerTests.imported, css: DesignDocumentFollowerTests.blackPrimaryCSS)
+        let source = package.sourceURL
+        let designURL = source.appendingPathComponent("DESIGN.md")
+        let session = DesignDocumentFollowSession(sourceDirectory: source) { _ in }
+        // The opening `---` damaged: the front matter's tokens no longer parse.
+        let broken = "--" + String(DesignDocumentFollowerTests.imported.dropFirst(3))
+        #expect(DesignDocumentParser.parse(broken).tokens["colors.primary"] == nil)
+        try broken.write(to: designURL, atomically: true, encoding: .utf8)
+        #expect(await session.followNow() == nil)
+        try DesignDocumentFollowerTests.imported.write(to: designURL, atomically: true, encoding: .utf8)
+        #expect(await session.followNow() == nil)
+        #expect(try Self.read(source, "src/styles/global.css") == DesignDocumentFollowerTests.blackPrimaryCSS)
+    }
+
+    @Test("a DESIGN.md saved with a refused value and then corrected doesn't undo a newer value")
+    func refusedThenCorrected() async throws {
+        let package = try DesignSettingsModelTests.package(
+            designMD: DesignDocumentFollowerTests.imported, css: DesignDocumentFollowerTests.blackPrimaryCSS)
+        let source = package.sourceURL
+        let designURL = source.appendingPathComponent("DESIGN.md")
+        let session = DesignDocumentFollowSession(sourceDirectory: source) { _ in }
+        try DesignDocumentFollowerTests.imported.replacingOccurrences(of: "\"#9a3412\"", with: "\"red; x\"")
+            .write(to: designURL, atomically: true, encoding: .utf8)
+        let refused = try #require(await session.followNow())
+        #expect(refused.result == nil)
+        try DesignDocumentFollowerTests.imported.write(to: designURL, atomically: true, encoding: .utf8)
+        #expect(await session.followNow() == nil)
+        #expect(try Self.read(source, "src/styles/global.css") == DesignDocumentFollowerTests.blackPrimaryCSS)
+    }
+
+    @Test("a Design Settings pane open during an edit to DESIGN.md doesn't undo it on save") @MainActor
+    func paneOpenDuringEdit() async throws {
+        let package = try DesignSettingsModelTests.package(
+            designMD: DesignDocumentFollowerTests.imported, css: DesignDocumentFollowerTests.importedCSS)
+        let source = package.sourceURL
+        let session = DesignDocumentFollowSession(sourceDirectory: source) { _ in }
+        // The pane opens on primary #9a3412.
+        let model = DesignSettingsModel(package: package)
+        // An agent sets a new primary, and the site follows it.
+        try DesignDocumentFollowerTests.newPrimary.write(
+            to: source.appendingPathComponent("DESIGN.md"), atomically: true, encoding: .utf8)
+        #expect(await session.followNow() != nil)
+        #expect(try Self.read(source, "src/styles/global.css").contains("--color-primary: #14532d;"))
+        // The owner changes only the accent in the pane and saves.
+        #expect(model.colors[1].token == "color-accent")
+        model.colors[1].value = "#fbbf24"
+        model.save()
+        #expect((try? model.saveResult?.get()) != nil)
+        let design = try Self.read(source, "DESIGN.md")
+        #expect(design.contains("\"#14532d\""))
+        #expect(design.contains("'#fbbf24'"))
+        #expect(!design.contains("#9a3412"))
+        _ = await session.followNow()
+        let css = try Self.read(source, "src/styles/global.css")
+        #expect(css.contains("--color-primary: #14532d;"))
+        #expect(css.contains("--color-accent: #fbbf24;"))
+    }
+
+    @Test("a write that failed is tried again once global.css is fixed, and isn't reported twice")
+    func failedWriteRetried() async throws {
+        let package = try DesignSettingsModelTests.package(
+            designMD: DesignDocumentFollowerTests.imported, css: DesignDocumentFollowerTests.importedCSS)
+        let source = package.sourceURL
+        let cssURL = source.appendingPathComponent("src/styles/global.css")
+        let session = DesignDocumentFollowSession(sourceDirectory: source) { _ in }
+        try "body { color: black; }\n".write(to: cssURL, atomically: true, encoding: .utf8)
+        try DesignDocumentFollowerTests.newPrimary.write(
+            to: source.appendingPathComponent("DESIGN.md"), atomically: true, encoding: .utf8)
+        let failed = try #require(await session.followNow())
+        #expect(failed.result == Result<AppliedDesign, DesignApplyError>.failure(.missingRootBlock))
+        // The same files again: no second banner.
+        #expect(await session.followNow() == nil)
+        try DesignDocumentFollowerTests.importedCSS.write(to: cssURL, atomically: true, encoding: .utf8)
+        let retried = try #require(await session.followNow())
+        #expect((try? retried.result?.get()) != nil)
+        #expect(try Self.read(source, "src/styles/global.css").contains("--color-primary: #14532d;"))
+    }
+
+    @Test("an edit made while global.css is missing is followed once it is back")
+    func missingStylesheetRetried() async throws {
+        let package = try DesignSettingsModelTests.package(
+            designMD: DesignDocumentFollowerTests.imported, css: DesignDocumentFollowerTests.importedCSS)
+        let source = package.sourceURL
+        let cssURL = source.appendingPathComponent("src/styles/global.css")
+        let session = DesignDocumentFollowSession(sourceDirectory: source) { _ in }
+        try FileManager.default.removeItem(at: cssURL)
+        try DesignDocumentFollowerTests.newPrimary.write(
+            to: source.appendingPathComponent("DESIGN.md"), atomically: true, encoding: .utf8)
+        #expect(await session.followNow() == nil)
+        try DesignDocumentFollowerTests.importedCSS.write(to: cssURL, atomically: true, encoding: .utf8)
+        let outcome = try #require(await session.followNow())
+        #expect((try? outcome.result?.get()) != nil)
+        #expect(try Self.read(source, "src/styles/global.css").contains("--color-primary: #14532d;"))
     }
 
     @Test("a refused value is reported and nothing is written")

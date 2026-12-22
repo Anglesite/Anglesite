@@ -3,7 +3,7 @@ import Foundation
 /// What a `Source/DESIGN.md` edit asks of the site's `global.css` (#2555, two-way): the template
 /// values to write, and an account of what was left out.
 ///
-/// Built by ``DesignDocumentFollower/followUp(previous:current:css:)``. Only values the edit
+/// Built by ``DesignDocumentFollower/followUp(from:current:css:)``. Only values the edit
 /// changed are here, so a file that merely lists values, or an edit to its prose, never undoes a
 /// later change made in Design Settings.
 public struct DesignDocumentFollowUp: Sendable, Equatable {
@@ -32,24 +32,83 @@ public struct DesignDocumentFollowUp: Sendable, Equatable {
     public var isEmpty: Bool { cssVars.isEmpty }
 }
 
+/// What ``DesignDocumentFollower`` remembers of `DESIGN.md` between edits: for each template
+/// value, the last valid value the file gave and the token it came from.
+///
+/// A value is updated only when the file gives a valid one for it. A token that goes missing or
+/// is refused — and a file that can't be read or whose front matter breaks for a moment — keeps
+/// the last valid value, so when the file comes back its unchanged values don't look new and
+/// can't overwrite newer ones in `global.css`.
+public struct DesignDocumentFollowState: Sendable, Equatable {
+    /// The last valid mapped value for each template value, keyed without `--`. Derived values
+    /// (the decoration lightness range) are not kept.
+    public internal(set) var values: [String: String]
+    /// The token path each of ``values`` came from.
+    public internal(set) var sources: [String: String]
+    /// The file's tokens as last read, by dot path, refused values included. Kept from the last
+    /// read that found any, so a file whose front matter breaks for a moment doesn't forget them.
+    var tokens: [String: String]
+
+    /// A state that knows nothing: every value in the next file counts as new.
+    public static let empty = DesignDocumentFollowState(values: [:], sources: [:], tokens: [:])
+
+    init(values: [String: String], sources: [String: String], tokens: [String: String]) {
+        self.values = values
+        self.sources = sources
+        self.tokens = tokens
+    }
+
+    /// The state for `markdown` read as it is: its valid values and their tokens.
+    ///
+    /// - Parameter markdown: A `DESIGN.md`, or `nil` when the site has none (the ``empty`` state).
+    public init(markdown: String?) {
+        guard let markdown else {
+            self = .empty
+            return
+        }
+        let document = DesignDocumentParser.parse(markdown)
+        let mapping = DesignDocumentTokenMapping.map(document)
+        sources = mapping.sources
+        values = mapping.cssVars.filter { mapping.sources[$0.key] != nil }
+        tokens = document.tokens
+    }
+}
+
 /// Keeps `global.css` following `Source/DESIGN.md` when the file is edited outside Anglesite's
 /// design flows — by the owner in a text editor, or by an AI agent (#2555, plan item 2).
 ///
 /// The rule is a diff, not a copy: a value is written only when its mapped value
-/// (``DesignDocumentTokenMapping``) changed between the file as last seen and the file now, and
-/// `global.css` doesn't already hold it. So:
+/// (``DesignDocumentTokenMapping``) differs from the last valid one the file gave
+/// (``DesignDocumentFollowState``), and `global.css` doesn't already hold it. So:
 ///
 /// - an edit to the prose or the rules writes nothing;
 /// - a file that still lists an older value never overwrites a newer one chosen in Design
-///   Settings or a theme, because that value didn't change in the file;
+///   Settings or a theme, because that value didn't change in the file — also when the file was
+///   gone, unreadable or broken for a while in between;
 /// - Anglesite's own writes (a Design Settings save or a design apply update `global.css` and
 ///   then `DESIGN.md`) find `global.css` already holding every changed value, so they write
 ///   nothing either.
 ///
-/// A token the edit removes is left alone in `global.css`: the file no longer says what the
-/// value should be, and the template's own default isn't known here.
+/// A token the edit removes, or whose new value is refused, is left alone in `global.css`: the
+/// file no longer says what the value should be. That holds when another token could stand in
+/// for it (`secondary` for a broken `accent`): the stand-in is not written. Renaming a token to
+/// one the file didn't have (`accent` to `secondary`) is followed.
 public enum DesignDocumentFollower {
-    /// The `global.css` values `current` asks for, compared with `previous`.
+    /// The `global.css` values `current` asks for, compared with `previous` read as it is.
+    ///
+    /// A convenience over ``followUp(from:current:css:)`` for two versions of the file.
+    ///
+    /// - Parameters:
+    ///   - previous: `DESIGN.md` as last seen, or `nil` when the site had none.
+    ///   - current: `DESIGN.md` now.
+    ///   - css: The site's `global.css` now.
+    /// - Returns: What to write, what was refused, and readability findings.
+    public static func followUp(previous: String?, current: String, css: String) -> DesignDocumentFollowUp {
+        followUp(from: DesignDocumentFollowState(markdown: previous), current: current, css: css).followUp
+    }
+
+    /// The `global.css` values `current` asks for, compared with what `state` remembers, and the
+    /// state to keep once they are written.
     ///
     /// The heading font a file only gets by falling back to its body font is followed only when
     /// the site's heading and body fonts are the same now, so a site with two fonts doesn't lose
@@ -58,14 +117,16 @@ public enum DesignDocumentFollower {
     /// ``DesignSettingsModel/offersSizes``).
     ///
     /// - Parameters:
-    ///   - previous: `DESIGN.md` as last seen, or `nil` when the site had none.
+    ///   - state: What the file gave before (``DesignDocumentFollowState/empty`` when the site
+    ///     had no `DESIGN.md`).
     ///   - current: `DESIGN.md` now.
     ///   - css: The site's `global.css` now.
-    /// - Returns: What to write, what was refused, and readability findings.
-    public static func followUp(previous: String?, current: String, css: String) -> DesignDocumentFollowUp {
-        let before = DesignDocumentParser.parse(previous ?? "")
+    /// - Returns: What to write, what was refused and readability findings; and the state to keep
+    ///   once the write succeeds (or when there is nothing to write).
+    public static func followUp(
+        from state: DesignDocumentFollowState, current: String, css: String
+    ) -> (followUp: DesignDocumentFollowUp, state: DesignDocumentFollowState) {
         let after = DesignDocumentParser.parse(current)
-        let old = DesignDocumentTokenMapping.map(before)
         let new = DesignDocumentTokenMapping.map(after)
         let site = DesignApplyService.rootVars(in: css)
         let kinds = Dictionary(DesignDocumentTokenMapping.slots.map { ($0.cssVar, $0.kind) }, uniquingKeysWith: { first, _ in first })
@@ -73,27 +134,46 @@ public enum DesignDocumentFollower {
         let readsSizes = DesignSettingsModel.readsSizeTokens(css)
         let headingFollowsBody = new.sources["font-heading"] != nil && new.sources["font-heading"] == new.sources["font-body"]
         let siteUsesOneFont = same(site["font-heading"], site["font-body"], kind: .fontFamily)
+        let rejectedPaths = Set(new.rejected.map(\.tokenPath))
+        let usedPaths = Set(new.sources.values)
 
+        var next = state
+        if !after.tokens.isEmpty { next.tokens = after.tokens }
         var cssVars: [String: String] = [:]
         var sources: [String: String] = [:]
         for (key, value) in new.cssVars {
+            // Derived values (the decoration lightness range) follow the background below.
+            guard let source = new.sources[key] else { continue }
             let kind = kinds[key]
-            guard !same(old.cssVars[key], value, kind: kind), !same(site[key], value, kind: kind) else { continue }
+            if let oldSource = state.sources[key], oldSource != source {
+                // The token the value came from is gone or refused, and another one the file
+                // already had stands in for it: the file no longer says what this value should
+                // be, so leave it (and what is remembered of it) alone. A token new to the file
+                // is a rename, and is followed.
+                let oldGone = !usedPaths.contains(oldSource)
+                    && (after.tokens[oldSource] == nil || rejectedPaths.contains(oldSource))
+                if oldGone, state.tokens[source] != nil { continue }
+            }
+            next.values[key] = value
+            next.sources[key] = source
+            guard !same(state.values[key], value, kind: kind), !same(site[key], value, kind: kind) else { continue }
             if sizeKeys.contains(key), !readsSizes { continue }
             if key == "font-heading", headingFollowsBody, !siteUsesOneFont { continue }
             cssVars[key] = value
-            if let source = new.sources[key] { sources[key] = source }
+            sources[key] = source
         }
         // The decoration lightness range only ever follows the page background.
-        if cssVars["color-background"] == nil {
-            cssVars["ui-lightness-min"] = nil
-            cssVars["ui-lightness-max"] = nil
+        if cssVars["color-background"] != nil {
+            for key in ["ui-lightness-min", "ui-lightness-max"] {
+                if let value = new.cssVars[key], !same(site[key], value, kind: nil) { cssVars[key] = value }
+            }
         }
 
-        let rejected = new.rejected.filter { before.tokens[$0.tokenPath] != after.tokens[$0.tokenPath] }
+        let rejected = new.rejected.filter { state.tokens[$0.tokenPath] != after.tokens[$0.tokenPath] }
         let findings = cssVars.isEmpty ? [] : DesignTokenContrastAudit.findings(for: site.merging(cssVars) { _, changed in changed })
             .filter { cssVars[$0.pair.foregroundToken] != nil || cssVars[$0.pair.backgroundToken] != nil }
-        return DesignDocumentFollowUp(cssVars: cssVars, sources: sources, rejected: rejected, contrastFindings: findings)
+        let followUp = DesignDocumentFollowUp(cssVars: cssVars, sources: sources, rejected: rejected, contrastFindings: findings)
+        return (followUp, next)
     }
 
     /// The apply request for `followUp`: its values only. `DESIGN.md` is not rendered again (it
@@ -172,10 +252,13 @@ public struct DesignDocumentFollowOutcome: Sendable, Equatable {
 
 /// Watches one site's `Source/DESIGN.md` for edits and keeps `global.css` following it (#2555).
 ///
-/// Holds the "last seen" `DESIGN.md` in memory, read when the session is made, so opening a site
-/// never restyles it. Each change waits a short ``debounce`` (an editor's save can arrive as
-/// several file events), then reads the file again, compares it with the last seen text through
-/// ``DesignDocumentFollower``, and applies the changed values through ``DesignApplyService``.
+/// Holds what it last saw of `DESIGN.md` in memory (a ``DesignDocumentFollowState``), read when
+/// the session is made, so opening a site never restyles it. Each change waits a short
+/// ``debounce`` (an editor's save can arrive as several file events), then reads the file again,
+/// compares it with that state through ``DesignDocumentFollower``, and applies the changed values
+/// through ``DesignApplyService``. The state moves on only once the values are written (or there
+/// was nothing to write), so a write that failed is tried again on the next look — once the file
+/// or `global.css` has changed, so the same failure isn't reported over and over.
 ///
 /// The file watcher itself is the caller's: hand each ``FileChangeBatch`` to ``handle(_:)``.
 public actor DesignDocumentFollowSession {
@@ -184,12 +267,18 @@ public actor DesignDocumentFollowSession {
     /// How long to wait after the last relevant change before reading the file.
     public let debounce: Duration
     private let onFollow: @Sendable (DesignDocumentFollowOutcome) async -> Void
-    /// `DESIGN.md` as last seen; `nil` when the site had none.
-    private var baseline: String?
+    /// What the file last gave, for each template value.
+    private var state: DesignDocumentFollowState
+    /// The `DESIGN.md` text ``state`` already reflects, so an unchanged file is passed over
+    /// cheaply; `nil` when the site had none.
+    private var seenText: String?
+    /// The `DESIGN.md` and `global.css` texts of the last follow whose write failed: the same pair
+    /// again is not retried or reported again.
+    private var failedTexts: (design: String, css: String)?
     private var pending: Task<Void, Never>?
 
-    /// Starts a session for the site at `sourceDirectory`, reading its `DESIGN.md` as the
-    /// baseline.
+    /// Starts a session for the site at `sourceDirectory`, reading its `DESIGN.md` as what was
+    /// last seen.
     ///
     /// - Parameters:
     ///   - sourceDirectory: The site's `Source/` folder.
@@ -203,7 +292,9 @@ public actor DesignDocumentFollowSession {
         self.sourceDirectory = sourceDirectory
         self.debounce = debounce
         self.onFollow = onFollow
-        baseline = try? String(contentsOf: Self.designURL(in: sourceDirectory), encoding: .utf8)
+        let text = try? String(contentsOf: Self.designURL(in: sourceDirectory), encoding: .utf8)
+        seenText = text
+        state = DesignDocumentFollowState(markdown: text)
     }
 
     /// Whether `batch` may have changed `DESIGN.md` at the top of `sourceDirectory`. A batch that
@@ -257,36 +348,47 @@ public actor DesignDocumentFollowSession {
         await onFollow(outcome)
     }
 
-    /// Reads `DESIGN.md` and `global.css` now and applies what changed since the last seen
-    /// `DESIGN.md`. The file read becomes the new baseline.
+    /// Reads `DESIGN.md` and `global.css` now and applies what changed since the file last gave a
+    /// valid value for it.
     ///
     /// Does nothing — and returns `nil` — when the file is unchanged or gone, when the site has
-    /// no `global.css` (not a template site), or when the edit changes no value.
+    /// no `global.css` (not a template site), when the edit changes no value, or when the same
+    /// file and `global.css` already failed to write. A file that is gone, unreadable or broken
+    /// leaves what was last seen as it was.
     ///
     /// - Returns: What was done, or `nil` when nothing was.
     public func followNow() -> DesignDocumentFollowOutcome? {
         let designURL = Self.designURL(in: sourceDirectory)
-        guard let current = try? String(contentsOf: designURL, encoding: .utf8) else {
-            baseline = nil
-            return nil
-        }
-        guard current != baseline else { return nil }
-        let previous = baseline
-        baseline = current
+        guard let current = try? String(contentsOf: designURL, encoding: .utf8), current != seenText else { return nil }
         let cssURL = sourceDirectory.appendingPathComponent(DesignApplyService.globalCSSRelativePath)
+        // No stylesheet (yet): look again on the next change rather than lose this edit.
         guard let css = try? String(contentsOf: cssURL, encoding: .utf8) else { return nil }
+        if let failedTexts, failedTexts.design == current, failedTexts.css == css { return nil }
 
-        let followUp = DesignDocumentFollower.followUp(previous: previous, current: current, css: css)
+        let (followUp, next) = DesignDocumentFollower.followUp(from: state, current: current, css: css)
         guard !followUp.isEmpty else {
+            state = next
+            seenText = current
+            failedTexts = nil
             return followUp.rejected.isEmpty ? nil : DesignDocumentFollowOutcome(followUp: followUp, result: nil)
         }
         let result = DesignApplyService.apply(DesignDocumentFollower.applyInput(for: followUp), to: sourceDirectory)
-        // The apply keeps the tokens DESIGN.md has in step with what it wrote; a file it touched
-        // is the new baseline, so that write isn't taken for another edit.
-        if case .success(let applied) = result,
-           applied.writtenFiles.contains(DesignApplyService.designContextRelativePath),
-           let rewritten = try? String(contentsOf: designURL, encoding: .utf8) {
-            baseline = rewritten
+        switch result {
+        case .success(let applied):
+            state = next
+            seenText = current
+            failedTexts = nil
+            // The apply keeps the tokens DESIGN.md has in step with what it wrote; a file it
+            // touched is what was last seen, so that write isn't taken for another edit.
+            if applied.writtenFiles.contains(DesignApplyService.designContextRelativePath),
+               let rewritten = try? String(contentsOf: designURL, encoding: .utf8), rewritten != current {
+                let cssNow = (try? String(contentsOf: cssURL, encoding: .utf8)) ?? css
+                state = DesignDocumentFollower.followUp(from: state, current: rewritten, css: cssNow).state
+                seenText = rewritten
+            }
+        case .failure:
+            // Nothing is marked as seen, so a later look tries again once something changed.
+            failedTexts = (design: current, css: css)
         }
         return DesignDocumentFollowOutcome(followUp: followUp, result: result)
     }
