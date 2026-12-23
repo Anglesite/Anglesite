@@ -316,7 +316,7 @@ import AnglesiteTestSupport
         model.setPageviewGoal(path: "/thanks/")
 
         var deployCalled = false
-        model.start(deploy: { deployCalled = true })
+        await model.start(deploy: { deployCalled = true })?.value
 
         guard case .starting = model.step else { Issue.record("expected .starting, got \(model.step)"); return }
         #expect(deployCalled)
@@ -749,6 +749,63 @@ import AnglesiteTestSupport
         #expect(history.first?.experimentID == "homepage-hero")
         #expect(history.first?.controlVisitors == 1000)
         #expect(history.first?.variantConversions == 120)
+    }
+
+    // MARK: - Commits (#2630): a publish builds only committed work
+
+    /// The status `anglesite.json` had at each commit.
+    private actor CommitLog {
+        private(set) var events: [String] = []
+        func record(_ event: String) { events.append(event) }
+        nonisolated static func status(in source: URL) -> String {
+            let config = try? DomainConfigStore(sourceDirectory: source).load()
+            return config?.experiments?.active?.first?.status ?? "none"
+        }
+    }
+
+    @Test func startCommitsTheRunningStatusBeforePublishingAndAFailedStartCommitsTheDraft() async throws {
+        let source = try tempDirectory()
+        let draft = DomainConfig.Experiments.Experiment(
+            id: "homepage-hero", name: "Hero headline", page: "/pricing/",
+            variant: .init(id: "b", name: "B", page: "/x/homepage-hero/b/"),
+            split: 0.5, goal: .init(kind: "pageview", path: "/thanks/"), status: "draft")
+        DomainConfigStore.update(sourceDirectory: source) { $0.experiments = .init(active: [draft]) }
+        let log = CommitLog()
+        let model = ExperimentStatsModel(
+            siteID: "s1", sourceDirectory: source, configDirectory: try tempDirectory(), currentRoute: "/",
+            commitSettings: { source, paths, _ in
+                #expect(paths == ["anglesite.json"])
+                await log.record(CommitLog.status(in: source))
+                return "deadbeef"
+            })
+
+        var deployed = 0
+        let start = model.start(deploy: { deployed += 1 })
+        #expect(deployed == 0) // not before the commit
+        await start?.value
+        #expect(deployed == 1)
+        #expect(await log.events == ["running"])
+
+        model.observeDeployPhase(.failed(reason: "Network error", exitCode: nil))
+        // The next start waits for the commit before it, so by its end both are recorded.
+        await model.start(deploy: {})?.value
+        #expect(await log.events.count == 3)
+    }
+
+    @Test func concludingCommitsTheEndedTestBeforePublishing() async throws {
+        let source = try makeRunningExperimentRepo()
+        let log = CommitLog()
+        let model = ExperimentStatsModel(
+            siteID: "s1", sourceDirectory: source, configDirectory: try tempDirectory(), currentRoute: "/",
+            commitSettings: { source, _, _ in
+                await log.record(CommitLog.status(in: source))
+                return "deadbeef"
+            })
+
+        model.requestConclude(.keep)
+        await model.confirmConclude {}
+
+        #expect(await log.events == ["none"])
     }
 
     @Test func confirmConcludeKeepRemovesTheVariantWithoutChangingTheControlPage() async throws {
