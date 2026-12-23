@@ -126,7 +126,7 @@ public actor POSSESyndicationCommand {
                             post, credentials: mastodon, idempotencyKey: "anglesite-\(stableKey)", transport: transport)
                     case "bluesky":
                         guard let bluesky = accountCredentials.bluesky else {
-                            await logError("bluesky requested by \(entry.sourceFile), but its identifier/app password are not configured", source: source)
+                            await logError("bluesky requested by \(entry.sourceFile), but no Bluesky account is connected", source: source)
                             continue
                         }
                         let thumb = await resolveThumbnail(

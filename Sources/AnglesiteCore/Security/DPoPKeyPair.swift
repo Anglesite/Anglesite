@@ -117,18 +117,21 @@ public enum DPoPError: Error, Sendable {
     case unavailable
 }
 
-/// Detects an RFC 9449 §8 DPoP-nonce challenge: a 400/401 response carrying `error:
-/// "use_dpop_nonce"` and a `DPoP-Nonce` response header with the nonce the retried proof's
-/// `nonce` claim must echo. Shared by `SiteIndieAuthClient` and `MicrosubClient` so both clients
-/// agree on what counts as a challenge — any other 4xx/5xx (including a bare `invalid_dpop_proof`
-/// with no nonce header) falls through to the caller's ordinary failure handling.
+/// Detects a DPoP-nonce challenge: a 400/401 response carrying a `use_dpop_nonce` error and a
+/// `DPoP-Nonce` response header with the nonce the retried proof's `nonce` claim must echo. The
+/// error is in the JSON body from an authorization server (RFC 9449 §8), and in the
+/// `WWW-Authenticate` header from a resource server (§9), which is how an atproto PDS sends it.
+/// Shared by every DPoP client in this module so they agree on what counts as a challenge — any
+/// other 4xx/5xx (including a bare `invalid_dpop_proof` with no nonce header) falls through to the
+/// caller's ordinary failure handling.
 enum DPoPNonceChallenge {
     static func nonce(in data: Data, response http: HTTPURLResponse) -> String? {
         guard http.statusCode == 400 || http.statusCode == 401 else { return nil }
         guard let nonce = http.value(forHTTPHeaderField: "DPoP-Nonce"), !nonce.isEmpty else { return nil }
-        guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              object["error"] as? String == "use_dpop_nonce"
-        else { return nil }
-        return nonce
+        let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        let inBody = object?["error"] as? String == "use_dpop_nonce"
+        let inHeader = http.value(forHTTPHeaderField: "WWW-Authenticate")?
+            .contains("error=\"use_dpop_nonce\"") ?? false
+        return inBody || inHeader ? nonce : nil
     }
 }
