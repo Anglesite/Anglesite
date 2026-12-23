@@ -126,13 +126,17 @@ private struct ScreeningModelRow: View {
     }
 }
 
-/// Configure ACP (Agent Client Protocol) agent connections and pick the active chat backend —
-/// Apple Intelligence (on-device) or one of the registered agents (#602).
+/// Pick the active chat backend: Apple Intelligence (on-device), then Cloudflare Workers AI. A
+/// custom endpoint and ACP (Agent Client Protocol) agents (#602) are behind "Other Models"
+/// (docs/specs/2026-12-22-cloudflare-first-providers-decision.md).
 private struct AgentsSettingsView: View {
     @AppStorage(AppSettings.Key.activeAssistantBackend) private var activeAssistantBackend: String = "foundationModels"
     @AppStorage(AppSettings.Key.externalLLMBaseURL) private var externalLLMBaseURLText: String = ""
     @AppStorage(AppSettings.Key.externalLLMModel) private var externalLLMModel: String = ""
     @State private var agents: [ACPAgentConnection] = []
+    /// Opens by itself when another model is chosen or set up (`reload()`), so nobody has to look
+    /// for a setting they made.
+    @State private var showsOtherModels = false
     @State private var editingAgent: ACPAgentConnection?
     @State private var isPresentingEditor = false
     /// The ACP Agents section's failed load (#2292): owner copy, raw reason under Show Details.
@@ -149,81 +153,47 @@ private struct AgentsSettingsView: View {
             Section("Active Model") {
                 Picker("Model", selection: $activeAssistantBackend) {
                     Text("Apple Intelligence (On-Device)").tag("foundationModels")
-                    Text("Custom Endpoint").tag("externalLLM")
-                    ForEach(agents) { agent in
-                        Text(agent.name).tag("acp:\(agent.id.uuidString)")
-                    }
-                }
-                .labelsHidden()
-            }
-
-            Section("External LLM Endpoint") {
-                TextField("Base URL", text: $externalLLMBaseURLText, prompt: Text("https://api.openai.com/v1"))
-                TextField("Model", text: $externalLLMModel, prompt: Text("gpt-4o-mini"))
-                KeychainTokenRow(
-                    title: "API Key",
-                    read: { try KeychainStore().readExternalLLMAPIKey() },
-                    write: { try KeychainStore().writeExternalLLMAPIKey($0) },
-                    clear: {
-                        try KeychainStore().clearExternalLLMAPIKey()
-                        AppSettings.shared.externalLLMVerifiedBaseURL = nil
-                        AppSettings.shared.externalLLMVerifiedDetail = nil
-                    },
-                    verify: { key in await Self.verifyExternalLLMEndpoint(baseURLText: externalLLMBaseURLText, apiKey: key) },
-                    cachedIdentity: {
-                        let trimmed = externalLLMBaseURLText.trimmingCharacters(in: .whitespaces)
-                        guard let verified = AppSettings.shared.externalLLMVerifiedBaseURL, verified == trimmed else { return nil }
-                        return .init(label: "Connected", detail: AppSettings.shared.externalLLMVerifiedDetail, avatarURL: nil)
-                    }
-                )
-                Text("Works with any OpenAI-compatible chat-completions endpoint — hosted providers or a self-hosted server on this machine or your network (e.g. Ollama, llama.cpp, vLLM). The base URL should not include \"/chat/completions\"; Anglesite appends it.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                // Off-device disclosure (#1965, LLM policy 2026-07-08 §8): the opt-in has to say
-                // what leaves the Mac. `ExternalLLMBackend` sends the page text (capped at
-                // `maxPageContentCharacters`) plus up to `maxHistoryMessages` of history per request.
-                Text("While Custom Endpoint is the active model, your chat messages, the recent conversation, and the text of the page you're editing are sent to this server with every request — they leave this Mac unless the server is one you run here. Choose a provider you trust with your site's content.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Section("ACP Agents") {
-                // After a failed load the list is empty but the saved agents are unchanged, so the
-                // failure note speaks instead of the empty-state text.
-                if agents.isEmpty, loadFailure == nil {
-                    Text("No agents configured.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                ForEach(agents) { agent in
-                    LabeledContent(agent.name) {
-                        HStack(spacing: 8) {
-                            Text(transportSummary(agent.transport))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Button("Edit…") {
-                                editingAgent = agent
-                                isPresentingEditor = true
-                            }
-                            Button("Remove") { remove(agent) }
+                    Text("Cloudflare Workers AI").tag(WorkersAI.backendID)
+                    if showsOtherModels || usesOtherModel {
+                        Divider()
+                        Text("Custom Endpoint").tag("externalLLM")
+                        ForEach(agents) { agent in
+                            Text(agent.name).tag("acp:\(agent.id.uuidString)")
                         }
                     }
                 }
-                Button("Add Agent…") {
-                    editingAgent = nil
-                    isPresentingEditor = true
+                .labelsHidden()
+                if activeAssistantBackend == WorkersAI.backendID {
+                    // Price and off-device disclosure, where the owner makes the choice.
+                    Text("Workers AI uses your Cloudflare sign-in and includes a free amount each day. On Cloudflare's free plan, the assistant stops when that is used up and starts again the next day. On the Workers Paid plan, Cloudflare then charges $0.011 for each 1,000 neurons, its unit of use.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Link("See Workers AI Prices", destination: Self.workersAIPricingURL)
+                        .font(.caption)
+                    Text("While Workers AI is the active model, your chat messages, the recent conversation, and the text of the page you're editing leave this Mac and go to Cloudflare with every request.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
-                if let loadFailure {
-                    FailureNote(failure: loadFailure)
+            }
+
+            Section {
+                DisclosureGroup("Other Models", isExpanded: $showsOtherModels) {
+                    Text("Use a model from another company, one you run yourself, or an agent.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
-                if let actionFailure {
-                    FailureNote(failure: actionFailure)
-                }
+            }
+
+            if showsOtherModels {
+                otherModelSections
             }
         }
         .formStyle(.grouped)
         .padding()
-        .task { reload() }
+        .task {
+            reload()
+            showsOtherModels = usesOtherModel || !externalLLMBaseURLText.isEmpty || !agents.isEmpty || loadFailure != nil
+        }
         .sheet(isPresented: $isPresentingEditor) {
             ACPAgentEditorSheet(existing: editingAgent) { saved in
                 do {
@@ -240,6 +210,80 @@ private struct AgentsSettingsView: View {
                 isPresentingEditor = false
             } onCancel: {
                 isPresentingEditor = false
+            }
+        }
+    }
+
+    private static let workersAIPricingURL = URL(string: "https://developers.cloudflare.com/workers-ai/platform/pricing/")!
+
+    /// The active model is a custom endpoint or an agent.
+    private var usesOtherModel: Bool {
+        activeAssistantBackend != "foundationModels" && activeAssistantBackend != WorkersAI.backendID
+    }
+
+    @ViewBuilder
+    private var otherModelSections: some View {
+        Section("External LLM Endpoint") {
+            TextField("Base URL", text: $externalLLMBaseURLText, prompt: Text("https://api.openai.com/v1"))
+            TextField("Model", text: $externalLLMModel, prompt: Text("gpt-4o-mini"))
+            KeychainTokenRow(
+                title: "API Key",
+                read: { try KeychainStore().readExternalLLMAPIKey() },
+                write: { try KeychainStore().writeExternalLLMAPIKey($0) },
+                clear: {
+                    try KeychainStore().clearExternalLLMAPIKey()
+                    AppSettings.shared.externalLLMVerifiedBaseURL = nil
+                    AppSettings.shared.externalLLMVerifiedDetail = nil
+                },
+                verify: { key in await Self.verifyExternalLLMEndpoint(baseURLText: externalLLMBaseURLText, apiKey: key) },
+                cachedIdentity: {
+                    let trimmed = externalLLMBaseURLText.trimmingCharacters(in: .whitespaces)
+                    guard let verified = AppSettings.shared.externalLLMVerifiedBaseURL, verified == trimmed else { return nil }
+                    return .init(label: "Connected", detail: AppSettings.shared.externalLLMVerifiedDetail, avatarURL: nil)
+                }
+            )
+            Text("Works with any OpenAI-compatible chat-completions endpoint — hosted providers or a self-hosted server on this machine or your network (e.g. Ollama, llama.cpp, vLLM). The base URL should not include \"/chat/completions\"; Anglesite appends it.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            // Off-device disclosure (#1965, LLM policy 2026-07-08 §8): the opt-in has to say
+            // what leaves the Mac. `ExternalLLMBackend` sends the page text (capped at
+            // `maxPageContentCharacters`) plus up to `maxHistoryMessages` of history per request.
+            Text("While Custom Endpoint is the active model, your chat messages, the recent conversation, and the text of the page you're editing are sent to this server with every request — they leave this Mac unless the server is one you run here. Choose a provider you trust with your site's content.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+
+        Section("ACP Agents") {
+            // After a failed load the list is empty but the saved agents are unchanged, so the
+            // failure note speaks instead of the empty-state text.
+            if agents.isEmpty, loadFailure == nil {
+                Text("No agents configured.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(agents) { agent in
+                LabeledContent(agent.name) {
+                    HStack(spacing: 8) {
+                        Text(transportSummary(agent.transport))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Button("Edit…") {
+                            editingAgent = agent
+                            isPresentingEditor = true
+                        }
+                        Button("Remove") { remove(agent) }
+                    }
+                }
+            }
+            Button("Add Agent…") {
+                editingAgent = nil
+                isPresentingEditor = true
+            }
+            if let loadFailure {
+                FailureNote(failure: loadFailure)
+            }
+            if let actionFailure {
+                FailureNote(failure: actionFailure)
             }
         }
     }

@@ -82,6 +82,14 @@ struct AnglesiteTokenTemplateTests {
         #expect(Set(AnglesiteTokenTemplate.oauthScopeIDs.keys) == Set(keys).subtracting(["page_shield"]))
     }
 
+    /// The ID was copied from Cloudflare's scope list on Dec 22, 2026 (named Workers AI Read there).
+    /// Running a model needs no more than Read.
+    @Test("Workers AI is requested with read access")
+    func workersAIIsRequested() {
+        #expect(AnglesiteTokenTemplate.permissionGroups.contains { $0.key == "workers_ai" && $0.type == "read" })
+        #expect(AnglesiteTokenTemplate.oauthScope.split(separator: " ").contains("ai.read"))
+    }
+
     /// #1266 slices 1–2 must not touch the live token template: the dashboard prefill quietly
     /// skips a key it doesn't know, but an unknown OAuth scope fails every sign-in. Slice 3 flips this by appending
     /// `artifactsPermissionGroup` to `permissionGroups` once verified.
