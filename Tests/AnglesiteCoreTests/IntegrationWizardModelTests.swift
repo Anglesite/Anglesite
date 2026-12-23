@@ -102,6 +102,37 @@ import Foundation
         #expect(m.step == .pickProvider)
     }
 
+    @Test func contactStartsOnTheFreeProviderAndKeepsTheOwnersChoice() async {
+        let m = IntegrationWizardModel(service: FakeService(), siteID: "s")
+        m.selectedID = .contact
+        await m.advance()
+        #expect(m.step == .pickProvider)
+        #expect(m.answers["provider"] == "cloudflare")
+        m.answers["provider"] = "formspree"
+        m.back()
+        await m.advance()
+        #expect(m.answers["provider"] == "formspree")
+    }
+
+    @Test func aProviderOfAnotherIntegrationIsDropped() async {
+        // Booking has no advanced providers, so nothing is chosen for the owner.
+        let m = IntegrationWizardModel(service: FakeService(), siteID: "s")
+        m.selectedID = .contact
+        await m.advance()
+        m.back()
+        m.selectedID = .booking
+        await m.advance()
+        #expect(m.answers["provider"] == nil)
+        #expect(!m.canContinue)
+    }
+
+    @Test func thePickerPutsReplaceableIntegrationsApart() {
+        let m = IntegrationWizardModel(service: FakeService(), siteID: "s")
+        #expect(m.advancedDescriptorsForPicker.map(\.id) == [.giscus, .tracking])
+        #expect(m.descriptorsForPicker.count + m.advancedDescriptorsForPicker.count == IntegrationCatalog.all.count)
+        #expect(!m.descriptorsForPicker.contains { $0.isAdvanced })
+    }
+
     @Test func startFromRouterWithPresetProviderJumpsToFields() {
         let m = IntegrationWizardModel(service: FakeService(), siteID: "s")
         m.startFromRouter(AddStoreRouter.Route(integrationID: .buyButton, presetProvider: "stripe"))

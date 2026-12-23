@@ -924,6 +924,21 @@ struct DeployCommandTests {
         guard case .succeeded = result else { Issue.record("expected .succeeded, got \(result)"); return }
     }
 
+    @Test("A check that couldn't be made doesn't block a deploy, and isn't counted beside real drift")
+    func uncheckedDomainSettingIsNotDrift() async {
+        let siteDir = makeSiteDirectory(declaredHostname: "example.com")
+        let unchecked = DomainConfigAudit.Finding(
+            category: .edge, title: "Bot Fight Mode couldn't be checked", detail: "x",
+            remediation: .informational, isDrift: false)
+        let drift = makeFinding()
+        #expect(await CloudflareDeployTarget.checkDomainConfigDrift(
+            siteDirectory: siteDir, apiToken: "tok", domainConfigDriftSource: { _, _, _ in [unchecked] }) == nil)
+        guard case .domainConfigDrift(let findings) = await CloudflareDeployTarget.checkDomainConfigDrift(
+            siteDirectory: siteDir, apiToken: "tok", domainConfigDriftSource: { _, _, _ in [unchecked, drift] })
+        else { Issue.record("expected .domainConfigDrift"); return }
+        #expect(findings == [drift])
+    }
+
     @Test("No declared domain skips the check entirely (fail open, source never called)")
     func noDeclaredDomainSkipsDriftCheck() async {
         let siteDir = makeSiteDirectory(declaredHostname: nil)
@@ -1128,12 +1143,9 @@ struct DeployCommandTests {
 
     /// Poll `center` for a marker line up to `timeout`. Returns true once it appears.
     private func waitForMarker(_ marker: String, in center: LogCenter, timeout: Duration = .seconds(3)) async -> Bool {
-        let deadline = ContinuousClock.now.advanced(by: timeout)
-        while ContinuousClock.now < deadline {
-            if await center.snapshot().contains(where: { $0.text.contains(marker) }) { return true }
-            try? await Task.sleep(for: .milliseconds(50))
-        }
-        return false
+        (try? await waitUntil("marker '\(marker)'", timeout: timeout) {
+            await center.snapshot().contains { $0.text.contains(marker) }
+        }) != nil
     }
 
     /// Budget for observing the fixture's readiness marker — a "has the wrangler step started
@@ -1334,21 +1346,24 @@ struct DeployCommandTests {
         #expect(!config.contains("old.example.workers.dev"))
     }
 
-    @Test("persistSiteURL skips the write once CF_DOMAIN_ATTACHED confirms the configured DOMAIN (#1077)")
-    func persistSiteURLSkipsOnceCustomDomainConfirmed() {
+    @Test("persistSiteURL records the custom domain once CF_DOMAIN_ATTACHED confirms it (#1077, #2602)", arguments: [
+        "DOMAIN=example.com\nCF_DOMAIN_ATTACHED=example.com\n",
+        "SITE_URL=https://old.example.workers.dev\nDOMAIN=example.com\nCF_DOMAIN_ATTACHED=example.com\n",
+    ])
+    func persistSiteURLRecordsConfirmedCustomDomain(config original: String) {
         let siteDir = privateSiteDir()
         defer { try? FileManager.default.removeItem(at: siteDir) }
         // Unlike `customDomainDoesNotStopSiteURLPersistence` above (DOMAIN configured but never
         // verified live), CF_DOMAIN_ATTACHED here matches DOMAIN exactly — the same "confirmed"
         // signal `CustomDomainAttachCommand.attach` itself checks — so the custom domain is the
         // site's real, verified address and must not be shadowed by the workers.dev host.
-        try? "DOMAIN=example.com\nCF_DOMAIN_ATTACHED=example.com\n".write(
+        try? original.write(
             to: siteDir.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
 
         CloudflareDeployTarget.persistSiteURL(URL(string: "https://new.example.workers.dev")!, siteDirectory: siteDir)
 
         let config = try! String(contentsOf: siteDir.appendingPathComponent(".site-config"), encoding: .utf8)
-        #expect(!config.contains("SITE_URL="))
+        #expect(SiteConfigFile.value(forKey: "SITE_URL", in: config) == "https://example.com")
     }
 
     // MARK: Bundle-upload orchestration (#799)
@@ -1572,10 +1587,9 @@ struct DeployCommandTests {
         let config = try String(contentsOf: siteDir.appendingPathComponent(".site-config"), encoding: .utf8)
         #expect(config.contains("CF_DOMAIN_ATTACHED=example.com"))
         // #1124: a domain confirmed attached *in this same deploy* must win immediately —
-        // `persistSiteURL` must not overwrite SITE_URL with the workers.dev host and shadow it,
-        // or `DeployCoordinator.resolveSiteURL`'s DOMAIN fallback (which `DeployModel`'s
-        // succeeded-phase display URL relies on) never sees the custom domain.
-        #expect(!config.contains("SITE_URL="))
+        // `persistSiteURL` must record it, not the workers.dev host (#2602), so the next build and
+        // `DeployModel`'s succeeded-phase display URL both use the custom domain.
+        #expect(SiteConfigFile.value(forKey: "SITE_URL", in: config) == "https://example.com")
     }
 
     @Test("a domain-attach outcome of .notConnected doesn't block the deploy from succeeding")

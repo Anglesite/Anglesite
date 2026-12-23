@@ -18,6 +18,10 @@ struct DesignApplyPathsTests {
     func fullInput() throws {
         let root = try makeSite()
         defer { try? FileManager.default.removeItem(at: root) }
+        // A rationale from before #2555 at the old path, which the apply removes.
+        let docs = root.appendingPathComponent("docs")
+        try FileManager.default.createDirectory(at: docs, withIntermediateDirectories: true)
+        try "# Your Design System\n".write(to: docs.appendingPathComponent("DESIGN.md"), atomically: true, encoding: .utf8)
         let input = DesignApplyInput(
             cssVars: ["--a": "2"], rationaleMarkdown: "# Why", brandSummary: "Warm", sourceLabel: "test",
             designContextMarkdown: "design", productContextMarkdown: "product")

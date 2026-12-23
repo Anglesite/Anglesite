@@ -334,28 +334,28 @@ struct WorkerCompositionTests {
         #expect(toml.contains(#"run_worker_first = ["/inbox"]"#))
     }
 
-    @Test("withAPICatalogClaim leaves claims untouched on a static-only site (#1659)")
-    func withAPICatalogClaimNoOpWhenStatic() {
+    @Test("withCatalogClaims leaves claims untouched on a static-only site (#1659)")
+    func withCatalogClaimsNoOpWhenStatic() {
         let claims = [WorkerRouteClaims.OwnedClaim(owner: "indieauth", claim: WorkerComposition.mcpRouteClaim)]
-        let result = WorkerComposition.withAPICatalogClaim(claims, workers: [])
+        let result = WorkerComposition.withCatalogClaims(claims, workers: [])
         #expect(result == claims)
     }
 
-    @Test("withAPICatalogClaim appends the catalog claim once the social layer is composed (#1659)")
-    func withAPICatalogClaimAppendsWhenSocial() {
-        let result = WorkerComposition.withAPICatalogClaim([], workers: [indieauthWorker])
-        #expect(result.count == 1)
-        #expect(result[0].owner == WorkerComposition.apiCatalogOwnerID)
-        #expect(result[0].claim == WorkerComposition.apiCatalogRouteClaim)
+    @Test("withCatalogClaims appends both catalog claims once the social layer is composed (#1659, #1661)")
+    func withCatalogClaimsAppendsWhenSocial() {
+        let result = WorkerComposition.withCatalogClaims([], workers: [indieauthWorker])
+        #expect(result.map(\.owner) == [WorkerComposition.apiCatalogOwnerID, WorkerComposition.aiCatalogOwnerID])
+        #expect(result.map(\.claim) == [WorkerComposition.apiCatalogRouteClaim, WorkerComposition.aiCatalogRouteClaim])
     }
 
-    @Test("the API catalog claim reaches run_worker_first via generateWranglerToml (#1659)")
-    func apiCatalogClaimReachesRunWorkerFirst() throws {
+    @Test("the catalog claims reach run_worker_first via generateWranglerToml (#1659, #1661)")
+    func catalogClaimsReachRunWorkerFirst() throws {
         let owned = WorkerRouteClaims.wellKnownClaims(
-            WorkerComposition.withAPICatalogClaim([], workers: [indieauthWorker]))
+            WorkerComposition.withCatalogClaims([], workers: [indieauthWorker]))
         let toml = try WorkerComposition.generateWranglerToml(
             siteName: "my-site", workers: [indieauthWorker], routeClaims: owned.map(\.claim)).toml
         #expect(toml.contains(#""/.well-known/api-catalog""#))
+        #expect(toml.contains(#""/.well-known/ai-catalog.json""#))
     }
 
     @Test("static-only sites emit no run_worker_first")
@@ -529,7 +529,7 @@ struct WorkerCompositionTests {
     func microsubAddsCronTrigger() throws {
         let toml = try WorkerComposition.generateWranglerToml(siteName: "my-site", workers: [microsubWorker]).toml
         #expect(toml.contains("[triggers]"))
-        #expect(toml.contains("crons = [\"*/15 * * * *\"]"))
+        #expect(toml.contains("crons = [\"0 * * * *\"]"))
     }
 
     @Test("no microsub worker means no Cron Trigger")
@@ -723,10 +723,17 @@ struct WorkerCompositionTests {
         #expect(!toml.contains("AP_ICON"))
     }
 
-    @Test("siteURL is ignored when webmention receive isn't active")
-    func siteURLIgnoredWithoutWebmention() throws {
+    @Test("any social feature emits siteURL, which the AI catalog's identifiers need (#1661)")
+    func siteURLEmittedForAnySocialFeature() throws {
         let toml = try WorkerComposition.generateWranglerToml(
             siteName: "my-site", workers: [indieauthWorker], siteURL: "https://my-site.example").toml
+        #expect(toml.contains("SITE_URL = \"https://my-site.example\""))
+    }
+
+    @Test("siteURL is ignored on a site with no social feature")
+    func siteURLIgnoredWithoutSocialFeatures() throws {
+        let toml = try WorkerComposition.generateWranglerToml(
+            siteName: "my-site", workers: [], inboxCaptureEnabled: true, siteURL: "https://my-site.example").toml
         #expect(!toml.contains("SITE_URL"))
     }
 
@@ -802,6 +809,51 @@ struct WorkerCompositionTests {
         ).toml
         #expect(toml.contains("AP_ACTOR_TYPE = \"Group\""))
         #expect(!toml.contains("AP_MODERATORS"))
+    }
+
+    @Test("alsoKnownAs emits a comma-joined AP_ALSO_KNOWN_AS var, without entries that would break it (#2568)")
+    func alsoKnownAsEmitsVar() throws {
+        let activitypub = worker(WorkerComposition.activitypubWorkerID, d1: false, kv: false, r2: false)
+        let toml = try WorkerComposition.generateWranglerToml(
+            siteName: "my-site", workers: [activitypub],
+            alsoKnownAs: [
+                "https://mastodon.social/users/alice", "https://evil.example/a,b", "https://evil.example/\"x",
+                "https://old.example/users/alice",
+            ]
+        ).toml
+        #expect(toml.contains(
+            "AP_ALSO_KNOWN_AS = \"https://mastodon.social/users/alice,https://old.example/users/alice\""))
+        #expect(!toml.contains("evil.example"))
+    }
+
+    @Test("AP_ALSO_KNOWN_AS is omitted with no old accounts, and without activitypub (#2568)")
+    func alsoKnownAsOmitted() throws {
+        let activitypub = worker(WorkerComposition.activitypubWorkerID, d1: false, kv: false, r2: false)
+        let webmention = worker(WorkerComposition.webmentionWorkerID, d1: true, kv: false, r2: false)
+        let none = try WorkerComposition.generateWranglerToml(siteName: "my-site", workers: [activitypub]).toml
+        #expect(!none.contains("AP_ALSO_KNOWN_AS"))
+        let inactive = try WorkerComposition.generateWranglerToml(
+            siteName: "my-site", workers: [webmention], alsoKnownAs: ["https://mastodon.social/users/alice"]).toml
+        #expect(!inactive.contains("AP_ALSO_KNOWN_AS"))
+    }
+
+    @Test("the Fediverse profile emits AP_PROFILE with its quotes escaped, and only with activitypub (#2671)")
+    func apProfileEmitsVar() throws {
+        let activitypub = worker(WorkerComposition.activitypubWorkerID, d1: false, kv: false, r2: false)
+        let webmention = worker(WorkerComposition.webmentionWorkerID, d1: true, kv: false, r2: false)
+        let profile = #"{"summary":"Line \"one\"\nTwo"}"#
+        let toml = try WorkerComposition.generateWranglerToml(
+            siteName: "my-site", workers: [activitypub], apProfile: profile).toml
+        #expect(toml.contains(##"AP_PROFILE = "{\"summary\":\"Line \\\"one\\\"\\nTwo\"}""##))
+        let none = try WorkerComposition.generateWranglerToml(siteName: "my-site", workers: [activitypub]).toml
+        #expect(!none.contains("AP_PROFILE"))
+        let inactive = try WorkerComposition.generateWranglerToml(
+            siteName: "my-site", workers: [webmention], apProfile: profile).toml
+        #expect(!inactive.contains("AP_PROFILE"))
+        // TOML has no raw control characters, so a value with one is left out.
+        let broken = try WorkerComposition.generateWranglerToml(
+            siteName: "my-site", workers: [activitypub], apProfile: "a\nb").toml
+        #expect(!broken.contains("AP_PROFILE"))
     }
 
     @Test("a siteURL containing a double quote is rejected, not interpolated raw into TOML")

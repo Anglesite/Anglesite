@@ -258,7 +258,15 @@ public actor EmDashDeployTarget: DeployTarget {
         context: DeployTargetContext, resources: EmDashWorkerConfig.Resources, cache: Bool,
         tool: SocialWorkerProvisionTarget.Tool
     ) async -> DeployCommand.Result? {
-        guard let makeSocial else { return nil }
+        guard let makeSocial else {
+            // The site has no social endpoints now, but it may have had some at its last publish.
+            do {
+                try SocialWorkerProvisionTarget.clearEndpointFlags(siteDirectory: context.siteDirectory)
+                return nil
+            } catch {
+                return .failed(reason: "couldn't save which endpoints this site has: \(error)", exitCode: nil)
+            }
+        }
         let siteName = siteName
         let configDirectory = context.configDirectory
         let source = "emdash-provision:\(context.siteID)"
@@ -398,7 +406,7 @@ public actor EmDashDeployTarget: DeployTarget {
         if let secrets = Self.deploySecretsJSON(deploySecrets) {
             context = context.adding(environment: [WranglerInvocation.deploySecretsEnvironmentKey: secrets])
         }
-        let result = await cloudflareTarget.publish(context: context)
+        let result = await cloudflareTarget.publish(context: context, serverRendered: rendersOnServer)
         if case .succeeded(let url, _) = result, let adminURL = Self.adminURL(siteURL: url) {
             let store = SiteConfigStore(configDirectory: context.configDirectory)
             do {

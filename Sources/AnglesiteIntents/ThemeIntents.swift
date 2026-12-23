@@ -57,14 +57,16 @@ public struct ApplyThemeIntent: AppIntent {
         }
         let package = AnglesitePackage(url: packageURL)
         let businessType = SiteBusinessType.read(sourceDirectory: package.sourceURL)
-        let cssVars = DesignTokenWriter.templateCSSVars(for: theme)
+        // A whole design: the dark palette goes back to the template's (#2555).
+        let cssVars = DesignApplyService.wholeDesignVars(
+            DesignTokenWriter.templateCSSVars(for: theme), sourceDirectory: package.sourceURL)
         let input = DesignApplyInput(
             cssVars: cssVars,
             rationaleMarkdown: nil,
             brandSummary: theme.blurb,
             sourceLabel: "Built-in theme: \(theme.name)",
             designContextMarkdown: DesignContextDocument.render(
-                axes: nil, cssVars: cssVars,
+                axes: nil, cssVars: DesignApplyService.designContextVars(cssVars, sourceDirectory: package.sourceURL),
                 brandVoicePreamble: BrandVoiceGuidance.preamble(conventions: nil, businessType: businessType),
                 freedesignmdSystem: nil, appliedThemeOrPackID: theme.id
             ),

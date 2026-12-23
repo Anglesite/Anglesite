@@ -26,6 +26,12 @@ public enum ActivityPubActor {
     public static func followersURL(siteURL: URL) -> URL {
         actorURL(siteURL: siteURL).appendingPathComponent("followers")
     }
+
+    /// `https://<site>/users/site/following`: the accounts that accepted this site's follow. One
+    /// that hasn't answered yet isn't on it.
+    public static func followingURL(siteURL: URL) -> URL {
+        actorURL(siteURL: siteURL).appendingPathComponent("following")
+    }
 }
 
 // URLSession/URLRequest/HTTPURLResponse live in FoundationNetworking on non-Darwin platforms
@@ -100,7 +106,7 @@ public struct ActivityPubFollowersClient: Sendable {
     /// `Text`. Nothing past the first few hundred characters is ever diagnostic anyway.
     static let maximumErrorBodyCharacters = 400
 
-    private let followersURL: URL
+    private let collectionURL: URL
     private let transport: Transport
 
     /// Creates a client for one site's collection.
@@ -115,7 +121,17 @@ public struct ActivityPubFollowersClient: Sendable {
         siteURL: URL,
         transport: @escaping Transport = ActivityPubFollowersClient.defaultTransport
     ) {
-        self.followersURL = ActivityPubActor.followersURL(siteURL: siteURL)
+        self.init(collectionURL: ActivityPubActor.followersURL(siteURL: siteURL), transport: transport)
+    }
+
+    /// Reads the site's `following` collection, which has the same shape (#2671).
+    static func following(siteURL: URL, transport: @escaping Transport) -> ActivityPubFollowersClient {
+        ActivityPubFollowersClient(
+            collectionURL: ActivityPubActor.followingURL(siteURL: siteURL), transport: transport)
+    }
+
+    private init(collectionURL: URL, transport: @escaping Transport) {
+        self.collectionURL = collectionURL
         self.transport = transport
     }
 
@@ -125,9 +141,24 @@ public struct ActivityPubFollowersClient: Sendable {
             let totalItems: Int
             let first: String?
         }
-        let dto: DTO = try await fetch(followersURL)
+        let dto: DTO = try await fetch(collectionURL)
         return FollowersCollection(
             totalItems: dto.totalItems, firstPage: dto.first.flatMap(URL.init(string:)))
+    }
+
+    /// Every member, page by page.
+    ///
+    /// Stops at a page that adds nothing new, in case a server keeps sending `next` links.
+    func allMembers() async throws -> Set<String> {
+        var members: Set<String> = []
+        var next = try await collection().firstPage
+        while let url = next {
+            let page = try await page(at: url)
+            let before = members.count
+            members.formUnion(page.items.map(\.absoluteString))
+            next = members.count > before ? page.next : nil
+        }
+        return members
     }
 
     /// One page. Pass `FollowersCollection.firstPage`, then each returned `next` in turn.

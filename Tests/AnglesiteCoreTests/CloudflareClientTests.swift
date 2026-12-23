@@ -196,7 +196,7 @@ func zoneStateAssembles() async throws {
         "/settings/always_use_https": (200, env("{\"id\":\"always_use_https\",\"value\":\"on\"}")),
         "/settings/security_header": (200, env("{\"id\":\"security_header\",\"value\":{\"strict_transport_security\":{\"enabled\":true,\"max_age\":31536000,\"include_subdomains\":true,\"preload\":false}}}")),
         "/dns_records": (200, env("[{\"type\":\"CAA\",\"name\":\"example.com\",\"content\":\"0 issue \\\"letsencrypt.org\\\"\"},{\"type\":\"TXT\",\"name\":\"example.com\",\"content\":\"v=spf1 -all\"},{\"type\":\"TXT\",\"name\":\"_dmarc.example.com\",\"content\":\"v=DMARC1; p=reject\"}]")),
-        "/settings/bot_management": (200, env("{\"fight_mode\":true}")),
+        "/zones/z/bot_management": (200, env("{\"fight_mode\":true}")),
         "/rulesets/rs1": (200, env("{\"id\":\"rs1\",\"phase\":\"http_request_firewall_custom\",\"rules\":[{\"description\":\"Block dotfiles\",\"expression\":\"(x)\",\"action\":\"block\"}]}")),
         "/rulesets": (200, env("[{\"id\":\"rs1\",\"phase\":\"http_request_firewall_custom\"}]")),
     ]
@@ -210,12 +210,12 @@ func zoneStateAssembles() async throws {
     #expect(s.spfRecords == ["v=spf1 -all"])
     #expect(s.dmarcRecords == ["v=DMARC1; p=reject"])
     #expect(s.mxRecords.isEmpty)
-    #expect(s.botFightMode)
+    #expect(s.botFightMode == true)
     #expect(s.wafCustomRules.count == 1)
     #expect(s.wafCustomRules.first?.description == "Block dotfiles")
 }
 
-@Test("HSTS disabled yields nil hsts; bot fight mode gracefully defaults on error")
+@Test("HSTS disabled yields nil hsts; an unreadable bot fight mode is unknown, not off")
 func zoneStateHSTSDisabled() async throws {
     let env = { (r: String) in "{\"success\":true,\"errors\":[],\"messages\":[],\"result\":\(r)}" }
     let routes: [String: (Int, String)] = [
@@ -231,7 +231,7 @@ func zoneStateHSTSDisabled() async throws {
     #expect(!s.dnssecActive)
     #expect(s.hsts == nil)
     #expect(s.caaRecords.isEmpty)
-    #expect(!s.botFightMode)
+    #expect(s.botFightMode == nil)
     #expect(s.wafCustomRules.isEmpty)
 }
 
@@ -242,8 +242,24 @@ extension CloudflareClientTests {
         "/settings/always_use_https": (200, #"{"success":true,"result":{"value":"on"}}"#),
         "/settings/security_header": (200, #"{"success":true,"result":{"value":{"strict_transport_security":{"enabled":true,"max_age":31536000,"include_subdomains":true,"preload":false}}}}"#),
         "/dns_records": (200, #"{"success":true,"result":[]}"#),
-        "/settings/bot_management": (403, #"{"success":false}"#),
+        "/zones/z/bot_management": (403, #"{"success":false}"#),
     ]
+
+    @Test("zoneState reports Bot Fight Mode as on, off, or unknown", arguments: [
+        (200, #"{"success":true,"result":{"fight_mode":true}}"#, true),
+        (200, #"{"success":true,"result":{"fight_mode":false}}"#, false),
+        // A plan with Super Bot Fight Mode reports its own fields instead.
+        (200, #"{"success":true,"result":{"sbfm_definitely_automated":"allow"}}"#, nil),
+        (403, #"{"success":false}"#, nil),
+        (400, #"{"success":false,"errors":[{"code":1003,"message":"Undefined zone setting"}]}"#, nil),
+    ] as [(Int, String, Bool?)])
+    func zoneStateBotFightMode(status: Int, body: String, expected: Bool?) async throws {
+        var routes = Self.baseRoutes
+        routes["/zones/z/bot_management"] = (status, body)
+        let client = HTTPCloudflareClient(transport: fakeTransport(routes))
+        let state = try await client.zoneState(zoneID: "z", domain: "example.com", apiToken: "t")
+        #expect(state.botFightMode == expected)
+    }
 
     @Test("zoneState reads the harden-pack settings when the API grants them")
     func zoneStateHardenPack() async throws {

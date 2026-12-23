@@ -1,6 +1,7 @@
 import { getCollection, render, type RenderResult } from "astro:content";
 import { FEED_COLLECTIONS } from "./feeds.ts";
 import { targetClassFor, targetUrlFor } from "./collection-index.ts";
+import { siteTypesetter, typesetFields } from "./typeset-text.ts";
 
 /**
  * One entry's worth of data for a collection index page or `/timeline/` — the page-side
@@ -80,12 +81,14 @@ async function withContent({ entry, ...item }: IndexItemMeta): Promise<IndexItem
 /// Fetch one collection's entries as `IndexItemMeta`s, unsorted. Drafts are excluded in PROD
 /// only — matching `blog/index.astro` and `[collection]/[...slug].astro`'s page-route convention
 /// (a dev preview shows drafts with `DraftBadge`), unlike `feed-data.ts`'s unconditional exclusion
-/// (a feed is syndication data, not a live preview).
+/// (a feed is syndication data, not a live preview). Each entry's title, summary and caption are
+/// typeset by its language (#2605), like the entry's own page.
 async function mapEntryMetas(collection: string): Promise<IndexItemMeta[]> {
   const entries = await getCollection(collection as any, ({ data }: any) =>
     import.meta.env.PROD ? !data.draft : true,
   );
-  return entries.map((entry: any) => toIndexItemMeta(collection, entry));
+  const typeset = await siteTypesetter();
+  return entries.map((entry: any) => typesetFields(toIndexItemMeta(collection, entry), entry.data, typeset));
 }
 
 /// One collection's entries, reverse-chronological — what each `<collection>/index.astro` lists.

@@ -15,13 +15,20 @@ public struct StandardSitePublishLog: Equatable, Sendable {
         /// When this record was last successfully written (put), as opposed to `publishedAt`
         /// which reflects the content's own publish date.
         public let lastPublishedAt: Date
+        /// Identifies the record's exact content, so an unchanged EmDash article isn't written
+        /// again. `nil` for a site whose articles are files, where every record is written on
+        /// every publish.
+        public let fingerprint: String?
 
         /// Memberwise initializer.
-        public init(path: String, uri: String, publishedAt: Date, lastPublishedAt: Date) {
+        public init(
+            path: String, uri: String, publishedAt: Date, lastPublishedAt: Date, fingerprint: String? = nil
+        ) {
             self.path = path
             self.uri = uri
             self.publishedAt = publishedAt
             self.lastPublishedAt = lastPublishedAt
+            self.fingerprint = fingerprint
         }
     }
 
@@ -32,14 +39,28 @@ public struct StandardSitePublishLog: Equatable, Sendable {
     public var publicationURI: String?
     /// All recorded documents, in the order they were first published.
     public var entries: [Entry]
+    /// The Bluesky account whose DID is in `.site-config` (`accountKey(for:)`), so a publish
+    /// signs in before the build only when the account is new or has changed.
+    public var account: String?
 
     /// Creates a ledger; empty by default, matching a site that has never published.
-    public init(publicationURI: String? = nil, entries: [Entry] = []) {
+    public init(publicationURI: String? = nil, entries: [Entry] = [], account: String? = nil) {
         self.publicationURI = publicationURI
         self.entries = entries
+        self.account = account
     }
 
-    private struct Envelope: Codable, Sendable { let publicationURI: String?; let entries: [Entry] }
+    /// Names the account `bluesky` signs in to: its server and its handle or email, never the
+    /// password.
+    static func accountKey(for bluesky: POSSECredentials.Bluesky) -> String {
+        "\(bluesky.pdsURL.absoluteString) \(bluesky.identifier)"
+    }
+
+    private struct Envelope: Codable, Sendable {
+        let publicationURI: String?
+        let entries: [Entry]
+        let account: String?
+    }
 
     /// The ledger's file in `configDirectory`, with `CodableFileStore.json`'s defaults
     /// (pretty-printed, sorted keys, ISO 8601 dates) — the settings it has always been written
@@ -54,13 +75,15 @@ public struct StandardSitePublishLog: Equatable, Sendable {
     /// re-put regardless.
     public static func load(from configDirectory: URL) -> StandardSitePublishLog? {
         guard let envelope = try? fileStore(in: configDirectory).load() else { return nil }
-        return StandardSitePublishLog(publicationURI: envelope.publicationURI, entries: envelope.entries)
+        return StandardSitePublishLog(
+            publicationURI: envelope.publicationURI, entries: envelope.entries, account: envelope.account)
     }
 
     /// Atomically writes the ledger (creating `configDirectory` if needed). Pretty-printed with
     /// sorted keys so the file diffs cleanly when a user inspects Config/ by hand.
     public func save(to configDirectory: URL) throws {
-        try Self.fileStore(in: configDirectory).save(Envelope(publicationURI: publicationURI, entries: entries))
+        try Self.fileStore(in: configDirectory).save(
+            Envelope(publicationURI: publicationURI, entries: entries, account: account))
     }
 
     /// Records or replaces the ledgered entry for `entry.path` — a re-publish overwrites the

@@ -5,6 +5,8 @@ struct AISearchSheetView: View {
     @Bindable var model: AISearchModel
     let sourceDirectory: URL
 
+    private static let pricingURL = URL(string: "https://developers.cloudflare.com/ai-search/platform/limits-pricing/")!
+
     var body: some View {
         VStack(spacing: 0) {
             header
@@ -77,9 +79,15 @@ struct AISearchSheetView: View {
             .padding()
         case .awaitingCostConfirmation:
             VStack(alignment: .leading, spacing: 8) {
-                Text("AI Search billing scales with reader traffic, unlike other Cloudflare features in this app.")
-                Text("Free during open beta: 100 instances, 20,000 queries/month, 500 crawled pages/day. Reader queries run on Cloudflare's AI models — beyond free limits, usage is billed by Cloudflare.")
+                Text("The cost of AI Search depends on how many questions readers ask and how much content your site has.")
+                // Prices read on 2026-12-22. Billing started on 2026-12-01, so read the page again
+                // before you change these lines.
+                Text("Free each month for your Cloudflare account: 1,000 questions from readers, 10 GB of storage, and 5 million tokens (small pieces of text) to read your pages.")
                     .font(.callout).foregroundStyle(.secondary)
+                Text("After that, Cloudflare bills your account: $0.75 for each 1,000 questions, $2 a month for each GB stored, and $0.75 for each million tokens. The AI models that write the answers are billed separately, after a free amount each day.")
+                    .font(.callout).foregroundStyle(.secondary)
+                Link("See Cloudflare's current prices", destination: Self.pricingURL)
+                    .font(.callout)
                 Text("Your site's existing search (Pagefind) keeps working for free either way — AI Search's conversational answers are an opt-in upgrade above it, not a replacement.")
                     .font(.callout).foregroundStyle(.secondary)
             }
@@ -87,10 +95,7 @@ struct AISearchSheetView: View {
         case .succeeded(let result):
             VStack(alignment: .leading, spacing: 8) {
                 Text("Instance \"\(result.instance.name)\" is provisioned.")
-                if result.wafSkipRuleAdded {
-                    Text("A WAF rule was added so Bot Fight Mode doesn't block the AI Search crawler.")
-                        .font(.callout).foregroundStyle(.secondary)
-                } else if let warning = result.wafSkipRuleWarning {
+                if let warning = result.crawlerWarning {
                     StatusLabel(warning, tone: .warning)
                         .font(.callout)
                 }

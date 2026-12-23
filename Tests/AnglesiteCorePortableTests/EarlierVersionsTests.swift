@@ -31,6 +31,16 @@ struct EarlierVersionsTests {
         #expect(EarlierVersions.liveVersion(in: entries)?.versionID == "v1")
     }
 
+    @Test("the site has gone back only while the newest publish is a go-back (#2486)")
+    func isGoneBack() {
+        let wentBack = [entry("v1"), entry("v2"), entry("v3", .wentBack, restoredFrom: "v1")]
+        #expect(EarlierVersions.isGoneBack(in: wentBack))
+        // A publish after going back replaces that version, so there's nothing left to protect.
+        #expect(!EarlierVersions.isGoneBack(in: wentBack + [entry("v4", .manual)]))
+        #expect(!EarlierVersions.isGoneBack(in: [entry("v1"), entry("v2")]))
+        #expect(!EarlierVersions.isGoneBack(in: []))
+    }
+
     @Test("the live version is shown even without a file list")
     func liveWithoutManifest() {
         let rows = EarlierVersions.rows(from: [entry("v1"), entry("v2", manifest: false)])
@@ -46,6 +56,35 @@ struct EarlierVersionsTests {
         let live: AssetManifest = ["/index.html": .init(hash: "b", size: 1), "/menu/index.html": .init(hash: "m", size: 1), "/about/index.html": .init(hash: "x", size: 1), "/s.css": .init(hash: "d", size: 1)]
         #expect(EarlierVersions.pagesChanged(goingBackTo: older, from: live) == ["/", "/about/"])
         #expect(EarlierVersions.pagesChanged(goingBackTo: nil, from: live) == nil)
+    }
+
+    @Test("a static site's row names the changed pages, when they're known")
+    func changedPages() {
+        func changes(_ changedPages: [String]?) -> EarlierVersions.Changes? {
+            var publish = entry("v2")
+            publish.changedPages = changedPages
+            return EarlierVersions.changes(
+                in: EarlierVersion(entry: publish, isLive: true, isFirst: false), serverRendered: false)
+        }
+        #expect(changes(["/menu/"]) == .pages(["/menu/"]))
+        #expect(changes([]) == .pages([]))
+        #expect(changes(nil) == nil)
+    }
+
+    @Test("every EmDash row but the first says design or code changed, with or without a file list (#2484)")
+    func changesServerRendered() {
+        // v2's file list couldn't be verified, so neither v2 nor v3 has pages to compare.
+        var fourth = entry("v4")
+        fourth.changedPages = []
+        let entries = [entry("v1"), entry("v2", manifest: false), entry("v3"), fourth]
+        let rows = EarlierVersions.rows(from: entries)
+        #expect(rows.map(\.id) == ["v4", "v3", "v1"])
+        #expect(rows.map { EarlierVersions.changes(in: $0, serverRendered: true) } == [.designOrCode, .designOrCode, nil],
+                "no changed files doesn't mean no changed pages, and nothing came before the first publish")
+
+        let live = EarlierVersions.rows(from: Array(entries.prefix(2))).first
+        #expect(live?.id == "v2")
+        #expect(live.flatMap { EarlierVersions.changes(in: $0, serverRendered: true) } == .designOrCode)
     }
 
     @Test("page names from routes", arguments: [

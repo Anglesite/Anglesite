@@ -103,7 +103,7 @@ struct TwoProcessE2ETests {
         while process.isRunning {
             try Task.checkCancellation()
             guard Date() < deadline else { return false }
-            try await Task.sleep(for: .milliseconds(100))
+            try await Task.sleep(for: .milliseconds(100))  // sleep-is-subject: bounded poll of a real subprocess
         }
         return true
     }

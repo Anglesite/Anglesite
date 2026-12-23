@@ -12,6 +12,8 @@ public enum AuditStep: Sendable {
     case brokenLinks
     /// `npx tsx scripts/page-weight.ts --json` — `PageWeightAuditRunner`'s script (#2020).
     case pageWeight
+    /// `npx tsx scripts/seo-audit.ts --json` — `SEOAuditRunner`'s script (#1995).
+    case seo
 }
 
 /// The result of running a single audit step.
@@ -131,6 +133,8 @@ public struct ContainerAuditExecutor: AuditExecutor {
             return ["npx", "tsx", "scripts/broken-links.ts", "--json"]
         case .pageWeight:
             return ["npx", "tsx", "scripts/page-weight.ts", "--json"]
+        case .seo:
+            return ["npx", "tsx", "scripts/seo-audit.ts", "--json"]
         }
     }
 }
@@ -235,6 +239,8 @@ public struct HostAuditExecutor: AuditExecutor {
             return AuditCommand.resolveBrokenLinksCommand
         case .pageWeight:
             return AuditCommand.resolvePageWeightCommand
+        case .seo:
+            return AuditCommand.resolveSEOCommand
         }
     }
 }

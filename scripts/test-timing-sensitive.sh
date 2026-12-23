@@ -39,4 +39,6 @@ cd "$(dirname "$0")/.."
 source scripts/lib/timing-sensitive-tests.sh
 
 echo "Running timing-sensitive suites in isolation: $TIMING_SENSITIVE_TEST_FILTER"
-exec swift test -c debug --filter "$TIMING_SENSITIVE_TEST_FILTER" "$@"
+# Through swift-test.sh, so ANGLESITE_TEST_LOCK=always (set by build-test on macOS) makes these
+# suites wait for the machine-wide test lock; with its default they run unlocked, as before.
+exec scripts/swift-test.sh -c debug --filter "$TIMING_SENSITIVE_TEST_FILTER" "$@"

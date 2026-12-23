@@ -1,10 +1,10 @@
 name: macOS self-hosted nightly
 
-# The suites hosted CI cannot execute (#1822, owner decision 2026-09-04): the Swift 6.4-only
-# targets (AnglesiteAppTests, AnglesiteIntentsTests), which hosted runners only compile because
-# their host OS predates macOS 27, and the container suites gated on ANGLESITE_CONTAINER_TESTS,
-# which no hosted lane sets. It runs the whole package's tests on the
-# owner's self-hosted Apple-silicon Mac, against `main`, once a night.
+# The suites ci.yml does not run (#1822, owner decision 2026-09-04): the container suites gated
+# on ANGLESITE_CONTAINER_TESTS, which no ci.yml lane sets. It runs the whole package's tests with
+# them, in one `swift test`, on the owner's self-hosted Apple-silicon Mac, against `main`, once a
+# night. (ci.yml's xcode27-compile lane runs the Swift 6.4-only targets, AnglesiteAppTests and
+# AnglesiteIntentsTests, on every Swift PR.)
 #
 # Non-blocking by design: it is not part of ci.yml, so it can never be in the `ci` job's
 # `needs`, and a failure opens or updates one tracking issue instead of failing a PR — the same
@@ -96,15 +96,6 @@ jobs:
           ANGLESITE_CONTAINER_TESTS: '1'
         run: |
           set -o pipefail
-          # ActivityPubKeyProvisioningTests runs `openssl pkey -check`, which macOS's own
-          # /usr/bin/openssl (LibreSSL) rejects ("Unknown cipher check"). Hosted runners and
-          # developer Macs find Homebrew's OpenSSL 3 first; do the same here.
-          openssl_bin=/opt/homebrew/opt/openssl@3/bin
-          if [ ! -x "$openssl_bin/openssl" ]; then
-            echo "::error title=OpenSSL 3 missing::Install it on the runner Mac: brew install openssl@3"
-            exit 1
-          fi
-          export PATH="$openssl_bin:$PATH"
           scripts/swift-test.sh --package-path . 2>&1 | tee "$RUNNER_TEMP/nightly-swift-test.log"
 
       - name: Surface Swift errors (annotations + job summary)
@@ -144,7 +135,7 @@ jobs:
           body=$(cat <<BODY_EOF
           The scheduled [macOS self-hosted nightly]($RUN_URL) (\`macos-selfhosted-nightly.yml\`) failed against \`main\` at \`${GITHUB_SHA:0:9}\`.
 
-          This lane is the only place the Swift 6.4-only targets (\`AnglesiteAppTests\`, \`AnglesiteIntentsTests\`) and the container suites execute (#1822), so a failure here is not visible on any pull request.
+          This lane is the only place the container suites execute (#1822), so a failure in one of them is not visible on any pull request.
 
           **Last failure lines:**
           \`\`\`

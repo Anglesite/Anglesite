@@ -27,5 +27,8 @@ app provisions the KV namespace and account id for you, no manual field-editing 
 activates on your next deploy: once live, visitor messages sent to your `/inbox` endpoint flow
 directly into this collection.
 
-If you'd rather not provision Cloudflare resources for this site, keep routing visitor feedback
-through the [Contact Form integration](../pages/contact.astro) instead.
+The **Contact Form** integration turns this on for you when you choose **Your site (Cloudflare)**:
+it adds a `/contact` page whose form posts to `/inbox`.
+
+If you'd rather not provision Cloudflare resources for this site, choose another option in the
+Contact Form integration, such as a plain email link.

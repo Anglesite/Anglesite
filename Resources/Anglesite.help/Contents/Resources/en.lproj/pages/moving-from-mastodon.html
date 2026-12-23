@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="robots" content="anchor">
+	<meta name="description" content="How to move your followers from a Mastodon account to your own site, and what does not move.">
+	<title>Moving from Mastodon — Anglesite Help</title>
+	<link rel="stylesheet" href="../shrd/help.css">
+</head>
+<body>
+	<h1>Moving from Mastodon</h1>
+	<p class="lead">If you have a Mastodon account, you can move its followers to your site. They then follow your site, and see the posts you publish there.</p>
+
+	<h2>Before you start</h2>
+	<ul>
+		<li>Publish your site one time. It needs an address before people can follow it.</li>
+		<li>Look at <strong>Fediverse Handle</strong> in <strong>Website Settings ▸ Workers</strong>. This is your new name, and it cannot change after people follow you.</li>
+		<li>Save what you need from your old account. After the move, you can no longer use it as before.</li>
+	</ul>
+
+	<h2>Moving with the assistant</h2>
+	<ol>
+		<li>Choose <strong>Website ▸ Move from Mastodon…</strong>. Enter your old account, for example <code>@you@mastodon.social</code>, and click <strong>Sign In…</strong>.</li>
+		<li>Sign in on your old server's own page. Anglesite never sees your password. It can only read your profile and the list of accounts you follow, and it signs out when it has read them.</li>
+		<li>Choose if you want to copy your profile, and if your site follows the same accounts again after the move. Then click <strong>Publish and Check</strong>. Anglesite publishes your site and checks that it is ready.</li>
+		<li>Click <strong>Open Move Page</strong>. Anglesite checks your site one more time, copies your new handle, and opens the correct page on your old server.</li>
+		<li>On that page, paste your new handle, enter the password of your old account, and click <strong>Move followers</strong>. Only you can do this step.</li>
+	</ol>
+	<p>Anglesite sees when your account has moved. It then follows your accounts again, slowly, one at a time. This can take a day or more. It continues while your site is open in Anglesite. If you quit, it starts again at the same place the next time you open your site.</p>
+	<p>Some accounts approve each new follower by hand. If an account does not accept in one day, your site asks one more time. To see the accounts that have not accepted, choose <strong>Website ▸ Move from Mastodon…</strong> again.</p>
+
+	<h3>If your server does not let Anglesite sign in</h3>
+	<p>On your old server, go to <strong>Preferences ▸ Import and export ▸ Data export</strong>, and download the file next to <strong>Follows</strong>. In the assistant, open <strong>If your server doesn't let Anglesite sign in</strong>, and choose that file. Anglesite cannot copy your profile this way.</p>
+
+	<h3>If your site is not ready</h3>
+	<p>The assistant tells you what is wrong, and does not open the move page until it is correct. Usually you click <strong>Publish Again</strong>. A new handle can take a few minutes to work. If your site is from an older version of Anglesite, it may not be able to take the move yet.</p>
+
+	<h2>Moving by hand</h2>
+	<ol>
+		<li>In <strong>Website Settings ▸ Workers</strong>, turn on <strong>Fediverse</strong>.</li>
+		<li>In the same tab, find <strong>Moved From</strong>. Enter your old account, and click <strong>Add</strong>.</li>
+		<li>Publish your site.</li>
+		<li>Sign in to your old account on its website. Go to <strong>Preferences ▸ Account</strong>, and find <strong>Moving to a different account</strong>.</li>
+		<li>Enter your new handle: <code>@</code>, your Fediverse handle, <code>@</code> and your site's address. For example, <code>@example.com@example.com</code>.</li>
+		<li>Enter the password of your old account, and click <strong>Move followers</strong>.</li>
+	</ol>
+	<p>If your old server says that the new account is not an alias of the old one, make sure that you published your site after you added the account. Your old server can keep an earlier copy of your site's details for up to a day, so try again later.</p>
+
+	<h2>What moves, and what does not</h2>
+	<ul>
+		<li><strong>Followers</strong> move. If you have many followers, this can take some time.</li>
+		<li><strong>The accounts you follow</strong> do not move by themselves. The assistant follows them again for you.</li>
+		<li><strong>Posts</strong> do not move. Your old posts stay on your old server.</li>
+	</ul>
+	<p>You cannot undo a move. If you cancel it later, your followers do not come back to your old account. After a move, Mastodon makes you wait 30 days before you can move again.</p>
+	<p>Keep your old account in <strong>Moved From</strong> after the move, and keep your old account and its server on. The servers of your followers check them while they move.</p>
+
+	<p class="related">
+		<strong>See also:</strong>
+		<a href="website-settings.html">Website settings</a>
+		<a href="deploying.html">Deploying your site</a>
+		<a href="../index.html">Help home</a>
+	</p>
+</body>
+</html>

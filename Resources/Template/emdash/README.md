@@ -32,6 +32,12 @@ and 4):
   own sitemap of the pages. Feed bodies are Portable Text rendered by
   `src/lib/portable-text-html.ts`; `src/lib/article-listings.ts` maps an article onto the
   template's feed, sitemap and tag shapes, and `src/lib/article-sources.ts` queries EmDash.
+- `src/pages/articles/standard-site.json.ts`: the published articles as Publish Site needs them to
+  write their Standard.site records to the owner's Bluesky account, a page at a time. The app holds
+  that account's credential, so the Worker can't write them. An article whose page the render
+  backstop would withhold is left out. An article published in EmDash after the last Publish Site
+  gets its record at the next one, and until then its page has no link to a record
+  (`src/lib/standard-site-articles.ts`).
 - `astro.config.ts` also captures `.site-config` and `utm-codes.json` into the server bundle: a
   page rendered in the Worker has no site files to read, so `readConfig` and `readUTMCodes` fall
   back to that copy (#2133).

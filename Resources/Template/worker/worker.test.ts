@@ -138,6 +138,26 @@ test("handleInbox: silently drops a honeypot-tripped submission", async () => {
   expect(kv.store.size).toBe(1);
 });
 
+test("handleInbox: a plain form post goes back to the page with the form", async () => {
+  const post = (referer: string, website = "") =>
+    handleInbox(
+      new Request("https://example.com/inbox", {
+        method: "POST",
+        headers: { "Sec-Fetch-Mode": "navigate", Referer: referer },
+        body: new URLSearchParams({ subject: "Hello", from: "a@example.com", message: "Hi", website }),
+      }),
+      { INBOX_KV: makeFakeKV() },
+    );
+  const response = await post("https://example.com/contact/?ref=home#form");
+  expect(response.status).toBe(303);
+  expect(response.headers.get("Location")).toBe("https://example.com/contact/?ref=home#contact-sent");
+  // The honeypot gives the same answer, so a bot can't tell.
+  expect((await post("https://example.com/contact/", "http://spam.example")).status).toBe(303);
+  // Never to another site.
+  expect((await post("https://other.example/contact/")).status).toBe(202);
+  expect((await post("not a url")).status).toBe(202);
+});
+
 test("handleInbox: rejects a non-POST method", async () => {
   const kv = makeFakeKV();
   const request = new Request("https://example.com/inbox", { method: "GET" });
@@ -659,6 +679,83 @@ test("routing: api-catalog rejects undeclared methods and mirrors HEAD", async (
   const head = await fetchWorker(new Request("https://owner.example/.well-known/api-catalog", { method: "HEAD" }));
   expect(head.status).toBe(get.status);
   expect(head.headers.get("content-type")).toBe(get.headers.get("content-type"));
+  expect(await head.text()).toBe("");
+});
+
+interface AICatalog {
+  specVersion: string;
+  host: { displayName: string };
+  entries: {
+    identifier: string;
+    displayName: string;
+    type: string;
+    description: string;
+    representativeQueries: string[];
+    data: { linkset: { anchor: string }[] };
+  }[];
+}
+
+// `testEnv`'s SITE_URL.
+const canonicalOrigin = "https://test.example";
+const aiCatalogRequest = (method = "GET", origin = canonicalOrigin) =>
+  new Request(`${origin}/.well-known/ai-catalog.json`, { method });
+
+test("the AI catalog has one searchable entry for each live API (#1661)", async () => {
+  const response = await fetchWorker(aiCatalogRequest());
+  expect(response.status).toBe(200);
+  expect(response.headers.get("content-type")).toBe("application/ai-catalog+json");
+  const catalog = (await response.json()) as AICatalog;
+  expect(catalog.specVersion).toBe("1.0");
+  expect(catalog.host).toStrictEqual({ displayName: "test.example" });
+  expect(catalog.entries.map((entry) => entry.identifier)).toStrictEqual([
+    "urn:air:test.example:indieauth",
+    "urn:air:test.example:webmention",
+    "urn:air:test.example:micropub",
+    "urn:air:test.example:websub",
+    "urn:air:test.example:activitypub",
+  ]);
+  for (const entry of catalog.entries) {
+    expect(entry.type).toBe("application/linkset+json");
+    expect(entry.displayName).toBeTruthy();
+    // The specification asks for 2 to 5; an entry outside that can't be found by search.
+    expect(entry.representativeQueries.length).toBeGreaterThanOrEqual(2);
+    expect(entry.representativeQueries.length).toBeLessThanOrEqual(5);
+    // Exactly one of `url` and `data`.
+    expect(entry).not.toHaveProperty("url");
+  }
+});
+
+test("the AI catalog is the same document on every host the Worker answers on", async () => {
+  const canonical = await (await fetchWorker(aiCatalogRequest())).text();
+  for (const origin of ["https://my-site.workers.dev", "https://mta-sts.test.example"]) {
+    expect(await (await fetchWorker(aiCatalogRequest("GET", origin))).text()).toBe(canonical);
+  }
+});
+
+test("a site with no canonical URL yet publishes no AI catalog", async () => {
+  for (const SITE_URL of [undefined, "not a url"]) {
+    const response = await worker.fetch(aiCatalogRequest(), { ...testEnv, SITE_URL }, createExecutionContext());
+    expect(response.status).toBe(404);
+  }
+});
+
+test("the AI catalog and the API catalog list the same endpoints", async () => {
+  for (const env of [testEnv, { ...testEnv, MICROPUB_DB: undefined, ACTOR: undefined } as unknown as WorkerEnv]) {
+    const ai = (await (await worker.fetch(aiCatalogRequest(), env, createExecutionContext())).json()) as AICatalog;
+    const api = (await (
+      await worker.fetch(new Request(`${canonicalOrigin}/.well-known/api-catalog`), env, createExecutionContext())
+    ).json()) as { linkset: { anchor: string }[] };
+    expect(ai.entries.flatMap((entry) => entry.data.linkset)).toStrictEqual(api.linkset);
+  }
+});
+
+test("routing: ai-catalog rejects undeclared methods and mirrors HEAD", async () => {
+  const post = await fetchWorker(aiCatalogRequest("POST"));
+  expect(post.status).toBe(405);
+  expect(post.headers.get("allow")).toBe("GET, HEAD");
+  const head = await fetchWorker(aiCatalogRequest("HEAD"));
+  expect(head.status).toBe(200);
+  expect(head.headers.get("content-type")).toBe("application/ai-catalog+json");
   expect(await head.text()).toBe("");
 });
 
@@ -1571,6 +1668,46 @@ test("activitypub: actor document omits icon when AP_ICON is unset (#1771)", asy
   expect(body.icon).toBeUndefined();
 });
 
+test("activitypub: actor document lists AP_ALSO_KNOWN_AS accounts, and omits the field when unset (#2568)", async () => {
+  const moved = await worker.fetch(
+    new Request("https://owner.example/users/site"),
+    { ...testEnv, AP_ALSO_KNOWN_AS: "https://mastodon.social/users/alice,not-a-url" } as WorkerEnv,
+    createExecutionContext(),
+  );
+  expect(moved.status).toBe(200);
+  const body = await moved.json() as { alsoKnownAs?: string[] };
+  expect(body.alsoKnownAs).toEqual(["https://mastodon.social/users/alice"]);
+
+  const plain = await fetchWorker(new Request("https://owner.example/users/site"));
+  expect(await plain.json()).not.toHaveProperty("alsoKnownAs");
+});
+
+test("activitypub: actor document serves the AP_PROFILE bio, banner and links (#2671)", async () => {
+  const response = await worker.fetch(
+    new Request("https://owner.example/users/site"),
+    {
+      ...testEnv,
+      AP_PROFILE: JSON.stringify({
+        summary: "Hello",
+        image: "/fediverse-banner.png",
+        fields: [{ name: "Website", value: "https://owner.example" }],
+      }),
+    } as WorkerEnv,
+    createExecutionContext(),
+  );
+  expect(response.status).toBe(200);
+  const body = await response.json() as {
+    summary?: string;
+    image?: { type: string; url: string };
+    attachment?: Array<{ type: string; name: string; value: string }>;
+  };
+  expect(body.summary).toBe("<p>Hello</p>");
+  expect(body.image).toEqual({ type: "Image", url: "https://owner.example/fediverse-banner.png" });
+  expect(body.attachment).toHaveLength(1);
+  expect(body.attachment?.[0]).toMatchObject({ type: "PropertyValue", name: "Website" });
+  expect(body.attachment?.[0]?.value).toContain("https://owner.example");
+});
+
 // --- Fediverse handle: AP_USERNAME default/override/validation (#1239) ---------------------
 // `preferredUsername` and the WebFinger map both derive from `resolvePreferredUsername`; the
 // actor IRI (`/users/site`) never changes regardless of the resolved handle.
@@ -2141,7 +2278,7 @@ test("websub queue consumer: no-ops (does not throw) when the hub is unprovision
 });
 
 test("websub queue consumer: dispatches into @dwk/websub's consumer without throwing when provisioned", async () => {
-  // An empty batch exercises the real provisioned path — env validated, websubOrigin resolved,
+  // An empty batch exercises the real provisioned path — env validated, siteOrigin resolved,
   // createWebSubQueueConsumer instantiated, consumer(batch, ...) invoked — without triggering any
   // verify/distribute/deliver job (there are none), so it's safe to run against the real
   // `@dwk/websub` consumer rather than a stub, unlike a populated batch (see vitest.config.ts's
@@ -2389,7 +2526,7 @@ test("microsub queue consumer: dispatches into @dwk/microsub's consumer without 
 
 test("microsub scheduled poller: no-ops (does not throw) when unprovisioned", async () => {
   const { MICROSUB_DB: _unusedDB, ...envWithoutMicrosub } = testEnv;
-  const controller = { cron: "*/15 * * * *", scheduledTime: Date.now() } as unknown as Parameters<
+  const controller = { cron: "0 * * * *", scheduledTime: Date.now() } as unknown as Parameters<
     NonNullable<typeof worker.scheduled>
   >[0];
   await expect(
@@ -2398,7 +2535,7 @@ test("microsub scheduled poller: no-ops (does not throw) when unprovisioned", as
 });
 
 test("microsub scheduled poller: does not throw when provisioned (no followed feeds to poll)", async () => {
-  const controller = { cron: "*/15 * * * *", scheduledTime: Date.now() } as unknown as Parameters<
+  const controller = { cron: "0 * * * *", scheduledTime: Date.now() } as unknown as Parameters<
     NonNullable<typeof worker.scheduled>
   >[0];
   await expect(
@@ -2466,15 +2603,15 @@ test("solid-pod GC scheduled: no-ops (does not throw) when GC_DB/BLOBS are unbou
   ).resolves.toBeUndefined();
 });
 
-test("scheduled dispatch: \"*/5 * * * *\" routes to solid-pod GC, \"*/15 * * * *\" still routes to Microsub's poller", async () => {
+test("scheduled dispatch: \"*/5 * * * *\" routes to solid-pod GC, \"0 * * * *\" still routes to Microsub's poller", async () => {
   // Locks in the scheduled() dispatch extension: it must branch on controller.cron rather than
-  // always calling Microsub's poller (the pre-existing behavior every "*/15 * * * *" tick still
+  // always calling Microsub's poller (the pre-existing behavior every "0 * * * *" tick still
   // needs). Neither solid-pod nor Microsub is provisioned in this fixture, so both branches
   // no-op — this test exercises the branch selection itself, not either handler's inner logic.
   const gcController = { cron: "*/5 * * * *", scheduledTime: Date.now() } as unknown as Parameters<
     NonNullable<typeof worker.scheduled>
   >[0];
-  const microsubController = { cron: "*/15 * * * *", scheduledTime: Date.now() } as unknown as Parameters<
+  const microsubController = { cron: "0 * * * *", scheduledTime: Date.now() } as unknown as Parameters<
     NonNullable<typeof worker.scheduled>
   >[0];
   await expect(
@@ -2583,6 +2720,89 @@ test("activityPubConfig: a non-http(s) or unparseable AP_ICON is dropped rather 
   ).toBeUndefined();
 });
 
+// activityPubConfig: AP_ALSO_KNOWN_AS → actor.alsoKnownAs (#2568).
+test("activityPubConfig: splits AP_ALSO_KNOWN_AS into actor.alsoKnownAs, keeping each IRI as written", () => {
+  const request = new Request("https://example.com/users/site");
+  const config = activityPubConfig(
+    request,
+    makeActivityPubEnv({
+      AP_ALSO_KNOWN_AS: "https://mastodon.social/users/Alice, https://old.example/users/josé,https://mastodon.social/users/Alice",
+    }),
+  );
+  expect(config?.actor.alsoKnownAs).toEqual([
+    "https://mastodon.social/users/Alice",
+    "https://old.example/users/josé",
+  ]);
+});
+
+test("activityPubConfig: drops AP_ALSO_KNOWN_AS entries that are not http(s) URLs", () => {
+  const request = new Request("https://example.com/users/site");
+  const config = activityPubConfig(
+    request,
+    makeActivityPubEnv({
+      AP_ALSO_KNOWN_AS: "@alice@mastodon.social,javascript:alert(1),,https://[bad,https://mastodon.social/users/alice",
+    }),
+  );
+  expect(config?.actor.alsoKnownAs).toEqual(["https://mastodon.social/users/alice"]);
+});
+
+test("activityPubConfig: actor.alsoKnownAs is undefined when AP_ALSO_KNOWN_AS is unset or has no usable entry", () => {
+  const request = new Request("https://example.com/users/site");
+  expect(activityPubConfig(request, makeActivityPubEnv())?.actor.alsoKnownAs).toBeUndefined();
+  for (const value of ["", " , ", "@alice@mastodon.social"]) {
+    expect(
+      activityPubConfig(request, makeActivityPubEnv({ AP_ALSO_KNOWN_AS: value }))?.actor.alsoKnownAs,
+    ).toBeUndefined();
+  }
+});
+
+// activityPubConfig: AP_PROFILE → actor.summary, actor.image and actor.fields (#2671).
+test("activityPubConfig: AP_PROFILE gives the actor its bio, banner and links", () => {
+  const request = new Request("https://example.com/users/site");
+  const config = activityPubConfig(
+    request,
+    makeActivityPubEnv({
+      AP_PROFILE: JSON.stringify({
+        summary: "Bikes & <b>bread</b>.\nIn San Jose.\n\nThey/them",
+        image: "/fediverse-banner.jpg",
+        fields: [{ name: "Website", value: "https://example.com" }, { name: " Radio ", value: " N1ABC " }],
+      }),
+    }),
+  );
+  expect(config?.actor.summary).toBe(
+    "<p>Bikes &amp; &lt;b&gt;bread&lt;/b&gt;.<br>In San Jose.</p><p>They/them</p>",
+  );
+  expect(config?.actor.image).toBe("https://example.com/fediverse-banner.jpg");
+  expect(config?.actor.fields).toEqual([
+    { name: "Website", value: "https://example.com" },
+    { name: "Radio", value: "N1ABC" },
+  ]);
+});
+
+test("activityPubConfig: without a usable AP_PROFILE the actor keeps the one-line bio", () => {
+  const request = new Request("https://example.com/users/site");
+  for (const value of [undefined, "", "{", "null", "7", "[]", '{"summary":"  ","image":3,"fields":"x"}']) {
+    const actor = activityPubConfig(request, makeActivityPubEnv({ AP_PROFILE: value }))?.actor;
+    expect(actor?.summary).toBe("Posts from example.com");
+    expect(actor?.image).toBeUndefined();
+    expect(actor?.fields).toBeUndefined();
+  }
+});
+
+test("activityPubConfig: leaves out the parts of AP_PROFILE that @dwk/activitypub would throw on", () => {
+  const request = new Request("https://example.com/users/site");
+  const profile = (value: unknown) =>
+    activityPubConfig(request, makeActivityPubEnv({ AP_PROFILE: JSON.stringify(value) }))?.actor;
+  expect(profile({ image: "javascript:alert(1)" })?.image).toBeUndefined();
+  expect(profile({ image: "https://me:secret@example.com/a.jpg" })?.image).toBeUndefined();
+  const actor = profile({
+    summary: "Still here",
+    fields: [null, "x", { name: "", value: "a" }, { name: "b" }, { name: "c", value: "https://me:secret@example.com" }],
+  });
+  expect(actor?.fields).toBeUndefined();
+  expect(actor?.summary).toBe("<p>Still here</p>");
+});
+
 // --- Worker read gate (#1568) ------------------------------------------------------------
 
 async function sessionCookieFor(me: string): Promise<string> {
@@ -2659,12 +2879,83 @@ test("contacts/feed: 403 without a session, 200 listing only contacts-visibility
     properties: { name: ["Gate Feed Restricted"], visibility: ["contacts"] },
     now: 1_000,
   });
+  await testEnv.SOCIAL_KV!.put("contacts:allowlist", JSON.stringify(["alice.example"]));
   const cookie = await sessionCookieFor("https://alice.example/");
   const authorized = await fetchWorker(
     new Request("https://owner.example/contacts/feed", { headers: { Cookie: cookie } }),
   );
   expect(authorized.status).toBe(200);
   expect(await authorized.text()).toContain("Gate Feed Restricted");
+
+  // The same cookie stops working as soon as the contact is off the list (#2637).
+  await testEnv.SOCIAL_KV!.put("contacts:allowlist", JSON.stringify(["bob.example"]));
+  const removed = await fetchWorker(
+    new Request("https://owner.example/contacts/feed", { headers: { Cookie: cookie } }),
+  );
+  expect(removed.status).toBe(403);
+  expect(await removed.text()).not.toContain("Gate Feed Restricted");
+});
+
+test("a contact's reader code redeemed at the owner's /token opens none of the owner's endpoints", async () => {
+  await testEnv.SOCIAL_KV!.put("contacts:allowlist", JSON.stringify(["alice.example"]));
+  const verifier = `reader-cross-redeem-${crypto.randomUUID()}-with-more-than-forty-three-characters`;
+  const client = { client_id: "https://alice.example/app", redirect_uri: "https://alice.example/callback" };
+  const authorize = new URL("https://owner.example/contacts/authorize");
+  authorize.search = new URLSearchParams({
+    ...client,
+    response_type: "code",
+    state: "s",
+    // Asks for the owner's scopes too: only `read` may come back.
+    scope: "read create update delete media follow channels",
+    code_challenge: await pkceChallenge(verifier),
+    code_challenge_method: "S256",
+  }).toString();
+  const headers = { Cookie: await sessionCookieFor("https://alice.example/") };
+  const consent = await (await fetchWorker(new Request(authorize, { headers }))).text();
+  const allow = /<a href="([^"]+)">Allow/.exec(consent)![1]!.replace(/&amp;/g, "&");
+  const approval = await fetchWorker(new Request(new URL(allow, authorize), { headers }));
+  const code = new URL(approval.headers.get("location")!).searchParams.get("code")!;
+
+  const keyPair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]) as CryptoKeyPair;
+  const tokenURL = "https://owner.example/token";
+  const redeemed = await fetchWorker(new Request(tokenURL, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded", DPoP: await dpopProof(tokenURL, "POST", keyPair) },
+    body: new URLSearchParams({ grant_type: "authorization_code", code, code_verifier: verifier, ...client }),
+  }));
+  const issued = await redeemed.json() as { access_token: string; scope: string; me: string };
+  expect(issued.scope).toBe("read");
+  expect(issued.me).toBe("https://alice.example/");
+
+  for (const [path, method] of [["/microsub", "GET"], ["/micropub", "GET"], ["/mcp", "POST"]] as const) {
+    const url = `https://owner.example${path}`;
+    const response = await fetchWorker(new Request(`${url}${method === "GET" ? "?action=channels&q=config" : ""}`, {
+      method,
+      headers: {
+        Authorization: `DPoP ${issued.access_token}`,
+        DPoP: await dpopProof(url, method, keyPair, issued.access_token),
+        "content-type": "application/json",
+      },
+      ...(method === "POST" ? { body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) } : {}),
+    }));
+    expect([401, 403, 404], path).toContain(response.status);
+  }
+  const { introspectMcpToken } = await import("./mcp-owner-auth.ts");
+  expect(await introspectMcpToken(issued.access_token, testEnv, "https://owner.example")).toBeNull();
+});
+
+test("the owner's consent page lets the approval return to the client in browsers that check redirects", async () => {
+  const authorize = new URL("https://owner.example/authorize");
+  authorize.search = new URLSearchParams({
+    client_id: "https://friend.example/",
+    redirect_uri: "https://friend.example/contacts/callback",
+    response_type: "code",
+    state: "s",
+    code_challenge: await pkceChallenge("a-verifier-with-more-than-forty-three-characters-in-it"),
+    code_challenge_method: "S256",
+  }).toString();
+  const response = await fetchWorker(new Request(authorize));
+  expect(response.headers.get("content-security-policy")).toContain("form-action 'self' https://friend.example;");
 });
 
 test("gated permalink fallback: unrelated 404s are untouched, plausible post URLs are gated", async () => {
@@ -2688,6 +2979,7 @@ test("gated permalink fallback: unrelated 404s are untouched, plausible post URL
 
   // Authorized session, but no such post — falls back to the plain 404 (safe: only a verified,
   // allowlisted contact ever reaches this branch).
+  await testEnv.SOCIAL_KV!.put("contacts:allowlist", JSON.stringify(["alice.example"]));
   const cookie = await sessionCookieFor("https://alice.example/");
   const authorizedNoPost = await worker.fetch(
     new Request("https://owner.example/notes/does-not-exist-either", { headers: { Cookie: cookie } }),
@@ -2711,6 +3003,17 @@ test("gated permalink fallback: unrelated 404s are untouched, plausible post URL
   );
   expect(rendered.status).toBe(200);
   expect(await rendered.text()).toContain("Gate Permalink Restricted");
+
+  // Removed contact, same cookie — the uniform 403, for a real post and a missing one alike (#2637).
+  await testEnv.SOCIAL_KV!.put("contacts:allowlist", JSON.stringify([]));
+  for (const slug of ["gate-permalink-restricted", "does-not-exist-either"]) {
+    const removed = await worker.fetch(
+      new Request(`https://owner.example/notes/${slug}`, { headers: { Cookie: cookie } }),
+      assetsEnv,
+      createExecutionContext(),
+    );
+    expect(removed.status, slug).toBe(403);
+  }
 });
 
 // --- MCP server endpoint (#1576) ----------------------------------------------------------

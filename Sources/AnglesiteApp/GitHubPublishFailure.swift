@@ -63,7 +63,7 @@ enum GitHubPublishFailure {
                 happened: String(localized: "Your GitHub account already has a repository with this site's name."),
                 safe: nothingSent,
                 next: String(localized: "Rename the repository on GitHub, or rename this site, then try again."))
-        case .githubRefused:
+        case .hostRefused:
             summary = OwnerPhrasing.compose(
                 happened: String(localized: "GitHub didn't create the repository."),
                 safe: nothingSent,
@@ -75,6 +75,12 @@ enum GitHubPublishFailure {
                 happened: String(localized: "Anglesite created the repository on GitHub, but couldn't send your site to it."),
                 safe: String(localized: "Your site on this Mac is unchanged."),
                 next: String(localized: "Delete the empty repository on GitHub, then try again."))
+        case .notSent, .hasOtherOrigin:
+            // Only the Cloudflare pipeline reports these (`CloudflareCopyFailure`).
+            summary = OwnerPhrasing.compose(
+                happened: String(localized: "Anglesite couldn't publish your site to GitHub."),
+                safe: String(localized: "Your site on this Mac is unchanged."),
+                next: String(localized: "Try again."))
         case .other:
             summary = OwnerPhrasing.compose(
                 happened: String(localized: "Anglesite couldn't publish your site to GitHub."),

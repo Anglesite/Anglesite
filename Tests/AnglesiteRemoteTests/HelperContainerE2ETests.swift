@@ -194,7 +194,7 @@ struct HelperContainerE2ETests {
         while ContinuousClock.now < deadline {
             (servedStatus, servedBody) = try await Self.get(route, over: fetch)
             if servedStatus == 200, servedBody.contains(title) { break }
-            try await Task.sleep(for: .milliseconds(500))
+            try await Task.sleep(for: .milliseconds(500))  // sleep-is-subject: real E2E retry against a live dev server
         }
         #expect(servedStatus == 200, "the created page never served (last status \(servedStatus))\n\(helperOutput.transcript)")
         let bodyCarriesTheEdit = servedBody.contains(title)
@@ -219,7 +219,10 @@ struct HelperContainerE2ETests {
     /// relayed through the helper's `mcp` channel — which reliably gets a real guest-side commit,
     /// per `AnglesiteContainerProbe`'s daily proof of the same tool, same as `create_page` does now
     /// (see the sibling test above) — lands in the HOST's canonical `Source/` repository: the file
-    /// changes on disk and `git log` shows a new commit whose parent is the pre-edit HEAD.
+    /// changes on disk and `git log` shows one new commit per edit on top of the pre-edit HEAD.
+    ///
+    /// A second edit to the same heading, in the same session, must land too (#1443): its guest
+    /// commit's parent is the guest's own first commit, which is never the host's HEAD.
     ///
     /// Closes the gap `HelperEditDurabilityBoundaryTests` used to pin (removed by this same
     /// change — see this test file's own history for that pin's doc comment and rationale).
@@ -264,33 +267,37 @@ struct HelperContainerE2ETests {
 
         // Same selector shape AnglesiteContainerProbe.runApplyEdit already proves works against a
         // real guest — this fixture's index.astro ships `<h1>Anglesite helper e2e</h1>`.
-        let newHeading = "Anglesite helper e2e — persisted"
-        try await mcp.sendJSON(Self.request(id: 1, method: "tools/call", params: .object([
-            "name": .string("apply_edit"),
-            "arguments": .object([
-                "id": .string("persist-e2e-1"),
-                "type": .string("anglesite:apply-edit"),
-                "path": .string("/"),
-                "op": .string("replace-text"),
-                "selector": .object([
-                    "tag": .string("H1"), "classes": .array([]), "nthChild": .int(1),
-                    "textContent": .string("Anglesite helper e2e"),
+        let headings = ["Anglesite helper e2e", "Anglesite helper e2e, persisted", "Anglesite helper e2e, persisted twice"]
+        for (index, (from, to)) in zip(headings, headings.dropFirst()).enumerated() {
+            let edit = "edit \(index + 1)"
+            try await mcp.sendJSON(Self.request(id: index + 1, method: "tools/call", params: .object([
+                "name": .string("apply_edit"),
+                "arguments": .object([
+                    "id": .string("persist-e2e-\(index + 1)"),
+                    "type": .string("anglesite:apply-edit"),
+                    "path": .string("/"),
+                    "op": .string("replace-text"),
+                    "selector": .object([
+                        "tag": .string("H1"), "classes": .array([]), "nthChild": .int(1),
+                        "textContent": .string(from),
+                    ]),
+                    "value": .string(to),
                 ]),
-                "value": .string(newHeading),
-            ]),
-        ])))
-        guard let reply = try await nextJSON(&mcpInbound) else {
-            Issue.record("no MCP reply for apply_edit\n\(helperOutput.transcript)")
-            return
+            ])))
+            guard let reply = try await nextJSON(&mcpInbound) else {
+                Issue.record("no MCP reply for \(edit)\n\(helperOutput.transcript)")
+                return
+            }
+            // A failed persist replaces the reply with a JSON-RPC error, which has no text content.
+            let toolText = Self.toolResultText(reply)
+            try #require(toolText != nil, "\(edit)'s reply had no text content: \(Self.describe(reply))")
+            guard let applied = Self.decodeObject(toolText ?? "") else {
+                Issue.record("\(edit) did not return JSON: \(toolText ?? "<nil>")")
+                return
+            }
+            let commit = applied["commit"] as? String
+            try #require(commit != nil, "\(edit) returned no commit — cannot prove persistence\n\(String(describing: applied))")
         }
-        let toolText = Self.toolResultText(reply)
-        try #require(toolText != nil, "apply_edit reply had no text content: \(Self.describe(reply))")
-        guard let applied = Self.decodeObject(toolText ?? "") else {
-            Issue.record("apply_edit did not return JSON: \(toolText ?? "<nil>")")
-            return
-        }
-        let commit = applied["commit"] as? String
-        try #require(commit != nil, "apply_edit returned no commit — cannot prove persistence\n\(String(describing: applied))")
 
         await mcp.disconnect()
         await clientPeer.close()
@@ -298,13 +305,13 @@ struct HelperContainerE2ETests {
         let exitedOnItsOwn = await Self.waitForExit(helper, timeout: .seconds(120))
         #expect(exitedOnItsOwn, "the helper did not exit after the peer closed\n\(helperOutput.transcript)")
 
-        // The proof: the HOST file changed, and HEAD advanced with the guest's commit as its
-        // sole parent — read straight off disk, nothing MCP-shaped involved in this assertion.
-        let afterHead = try Self.git(["rev-parse", "HEAD"], in: siteRoot)
-        #expect(afterHead != beforeHead, "host Source/ HEAD did not move\n\(helperOutput.transcript)")
+        // The proof: the HOST file changed, and HEAD advanced by one commit per edit — read
+        // straight off disk, nothing MCP-shaped involved in this assertion.
+        let landed = try Self.git(["rev-list", "--count", "\(beforeHead)..HEAD"], in: siteRoot)
+        #expect(landed == "2", "host Source/ gained \(landed) commits, not one per edit\n\(helperOutput.transcript)")
         let afterContent = try String(contentsOf: pagePath, encoding: .utf8)
-        #expect(afterContent.contains(newHeading),
-                "host Source/'s index.astro does not carry the edit:\n\(afterContent)\n\(helperOutput.transcript)")
+        #expect(afterContent.contains(headings[2]),
+                "host Source/'s index.astro does not carry the second edit:\n\(afterContent)\n\(helperOutput.transcript)")
     }
 
     // MARK: - Fixture
@@ -358,7 +365,7 @@ struct HelperContainerE2ETests {
 
     /// Runs `git`, returning trimmed stdout. Existing call sites (`makeThrowawayAstroRepo`'s
     /// `init`/`add`/`commit`) ignore the return value; `secondProcessPersistsAnApplyEditToHostSource`
-    /// uses it to capture `rev-parse HEAD` before and after the edit.
+    /// uses it to read the pre-edit `HEAD` and count the commits on top of it afterwards.
     @discardableResult
     fileprivate static func git(_ arguments: [String], in directory: URL) throws -> String {
         let process = Process()
@@ -509,7 +516,7 @@ struct HelperContainerE2ETests {
         while ContinuousClock.now < deadline {
             if capture.stderrString.contains(marker) || capture.stdoutString.contains(marker) { return true }
             guard !Task.isCancelled else { return false }
-            try? await Task.sleep(for: .milliseconds(250))
+            try? await Task.sleep(for: .milliseconds(250))  // sleep-is-subject: bounded poll of a real subprocess's output
         }
         return false
     }
@@ -521,7 +528,7 @@ struct HelperContainerE2ETests {
         let deadline = ContinuousClock.now.advanced(by: timeout)
         while process.isRunning {
             guard ContinuousClock.now < deadline, !Task.isCancelled else { return false }
-            try? await Task.sleep(for: .milliseconds(100))
+            try? await Task.sleep(for: .milliseconds(100))  // sleep-is-subject: bounded poll of a real subprocess
         }
         return true
     }
@@ -909,7 +916,7 @@ struct CloudKitPairingE2ETests {
                 return nil
             }
             group.addTask {
-                try? await Task.sleep(for: timeout)
+                try? await Task.sleep(for: timeout)  // sleep-is-subject: the timeout side of a race against real CloudKit
                 return nil
             }
             let first = await group.next() ?? nil
@@ -927,7 +934,7 @@ struct CloudKitPairingE2ETests {
         let deadline = ContinuousClock.now.advanced(by: timeout)
         while ContinuousClock.now < deadline {
             if let device = try? store.device(deviceID: deviceID) { return device }
-            try? await Task.sleep(for: .milliseconds(500))
+            try? await Task.sleep(for: .milliseconds(500))  // sleep-is-subject: bounded poll of a file another process writes
         }
         return nil
     }

@@ -55,8 +55,8 @@ import Foundation
         let input = DesignApplyInput(cssVars: [:], rationaleMarkdown: "# Design", brandSummary: "A test brand.", sourceLabel: "Test")
         let result = DesignApplyService.apply(input, to: dir)
         guard case .success(let applied) = result else { Issue.record("expected success"); return }
-        #expect(applied.writtenFiles.contains("docs/DESIGN.md"))
-        let md = try String(contentsOf: dir.appendingPathComponent("docs/DESIGN.md"), encoding: .utf8)
+        #expect(applied.writtenFiles.contains("docs/design-rationale.md"))
+        let md = try String(contentsOf: dir.appendingPathComponent("docs/design-rationale.md"), encoding: .utf8)
         #expect(md == "# Design")
     }
 
@@ -64,8 +64,8 @@ import Foundation
         let dir = try makeSite()
         let input = DesignApplyInput(cssVars: [:], rationaleMarkdown: nil, brandSummary: "A test brand.", sourceLabel: "Test")
         guard case .success(let applied) = DesignApplyService.apply(input, to: dir) else { Issue.record("expected success"); return }
-        #expect(!applied.writtenFiles.contains("docs/DESIGN.md"))
-        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("docs/DESIGN.md").path))
+        #expect(!applied.writtenFiles.contains("docs/design-rationale.md"))
+        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("docs/design-rationale.md").path))
     }
 
     @Test func appendsBrandSummaryToNewBrandMd() throws {
@@ -148,14 +148,14 @@ import Foundation
         guard case .success(let applied) = result else { Issue.record("expected success"); return }
 
         #expect(!applied.writtenFiles.contains("src/styles/global.css"))
-        #expect(applied.writtenFiles.contains("docs/DESIGN.md"))
+        #expect(applied.writtenFiles.contains("docs/design-rationale.md"))
         #expect(applied.writtenFiles.contains("docs/brand.md"))
         #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("src/styles/global.css").path))
 
         let brand = try String(contentsOf: dir.appendingPathComponent("docs/brand.md"), encoding: .utf8)
         #expect(brand.contains("freedesignmd: acme"))
         #expect(brand.contains("freedesignmd description."))
-        let rationale = try String(contentsOf: dir.appendingPathComponent("docs/DESIGN.md"), encoding: .utf8)
+        let rationale = try String(contentsOf: dir.appendingPathComponent("docs/design-rationale.md"), encoding: .utf8)
         #expect(rationale == "# Design")
     }
 

@@ -65,6 +65,11 @@ enum AXID {
     /// The Workers tab's one-time error-report setup guide (#2095 slice 3).
     static let settingsWorkersIssuesSetup = "settings.workers.issuesSetup"
     static let settingsWorkersAnalytics = "settings.workers.analytics"
+    /// The Workers tab's Moved From field and its Add button (#2568).
+    static let settingsMovedFromField = "settings.workers.movedFrom.field"
+    static let settingsMovedFromAdd = "settings.workers.movedFrom.add"
+    /// The button there that opens the Move from Mastodon assistant (#2671).
+    static let settingsMoveFromMastodon = "settings.workers.movedFrom.assistant"
     /// A Workers-tab row's activation switch, keyed by the catalog's worker id
     /// (`WorkerDescriptor.id`, e.g. `solid-pod`) — stable and non-localized, unlike the
     /// catalog-supplied display name that is the switch's only label.
@@ -79,6 +84,9 @@ enum AXID {
     /// One Typography rule's checkbox, keyed by polytypo's rule id (`quotes`, `quote-punctuation`,
     /// …) — stable and non-localized, and hyphenated like the per-worker family above.
     static func settingsTypographyRule(_ rule: String) -> String { "settings.typography.rule.\(rule)" }
+    /// The Typography group's "Check my writing for plain quotes" checkbox (#2557):
+    /// `typography.sourceCheck`.
+    static let settingsTypographySourceCheck = "settings.typography.sourceCheck"
 
     // MARK: Debug pane
 
@@ -139,6 +147,15 @@ enum AXID {
     /// The Website inspector's toggle that changes that answer later.
     static let websiteInspectorWorkersPaidPlan = "websiteInspector.workersPaidPlan"
 
+    // MARK: Move from Mastodon (#2671)
+
+    static let mastodonMoveHandle = "mastodonMove.handle"
+    static let mastodonMoveSignIn = "mastodonMove.signIn"
+    static let mastodonMoveCopyProfile = "mastodonMove.copyProfile"
+    static let mastodonMoveFollowAgain = "mastodonMove.followAgain"
+    static let mastodonMoveConfirm = "mastodonMove.confirm"
+    static let mastodonMoveOpenPage = "mastodonMove.openPage"
+
     /// Every hand-assigned identifier, for `AXIDTests`' uniqueness/format checks (the
     /// toolbar family is generated from `SiteToolbarItemID`, and the per-worker / per-site
     /// families above from their stable ids; each is frozen by its own formatting test).
@@ -151,6 +168,10 @@ enum AXID {
         mainPaneTakeoverHeader, mainPaneTakeoverDone,
         settingsTabs, settingsWorkersLogs, settingsWorkersAnalytics,
         settingsWorkersIssues, settingsWorkersIssuesSetup, settingsTypographyToggle,
+        settingsMovedFromField, settingsMovedFromAdd, settingsMoveFromMastodon,
+        mastodonMoveHandle, mastodonMoveSignIn, mastodonMoveCopyProfile, mastodonMoveFollowAgain,
+        mastodonMoveConfirm, mastodonMoveOpenPage,
+        settingsTypographySourceCheck,
         debugSourceFilter, debugStreamFilter, debugSearchField,
         debugPauseToggle, debugAutoScrollToggle,
         debugClearButton, debugCopyButton, debugSaveButton,

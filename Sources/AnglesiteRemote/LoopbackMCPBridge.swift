@@ -36,7 +36,7 @@ public actor LoopbackMCPBridge {
 
     private let transport: HTTPTransport
     private let responseTimeout: Duration
-    private nonisolated(unsafe) var inboundIterator: AsyncStream<JSONValue>.AsyncIterator
+    private var inboundIterator: AsyncStream<JSONValue>.AsyncIterator
 
     /// - Parameters:
     ///   - mcpURL: The container's loopback MCP endpoint (`LocalContainerSession.mcpURL`).
@@ -136,7 +136,12 @@ public actor LoopbackMCPBridge {
     }
 
     private func nextInbound() async -> JSONValue? {
-        await inboundIterator.next()
+        // Read through a local copy: an actor can't lend its own storage to a mutating call that
+        // suspends. `next(isolation:)` keeps the non-`Sendable` iterator on this actor throughout.
+        var iterator = inboundIterator
+        let value = await iterator.next(isolation: self)
+        inboundIterator = iterator
+        return value
     }
 
     /// Builds `{"jsonrpc": "2.0", "id": <original id>, "error": {"code": …, "message": …}}`.

@@ -25,7 +25,6 @@ final class DeployModel {
         case failed(reason: String, exitCode: Int32?)
         case blocked(failures: [PreDeployCheck.ScanFailure], warnings: [PreDeployCheck.ScanWarning])
         case workerNameConflict(name: String)
-        case webmentionPaidPlanConfirmationNeeded
         case domainConfigDrift(findings: [DomainConfigAudit.Finding])
         /// The owner stopped the publish while the site was being built or checked (#2315).
         /// Nothing went public; the drawer says so, and no completion notice is posted.
@@ -44,7 +43,7 @@ final class DeployModel {
     /// True once the owner has pressed Cancel and it took effect, until the run ends — drives the
     /// drawer's "Stopping…" state.
     private(set) var cancelRequested = false
-    /// The running foreground publish's gate. `DeployCommand` opens it when the build starts and
+    /// The gate of the running publish, if the owner asked for it. `DeployCommand` opens it when the build starts and
     /// commits it just before the upload; `cancelPublish()` succeeds only in between.
     @ObservationIgnored private var publishGate: PublishCancellation?
     /// Captured deploy + build log lines for the current/most-recent run.
@@ -74,6 +73,10 @@ final class DeployModel {
     /// deploy's `onMarkdownForAgents` observer. `nil` before any deploy has completed this
     /// session, or when the deploy never confirmed a custom domain (no zone to apply it to).
     private(set) var markdownForAgentsStatus: MarkdownForAgentsCommand.Result?
+    /// Whether the most recent successful publish left Bluesky out because the owner must sign in
+    /// there again (#1485). Bluesky ends each sign-in after about two weeks, and the site itself
+    /// publishes normally, so without this only the Debug pane would say it.
+    private(set) var skippedBluesky = false
     /// Whether the deploy currently in flight (or most recently completed) is this site's first
     /// successful publish — captured from `SiteSettings.workerDeployed` *before* the
     /// deploy pipeline runs (#1180), so it reflects the site's history going into this attempt,
@@ -152,11 +155,6 @@ final class DeployModel {
     /// Whether a foreground name clash picks a free name by itself (#2291). Always on in the app;
     /// tests of the fallback sheet turn it off.
     private let automaticWorkerRename: Bool
-    /// Bound to a `.sheet` in `SiteWindow` for the `.webmentionPaidPlanConfirmationNeeded`
-    /// outcome — inbound Webmention needs a Cloudflare Queue, which requires the Workers Paid
-    /// plan. Reuses `pendingDeploy` to park and retry, same as the token-prompt and
-    /// worker-name-conflict flows.
-    var webmentionPaidPlanConfirmationPresented: Bool = false
     /// Bound to a `.sheet` in `SiteWindow` for the ActivityPub handle-rename confirmation (#1239)
     /// — the resolved handle differs from the last-deployed baseline and the actor has already
     /// federated. Reuses `pendingDeploy` to park and retry, same as the other confirmation
@@ -203,6 +201,11 @@ final class DeployModel {
     /// cases that don't surface through `phase`.
     var onScanComplete: ((PreDeployCheck.Outcome) -> Void)?
 
+    /// Fires after a successful publish with every page's weight, for the toolbar's page-weight
+    /// chip (#2170), when the site could be measured. The site id is delivered per run, like
+    /// `onPhaseTransition`'s. Nothing is measured while this is `nil`.
+    @ObservationIgnored var onPageWeights: ((_ siteID: String, _ weights: PageWeights) -> Void)?
+
     /// Fires on every phase change — start and terminal alike — with the site id of the run the
     /// transition belongs to. The id is delivered per-run (not captured at wiring time) so a
     /// window replayed onto a different site can't mis-attribute a still-in-flight deploy's
@@ -242,7 +245,6 @@ final class DeployModel {
     /// a superseded deploy can't stomp the current deploy's state, even though
     /// `generateStructured` doesn't honour cooperative cancellation.
     private var summarizationGeneration: UInt = 0
-    private var inFlight: Task<Void, Never>?
     private let suddenTerminationController: SuddenTerminationController
     private let tokenAvailabilityOverride: (() -> Bool)?
     /// Site to retry once the user takes the action a parked deploy is waiting on — either
@@ -317,22 +319,31 @@ final class DeployModel {
     private(set) var isGoingBack = false
 
     /// True while a foreground sheet is presented and awaiting the user's response to a prior
-    /// deploy's outcome — a worker-name-conflict rename, a paid-plan confirmation, or the
-    /// no-override security-block modal. `phase` leaves `.running` as soon as one of these is
-    /// presented, so `isRunning` alone doesn't guard against a second deploy starting concurrently:
-    /// `runDeploy` unconditionally resets `blockedPresented` to `false` at the very start of every
-    /// run (foreground or background), and every terminal case in its result switch unconditionally
-    /// writes `workerNameConflictPresented`/`webmentionPaidPlanConfirmationPresented` for *its own*
-    /// outcome — so a second run's start or resolution would silently clobber a foreground sheet
-    /// the user is still looking at (#1076). Most visibly, `deployAutomatically`'s invisible publish
-    /// queue (#357) firing moments after a manual deploy parks on one of these dismisses it before
-    /// the user can act, since the background run's own reset/outcome always presents as `false`.
+    /// deploy's outcome — a worker-name-conflict rename or the no-override security-block modal.
+    /// `phase` leaves `.running` as soon as one of these is presented, so `isRunning` alone doesn't
+    /// guard against a second deploy starting concurrently: `runDeploy` unconditionally resets
+    /// `blockedPresented` to `false` at the very start of every run (foreground or background), and
+    /// every terminal case in its result switch unconditionally writes
+    /// `workerNameConflictPresented` for *its own* outcome — so a second run's start or resolution
+    /// would silently clobber a foreground sheet the user is still looking at (#1076). Most
+    /// visibly, `deployAutomatically`'s invisible publish queue (#357) firing moments after a
+    /// manual deploy parks on one of these dismisses it before the user can act, since the
+    /// background run's own reset/outcome always presents as `false`.
     private var awaitingUserAction: Bool {
-        workerNameConflictPresented || webmentionPaidPlanConfirmationPresented || blockedPresented
-            || domainConfigDriftPresented || activityPubHandleRenameConfirmationPresented
+        workerNameConflictPresented || blockedPresented || domainConfigDriftPresented
+            || activityPubHandleRenameConfirmationPresented
             // #2291: an automatic Worker rename answers the name clash for the owner. Between the
             // clash and the retried publish no sheet is up and `phase` isn't `.running`, so without
             // this a go-back or background publish could start, and the retry would then replace it.
+            || automaticRenameBase != nil
+    }
+
+    /// True while the owner's answer on a sheet would start a publish. `isRunning` is `false` then,
+    /// so a site check from outside the window asks this too (#2616). Reads the sheets rather than
+    /// `pendingDeploy`, which a background publish can leave set with nothing on screen.
+    var isWaitingForAnswerToPublish: Bool {
+        tokenPromptPresented || licenseGatePresented || workersPlanQuestionPresented
+            || workerNameConflictPresented || activityPubHandleRenameConfirmationPresented
             || automaticRenameBase != nil
     }
 
@@ -417,13 +428,9 @@ final class DeployModel {
         let suddenTerminationLease = suddenTerminationController.acquire()
         // #2315: the owner can stop a publish they started, between the build starting and the
         // upload starting. The gate travels to `DeployCommand` as a task-local.
-        // `onCommit` fires inside DeployCommand as the upload begins; hop to the main actor and
-        // stop offering Cancel for this run (a later run has its own gate).
-        let gate = PublishCancellation(onCommit: { [weak self] in
-            Task { @MainActor [weak self] in self?.gateDidCommit() }
-        })
+        let gate = makePublishGate()
         publishGate = gate
-        inFlight = Task { @MainActor [weak self, suddenTerminationLease] in
+        let run = Task { @MainActor [weak self, suddenTerminationLease] in
             await PublishCancellation.$current.withValue(gate) {
                 _ = await self?.runDeploy(
                     siteID: siteID, siteDirectory: siteDirectory,
@@ -434,12 +441,16 @@ final class DeployModel {
                     siteName: siteName)
             }
         }
+        gate.onCancel { run.cancel() }
     }
 
     /// Runs the same ordered publish pipeline without presenting foreground drawers, token sheets,
     /// or the security-block modal. The durable invisible-publish queue uses the returned result to
     /// decide whether its pending marker may be cleared. Terminal transitions still fire, so
     /// completion and security-block notifications use the normal app notification path.
+    ///
+    /// `isOtherWorkRunning` says whether something else builds in the same container. It's asked
+    /// again right before the publish starts.
     ///
     /// Also never raises the Keychain's own authorization dialog: the credential presence check
     /// runs through the store's `withoutUserInteraction` face, deferring instead when a stored
@@ -450,47 +461,25 @@ final class DeployModel {
         configDirectory: URL,
         currentRoutes: [String],
         containerControlProvider: @escaping ContainerControlProvider,
+        isOtherWorkRunning: @escaping @MainActor () -> Bool = { false },
         siteName: String? = nil
     ) async -> InvisiblePublishQueue.Result {
-        guard !isRunning else { return .deferred(reason: "another site operation is running") }
-        guard !awaitingUserAction else { return .deferred(reason: "a deploy prompt is waiting for a response") }
-        // Non-interactive on purpose: this runs after every `Source/` edit (the #357 invisible
-        // publish queue), and a Keychain read that can raise the login-keychain authorization
-        // dialog would turn each Duplicate/Delete/New Post into a system password prompt (#1717).
-        // A credential the app isn't authorized to read silently is left for the user's next
-        // Publish click, which reads interactively and may prompt — once, with "Always Allow".
-        switch credentialAvailability(allowingUserInteraction: false) {
-        case .available:
-            break
-        case .missing:
-            return .deferred(reason: "Cloudflare credentials are not configured")
-        case .needsUserInteraction:
-            await logCenter.append(
-                source: "deploy:\(siteID)", stream: .stderr,
-                text: "Background publish skipped: reading the Cloudflare sign-in from the keychain would need your permission. Choose Publish to grant it once.")
-            return .deferred(reason: "Anglesite needs your permission to read the Cloudflare sign-in from the keychain — choose Publish to grant it")
+        // No gate: Cancel is for a publish the owner asked for. Bound to `nil` because a task that
+        // starts as another publish ends inherits that publish's gate.
+        let outcome = await PublishCancellation.$current.withValue(nil) {
+            await self.deployUnattended(
+                siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory,
+                currentRoutes: currentRoutes, containerControlProvider: containerControlProvider,
+                isOtherWorkRunning: isOtherWorkRunning,
+                siteName: siteName, publishOrigin: .edit, onProgress: nil)
         }
-        guard hasChosenLicense(siteDirectory: siteDirectory) else {
-            return .deferred(reason: "a content license hasn't been chosen yet")
+        let result: DeployCommand.Result
+        switch outcome {
+        case .notReady(let why):
+            return .deferred(reason: why.queueReason)
+        case .finished(let finished):
+            result = finished
         }
-        // Resolved once (there's no user-facing prompt gap on this background path to make a
-        // second resolution meaningfully fresher) and reused both for the readiness guard and the
-        // actual run, so the two can't disagree about whether a container is available.
-        let resolvedContainerControl = await containerControlProvider()
-        guard resolvedContainerControl != nil else { return .deferred(reason: "the site runtime is not ready") }
-
-        phase = .running(siteID: siteID, since: Date.now)
-        let lease = suddenTerminationController.acquire()
-        let result = await runDeploy(
-            siteID: siteID,
-            siteDirectory: siteDirectory,
-            configDirectory: configDirectory,
-            currentRoutes: currentRoutes,
-            containerControlProvider: { resolvedContainerControl },
-            suddenTerminationLease: lease,
-            presentation: .background,
-            siteName: siteName
-        )
         switch result {
         case .succeeded(let url, _):
             return .succeeded(url: url)
@@ -500,11 +489,175 @@ final class DeployModel {
             return .failed(reason: String(localized: "Another site on your Cloudflare account already uses the name “\(name)”. Publish this site from Anglesite, and Anglesite will choose a free name."))
         case .domainConfigDrift(let findings):
             return .failed(reason: String(localized: "Some of your address's settings on Cloudflare don't match what this site expects. Open the site in Anglesite to review them, then publish again."))
-        case .webmentionPaidPlanConfirmationNeeded:
-            return .failed(reason: "unexpected: paid-plan confirmation needed outside worker provisioning")
         case .failed(let reason, _):
             return .failed(reason: reason)
         }
+    }
+
+    /// Publishes because the owner asked outside the window: Siri, Shortcuts or AppleScript
+    /// (#2616). Like ``deployAutomatically(siteID:siteDirectory:configDirectory:currentRoutes:containerControlProvider:siteName:)``
+    /// it shows no sheet and no Keychain dialog, since no one may be at the window. It answers with
+    /// the full result, in words for the owner, instead of trying again later.
+    func deployOnRequest(
+        siteID: String,
+        siteDirectory: URL,
+        configDirectory: URL,
+        currentRoutes: [String],
+        containerControlProvider: @escaping ContainerControlProvider,
+        isOtherWorkRunning: @escaping @MainActor () -> Bool = { false },
+        siteName: String? = nil,
+        onProgress: ProgressHandler? = nil
+    ) async -> DeployCommand.Result {
+        // Publish Site asks this before the first publish of an EmDash site, so it can't be skipped.
+        guard !EmDashDeployTarget.needsWorkersPlanAnswer(sourceDirectory: siteDirectory, configDirectory: configDirectory)
+        else { return .failed(reason: NotReady.workersPlanUnanswered.ownerReason, exitCode: nil) }
+        // Siri and Shortcuts cancel the task that waits here. The publish runs in its own task, so
+        // that a Cancel stops it only where the drawer's Cancel would (#2315): never while hosting
+        // is being set up, nor once the upload has started.
+        let gate = makePublishGate()
+        let publish = Task { @MainActor in
+            await PublishCancellation.$current.withValue(gate) {
+                let outcome = await self.deployUnattended(
+                    siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory,
+                    currentRoutes: currentRoutes, containerControlProvider: containerControlProvider,
+                    isOtherWorkRunning: isOtherWorkRunning,
+                    siteName: siteName, publishOrigin: .manual, onProgress: onProgress)
+                return self.ownerAnswer(to: outcome, gate: gate)
+            }
+        }
+        gate.onCancel { publish.cancel() }
+        return await withTaskCancellationHandler {
+            await publish.value
+        } onCancel: {
+            gate.requestCancelOnceAllowed()
+        }
+    }
+
+    /// What ``deployOnRequest(siteID:siteDirectory:configDirectory:currentRoutes:containerControlProvider:siteName:onProgress:)``
+    /// answers. Reads the run's own state, so call it before another run can start.
+    private func ownerAnswer(to outcome: UnattendedOutcome, gate: PublishCancellation) -> DeployCommand.Result {
+        switch outcome {
+        case .notReady(let why):
+            return .failed(reason: why.ownerReason, exitCode: nil)
+        case .finished(let result):
+            if gate.isCanceled { return .failed(reason: PublishCancellation.canceledReason, exitCode: nil) }
+            // Publish Site asks this on a sheet. The next Publish Site asks it again.
+            if activityPubHandleRenameChange != nil {
+                return .failed(reason: Self.handleChangeQuestionReason, exitCode: nil)
+            }
+            // The address the drawer shows: the site's own domain once it's connected (#1077).
+            if case .succeeded = result, case .succeeded(let url, let duration) = phase {
+                return .succeeded(url: url, duration: duration)
+            }
+            return result
+        }
+    }
+
+    nonisolated static let handleChangeQuestionReason =
+        "Your Fediverse handle changed, and that disconnects the people who already follow you. Choose Publish Site in Anglesite to pick the handle to use."
+
+    /// Why a publish that may not ask anything can't start now.
+    enum NotReady {
+        case operationRunning, promptWaiting, signInMissing, keychainNeedsPermission
+        case licenseNotChosen, workersPlanUnanswered, runtimeNotReady
+
+        /// For the invisible-publish queue, which tries again later.
+        var queueReason: String {
+            switch self {
+            case .operationRunning: "another site operation is running"
+            case .promptWaiting: "a deploy prompt is waiting for a response"
+            case .signInMissing: "Cloudflare credentials are not configured"
+            case .keychainNeedsPermission: "Anglesite needs your permission to read the Cloudflare sign-in from the keychain — choose Publish to grant it"
+            case .licenseNotChosen: "a content license hasn't been chosen yet"
+            case .workersPlanUnanswered: "the Cloudflare plan question hasn't been answered yet"
+            case .runtimeNotReady: "the site runtime is not ready"
+            }
+        }
+
+        /// For the owner, as Siri, Shortcuts and AppleScript say it (#2616). Not localized, like
+        /// the rest of their text (`SiteOperations.dialog(forDeploy:)`).
+        var ownerReason: String {
+            switch self {
+            case .operationRunning:
+                "Anglesite is already working on this site. Wait for that to finish, then publish again."
+            case .promptWaiting:
+                "Anglesite is waiting for your answer about the last publish. Answer it in the site's window, then publish again."
+            case .signInMissing:
+                "Anglesite needs your Cloudflare sign-in. Choose Publish Site in Anglesite to sign in."
+            case .keychainNeedsPermission:
+                "Anglesite needs your permission to use your Cloudflare sign-in. Choose Publish Site in Anglesite to give it."
+            case .licenseNotChosen:
+                "Choose how visitors may reuse your content first. Choose Publish Site in Anglesite to do that."
+            case .workersPlanUnanswered:
+                "Tell Anglesite which Cloudflare plan your account is on first. Choose Publish Site in Anglesite to do that."
+            case .runtimeNotReady:
+                "The site's preview isn't running yet. Wait for it to appear in Anglesite, then publish again."
+            }
+        }
+    }
+
+    private enum UnattendedOutcome {
+        case notReady(NotReady)
+        case finished(DeployCommand.Result)
+    }
+
+    /// The publish behind ``deployAutomatically(siteID:siteDirectory:configDirectory:currentRoutes:containerControlProvider:siteName:)``
+    /// and ``deployOnRequest(siteID:siteDirectory:configDirectory:currentRoutes:containerControlProvider:siteName:onProgress:)``:
+    /// checks everything Publish Site would otherwise ask about, then runs without presenting anything.
+    private func deployUnattended(
+        siteID: String,
+        siteDirectory: URL,
+        configDirectory: URL,
+        currentRoutes: [String],
+        containerControlProvider: @escaping ContainerControlProvider,
+        isOtherWorkRunning: @MainActor () -> Bool,
+        siteName: String?,
+        publishOrigin: PublishHistoryEntry.Origin,
+        onProgress: ProgressHandler?
+    ) async -> UnattendedOutcome {
+        guard !isRunning else { return .notReady(.operationRunning) }
+        guard !awaitingUserAction else { return .notReady(.promptWaiting) }
+        // Non-interactive on purpose: the invisible-publish queue (#357) runs this after every
+        // `Source/` edit, and a Keychain read that can raise the login-keychain authorization
+        // dialog would turn each Duplicate/Delete/New Post into a system password prompt (#1717).
+        // A credential the app isn't authorized to read silently is left for the user's next
+        // Publish click, which reads interactively and may prompt — once, with "Always Allow".
+        switch credentialAvailability(allowingUserInteraction: false) {
+        case .available:
+            break
+        case .missing:
+            return .notReady(.signInMissing)
+        case .needsUserInteraction:
+            await logCenter.append(
+                source: "deploy:\(siteID)", stream: .stderr,
+                text: "Background publish skipped: reading the Cloudflare sign-in from the keychain would need your permission. Choose Publish to grant it once.")
+            return .notReady(.keychainNeedsPermission)
+        }
+        guard hasChosenLicense(siteDirectory: siteDirectory) else { return .notReady(.licenseNotChosen) }
+        // Resolved once (there's no user-facing prompt gap on this background path to make a
+        // second resolution meaningfully fresher) and reused both for the readiness guard and the
+        // actual run, so the two can't disagree about whether a container is available.
+        let resolvedContainerControl = await containerControlProvider()
+        guard resolvedContainerControl != nil else { return .notReady(.runtimeNotReady) }
+        // Again, since a publish, a backup or a site check may have started during the `await`s
+        // since the caller looked. They all build in this container (#2616).
+        guard !isRunning, !isOtherWorkRunning() else { return .notReady(.operationRunning) }
+
+        phase = .running(siteID: siteID, since: Date.now)
+        publishGate = PublishCancellation.current
+        let lease = suddenTerminationController.acquire()
+        return .finished(await runDeploy(
+            siteID: siteID,
+            siteDirectory: siteDirectory,
+            configDirectory: configDirectory,
+            currentRoutes: currentRoutes,
+            containerControlProvider: { resolvedContainerControl },
+            suddenTerminationLease: lease,
+            presentation: .background,
+            siteName: siteName,
+            publishOrigin: publishOrigin,
+            onProgress: onProgress
+        ))
     }
 
     /// Puts the live site back to `entry` (#2213, design doc §3): a new version made from it,
@@ -516,7 +669,7 @@ final class DeployModel {
     ) async -> Result<PublishHistoryEntry, PublishGoBack.Failure> {
         let source = "deploy:\(siteID)"
         guard !isGoingBack else { return .failure(.failed) }
-        // A deploy parked on a prompt (a Worker rename, a paid-plan confirmation, domain drift)
+        // A deploy parked on a prompt (a Worker rename, a handle change, domain drift)
         // would run when the owner answers it and replace the version gone back to (#1076).
         guard !awaitingUserAction else {
             await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: a publish is waiting for an answer to its question")
@@ -575,8 +728,16 @@ final class DeployModel {
             return false
         }
         cancelRequested = true
-        inFlight?.cancel()
         return true
+    }
+
+    /// The gate for one publish the owner asked for. `onCommit` fires inside `DeployCommand` as
+    /// the upload begins; it hops to the main actor and stops offering Cancel for this run (a
+    /// later run has its own gate).
+    private func makePublishGate() -> PublishCancellation {
+        PublishCancellation(onCommit: { [weak self] in
+            Task { @MainActor [weak self] in self?.gateDidCommit() }
+        })
     }
 
     /// The running publish's gate committed to the upload: Cancel no longer applies.
@@ -879,31 +1040,6 @@ final class DeployModel {
         domainConfigDriftPresented = false
     }
 
-    /// Called by the paid-plan confirmation sheet's "Enable & Retry" button. Persists the
-    /// acknowledgment into `SiteSettings` (so future deploys never re-prompt) and retries the
-    /// parked deploy — `runDeploy` re-reads settings and passes `acknowledgesPaidPlan: true`
-    /// into `SocialWorkerProvisionCommand.provision`, which then creates the Queue.
-    func acknowledgeWebmentionPaidPlanAndRetry() async {
-        guard let pending = pendingDeploy else { return }
-        let configStore = SiteConfigStore(configDirectory: pending.configDirectory)
-        var settings = (try? await configStore.load()) ?? SiteSettings()
-        settings.webmentionReceivePaidPlanAcknowledged = true
-        try? await configStore.save(settings)
-        pendingDeploy = nil
-        // Deliberately NOT clearing webmentionPaidPlanConfirmationPresented here — mirrors
-        // renameWorkerAndRetry's identical reasoning: the sheet stays open while the retried
-        // deploy runs, and runDeploy's terminal cases dismiss it once the outcome is known.
-        deploy(
-            siteID: pending.siteID, siteDirectory: pending.siteDirectory,
-            configDirectory: pending.configDirectory, currentRoutes: pending.currentRoutes,
-            containerControlProvider: pending.containerControlProvider, siteName: pending.siteName)
-    }
-
-    func cancelWebmentionPaidPlanConfirmation() {
-        pendingDeploy = nil
-        webmentionPaidPlanConfirmationPresented = false
-    }
-
     /// Called by the handle-rename confirmation sheet's "Keep `@old@…`" button (#1239). Reverts
     /// `.site-config`'s `AP_USERNAME` to the pre-change handle (removing the key entirely when
     /// that handle is just the hostname default, matching `PlistEditorModel.saveActivityPubUsername`'s
@@ -1089,6 +1225,11 @@ final class DeployModel {
         (try? LicensingStore(sourceDirectory: siteDirectory).load())?.licenseChosen ?? false
     }
 
+    /// Reads without a Keychain prompt: this only decides what to show.
+    private func blueskyNeedsSignIn(siteID: String) -> Bool {
+        keychain.withoutUserInteraction.needsBlueskySignIn(siteID: siteID)
+    }
+
     /// Set `phase` and notify the transition hook. All of `runDeploy`'s phase changes route
     /// through here; the synchronous pre-Task `.running` set in `deploy(...)` intentionally does
     /// not (it exists only to close a re-entrancy race and is immediately superseded by
@@ -1106,14 +1247,17 @@ final class DeployModel {
         containerControlProvider: @escaping ContainerControlProvider = { nil },
         suddenTerminationLease: SuddenTerminationController.Lease,
         presentation: Presentation,
-        siteName: String? = nil
+        siteName: String? = nil,
+        publishOrigin: PublishHistoryEntry.Origin = .manual,
+        onProgress: ProgressHandler? = nil
     ) async -> DeployCommand.Result {
         defer { suddenTerminationLease.release() }
-        // #2315: only a run bound to a gate (a foreground publish) offers Cancel.
+        // #2315: only a run bound to a gate (a publish the owner asked for) offers Cancel.
         let gate = PublishCancellation.current
         runIsCancellable = gate != nil
         cancelRequested = false
         stopCameTooLate = false
+        activityPubHandleRenameChange = nil   // this run asks again if the question still stands
         defer {
             if publishGate === gate { publishGate = nil }
             runIsCancellable = false
@@ -1133,6 +1277,8 @@ final class DeployModel {
         // may have moved on if a second `runDeploy` call started concurrently (see guard below).
         let myGeneration = summarizationGeneration
         drawerPresented = presentation == .foreground
+        skippedBluesky = false
+        let blueskyNeededSignIn = blueskyNeedsSignIn(siteID: siteID)
         blockedPresented = false
         domainConflictPresented = false
         domainConfigDriftPresented = false
@@ -1246,18 +1392,17 @@ final class DeployModel {
             currentMilestone = nil
             currentMilestonePhase = nil
             workerNameConflictPresented = false
-            webmentionPaidPlanConfirmationPresented = false
             activityPubHandleRenameConfirmationPresented = false
             transition(siteID: siteID, to: .failed(reason: reason, exitCode: nil))
             return .failed(reason: reason, exitCode: nil)
         }
-        // #1659: adds the app-owned RFC 9727 API Catalog claim whenever the social layer is
-        // composed at all, before either downstream use below — see `withAPICatalogClaim`.
+        // #1659, #1661: adds the app-owned catalog claims whenever the social layer is
+        // composed at all, before either downstream use below — see `withCatalogClaims`.
         // #2095 slice 5: the Workers Issues domain-proof route rides the same owner-attributed
         // claim list, so the `.well-known` collision check sees it.
         let tracksWorkerIssues = AppSettings.shared.tracksWorkerIssues
         let effectiveRouteClaims = WorkerComposition.withIssuesProofClaim(
-            WorkerComposition.withAPICatalogClaim(routeClaims, workers: workers),
+            WorkerComposition.withCatalogClaims(routeClaims, workers: workers),
             workers: workers, enabled: tracksWorkerIssues)
 
         // ActivityPub handle-rename confirmation (#1239, design doc §"Owner-chosen username"):
@@ -1269,35 +1414,23 @@ final class DeployModel {
         // generic `.failed` phase/result rather than a dedicated `Phase` case, since several
         // views (`DeployDrawerView` et al.) match `Phase` exhaustively and a new case would need
         // updating all of them — this flow's shape (park + a park-and-retry sheet) doesn't need
-        // one to work correctly, the same way `SocialWorkerProvisionCommand.Result`'s webmention
-        // paid-plan case already folds into `.failed` for callers with no dedicated case.
+        // one to work correctly.
         let hasActivityPub = workers.contains(where: { $0.id == WorkerComposition.activitypubWorkerID })
-        if hasActivityPub, let lastDeployedHandle = settings.lastDeployedAPUsername {
-            let resolvedHandle = DeployCoordinator.resolveEffectiveActivityPubUsername(siteDirectory: siteDirectory)
-            // `siteURL` is nilable here (an unresolvable/malformed site URL doesn't skip the
-            // check) — see `isActivityPubHandleLocked`'s own doc comment for why that matters.
-            let siteURL = DeployCoordinator.resolveSiteURL(siteDirectory: siteDirectory).flatMap(URL.init(string:))
-            let isHandleLocked = await DeployCoordinator.isActivityPubHandleLocked(
-                siteURL: siteURL, configDirectory: configDirectory
-            )
-            if DeployCoordinator.activityPubHandleRenameNeedsConfirmation(
-                lastDeployedUsername: lastDeployedHandle, resolvedUsername: resolvedHandle, isLocked: isHandleLocked,
-                acknowledgedUsername: settings.activityPubHandleRenameAcknowledged
-            ), let resolvedHandle {
-                let reason = "Changing your Fediverse handle from @\(lastDeployedHandle) to @\(resolvedHandle) disconnects the people who already follow you — confirm to continue"
-                subscription.cancel()
-                _ = await logTask.value
-                currentMilestone = nil
-                currentMilestonePhase = nil
-                workerNameConflictPresented = false
-                webmentionPaidPlanConfirmationPresented = false
-                pendingDeploy = (siteID, siteDirectory, configDirectory, currentRoutes, containerControlProvider, siteName)
-                activityPubHandleRenameChange = (from: lastDeployedHandle, to: resolvedHandle)
-                drawerPresented = false
-                activityPubHandleRenameConfirmationPresented = presentation == .foreground
-                transition(siteID: siteID, to: .failed(reason: reason, exitCode: nil))
-                return .failed(reason: reason, exitCode: nil)
-            }
+        if hasActivityPub, let change = await DeployCoordinator.unconfirmedActivityPubHandleRename(
+            settings: settings, siteDirectory: siteDirectory, configDirectory: configDirectory
+        ) {
+            let reason = "Changing your Fediverse handle from @\(change.from) to @\(change.to) disconnects the people who already follow you — confirm to continue"
+            subscription.cancel()
+            _ = await logTask.value
+            currentMilestone = nil
+            currentMilestonePhase = nil
+            workerNameConflictPresented = false
+            pendingDeploy = (siteID, siteDirectory, configDirectory, currentRoutes, containerControlProvider, siteName)
+            activityPubHandleRenameChange = change
+            drawerPresented = false
+            activityPubHandleRenameConfirmationPresented = presentation == .foreground
+            transition(siteID: siteID, to: .failed(reason: reason, exitCode: nil))
+            return .failed(reason: reason, exitCode: nil)
         }
 
         // Both closures below only make sense against a Cloudflare target — `SocialWorkerProvisionCommand`
@@ -1365,29 +1498,17 @@ final class DeployModel {
         let workerSiteName = DeployCoordinator.resolveWorkerSiteName(
             siteDirectory: siteDirectory, siteID: siteID, siteName: siteName
         )
-        let siteURL = DeployCoordinator.resolveSiteURL(siteDirectory: siteDirectory)
-        let apUsername = DeployCoordinator.resolveActivityPubUsername(siteDirectory: siteDirectory)
-        // The actor's avatar (#1771): the owner's `.site-config` AP_ICON override, else the
-        // site's apple-touch-icon — the same file Settings ▸ Website Icon replaces.
-        let apIcon = DeployCoordinator.resolveActivityPubIcon(siteDirectory: siteDirectory)
+        // Every per-site setting the Worker is composed with (#2606), read the same way for a
+        // publish from Shortcuts, Siri or AppleScript.
+        let details = SitePublishDetails(settings: settings, siteDirectory: siteDirectory)
         // The handle this deploy will actually serve (override-or-hostname-default, #1239) — used
-        // below to advance the `lastDeployedAPUsername` baseline, distinct from `apUsername`
-        // (the raw `.site-config` override, `nil` unless the owner set one) threaded to
-        // `provision()` for the wrangler.toml var.
+        // below to advance the `lastDeployedAPUsername` baseline, distinct from
+        // `details.apUsername` (the raw `.site-config` override, `nil` unless the owner set one).
         let resolvedApUsername = DeployCoordinator.resolveEffectiveActivityPubUsername(siteDirectory: siteDirectory)
-        let acknowledgesPaidPlan = settings.webmentionReceivePaidPlanAcknowledged ?? false
-        let isHostedCommunity = DeployCoordinator.resolveIsHostedCommunity(siteDirectory: siteDirectory)
-        // #1515: a running experiment (declared in Source/anglesite.json, today only by a hand
-        // edit or a future slice-5 UI) provisions its D1 database and composes into the Worker on
-        // the very next ordinary deploy — mirrors resolveIsHostedCommunity's declared-config read
-        // just above.
-        let runningExperiments = DeployCoordinator.resolveRunningExperiments(sourceDirectory: siteDirectory)
-        let mcpEnabled = DeployCoordinator.resolveMCPEnabled(sourceDirectory: siteDirectory)
-        // #1570: reuses the owner's email address from EmailSetupPlanner/EmailSetupExecutor
-        // (already "in the stack") so /inbox submissions additionally forward there, alongside
-        // the existing KV→git capture — mirrors resolveRunningExperiments's identical
-        // declared-config read just above.
-        let inboxForwardEmail = DeployCoordinator.resolveInboxForwardEmail(sourceDirectory: siteDirectory)
+        // Before the build, so a first publish already carries the Standard.site verification
+        // links. The records themselves are written after the deploy (`publishStandardSite`).
+        await standardSitePublishCommand.prepareIdentity(
+            siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory)
         let provisionResult = await socialCommand.provision(
             siteID: siteID,
             siteDirectory: siteDirectory,
@@ -1396,20 +1517,10 @@ final class DeployModel {
             workers: workers,
             routeClaims: effectiveRouteClaims.map(\.claim),
             knownResources: settings.provisionedWorkerResources ?? .init(),
-            siteURL: siteURL,
-            displayName: settings.displayName,
-            apUsername: apUsername,
-            apIcon: apIcon,
-            acknowledgesPaidPlan: acknowledgesPaidPlan,
+            details: details,
             // #744: feeds the same already-validated active route claims (#746, computed above)
             // into DeployCommand's pre-build /.well-known/ collision check.
             wellKnownDynamicClaims: WorkerRouteClaims.wellKnownClaims(effectiveRouteClaims),
-            inboxCaptureEnabled: settings.inboxCaptureEnabled ?? false,
-            inboxForwardEmail: inboxForwardEmail,
-            activityPubActorType: isHostedCommunity ? "Group" : nil,
-            moderators: isHostedCommunity ? settings.moderators : nil,
-            experiments: runningExperiments,
-            mcpEnabled: mcpEnabled,
             // #2095: Settings ▸ Advanced ▸ Developer Tools opt-in. Threaded on every deploy —
             // wrangler turns Issues back off whenever the config omits the key.
             issuesEnabled: tracksWorkerIssues,
@@ -1436,15 +1547,16 @@ final class DeployModel {
                 Task { @MainActor in self?.markdownForAgentsStatus = outcome }
             },
             onProgress: { [weak self] progress in
+                onProgress?(progress)
                 Task { @MainActor in
                     self?.currentMilestone = progress.label
                     self?.currentMilestonePhase = progress.phase
                     self?.onMilestone?(siteID, progress)
                 }
             },
-            // #2213: the site's publish history records whether background publishing or Publish
-            // Now made each version.
-            publishOrigin: presentation == .background ? .edit : .manual
+            // #2213: the site's publish history records whether background publishing made each
+            // version, or the owner did.
+            publishOrigin: publishOrigin
         )
 
         // #1821 final review finding 1: persist the resources provisioned so far on EVERY
@@ -1453,11 +1565,9 @@ final class DeployModel {
         // used to recover already-created resource ids from `wrangler.toml` on disk is gone,
         // `provisionedWorkerResources` is now the ONLY source of truth for "what's already been
         // created" — leaving this gated on `.succeeded` meant a failure partway through (e.g. a
-        // KV create failing after D1 succeeded, or a `.webmentionPaidPlanConfirmationNeeded` park
-        // below with resources already created) lost those ids entirely, and the next attempt
+        // KV create failing after D1 succeeded) lost those ids entirely, and the next attempt
         // would re-issue `d1 create`/`kv namespace create` against names that already exist on
-        // the account. Placed before the early `.webmentionPaidPlanConfirmationNeeded` return
-        // below so that outcome is covered too. `persistProvisionedResources` further down
+        // the account. `persistProvisionedResources` further down
         // bundles `.succeeded`-only side effects (`lastDeployedWorkerIDs`, `apUsername`,
         // `communityActorURL`) that assume a deployed URL exists, so it can't just be called
         // unconditionally here — this narrower write covers every other outcome, and
@@ -1475,22 +1585,6 @@ final class DeployModel {
             } catch {
                 // Best-effort: resource ids are also recoverable from `Config/wrangler.toml`.
             }
-        }
-
-        if case .webmentionPaidPlanConfirmationNeeded = provisionResult {
-            pendingDeploy = (siteID, siteDirectory, configDirectory, currentRoutes, containerControlProvider, siteName)
-            subscription.cancel()
-            _ = await logTask.value
-            currentMilestone = nil
-            currentMilestonePhase = nil
-            workerNameConflictPresented = false
-            activityPubHandleRenameConfirmationPresented = false
-            transition(siteID: siteID, to: .webmentionPaidPlanConfirmationNeeded)
-            drawerPresented = false
-            webmentionPaidPlanConfirmationPresented = presentation == .foreground
-            return .failed(
-                reason: "Inbound Webmention and WebSub require the Cloudflare Workers Paid plan — confirm to continue",
-                exitCode: nil)
         }
 
         // Whether the WebSub hub is actually live after this provision (worker active AND its
@@ -1521,7 +1615,7 @@ final class DeployModel {
                     serverRenderedDeploy: SiteEditingSurfaces.forSourceDirectory(siteDirectory).serverRenderedDeploy),
                 resources: resources,
                 apUsername: activitypubProvisioned ? resolvedApUsername : nil,
-                communityActorURL: (isHostedCommunity && activitypubProvisioned)
+                communityActorURL: (details.isHostedCommunity && activitypubProvisioned)
                     ? ActivityPubActor.actorURL(siteURL: communityActorSiteURL) : nil
             )
             websubProvisioned = workers.contains(where: { $0.id == WorkerComposition.websubWorkerID })
@@ -1551,7 +1645,6 @@ final class DeployModel {
         if gate?.isCanceled == true {
             currentMilestonePhase = nil
             workerNameConflictPresented = false
-            webmentionPaidPlanConfirmationPresented = false
             activityPubHandleRenameConfirmationPresented = false
             // A stopped publish also ends any automatic-rename chain (#2291).
             automaticallyRenamedTo = nil
@@ -1605,7 +1698,7 @@ final class DeployModel {
                     // the deployed URL (whose request origin the un-var'd hub falls back to).
                     guard let self, websubProvisioned else { return }
                     _ = await self.websubPing.notify(
-                        siteURL: siteURL ?? url.absoluteString,
+                        siteURL: details.siteURL ?? url.absoluteString,
                         source: "websub:\(siteID)"
                     )
                 },
@@ -1634,7 +1727,6 @@ final class DeployModel {
             )
             currentMilestone = nil
             workerNameConflictPresented = false
-            webmentionPaidPlanConfirmationPresented = false
             activityPubHandleRenameConfirmationPresented = false
             if let settings = try? await SiteConfigStore(configDirectory: configDirectory).load() {
                 sourceBundleStatus = await SourceBundleStatus.check(siteDirectory: siteDirectory, settings: settings)
@@ -1664,10 +1756,22 @@ final class DeployModel {
             lastPublished = await PublishStatus.recordPublished(url: displayURL, configDirectory: configDirectory)
             hasPublishedBefore = true
             storedBlocked = nil
+            // Set before the transition, which posts the completion notice.
+            skippedBluesky = blueskyNeedsSignIn(siteID: siteID)
+            // A background publish shows no drawer. When this is the one that found out that the
+            // sign-in has ended, show it once; the ones after it would only repeat the news.
+            if skippedBluesky, !blueskyNeededSignIn { drawerPresented = true }
             transition(siteID: siteID, to: .succeeded(url: displayURL, duration: duration))
+            // An EmDash site renders its pages on request, so it has no built pages to weigh.
+            if onPageWeights != nil, !resolvedTarget.rendersOnServer,
+               let executor = containerExecutor as? ContainerDeployExecutor {
+                Task { @MainActor [weak self] in
+                    guard let weights = await executor.pageWeights(source: "page-weight:\(siteID)") else { return }
+                    self?.onPageWeights?(siteID, weights)
+                }
+            }
         case .failed(let reason, let exit):
             workerNameConflictPresented = false
-            webmentionPaidPlanConfirmationPresented = false
             activityPubHandleRenameConfirmationPresented = false
             transition(siteID: siteID, to: .failed(reason: reason, exitCode: exit))
             guard presentation == .foreground else { return result }
@@ -1695,7 +1799,6 @@ final class DeployModel {
             // streaming-log drawer would just be noise.
             drawerPresented = false
             workerNameConflictPresented = false
-            webmentionPaidPlanConfirmationPresented = false
             activityPubHandleRenameConfirmationPresented = false
             blockedPresented = presentation == .foreground
         case .workerNameConflict(let name):
@@ -1719,7 +1822,6 @@ final class DeployModel {
                 }
                 workerNameConflictPresented = presentation == .foreground
             }
-            webmentionPaidPlanConfirmationPresented = false
             activityPubHandleRenameConfirmationPresented = false
         case .domainConfigDrift(let findings):
             transition(siteID: siteID, to: .domainConfigDrift(findings: findings))
@@ -1728,23 +1830,8 @@ final class DeployModel {
             // directly — no `pendingDeploy` park.
             drawerPresented = false
             workerNameConflictPresented = false
-            webmentionPaidPlanConfirmationPresented = false
             activityPubHandleRenameConfirmationPresented = false
             domainConfigDriftPresented = presentation == .foreground
-        case .webmentionPaidPlanConfirmationNeeded:
-            // Unreachable in practice: `provisionResult`'s own `.webmentionPaidPlanConfirmationNeeded`
-            // case (with its `resources` payload) is handled by the early return above, before
-            // `asDeployCommandResult` ever runs — this arm exists only to keep the switch exhaustive.
-            workerNameConflictPresented = false
-            webmentionPaidPlanConfirmationPresented = false
-            activityPubHandleRenameConfirmationPresented = false
-            transition(
-                siteID: siteID,
-                to: .failed(
-                    reason: "unexpected: paid-plan confirmation needed outside worker provisioning",
-                    exitCode: nil
-                )
-            )
         }
         return result
     }

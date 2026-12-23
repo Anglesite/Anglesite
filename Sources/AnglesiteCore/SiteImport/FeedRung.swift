@@ -96,12 +96,8 @@ enum JSONFeedParser {
     /// - Returns: The decoded entries, or an empty array if the document could not be parsed.
     static func entries(from body: String) -> [RawFeedEntry] {
         guard let feed = try? JSONDecoder().decode(Feed.self, from: Data(body.utf8)) else { return [] }
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        let fractionalFormatter = ISO8601DateFormatter()
-        fractionalFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return feed.items.map { item in
-            let published = item.date_published.flatMap { formatter.date(from: $0) ?? fractionalFormatter.date(from: $0) }
+            let published = item.date_published.flatMap(ISO8601Timestamp.date(from:))
             return RawFeedEntry(url: item.url, title: item.title, published: published, bodyHTML: item.content_html)
         }
     }
@@ -193,7 +189,7 @@ final class FeedXMLParser: NSObject, XMLParserDelegate {
             }
         case "published", "updated":
             if name == "published" || current?.published == nil {
-                current?.published = Self.parseISO8601(text) ?? current?.published
+                current?.published = ISO8601Timestamp.date(from: text) ?? current?.published
             }
         case "content:encoded":
             contentEncodedText = text
@@ -217,7 +213,7 @@ final class FeedXMLParser: NSObject, XMLParserDelegate {
         return String(qualified[qualified.index(after: colonIndex)...])
     }
 
-    private nonisolated(unsafe) static let rfc822Formatter: DateFormatter = {
+    private static let rfc822Formatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss Z"
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -228,29 +224,11 @@ final class FeedXMLParser: NSObject, XMLParserDelegate {
     /// Fallback for RFC822 dates using a literal zone name (`GMT`, `UT`, `EST`, …) instead of a
     /// numeric offset — common in feeds from WordPress, Blogger, and other RSS generators, and not
     /// matched by `rfc822Formatter`'s `Z` specifier.
-    private nonisolated(unsafe) static let rfc822ZoneNameFormatter: DateFormatter = {
+    private static let rfc822ZoneNameFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(identifier: "UTC")
-        return formatter
-    }()
-
-    /// Parses an ISO 8601 timestamp, trying both with and without fractional seconds since Atom
-    /// feeds emit either form.
-    private static func parseISO8601(_ text: String) -> Date? {
-        iso8601Formatter.date(from: text) ?? iso8601FractionalFormatter.date(from: text)
-    }
-
-    private nonisolated(unsafe) static let iso8601Formatter: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter
-    }()
-
-    private nonisolated(unsafe) static let iso8601FractionalFormatter: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return formatter
     }()
 }

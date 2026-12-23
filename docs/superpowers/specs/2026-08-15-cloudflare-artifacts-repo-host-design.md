@@ -1,9 +1,37 @@
 # Cloudflare Artifacts as default site-repo host — design (#1266)
 
-**Status:** approved design, pre-implementation. Implementation is gated on
-Cloudflare Artifacts beta access (capability probe, §6).
+**Status:** approved design. Slices 1–3 are built; the 2026-12-22 amendment below
+replaces the parts of this text that it names.
 **Issue:** [#1266](https://github.com/Anglesite/Anglesite/issues/1266) (becomes the epic).
 **Reference:** [Cloudflare CI/CD announcement](https://blog.cloudflare.com/ci-workflows/).
+
+## Amendment, 2026-12-22 (slice 3)
+
+- **Artifacts is the default; GitHub is an advanced option** (owner decision,
+  2026-12-22: Cloudflare is the preferred provider for every service). This
+  restores §2's provider mix; slice 3 shipped first with GitHub as the default.
+  Settings ▸ Advanced ▸ Copies of your sites sets the place for sites without a
+  copy (`AppSettings.siteCopyHost`). The Cloudflare sign-in and failure sheets
+  offer GitHub for one site under Other Options. `origin` decides for a site
+  that has a copy, so no site moves.
+- **Every Cloudflare account can use it** (owner decision). Artifacts became
+  generally available on 2026-12-10, on Workers Free too, with 32 MB for each
+  repository, 100 MB in all, and 1,000 operations a day
+  ([limits](https://developers.cloudflare.com/artifacts/platform/limits/)). The
+  app can't read an account's plan, so it doesn't predict whether a site fits:
+  when the first push fails, it deletes the empty repository, removes `origin`,
+  and points to GitHub under Other Options.
+- **The real API differs from §2–§3's assumptions.** Repositories live in a
+  namespace (`accounts/{id}/artifacts/namespaces/{ns}/repos`; Anglesite uses
+  `anglesite`). The remote is
+  `https://{account}.artifacts.cloudflare.net/git/{ns}/{repo}.git`. Git doesn't
+  accept the Cloudflare token: each push or fetch makes its own token for that
+  one repository, which lasts 15 minutes (`ArtifactsGitAccess`).
+- **The probe (§6) also stands for permission.** The registered OAuth client
+  has allowed `artifacts.write` since 2026-12-22, and the app asks for it. A
+  sign-in made before that fails the probe, and "Keep a Copy" then asks the
+  owner to sign in again, once. This replaces §6's silent fallback to GitHub.
+  An outage says so and asks for no sign-in.
 
 ## 1. Problem and goal
 

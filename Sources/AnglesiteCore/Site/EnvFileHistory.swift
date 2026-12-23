@@ -21,7 +21,9 @@ import SwiftGit2
 /// (against each parent; every path of a root commit). A path still in `HEAD` is left out: the
 /// source scan already reports it, with its own repair.
 ///
-/// The values in the files are never read.
+/// The values in the files are never read, but for one file: a site commits its `.env.schema`,
+/// which lists names only (#2374, ``EnvSchemaFile``). It counts when a version one of those commits
+/// adds or changes holds a value and `HEAD`'s version doesn't, or there is none in `HEAD`.
 public enum EnvFileHistory {
     /// The scan's dotenv rule (`isDotenvFile` in `pre-deploy-check.ts`), on the last path segment.
     public static func isEnvFile(_ path: String) -> Bool {
@@ -94,7 +96,10 @@ public enum EnvFileHistory {
     #if canImport(Darwin)
     public static let live: Check = { root in
         let listed = await listTips {
-            await InProcessGit.offPool { libgit2RemoteTips(root, tokenProvider: InProcessGit.defaultTokenProvider) }
+            let artifacts = await InProcessGit.artifactsSecret(in: root, scope: .read)
+            return await InProcessGit.offPool {
+                libgit2RemoteTips(root, tokenProvider: InProcessGit.defaultTokenProvider, artifacts: artifacts)
+            }
         }
         switch listed {
         case .unreachable(let reason): return .unreachable(reason: reason)
@@ -107,7 +112,9 @@ public enum EnvFileHistory {
     }
 
     /// Lists `origin`'s branch tips (`git ls-remote --heads origin`), authenticating like a push.
-    static func libgit2RemoteTips(_ root: URL, tokenProvider: InProcessGit.TokenProvider) -> Tips {
+    static func libgit2RemoteTips(
+        _ root: URL, tokenProvider: InProcessGit.TokenProvider, artifacts: ArtifactsGitSecret? = nil
+    ) -> Tips {
         SwiftGit2Bootstrap.ensureInitialized
         // An unreadable repository is reported by the walk.
         guard case .success(let repo) = Repository.at(root) else { return .tips([]) }
@@ -120,7 +127,7 @@ public enum EnvFileHistory {
         let url = git_remote_url(remote).map { String(cString: $0) } ?? ""
 
         let credentials: Credentials
-        switch InProcessGit.credentials(forRemoteURL: url, tokenProvider: tokenProvider) {
+        switch InProcessGit.credentials(forRemoteURL: url, tokenProvider: tokenProvider, artifacts: artifacts) {
         case .success(let found): credentials = found
         case .failure(let failure): return .unreachable(failure.text)
         }
@@ -136,7 +143,9 @@ public enum EnvFileHistory {
             guard connected == GIT_OK.rawValue else {
                 let message = lastError("git_remote_connect")
                 if payload.attempts > ListPayload.maxAttempts {
-                    return .unreachable("authentication failed: your GitHub token may have expired or lack access to this repository")
+                    return .unreachable(ArtifactsRemote(remoteURL: url) == nil
+                        ? "authentication failed: your GitHub token may have expired or lack access to this repository"
+                        : "authentication failed: Cloudflare didn't accept Anglesite's access to this repository")
                 }
                 return .unreachable(connected == GIT_TIMEOUT.rawValue ? "timed out: \(message)" : message)
             }
@@ -183,6 +192,7 @@ public enum EnvFileHistory {
         }
 
         var found = Set<String>()
+        var schemaHeldValue = false
         var oid = git_oid()
         while git_revwalk_next(&oid, walk) == GIT_OK.rawValue {
             var commit: OpaquePointer?
@@ -195,6 +205,10 @@ public enum EnvFileHistory {
             let parentCount = git_commit_parentcount(commit)
             if parentCount == 0 {
                 guard let paths = changedPaths(repo: repo, from: nil, to: tree) else { return nil }
+                if paths.contains(EnvSchemaFile.path) {
+                    guard let holds = schemaHoldsValue(repo: repo, tree: tree) else { return nil }
+                    schemaHeldValue = schemaHeldValue || holds
+                }
                 found.formUnion(paths.filter(isEnvFile))
             }
             for index in 0..<parentCount {
@@ -205,10 +219,42 @@ public enum EnvFileHistory {
                 guard git_commit_tree(&parentTree, parent) == GIT_OK.rawValue, let parentTree else { return nil }
                 defer { git_tree_free(parentTree) }
                 guard let paths = changedPaths(repo: repo, from: parentTree, to: tree) else { return nil }
+                if paths.contains(EnvSchemaFile.path) {
+                    guard let holds = schemaHoldsValue(repo: repo, tree: tree) else { return nil }
+                    schemaHeldValue = schemaHeldValue || holds
+                }
                 found.formUnion(paths.filter(isEnvFile))
             }
         }
-        return found.filter { !repo.headHasEntry(atPath: $0) }.sorted()
+        found.remove(EnvSchemaFile.path)
+        var result = found.filter { !repo.headHasEntry(atPath: $0) }
+        if schemaHeldValue {
+            var headTree: OpaquePointer?
+            guard git_revparse_single(&headTree, repo.pointer, "HEAD^{tree}") == GIT_OK.rawValue, let headTree
+            else { return nil }
+            defer { git_object_free(headTree) }
+            guard let holds = schemaHoldsValue(repo: repo, tree: headTree) else { return nil }
+            // A value still in HEAD is the source scan's to report.
+            if !holds { result.insert(EnvSchemaFile.path) }
+        }
+        return result.sorted()
+    }
+
+    /// Whether `tree`'s `.env.schema` holds a value; `false` when it has none, `nil` when it can't
+    /// be read. An entry that isn't a file counts as holding one.
+    private static func schemaHoldsValue(repo: Repository, tree: OpaquePointer) -> Bool? {
+        // Borrowed from `tree`: not freed here.
+        guard let entry = git_tree_entry_byname(tree, EnvSchemaFile.path) else { return false }
+        guard git_tree_entry_type(entry) == GIT_OBJECT_BLOB else { return true }
+        guard let id = git_tree_entry_id(entry) else { return nil }
+        var oid = id.pointee
+        var blob: OpaquePointer?
+        guard git_blob_lookup(&blob, repo.pointer, &oid) == GIT_OK.rawValue, let blob else { return nil }
+        defer { git_blob_free(blob) }
+        let size = Int(git_blob_rawsize(blob))
+        guard size > 0 else { return false }
+        guard let raw = git_blob_rawcontent(blob) else { return nil }
+        return EnvSchemaFile.firstValueLine(in: String(decoding: Data(bytes: raw, count: size), as: UTF8.self)) != nil
     }
 
     /// Paths `to` adds or changes against `from` (`nil`: the empty tree), limited to
@@ -247,10 +293,13 @@ public enum EnvFileHistory {
     }
 
     // Off-Darwin there's no App Sandbox, so plain subprocess git, as `BackupCommand` does.
-    private static func git(_ args: [String], in root: URL) async -> ProcessSupervisor.RunResult? {
+    private static func git(
+        _ args: [String], in root: URL, logging: ProcessSupervisor.RunLogging = .streamed
+    ) async -> ProcessSupervisor.RunResult? {
         try? await ProcessSupervisor.shared.run(
             source: "git:safety-check", executable: URL(fileURLWithPath: "/usr/bin/env"),
-            arguments: ["git"] + args, environment: noPromptEnvironment, currentDirectoryURL: root)
+            arguments: ["git"] + args, environment: noPromptEnvironment, currentDirectoryURL: root,
+            logging: logging)
     }
 
     /// The app's environment, but git never asks for a password (#2389 review): no terminal
@@ -285,9 +334,15 @@ public enum EnvFileHistory {
     }
 
     static func subprocessUnpushedEnvFiles(_ root: URL, hiding tips: [String]) async -> [String]? {
-        func git(_ args: [String]) async -> ProcessSupervisor.RunResult? {
-            guard let result = await Self.git(args, in: root), result.exitCode == 0 else { return nil }
+        func git(
+            _ args: [String], logging: ProcessSupervisor.RunLogging = .streamed
+        ) async -> ProcessSupervisor.RunResult? {
+            guard let result = await Self.git(args, in: root, logging: logging), result.exitCode == 0 else { return nil }
             return result
+        }
+        /// `commit`'s `.env.schema`. It may hold a real key, so it stays out of the debug pane.
+        func schema(at commit: String) async -> String? {
+            await git(["show", "\(commit):\(EnvSchemaFile.path)"], logging: .redacted(reason: "may hold a secret"))?.stdout
         }
         guard await git(["rev-parse", "--git-dir"]) != nil else { return nil }
         guard await git(["rev-parse", "--verify", "--quiet", "HEAD"]) != nil else { return [] }
@@ -309,8 +364,24 @@ public enum EnvFileHistory {
         ] + hidden.map { "^\($0)" } + ["--"] + pathspec) else { return nil }
         var found: [String] = []
         let paths = log.stdout.split(separator: "\0").map { $0.trimmingCharacters(in: .newlines) }
-        for path in Set(paths) where isEnvFile(path) {
+        for path in Set(paths) where isEnvFile(path) && path != EnvSchemaFile.path {
             if await git(["cat-file", "-e", "HEAD:\(path)"]) == nil { found.append(path) }
+        }
+        if paths.contains(EnvSchemaFile.path) {
+            // `--full-history` follows every side of a merge; `-m` lists a merge once per parent.
+            guard let commits = await git([
+                "log", "HEAD", "--format=%H", "--full-history", "--diff-filter=ACMRT", "-m", "--no-renames",
+            ] + hidden.map { "^\($0)" } + ["--", EnvSchemaFile.path]) else { return nil }
+            var heldValue = false
+            for commit in Set(commits.stdout.split(whereSeparator: \.isNewline)) where !heldValue {
+                guard let text = await schema(at: String(commit)) else { return nil }
+                heldValue = EnvSchemaFile.firstValueLine(in: text) != nil
+            }
+            if heldValue {
+                // A value still in HEAD is the source scan's to report.
+                let head = await schema(at: "HEAD")
+                if head.flatMap(EnvSchemaFile.firstValueLine(in:)) == nil { found.append(EnvSchemaFile.path) }
+            }
         }
         return found.sorted()
     }
@@ -328,7 +399,7 @@ private final class ListPayload {
     init(credentials: Credentials) { self.credentials = credentials }
 }
 
-/// The credential callback for ``EnvFileHistory/libgit2RemoteTips(_:tokenProvider:)``.
+/// The credential callback for ``EnvFileHistory/libgit2RemoteTips(_:tokenProvider:artifacts:)``.
 private func listCredentials(
     cred: UnsafeMutablePointer<UnsafeMutablePointer<git_credential>?>?,
     url: UnsafePointer<CChar>?,

@@ -138,10 +138,13 @@ public extension AuditReport {
         }
         var sentence = clauses.isEmpty ? "No issues found in the checks that ran" : clauses.joined(separator: ", ")
         sentence += "."
-        if !runnersSkipped.isEmpty {
-            sentence += " " + Self.skippedClause(runnersSkipped.map { Self.displayName($0.category) })
-        }
+        if let skippedSummary { sentence += " " + skippedSummary }
         return sentence
+    }
+
+    /// Which checks couldn't run, e.g. "The performance check couldn't run.", or `nil` when all did.
+    var skippedSummary: String? {
+        runnersSkipped.isEmpty ? nil : Self.skippedClause(runnersSkipped.map { Self.displayName($0.category) })
     }
 
     // Explicit switch (not `rawValue`) so a new `Finding.Category` case is a compile error

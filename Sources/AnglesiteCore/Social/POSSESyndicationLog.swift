@@ -81,6 +81,16 @@ public struct POSSESyndicationLog: Equatable, Sendable {
         entries.contains { $0.canonicalURL == canonicalURL && $0.platform == platform }
     }
 
+    /// The entry for the page at `path` on `platform`, whichever of the site's addresses it was
+    /// posted from: a site that got its own domain since then still has its workers.dev URLs here
+    /// (#2602).
+    public func entry(path: String, platform: String) -> Entry? {
+        entries.first {
+            $0.platform == platform
+                && URL(string: path, relativeTo: $0.canonicalURL)?.absoluteURL == $0.canonicalURL
+        }
+    }
+
     /// Appends `entry` unless its (canonicalURL, platform) pair is already ledgered — recording
     /// is idempotent so callers don't need their own dedup check.
     public mutating func record(_ entry: Entry) {

@@ -52,12 +52,23 @@ export interface AnglesiteWorkersConfig {
   active?: string[];
 }
 
+/// The bio, banner and links of the site's Fediverse profile (#2671). The app publishes them to the
+/// Worker as `AP_PROFILE`; no page build reads them.
+export interface AnglesiteFediverseConfig {
+  bio?: string;
+  banner?: string;
+  links?: { name: string; value: string }[];
+}
+
 /// Automatic typography (#2557, docs/anglesite-json-schema.md ▸ Typography). On by default; the
 /// shorthand `"typography": false` turns it off. `rules` switches single polytypo rules
 /// (`quotes`, `dashes`, `ellipsis`, `nbsp`, …) on or off. Read by `scripts/typography.ts`.
+/// `sourceCheck: true` has the pre-deploy check point out plain punctuation in the Markdown source
+/// itself (`scripts/typography-source-gate.ts`); off unless the owner turns it on.
 export interface AnglesiteTypographyConfig {
   enabled?: boolean;
   rules?: Record<string, boolean>;
+  sourceCheck?: boolean;
 }
 
 export interface AnglesiteExperimentalConfig {
@@ -119,6 +130,7 @@ export interface AnglesiteConfig {
   edge?: AnglesiteEdgeConfig;
   email?: AnglesiteEmailConfig;
   workers?: AnglesiteWorkersConfig;
+  fediverse?: AnglesiteFediverseConfig;
   experimental?: AnglesiteExperimentalConfig;
   experiments?: AnglesiteExperimentsConfig;
   typography?: AnglesiteTypographyConfig | boolean;

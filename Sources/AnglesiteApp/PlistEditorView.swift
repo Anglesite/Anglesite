@@ -35,6 +35,9 @@ struct PlistEditorView: View {
     @Bindable var model: PlistEditorModel
     /// Returns the main pane to the canvas (#714 v2 slice 2's Done chrome).
     var onDone: () -> Void = {}
+    /// Opens the Move from Mastodon assistant (#2671). `nil` for a hosted community, which has no
+    /// owner's account to move.
+    var onMoveFromMastodon: (() -> Void)?
     /// Renames the site in the Sites list after its title saved; returns the error when that
     /// failed, so the field can say so (#2430).
     let onWebsiteTitleSaved: @MainActor (String) async -> (any Error)?
@@ -43,6 +46,11 @@ struct PlistEditorView: View {
     @State private var selectedTab: SettingsTab = .website
     @State private var showingCustomAnalyticsHelp = false
     @State private var showingUTMCodesSheet = false
+    /// Whether the owner opened or closed Other Hosts. `nil` until they do: the group is then open
+    /// only for a site that already publishes somewhere other than Cloudflare.
+    @State private var showsOtherHosts: Bool?
+    /// The same for Other Analytics: open by itself only for a site that already has custom code.
+    @State private var showsOtherAnalytics: Bool?
     @State private var isConfirmingEnablePVR = false
     @State private var isConfirmingEnablePVRForConfiguredRepo = false
     @FocusState private var titleFocused: Bool
@@ -390,6 +398,17 @@ struct PlistEditorView: View {
                     .disabled(!model.typographyEnabled || model.typographyLoadFailed)
                     .padding(.top, 4)
                 }
+                Toggle(
+                    "Check my writing for plain quotes before publishing",
+                    isOn: Binding(
+                        get: { model.typographySourceCheckEnabled },
+                        set: { model.setTypographySourceCheck($0) }))
+                    .disabled(!model.typographyEnabled || model.typographyLoadFailed)
+                    .accessibilityIdentifier(AXID.settingsTypographySourceCheck)
+                Text("Lists the pages whose own text still has straight quotes or plain dashes, with a button to fix each one. This is the only time Anglesite changes what you typed, and only when you press the button.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 if let typographyError = model.typographyError {
                     StatusLabel(typographyError, tone: .danger)
                         .font(.callout)
@@ -435,31 +454,68 @@ struct PlistEditorView: View {
                     Text("Publishes To")
                         .frame(minWidth: 160, alignment: .leading)
                         .padding(.top, 3)
-                    VStack(alignment: .leading, spacing: 2) {
-                        // `labelsHidden` hides the title visually (the grid's own leading cell is
-                        // the visible label) while keeping it as the control's accessibility
-                        // label, same as the analytics toggle above.
-                        Picker("Publishes To", selection: deployTargetBinding) {
-                            ForEach(DeployTargetSelection.selectableIDs, id: \.self) { id in
-                                Text(Self.deployTargetName(id)).tag(id)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(Self.deployTargetName(model.deployTargetID))
+                            .padding(.top, 3)
+                        // Cloudflare is the host Anglesite offers first; any other is behind a
+                        // disclosure (#2658, "Cloudflare first").
+                        DisclosureGroup("Other Hosts", isExpanded: otherHostsExpanded) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                // `labelsHidden` hides the title visually (the grid's own leading
+                                // cell is the visible label) while keeping it as the control's
+                                // accessibility label, same as the analytics toggle below.
+                                Picker("Publishes To", selection: deployTargetBinding) {
+                                    ForEach(DeployTargetSelection.selectableIDs, id: \.self) { id in
+                                        Text(Self.deployTargetName(id)).tag(id)
+                                    }
+                                }
+                                .labelsHidden()
+                                .frame(minWidth: 220, alignment: .leading)
+                                Text("The host your next publish goes to. Whatever you published before stays online until you publish again. GitHub Pages publishes with the GitHub token in Settings → Advanced → Credentials.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
+                            .padding(.top, 4)
                         }
-                        .labelsHidden()
-                        .frame(minWidth: 220, alignment: .leading)
-                        Text("The host your next publish goes to. Whatever you published before stays online until you publish again. GitHub Pages publishes with the GitHub token in Settings → Advanced → Credentials.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
         }
     }
 
+    private var otherHostsExpanded: Binding<Bool> {
+        Binding(
+            get: { showsOtherHosts ?? (model.deployTargetID != CloudflareDeployTarget.id) },
+            set: { showsOtherHosts = $0 })
+    }
+
+    private var otherAnalyticsExpanded: Binding<Bool> {
+        Binding(
+            get: { showsOtherAnalytics ?? !model.analyticsSettings.customHeadTag.isEmpty },
+            set: { showsOtherAnalytics = $0 })
+    }
+
+    private var customHeadTagBinding: Binding<String> {
+        Binding(
+            get: { model.analyticsSettings.customHeadTag },
+            set: {
+                // Deleting the code to paste new code must not close the box being typed in.
+                showsOtherAnalytics = true
+                model.analyticsSettings.customHeadTag = $0
+            })
+    }
+
     /// The picker's selection — reads the normalized identifier the model loaded, writes through
     /// `setDeployTarget` so the choice persists to `anglesite.json` the moment it's made.
     private var deployTargetBinding: Binding<String> {
-        Binding(get: { model.deployTargetID }, set: { model.setDeployTarget($0) })
+        Binding(
+            get: { model.deployTargetID },
+            set: {
+                // Going back to Cloudflare must not close the group under the pointer.
+                showsOtherHosts = true
+                model.setDeployTarget($0)
+            })
     }
 
     /// The owner-facing name of a deploy target. Product names, so they read the same in every
@@ -496,30 +552,35 @@ struct PlistEditorView: View {
                             }
                         }
                     }
-                    GridRow(alignment: .top) {
-                        HStack(spacing: 6) {
-                            Text("Custom")
-                            Button {
-                                showingCustomAnalyticsHelp = true
-                            } label: {
-                                Label("About custom analytics", systemImage: "questionmark.circle")
-                                    .labelStyle(.iconOnly)
-                                    .minimumHitRegion()
+                }
+                DisclosureGroup("Other Analytics", isExpanded: otherAnalyticsExpanded) {
+                    Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
+                        GridRow(alignment: .top) {
+                            HStack(spacing: 6) {
+                                Text("Custom")
+                                Button {
+                                    showingCustomAnalyticsHelp = true
+                                } label: {
+                                    Label("About custom analytics", systemImage: "questionmark.circle")
+                                        .labelStyle(.iconOnly)
+                                        .minimumHitRegion()
+                                }
+                                .buttonStyle(.plain)
+                                .help("About custom analytics")
                             }
-                            .buttonStyle(.plain)
-                            .help("About custom analytics")
-                        }
-                        .frame(minWidth: 160, alignment: .leading)
-                        .padding(.top, 4)
-                        HTMLSnippetEditor(text: $model.analyticsSettings.customHeadTag) {
-                            Task { await model.saveAnalytics() }
-                        }
-                            .frame(minWidth: 360, minHeight: 90)
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 6)
-                                    .stroke(customAnalyticsMessage == nil ? Color.secondary.opacity(0.25) : Color.orange)
+                            .frame(minWidth: 160, alignment: .leading)
+                            .padding(.top, 4)
+                            HTMLSnippetEditor(text: customHeadTagBinding) {
+                                Task { await model.saveAnalytics() }
                             }
+                                .frame(minWidth: 360, minHeight: 90)
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 6)
+                                        .stroke(customAnalyticsMessage == nil ? Color.secondary.opacity(0.25) : Color.orange)
+                                }
+                        }
                     }
+                    .padding(.top, 4)
                 }
                 .textFieldStyle(.roundedBorder)
             }
@@ -1090,23 +1151,7 @@ struct PlistEditorView: View {
 
     private var socialTab: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SettingsBox(title: "Bluesky") {
-                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
-                    GridRow {
-                        Text("Account")
-                            .frame(minWidth: 160, alignment: .leading)
-                        HStack(spacing: 8) {
-                            Image(systemName: model.blueskyConnected ? "checkmark.circle.fill" : "circle.dashed")
-                                .foregroundStyle(model.blueskyConnected ? .green : .secondary)
-                                .frame(width: 18)
-                            Text(model.blueskyConnected ? "Connected" : "Not Connected")
-                                .foregroundStyle(.secondary)
-                        }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel(model.blueskyConnected ? "Bluesky account connected" : "Bluesky account not connected")
-                    }
-                }
-            }
+            BlueskyAccountBox(model: model.bluesky)
             SettingsBox(title: "Atmosphere") {
                 VStack(alignment: .leading, spacing: 8) {
                     Toggle("Publish posts to the Atmosphere", isOn: publishToAtmosphereBinding)
@@ -1118,7 +1163,7 @@ struct PlistEditorView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     if !model.blueskyConnected {
-                        Text("Connect a Bluesky account for POSSE syndication to turn this on.")
+                        Text("Sign in to Bluesky above to turn this on.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -1267,6 +1312,7 @@ struct PlistEditorView: View {
 
             if model.activityPubActive {
                 activityPubHandleSection
+                movedFromSection
             }
             SettingsBox(title: "Inbox Capture") {
                 inboxCaptureSection
@@ -1344,6 +1390,56 @@ struct PlistEditorView: View {
                 Text(model.activityPubUsernameLocked
                     ? "People already follow you at this handle — it can't change without losing them."
                     : "This is how people find and follow you across social networks. Once someone follows you it can't change without losing them.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// The owner's old Fediverse accounts (#2568) — beside the handle, because Mastodon accepts a
+    /// move to this site's handle only from an account on this list.
+    private var movedFromSection: some View {
+        SettingsBox(title: "Moved From") {
+            VStack(alignment: .leading, spacing: 8) {
+                if let onMoveFromMastodon {
+                    Button("Move from Mastodon…", action: onMoveFromMastodon)
+                        .accessibilityIdentifier(AXID.settingsMoveFromMastodon)
+                }
+                ForEach(model.movedFromAccounts, id: \.self) { account in
+                    let name = PlistEditorModel.movedFromDisplayName(account)
+                    HStack {
+                        Text(name)
+                            .textSelection(.enabled)
+                            .help(Text(verbatim: account))
+                        Spacer()
+                        Button("Remove") { model.removeMovedFromAccount(account) }
+                            .accessibilityLabel("Remove \(name)")
+                    }
+                }
+                HStack {
+                    TextField("@you@mastodon.social", text: $model.newMovedFromAccount)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(minWidth: 200)
+                        .accessibilityLabel("Your old account")
+                        .accessibilityIdentifier(AXID.settingsMovedFromField)
+                        .onSubmit { Task { await model.addMovedFromAccount() } }
+                    Button("Add") { Task { await model.addMovedFromAccount() } }
+                        .disabled(model.newMovedFromAccount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityIdentifier(AXID.settingsMovedFromAdd)
+                    if model.isCheckingMovedFromAccount {
+                        ProgressView().controlSize(.small)
+                    }
+                }
+                .disabled(model.isCheckingMovedFromAccount)
+                if let error = model.movedFromError {
+                    StatusLabel(error, tone: .danger)
+                        .font(.caption)
+                    if let detail = model.movedFromErrorDetail { FailureDetailsView(detail: detail) }
+                }
+                Text(onMoveFromMastodon == nil
+                    ? "Moving from Mastodon? Add your old account here, then publish your site. After that, start the move in your old account's settings. Your followers move to your site. Your old posts stay where they are."
+                    : "The assistant does the move with you. To do it by hand, add your old account here, then publish your site. After that, start the move in your old account's settings. Your old posts stay where they are.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

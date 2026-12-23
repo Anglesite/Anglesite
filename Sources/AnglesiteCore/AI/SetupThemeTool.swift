@@ -84,14 +84,16 @@ public struct SetupThemeTool: Tool, Sendable {
             return "I don't recognize that theme. Available themes: \(names)."
         }
         let businessType = SiteBusinessType.read(sourceDirectory: sourceDirectory)
-        let cssVars = DesignTokenWriter.templateCSSVars(for: theme)
+        // A whole design: the dark palette goes back to the template's (#2555).
+        let cssVars = DesignApplyService.wholeDesignVars(
+            DesignTokenWriter.templateCSSVars(for: theme), sourceDirectory: sourceDirectory)
         let input = DesignApplyInput(
             cssVars: cssVars,
             rationaleMarkdown: nil,
             brandSummary: theme.blurb,
             sourceLabel: "Built-in theme: \(theme.name)",
             designContextMarkdown: DesignContextDocument.render(
-                axes: nil, cssVars: cssVars,
+                axes: nil, cssVars: DesignApplyService.designContextVars(cssVars, sourceDirectory: sourceDirectory),
                 brandVoicePreamble: BrandVoiceGuidance.preamble(conventions: nil, businessType: businessType),
                 freedesignmdSystem: nil, appliedThemeOrPackID: theme.id
             ),

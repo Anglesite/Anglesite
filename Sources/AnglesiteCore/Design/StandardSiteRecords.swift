@@ -40,10 +40,12 @@ public struct StandardSitePublicationRecord: Encodable, Equatable, Sendable {
     /// `com.atproto.repo.uploadBlob` (v1.1, #1234). `nil` when the site has no installed icon, or
     /// the icon exceeds the size limit.
     public let icon: AtprotoPutRecordClient.BlobRef?
+    /// The site's colors, for reader apps. `nil` when the site's stylesheet doesn't give them all.
+    public let basicTheme: StandardSiteBasicTheme?
 
     enum CodingKeys: String, CodingKey {
         case type = "$type"
-        case name, url, description, icon
+        case name, url, description, icon, basicTheme
     }
 
     /// Memberwise initializer.
@@ -52,13 +54,18 @@ public struct StandardSitePublicationRecord: Encodable, Equatable, Sendable {
     ///   - url: The site's canonical public URL.
     ///   - description: A short description of the site, if any.
     ///   - icon: The site's uploaded icon blob, if any (v1.1, #1234).
-    public init(name: String, url: String, description: String?, icon: AtprotoPutRecordClient.BlobRef? = nil) {
+    ///   - basicTheme: The site's colors, if known.
+    public init(
+        name: String, url: String, description: String?, icon: AtprotoPutRecordClient.BlobRef? = nil,
+        basicTheme: StandardSiteBasicTheme? = nil
+    ) {
         self.name = StandardSiteText.truncate(name, graphemeLimit: StandardSiteText.titleGraphemeLimit)
         self.url = url
         self.description = description.map {
             StandardSiteText.truncate($0, graphemeLimit: StandardSiteText.descriptionGraphemeLimit)
         }
         self.icon = icon
+        self.basicTheme = basicTheme
     }
 }
 

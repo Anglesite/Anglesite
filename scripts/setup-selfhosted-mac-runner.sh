@@ -34,7 +34,23 @@
 # To remove, from an admin account while anglesite-ci is logged in:
 #   sudo launchctl bootout gui/$(id -u anglesite-ci) /Users/anglesite-ci/Library/LaunchAgents/io.dwk.anglesite.ci-runner.plist
 # (or log the account out instead), delete that plist, remove the runner under the
-# repository's Settings ▸ Actions ▸ Runners, and delete the account.
+# repository's Settings ▸ Actions ▸ Runners, and delete the account. To remove only runner N>1,
+# use io.dwk.anglesite.ci-runner-N.plist in those steps and keep the account, which runner 1
+# still uses.
+#
+# A second runner on the same Mac, in the same account and with the same label, so two jobs
+# run at once: set ANGLESITE_CI_RUNNER_INDEX=2 (with a new registration token on stdin):
+#
+#   gh api -X POST repos/Anglesite/Anglesite/actions/runners/registration-token --jq .token \
+#     | sudo ANGLESITE_CI_RUNNER_INDEX=2 bash scripts/setup-selfhosted-mac-runner.sh
+#
+# Runner N>1 lives in ~/actions-runner-N, registers as <host>-anglesite-ci-N and runs as the
+# LaunchAgent io.dwk.anglesite.ci-runner-N. Every runner gets its own scratch folder for the
+# tests' UserDefaults suites (ANGLESITE_TEST_SCRATCH_DIR, _test-scratch/ in its folder), so one
+# job's leak check (scripts/check-test-userdefaults-leak.sh) does not see the other job's live
+# suites. Setting TMPDIR would not do it: Foundation on Darwin takes the per-user confstr
+# folder first. build-test's test steps go through scripts/swift-test.sh, whose lock in /tmp
+# makes them take turns across the whole Mac, the nightly included.
 #
 # `--print-plist` prints the LaunchAgent it would install (for `plutil -lint`) and exits.
 set -euo pipefail
@@ -47,9 +63,17 @@ RUNNER_VERSION=2.338.2
 RUNNER_SHA256=25a065af409ffa317ab4d5a3b614dd15fc9c40f2172bc1b35a1b1258e919a388
 REPO_URL=https://github.com/Anglesite/Anglesite
 RUNNER_LABEL=anglesite-ci
-AGENT_LABEL=io.dwk.anglesite.ci-runner
+RUNNER_INDEX="${ANGLESITE_CI_RUNNER_INDEX:-1}"
+case "$RUNNER_INDEX" in
+  ''|*[!0-9]*|0*) echo "error: ANGLESITE_CI_RUNNER_INDEX must be 1, 2, 3, ..." >&2; exit 1 ;;
+esac
+# Runner 1 keeps the names it always had; runner N>1 gets "-N" on each.
+suffix=""
+[ "$RUNNER_INDEX" = 1 ] || suffix="-$RUNNER_INDEX"
+RUNNER_DIR="actions-runner$suffix"
+AGENT_LABEL="io.dwk.anglesite.ci-runner$suffix"
 # Where the earlier versions of this script put the runner. Removed on install.
-OLD_DAEMON_PLIST="/Library/LaunchDaemons/$AGENT_LABEL.plist"
+OLD_DAEMON_PLIST="/Library/LaunchDaemons/io.dwk.anglesite.ci-runner.plist"
 tarball="actions-runner-osx-arm64-$RUNNER_VERSION.tar.gz"
 
 agent_plist() { # <home directory>
@@ -60,21 +84,22 @@ agent_plist() { # <home directory>
 <dict>
   <key>Label</key><string>$AGENT_LABEL</string>
   <key>LimitLoadToSessionType</key><string>Aqua</string>
-  <key>WorkingDirectory</key><string>$1/actions-runner</string>
+  <key>WorkingDirectory</key><string>$1/$RUNNER_DIR</string>
   <key>ProgramArguments</key>
-  <array><string>$1/actions-runner/run.sh</string></array>
+  <array><string>$1/$RUNNER_DIR/run.sh</string></array>
   <key>EnvironmentVariables</key>
   <dict>
     <key>HOME</key><string>$1</string>
     <key>USER</key><string>$RUNNER_USER</string>
     <key>LOGNAME</key><string>$RUNNER_USER</string>
     <key>PATH</key><string>/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin</string>
+    <key>ANGLESITE_TEST_SCRATCH_DIR</key><string>$1/$RUNNER_DIR/_test-scratch</string>
   </dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>ProcessType</key><string>Interactive</string>
-  <key>StandardOutPath</key><string>$1/actions-runner/launchd.out.log</string>
-  <key>StandardErrorPath</key><string>$1/actions-runner/launchd.err.log</string>
+  <key>StandardOutPath</key><string>$1/$RUNNER_DIR/launchd.out.log</string>
+  <key>StandardErrorPath</key><string>$1/$RUNNER_DIR/launchd.err.log</string>
 </dict>
 </plist>
 PLIST
@@ -99,8 +124,8 @@ home=$(dscl . -read "/Users/$RUNNER_USER" NFSHomeDirectory | awk '{print $2}')
 [ -d "$home" ] || createhomedir -c -u "$RUNNER_USER" >/dev/null
 as_runner() { sudo -u "$RUNNER_USER" -H "$@"; }
 
-if [ -f "$home/actions-runner/.runner" ]; then
-  echo "Runner already registered in $home/actions-runner; leaving the registration as is."
+if [ -f "$home/$RUNNER_DIR/.runner" ]; then
+  echo "Runner already registered in $home/$RUNNER_DIR; leaving the registration as is."
 else
   token=""
   if [ ! -t 0 ]; then IFS= read -r token || true; fi
@@ -119,14 +144,14 @@ else
   echo "$RUNNER_SHA256  $staging/$tarball" | shasum -a 256 --check >/dev/null \
     || die "$tarball does not match the pinned SHA-256; not installing it."
 
-  as_runner mkdir -p "$home/actions-runner"
+  as_runner mkdir -p "$home/$RUNNER_DIR"
   # Fed on stdin: root opens the verified file, the runner account only unpacks the bytes.
   # (root's temp directory sits under a path that account cannot traverse.)
-  as_runner tar -xzf - -C "$home/actions-runner" < "$staging/$tarball"
+  as_runner tar -xzf - -C "$home/$RUNNER_DIR" < "$staging/$tarball"
   # --disableupdate is deliberately absent: GitHub stops sending jobs to runners that fall
   # too far behind, and an unattended machine will.
-  (cd "$home/actions-runner" && as_runner ./config.sh --unattended --url "$REPO_URL" --token "$token" \
-      --name "$(scutil --get LocalHostName 2>/dev/null || hostname -s)-$RUNNER_LABEL" \
+  (cd "$home/$RUNNER_DIR" && as_runner ./config.sh --unattended --url "$REPO_URL" --token "$token" \
+      --name "$(scutil --get LocalHostName 2>/dev/null || hostname -s)-$RUNNER_LABEL$suffix" \
       --labels "$RUNNER_LABEL" --work _work --replace)
 fi
 
@@ -135,7 +160,7 @@ fi
 if [ -f "$OLD_DAEMON_PLIST" ]; then
   launchctl bootout system "$OLD_DAEMON_PLIST" 2>/dev/null || true
   for _ in $(seq 1 30); do
-    launchctl print "system/$AGENT_LABEL" >/dev/null 2>&1 || break
+    launchctl print "system/io.dwk.anglesite.ci-runner" >/dev/null 2>&1 || break
     sleep 1
   done
   rm -f "$OLD_DAEMON_PLIST"
@@ -143,6 +168,7 @@ if [ -f "$OLD_DAEMON_PLIST" ]; then
 fi
 
 uid=$(id -u "$RUNNER_USER")
+as_runner mkdir -p -m 700 "$home/$RUNNER_DIR/_test-scratch"
 agent_dir="$home/Library/LaunchAgents"
 agent_path="$agent_dir/$AGENT_LABEL.plist"
 as_runner mkdir -p "$agent_dir"
@@ -166,4 +192,4 @@ else
   echo "from the login window, then switch back with Fast User Switching and leave it logged in."
 fi
 echo "Check it is online:  gh api repos/Anglesite/Anglesite/actions/runners --jq '.runners[] | \"\\(.name) \\(.status)\"'"
-echo "Its log:             $home/actions-runner/launchd.out.log and $home/actions-runner/_diag/"
+echo "Its log:             $home/$RUNNER_DIR/launchd.out.log and $home/$RUNNER_DIR/_diag/"

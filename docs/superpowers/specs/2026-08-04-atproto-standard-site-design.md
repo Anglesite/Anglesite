@@ -146,6 +146,31 @@ Deleting a post should delete its document record (`com.atproto.repo.deleteRecor
 detected by diffing the ledger against the current content graph). Spec'd but deferrable — a
 stale record degrades to a dead canonical link, not a broken site.
 
+### 8. Amendments (2026-12-22)
+
+- **Identity before the build.** Sections 2 and 5 assumed that the first publish carries both
+  ends. It didn't: the DID was saved only after the deploy, and since #2255 Publish builds
+  committed work, so the next build didn't have it either until something committed `.site-config`.
+  `StandardSitePublishCommand.prepareIdentity` now signs in before the build when the account is
+  new or has changed, and `ContainerDeployExecutor` stages `ATPROTO_DID` and `ATPROTO_SITE_ID`
+  into the publish's own checkout. The site's repository isn't touched.
+- **EmDash sites.** Their articles are in EmDash, so the pass reads them from the site after the
+  deploy (`/articles/standard-site.json`, `EmDashArticleListing`). The app password stays in the
+  Keychain, as the
+  [EmDash decision record](../../specs/2026-09-28-external-cms-content-source-decision.md) says,
+  so an article published in EmDash gets its record at the next Publish Site. Until then its page
+  has no record link.
+  - If the listing can't be read to its end, no document record is written or deleted.
+  - An article whose page the render backstop would withhold is left out, so its record is taken
+    down until it is fixed.
+  - A record that would come out the same isn't written again, because an EmDash archive can be
+    larger than a PDS's hourly write limit. A site whose posts are files still re-puts every record.
+  - Cover images aren't sent for EmDash articles yet: they are in EmDash's R2, not in `public/`.
+- **Colors.** The publication record carries `basicTheme` from the light palette in
+  `src/styles/global.css`. The lexicon's `accent` is `--color-primary`, which draws the links and
+  buttons, and not the template's decorative `--color-accent`. With a missing or non-hex color
+  there is no `basicTheme`, because the lexicon requires all four.
+
 ## Alternatives considered
 
 - **Run Sequoia in the container.** Rejected: new third-party dependency (needs approval), puts

@@ -26,6 +26,7 @@ import FoundationNetworking
 /// negotiate a graceful per-process shutdown first.
 public struct PodmanContainerControl: LocalContainerControl {
     private let image: String
+    private let onImageDownload: @Sendable (Bool) -> Void
     private let podmanExecutable: URL
     private let supervisor: ProcessSupervisor
     private let live: LivePodmanContainers
@@ -67,10 +68,11 @@ public struct PodmanContainerControl: LocalContainerControl {
     /// orchestration without a real podman, image, or Astro toolchain present.
     ///
     /// - Parameters:
-    ///   - image: The OCI image reference `podman run` boots. Defaults to a locally-tagged image
-    ///     (`podman build`/`podman load`, not pulled from a registry — see the Linux MVP image
-    ///     provisioning notes) so a fresh checkout fails loudly (`imageUnavailable`) rather than
-    ///     silently pulling an unrelated public image on first run.
+    ///   - image: The OCI image reference `podman run` boots. Defaults to the image this build
+    ///     pins — see ``defaultImage(environment:pinned:)``.
+    ///   - onImageDownload: Called with `true` when `start` begins to download the image and with
+    ///     `false` when that download ends, however it ends. Never called when the image is
+    ///     already on this computer, so a shell can show the one-time wait for what it is.
     ///   - podmanExecutable: The `podman` binary to invoke. Defaults to the common distro path
     ///     `/usr/bin/podman`; injectable so tests can substitute a fake CLI.
     ///   - supervisor: The `ProcessSupervisor` every podman invocation runs through — the repo's
@@ -97,7 +99,8 @@ public struct PodmanContainerControl: LocalContainerControl {
     ///     `podmanExecutable` — kept a separate parameter rather than hardcoded so tests (or a
     ///     future non-standard install) can substitute it independently.
     public init(
-        image: String = "localhost/anglesite-dev:latest",
+        image: String = PodmanContainerControl.defaultImage(),
+        onImageDownload: @escaping @Sendable (Bool) -> Void = { _ in },
         podmanExecutable: URL = URL(fileURLWithPath: "/usr/bin/podman"),
         supervisor: ProcessSupervisor = .shared,
         astroCommand: String = PodmanContainerControl.defaultAstroCommand,
@@ -107,6 +110,7 @@ public struct PodmanContainerControl: LocalContainerControl {
         flatpakSpawnExecutable: URL = URL(fileURLWithPath: "/usr/bin/flatpak-spawn")
     ) {
         self.image = image
+        self.onImageDownload = onImageDownload
         self.podmanExecutable = podmanExecutable
         self.supervisor = supervisor
         self.live = LivePodmanContainers()
@@ -117,12 +121,98 @@ public struct PodmanContainerControl: LocalContainerControl {
         self.flatpakSpawnExecutable = flatpakSpawnExecutable
     }
 
+    /// The image `scripts/build-podman-image.sh` builds, for developers.
+    public static let localImage = "localhost/anglesite-dev:latest"
+
+    /// The image the app runs: the one digest this build pins (``LinuxDevImagePin``, #1291), so a
+    /// release always runs the image it was tested with. Until an image is published there is no
+    /// pin, and the developer's own build is the only one there is.
+    ///
+    /// - Parameters:
+    ///   - environment: `ANGLESITE_DEV_IMAGE`, when set, wins. A developer sets it to
+    ///     ``localImage`` to run their own build in place of the pinned image.
+    ///   - pinned: The pinned reference; injectable for tests.
+    /// - Returns: The image reference to run.
+    public static func defaultImage(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        pinned: String? = LinuxDevImagePin.reference
+    ) -> String {
+        if let override = environment["ANGLESITE_DEV_IMAGE"], !override.isEmpty { return override }
+        return pinned ?? localImage
+    }
+
+    /// Downloads the image if it isn't on this computer yet: on the first start, and on the first
+    /// start after an update that pins a new one. A separate step rather than the pull `podman run`
+    /// can do by itself, because that pull runs inside `runDetaching`, whose output shows only
+    /// after it ends, and because a failed download needs different advice than a failed boot.
+    ///
+    /// A `localhost/` image exists only if a developer built it, so there is nothing to download;
+    /// `podman run --pull=never` then reports it missing.
+    private func downloadImageIfNeeded() async throws {
+        guard !image.hasPrefix("localhost/") else { return }
+        let exists = try await runPodman(["image", "exists", image])
+        // `podman image exists`: 0 found, 1 not found, anything else is podman itself failing.
+        if exists.exitCode == 0 { return }
+        guard exists.exitCode == 1 else {
+            throw Self.runFailure(exitCode: exists.exitCode, output: exists.stderr, command: "image exists")
+        }
+        onImageDownload(true)
+        defer { onImageDownload(false) }
+        try await pullImage()
+    }
+
+    /// `podman pull`, streamed live to the debug pane. The owner can close the site or open
+    /// another one during the minutes this takes, so cancelling the start's task stops podman.
+    /// (`flatpak-spawn` passes the signal on to the host's podman.)
+    private func pullImage() async throws {
+        let invocation = podmanInvocation(["pull", image])
+        let result: ProcessSupervisor.RunResult
+        do {
+            result = try await supervisor.runUntilCancelled(
+                source: Self.logSource, executable: invocation.executable,
+                arguments: invocation.arguments, logCenter: logCenter)
+        } catch {
+            throw LocalContainerError.runtimeMissing("podman pull failed: \(error)")
+        }
+        try Task.checkCancellation()
+        guard result.exitCode == 0 else {
+            throw Self.pullFailure(exitCode: result.exitCode, output: result.stderr)
+        }
+    }
+
+    /// One podman command, streamed live to the debug pane. A spawn failure means podman (or
+    /// `flatpak-spawn`) isn't installed or can't be run (#2461).
+    private func runPodman(_ arguments: [String]) async throws -> ProcessSupervisor.RunResult {
+        let invocation = podmanInvocation(arguments)
+        do {
+            return try await supervisor.run(
+                source: Self.logSource, executable: invocation.executable,
+                arguments: invocation.arguments, logCenter: logCenter)
+        } catch {
+            throw LocalContainerError.runtimeMissing("podman \(arguments[0]) failed: \(error)")
+        }
+    }
+
+    /// Sorts a failed `podman pull`. A registry that doesn't have the pinned image, or won't give
+    /// it out, answers the same way every time, so that is ``LocalContainerError/imageUnavailable(_:)``
+    /// and its "reinstall" advice (which brings the newest pin). Everything else (no network, a
+    /// timeout, a full disk) can work on the next try.
+    static func pullFailure(exitCode: Int32, output: String) -> LocalContainerError {
+        let detail = "podman pull failed (exit \(exitCode)): \(output)"
+        if exitCode == 127 { return .runtimeMissing(detail) }
+        let lowered = output.lowercased()
+        // ghcr.io answers a private or deleted package with 403 on the token request.
+        let refusedMarkers = ["manifest unknown", "invalid status code from registry 403", "unauthorized"]
+        if refusedMarkers.contains(where: lowered.contains) { return .imageUnavailable(detail) }
+        return .imageDownloadFailed(detail)
+    }
+
     /// Sorts a failed `podman run` into the error the owner copy needs (#2461): the tool missing
     /// (exit 127 — `flatpak-spawn --host` reports a missing host `podman` this way), the image
     /// missing (exit 125 with podman's "not known"/"no such image" text), or any other boot
     /// failure. The first two can't be fixed by retrying, so they get their own next steps.
-    static func runFailure(exitCode: Int32, output: String) -> LocalContainerError {
-        let detail = "podman run failed (exit \(exitCode)): \(output)"
+    static func runFailure(exitCode: Int32, output: String, command: String = "run") -> LocalContainerError {
+        let detail = "podman \(command) failed (exit \(exitCode)): \(output)"
         if exitCode == 127 { return .runtimeMissing(detail) }
         let lowered = output.lowercased()
         let imageMissingMarkers = ["image not known", "no such image", "manifest unknown", "unable to find image"]
@@ -146,7 +236,8 @@ public struct PodmanContainerControl: LocalContainerControl {
 
     /// Boots a fresh rootless-podman container for the site and returns its preview/MCP URLs.
     ///
-    /// Five stages, mirroring `ContainerizationControl`'s boot sequence: run a bare
+    /// First downloads the image if this computer doesn't have it (`downloadImageIfNeeded()`).
+    /// Then five stages, mirroring `ContainerizationControl`'s boot sequence: run a bare
     /// `sleep infinity` container with the host repo bind-mounted read-only and both guest ports
     /// published onto host loopback; write the guest `/etc/hosts` (the image ships none, and
     /// without it vite's `localhost` lookup fails); clone + check out `ref` into a writable
@@ -172,13 +263,17 @@ public struct PodmanContainerControl: LocalContainerControl {
             flatpakSpawnExecutable: flatpakSpawnExecutable, logCenter: logCenter)
         let name = Self.containerName(for: siteID)
 
+        try await downloadImageIfNeeded()
+
         // 1. Boot a bare, long-lived container (podman's equivalent of Apple Containerization's
         //    "makeBareContainer" step): a no-op main process so `podman exec` has something to
         //    attach to, the host `Source/` repo bind-mounted read-only (`:ro` below — edit
         //    persistence hands commits back over exec stdout, not through this mount), and both
         //    guest ports
         //    published to OS-assigned host ports. `--rm` means `podman stop` alone tears down the
-        //    whole thing — no separate `podman rm`.
+        //    whole thing — no separate `podman rm`. `--pull=never` because the image is already
+        //    here (above): without it podman would look for a missing `localhost/` image on a
+        //    registry at localhost and report a refused connection.
         //
         //    Deliberately `runDetaching`, not the plain `run`: `podman run -d` forks `conmon`, a
         //    monitor process that outlives the `podman` CLI invocation and — when spawned through
@@ -193,7 +288,7 @@ public struct PodmanContainerControl: LocalContainerControl {
         //    (`exec`, `port`, `stop` — none of which daemonize) uses the ordinary `run`.
         do {
             let invocation = podmanInvocation([
-                "run", "-d", "--rm", "--name", name,
+                "run", "-d", "--rm", "--pull=never", "--name", name,
                 "-v", "\(cloneSource.path):\(Self.repoSharePath):ro",
                 "-p", "127.0.0.1::\(Self.previewPort)",
                 "-p", "127.0.0.1::\(Self.mcpPort)",
@@ -255,6 +350,18 @@ public struct PodmanContainerControl: LocalContainerControl {
             }
         }
 
+        // A failed boot's cleanup. In a task of its own because the failure can be the start's
+        // cancellation, and `terminate`'s polling is a busy loop inside a cancelled task (see
+        // `ProcessSupervisor.waitForExitOrTerminate`).
+        func abandonGuest(_ handles: [ProcessSupervisor.Handle]) async {
+            await Task {
+                for handle in handles { await supervisor.terminate(handle) }
+                bridgeSubscription.cancel()
+                await bridgeTask.value
+                await stopContainer(name: name)
+            }.value
+        }
+
         var handles: [ProcessSupervisor.Handle] = []
         do {
             let astroInvocation = podmanInvocation(["exec", name, "sh", "-lc", astroCommand])
@@ -273,10 +380,7 @@ public struct PodmanContainerControl: LocalContainerControl {
             )
             handles.append(mcpHandle)
         } catch {
-            for handle in handles { await supervisor.terminate(handle) }
-            bridgeSubscription.cancel()
-            await bridgeTask.value
-            await stopContainer(name: name)
+            await abandonGuest(handles)
             throw LocalContainerError.bootFailed("guest process launch failed: \(error)")
         }
 
@@ -293,20 +397,14 @@ public struct PodmanContainerControl: LocalContainerControl {
             previewURL = preview
             mcpURL = mcp
         } catch {
-            for handle in handles { await supervisor.terminate(handle) }
-            bridgeSubscription.cancel()
-            await bridgeTask.value
-            await stopContainer(name: name)
+            await abandonGuest(handles)
             throw LocalContainerError.bootFailed("port lookup failed: \(error)")
         }
 
         do {
             try await waitUntilServing(previewURL, timeout: Self.previewReadyTimeout)
         } catch {
-            for handle in handles { await supervisor.terminate(handle) }
-            bridgeSubscription.cancel()
-            await bridgeTask.value
-            await stopContainer(name: name)
+            await abandonGuest(handles)
             throw LocalContainerError.bootFailed("preview server did not become ready: \(error)")
         }
 

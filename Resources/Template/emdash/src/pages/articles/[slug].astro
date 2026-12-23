@@ -12,7 +12,8 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
 import LicenseLink from "../../components/LicenseLink.astro";
 import Interactions from "../../components/Interactions.astro";
 import { articleCacheOptions } from "../../lib/worker-cache.ts";
-import { articleView, unmappedFields, type EmDashArticleData } from "../../lib/emdash-articles.ts";
+import { articlePermalink, articleView, unmappedFields, type EmDashArticleData } from "../../lib/emdash-articles.ts";
+import { hasStandardSiteRecord } from "../../lib/standard-site-articles.ts";
 import { entrySchema } from "../../lib/schema.ts";
 import { ownerName } from "../../lib/profile.ts";
 import { licenseFor } from "../../lib/licensing-data.ts";
@@ -21,6 +22,9 @@ import { typesetArticle } from "../../../scripts/typeset-portable-text.ts";
 
 // EmDash stores the body as Portable Text; give it the type EmDash's own component accepts.
 type PortableTextValue = ComponentProps<typeof PortableText>["value"];
+
+/** When this Worker was built (`astro.config.ts`), or undefined outside a build. */
+declare const __ANGLESITE_BUILT_AT__: string | undefined;
 
 export const prerender = false;
 
@@ -41,7 +45,10 @@ if (unmapped.length > 0) {
 // outlive its publish, which purges only the tags of pages that show the article.
 if (Astro.cache?.enabled) Astro.cache.set(articleCacheOptions(cacheHint));
 
-const permalink = `/articles/${view.slug}/`;
+const permalink = articlePermalink(view.slug);
+// The link to the article's Standard.site record, once Publish Site has written one.
+const builtAt = typeof __ANGLESITE_BUILT_AT__ === "string" ? __ANGLESITE_BUILT_AT__ : undefined;
+const documentPath = hasStandardSiteRecord(view.publishDate, builtAt) ? permalink : undefined;
 const canonical = new URL(permalink, Astro.site ?? Astro.url).href;
 const license = licenseFor("articles");
 const jsonLd = entrySchema("articles", {
@@ -62,8 +69,11 @@ const human = view.publishDate?.toLocaleDateString("en-US", {
   title={view.title ?? "Article"}
   description={view.summary}
   license={license}
-  documentPath={permalink}
+  documentPath={documentPath}
   image={view.image}
+  ogType="article"
+  publishedTime={view.publishDate}
+  modifiedTime={view.updated}
 >
   {jsonLd && <Schema slot="head" item={jsonLd} />}
   <article class="h-entry">

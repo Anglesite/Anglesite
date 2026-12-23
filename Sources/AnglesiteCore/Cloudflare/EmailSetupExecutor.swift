@@ -106,7 +106,11 @@ public struct EmailSetupExecutor: Sendable {
 
         if let sourceDirectory {
             DomainConfigStore.update(sourceDirectory: sourceDirectory) { config in
-                config.email = DomainConfig.Email(provider: plan.provider.rawValue, dmarcReportEmail: dmarcReportEmail)
+                // Keeps `inboxForwardAddress`: where the site's contact messages go is a separate choice.
+                var email = config.email ?? DomainConfig.Email()
+                email.provider = plan.provider.rawValue
+                email.dmarcReportEmail = dmarcReportEmail
+                config.email = email
             }
         }
 

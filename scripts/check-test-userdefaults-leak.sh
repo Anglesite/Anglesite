@@ -17,9 +17,12 @@
 set -u
 
 prefix="test-anglesite-"
-# Same resolution order as Foundation's NSTemporaryDirectory(): $TMPDIR, else the per-user
-# confstr directory (/var/folders/.../T/), else /tmp.
-tmpdir="${TMPDIR:-$(getconf DARWIN_USER_TEMP_DIR 2>/dev/null || echo /tmp)}"
+# Where TemporaryUserDefaults puts its suites: ANGLESITE_TEST_SCRATCH_DIR if set (each
+# self-hosted CI runner sets its own), else Foundation's temporary directory, which on Darwin is
+# the per-user confstr directory (/var/folders/.../T/) before $TMPDIR, else /tmp.
+tmpdir="${ANGLESITE_TEST_SCRATCH_DIR:-}"
+[ -n "$tmpdir" ] || tmpdir=$(getconf DARWIN_USER_TEMP_DIR 2>/dev/null || true)
+[ -n "$tmpdir" ] || tmpdir="${TMPDIR:-/tmp}"
 status=0
 
 scratch=$(find "$tmpdir" -maxdepth 1 -name "${prefix}*" 2>/dev/null | sort)

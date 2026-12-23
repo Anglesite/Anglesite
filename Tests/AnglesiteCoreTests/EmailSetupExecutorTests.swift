@@ -52,6 +52,21 @@ import Foundation
         #expect(config.dns?.managedRecords?.count == plan.records.count)
     }
 
+    @Test func applyKeepsWhereContactMessagesGo() async throws {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        DomainConfigStore.update(sourceDirectory: tmp) { config in
+            config.email = DomainConfig.Email(inboxForwardAddress: "contact@example.net")
+        }
+        let plan = EmailSetupPlanner.dnsPlan(for: .fastmail, domain: "example.com", dmarcReportEmail: "me@example.com")
+        _ = await EmailSetupExecutor(ops: RecordingOps()).apply(
+            plan: plan, domain: "example.com", dmarcReportEmail: "me@example.com", sourceDirectory: tmp)
+        let email = try DomainConfigStore(sourceDirectory: tmp).load().email
+        #expect(email?.provider == "fastmail")
+        #expect(email?.inboxForwardAddress == "contact@example.net")
+    }
+
     @Test func applyContinuesPastPerRecordFailures() async {
         let ops = FailingOps()
         let plan = EmailSetupPlanner.dnsPlan(for: .zohoMail, domain: "example.com", dmarcReportEmail: "me@example.com")

@@ -31,6 +31,13 @@ public actor ExternalLLMBackend: ConversationalAssistant {
         }
     }
 
+    /// Where one turn's request goes. Fixed for a user-configured endpoint; looked up again for
+    /// every turn where the credential changes (``WorkersAI``).
+    struct Endpoint: Sendable {
+        let baseURL: URL
+        let apiKey: String?
+    }
+
     /// Setup-time failures — thrown by `converse` before any event is yielded, per
     /// `ConversationalAssistant`'s documented "outer throws covers setup failure" contract.
     /// Mid-stream failures (connection drop, malformed chunk) surface as `.failed` instead.
@@ -66,7 +73,14 @@ public actor ExternalLLMBackend: ConversationalAssistant {
     /// `ACPHTTPTransport`'s.
     static let defaultMaxLineBytes = 1 << 20  // 1 MiB
 
-    let configuration: Configuration
+    /// Sent as the request's `model`.
+    let model: String
+    let providerName: String
+    /// `nil` leaves the limit to the server.
+    private let maxCompletionTokens: Int?
+    private let endpoint: @Sendable () async throws -> Endpoint
+    /// Turns a non-2xx reply (status, body) into the error that ``converse(prompt:context:)`` throws.
+    private let refusal: @Sendable (Int, String?) -> any Error
     let urlSession: URLSession
     let maxLineBytes: Int
     var messages: [ChatMessage] = []
@@ -79,9 +93,26 @@ public actor ExternalLLMBackend: ConversationalAssistant {
     /// bound, so the `HTTPError.lineTooLong` path can be exercised with a few dozen bytes instead
     /// of a megabyte. Internal — the shipping bound is not a user-facing knob.
     init(configuration: Configuration, urlSession: URLSession, maxLineBytes: Int) {
-        self.configuration = configuration
+        let endpoint = Endpoint(baseURL: configuration.baseURL, apiKey: configuration.apiKey)
+        self.init(
+            providerName: "Custom (\(configuration.model))", model: configuration.model,
+            urlSession: urlSession, maxLineBytes: maxLineBytes,
+            refusal: { HTTPError.http(status: $0, body: $1) }, endpoint: { endpoint })
+    }
+
+    init(
+        providerName: String, model: String, maxCompletionTokens: Int? = nil, urlSession: URLSession,
+        maxLineBytes: Int = ExternalLLMBackend.defaultMaxLineBytes,
+        refusal: @escaping @Sendable (Int, String?) -> any Error,
+        endpoint: @escaping @Sendable () async throws -> Endpoint
+    ) {
+        self.providerName = providerName
+        self.model = model
+        self.maxCompletionTokens = maxCompletionTokens
         self.urlSession = urlSession
         self.maxLineBytes = maxLineBytes
+        self.refusal = refusal
+        self.endpoint = endpoint
     }
 
     /// Static, connection-independent capabilities. No tool calling or structured output (those
@@ -94,7 +125,7 @@ public actor ExternalLLMBackend: ConversationalAssistant {
             supportsVision: false,
             supportsTools: false,
             maxContextTokens: nil,
-            providerName: "Custom (\(configuration.model))"
+            providerName: providerName
         )
     }
 
@@ -218,7 +249,10 @@ public actor ExternalLLMBackend: ConversationalAssistant {
 
         seedHistoryIfNeeded(context: context)
         let userMessage = ChatMessage(role: "user", content: Self.turnPrompt(for: prompt, context: context))
-        let request = try makeURLRequest(messages: Self.trimmed(messages + [userMessage]))
+        let request = try await makeURLRequest(messages: Self.trimmed(messages + [userMessage]))
+        // Finding the endpoint can take a network call. A turn that was cancelled or superseded
+        // meanwhile must not send its request.
+        guard turnGeneration == myGeneration else { throw CancellationError() }
 
 #if canImport(Darwin)
         // Wrapped in its own `Task` (rather than a bare `try await urlSession.bytes(for:
@@ -274,13 +308,13 @@ public actor ExternalLLMBackend: ConversationalAssistant {
 #else
             let body = await Self.readBounded(runner)
 #endif
-            throw HTTPError.http(status: http.statusCode, body: body)
+            throw refusal(http.statusCode, body)
         }
 
         let (stream, continuation) = AsyncStream.makeStream(of: AssistantEvent.self)
         let relay = TurnRelay(continuation)
         activeRelay = relay
-        relay.deliver(.started(model: configuration.model, toolNames: []))
+        relay.deliver(.started(model: model, toolNames: []))
 
 #if canImport(Darwin)
         let drainTask = Task { [asyncBytes] in
@@ -558,6 +592,8 @@ public actor ExternalLLMBackend: ConversationalAssistant {
         let messages: [WireMessage]
         let stream: Bool
         let streamOptions: StreamOptions
+        /// Left out of the body when `nil`.
+        let maxCompletionTokens: Int?
 
         struct StreamOptions: Encodable {
             let includeUsage: Bool
@@ -566,6 +602,7 @@ public actor ExternalLLMBackend: ConversationalAssistant {
         enum CodingKeys: String, CodingKey {
             case model, messages, stream
             case streamOptions = "stream_options"
+            case maxCompletionTokens = "max_completion_tokens"
         }
     }
 
@@ -589,22 +626,24 @@ public actor ExternalLLMBackend: ConversationalAssistant {
     /// Builds the POST request for one turn: `{baseURL}/chat/completions` (trailing slash on
     /// `baseURL` trimmed first), streaming enabled, `Authorization: Bearer` only when a key is
     /// configured (self-hosted servers often need none).
-    func makeURLRequest(messages: [ChatMessage]) throws -> URLRequest {
-        var base = configuration.baseURL.absoluteString
+    func makeURLRequest(messages: [ChatMessage]) async throws -> URLRequest {
+        let endpoint = try await self.endpoint()
+        var base = endpoint.baseURL.absoluteString
         if base.hasSuffix("/") { base.removeLast() }
         guard let url = URL(string: base + "/chat/completions") else { throw HTTPError.badResponse }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-        if let apiKey = configuration.apiKey, !apiKey.isEmpty {
+        if let apiKey = endpoint.apiKey, !apiKey.isEmpty {
             request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         }
         let body = ChatCompletionRequest(
-            model: configuration.model,
+            model: model,
             messages: messages.map { WireMessage(role: $0.role, content: $0.content) },
             stream: true,
-            streamOptions: .init(includeUsage: true)
+            streamOptions: .init(includeUsage: true),
+            maxCompletionTokens: maxCompletionTokens
         )
         request.httpBody = try JSONEncoder().encode(body)
         return request

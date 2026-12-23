@@ -86,11 +86,17 @@ struct ThemeApplyWizard: View {
             } else if model.freedesignmdCandidates.isEmpty {
                 ProgressView("Searching freedesignmd.com…")
             } else {
-                List(model.freedesignmdCandidates, selection: Binding(
-                    get: { model.selectedFreedesignmdSlug },
-                    set: { model.selectedFreedesignmdSlug = $0 }
-                )) { system in
-                    Text(system.name).tag(system.slug)
+                VStack(alignment: .leading, spacing: 8) {
+                    List(model.freedesignmdCandidates, selection: Binding(
+                        get: { model.selectedFreedesignmdSlug },
+                        set: { model.selectedFreedesignmdSlug = $0 }
+                    )) { system in
+                        Text(system.name).tag(system.slug)
+                    }
+                    if model.isReadingFreedesignmdDesign {
+                        ProgressView("Reading the design system…")
+                            .controlSize(.small)
+                    }
                 }
             }
         }
@@ -150,7 +156,23 @@ struct ThemeApplyWizard: View {
                 }
             case .freedesignmd:
                 if let slug = model.selectedFreedesignmdSlug {
-                    Text(slug).font(.headline)
+                    let name = model.freedesignmdCandidates.first { $0.slug == slug }?.name
+                    Text(verbatim: name ?? model.freedesignmdDesign?.document.name ?? slug).font(.headline)
+                    if let file = model.freedesignmdDesign, !file.mapping.isEmpty {
+                        if let description = file.document.description {
+                            Text(verbatim: description).foregroundStyle(.secondary)
+                        }
+                        DesignFileSwatches(cssVars: model.effectiveCSSVars)
+                        if model.importedDesignPrefersDarkMode {
+                            Text("This system is designed for dark mode. Your website uses its light colors, and its dark colors in dark mode.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        contrastSection
+                    } else {
+                        Text("Anglesite couldn't read this design system's colors and fonts. Applying it saves only its description.")
+                            .foregroundStyle(.secondary)
+                    }
                 }
             case .designFile:
                 if let file = model.designFile {
@@ -159,7 +181,7 @@ struct ThemeApplyWizard: View {
                         Text(verbatim: description).foregroundStyle(.secondary)
                     }
                     if !file.mapping.unusedTokens.isEmpty || !file.mapping.rejected.isEmpty {
-                        Text("Some settings in this file, such as type sizes or dark-mode colors, aren't used yet.")
+                        Text("Some settings in this file, such as motion or components, aren't used yet.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -203,6 +225,23 @@ struct ThemeApplyWizard: View {
             }
             .font(.caption)
             .foregroundStyle(.secondary)
+        }
+        // Dark-mode findings get one line rather than rows: each row's sample and wording are
+        // for the light page. Fix All fixes both palettes.
+        let darkFindings = model.darkContrastFindings
+        if !darkFindings.isEmpty {
+            HStack {
+                Text("Some colors are hard to read in dark mode.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                // The upper Fix All shows only when a light finding has a fix; this one covers
+                // every other case where a dark finding has one, so one of the two always shows.
+                if !findings.contains(where: { $0.suggestedValue != nil }),
+                   darkFindings.contains(where: { $0.suggestedValue != nil }) {
+                    Button("Fix All") { model.fixAllContrast() }
+                }
+            }
         }
         if !model.uncheckedColorSlots.isEmpty {
             Text("Some colors in this file couldn't be checked for readability.")
@@ -301,11 +340,19 @@ private struct DesignFileSwatches: View {
 
     private static let order = ["color-primary", "color-accent", "color-background", "color-surface", "color-text"]
 
+    /// `true` for a `#rrggbb` value, the one form a swatch can draw.
+    private static func isSwatch(_ value: String?) -> Bool {
+        guard let value else { return false }
+        return value.hasPrefix("#") && value.count == 7
+    }
+
     var body: some View {
         HStack(spacing: 4) {
-            ForEach(Self.order.compactMap { cssVars[$0] }.filter { $0.hasPrefix("#") && $0.count == 7 }, id: \.self) { hex in
+            // Keyed by token name, not colour: two tokens often share one (primary and accent in
+            // most freedesignmd systems), and SwiftUI needs unique IDs.
+            ForEach(Self.order.filter { Self.isSwatch(cssVars[$0]) }, id: \.self) { token in
                 RoundedRectangle(cornerRadius: 4)
-                    .fill(Color(hex: hex))
+                    .fill(Color(hex: cssVars[token] ?? ""))
                     .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.secondary.opacity(0.3)))
                     .frame(width: 24, height: 24)
             }

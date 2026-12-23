@@ -20,6 +20,11 @@ public enum WebsiteIconAsset {
     /// The web-app manifest filename referenced from ``headLinks``.
     public static let manifestName = "site.webmanifest"
 
+    /// Every file under `Source/` an icon install writes, for the commit that follows it (#2630).
+    public static let installedRelativePaths = [
+        faviconICOName, faviconPNGName, appleTouchIconName, icon192Name, icon512Name, manifestName,
+    ].map { "\(publicDirectoryRelativePath)/\($0)" } + [layoutRelativePath]
+
     /// Failures ``WebsiteIconAsset/patchLayout(in:fileManager:)`` can throw.
     public enum InstallError: Error, Sendable {
         /// The base layout file doesn't exist where the template puts it.

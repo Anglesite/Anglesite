@@ -10,9 +10,9 @@ extension SiteToolbarItemID {
     /// Each value is the wording that item's SwiftUI content already uses in
     /// `SiteWindow.toolbarItemContent(_:site:)`, so the palette and the button agree. The
     /// exceptions have no single `Label` to copy and take an equivalent string: `sync`,
-    /// `securityReports`, `saveStatus` and `publishStatus` are badge views (their content carries
-    /// only an `accessibilityLabel`), and `github` renders one of two labels depending on whether the
-    /// site already has a remote, while a palette label has to be stable.
+    /// `securityReports`, `saveStatus`, `publishStatus` and `pageWeight` are badge views (their content carries
+    /// only an `accessibilityLabel`), and `github` renders one of four labels depending on whether the
+    /// site already has a copy, and where, while a palette label has to be stable.
     ///
     /// Lives in the app target rather than beside the enum in AnglesiteCore because these are
     /// localized strings: `String(localized:)` literals are only extracted into
@@ -34,7 +34,7 @@ extension SiteToolbarItemID {
         case .integration: String(localized: "Add Integration…")
         case .siriReadiness: String(localized: "Siri AI Readiness")
         case .relatedPages: String(localized: "Related Pages")
-        case .github: String(localized: "GitHub")
+        case .github: String(localized: "Online Copy")
         case .deploy: String(localized: "Publish Site")
         case .chat: String(localized: "Chat")
         case .inspector: String(localized: "Inspector")
@@ -47,6 +47,7 @@ extension SiteToolbarItemID {
         case .saveStatus: String(localized: "Save Status")
         case .publishStatus: String(localized: "Publish Status")
         case .setupTasks: String(localized: "Setup Tasks")
+        case .pageWeight: String(localized: "Page Weight")
         }
     }
 }

@@ -30,6 +30,8 @@ public enum ExistingSiteMigrationCommitter {
     /// as committed) or the merged record survives failure intact, so nothing already pending is
     /// ever lost to a second writer's success or failure.
     ///
+    /// An `.env.schema` that holds a value is left out, and out of the record too (#2374).
+    ///
     /// Returns `true` when there was nothing to commit, or the commit succeeded; `false` only when
     /// there was something to commit and it failed.
     @discardableResult
@@ -53,6 +55,10 @@ public enum ExistingSiteMigrationCommitter {
             let existsOnDisk = FileManager.default.fileExists(
                 atPath: sourceDirectory.appendingPathComponent(path).path)
             if existsOnDisk {
+                // #2374: a retry commits the file as it is now, and a value may have been typed
+                // into the schema since the app wrote it. The safety check reports that one.
+                if path == EnvSchemaFile.path,
+                   !EnvSchemaFile.isCommittable(path, sourceDirectory: sourceDirectory) { continue }
                 paths.append(path)
                 continue
             }

@@ -13,18 +13,22 @@ public struct LinkMetadata: Sendable, Equatable {
     /// way out (see its `resolvedImageURL(_:relativeTo:)`), so a fetched
     /// `LinkMetadata` always carries an absolute http(s) value here or none (#1451).
     public var imageURL: String?
+    /// The page's `og:url`: the address it gives for itself. For a page in the site preview that is
+    /// its address on the published site, not the preview's (#1995).
+    public var pageAddress: String?
 
     public init(title: String? = nil, description: String? = nil, siteName: String? = nil,
-                imageURL: String? = nil) {
+                imageURL: String? = nil, pageAddress: String? = nil) {
         self.title = title
         self.description = description
         self.siteName = siteName
         self.imageURL = imageURL
+        self.pageAddress = pageAddress
     }
 }
 
 /// Pure scanner from HTML text to ``LinkMetadata``: `og:title` / `og:description` /
-/// `og:site_name` / `og:image` (via `property=` or `name=`), with `<title>` as the title's only
+/// `og:site_name` / `og:image` / `og:url` (via `property=` or `name=`), with `<title>` as the title's only
 /// fallback. Deliberately not a
 /// full HTML parser — article pages carry server-rendered `og:` tags in the head, and a regex
 /// scan over `<meta>` tags is robust to attribute order and quote style without a WebKit
@@ -39,7 +43,8 @@ public enum LinkMetadataParser {
             // No `<title>`-style fallback: a page with no `og:image` has no card image, and
             // guessing at some other `<img>` in the document would capture a logo or a tracking
             // pixel as often as the article's own artwork (#1451).
-            imageURL: normalized(metaContent(in: html, key: "og:image"))
+            imageURL: normalized(metaContent(in: html, key: "og:image")),
+            pageAddress: normalized(metaContent(in: html, key: "og:url"))
         )
     }
 
@@ -63,12 +68,8 @@ public enum LinkMetadataParser {
         return result
     }
 
-    /// Internal (not `private`) so `SEOAuditRunner` (#2004) can check for a literal `<title>`
-    /// element directly — `parse(html:)`'s own `title` field prefers `og:title` when present,
-    /// which is the right "best available title for a link preview" behavior for this parser's
-    /// original callers but the wrong question for an audit asking "does this page have a
-    /// `<title>` element at all."
-    static func titleText(in html: String) -> String? {
+    /// The decoded text of the document's `<title>`, the fallback for a page with no `og:title`.
+    private static func titleText(in html: String) -> String? {
         firstCapture(pattern: "<title[^>]*>(.*?)</title>", in: html).map(decodeEntities)
     }
 

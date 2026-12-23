@@ -172,17 +172,15 @@ final class OnionRoutingModel {
                 next: String(localized: "Open Settings to sign in, then try again.")))
     }
 
-    /// No Cloudflare zone matched the typed domain. Nothing was thrown, so the technical hint
-    /// (the token's Zone Read permission) goes in `detail` by hand. The words match
-    /// `OwnerFacingCopy.addressNotOnAccount` (#2291), with this step's "what is safe".
+    /// No Cloudflare zone matched the typed domain. Nothing was thrown, so the words and the
+    /// technical detail come from `OwnerFacingCopy.addressNotOnAccount` (#2291), with this
+    /// step's "what is safe".
     private static func zoneNotFound(_ step: Step, domain: String) -> Phase {
-        .error(
+        let failure = OwnerFacingCopy.addressNotOnAccount(domain, safe: step.safe)
+        return .error(
             title: step.title,
-            message: OwnerPhrasing.compose(
-                happened: String(localized: "Anglesite can't find \(domain) in your Cloudflare account."),
-                safe: step.safe,
-                next: String(localized: "Check the spelling. If the address is new, add it to Cloudflare first, or sign in again in Settings.")),
-            detail: "No Cloudflare zone named \"\(domain)\" is visible to the stored API token (zone lookup returned nothing). The token needs Zone:Read on that zone.")
+            message: failure.summary,
+            detail: failure.detail)
     }
 
     /// A thrown failure in the three-part shape. The next step depends on the cause

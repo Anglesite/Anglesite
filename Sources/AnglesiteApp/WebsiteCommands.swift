@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import AnglesiteCore
 
 /// The Website menu (menu-bar spec §2.9): the single home for "operate the site". Absorbs the
 /// former Site menu (#511) and regroups it Configure → Preview → Publish → Quality → Grow →
@@ -8,6 +9,15 @@ import AppKit
 /// properties on `SiteWindowModel`.
 struct WebsiteCommands: Commands {
     @FocusedValue(\.siteWindowModel) private var model
+
+    /// Where a site without a copy yet would keep one (Settings ▸ Advanced, #1266).
+    @AppStorage(AppSettings.Key.siteCopyHost) private var siteCopyHost: RepoHost = .cloudflareArtifacts
+
+    /// Keep a copy on Cloudflare, or publish to GitHub (#1266).
+    private func keepCopy() {
+        guard let model, let site = model.site else { return }
+        model.publish.publish(siteID: site.id, source: site.sourceDirectory, repoName: site.name, to: siteCopyHost)
+    }
 
     var body: some Commands {
         CommandMenu("Website") {
@@ -96,6 +106,10 @@ struct WebsiteCommands: Commands {
             Button("Moderation…") { model?.presentModeration() }
                 .disabled(model?.canOpenModeration != true)
 
+            // #2671: moves the owner's followers from an old Mastodon account to this site.
+            Button("Move from Mastodon…") { model?.mastodonMove.open() }
+                .disabled(model?.canMoveFromMastodon != true)
+
             // #2556: branded QR codes that open the site's public pages.
             Button("QR Codes…") { model?.openQRCodes() }
                 .disabled(model?.canMakeQRCode != true)
@@ -159,18 +173,17 @@ struct WebsiteCommands: Commands {
                     .disabled(model?.canOpenExperimentStats != true)
             }
 
-            Menu("GitHub") {
-                // Same identity swap as the toolbar: menus rebuild on every open, so a
-                // state-dependent item is fine here (unlike the customizable toolbar, #519).
-                if let remote = model?.publish.existingRemote {
-                    Button("View on GitHub") { NSWorkspace.shared.open(remote.url) }
-                } else {
-                    Button("Publish to GitHub…") {
-                        guard let model, let site = model.site else { return }
-                        model.publish.publish(siteID: site.id, source: site.sourceDirectory, repoName: site.name)
-                    }
-                    .disabled(model?.canPublishToGitHub != true)
+            // The site's private copy (#1266). `origin` decides for a site that has one, so a site on
+            // GitHub stays there; Settings ▸ Advanced decides for the rest, and says Cloudflare
+            // unless the owner chose GitHub. Menus rebuild on every open, so a state-dependent item
+            // is fine here (unlike the customizable toolbar, #519).
+            if let remote = model?.publish.existingRemote {
+                Button(remote.host == .github ? "View on GitHub" : "View on Cloudflare") {
+                    NSWorkspace.shared.open(remote.url)
                 }
+            } else {
+                Button(siteCopyHost == .github ? "Publish to GitHub…" : "Keep a Copy on Cloudflare…") { keepCopy() }
+                    .disabled(model?.canKeepCopy != true)
             }
 
             Divider()

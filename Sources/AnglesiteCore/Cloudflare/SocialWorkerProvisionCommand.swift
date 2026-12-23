@@ -31,16 +31,6 @@ public actor SocialWorkerProvisionCommand {
         /// before any wrangler call runs against the name, so a genuine collision is caught before
         /// this site's own D1/KV/R2/secret provisioning could touch a foreign project (#1075).
         case workerNameConflict(name: String, resources: WorkerComposition.ProvisionedResources)
-        /// A Queue-backed worker (inbound Webmention #359, or the WebSub hub #361) is active but
-        /// the site hasn't explicitly acknowledged that Cloudflare Queues require the Workers
-        /// Paid plan. Returned *before any wrangler call for a Queue* — earlier D1/KV/R2
-        /// wrangler calls (and their `persistConfig` writes) may already have run in this same
-        /// `provision()` invocation before this gate is reached. `DeployModel` parks the deploy
-        /// and presents a confirmation sheet; retrying with `acknowledgesPaidPlan: true`
-        /// proceeds to create the Queue(s). (The case keeps its original Webmention-era name;
-        /// one acknowledgment covers every Queue-backed feature — it's the same account-level
-        /// plan fact.)
-        case webmentionPaidPlanConfirmationNeeded(resources: WorkerComposition.ProvisionedResources)
         /// Mirrors `DeployCommand.Result.domainConfigDrift` (#1173) — the downstream deploy's
         /// declared-vs-live check found drift. This check runs in `authorize(siteDirectory:configDirectory:)`,
         /// before any of this command's own resource creation (`publish(context:)` is only
@@ -106,8 +96,9 @@ public actor SocialWorkerProvisionCommand {
     private let markdownForAgentsCommand: MarkdownForAgentsCommand
     private let domainConfigDriftSource: CloudflareDeployTarget.DomainConfigDriftSource
     private let emdashEncryptionKeySource: EmDashDeployTarget.EncryptionKeySource
-    /// Forwarded into the internal `CloudflareDeployTarget` (#2213).
-    private let publishHistoryRecorder: PublishHistoryRecorder?
+    /// Forwarded into the internal `CloudflareDeployTarget` (#2213). Internal so a test can check
+    /// that ``LiveCommandFactory`` passes one (#2604).
+    nonisolated let publishHistoryRecorder: PublishHistoryRecorder?
 
     /// Creates a provisioner. Every dependency defaults to its production conformer; tests (and
     /// `DeployModel`, which threads its own executor) override only the seams they need.
@@ -139,7 +130,8 @@ public actor SocialWorkerProvisionCommand {
         /// An EmDash site's `EMDASH_ENCRYPTION_KEY` (#2103), for `EmDashDeployTarget`.
         emdashEncryptionKeySource: @escaping EmDashDeployTarget.EncryptionKeySource = EmDashDeployTarget.defaultEncryptionKeySource,
         /// Mirrors `CloudflareDeployTarget.publishHistoryRecorder` (#2213): `nil` (no publish
-        /// history, no network) unless a caller forwards one, as `DeployModel` does.
+        /// history, no network) unless a caller passes one, as `DeployModel` and
+        /// `LiveCommandFactory` do.
         publishHistoryRecorder: PublishHistoryRecorder? = nil
     ) {
         self.tokenSource = tokenSource
@@ -204,11 +196,12 @@ public actor SocialWorkerProvisionCommand {
         /// no image — the composed Worker's actor document then carries no `icon` (`worker.ts`'s
         /// concern, not this function's).
         apIcon: String? = nil,
-        /// Explicit per-deploy opt-in that the user has acknowledged inbound Webmention requires
-        /// the Cloudflare Workers Paid plan (#359) — `DeployModel` sets this from
-        /// `SiteSettings.webmentionReceivePaidPlanAcknowledged` plus the in-flight confirmation
-        /// sheet's "Enable & Retry" action. Ignored unless a `webmention` worker is active.
-        acknowledgesPaidPlan: Bool = false,
+        /// Actor IRIs of the owner's old Fediverse accounts (``MovedFromAccounts``, #2568),
+        /// threaded into `AP_ALSO_KNOWN_AS` via `WorkerComposition.generateWranglerToml`.
+        alsoKnownAs: [String] = [],
+        /// The bio, banner and links of the Fediverse profile (``FediverseProfile``, #2671),
+        /// threaded into `AP_PROFILE` via `WorkerComposition.generateWranglerToml`.
+        apProfile: String? = nil,
         /// Effective active dynamic `/.well-known/` route claims (#746), with owner attribution —
         /// forwarded verbatim to `DeployCommand.deploy`'s pre-build #744 collision check, the same
         /// way `DeployModel.runDeploy` threads `WorkerRouteClaims.wellKnownClaims(routeClaims)`
@@ -337,7 +330,7 @@ public actor SocialWorkerProvisionCommand {
                         cloudflareTarget: cloudflareTarget,
                         siteName: siteName, workers: composable, routeClaims: routeClaims, knownResources: resources,
                         siteURL: siteURL, displayName: displayName, apUsername: apUsername, apIcon: apIcon,
-                        acknowledgesPaidPlan: acknowledgesPaidPlan,
+                        alsoKnownAs: alsoKnownAs, apProfile: apProfile,
                         activityPubActorType: activityPubActorType, moderators: moderators,
                         keyPairSource: keyPairSource, solidOidcSigningKeySource: solidOidcSigningKeySource,
                         webdavPepperSource: webdavPepperSource, secretRunner: secretRunner,
@@ -364,7 +357,7 @@ public actor SocialWorkerProvisionCommand {
             cloudflareTarget: cloudflareTarget,
             siteName: siteName, workers: workers, routeClaims: routeClaims, knownResources: resources,
             siteURL: siteURL, displayName: displayName, apUsername: apUsername, apIcon: apIcon,
-            acknowledgesPaidPlan: acknowledgesPaidPlan, inboxCaptureEnabled: inboxCaptureEnabled,
+            alsoKnownAs: alsoKnownAs, apProfile: apProfile, inboxCaptureEnabled: inboxCaptureEnabled,
             inboxForwardEmail: inboxForwardEmail, activityPubActorType: activityPubActorType,
             moderators: moderators, experiments: experiments, mcpEnabled: mcpEnabled,
             issuesEnabled: issuesEnabled, issuesProof: issuesProof,
@@ -393,8 +386,6 @@ public actor SocialWorkerProvisionCommand {
             return .workerNameConflict(name: name, resources: finalResources)
         case .domainConfigDrift(let findings):
             return .domainConfigDrift(findings: findings, resources: finalResources)
-        case .webmentionPaidPlanConfirmationNeeded:
-            return .webmentionPaidPlanConfirmationNeeded(resources: finalResources)
         case .failed(let reason, let exitCode):
             return .failed(reason: reason, exitCode: exitCode, resources: finalResources)
         }
@@ -567,7 +558,6 @@ extension SocialWorkerProvisionCommand.Result {
         case .succeeded(_, let resources, _): return resources
         case .blocked(_, _, let resources): return resources
         case .workerNameConflict(_, let resources): return resources
-        case .webmentionPaidPlanConfirmationNeeded(let resources): return resources
         case .domainConfigDrift(_, let resources): return resources
         case .failed(_, _, let resources): return resources
         }
@@ -587,8 +577,6 @@ extension SocialWorkerProvisionCommand.Result {
             return .workerNameConflict(name: name)
         case .domainConfigDrift(let findings, _):
             return .domainConfigDrift(findings: findings)
-        case .webmentionPaidPlanConfirmationNeeded:
-            return .webmentionPaidPlanConfirmationNeeded
         case .failed(let reason, let exitCode, _):
             return .failed(reason: reason, exitCode: exitCode)
         }

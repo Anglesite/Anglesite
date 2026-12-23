@@ -23,6 +23,14 @@ struct CompletionNoticeTests {
         #expect(!notice.isFailure)
     }
 
+    @Test("A publish that left Bluesky out says so and stays a success (#1485)")
+    func deploySkippedBluesky() {
+        let notice = CompletionNoticeBuilder.deploy(
+            siteName: "S", siteID: "s", outcome: .succeeded(url: "https://a", duration: 1), skippedBluesky: true)
+        #expect(notice.body == "Published to https://a in 1s. Bluesky was skipped: sign in again in Site Settings ▸ Social.")
+        #expect(!notice.isFailure)
+    }
+
     @Test("Deploy failure carries the reason")
     func deployFailed() {
         let notice = CompletionNoticeBuilder.deploy(

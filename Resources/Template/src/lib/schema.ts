@@ -77,6 +77,7 @@ export interface BlogData {
   title?: string;
   description?: string;
   pubDate?: Date;
+  updated?: Date;
 }
 
 export interface ResumeExperienceData {
@@ -294,6 +295,7 @@ export function blogPostingSchema(d: BlogData, ctx: SchemaContext): WithContext<
     description: d.description,
     author: authorOf(ctx),
     datePublished: iso(d.pubDate),
+    dateModified: iso(d.updated),
     license: ctx.license,
     url: ctx.url,
   });

@@ -113,16 +113,30 @@ public actor InvisiblePublishQueue {
         now: @escaping @Sendable () -> Date = { Date.now },
         sleep: @escaping Sleep = { try await Task.sleep(for: $0) }
     ) {
-        self.recordStore = .json(
-            fileURL: configDirectory.appendingPathComponent(Self.filename),
-            outputFormatting: [],
-            dateEncodingStrategy: .deferredToDate,
-            dateDecodingStrategy: .deferredToDate)
+        self.recordStore = Self.recordStore(configDirectory: configDirectory)
         self.debounce = debounce
         self.publisher = publisher
         self.onStateChange = onStateChange
         self.now = now
         self.sleep = sleep
+    }
+
+    private static func recordStore(configDirectory: URL) -> CodableFileStore<Record> {
+        .json(
+            fileURL: configDirectory.appendingPathComponent(filename),
+            outputFormatting: [],
+            dateEncodingStrategy: .deferredToDate,
+            dateDecodingStrategy: .deferredToDate)
+    }
+
+    /// Whether publishing is paused for the site with this `Config/`, as saved, for a caller with
+    /// no queue of its own (Siri, Shortcuts, AppleScript: #2604). Reads a missing or unreadable
+    /// record as not paused, as ``start(isOnline:)`` does.
+    public static func isPublishingPaused(configDirectory: URL) -> Bool {
+        guard let record = try? recordStore(configDirectory: configDirectory).load(),
+              record.version == Record.currentVersion
+        else { return false }
+        return record.paused ?? false
     }
 
     /// Loads a pending marker and the paused flag from disk and begins scheduling against the

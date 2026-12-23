@@ -125,10 +125,13 @@ public final class DesignInterviewModel: Identifiable {
     /// instead of ending on an unapplied design.
     public func confirmAndApply() async {
         let config = DesignConfigGenerator.config(axes: draft.axes, siteType: draft.businessType, brandColor: draft.brandColorHex)
-        let cssVars = DesignTokenWriter.templateCSSVars(for: config)
+        // A whole design: the dark palette goes back to the template's (#2555).
+        let cssVars = DesignApplyService.wholeDesignVars(
+            DesignTokenWriter.templateCSSVars(for: config), sourceDirectory: package.sourceURL)
         let brandVoicePreamble = BrandVoiceGuidance.preamble(conventions: nil, businessType: draft.businessType)
         let designContextMarkdown = DesignContextDocument.render(
-            axes: draft.axes, cssVars: cssVars, brandVoicePreamble: brandVoicePreamble,
+            axes: draft.axes, cssVars: DesignApplyService.designContextVars(cssVars, sourceDirectory: package.sourceURL),
+            brandVoicePreamble: brandVoicePreamble,
             freedesignmdSystem: nil, appliedThemeOrPackID: nil
         )
         let productContextMarkdown = ProductContextDocument.render(

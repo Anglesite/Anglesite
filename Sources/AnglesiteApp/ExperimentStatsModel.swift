@@ -78,6 +78,9 @@ final class ExperimentStatsModel: Identifiable {
     /// Resolves `siteID` back to `sourceDirectory` — the only site this model ever operates on —
     /// rather than widening `NativeContentOperations`' general-purpose multi-site resolver.
     private let contentOps: NativeContentOperations
+    /// Commits `anglesite.json` around each lifecycle step that publishes: publish builds only
+    /// committed work, so an uncommitted `"running"` never reached the live site (#2630).
+    private let commitSettings: SettingsCommitter
 
     // #769 manual-entry fields.
     var experimentName: String = "" { didSet { markUserEditedIfNeeded() } }
@@ -110,7 +113,10 @@ final class ExperimentStatsModel: Identifiable {
 
     let suggestions = ExperimentStats.suggestionPlaybook
 
-    init(siteID: String, sourceDirectory: URL, configDirectory: URL, currentRoute: String) {
+    /// - Parameter commitSettings: Injectable so tests can observe the commits; `nil` commits to
+    ///   the site's repository.
+    init(siteID: String, sourceDirectory: URL, configDirectory: URL, currentRoute: String,
+         commitSettings: SettingsCommitter.Commit? = nil) {
         self.siteID = siteID
         self.sourceDirectory = sourceDirectory
         self.configDirectory = configDirectory
@@ -118,6 +124,7 @@ final class ExperimentStatsModel: Identifiable {
         self.step = Self.resolveInitialStep(sourceDirectory: sourceDirectory)
         self.contentOps = NativeContentOperations(
             siteDirectory: { queriedSiteID in queriedSiteID == siteID ? sourceDirectory : nil })
+        self.commitSettings = SettingsCommitter(sourceDirectory: sourceDirectory, commit: commitSettings)
     }
 
     /// Fetches live counts for the site's running experiment and prefills the manual form, if
@@ -323,10 +330,10 @@ final class ExperimentStatsModel: Identifiable {
         return draft.asExperiment != nil
     }
 
-    /// Flips the draft's status to `running`, persists it, and invokes `deploy` — a closure rather
-    /// than a direct `DeployModel` dependency so this model stays testable without constructing one
-    /// (`DeployModel` pulls in token/license/container machinery none of this model's own logic
-    /// needs). The view's own `.onChange(of: deployModel.phase)` then calls `observeDeployPhase(_:)`
+    /// Flips the draft's status to `running`, persists and commits it, and then invokes `deploy` — a
+    /// closure rather than a direct `DeployModel` dependency so this model stays testable without
+    /// constructing one (`DeployModel` pulls in token/license/container machinery none of this
+    /// model's own logic needs). The view's own `.onChange(of: deployModel.phase)` then calls `observeDeployPhase(_:)`
     /// below.
     ///
     /// `deploy` takes **no arguments** on purpose (#1518 review, C2). An earlier shape handed it
@@ -342,22 +349,28 @@ final class ExperimentStatsModel: Identifiable {
     ///   flight) — see `DeployModel.deployUnavailableReason(siteDirectory:)`. In that case nothing
     ///   is written to `anglesite.json` and the step stays on `.configure`, because `deploy(...)`
     ///   silently parks in those cases and `.starting` would never be left (#1518 review, I5).
-    func start(unavailableReason: String? = nil, deploy: () -> Void) {
-        guard case .configure(let draft) = step, var experiment = draft.asExperiment else { return }
+    /// - Returns: The commit and the `deploy` call after it, or `nil` when the test didn't start.
+    @discardableResult
+    func start(unavailableReason: String? = nil, deploy: @escaping () -> Void) -> Task<Void, Never>? {
+        guard case .configure(let draft) = step, var experiment = draft.asExperiment else { return nil }
         if let unavailableReason {
             // `DeployModel.deployUnavailableReason` is already owner text, and the next step.
             // Every start failure opens the same way, so VoiceOver can speak the summary as is
             // (#2453 review).
             startFailureReason = OwnerFacingCopy.Failure(
                 summary: Self.notStarted(next: unavailableReason), detail: nil)
-            return
+            return nil
         }
         startFailureReason = nil
         experiment.status = "running"
         experiment.startedAt = ISO8601DateFormatter().string(from: Date()).prefix(10).description
         DomainConfigStore.update(sourceDirectory: sourceDirectory) { $0.experiments = .init(active: [experiment]) }
         step = .starting
-        deploy()
+        let commit = commitSettings([DomainConfigStore.relativePath], "anglesite: start test \(experiment.id)")
+        return Task {
+            await commit.value
+            deploy()
+        }
     }
 
     /// Whether the "Analyze manually" escape hatch applies (#1518 review, I6). Excluded from
@@ -399,8 +412,8 @@ final class ExperimentStatsModel: Identifiable {
             revertToConfigureAfterFailedStart(failure: OwnerFacingCopy.Failure(
                 summary: String(localized: "Your test didn't start. Anglesite's safety check found issues to fix first. Your test is saved as a draft."),
                 detail: nil))
-        case .workerNameConflict, .webmentionPaidPlanConfirmationNeeded, .domainConfigDrift:
-            // These three park the deploy on a confirmation sheet of `DeployModel`'s own — which
+        case .workerNameConflict, .domainConfigDrift:
+            // These two park the deploy on a confirmation sheet of `DeployModel`'s own — which
             // cannot present while this sheet occupies the window's modal slot. Treated as a failed
             // start (config rolled back to `"draft"`, so the parked deploy can't publish a test the
             // owner never confirmed) rather than ignored: ignoring them would strand `.starting`
@@ -452,6 +465,8 @@ final class ExperimentStatsModel: Identifiable {
             reverted.startedAt = nil
             config.experiments = .init(active: [reverted])
         }
+        // The start was committed, so its undoing must be too: the next publish would start it.
+        commitSettings([DomainConfigStore.relativePath], "anglesite: return test \(entry.id) to draft")
         step = .configure(Draft(
             id: entry.id, name: entry.name, page: entry.page,
             variantID: entry.variant.id, variantName: entry.variant.name, variantPage: entry.variant.page,
@@ -540,6 +555,7 @@ final class ExperimentStatsModel: Identifiable {
         guard succeeded else { return }
 
         DomainConfigStore.update(sourceDirectory: sourceDirectory) { $0.experiments = .init(active: []) }
+        await commitSettings([DomainConfigStore.relativePath], "anglesite: end test \(experiment.id)").value
         let outcome = ExperimentHistoryStore.Outcome(
             experimentID: experiment.id, name: experiment.name, decision: decision,
             variantName: experiment.variant.name,

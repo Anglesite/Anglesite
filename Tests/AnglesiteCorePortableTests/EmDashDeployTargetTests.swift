@@ -16,7 +16,18 @@ struct EmDashDeployTargetTests {
         private(set) var steps: [String] = []
         private(set) var environments: [String: [String: String]] = [:]
 
-        init(_ outputs: [String: DeployStepResult]) { self.outputs = outputs }
+        private let manifest: AssetManifest?
+        private let headers: String?
+
+        init(_ outputs: [String: DeployStepResult], manifest: AssetManifest? = nil, headers: String? = nil) {
+            self.outputs = outputs
+            self.manifest = manifest
+            self.headers = headers
+        }
+
+        func builtHeaders(source: String) async -> String? { headers }
+
+        func assetManifest(siteDirectory: URL, source: String) async -> AssetManifest? { manifest }
 
         static func key(_ step: DeployStep) -> String {
             switch step {
@@ -308,6 +319,28 @@ struct EmDashDeployTargetTests {
         #expect(executor.environments["wrangler"]?[WranglerInvocation.deploySecretsEnvironmentKey] == nil)
         // No account resolved: cf is left to pick the token's only account, or say why it can't.
         #expect(executor.environments["cf d1 list --name news-cms"]?["CLOUDFLARE_ACCOUNT_ID"] == nil)
+    }
+
+    @Test("the deploy message says design or code changed, whatever the static files say (#2484)")
+    func deployMessageNamesNoPages() async throws {
+        let dir = try Self.tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let manifest: AssetManifest = ["/404.html": AssetManifestFile(hash: "404", size: 10)]
+        let executor = FakeExecutor([:], manifest: manifest)
+        let context = Self.context(dir, executor: executor)
+        try await PublishHistoryStore(configDirectory: context.configDirectory).append(
+            PublishHistoryEntry(
+                versionID: "v1", deploymentID: "d1", publishedAt: Date(timeIntervalSince1970: 0), origin: .manual),
+            manifest: manifest)
+        let target = EmDashDeployTarget(
+            cloudflareTarget: CloudflareDeployTarget(
+                tokenSource: { "tok" },
+                publishHistoryRecorder: PublishHistoryRecorder(
+                    latestDeployment: { _, _, _ in nil }, sessionNeedsFiles: { _, _, _, _ in false }, sleep: { _ in })),
+            siteName: "news", encryptionKeySource: { _ in "key" }, secretRunner: Secrets().runner)
+
+        _ = await target.publish(context: context)
+        #expect(executor.environments["wrangler"]?[DeployVersionMessage.environmentKey] == "Design or code changed")
     }
 
     @Test("cf lists namespaces a page at a time, so the lookup reads on until a short page")

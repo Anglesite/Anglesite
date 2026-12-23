@@ -4,6 +4,7 @@ import Observation
 import OSLog
 import AnglesiteCore
 import AnglesiteIntents
+import AnglesiteIOS
 import AnglesiteSiteModel
 
 /// Which content the main pane shows: the live preview, or the inline text editor
@@ -98,6 +99,11 @@ final class SiteWindowModel {
     /// Owns the invisible-publish (#357) queue/watcher/connectivity-monitor lifecycle — see
     /// `InvisiblePublishCoordinator`'s own doc comment (one of #822's four extracted subsystems).
     @ObservationIgnored private let invisiblePublish = InvisiblePublishCoordinator()
+    /// Keeps `global.css` following edits to the site's `DESIGN.md` made outside Anglesite's
+    /// design flows (#2555) — see `DesignDocumentFollowCoordinator`.
+    @ObservationIgnored private let designDocumentFollow = DesignDocumentFollowCoordinator()
+    /// The banner `designDocumentFollowed` last showed by itself, which a newer one replaces.
+    @ObservationIgnored private var lastDesignFollowNotice: SiteOpenUpdateNotice?
     @ObservationIgnored
     private var dismissSiteWindow: (() -> Void)?
 
@@ -141,10 +147,16 @@ final class SiteWindowModel {
     var publish = PublishModel()
     var backup = BackupModel()
     var audit = AuditModel()
+    /// The weight of the page in the preview, for the toolbar chip (#2170). Measured after each
+    /// publish and audit by the `onPageWeights` hooks wired in `init`.
+    let pageWeight = PageWeightModel()
     /// The token from this window's `SourcePublishGateRegistry.shared.register(...)` call
     /// (#1959) — threaded to `close()` so its deferred `unregister` can't clobber a fresher
     /// registration for the same site id from a since-reopened window (PR #1981 review).
     private var sourcePublishGateGeneration: SourcePublishGateRegistry.Generation?
+    /// This window's place in the registry that Siri, Shortcuts and AppleScript publish and check
+    /// sites through (#2616), while its site is open.
+    private var openSiteRegistration: (registry: OpenSitePublisherRegistry, registration: OpenSitePublisherRegistry.Registration)?
     /// Drives this site's iCloud git sync (#881): status surface, `NSMetadataQuery` bundle-change
     /// observation, and the conflict banner/resolution sheet. No-ops entirely for a package that
     /// doesn't live in iCloud Drive — see `SyncModel.start(package:)`.
@@ -155,6 +167,12 @@ final class SiteWindowModel {
     /// go-back copied (#2213). Refreshed when publishing pauses and after going back, so the
     /// Publishing paused popover names the right version.
     private(set) var liveVersionDate: Date?
+    /// Whether the newest publish is a go-back, or `nil` while that hasn't been read. Refreshed
+    /// with ``liveVersionDate``.
+    private var isGoneBack: Bool?
+    /// Whether Publish Site may ask about newer work before it publishes: publishing is paused,
+    /// and the site isn't known to be on its newest version (#2486).
+    var publishSiteMayAskFirst: Bool { isPublishingPaused && isGoneBack != false }
     // Chat is now on both targets and backed by the on-device `FoundationModelAssistant`;
     // the panel UI is target-agnostic.
     /// `nil` until the site resolves in `loadAndStart`. The `didSet` hands a pending input-focus
@@ -339,6 +357,11 @@ final class SiteWindowModel {
     /// Drives the main-pane Contacts view (Website ▸ Contacts…, #966): the site's private list
     /// of known people, plus an opt-in Contacts.framework matching scan.
     var contacts = ContactsModel()
+    /// Drives the Move from Mastodon assistant (Website ▸ Move from Mastodon…, #2671), and goes on
+    /// with a move that has begun while the site is open.
+    var mastodonMove = MastodonMoveModel()
+    /// Set by ``close(suddenTerminationLease:)``, which can run while `loadAndStart()` still waits.
+    @ObservationIgnored private var isClosed = false
     /// Cached `SiteSettings.communityActorURL != nil`, refreshed once per site open in
     /// `loadAndStart()` — the gate for Website ▸ Moderation… (#907/#370). A cached `Bool`
     /// rather than a live synchronous read: `SiteConfigStore.read(from:fileManager:)` is
@@ -420,7 +443,8 @@ final class SiteWindowModel {
     private(set) var dependencySyncOffers = DependencySyncOffers()
     /// Non-nil ⟺ the non-blocking "Anglesite updated the parts of this site it maintains" banner
     /// is showing (#1962). Set once per site open by `loadAndStart()` from what
-    /// `ExistingSiteMigration.run` and the dependency sync actually applied; cleared by the
+    /// `ExistingSiteMigration.run` and the dependency sync actually applied, and again when an
+    /// edit to `DESIGN.md` restyles the site (#2555, `designDocumentFollowed`); cleared by the
     /// banner's dismiss control. Never a sheet — the site stays fully usable while it's up.
     var siteUpdateNotice: SiteOpenUpdateNotice?
     /// Non-nil ⟺ the security.txt Adopt/Preserve sheet is presented (`.sheet(item:)`), set by the
@@ -719,6 +743,12 @@ final class SiteWindowModel {
             // It's the same pause as Pause Automatic Publishing (#2213), so the status and
             // Website ▸ Resume Publishing follow it.
             if case .canceled = phase { Task { await self?.setPublishingPaused(true) } }
+        }
+        deploy.onPageWeights = { [weak self] siteID, weights in
+            self?.pageWeight.record(weights, from: .publish, siteID: siteID)
+        }
+        audit.onPageWeights = { [weak self] siteID, weights in
+            self?.pageWeight.record(weights, from: .audit, siteID: siteID)
         }
         // Publish Site publishes itself, so background publishing resumes on its normal schedule.
         deploy.onOwnerStartedPublish = { [weak self] in Task { await self?.setPublishingPaused(false) } }
@@ -1075,6 +1105,15 @@ final class SiteWindowModel {
     /// site with neither never gets an item that opens an always-empty pane.
     var canOpenModeration: Bool { isHostedCommunity || moderation.canReviewComments }
 
+    /// Website ▸ Move from Mastodon… (#2671). A hosted community's actor is a group, so it has no
+    /// owner's account to move to it.
+    var canMoveFromMastodon: Bool { site?.isValid == true && !isHostedCommunity && mastodonMove.isConfigured }
+    /// Website Settings' button for the assistant, or `nil` where there is nothing to move.
+    var moveFromMastodonAction: (() -> Void)? {
+        guard canMoveFromMastodon else { return nil }
+        return { [mastodonMove] in mastodonMove.open() }
+    }
+
     /// Website ▸ Open EmDash (#2050): shown on an EmDash site, enabled once its admin URL is known.
     var showsOpenEmDash: Bool { editingSurfaces.externalContentEditor == .emdash }
     var canOpenEmDash: Bool { emdashAdminURL != nil }
@@ -1181,8 +1220,10 @@ final class SiteWindowModel {
     /// otherwise (the wizard itself doesn't require the site to be attached to a domain yet).
     func presentEmailSetup() {
         guard emailSetupModel == nil, let site else { return }
-        let hostname = try? DomainConfigStore(sourceDirectory: site.sourceDirectory).load().domain?.hostname
-        emailSetupModel = EmailSetupModel(siteID: site.id, sourceDirectory: site.sourceDirectory, domain: hostname ?? "")
+        let config = try? DomainConfigStore(sourceDirectory: site.sourceDirectory).load()
+        emailSetupModel = EmailSetupModel(
+            siteID: site.id, sourceDirectory: site.sourceDirectory, configDirectory: site.configDirectory,
+            domain: config?.domain?.hostname ?? "", currentProvider: config?.email?.provider)
     }
 
     var canOpenExperimentStats: Bool { site != nil }
@@ -1242,6 +1283,7 @@ final class SiteWindowModel {
 
     func handleSiteChanged() {
         stopInvisiblePublishing()
+        pageWeight.open(siteID: site?.id)
         siriReadinessModel = nil
         // Undo records are site-relative paths plus captured contents — replaying a different
         // site into this window makes every pending one meaningless, and applying one would write
@@ -1289,6 +1331,8 @@ final class SiteWindowModel {
         // navigation that asked doesn't wait forever.
         resolveFailedSaveLeave(discard: false)
         stopInvisiblePublishing()
+        isClosed = true
+        mastodonMove.stop()
         followers.stopPendingPolling()
         sync.stop()
         preview.close()
@@ -1324,12 +1368,15 @@ final class SiteWindowModel {
             }
         }
         sourcePublishGateGeneration = nil
+        stopAnsweringRequests()
         chat = nil
         styleGuide = nil
         copyEditModel = nil
         socialPlanModel = nil
         repurposeModel = nil
         emailSetupModel = nil
+        // Closing the window drops a command that was waiting for a sheet.
+        questionWaitingForSheet = nil
         experimentStatsModel = nil
         navigator?.stop()
         navigator = nil
@@ -1389,6 +1436,14 @@ final class SiteWindowModel {
     var canRunDeploy: Bool { site?.isValid == true && !siteOperationRunning && preview.canDeploy && publishRefusal == nil }
     var canRunBackup: Bool { site?.isValid == true && !siteOperationRunning }
     var canRunAudit: Bool { site?.isValid == true && !siteOperationRunning && preview.canDeploy }
+    /// Whether the last audit's results include the weight finding for the page in the preview, so
+    /// the page-weight chip can open them instead of running another audit (#2170). The whole
+    /// finding has to match: its detail holds the size, and results with an older size would
+    /// contradict the chip.
+    var auditHasPageWeightFinding: Bool {
+        guard case .succeeded(let report, _) = audit.phase, let finding = pageWeight.page?.finding else { return false }
+        return report.findings.contains(finding)
+    }
     var canRunHarden: Bool { site?.isValid == true && !harden.isRunning }
     /// QR codes need an open, valid site; the sheet itself explains when it isn't published yet.
     var canMakeQRCode: Bool { site?.isValid == true && qrCodes.canOpen }
@@ -1416,13 +1471,81 @@ final class SiteWindowModel {
     var canOpenIntegrationWizard: Bool { site != nil }
     var canOpenPreviewInBrowser: Bool { preview.readyURL != nil }
     var canShowGraph: Bool { site != nil }
-    var canPublishToGitHub: Bool { site?.isValid == true && !publish.isRunning }
+    /// Whether "Keep a Copy on Cloudflare" or "Publish to GitHub" can start (#1266).
+    var canKeepCopy: Bool { site?.isValid == true && !publish.isRunning }
+
+    /// Publish Site. While publishing is paused after going back to an earlier version, and the
+    /// site's files hold newer work, it asks the same question as Resume Publishing first, so one
+    /// click can't replace the version the owner went back to (#2486).
+    func deploySite() {
+        guard let site, canRunDeploy else { return }
+        guard isPublishingPaused else {
+            startPublish()
+            return
+        }
+        guard !resumeInFlight, resumeQuestion == nil else { return }
+        resumeInFlight = true
+        Task {
+            defer { resumeInFlight = false }
+            // Read again rather than trust the flag: this decides whether to publish over a version.
+            if await refreshLiveVersion(), let question = await newerWorkQuestion(for: site, publishesSite: true) {
+                ask(question)
+            } else {
+                startPublish()
+            }
+        }
+    }
+
+    /// Whether a sheet is showing on this window. Set by `WindowSheetBridge`.
+    @ObservationIgnored var isSheetShowing: () -> Bool = { false }
+
+    /// A question that a sheet was in the way of. ``sheetDidClose()`` decides again from scratch,
+    /// since the site may have changed meanwhile.
+    private var questionWaitingForSheet: ResumeQuestion?
+
+    /// Shows `question`, or, when a sheet is showing, waits for it to close: an alert set
+    /// underneath a sheet may never appear, and would then block both commands that ask it.
+    private func ask(_ question: ResumeQuestion) {
+        if isSheetShowing() {
+            questionWaitingForSheet = question
+        } else {
+            resumeQuestion = question
+        }
+    }
+
+    /// Carries on with the command whose question was waiting for a sheet to close.
+    func sheetDidClose() {
+        guard let waiting = questionWaitingForSheet else { return }
+        questionWaitingForSheet = nil
+        if waiting.publishesSite { deploySite() } else { resumePublishing() }
+    }
+
+    /// Why an A/B test's publish can't run now, in owner terms, or `nil` when it can. The test's
+    /// sheet stays open until its publish ends, so anything that would stop to ask is refused.
+    func experimentPublishUnavailableReason(sourceDirectory: URL) -> String? {
+        // `deploySite()`'s own `canRunDeploy` guard first — it returns silently, which would strand
+        // the sheet on "Starting your test…" — then `DeployModel`'s token/license/in-flight
+        // preconditions, whose sheets can't present over this one anyway (#1518 review, I5).
+        guard canRunDeploy else {
+            return "Your site isn't ready to publish yet. Wait for the preview to finish starting (or for the current task to end), then start your test."
+        }
+        guard !publishSiteMayAskFirst else {
+            return "Your site is showing an earlier version. Close this and choose Publish Site to publish your latest changes, then start your test."
+        }
+        return deploy.deployUnavailableReason(siteDirectory: sourceDirectory)
+    }
+
+    /// True from Publish Site until `deploy` takes over, while the page list is read. A site check
+    /// from outside the window must not start in between (#2616).
+    @ObservationIgnored private var isStartingPublish = false
 
     /// Build, scan, and `wrangler deploy` — the container control is resolved by `DeployModel`
     /// itself, via the provider below, at the moment the deploy actually runs (#823).
-    func deploySite() {
+    private func startPublish() {
         guard let site, canRunDeploy else { return }
+        isStartingPublish = true
         Task { @MainActor in
+            defer { isStartingPublish = false }
             // Posts are routed too (#584) — a vanished post's URL must trip the same
             // orphaned-route scan as a vanished page's, not vanish silently from the snapshot.
             let pageRoutes = await contentGraph.pages(for: site.id).map(\.route)
@@ -2598,6 +2721,54 @@ final class SiteWindowModel {
         return outcome
     }
 
+    /// "Fix Punctuation" on the opt-in typography advisory (#2557): the site's own
+    /// `scripts/typography-check.ts` typesets the file in the preview's container, and
+    /// ``TypesetSourceRepair`` writes the result to `Source/` and saves it as a new version. The
+    /// preview picks the change up from there. Only stderr reaches the Debug pane: stdout carries
+    /// the file's whole new text.
+    @MainActor
+    func fixFindingPunctuation(_ path: String) async -> TypesetSourceRepair.Outcome {
+        guard let site else { return .failed("No site is open.") }
+        guard let container = await preview.activeContainerControl() else {
+            await LogCenter.shared.append(
+                source: "safety-check", stream: .stderr,
+                text: "Fix Punctuation: \(path): the preview isn't running, so the check can't run.")
+            return .failed("The preview isn't running.")
+        }
+        let repair = TypesetSourceRepair(run: { argv in
+            let result = try await container.control.exec(
+                siteID: container.siteID, argv: argv, environment: [:],
+                workingDirectory: "/workspace/site",
+                onOutput: { line, stream in
+                    guard stream == .stderr else { return }
+                    Task { await LogCenter.shared.append(source: "safety-check", stream: .stderr, text: line) }
+                })
+            return (stdout: result.stdout, exitCode: result.exitCode)
+        })
+        let outcome = await repair.repair(sourceDirectory: site.sourceDirectory, relPath: path)
+        let text: String
+        let failed: Bool
+        switch outcome {
+        case .repaired:
+            text = "Fix Punctuation: \(path) typeset and saved."
+            failed = false
+        case .alreadyRepaired:
+            text = "Fix Punctuation: \(path) had nothing left to fix."
+            failed = false
+        case .refused:
+            text = "Fix Punctuation: refused \(path), which isn't a Markdown file inside src/ or is reached through a symbolic link."
+            failed = true
+        case .notUTF8:
+            text = "Fix Punctuation: \(path) isn't UTF-8 text, so it wasn't changed."
+            failed = true
+        case .failed(let reason):
+            text = "Fix Punctuation: \(path): \(reason)"
+            failed = true
+        }
+        await LogCenter.shared.append(source: "safety-check", stream: failed ? .stderr : .stdout, text: text)
+        return outcome
+    }
+
     /// Asks the preview page to find, mark and select the finding (#2306). The page never returns
     /// the value, so the log line records only what was found.
     @MainActor
@@ -3256,6 +3427,9 @@ final class SiteWindowModel {
 
     func loadAndStart(siteID: String?, openSitesWindow: () -> Void, dismissSiteWindow: @escaping () -> Void) async {
         self.dismissSiteWindow = dismissSiteWindow
+        isClosed = false
+        // The site that this window showed until now.
+        mastodonMove.stop()
         // SwiftUI's NSPersistentUIManager will happily restore a WindowGroup with a
         // nil payload, or one whose value no longer matches a known site (sites.json
         // edited externally, a previous-session site was removed, etc). Both cases
@@ -3420,7 +3594,11 @@ final class SiteWindowModel {
         // of being left unregistered (PR #1981 review).
         sourcePublishGateGeneration = SourcePublishGateRegistry.shared.register(
             PreviewModel.sourcePublishGateProvider(for: preview), for: resolved.id)
+        startAnsweringRequests(for: resolved.id)
         startInvisiblePublishing(for: currentSite)
+        designDocumentFollow.start(for: currentSite) { [weak self] outcome in
+            self?.designDocumentFollowed(outcome, siteID: currentSite.id)
+        }
         // Warm the content graph now rather than waiting for the first create/delete (#660), so
         // `SearchContentTool`'s `isPopulated` check is already reliable by the time the chat
         // assistant is wired up below. Kicked off in the background (not awaited here) so its
@@ -3469,6 +3647,9 @@ final class SiteWindowModel {
         navModel.start(site: currentSite)
         navigator = navModel
         graphExplorer.start(site: currentSite)
+        // Before the network waits below. A window that closed while the site loaded must not start
+        // follows that nothing can stop.
+        if !isClosed, !Task.isCancelled { configureMastodonMove(for: currentSite) }
         cleanup.configure(site: currentSite)
         reader.configure(site: currentSite)
         followers.configure(site: currentSite)
@@ -3521,7 +3702,9 @@ final class SiteWindowModel {
 
     // MARK: - Invisible publishing (#357)
 
-    private func startInvisiblePublishing(for site: CurrentSite) {
+    /// Internal, with ``stopInvisiblePublishing()``, for tests; `loadAndStart()` is the only caller.
+    func startInvisiblePublishing(for site: CurrentSite) {
+        isGoneBack = nil
         invisiblePublish.start(
             for: site,
             publisher: { [weak self] in
@@ -3531,15 +3714,41 @@ final class SiteWindowModel {
             onStateChange: { [weak self] state in self?.invisiblePublishState = state },
             onPausedChange: { [weak self] paused in
                 self?.isPublishingPaused = paused
-                if paused { Task { await self?.refreshLiveVersionDate() } }
+                if paused { Task { _ = await self?.refreshLiveVersion() } }
             }
         )
     }
 
-    private func stopInvisiblePublishing() {
+    func stopInvisiblePublishing() {
         invisiblePublish.stop()
         invisiblePublishState = .idle
         isPublishingPaused = false
+        // Stopped alongside: both follow the same open site's `Source/` (#2555).
+        designDocumentFollow.stop()
+    }
+
+    // MARK: - DESIGN.md follow (#2555)
+
+    /// Tells the owner, without interrupting, that an edit to `DESIGN.md` changed the site's
+    /// design (or couldn't), in the site-update banner. A banner still up from the site's open
+    /// keeps its message and gains this one as a detail line, so neither is lost.
+    private func designDocumentFollowed(_ outcome: DesignDocumentFollowOutcome, siteID: String) {
+        guard site?.id == siteID else { return }
+        let notice = outcome.notice
+        if let current = siteUpdateNotice, current != lastDesignFollowNotice {
+            siteUpdateNotice = SiteOpenUpdateNotice(
+                message: current.message, details: current.details + [notice.message] + notice.details)
+        } else {
+            siteUpdateNotice = notice
+            lastDesignFollowNotice = notice
+        }
+        if case .failure(let error)? = outcome.result {
+            Task {
+                await LogCenter.shared.append(
+                    source: "design:\(siteID)", stream: .stderr,
+                    text: "design: couldn't follow DESIGN.md: \(error)")
+            }
+        }
     }
 
     /// Whether Website ▸ Pause Automatic Publishing applies: a site is open, it has been
@@ -3580,24 +3789,27 @@ final class SiteWindowModel {
         Task {
             defer { resumeInFlight = false }
             guard let site else { return }
-            // An unsaved edit has to be on disk before deciding: otherwise it isn't counted as
-            // newer work, and would land on top of the earlier version once publishing resumes.
-            await saveAllEdits()
-            await preview.syncContentFromHost()
-            let entries = await PublishHistoryStore(configDirectory: site.configDirectory).entries()
-            // Only a go-back leaves the site behind its files; skip reading the repository otherwise.
-            var hasNewerWork: Bool?
-            if let newest = entries.last, newest.origin == .wentBack, let commit = newest.sourceCommit {
-                hasNewerWork = await SourceRestore.hasNewerWork(siteDirectory: site.sourceDirectory, than: commit)
-            }
-            switch ResumeDecision.decide(entries: entries, hasNewerWork: hasNewerWork) {
-            case .resume:
+            if let question = await newerWorkQuestion(for: site, publishesSite: false) {
+                ask(question)
+            } else {
                 await resumeNow(publishingSiteFiles: false)
-            case .ask(let date, let restoring):
-                resumeQuestion = ResumeQuestion(
-                    liveVersionDate: date, restoring: restoring, newerWorkConfirmed: hasNewerWork == true)
             }
         }
+    }
+
+    /// The question to ask before `site`'s newer work replaces the version visitors see, or `nil`
+    /// when there's nothing to ask. Shared by Resume Publishing and Publish Site (#2486).
+    private func newerWorkQuestion(for site: SiteStore.Site, publishesSite: Bool) async -> ResumeQuestion? {
+        // An unsaved edit has to be on disk before deciding: otherwise it isn't counted as
+        // newer work, and would land on top of the earlier version once publishing resumes.
+        await saveAllEdits()
+        await preview.syncContentFromHost()
+        let (decision, newerWorkConfirmed) = await ResumeDecision.read(
+            sourceDirectory: site.sourceDirectory, configDirectory: site.configDirectory)
+        guard case .ask(let date, let restoring) = decision else { return nil }
+        return ResumeQuestion(
+            liveVersionDate: date, restoring: restoring, newerWorkConfirmed: newerWorkConfirmed,
+            publishesSite: publishesSite)
     }
 
     /// The resume question (#2213 §4), while it's showing.
@@ -3608,17 +3820,31 @@ final class SiteWindowModel {
         /// Whether the site's files were checked and do hold newer work; `false` when they
         /// couldn't be read, so the question doesn't claim more than the app knows.
         var newerWorkConfirmed = true
+        /// Whether Publish Site asked (#2486), so "Publish My Newer Changes" runs that publish.
+        var publishesSite = false
     }
 
-    var resumeQuestion: ResumeQuestion?
-    /// Set while ``resumePublishing()`` decides, so a repeated command doesn't run it twice.
+    var resumeQuestion: ResumeQuestion? {
+        didSet { if let resumeQuestion { resumeQuestionPublishesSite = resumeQuestion.publishesSite } }
+    }
+    /// Which command the question is for, for its title. Outlives ``resumeQuestion``, so the title
+    /// doesn't change while the alert closes.
+    private(set) var resumeQuestionPublishesSite = false
+    /// Set while ``resumePublishing()`` or ``deploySite()`` decides, so a repeated command doesn't
+    /// run it twice.
     private var resumeInFlight = false
     /// Shown when "Keep … and Edit From There" couldn't put the site's pages back.
     var resumeFailureMessage: String?
 
-    /// "Publish My Newer Changes": resumes, and publishes the site's files as they are.
-    func publishNewerChanges() {
+    /// "Publish My Newer Changes": resumes, and publishes the site's files as they are. After
+    /// Publish Site, that's the publish the owner asked for, which resumes automatic publishing
+    /// as it starts (`deploy.onOwnerStartedPublish`).
+    func publishNewerChanges(_ question: ResumeQuestion) {
         resumeQuestion = nil
+        if question.publishesSite, canRunDeploy {
+            startPublish()
+            return
+        }
         Task { await resumeNow(publishingSiteFiles: true) }
     }
 
@@ -3682,6 +3908,8 @@ final class SiteWindowModel {
         if let now = await invisiblePublish.setPaused(
             paused, publishingNow: publishingNow, publishingSiteFiles: publishingSiteFiles) {
             isPublishingPaused = now
+            // The live version may have changed since the last pause.
+            if now { await refreshLiveVersion() }
         }
     }
 
@@ -3727,7 +3955,9 @@ final class SiteWindowModel {
             message: String(localized: "Went back to the version from \(date)"))
         switch result {
         case .success:
-            await refreshLiveVersionDate()
+            // Going back is newer than a publish that was waiting for the sheet to close.
+            questionWaitingForSheet = nil
+            await refreshLiveVersion()
             if !leavingPaused { await setPublishingPaused(false, publishingNow: true) }
             return nil
         case .failure(let failure):
@@ -3736,10 +3966,16 @@ final class SiteWindowModel {
         }
     }
 
-    private func refreshLiveVersionDate() async {
-        guard let site else { liveVersionDate = nil; return }
+    /// Reads the publish history again, and returns whether the newest publish is a go-back.
+    @discardableResult
+    private func refreshLiveVersion() async -> Bool {
+        isGoneBack = nil
+        guard let site else { liveVersionDate = nil; return false }
         let entries = await PublishHistoryStore(configDirectory: site.configDirectory).entries()
         liveVersionDate = EarlierVersions.liveVersion(in: entries)?.publishedAt
+        let goneBack = EarlierVersions.isGoneBack(in: entries)
+        isGoneBack = goneBack
+        return goneBack
     }
 
     private func performInvisiblePublish(siteID: String) async -> InvisiblePublishQueue.Result {
@@ -3758,7 +3994,101 @@ final class SiteWindowModel {
             configDirectory: site.configDirectory,
             currentRoutes: pageRoutes + postRoutes,
             containerControlProvider: { [preview] in await preview.activeContainerControl() },
+            isOtherWorkRunning: { [backup, audit] in backup.isRunning || audit.isRunning },
             siteName: site.name
         )
+    }
+
+    // MARK: - Publishing and checking from Siri, Shortcuts and AppleScript (#2616)
+
+    /// Lets a publish or a site check that starts outside this window run in it, while `siteID` is open here.
+    /// Internal, with ``stopAnsweringRequests()``, for tests; `loadAndStart()` is the only caller.
+    func startAnsweringRequests(for siteID: String, in registry: OpenSitePublisherRegistry = .shared) {
+        stopAnsweringRequests()
+        let registration = registry.register({ [weak self] onProgress in
+            await self?.publishOnRequest(siteID: siteID, onProgress: onProgress)
+        }, checker: { [weak self] onProgress in
+            await self?.checkOnRequest(siteID: siteID, onProgress: onProgress)
+        }, for: siteID)
+        openSiteRegistration = (registry, registration)
+    }
+
+    func stopAnsweringRequests() {
+        guard let (registry, registration) = openSiteRegistration else { return }
+        openSiteRegistration = nil
+        registry.unregister(registration)
+    }
+
+    /// Publishes the open site as Publish Site does, without presenting anything. `nil` when this
+    /// window doesn't show `siteID` any more. A pause stays as it is: whoever asked has already
+    /// been told when the site shows an earlier version (#2604).
+    private func publishOnRequest(siteID: String, onProgress: ProgressHandler?) async -> DeployCommand.Result? {
+        guard let site, site.id == siteID else { return nil }
+        if let publishRefusal { return .failed(reason: publishRefusal, exitCode: nil) }
+        guard !backup.isRunning, !audit.isRunning else {
+            return .failed(reason: DeployModel.NotReady.operationRunning.ownerReason, exitCode: nil)
+        }
+        let pageRoutes = await contentGraph.pages(for: site.id).map(\.route)
+        let postRoutes = await contentGraph.posts(for: site.id).map(postRoute(for:))
+        return await deploy.deployOnRequest(
+            siteID: site.id,
+            siteDirectory: site.sourceDirectory,
+            configDirectory: site.configDirectory,
+            currentRoutes: pageRoutes + postRoutes,
+            containerControlProvider: { [preview] in await preview.activeContainerControl() },
+            isOtherWorkRunning: { [backup, audit] in backup.isRunning || audit.isRunning },
+            siteName: site.name,
+            onProgress: onProgress
+        )
+    }
+
+    // MARK: - Move from Mastodon (#2671)
+
+    private func configureMastodonMove(for site: CurrentSite) {
+        let siteID = site.id
+        mastodonMove.configure(
+            site: .init(id: siteID, sourceDirectory: site.sourceDirectory, configDirectory: site.configDirectory),
+            actions: .init(
+                signIn: { page in
+                    do {
+                        return try await SiteMicropubSignIn().authenticate(
+                            authorizeURL: page, callbackScheme: MastodonMoveModel.callbackScheme)
+                    } catch is SiteWebAuthenticationCancelled {
+                        return nil
+                    }
+                },
+                publish: { [weak self] in
+                    // Its own task: closing the window stops the assistant, but a publish that has
+                    // begun runs to its end, like any other (#526).
+                    let result = await Task { await self?.publishOnRequest(siteID: siteID, onProgress: nil) }.value
+                    return MastodonMoveFailure.outcome(of: result)
+                },
+                openPage: { NSWorkspace.shared.open($0) },
+                copy: {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString($0, forType: .string)
+                }))
+    }
+
+    /// Checks the open site as Check Site does, without opening the sheet. `nil` when this window
+    /// doesn't show `siteID` any more.
+    private func checkOnRequest(siteID: String, onProgress: ProgressHandler?) async -> AuditCommand.Result? {
+        guard let site, site.id == siteID else { return nil }
+        guard !isPublishingOrBackingUp else {
+            return .failed(reason: AuditModel.busyReason, exitCode: nil, logTail: [])
+        }
+        // The owner's answer would start the publish while the check runs.
+        guard !deploy.isWaitingForAnswerToPublish else {
+            return .failed(reason: AuditModel.publishWaitingReason, exitCode: nil, logTail: [])
+        }
+        return await audit.auditOnRequest(
+            siteID: site.id, siteDirectory: site.sourceDirectory,
+            containerControlProvider: { [preview] in await preview.activeContainerControl() },
+            isOtherWorkRunning: { isPublishingOrBackingUp || deploy.isWaitingForAnswerToPublish },
+            onProgress: onProgress)
+    }
+
+    private var isPublishingOrBackingUp: Bool {
+        deploy.isRunning || isStartingPublish || backup.isRunning
     }
 }

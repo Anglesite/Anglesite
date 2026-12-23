@@ -478,7 +478,7 @@ public enum EmailSetupPlanner {
     }
 
     /// Whether `host` is one of Cloudflare Email Routing's mail servers.
-    private static func isEmailRouting(_ host: String) -> Bool {
+    static func isEmailRouting(_ host: String) -> Bool {
         mailServiceName(forMailServer: host) == emailRoutingName
     }
 
@@ -523,6 +523,23 @@ public enum EmailSetupPlanner {
             have.insert(lower)
         }
         return terms.joined(separator: " ")
+    }
+
+    /// What has to change so the domain's one SPF record lets Cloudflare Email Routing send
+    /// (`EmailForwardingSetup`): the record to add, if any, and the records it replaces. Empty when
+    /// the domain has no SPF record, because Cloudflare then writes its own
+    /// ([Cloudflare docs](https://developers.cloudflare.com/email-service/configuration/domains/)).
+    static func emailRoutingSPF(in existing: [DNSRecord], domain: String)
+        -> (add: RecordTemplate?, stale: [DNSRecord])
+    {
+        let current = apexSPFRecords(in: existing, domain: normalizedName(domain))
+        guard let first = current.first else { return (nil, []) }
+        let merged = (current.dropFirst().map { unquoted($0.content) } + ["v=spf1 include:_spf.mx.cloudflare.net"])
+            .reduce(unquoted(first.content)) { mergedSPF(existing: $0, policy: $1) }
+        let isThere = current.contains { unquoted($0.content) == merged }
+        return (
+            isThere ? nil : RecordTemplate(type: "TXT", name: "@", content: merged),
+            current.filter { unquoted($0.content) != merged })
     }
 
     /// `records` with each apex SPF record merged into the zone's existing SPF record, for

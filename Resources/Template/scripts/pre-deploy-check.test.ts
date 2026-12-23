@@ -20,15 +20,19 @@ import {
   runningExperimentVariantDistPath,
   checkSecrets,
   isDotenvFile,
+  checkEnvSchema,
+  envSchemaValueLine,
   scanSourceTree,
   checkServerBuild,
   checkPublicPII,
+  partitionIssues,
+  STRICT_EXEMPT_CATEGORIES,
 } from "./pre-deploy-check";
 import { REQUIRED_GATE_MODULES, sha256 } from "./anglesite-build-manifest";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MTA_STS_MARKER, SECURITY_TXT_MARKER } from "./edge-artifacts";
@@ -318,6 +322,18 @@ test("--strict promotes warnings into failures for exit-code purposes (unit-leve
   const warnings = checkArtifactPresence([]);
   assert.equal(warnings.length, 1);
   assert.ok(warnings.every((w) => w.severity === "warning"));
+});
+
+test("partitionIssues: --strict promotes every warning but the opt-in typography advisory (#2557)", () => {
+  const error = { severity: "error" as const, category: "secret-in-dist", message: "e" };
+  const missing = checkArtifactPresence([])[0];
+  const typography = { severity: "warning" as const, category: "typography-source", message: "t", fix: "typeset-source" as const };
+  const issues = [error, missing, typography];
+
+  assert.deepEqual(partitionIssues(issues, false), { failures: [error], warnings: [missing, typography] });
+  assert.deepEqual(partitionIssues(issues, true), { failures: [error, missing], warnings: [typography] });
+  assert.deepEqual(partitionIssues([typography], true).failures, [], "plain quotes alone never fail build:ci");
+  assert.deepEqual([...STRICT_EXEMPT_CATEGORIES], ["typography-source"]);
 });
 
 const NOW = new Date("2026-07-20T12:00:00Z");
@@ -1082,6 +1098,81 @@ test("isDotenvFile matches .env and .env.<anything> only", () => {
   assert.equal(isDotenvFile("env"), false);
 });
 
+// The same table as `EnvSchemaFileTests` (Swift): the app and the scan must agree (#2374).
+const ENV_SCHEMA_CASES: [content: string, line: number | null][] = [
+  ["", null],
+  ["# Names only.\n# @defaultRequired=false @defaultSensitive=true\n# ---\n\nAPI_KEY=\nexport THIRD =\n", null],
+  ["# @required @type=enum(a, b)\r\nMODE=\r\n", null],
+  ["API_KEY=abc", 1],
+  ["A=\nAPI_KEY= abc\n", 2],
+  ['API_KEY=""', 1],
+  ["API_KEY= # abc", 1],
+  ["API_KEY=op(op://vault/item)", 1],
+  ["API_KEY: abc", 1],
+  ["A=\nabc123", 2],
+  ["A=\nabc+123/xyz", 2],
+  ["# API_KEY=abc", 1],
+  ["## export API_KEY = abc", 1],
+  ["# API_KEY=", null],
+  ["# was API_KEY=abc", 1],
+  ["# API_KEY: abc", 1],
+  ["# the old one (API_KEY : abc)", 1],
+  ["# NOTE: names only. See https://example.com/a?b=c", null],
+  ["# @example=abc\nAPI_KEY=", 1],
+  ["# @sensitive @placeholder=abc\nAPI_KEY=", 1],
+  ["# note\rAPI_KEY=abc", 2],
+  ["# note\u2028API_KEY=abc", 2],
+];
+
+test("envSchemaValueLine finds the first line that holds a value, and passes names and comments (#2374)", () => {
+  for (const [content, line] of ENV_SCHEMA_CASES) {
+    assert.equal(envSchemaValueLine(content), line, JSON.stringify(content));
+  }
+});
+
+test("checkEnvSchema blocks a value without repeating it, and a secret in a comment (#2374)", () => {
+  assert.deepEqual(checkEnvSchema("API_KEY=\n"), []);
+  const [value] = checkEnvSchema("A=\nAPI_KEY=hunter2\n");
+  assert.equal(value.severity, "error");
+  assert.equal(value.category, "exposed-token");
+  assert.equal(value.file, ".env.schema");
+  assert.equal(value.fix, "ignore-file");
+  assert.match(value.message, /line 2/);
+  assert.doesNotMatch(JSON.stringify(value), /hunter2/);
+  assert.equal(checkEnvSchema(`# was ${FAKE_AWS_KEY}\nAPI_KEY=\n`)[0]?.category, "exposed-token");
+});
+
+test("the --source sweep passes a names-only .env.schema at the root, and no other (#2374)", async () => {
+  const root = await mkdtemp(join(tmpdir(), "pdc-schema-"));
+  try {
+    await mkdir(join(root, "config"), { recursive: true });
+    await writeFile(join(root, ".env.schema"), "API_KEY=\n");
+    assert.deepEqual(await scanSourceTree(root), []);
+    await writeFile(join(root, "config", ".env.schema"), "API_KEY=\n");
+    assert.deepEqual((await scanSourceTree(root)).map((i) => i.file), ["config/.env.schema"]);
+    await rm(join(root, "config"), { recursive: true });
+    await writeFile(join(root, ".env.schema"), "API_KEY=abc\n");
+    assert.deepEqual((await scanSourceTree(root)).map((i) => i.file), [".env.schema"]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("the template's .env.schema holds no values and names every string the Worker reads (#2374)", async () => {
+  const template = fileURLToPath(new URL("..", import.meta.url));
+  const schema = await readFile(join(template, ".env.schema"), "utf-8");
+  assert.deepEqual(checkEnvSchema(schema), []);
+  const declared = schema.split("\n").filter((l) => /^[A-Z]/.test(l)).map((l) => l.replace(/=$/, ""));
+  assert.equal(new Set(declared).size, declared.length, "no name twice");
+
+  const worker = await readFile(join(template, "worker", "worker.ts"), "utf-8");
+  const env = worker.match(/export interface WorkerEnv [^{]*\{([\s\S]*?)\n\}/)?.[1] ?? "";
+  const read = [...env.matchAll(/^ {2}([A-Z][A-Z0-9_]*)\??: string;$/gm)].map((m) => m[1]);
+  assert.ok(read.includes("AP_PRIVATE_KEY") && read.includes("SITE_URL"), "WorkerEnv was read");
+  // TOKEN_SIGNING_KEY comes from the package's IndieAuthEnv.
+  for (const name of [...read, "TOKEN_SIGNING_KEY"]) assert.ok(declared.includes(name), `${name} isn't in .env.schema`);
+});
+
 test("scanSourceTree flags dotenv files and secrets in content, and skips dependencies, build output, app-owned scripts, and test fixtures", async () => {
   const root = await mkdtemp(join(tmpdir(), "pdc-source-"));
   try {
@@ -1231,6 +1322,8 @@ async function runOnServerBuild(opts: {
   staleOther?: boolean;
   /** No public files at all. */
   noPublic?: boolean;
+  /** What the site's `.env.schema` holds, if it has one. */
+  envSchema?: string;
 }) {
   const layout = opts.layout ?? "adapter-dist";
   const site = await mkdtemp(join(tmpdir(), "pdc-ssr-"));
@@ -1243,6 +1336,7 @@ async function runOnServerBuild(opts: {
       "dist/client/_astro/admin.js": 'placeholder:"you@company.com",n=4155550123',
     };
     for (const path of REQUIRED_GATE_MODULES) files[path] = `source of ${path}`;
+    if (opts.envSchema !== undefined) files[".env.schema"] = opts.envSchema;
     if (!opts.noEntry) files["dist/server/entry.mjs"] = "export default {};";
     files["dist/anglesite-build.json"] = JSON.stringify({
       version: 1, gateModules: GATE_HASHES, gateRegistered: opts.registerGate, vendoredClientChunks: opts.vendored,
@@ -1281,6 +1375,14 @@ test("server-rendered build: public files are read from dist/client and reported
   const report = await runOnServerBuild({ vendored: ["_astro/admin.js"], registerGate: true });
   assert.deepEqual(report.failures, []);
   assert.equal(report.ok, true);
+});
+
+test("a deploy stops when .env.schema holds a value, and not when it lists names (#2374)", async () => {
+  const build = { vendored: ["_astro/admin.js"], registerGate: true };
+  assert.equal((await runOnServerBuild({ ...build, envSchema: "API_KEY=\n" })).ok, true);
+  const blocked = await runOnServerBuild({ ...build, envSchema: "API_KEY=abc\n" });
+  assert.equal(blocked.ok, false);
+  assert.deepEqual(blocked.failures.map((f) => f.file), [".env.schema"]);
 });
 
 test("server-rendered build: a public chunk not listed as vendored still gets the PII check", async () => {

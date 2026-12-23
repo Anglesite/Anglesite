@@ -2,7 +2,9 @@ import Foundation
 
 /// Runs every existing-site migration step — app-owned script-file sync (`scripts/`, `src/lib/`),
 /// `DeployStateRelocation` (#1960: `wrangler.toml`/deploy markers from `Source/` to `Config/`),
+/// `EnvSchemaMigration` (#2374: the names-only list of the site's secrets),
 /// `EmDashBuildMigration` (#2081: an EmDash site's build scripts and `.gitignore` for adapter 15),
+/// `MarkdownTypographyMigration` (#2605: a Markdown site's Astro config runs the typography plugin),
 /// and `SecurityTxtMigrationChecker`/`Applier` — for both the windowed site-open path
 /// (`SiteWindowModel.loadAndStart()`) and the headless App Intents/Shortcuts/Siri path
 /// (`SiteOperations`). One implementation, one set of decisions (#1962, owner decision D1,
@@ -39,9 +41,13 @@ public enum ExistingSiteMigration {
         /// Files a later template dropped whose site copy had been changed: left in place as the
         /// owner's, and no longer kept by the app (#2179). Nothing was written for them.
         public var releasedPaths: [String] = []
-        /// Non-script paths this pass touched (`.site-config`, `.gitignore`,
+        /// Non-script paths this pass touched (`.site-config`, `.gitignore`, `.env.schema`,
         /// `public/.well-known/security.txt`).
         public var otherTouchedPaths: [String] = []
+        /// `true` when this pass turned on automatic typography in a Markdown site's
+        /// `astro.config.ts` (#2605, `MarkdownTypographyMigration`). The path is in
+        /// `otherTouchedPaths` too.
+        public var typographyTurnedOn = false
         /// `true` when the owner was asked about `security.txt` (or the headless default answered
         /// for them) and chose/was defaulted to Preserve — the one item left as theirs.
         public var securityTxtPreserved = false
@@ -59,9 +65,9 @@ public enum ExistingSiteMigration {
     }
 
     /// Runs the migration. `templateDirectory` is `nil` when the app's template can't be resolved
-    /// (matches the existing `TemplateRuntime` guards); script-file migration, and an EmDash
-    /// site's npm script change that depends on it, are skipped in that case, but
-    /// `security.txt`/`.gitignore` migration still runs since it needs no template.
+    /// (matches the existing `TemplateRuntime` guards); script-file migration, and the
+    /// `.env.schema` and an EmDash site's npm script change that depend on it, are skipped in that
+    /// case, but `security.txt`/`.gitignore` migration still runs since it needs no template.
     /// `securityTxtDecision` is only invoked for `SecurityTxtMigrationPlan.needsDecision`.
     public static func run(
         sourceDirectory: URL,
@@ -155,6 +161,12 @@ public enum ExistingSiteMigration {
                     text: "Existing-site migration left \(plan.releasedCustomized.joined(separator: ", ")) in place: the template no longer includes it, and this copy had been changed, so it is the site's own now."
                 )
             }
+            // #2374: the names-only list of the site's secrets. After the sync above, which brings
+            // the safety check that lets the file through. An owner's own list is never changed.
+            let schemaPaths = EnvSchemaMigration.apply(
+                sourceDirectory: sourceDirectory, configDirectory: configDirectory, templateDirectory: templateDirectory)
+            let alreadyTouched = report.otherTouchedPaths
+            report.otherTouchedPaths += schemaPaths.filter { !alreadyTouched.contains($0) }
         }
 
         // #2081: an EmDash site's build scripts and `.gitignore` move to the files Cloudflare's
@@ -172,6 +184,33 @@ public enum ExistingSiteMigration {
                 sourceDirectory: sourceDirectory,
                 changingScripts: EmDashBuildMigration.scriptsInPlace(
                     sourceDirectory: sourceDirectory, templateDirectory: templateDirectory))
+        }
+
+        // #2605: a static Markdown site made before #2557 still runs Astro's English-only
+        // SmartyPants. Its Astro config is its own file, so only the template's own lines are
+        // changed, and only once the site's package.json declares polytypo and remark-polytypo
+        // and the template sync above has brought the scripts the plugin loads, which build
+        // without the packages (`MarkdownTypographyMigration`); until then nothing is written
+        // and this is tried again on the next open.
+        if SiteEditingSurfaces.forSourceDirectory(sourceDirectory).staticDeploy {
+            switch MarkdownTypographyMigration.apply(sourceDirectory: sourceDirectory, templateDirectory: templateDirectory) {
+            case .turnedOn:
+                report.otherTouchedPaths.append(MarkdownTypographyMigration.configPath)
+                report.typographyTurnedOn = true
+            case .leftAsWritten:
+                await logCenter.append(
+                    source: source, stream: .stdout,
+                    text: "Existing-site migration left astro.config.ts as it is: it isn't the template's older file, so Markdown pages keep Astro's English-only SmartyPants. To typeset them by each page's language, import remarkTypography from ./scripts/remark-typography.ts and use unified({ smartypants: false, remarkPlugins: [remarkTypography, …] }), with remarkTypography first."
+                )
+            case .writeFailed:
+                report.failedPaths.append(MarkdownTypographyMigration.configPath)
+                await logCenter.append(
+                    source: source, stream: .stderr,
+                    text: "Existing-site migration couldn't turn on typography in astro.config.ts — it will be retried on the next open."
+                )
+            case .alreadyDecided, .waiting, .noConfig:
+                break
+            }
         }
 
         switch SecurityTxtMigrationChecker.check(sourceDirectory: sourceDirectory) {

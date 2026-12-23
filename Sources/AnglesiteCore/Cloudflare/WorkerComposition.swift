@@ -138,7 +138,7 @@ public enum WorkerComposition {
     /// `mcpRouteClaim`: it's Anglesite's own aggregation of whichever social endpoints are
     /// actually live, not a package any single `@dwk/workers` catalog entry publishes. Unlike
     /// `mcpRouteClaim`/`inboxCaptureRouteClaim`, its path sits under `/.well-known/`, so it's
-    /// appended via ``withAPICatalogClaim(_:workers:)`` rather than inline in
+    /// appended via ``withCatalogClaims(_:workers:)`` rather than inline in
     /// `generateWranglerToml` — callers need it in the *owner-attributed* claim list (before
     /// `generateWranglerToml` strips ownership) so #744's `WellKnownInventory` collision check
     /// sees it too, not just `[assets].run_worker_first`.
@@ -155,6 +155,20 @@ public enum WorkerComposition {
     /// prefix convention for the same reason: naming the source without pretending it's a
     /// catalog package.
     public static let apiCatalogOwnerID = "app:api-catalog"
+
+    /// Route claim for the Agentic Resource Discovery catalog (#1661): the template Worker lists
+    /// the same live endpoints there as at `apiCatalogRouteClaim`, in the form agent registries
+    /// search. Appended with it, for the same reasons.
+    public static let aiCatalogRouteClaim = WorkerRouteClaim(
+        path: "/.well-known/ai-catalog.json",
+        match: .exact,
+        methods: ["GET", "HEAD"],
+        handler: "ai-catalog",
+        specificationURL: URL(string: "https://agenticresourcediscovery.org/")
+    )
+
+    /// Owner id for `aiCatalogRouteClaim` — the same `"app:…"` convention as `apiCatalogOwnerID`.
+    public static let aiCatalogOwnerID = "app:ai-catalog"
 
     /// Route claim for the Workers Issues relay's domain proof (#2095 slice 5): the template
     /// Worker serves `ANGLESITE_ISSUES_PROOF` here, and the relay fetches it to confirm the
@@ -175,7 +189,7 @@ public enum WorkerComposition {
     /// packages (`!workers.isEmpty`). Without packages there is nothing for the relay to attribute,
     /// so the site never registers and needs no proof. Callers feed the result to both
     /// `generateWranglerToml` and the `.well-known` collision check, the same single append point
-    /// as ``withAPICatalogClaim(_:workers:)``.
+    /// as ``withCatalogClaims(_:workers:)``.
     public static func withIssuesProofClaim(
         _ claims: [WorkerRouteClaims.OwnedClaim], workers: [WorkerDescriptor], enabled: Bool
     ) -> [WorkerRouteClaims.OwnedClaim] {
@@ -183,18 +197,22 @@ public enum WorkerComposition {
         return claims + [WorkerRouteClaims.OwnedClaim(owner: issuesProofOwnerID, claim: issuesProofRouteClaim)]
     }
 
-    /// Appends `apiCatalogRouteClaim` to `claims` whenever the site has any active social Worker
-    /// (`!workers.isEmpty` — the same `hasSocialFeatures` gate `generateWranglerToml` computes
-    /// internally): the catalog has nothing to report until the social layer is composed at all
-    /// (#1659). Callers pass the result both to `generateWranglerToml`'s `routeClaims` (so
-    /// `[assets].run_worker_first` actually routes the path to the Worker) and to
-    /// `SocialWorkerProvisionCommand.provision`'s `wellKnownDynamicClaims` (so #744's collision
-    /// check sees it) — a single append point keeps the two from silently diverging.
-    public static func withAPICatalogClaim(
+    /// Appends `apiCatalogRouteClaim` and `aiCatalogRouteClaim` to `claims` whenever the site has
+    /// any active social Worker (`!workers.isEmpty` — the same `hasSocialFeatures` gate
+    /// `generateWranglerToml` computes internally): the catalogs have nothing to report until the
+    /// social layer is composed at all (#1659, #1661). Callers pass the result both to
+    /// `generateWranglerToml`'s `routeClaims` (so `[assets].run_worker_first` actually routes the
+    /// paths to the Worker) and to `SocialWorkerProvisionCommand.provision`'s
+    /// `wellKnownDynamicClaims` (so #744's collision check sees them) — a single append point keeps
+    /// the two from silently diverging.
+    public static func withCatalogClaims(
         _ claims: [WorkerRouteClaims.OwnedClaim], workers: [WorkerDescriptor]
     ) -> [WorkerRouteClaims.OwnedClaim] {
         guard !workers.isEmpty else { return claims }
-        return claims + [WorkerRouteClaims.OwnedClaim(owner: apiCatalogOwnerID, claim: apiCatalogRouteClaim)]
+        return claims + [
+            WorkerRouteClaims.OwnedClaim(owner: apiCatalogOwnerID, claim: apiCatalogRouteClaim),
+            WorkerRouteClaims.OwnedClaim(owner: aiCatalogOwnerID, claim: aiCatalogRouteClaim),
+        ]
     }
 
     /// The Cloudflare resource identifiers/names provisioning has created for a site. Every field
@@ -354,6 +372,13 @@ public enum WorkerComposition {
     ///     no `icon` (`worker.ts`'s concern, not this function's). A root-relative value is
     ///     resolved against the serving origin at request time, so it stays valid even before
     ///     the site's public URL is known.
+    ///   - alsoKnownAs: Actor IRIs of the owner's old Fediverse accounts (#2568,
+    ///     ``MovedFromAccounts``) — emitted as a comma-joined `AP_ALSO_KNOWN_AS` var, filtered like
+    ///     `moderators`. Empty omits the var, so the actor document of a site that doesn't use it
+    ///     stays unchanged.
+    ///   - apProfile: The bio, banner and links of the Fediverse profile (#2671,
+    ///     ``FediverseProfile/variable(for:)``) as one JSON string, emitted as `AP_PROFILE`. `nil`
+    ///     omits the var, and the actor keeps the Worker's own one-line bio.
     ///   - experiments: The site's declared experiments (`DomainConfig.Experiments.active`,
     ///     #1270 slice 3) — only entries with `status == "running"` contribute anything. A
     ///     running experiment is Worker composition's third enabler (alongside
@@ -416,6 +441,8 @@ public enum WorkerComposition {
         moderators: [String]? = nil,
         apUsername: String? = nil,
         apIcon: String? = nil,
+        alsoKnownAs: [String] = [],
+        apProfile: String? = nil,
         experiments: [DomainConfig.Experiments.Experiment] = [],
         mcpEnabled: Bool = false,
         issuesEnabled: Bool = false,
@@ -659,7 +686,10 @@ public enum WorkerComposition {
         // dispatches on `controller.cron` to tell them apart, mirroring how `queue()` dispatches
         // on the queue-name suffix.
         var cronSchedules: [String] = []
-        if hasMicrosub { cronSchedules.append("*/15 * * * *") }
+        // Hourly, because each run sends one message for each followed feed, and a message takes
+        // about 3 of the 10,000 Queue operations a day that a Workers Free account has: about 138
+        // feeds. Webmention and WebSub share that amount, across all the account's sites.
+        if hasMicrosub { cronSchedules.append("0 * * * *") }
         if hasSolidPod { cronSchedules.append("*/5 * * * *") }
         if !cronSchedules.isEmpty, host == .staticAssets {
             lines.append("")
@@ -775,8 +805,9 @@ public enum WorkerComposition {
         // SITE_URL: the canonical origin the queue consumers key on — Webmention's verifier
         // scopes accepted targets with it, WebSub's consumer derives its topic URLs from it, and
         // Microsub's poller/queue consumer use it as their `baseUrl`/`me` (none of the three has
-        // a request to derive an origin from).
-        if hasWebmentionReceive || hasWebSub || hasMicrosub, let siteURL, !siteURL.isEmpty, isSafeTomlStringValue(siteURL) {
+        // a request to derive an origin from). The AI catalog (#1661) builds its permanent
+        // identifiers from it, so every site with a social feature gets it.
+        if hasSocialFeatures, let siteURL, !siteURL.isEmpty, isSafeTomlStringValue(siteURL) {
             varsLines.append("SITE_URL = \"\(siteURL)\"")
             bindingSet.add("SITE_URL", .text(siteURL))
         }
@@ -797,20 +828,24 @@ public enum WorkerComposition {
             varsLines.append("AP_ICON = \"\(apIcon)\"")
             bindingSet.add("AP_ICON", .text(apIcon))
         }
+        // AP_ALSO_KNOWN_AS (#2568): the old accounts this actor may take followers from.
+        let oldAccounts = commaJoinableIRIs(alsoKnownAs)
+        if hasActivityPub, !oldAccounts.isEmpty {
+            varsLines.append("AP_ALSO_KNOWN_AS = \"\(oldAccounts.joined(separator: ","))\"")
+            bindingSet.add("AP_ALSO_KNOWN_AS", .text(oldAccounts.joined(separator: ",")))
+        }
+        // AP_PROFILE (#2671): JSON, so unlike the vars above it always has quotes to escape.
+        if hasActivityPub, let apProfile, !apProfile.isEmpty, let literal = tomlBasicString(apProfile) {
+            varsLines.append("AP_PROFILE = \(literal)")
+            bindingSet.add("AP_PROFILE", .text(apProfile))
+        }
         // Group actor config (V-5.1b, #907, design doc §4.1 D3): only "Group" ever emits a var —
         // an ordinary Person actor (the overwhelming common case) leaves both vars out entirely,
         // matching AP_DISPLAY_NAME's "only emit when there's something to say" convention.
         if hasActivityPub, activityPubActorType == "Group" {
             varsLines.append("AP_ACTOR_TYPE = \"Group\"")
             bindingSet.add("AP_ACTOR_TYPE", .text("Group"))
-            // `,` joins the list below (Wrangler vars have no native list type), so an IRI
-            // containing a literal comma — legal in a URL path/query per RFC 3986 — would
-            // silently collide with the delimiter and split into bogus entries downstream
-            // (worker.ts splits AP_MODERATORS on `,`). Excluded entirely here, same as any other
-            // unsafe entry, rather than corrupting the join.
-            let safeModerators = (moderators ?? []).filter {
-                !$0.isEmpty && !$0.contains(",") && isSafeTomlStringValue($0)
-            }
+            let safeModerators = commaJoinableIRIs(moderators ?? [])
             if !safeModerators.isEmpty {
                 varsLines.append("AP_MODERATORS = \"\(safeModerators.joined(separator: ","))\"")
                 bindingSet.add("AP_MODERATORS", .text(safeModerators.joined(separator: ",")))
@@ -932,6 +967,23 @@ public enum WorkerComposition {
     static func isSafeTomlStringValue(_ value: String) -> Bool {
         !value.contains("\"") && !value.contains("\\")
             && !value.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F })
+    }
+
+    /// `value` as a quoted TOML basic string, or `nil` if it holds a control character, which TOML
+    /// forbids there. JSON writes its own line breaks as `\n`, so it holds none.
+    static func tomlBasicString(_ value: String) -> String? {
+        guard !value.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F }) else { return nil }
+        return "\"" + value.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"") + "\""
+    }
+
+    /// The entries of `iris` that can go into a comma-joined var (Wrangler vars have no native list
+    /// type). An IRI containing a literal comma — legal in a URL path/query per RFC 3986 — would
+    /// silently collide with the delimiter and split into bogus entries downstream (`worker.ts`
+    /// splits on `,`). Excluded entirely here, same as any other unsafe entry, rather than
+    /// corrupting the join.
+    private static func commaJoinableIRIs(_ iris: [String]) -> [String] {
+        iris.filter { !$0.isEmpty && !$0.contains(",") && isSafeTomlStringValue($0) }
     }
 
     /// A light plausibility check for `inboxForwardEmail` — not RFC 5322 validation (nothing

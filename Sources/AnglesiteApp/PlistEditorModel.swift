@@ -229,11 +229,10 @@ final class PlistEditorModel {
     private let repoSecurity: any RepoSecurityReading & RepoSecurityWriting
     private let gitRunner: BackupCommand.GitRunner
     private let githubToken: @Sendable () throws -> String?
-    /// Commits `redirects.json`/`utm-codes.json`/`licensing.json` after `saveRedirects`/
-    /// `saveUTMCodes`/`saveLicensing` write them (#1874) — the same stage-and-commit seam
-    /// `PageMetadataModel`/`TypedEntryEditorModel` use, injectable so tests observe (or fail) the
-    /// commit without a real repo.
-    private let gitCommit: NativeContentOperations.GitCommit
+    /// Commits each setting the build reads right after its files are written (#1874, #2630),
+    /// because a publish leaves out what isn't committed. Injectable through `init`'s
+    /// `commitSettings` so tests observe (or fail) the commit without a real repo.
+    private let commitSettings: SettingsCommitter
 
     // MARK: - Workers tab (#710)
 
@@ -300,6 +299,17 @@ final class PlistEditorModel {
     private(set) var activityPubUsernameLocked = false
     private(set) var activityPubUsernameError: String?
 
+    /// The owner's old Fediverse accounts ("Moved From", #2568), as the actor IRIs stored in
+    /// `.site-config` — see `MovedFromAccounts`. Loaded by `loadWorkers()`.
+    private(set) var movedFromAccounts: [String] = []
+    /// The Moved From section's text field: a handle or a profile address, not yet looked up.
+    var newMovedFromAccount = ""
+    private(set) var isCheckingMovedFromAccount = false
+    private(set) var movedFromFailure: OwnerFacingCopy.Failure?
+    var movedFromError: String? { movedFromFailure?.summary }
+    var movedFromErrorDetail: String? { movedFromFailure?.detail }
+    private let accountResolverTransport: CommunityActorResolver.Transport
+
     private let configDirectory: URL?
     private let workerCatalogProvider: @Sendable () async -> [WorkerDescriptor]
     private let graphSnapshotProvider: @MainActor () -> SiteGraphExplorerSnapshot?
@@ -307,11 +317,13 @@ final class PlistEditorModel {
 
     // MARK: - Social tab (#1233)
 
-    /// Whether this site has a Bluesky POSSE credential configured — the same
+    /// The Social tab's Bluesky box: the site's account and signing in to it (#1485).
+    let bluesky: BlueskyAccountModel
+    /// Whether this site has a Bluesky account configured — the same
     /// `POSSECredentialResolver` check that gates `POSSESyndicationCommand` and
     /// `StandardSitePublishCommand` themselves, so the Settings toggle's default-on state can
     /// never read "connected" when the actual publish pass would no-op.
-    private(set) var blueskyConnected = false
+    var blueskyConnected: Bool { bluesky.isConnected }
     private(set) var socialFailure: OwnerFacingCopy.Failure?
     /// The owner summary of `socialFailure`; `socialErrorDetail` holds its Show Details text (#2292).
     var socialError: String? { socialFailure?.summary }
@@ -320,7 +332,6 @@ final class PlistEditorModel {
     /// read-modify-write saves — mirrors `workerSettings`'s role for the Workers tab.
     private var socialSettings = SiteSettings()
     private let siteID: String?
-    private let posseCredentials: POSSECredentialResolver.Provider
 
     /// "Publish posts to the Atmosphere" toggle state: an explicit choice always wins, and an
     /// unset choice defaults **on** once a Bluesky account is connected (design doc §6 — "the
@@ -377,7 +388,7 @@ final class PlistEditorModel {
          capabilityProber: CloudflareCapabilityProber = CloudflareCapabilityProber(),
          reader: any CloudflareReading = HTTPCloudflareClient(),
          appSettings: AppSettings = .shared,
-         posseCredentials: @escaping POSSECredentialResolver.Provider = POSSECredentialResolver.provider(),
+         bluesky: BlueskyAccountModel? = nil,
          domainOperations: any DomainOperationsService = DomainOperations(),
          mtaStsHost: MTAStsPolicyHostCommand = MTAStsPolicyHostCommand(),
          repoSecurity: any RepoSecurityReading & RepoSecurityWriting = HTTPGitHubClient(),
@@ -387,13 +398,16 @@ final class PlistEditorModel {
          dependencySyncOffers: DependencySyncOffers = DependencySyncOffers(),
          onOpenDependencyFix: @escaping (DependencyUpdateOffer) -> Void = { _ in },
          onTypographyChanged: @escaping () -> Void = {},
-         gitCommit: @escaping NativeContentOperations.GitCommit = NativeContentOperations.processGitCommit) {
+         accountResolverTransport: @escaping CommunityActorResolver.Transport
+             = CommunityActorResolver.defaultTransport,
+         commitSettings: SettingsCommitter.Commit? = nil) {
         self.file = file
         self.initialWebsiteTitle = websiteTitle
         self.sourceDirectory = sourceDirectory
         self.configDirectory = configDirectory
         self.siteID = siteID
-        self.posseCredentials = posseCredentials
+        // Resolved here for the same reason as `workerCatalogProvider` below.
+        self.bluesky = bluesky ?? BlueskyAccountModel(siteID: siteID, configDirectory: configDirectory)
         // Resolved here rather than as a default argument: a closure creating and awaiting an
         // actor can't be a default value in this @MainActor initializer under strict concurrency.
         self.workerCatalogProvider = workerCatalogProvider ?? {
@@ -424,7 +438,8 @@ final class PlistEditorModel {
         self.dependencySyncOffers = dependencySyncOffers
         self.onOpenDependencyFix = onOpenDependencyFix
         self.onTypographyChanged = onTypographyChanged
-        self.gitCommit = gitCommit
+        self.accountResolverTransport = accountResolverTransport
+        self.commitSettings = SettingsCommitter(sourceDirectory: sourceDirectory, commit: commitSettings)
         self.hasWebsiteIcons = WebsiteIconInstaller.hasInstalledIcons(in: sourceDirectory)
     }
 
@@ -564,6 +579,7 @@ final class PlistEditorModel {
     }
 
     func flushBeforeLeaving() async -> Bool {
+        await commitSettings.settled()
         if isDirty {
             let url = file.url
             let known = lastModified
@@ -639,6 +655,7 @@ final class PlistEditorModel {
                 try WebsiteIconInstaller.install(from: imageURL, siteName: siteName, siteDirectory: sourceDirectory)
             }.value
             hasWebsiteIcons = true
+            await commitSettings(WebsiteIconAsset.installedRelativePaths, "anglesite: update website icons").value
         } catch {
             iconFailure = OwnerFacingCopy.failure(
                 String(localized: "Anglesite couldn't make website icons from that image."),
@@ -701,6 +718,9 @@ final class PlistEditorModel {
                 try WebsiteAnalyticsAsset.install(settings, siteDirectory: sourceDirectory)
             }.value
             savedAnalyticsSettings = settings
+            await commitSettings(
+                [WebsiteAnalyticsAsset.layoutRelativePath, WebsiteAnalyticsAsset.configRelativePath],
+                "anglesite: update analytics").value
             return true
         } catch {
             analyticsFailure = OwnerFacingCopy.failure(
@@ -740,7 +760,7 @@ final class PlistEditorModel {
                 try RedirectsStore(sourceDirectory: sourceDirectory).save(entries)
             }.value
             savedRedirectEntries = entries
-            _ = await gitCommit(sourceDirectory, "redirects.json", "anglesite: update redirects.json")
+            await commitSettings(["redirects.json"], "anglesite: update redirects.json").value
             return true
         } catch let error as RedirectsStore.ValidationError {
             // The owner can fix this one, so "Try again" would be the wrong step (#2321 review).
@@ -781,7 +801,7 @@ final class PlistEditorModel {
                 try UTMCodesStore(sourceDirectory: sourceDirectory).save(campaigns)
             }.value
             savedUTMCampaigns = campaigns
-            _ = await gitCommit(sourceDirectory, "utm-codes.json", "anglesite: update utm-codes.json")
+            await commitSettings(["utm-codes.json"], "anglesite: update utm-codes.json").value
             return true
         } catch let error as UTMCodesStore.ValidationError {
             utmCodesFailure = OwnerFacingCopy.failure(
@@ -830,7 +850,7 @@ final class PlistEditorModel {
             }.value
             licensingPolicy = policy
             savedLicensingPolicy = policy
-            _ = await gitCommit(sourceDirectory, LicensingStore.relativePath, "anglesite: update licensing.json")
+            await commitSettings([LicensingStore.relativePath], "anglesite: update licensing.json").value
             return true
         } catch LicensingStore.ValidationError.unsafeLicenseURL(let url) {
             licensingFailure = OwnerFacingCopy.failure(String(localized: "\"\(url)\" isn't a usable license address. Use an https:// URL or a path on this site starting with /."))
@@ -860,6 +880,7 @@ final class PlistEditorModel {
             }.value
             langSettings = settings
             savedLangSettings = settings
+            await commitSettings([WebsiteAnalyticsAsset.configRelativePath], "anglesite: update website language").value
             return true
         } catch {
             langFailure = OwnerFacingCopy.failure(
@@ -892,6 +913,7 @@ final class PlistEditorModel {
             )
             mtaStsSettings = canonical
             savedMtaStsSettings = canonical
+            await commitSettings([WebsiteAnalyticsAsset.configRelativePath], "anglesite: update email protection").value
             return true
         } catch {
             mtaStsFailure = OwnerFacingCopy.failure(
@@ -921,6 +943,7 @@ final class PlistEditorModel {
                 mode: settings.mode)
             securityReportingSettings = canonical
             savedSecurityReportingSettings = canonical
+            await commitSettings([WebsiteAnalyticsAsset.configRelativePath], "anglesite: update security contact").value
             return true
         } catch {
             securityReportingFailure = OwnerFacingCopy.failure(
@@ -1122,7 +1145,11 @@ final class PlistEditorModel {
             return await pending.value
         }
         let task = Task<RemoteRepo?, Never> { [gitRunner, sourceDirectory] in
-            await GitRemoteResolver.origin(in: sourceDirectory, runner: gitRunner)
+            // Everything here is about GitHub's reporting settings, so a site kept on Cloudflare
+            // reads as having no repository (#1266): its account ID must not go to GitHub, and
+            // there is no advisory form to show.
+            let repo = await GitRemoteResolver.origin(in: sourceDirectory, runner: gitRunner)
+            return repo?.host == .github ? repo : nil
         }
         pendingRemoteRepoResolution = task
         let repo = await task.value
@@ -1267,7 +1294,7 @@ final class PlistEditorModel {
         case .noToken:
             return (CloudflareTokenMessage.notFoundWithHint, "exclamationmark.triangle.fill", true)
         case .failed(let host):
-            return (String(localized: "Anglesite couldn't connect \(host). Try again in a moment. The Debug pane has details."), "exclamationmark.triangle.fill", true)
+            return (String(localized: "Anglesite couldn't connect \(host). Try again in a moment."), "exclamationmark.triangle.fill", true)
         }
     }
 
@@ -1529,6 +1556,8 @@ final class PlistEditorModel {
             : nil
         activityPubUsername = DeployCoordinator.resolveEffectiveActivityPubUsername(siteDirectory: sourceDirectory) ?? ""
         activityPubUsernameError = nil
+        movedFromAccounts = MovedFromAccounts.load(siteDirectory: sourceDirectory)
+        movedFromFailure = nil
         // `siteURL` is nilable here (an unresolvable/malformed site URL doesn't skip the check,
         // it just narrows it to the local outbox ledger) — see `isActivityPubHandleLocked`'s own
         // doc comment for why that matters.
@@ -1571,6 +1600,76 @@ final class PlistEditorModel {
         }
         guard updated != existing else { return }
         try? updated.write(to: configURL, atomically: true, encoding: .utf8)
+    }
+
+    /// Looks up the account typed in the Moved From field and adds its actor IRI to `.site-config`
+    /// (#2568). The field keeps its text on a failure, so the owner can correct it.
+    func addMovedFromAccount() async {
+        let input = newMovedFromAccount.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !input.isEmpty, !isCheckingMovedFromAccount else { return }
+        isCheckingMovedFromAccount = true
+        movedFromFailure = nil
+        defer { isCheckingMovedFromAccount = false }
+        do {
+            let actor = try await CommunityActorResolver(transport: accountResolverTransport).resolveActorID(input)
+            guard MovedFromAccounts.canList(actor) else { throw CommunityActorResolverError.invalidHandle }
+            if updateMovedFromAccounts({ MovedFromAccounts.adding(actor, to: $0) }) {
+                newMovedFromAccount = ""
+            }
+        } catch {
+            movedFromFailure = Self.movedFromLookupFailure(input, error)
+        }
+    }
+
+    /// Takes one old account off the Moved From list.
+    func removeMovedFromAccount(_ account: String) {
+        updateMovedFromAccounts { MovedFromAccounts.removing(account, from: $0) }
+    }
+
+    /// Edits `.site-config`'s Moved From line and reloads the list from the result. An unreadable
+    /// file fails here rather than being replaced by one that holds only this line.
+    @discardableResult
+    private func updateMovedFromAccounts(_ edit: (String) -> String) -> Bool {
+        do {
+            let existing = try WebsiteAnalyticsAsset.loadConfig(siteDirectory: sourceDirectory)
+            let updated = edit(existing)
+            if updated != existing {
+                try updated.write(
+                    to: sourceDirectory.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
+            }
+            movedFromAccounts = MovedFromAccounts.entries(in: updated)
+            movedFromFailure = nil
+            return true
+        } catch {
+            movedFromFailure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite couldn't save your old accounts."),
+                safe: String(localized: "Your list is unchanged."),
+                next: String(localized: "Try again."),
+                error: error)
+            return false
+        }
+    }
+
+    private static func movedFromLookupFailure(_ input: String, _ error: any Error) -> OwnerFacingCopy.Failure {
+        let next: String
+        switch error {
+        case CommunityActorResolverError.requestFailed(status: 0, body: _),
+             CommunityActorResolverError.requestFailed(status: 500..., body: _),
+             CommunityActorResolverError.webfingerFailed(status: 500..., body: _):
+            next = String(localized: "Check the address and your internet connection, then try again.")
+        default:
+            next = String(localized: "Enter it like @you@mastodon.social, then try again.")
+        }
+        return OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't find the account \(input)."),
+            safe: String(localized: "Nothing was added."),
+            next: next,
+            error: error)
+    }
+
+    /// How the Moved From list names an old account: its handle when the IRI shows one, else the IRI.
+    static func movedFromDisplayName(_ account: String) -> String {
+        URL(string: account).flatMap(ActorHandle.derive(from:)) ?? DisplayString.safe(account)
     }
 
     /// Persists a settings-activated worker toggle immediately (design doc §8): read-modify-write
@@ -1670,12 +1769,13 @@ final class PlistEditorModel {
                 error: error)
             return
         }
-        guard let token, !token.isEmpty else {
+        switch await InboxCaptureAccess.check(token: token, prober: capabilityProber) {
+        case .allowed:
+            break
+        case .notSignedIn:
             inboxCaptureFailure = OwnerFacingCopy.failure(CloudflareTokenMessage.notFoundWithHint)
             return
-        }
-        let capabilities = await capabilityProber.probe(token: token, zoneID: nil)
-        guard capabilities.contains(.kv) else {
+        case .notAllowed, .unknown:
             inboxCaptureFailure = OwnerFacingCopy.failure(String(localized: "Your Cloudflare sign-in doesn't allow Anglesite to store messages. Sign in again in Settings, then try again."))
             return
         }
@@ -1773,6 +1873,20 @@ final class PlistEditorModel {
         writeTypography { $0.settingEnabled(on) }
     }
 
+    /// Whether the safety check before publishing points out plain punctuation in the site's
+    /// Markdown source (`typography.sourceCheck`, #2557). Off unless the owner turns it on, and
+    /// never while typography itself is off.
+    var typographySourceCheckEnabled: Bool {
+        typography?.isSourceCheckEnabled ?? false
+    }
+
+    /// Turns the source check on or off. Writes `"sourceCheck"` explicitly either way, for the
+    /// same reason as `setTypographyEnabled(_:)`.
+    func setTypographySourceCheck(_ on: Bool) {
+        guard on != typographySourceCheckEnabled else { return }
+        writeTypography { $0.settingSourceCheck(on) }
+    }
+
     /// Turns one polytypo rule on or off. Writes the value explicitly, also when it is the rule's
     /// default, for the same reason as `setTypographyEnabled(_:)`.
     func setTypographyRule(_ rule: String, enabled: Bool) {
@@ -1804,6 +1918,7 @@ final class PlistEditorModel {
         case .saved:
             typography = written
             typographyFailure = nil
+            commitSettings([DomainConfigStore.relativePath], "anglesite: update typography")
             onTypographyChanged()
         case .unreadable:
             markTypographyUnreadable(nil)
@@ -1827,17 +1942,15 @@ final class PlistEditorModel {
     }
 
     /// Loads what the Social tab shows: persisted `SiteSettings` (for the Atmosphere toggle) and
-    /// whether a Bluesky POSSE credential currently resolves for this site. Called from the tab's
-    /// `.task`, so it re-runs on each tab open — e.g. after the owner sets up Bluesky POSSE
-    /// syndication elsewhere and comes back to turn Atmosphere publishing on.
+    /// the site's Bluesky account. Called from the tab's `.task`, so it re-runs on each tab open —
+    /// e.g. after a publish found out that Bluesky had ended the sign-in.
     func loadSocial() async {
-        guard let configDirectory, let siteID else {
+        bluesky.load()
+        guard let configDirectory else {
             socialSettings = SiteSettings()
-            blueskyConnected = false
             return
         }
         socialSettings = (try? await SiteConfigStore(configDirectory: configDirectory).load()) ?? SiteSettings()
-        blueskyConnected = posseCredentials(siteID, configDirectory).bluesky != nil
     }
 
     /// Persists the "Publish posts to the Atmosphere" toggle immediately (read-modify-write, same
@@ -2046,6 +2159,7 @@ final class PlistEditorModel {
     /// existing validation and error reporting (e.g. a validation failure just leaves that facet
     /// dirty with its own error string set) — one facet failing to save does not block the others.
     func saveAllDirty() async {
+        await commitSettings.settled()
         for facet in dirtyFacets where facet.isDirty {
             await facet.save()
         }

@@ -104,6 +104,8 @@ struct SiteWindow: View {
     /// The window's undo manager, published into the model so structural content operations and
     /// block-canvas edits register with Edit ▸ Undo (⌘Z) — see `SiteWindowModel.windowUndoManager`.
     @Environment(\.undoManager) private var undoManager
+    /// Where a site without a copy yet would keep one (Settings ▸ Advanced, #1266).
+    @AppStorage(AppSettings.Key.siteCopyHost) private var siteCopyHost: RepoHost = .cloudflareArtifacts
     /// `AnglesiteApp.debugPaneMenuVisible`, which also gates the 3D DOM exploder's page channel.
     @Environment(\.debugPaneEnabled) private var debugPaneEnabled
 
@@ -597,6 +599,18 @@ struct SiteWindow: View {
             )
             .accessibilityIdentifier(AXID.toolbar(.publishStatus))
 
+        case .pageWeight:
+            PageWeightChipView(
+                // The chip is about the page in the preview, so it steps aside for the other panes.
+                page: model.mainPaneMode == .preview ? model.pageWeight.page : nil,
+                measurement: model.pageWeight.measurement,
+                auditHasFinding: model.auditHasPageWeightFinding,
+                canRunAudit: model.canRunAudit,
+                onShowAudit: { model.audit.sheetPresented = true },
+                onRunAudit: { model.auditSite() }
+            )
+            .accessibilityIdentifier(AXID.toolbar(.pageWeight))
+
         case .securityReports:
             SecurityReportsBadgeView(
                 model: model.securityReports,
@@ -781,21 +795,26 @@ struct SiteWindow: View {
 
         case .github:
             if let remote = model.publish.existingRemote {
+                let onGitHub = remote.host == .github
                 Button {
                     NSWorkspace.shared.open(remote.url)
                 } label: {
-                    Label("View on GitHub", systemImage: "arrow.up.forward.square")
+                    Label(onGitHub ? "View on GitHub" : "View on Cloudflare", systemImage: "arrow.up.forward.square")
                 }
-                .help("Open this site's GitHub repository")
+                .help(onGitHub ? "Open this site's GitHub repository" : "Open the Cloudflare account that has this site's copy")
                 .accessibilityIdentifier(AXID.toolbar(.github))
             } else {
+                let toGitHub = siteCopyHost == .github
+                let help: LocalizedStringKey = toGitHub
+                    ? "Publish a private copy of this site to your GitHub account"
+                    : "Keep a private copy of this site in your Cloudflare account"
                 Button {
-                    model.publish.publish(siteID: site.id, source: site.sourceDirectory, repoName: site.name)
+                    model.publish.publish(siteID: site.id, source: site.sourceDirectory, repoName: site.name, to: siteCopyHost)
                 } label: {
-                    Label("Publish to GitHub", systemImage: "square.and.arrow.up.on.square")
+                    Label(toGitHub ? "Publish to GitHub" : "Keep a Copy on Cloudflare", systemImage: "square.and.arrow.up.on.square")
                 }
-                .disabled(!model.canPublishToGitHub)
-                .help(site.isValid ? "Publish a private copy of this site to your GitHub account" : "Site is missing required files")
+                .disabled(!model.canKeepCopy)
+                .help(site.isValid ? help : "Site is missing required files")
                 .accessibilityIdentifier(AXID.toolbar(.github))
             }
 
@@ -808,7 +827,8 @@ struct SiteWindow: View {
                         guard let chat = model.chat else { return }
                         model.chatPresented = true
                         chat.send(SiteWindowModel.healthAssistantPrompt)
-                    }
+                    },
+                    onFixPunctuation: { await model.fixFindingPunctuation($0) }
                 )
                 Button {
                     model.deploySite()
@@ -1137,7 +1157,8 @@ struct SiteWindow: View {
                 if model.deploy.drawerPresented {
                     DeployDrawerView(
                         model: model.deploy, siteName: site.name,
-                        onConnectDomain: { model.connectDomain.openSheet() }
+                        onConnectDomain: { model.connectDomain.openSheet() },
+                        onOpenSocialSettings: { model.openWebsiteSettings(landOn: .social) }
                     )
                         .transition(reduceMotion
                             ? .opacity
@@ -1186,6 +1207,7 @@ struct SiteWindow: View {
         // Titlebar edited-dot (#1588 Task 17): reflects uncommitted in-memory WYSIWYG ops against
         // the stub backend, not a real git-dirty state — see `WindowEditedStateBridge`'s doc comment.
         .background(WindowEditedStateBridge(isEdited: model.preview.wysiwygCanvas?.hasUncommittedOps ?? false))
+        .background(WindowSheetBridge(model: model))
         // Leading title, free center — the document-style layout (Pages/Freeform). No `.principal`
         // item occupies that center anymore: Editor/Graph/Cleanup are drill-in takeovers reached
         // by opening a file or a Website-menu command, not a toolbar-centered mode switch.
@@ -1255,6 +1277,12 @@ struct SiteWindow: View {
                     // Waiting for connection / Not published / Couldn't publish.
                     ToolbarItem(id: SiteToolbarItemID.publishStatus.rawValue, placement: .primaryAction) {
                         toolbarItemContent(.publishStatus, site: site)
+                    }
+
+                    // What a first visit to the page in the preview downloads (#2170). Renders
+                    // nothing (an EmptyView) for a page that hasn't been measured.
+                    ToolbarItem(id: SiteToolbarItemID.pageWeight.rawValue, placement: .primaryAction) {
+                        toolbarItemContent(.pageWeight, site: site)
                     }
 
                     // Open GitHub security advisories/Dependabot alerts (#975). Renders nothing (an
@@ -1402,7 +1430,8 @@ struct SiteWindow: View {
                         model.pendingBlockedFinding = target
                         model.deploy.dismissBlocked()
                     },
-                    onRemoveFile: { await model.removeFindingFile($0) }
+                    onRemoveFile: { await model.removeFindingFile($0) },
+                    onFixPunctuation: { await model.fixFindingPunctuation($0) }
                 ) {
                     model.deploy.dismissBlocked()
                 }
@@ -1428,11 +1457,6 @@ struct SiteWindow: View {
                 DomainConflictSheetView(hostname: hostname, ownedBy: ownedBy) {
                     model.deploy.dismissDomainConflict()
                 }
-            }
-        }
-        .sheet(isPresented: $bindableModel.deploy.webmentionPaidPlanConfirmationPresented) {
-            WebmentionPaidPlanConfirmationSheetView(model: model.deploy) {
-                model.deploy.cancelWebmentionPaidPlanConfirmation()
             }
         }
         .sheet(isPresented: $bindableModel.deploy.activityPubHandleRenameConfirmationPresented) {
@@ -1534,6 +1558,9 @@ struct SiteWindow: View {
         }) {
             ConnectDomainSheetView(model: model.connectDomain)
         }
+        .sheet(isPresented: $bindableModel.mastodonMove.isPresented) {
+            MastodonMoveSheetView(model: model.mastodonMove)
+        }
         .sheet(isPresented: $bindableModel.buyDomain.sheetPresented) {
             BuyDomainSheetView(model: model.buyDomain)
         }
@@ -1553,7 +1580,8 @@ struct SiteWindow: View {
                         model.publish.dismissBlocked()
                     },
                     onRemoveFile: { await model.removeFindingFile($0) },
-                    onSnapshot: { model.publish.publishCurrentFilesOnly() }
+                    onSnapshot: { model.publish.publishCurrentFilesOnly() },
+                    onFixPunctuation: { await model.fixFindingPunctuation($0) }
                 ) {
                     model.publish.dismissBlocked()
                 }
@@ -1569,7 +1597,8 @@ struct SiteWindow: View {
                         model.backup.dismissBlocked()
                     },
                     onRemoveFile: { await model.removeFindingFile($0) },
-                    onSnapshot: { model.backup.backupCurrentFilesOnly() }
+                    onSnapshot: { model.backup.backupCurrentFilesOnly() },
+                    onFixPunctuation: { await model.fixFindingPunctuation($0) }
                 ) {
                     model.backup.dismissBlocked()
                 }
@@ -1579,6 +1608,17 @@ struct SiteWindow: View {
             GitHubTokenPromptView(model: model.publish) {
                 model.publish.cancelTokenPrompt()
             }
+        }
+        .sheet(isPresented: $bindableModel.publish.cloudflareSignInPresented, onDismiss: {
+            model.publish.cloudflareSignInSheetClosed()
+        }) {
+            CloudflareOAuthSignInView(
+                reason: model.publish.cloudflareSignInReason,
+                tokenVerification: model.publish.cloudflareVerification,
+                signInHint: model.publish.cloudflareSignInHint,
+                onSignIn: { model.publish.beginCloudflareSignIn() },
+                onCancel: { model.publish.cancelCloudflareSignIn() },
+                onUseGitHub: { model.publish.useGitHubInstead() })
         }
         // Every way the sheet closes (Cancel, Escape, the window closing) clears the parked
         // publish and stops the sign-in together.
@@ -1723,14 +1763,7 @@ struct SiteWindow: View {
                 deployModel: model.deploy,
                 deploySite: { model.deploySite() },
                 deployUnavailableReason: {
-                    // `deploySite()`'s own `canRunDeploy` guard first — it returns silently, which
-                    // would strand the sheet on "Starting your test…" — then `DeployModel`'s
-                    // token/license/in-flight preconditions, whose sheets can't present over this
-                    // one anyway (#1518 review, I5).
-                    guard model.canRunDeploy else {
-                        return "Your site isn't ready to publish yet. Wait for the preview to finish starting (or for the current task to end), then start your test."
-                    }
-                    return model.deploy.deployUnavailableReason(siteDirectory: statsModel.sourceDirectory)
+                    model.experimentPublishUnavailableReason(sourceDirectory: statsModel.sourceDirectory)
                 },
                 onDone: { model.experimentStatsModel = nil },
                 enterGoalPickMode: {
@@ -1839,13 +1872,13 @@ struct SiteWindow: View {
         }
         // Resuming after going back (#2213 §4): one question, about the site, never about files.
         .alert(
-            "Resume Publishing",
+            ResumeQuestionCopy.title(publishesSite: model.resumeQuestionPublishesSite),
             isPresented: Binding(
                 get: { model.resumeQuestion != nil },
                 set: { if !$0 { model.resumeQuestion = nil } }),
             presenting: model.resumeQuestion
         ) { question in
-            Button("Publish My Newer Changes") { model.publishNewerChanges() }
+            Button("Publish My Newer Changes") { model.publishNewerChanges(question) }
             if question.restoring != nil {
                 Button(ResumeQuestionCopy.keepTitle(question.liveVersionDate)) { model.keepLiveVersionAndEdit() }
             }
@@ -1994,7 +2027,10 @@ struct SiteWindow: View {
                 },
                 exitOverlayMode: {
                     model.preview.webView?.evaluateJavaScript("window.anglesite?._exitPlacementMode?.()")
-                }
+                },
+                closestMatcher: EffectClosestMatcher.onDevice(
+                    siteID: site.id, siteDirectory: site.sourceDirectory,
+                    log: { await LogCenter.shared.append(source: "effects", stream: .stderr, text: $0) })
             )
         }
         .sheet(isPresented: $bindableModel.micropubConnectPresented) {
@@ -2157,7 +2193,10 @@ struct SiteWindow: View {
                         await model.ensureComponentEditorLoaded()
                     }
             } else if case .plist(let plistEditorModel) = model.activeEditor {
-                PlistEditorView(model: plistEditorModel, onDone: { model.returnToCanvas() }) { title in
+                PlistEditorView(
+                    model: plistEditorModel, onDone: { model.returnToCanvas() },
+                    onMoveFromMastodon: model.moveFromMastodonAction
+                ) { title in
                     await model.saveWebsiteTitle(title)
                 }
             } else {
@@ -2240,6 +2279,7 @@ struct SiteWindow: View {
                 onPreviewNavigated: { url in
                     model.effectPlacementController.cancel()
                     model.syncEditMode(afterNavigationTo: url)
+                    model.pageWeight.showPage(at: url?.path ?? model.preview.activeRoute ?? "/")
                 },
                 // The old page, with any open 3D DOM exploder, is gone once a navigation commits
                 // (#1999). Commit rather than finish, so a navigation that fails after commit

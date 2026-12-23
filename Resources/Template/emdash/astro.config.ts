@@ -152,14 +152,18 @@ function templateAliases(): Array<{ find: string | RegExp; replacement: string }
  * The copy is taken when this config loads, so it is only a fallback: a dev server, and the
  * `astro build` prerender, still read the files themselves, and a Worker sees an edit after the
  * next build and deploy. Each module that reads a value declares its global (`declare const` in
- * `scripts/config.ts`, `scripts/typography.ts` and `src/lib/utm-codes.ts`), so `astro check`
- * passes in the site too.
+ * `scripts/config.ts`, `scripts/typography-settings.ts` and `src/lib/utm-codes.ts`), so
+ * `astro check` passes in the site too.
  */
 function bundledSiteFiles(): Record<string, string> {
   const files = {
     __ANGLESITE_SITE_CONFIG__: siteFile(".site-config"),
     __ANGLESITE_UTM_CODES__: siteFile("utm-codes.json"),
     __ANGLESITE_TYPOGRAPHY__: typographySettingText(),
+    // Not a file: when this build was made. An article page links to its Standard.site record only
+    // if the article was live by then, because Publish Site writes the records right after the
+    // deploy (`hasStandardSiteRecord` in `src/lib/standard-site-articles.ts`).
+    __ANGLESITE_BUILT_AT__: new Date().toISOString(),
   };
   return Object.fromEntries(
     Object.entries(files).map(([name, text]) => [name, text === undefined ? "undefined" : JSON.stringify(text)]),

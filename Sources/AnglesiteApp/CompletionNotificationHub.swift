@@ -26,7 +26,7 @@ import AnglesiteCore
 @MainActor
 enum CompletionNotificationHub {
     static func wire(deploy: DeployModel, backup: BackupModel, audit: AuditModel, followers: FollowersModel) {
-        deploy.onPhaseTransition = { siteID, phase in
+        deploy.onPhaseTransition = { [weak deploy] siteID, phase in
             let dockToken = "deploy:\(siteID)"
             switch phase {
             case .idle:
@@ -36,10 +36,12 @@ enum CompletionNotificationHub {
                 DockProgressController.shared.update(fraction: nil, for: dockToken)
             case .succeeded(let url, let duration):
                 DockProgressController.shared.clear(token: dockToken)
+                let skippedBluesky = deploy?.skippedBluesky ?? false
                 postNotice(siteID: siteID) { name in
                     CompletionNoticeBuilder.deploy(
                         siteName: name, siteID: siteID,
-                        outcome: .succeeded(url: url.absoluteString, duration: duration)
+                        outcome: .succeeded(url: url.absoluteString, duration: duration),
+                        skippedBluesky: skippedBluesky
                     )
                 }
             case .failed(let reason, let exit):
@@ -65,11 +67,6 @@ enum CompletionNotificationHub {
             case .canceled:
                 // #2315: the owner stopped it themselves, from the drawer they are looking at —
                 // nothing finished, so no notice; just stop showing progress on the Dock tile.
-                DockProgressController.shared.clear(token: dockToken)
-            case .webmentionPaidPlanConfirmationNeeded:
-                // Same reasoning as `.workerNameConflict` — the confirmation sheet (wired
-                // separately) carries the actionable info, and the deploy is parked rather than
-                // finished.
                 DockProgressController.shared.clear(token: dockToken)
             case .domainConfigDrift(let findings):
                 // Unlike `.workerNameConflict`, this deploy isn't parked for an in-app retry — it

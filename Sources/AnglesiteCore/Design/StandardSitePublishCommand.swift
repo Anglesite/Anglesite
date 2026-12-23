@@ -15,14 +15,20 @@ import Foundation
 /// eligible post's record is re-put on every run, so a content edit's next deploy always converges
 /// the record to match — "Updates are free" per the design doc. The ledger exists for debug-pane
 /// history and a future unpublish pass (v1.1), not as a dedup gate.
+///
+/// An EmDash site is the exception to both. Its articles are read from the site after the deploy
+/// (``EmDashArticleListing``), and one whose record would come out the same is not written again:
+/// such a site can hold thousands of articles, and a PDS limits how many records an account may
+/// write in an hour. When the articles can't be read, their records are left as they are.
 public actor StandardSitePublishCommand {
     private struct InFlight {
         let id: UUID
         let task: Task<Void, Never>
     }
 
-    /// `.site-config` key the session DID is persisted under after the first successful publish
-    /// — needed by increment 2's build-time well-known/link-tag emission.
+    /// `.site-config` key the session DID is persisted under — needed by increment 2's build-time
+    /// well-known/link-tag emission, so ``prepareIdentity(siteID:siteDirectory:configDirectory:)``
+    /// writes it before the build. `ContainerDeployExecutor` stages both keys into that build.
     static let didConfigKey = "ATPROTO_DID"
     /// `.site-config` key `siteID` is persisted under alongside the DID. Increment 2's template
     /// generators re-derive `POSSEStableKey`-style rkeys at build time with no network — that
@@ -36,6 +42,7 @@ public actor StandardSitePublishCommand {
 
     private let credentials: POSSECredentialResolver.Provider
     private let transport: POSSEHTTPTransport
+    private let articleTransport: POSSEHTTPTransport
     private let logCenter: LogCenter
     private let now: @Sendable () -> Date
     private var inFlight: [String: InFlight] = [:]
@@ -44,15 +51,18 @@ public actor StandardSitePublishCommand {
 
     /// Creates the command actor. Every dependency is injectable — credentials, HTTP transport,
     /// log sink, and clock — so tests can drive a full publish pass with no network, secret
-    /// store, or real time; the defaults wire up production behavior.
+    /// store, or real time; the defaults wire up production behavior. `transport` talks to the
+    /// owner's PDS, and `articleTransport` reads an EmDash site's articles from the site.
     public init(
         credentials: @escaping POSSECredentialResolver.Provider = POSSECredentialResolver.provider(),
         transport: @escaping POSSEHTTPTransport = POSSESyndicationCommand.defaultTransport,
+        articleTransport: @escaping POSSEHTTPTransport = EmDashArticleListing.defaultTransport,
         logCenter: LogCenter = .shared,
         now: @escaping @Sendable () -> Date = { Date.now }
     ) {
         self.credentials = credentials
         self.transport = transport
+        self.articleTransport = articleTransport
         self.logCenter = logCenter
         self.now = now
     }
@@ -77,6 +87,79 @@ public actor StandardSitePublishCommand {
         }
     }
 
+    /// Finds out which Bluesky account the site publishes to and records it in `.site-config`,
+    /// before the build, so the first publish after connecting an account already carries the
+    /// verification links its records need. Without this, they'd appear one publish later.
+    ///
+    /// Signs in only when the account is new or has changed. Best-effort, like
+    /// ``publish(siteID:siteDirectory:configDirectory:)``: a failure is logged and the publish
+    /// goes on. Does nothing without a Bluesky credential, or when "Publish posts to the
+    /// Atmosphere" is off.
+    public func prepareIdentity(siteID: String, siteDirectory: URL, configDirectory: URL) async {
+        _ = await inFlight[siteID]?.task.value
+        guard let bluesky = credentials(siteID, configDirectory).bluesky else { return }
+        let settings = (try? SiteConfigStore.read(from: configDirectory)) ?? SiteSettings()
+        guard settings.publishToAtmosphere ?? true else { return }
+
+        let config = (try? WebsiteAnalyticsAsset.loadConfig(siteDirectory: siteDirectory)) ?? ""
+        var ledger = StandardSitePublishLog.load(from: configDirectory) ?? StandardSitePublishLog()
+        let account = StandardSitePublishLog.accountKey(for: bluesky)
+        let isKnown = nonBlank(SiteConfigFile.value(forKey: Self.didConfigKey, in: config)) != nil
+            && SiteConfigFile.value(forKey: Self.siteIDConfigKey, in: config) == siteID
+            && ledger.account == account
+        guard !isKnown else { return }
+
+        do {
+            let session = try await AtprotoPutRecordClient.createSession(credentials: bluesky, transport: transport)
+            persistIdentity(did: session.did, siteID: siteID, siteDirectory: siteDirectory)
+            ledger.account = account
+            // If this is lost, the next publish signs in again.
+            try? ledger.save(to: configDirectory)
+        } catch {
+            await logError(
+                "couldn't look up the Bluesky account before the build, so this version may lack its verification links: "
+                    + error.localizedDescription,
+                source: "standardsite:\(siteID)")
+        }
+    }
+
+    /// The documents one pass writes, or why it leaves the site's records alone.
+    private enum Documents {
+        /// `skipsUnchanged`: don't rewrite a record that would come out the same.
+        case entries([StandardSiteDocumentPlan.Entry], skipsUnchanged: Bool)
+        case unavailable(reason: String)
+    }
+
+    /// The site's published documents: its content files, or its articles in EmDash.
+    private func documents(siteDirectory: URL, siteURL: URL) async -> Documents {
+        let surfaces = SiteEditingSurfaces.forSourceDirectory(siteDirectory)
+        if surfaces.externalContentEditor == .emdash {
+            do {
+                return .entries(
+                    try await EmDashArticleListing.entries(siteURL: siteURL, transport: articleTransport),
+                    skipsUnchanged: true)
+            } catch {
+                return .unavailable(reason: "couldn't read the site's articles: \(error.localizedDescription)")
+            }
+        }
+        // A package whose kind can't be read may be an EmDash site, whose files hold no articles:
+        // planning from them would take down every record it has.
+        guard surfaces.typedContent else {
+            return .unavailable(reason: "couldn't confirm where the site keeps its posts")
+        }
+        let plan = StandardSiteDocumentPlan.build(projectRoot: siteDirectory, referenceDate: now())
+        return .entries(plan.entries, skipsUnchanged: false)
+    }
+
+    /// Identifies a record's exact content. It covers the record's own references too, so another
+    /// Bluesky account gets its own copy.
+    private func fingerprint(of document: StandardSiteDocumentRecord) -> String? {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        guard let data = try? encoder.encode(document) else { return nil }
+        return POSSEStableKey.make(String(decoding: data, as: UTF8.self))
+    }
+
     private func perform(siteID: String, siteDirectory: URL, configDirectory: URL) async {
         let source = "standardsite:\(siteID)"
         guard let bluesky = credentials(siteID, configDirectory).bluesky else { return }
@@ -95,8 +178,6 @@ public actor StandardSitePublishCommand {
             )
             return
         }
-
-        let plan = StandardSiteDocumentPlan.build(projectRoot: siteDirectory, referenceDate: now())
 
         var ledger = StandardSitePublishLog.load(from: configDirectory) ?? StandardSitePublishLog()
         let config = (try? WebsiteAnalyticsAsset.loadConfig(siteDirectory: siteDirectory)) ?? ""
@@ -124,7 +205,8 @@ public actor StandardSitePublishCommand {
             fileURL: iconFileURL, label: "site icon", pdsURL: bluesky.pdsURL, session: session, source: source
         )
         let publication = StandardSitePublicationRecord(
-            name: siteName, url: siteURL.absoluteString, description: description, icon: icon
+            name: siteName, url: siteURL.absoluteString, description: description, icon: icon,
+            basicTheme: StandardSiteBasicTheme.theme(siteDirectory: siteDirectory)
         )
 
         let publicationResult: AtprotoPutRecordClient.Result
@@ -139,24 +221,38 @@ public actor StandardSitePublishCommand {
         }
         persistIdentity(did: publicationResult.did, siteID: siteID, siteDirectory: siteDirectory)
         ledger.publicationURI = publicationResult.uri
+        ledger.account = StandardSitePublishLog.accountKey(for: bluesky)
         try? ledger.save(to: configDirectory)
+
+        let entries: [StandardSiteDocumentPlan.Entry]
+        let skipsUnchanged: Bool
+        switch await documents(siteDirectory: siteDirectory, siteURL: siteURL) {
+        case .entries(let found, let skips):
+            entries = found
+            skipsUnchanged = skips
+        case .unavailable(let reason):
+            await logError("\(reason). Its existing records are unchanged; the next publish tries again.", source: source)
+            return
+        }
 
         // Debug-pane visibility into the pass as a whole (#1233), not just each record — "logs
         // are sacred, no silent drops" extends to the shape of a successful run, not only its
         // failures.
         var publishedCount = 0
         var updatedCount = 0
+        var unchangedCount = 0
         var failedCount = 0
+        var isRateLimited = false
 
         // Loaded once for the whole pass: every entry's `bskyPostRef` lookup below reads this
         // same snapshot rather than re-loading per document.
         let posseLedger = POSSESyndicationLog.load(from: configDirectory)
 
-        for entry in plan.entries {
-            let wasAlreadyPublished = ledger.entries.contains { $0.path == entry.path }
+        for entry in entries {
+            let ledgered = ledger.entries.first { $0.path == entry.path }
             let documentRkey = "anglesite-\(POSSEStableKey.make("\(siteID)\n\(entry.path)"))"
             let bskyPostRef = await resolveBskyPostRef(
-                entry: entry, siteID: siteID, siteURL: siteURL, posseLedger: posseLedger,
+                entry: entry, siteID: siteID, posseLedger: posseLedger,
                 bluesky: bluesky, session: session
             )
             let coverImage = await resolveCoverImage(
@@ -174,6 +270,11 @@ public actor StandardSitePublishCommand {
                 bskyPostRef: bskyPostRef,
                 coverImage: coverImage
             )
+            let documentFingerprint = skipsUnchanged ? fingerprint(of: document) : nil
+            if let documentFingerprint, ledgered?.fingerprint == documentFingerprint {
+                unchangedCount += 1
+                continue
+            }
             let documentResult: AtprotoPutRecordClient.Result
             do {
                 documentResult = try await AtprotoPutRecordClient.putRecord(
@@ -183,6 +284,10 @@ public actor StandardSitePublishCommand {
             } catch {
                 failedCount += 1
                 await logError("couldn't publish \(entry.path): \(error.localizedDescription)", source: source)
+                if case POSSEClientError.rejected(platform: _, status: 429) = error {
+                    isRateLimited = true
+                    break
+                }
                 continue
             }
             // The record write above already succeeded — a failure past this point is a local
@@ -190,7 +295,7 @@ public actor StandardSitePublishCommand {
             // than falling into a shared catch that would misreport a live record as unpublished.
             ledger.record(StandardSitePublishLog.Entry(
                 path: entry.path, uri: documentResult.uri,
-                publishedAt: entry.publishedAt, lastPublishedAt: now()
+                publishedAt: entry.publishedAt, lastPublishedAt: now(), fingerprint: documentFingerprint
             ))
             do {
                 try ledger.save(to: configDirectory)
@@ -202,7 +307,7 @@ public actor StandardSitePublishCommand {
                 )
                 continue
             }
-            if wasAlreadyPublished {
+            if ledgered != nil {
                 updatedCount += 1
                 await logCenter.append(
                     source: source, stream: .stdout,
@@ -217,14 +322,27 @@ public actor StandardSitePublishCommand {
             }
         }
 
+        // Every further write would be refused too, deletions included.
+        if isRateLimited {
+            // Only a pass that skips unchanged records picks up where this one stopped. A site
+            // whose posts are files starts from the first post every time.
+            let outcome = skipsUnchanged
+                ? "the next publish writes the rest"
+                : "the remaining posts weren't written this time"
+            await logCenter.append(
+                source: source, stream: .stdout,
+                text: "standardsite: the account reached its limit on record writes for now; \(outcome)"
+            )
+        }
+
         // Unpublish (v1.1, #1234): a ledgered document whose path no longer appears in the
         // current plan means its source post was deleted, or renamed — deterministic rkeys are
         // keyed on path, so a rename orphans the old record the same way a deletion does (see the
         // design doc's open questions). Diff first, delete after, so a `deleteRecord` failure
         // leaves the ledger entry in place for the next pass to retry rather than losing track of
         // a record that's still live.
-        let currentPaths = Set(plan.entries.map(\.path))
-        let staleEntries = ledger.entries.filter { !currentPaths.contains($0.path) }
+        let currentPaths = Set(entries.map(\.path))
+        let staleEntries = isRateLimited ? [] : ledger.entries.filter { !currentPaths.contains($0.path) }
         var unpublishedCount = 0
         for staleEntry in staleEntries {
             guard let rkey = staleEntry.uri.split(separator: "/").last else { continue }
@@ -254,10 +372,10 @@ public actor StandardSitePublishCommand {
             )
         }
 
-        // No per-document "skipped" bucket here on purpose: deterministic rkeys mean every
-        // eligible document is always re-put ("updates are free," per the design doc), so each
-        // plan entry lands in exactly one of the three counts above. A document being excluded
-        // from `plan.entries` in the first place (draft, future-dated) isn't a skip *this pass*
+        // A site whose articles are files has no "unchanged" count on purpose: deterministic rkeys
+        // mean every eligible document is always re-put ("updates are free," per the design doc),
+        // so each entry lands in exactly one of the other counts. A document being excluded
+        // from the entries in the first place (draft, future-dated) isn't a skip *this pass*
         // made — `StandardSiteDocumentPlan` never considered it eligible to begin with. The one
         // real skip concept — the whole pass not running at all — gets its own distinct log line
         // above ("skipped — ...") rather than a count folded into this summary.
@@ -265,13 +383,14 @@ public actor StandardSitePublishCommand {
             source: source, stream: .stdout,
             text: "standardsite: done — published \(publishedCount), updated \(updatedCount), "
                 + "unpublished \(unpublishedCount), failed \(failedCount)"
+                + (skipsUnchanged ? ", unchanged \(unchangedCount)" : "")
         )
     }
 
     /// Resolves the strong reference to link `entry`'s document to the Bluesky post it was
     /// cross-posted as (v1.1, #1234), or `nil` when there is none yet. Independent of
     /// `POSSESyndicationCommand`/`BlueskyPOSSEClient` by design: both this pass and POSSE derive
-    /// the same deterministic Bluesky rkey from the same site + canonical URL inputs (see
+    /// the same deterministic Bluesky rkey from the same site + ledgered URL inputs (see
     /// ``POSSEStableKey``), and both authenticate the same Bluesky account, so the post's at-URI
     /// is computable without any coordination — only its `cid` needs a lookup. Because
     /// `publishStandardSite` runs *before* `syndicate` in `runPostDeploySequencing`, the earliest
@@ -280,16 +399,14 @@ public actor StandardSitePublishCommand {
     private func resolveBskyPostRef(
         entry: StandardSiteDocumentPlan.Entry,
         siteID: String,
-        siteURL: URL,
         posseLedger: POSSESyndicationLog?,
         bluesky: POSSECredentials.Bluesky,
         session: AtprotoPutRecordClient.Session
     ) async -> AtprotoPutRecordClient.StrongRef? {
-        guard let posseLedger,
-              let canonicalURL = URL(string: entry.path, relativeTo: siteURL)?.absoluteURL,
-              posseLedger.contains(canonicalURL: canonicalURL, platform: "bluesky")
-        else { return nil }
-        let rkey = "anglesite-\(POSSEStableKey.make("\(siteID)\n\(canonicalURL.absoluteString)\nbluesky"))"
+        // The key was made from the address the post was sent with, so it comes from the ledger and
+        // not from the site's address today (#2602).
+        guard let posted = posseLedger?.entry(path: entry.path, platform: "bluesky") else { return nil }
+        let rkey = "anglesite-\(POSSEStableKey.make("\(siteID)\n\(posted.canonicalURL.absoluteString)\nbluesky"))"
         // Best-effort: a lookup failure (network hiccup, the post since deleted) just means no
         // linkage this pass, not a publish failure — the next pass tries again.
         guard let ref = try? await AtprotoPutRecordClient.getRecord(
@@ -363,9 +480,10 @@ public actor StandardSitePublishCommand {
         }
     }
 
-    /// Persists the session DID and site UUID into `.site-config` (`ATPROTO_DID`/`ATPROTO_SITE_ID`)
-    /// on first successful publish — needed by increment 2's build-time well-known/link-tag
-    /// emission, which must reconstruct `POSSEStableKey`-style rkeys with no network. Best-effort,
+    /// Persists the session DID and site UUID into `.site-config` (`ATPROTO_DID`/`ATPROTO_SITE_ID`),
+    /// before the build and again on a successful publish — needed by increment 2's build-time
+    /// well-known/link-tag emission, which must reconstruct `POSSEStableKey`-style rkeys with no
+    /// network. Best-effort,
     /// like every other write-through call site — a write failure must never turn a successful
     /// publish pass into a failed one. Each key is skipped once its recorded value already
     /// matches, mirroring `DeployCommand.persistWorkerDeployed`'s idempotent-write shape.

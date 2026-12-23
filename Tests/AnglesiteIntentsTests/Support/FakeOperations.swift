@@ -15,6 +15,7 @@ import Foundation
 /// single `FakeOperations` across concurrent tasks would race silently — don't.
 final class FakeOperations: SiteOperationsService, @unchecked Sendable {
     var sites: [String: SiteStore.Site] = [:]
+    var earlierVersion: EarlierVersionOnShow?
     var deployResult: DeployCommand.Result = .failed(reason: "unstubbed deploy", exitCode: nil)
     var backupResult: BackupCommand.Result = .failed(reason: "unstubbed backup", exitCode: nil)
     var auditResult: AuditCommand.Result = .failed(reason: "unstubbed audit", exitCode: nil, logTail: [])
@@ -33,6 +34,8 @@ final class FakeOperations: SiteOperationsService, @unchecked Sendable {
         siteCalls.append(id)
         return sites[id]
     }
+
+    func earlierVersionOnShow(site: SiteStore.Site) async -> EarlierVersionOnShow? { earlierVersion }
 
     func deploy(site: SiteStore.Site, onProgress: ProgressHandler?) async -> DeployCommand.Result {
         deployCalls.append(site)
