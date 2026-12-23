@@ -59,6 +59,12 @@ private struct StubTLSCertificateProbe: TLSCertificateProbing {
     func probe(host: String) async -> TLSCertificateResult { result }
 }
 
+/// Answers each host with where it leads, or "don't know"; no request is ever sent (#1994).
+private struct StubLandingAddressProbe: LandingAddressProbing {
+    var landings: [String: String] = [:]
+    func landingHost(from host: String) async -> String? { landings[host] }
+}
+
 /// `.timeLimit`: see #1349 — the full `AnglesiteAppTests` target has hung indefinitely under
 /// local machine contention (many concurrent `swift test` runs oversubscribing the cooperative
 /// thread pool), with this suite one of the observed stall points. A wedged test now fails as an
@@ -89,7 +95,7 @@ struct DomainConfigAuditModelTests {
         defer { cfToken.release() }
         let (site, cleanup) = try tempSite()
         defer { cleanup() }
-        let model = DomainConfigAuditModel(reader: StubCloudflareReader(), writer: StubCloudflareWriter(), keychain: keychain, certificateProbe: StubTLSCertificateProbe())
+        let model = DomainConfigAuditModel(reader: StubCloudflareReader(), writer: StubCloudflareWriter(), keychain: keychain, certificateProbe: StubTLSCertificateProbe(), landingProbe: StubLandingAddressProbe())
         model.configure(site: site)
 
         model.runAudit()
@@ -110,7 +116,7 @@ struct DomainConfigAuditModelTests {
         let declared = DomainConfig(domain: .init(hostname: "example.com"))
         let (site, cleanup) = try tempSite(declaring: declared)
         defer { cleanup() }
-        let model = DomainConfigAuditModel(reader: StubCloudflareReader(zoneID: nil), writer: StubCloudflareWriter(), keychain: keychain, certificateProbe: StubTLSCertificateProbe())
+        let model = DomainConfigAuditModel(reader: StubCloudflareReader(zoneID: nil), writer: StubCloudflareWriter(), keychain: keychain, certificateProbe: StubTLSCertificateProbe(), landingProbe: StubLandingAddressProbe())
         model.configure(site: site)
 
         model.runAudit()
@@ -134,7 +140,7 @@ struct DomainConfigAuditModelTests {
         let (site, cleanup) = try tempSite()
         defer { cleanup() }
         try Data("{ not json".utf8).write(to: site.sourceDirectory.appendingPathComponent("anglesite.json"))
-        let model = DomainConfigAuditModel(reader: StubCloudflareReader(), writer: StubCloudflareWriter(), keychain: keychain, certificateProbe: StubTLSCertificateProbe())
+        let model = DomainConfigAuditModel(reader: StubCloudflareReader(), writer: StubCloudflareWriter(), keychain: keychain, certificateProbe: StubTLSCertificateProbe(), landingProbe: StubLandingAddressProbe())
         model.configure(site: site)
 
         model.runAudit()
@@ -157,7 +163,7 @@ struct DomainConfigAuditModelTests {
         defer { cleanup() }
         let reader = StubCloudflareReader(zoneID: "z1")
         reader.resolveZoneIDError = CloudflareError.unauthorized
-        let model = DomainConfigAuditModel(reader: reader, writer: StubCloudflareWriter(), keychain: keychain, certificateProbe: StubTLSCertificateProbe())
+        let model = DomainConfigAuditModel(reader: reader, writer: StubCloudflareWriter(), keychain: keychain, certificateProbe: StubTLSCertificateProbe(), landingProbe: StubLandingAddressProbe())
         model.configure(site: site)
 
         model.runAudit()
@@ -181,7 +187,7 @@ struct DomainConfigAuditModelTests {
         defer { cleanup() }
         let reader = StubCloudflareReader(zoneID: "z1")
         reader.resolveZoneIDError = CloudflareError.http(status: 404)
-        let model = DomainConfigAuditModel(reader: reader, writer: StubCloudflareWriter(), keychain: keychain, certificateProbe: StubTLSCertificateProbe())
+        let model = DomainConfigAuditModel(reader: reader, writer: StubCloudflareWriter(), keychain: keychain, certificateProbe: StubTLSCertificateProbe(), landingProbe: StubLandingAddressProbe())
         model.configure(site: site)
 
         model.runAudit()
@@ -204,7 +210,7 @@ struct DomainConfigAuditModelTests {
         let declared = DomainConfig(domain: .init(hostname: "example.com"), dns: .init(managedRecords: [record]))
         let (site, cleanup) = try tempSite(declaring: declared)
         defer { cleanup() }
-        let model = DomainConfigAuditModel(reader: StubCloudflareReader(zoneID: "z1"), writer: StubCloudflareWriter(), keychain: keychain, certificateProbe: StubTLSCertificateProbe())
+        let model = DomainConfigAuditModel(reader: StubCloudflareReader(zoneID: "z1"), writer: StubCloudflareWriter(), keychain: keychain, certificateProbe: StubTLSCertificateProbe(), landingProbe: StubLandingAddressProbe())
         model.configure(site: site)
         model.runAudit()
         try await waitUntil("the audit to finish") { !model.isRunning }
@@ -234,7 +240,7 @@ struct DomainConfigAuditModelTests {
         defer { cleanup() }
         let reader = StubCloudflareReader(zoneID: "z1")
         reader.resolveZoneIDError = URLError(.notConnectedToInternet)
-        let model = DomainConfigAuditModel(reader: reader, writer: StubCloudflareWriter(), keychain: keychain, certificateProbe: StubTLSCertificateProbe())
+        let model = DomainConfigAuditModel(reader: reader, writer: StubCloudflareWriter(), keychain: keychain, certificateProbe: StubTLSCertificateProbe(), landingProbe: StubLandingAddressProbe())
         model.configure(site: site)
 
         model.runAudit()
@@ -261,7 +267,7 @@ struct DomainConfigAuditModelTests {
         let declared = DomainConfig(domain: .init(hostname: "example.com"))
         let (site, cleanup) = try tempSite(declaring: declared)
         defer { cleanup() }
-        let model = DomainConfigAuditModel(reader: StubCloudflareReader(), writer: StubCloudflareWriter(), keychain: InMemorySecretStore(), certificateProbe: StubTLSCertificateProbe())
+        let model = DomainConfigAuditModel(reader: StubCloudflareReader(), writer: StubCloudflareWriter(), keychain: InMemorySecretStore(), certificateProbe: StubTLSCertificateProbe(), landingProbe: StubLandingAddressProbe())
         model.configure(site: site)
 
         model.runAudit()
@@ -288,7 +294,7 @@ struct DomainConfigAuditModelTests {
         // Token available for the audit step, so phase reaches `.results` with a non-empty plan —
         // reconcile()'s own guard requires that starting phase. Claimed explicitly via the shared
         // coordinator (#1211 review) rather than relying on ambient/leaked env state.
-        let model = DomainConfigAuditModel(reader: StubCloudflareReader(zoneID: "z1"), writer: StubCloudflareWriter(), keychain: InMemorySecretStore(), certificateProbe: StubTLSCertificateProbe())
+        let model = DomainConfigAuditModel(reader: StubCloudflareReader(zoneID: "z1"), writer: StubCloudflareWriter(), keychain: InMemorySecretStore(), certificateProbe: StubTLSCertificateProbe(), landingProbe: StubLandingAddressProbe())
         model.configure(site: site)
         let auditToken = await CloudflareAPITokenTestEnvironment.shared.claimSet()
         model.runAudit()
@@ -324,7 +330,7 @@ struct DomainConfigAuditModelTests {
         let (site, cleanup) = try tempSite(declaring: declared)
         defer { cleanup() }
         let reader = StubCloudflareReader(zoneID: "z1", state: StubCloudflareReader.cleanState, records: [])
-        let model = DomainConfigAuditModel(reader: reader, writer: StubCloudflareWriter(), keychain: keychain, certificateProbe: StubTLSCertificateProbe())
+        let model = DomainConfigAuditModel(reader: reader, writer: StubCloudflareWriter(), keychain: keychain, certificateProbe: StubTLSCertificateProbe(), landingProbe: StubLandingAddressProbe())
         model.configure(site: site)
 
         model.runAudit()
@@ -355,7 +361,7 @@ struct DomainConfigAuditModelTests {
         let model = DomainConfigAuditModel(
             reader: StubCloudflareReader(zoneID: "z1"), writer: StubCloudflareWriter(),
             keychain: keychain, resolutionProbe: probe,
-            certificateProbe: StubTLSCertificateProbe())
+            certificateProbe: StubTLSCertificateProbe(), landingProbe: StubLandingAddressProbe())
         model.configure(site: site)
 
         model.runAudit()
@@ -382,7 +388,7 @@ struct DomainConfigAuditModelTests {
         let model = DomainConfigAuditModel(
             reader: StubCloudflareReader(zoneID: "z1"), writer: StubCloudflareWriter(),
             keychain: keychain, resolutionProbe: StubDomainResolutionProbe(),
-            certificateProbe: StubTLSCertificateProbe())
+            certificateProbe: StubTLSCertificateProbe(), landingProbe: StubLandingAddressProbe())
         model.configure(site: site)
 
         model.runAudit()
@@ -406,7 +412,7 @@ struct DomainConfigAuditModelTests {
         let model = DomainConfigAuditModel(
             reader: StubCloudflareReader(zoneID: "z1"), writer: StubCloudflareWriter(),
             keychain: keychain, resolutionProbe: StubDomainResolutionProbe(),
-            certificateProbe: StubTLSCertificateProbe(result: .problem(.expired)))
+            certificateProbe: StubTLSCertificateProbe(result: .problem(.expired)), landingProbe: StubLandingAddressProbe())
         model.configure(site: site)
 
         model.runAudit()
@@ -431,7 +437,7 @@ struct DomainConfigAuditModelTests {
         let (site, cleanup) = try tempSite(declaring: declared)
         defer { cleanup() }
         let writer = StubCloudflareWriter()
-        let model = DomainConfigAuditModel(reader: StubCloudflareReader(zoneID: "z1"), writer: writer, keychain: keychain, certificateProbe: StubTLSCertificateProbe())
+        let model = DomainConfigAuditModel(reader: StubCloudflareReader(zoneID: "z1"), writer: writer, keychain: keychain, certificateProbe: StubTLSCertificateProbe(), landingProbe: StubLandingAddressProbe())
         model.configure(site: site)
 
         model.runAudit()
@@ -463,7 +469,7 @@ struct DomainConfigAuditModelTests {
         let model = DomainConfigAuditModel(
             reader: StubCloudflareReader(zoneID: "z1"), writer: StubCloudflareWriter(),
             keychain: keychain, servedHeadersProbe: probe,
-            certificateProbe: StubTLSCertificateProbe())
+            certificateProbe: StubTLSCertificateProbe(), landingProbe: StubLandingAddressProbe())
         model.configure(site: site)
 
         model.runAudit()
@@ -481,6 +487,35 @@ struct DomainConfigAuditModelTests {
     }
 
     @MainActor
+    @Test("runAudit() reports a www address that doesn't lead to the declared domain")
+    func runAuditFlagsOtherAddress() async throws {
+        let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimSet()
+        defer { cfToken.release() }
+        let (site, cleanup) = try tempSite(declaring: DomainConfig(domain: .init(hostname: "example.com")))
+        defer { cleanup() }
+        try "DOMAIN=example.com\nCF_DOMAIN_ATTACHED=example.com\n".write(
+            to: site.sourceDirectory.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
+        let model = DomainConfigAuditModel(
+            reader: StubCloudflareReader(zoneID: "z1"), writer: StubCloudflareWriter(), keychain: keychain,
+            resolutionProbe: StubDomainResolutionProbe(resultsByHost: ["example.com": .resolved, "www.example.com": .resolved]),
+            servedHeadersProbe: StubServedHeadersProbe(headers: [:]),
+            certificateProbe: StubTLSCertificateProbe(),
+            landingProbe: StubLandingAddressProbe(
+                landings: ["example.com": "example.com", "www.example.com": "www.example.com"]))
+        model.configure(site: site)
+
+        model.runAudit()
+        try await waitUntil("the audit to finish") { !model.isRunning }
+
+        guard case .results(let findings, let plan, _, _) = model.phase else {
+            Issue.record("expected .results, got \(model.phase)")
+            return
+        }
+        #expect(findings.map(\.title) == ["www doesn't lead to your main address"])
+        #expect(plan.isEmpty)
+    }
+
+    @MainActor
     @Test("runAudit() skips the served-headers check on GitHub Pages")
     func runAuditSkipsServedHeadersCheckOnGitHubPages() async throws {
         let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimSet()
@@ -493,7 +528,7 @@ struct DomainConfigAuditModelTests {
         let model = DomainConfigAuditModel(
             reader: StubCloudflareReader(zoneID: "z1"), writer: StubCloudflareWriter(),
             keychain: keychain, servedHeadersProbe: probe,
-            certificateProbe: StubTLSCertificateProbe())
+            certificateProbe: StubTLSCertificateProbe(), landingProbe: StubLandingAddressProbe())
         model.configure(site: site)
 
         model.runAudit()
@@ -519,7 +554,7 @@ struct DomainConfigAuditModelTests {
     @Test("openSheet() resets phase")
     func openSheetResets() {
         // No CloudflareAPITokenTestEnvironment claim needed: openSheet() never calls apiToken().
-        let model = DomainConfigAuditModel(reader: StubCloudflareReader(), writer: StubCloudflareWriter(), keychain: keychain, certificateProbe: StubTLSCertificateProbe())
+        let model = DomainConfigAuditModel(reader: StubCloudflareReader(), writer: StubCloudflareWriter(), keychain: keychain, certificateProbe: StubTLSCertificateProbe(), landingProbe: StubLandingAddressProbe())
         model.openSheet()
         #expect(model.sheetPresented == true)
         #expect(model.phase == .idle)
@@ -529,7 +564,7 @@ struct DomainConfigAuditModelTests {
     @Test("dismissSheet() clears the presented flag")
     func dismissSheetClearsPresented() {
         // No CloudflareAPITokenTestEnvironment claim needed: neither method calls apiToken().
-        let model = DomainConfigAuditModel(reader: StubCloudflareReader(), writer: StubCloudflareWriter(), keychain: keychain, certificateProbe: StubTLSCertificateProbe())
+        let model = DomainConfigAuditModel(reader: StubCloudflareReader(), writer: StubCloudflareWriter(), keychain: keychain, certificateProbe: StubTLSCertificateProbe(), landingProbe: StubLandingAddressProbe())
         model.openSheet()
         model.dismissSheet()
         #expect(model.sheetPresented == false)
@@ -549,7 +584,7 @@ struct DomainConfigAuditModelTests {
         let declared = DomainConfig(domain: .init(hostname: "example.com"))
         let (site, cleanup) = try tempSite(declaring: declared)
         defer { cleanup() }
-        let model = DomainConfigAuditModel(reader: reader, writer: StubCloudflareWriter(), keychain: keychain, certificateProbe: StubTLSCertificateProbe())
+        let model = DomainConfigAuditModel(reader: reader, writer: StubCloudflareWriter(), keychain: keychain, certificateProbe: StubTLSCertificateProbe(), landingProbe: StubLandingAddressProbe())
         model.configure(site: site)
 
         model.runAudit()
@@ -578,7 +613,7 @@ struct DomainConfigAuditModelTests {
         let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimSet()
         defer { cfToken.release() }
         let reader = ControllableReader()
-        let model = DomainConfigAuditModel(reader: reader, writer: StubCloudflareWriter(), keychain: keychain, certificateProbe: StubTLSCertificateProbe())
+        let model = DomainConfigAuditModel(reader: reader, writer: StubCloudflareWriter(), keychain: keychain, certificateProbe: StubTLSCertificateProbe(), landingProbe: StubLandingAddressProbe())
 
         let staleDeclared = DomainConfig(domain: .init(hostname: "stale.example"))
         let (staleSite, staleCleanup) = try tempSite(declaring: staleDeclared)
