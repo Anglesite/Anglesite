@@ -24,6 +24,8 @@ struct DeployDrawerView: View {
     /// by `SiteWindow`. Threaded as a closure (matching `AuditSheetView`'s `onRunAgain`) rather than
     /// reaching into `SiteWindowModel` directly, since this view is only ever handed `DeployModel`.
     let onConnectDomain: () -> Void
+    /// Opens Site Settings on the Social tab, where the owner signs in to Bluesky again (#1485).
+    let onOpenSocialSettings: () -> Void
     /// Whether the raw log is on screen. Off by default; the owner opens it with Show Details.
     @State private var showsDetails = false
 
@@ -132,6 +134,16 @@ struct DeployDrawerView: View {
                     Text("Couldn't enable Markdown for Agents for \(hostname) — often a Cloudflare plan limit (Pro plan or higher). See the debug log for details.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                }
+                if case .succeeded = model.phase, model.skippedBluesky {
+                    HStack(spacing: 4) {
+                        Text("Bluesky was skipped. Sign in there again, and your next publish sends what was skipped.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Button("Open Social Settings") { onOpenSocialSettings() }
+                            .buttonStyle(.link)
+                            .font(.caption)
+                    }
                 }
                 // First-publish nudge (#1180): shown exactly once, on the deploy that flips
                 // `SiteSettings.workerDeployed` from unset to set (#1960). `wasFirstDeploy`

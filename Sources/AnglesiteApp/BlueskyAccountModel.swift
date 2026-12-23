@@ -14,8 +14,10 @@ final class BlueskyAccountModel {
         case notConnected
         case connected(name: String)
         /// The server ended the sign-in. The account stays the site's, so publishing reports the
-        /// problem instead of quietly leaving Bluesky out.
+        /// problem (`DeployModel.skippedBluesky`) instead of quietly leaving Bluesky out.
         case signInEnded(name: String)
+        /// There is a sign-in, but it can't be read. Publishing leaves Bluesky out.
+        case signInUnreadable
         /// The older credential. It keeps working until the owner signs in or removes it.
         case appPassword(name: String)
     }
@@ -24,6 +26,8 @@ final class BlueskyAccountModel {
     /// The account field: a handle, typed or pasted.
     var account = ""
     private(set) var isSigningIn = false
+    /// Whether the owner has signed in and the sign-in is being stored: too late to cancel.
+    private(set) var isSaving = false
     /// Shown while a sign-in stays silent, for when macOS opened no window (#1951).
     private(set) var hint: String?
     private(set) var failure: OwnerFacingCopy.Failure?
@@ -79,18 +83,22 @@ final class BlueskyAccountModel {
             status = .notConnected
             return
         }
-        if let session = (try? store.readATProtoOAuthSession(siteID: siteID)) ?? nil {
-            status = session.needsSignIn
-                ? .signInEnded(name: session.displayName) : .connected(name: session.displayName)
-        } else if let bluesky = credentials(siteID, configDirectory).bluesky {
-            status = .appPassword(name: bluesky.identifier)
-        } else {
-            status = .notConnected
+        do {
+            if let session = try store.readATProtoOAuthSession(siteID: siteID) {
+                status = session.needsSignIn
+                    ? .signInEnded(name: session.displayName) : .connected(name: session.displayName)
+            } else if let bluesky = credentials(siteID, configDirectory).bluesky {
+                status = .appPassword(name: bluesky.identifier)
+            } else {
+                status = .notConnected
+            }
+        } catch {
+            status = .signInUnreadable
         }
         if account.isEmpty {
             switch status {
             case .signInEnded(let name), .appPassword(let name): account = name
-            case .notConnected, .connected: break
+            case .notConnected, .connected, .signInUnreadable: break
             }
         }
     }
@@ -111,21 +119,27 @@ final class BlueskyAccountModel {
         let flow = signInFlow
         let timeout = timeout
         let stallHintDelay = stallHintDelay
-        task = Task { [weak self] in
+        // Holds this model until the run ends: opening a page in the window releases the settings
+        // editor, and a sign-in that the owner then finishes must still be stored. The timeout
+        // bounds it.
+        task = Task {
             do {
                 let session = try await SignInDeadline.run(
                     timeout: timeout, stallAfter: stallHintDelay,
-                    onStall: { [weak self] in await self?.showStallHint(for: mine) },
+                    onStall: { await self.showStallHint(for: mine) },
                     operation: { try await flow.run(identifier: identifier) })
-                try await self?.finish(session, siteID: siteID, for: mine)
+                try await self.finish(session, siteID: siteID, for: mine)
             } catch {
-                await self?.fail(error, identifier: identifier, for: mine)
+                await self.fail(error, identifier: identifier, for: mine)
             }
         }
     }
 
     /// Cancel: closes the system sign-in window too (see `CloudflareOAuthSignIn.defaultPresenter`).
+    /// Does nothing once the sign-in is being stored, so the box can't say "Not Connected" about
+    /// an account that the next publish would post to.
     func cancel() {
+        guard !isSaving else { return }
         endRun()
         task?.cancel()
         task = nil
@@ -157,6 +171,7 @@ final class BlueskyAccountModel {
     private func endRun() {
         generation += 1
         isSigningIn = false
+        isSaving = false
         hint = nil
     }
 
@@ -166,9 +181,13 @@ final class BlueskyAccountModel {
     }
 
     private func finish(_ session: ATProtoOAuthSession, siteID: String, for run: Int) async throws {
-        guard run == generation else { return }
+        guard run == generation else {
+            // Canceled just as the server granted it.
+            await sessions.discard(session)
+            return
+        }
+        isSaving = true
         try await sessions.save(session, siteID: siteID, in: store)
-        guard run == generation else { return }
         endRun()
         account = ""
         load()

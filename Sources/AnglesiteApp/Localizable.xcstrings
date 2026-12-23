@@ -751,6 +751,9 @@
     "Anglesite" : {
 
     },
+    "Anglesite can't read this sign-in" : {
+
+    },
     "Anglesite Debug" : {
 
     },
@@ -1914,6 +1917,9 @@
 
     },
     "Bluesky handle" : {
+
+    },
+    "Bluesky was skipped. Sign in there again, and your next publish sends what was skipped." : {
 
     },
     "Body" : {
@@ -5314,6 +5320,9 @@
     "Open Site…" : {
 
     },
+    "Open Social Settings" : {
+
+    },
     "Open Source Acknowledgments…" : {
 
     },
@@ -5841,6 +5850,9 @@
 
     },
     "Publishing resumed" : {
+
+    },
+    "Publishing skips Bluesky for now. Sign in again to replace the sign-in stored on this Mac." : {
 
     },
     "Publishing stopped" : {

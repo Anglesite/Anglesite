@@ -74,6 +74,10 @@ final class DeployModel {
     /// deploy's `onMarkdownForAgents` observer. `nil` before any deploy has completed this
     /// session, or when the deploy never confirmed a custom domain (no zone to apply it to).
     private(set) var markdownForAgentsStatus: MarkdownForAgentsCommand.Result?
+    /// Whether the most recent successful publish left Bluesky out because the owner must sign in
+    /// there again (#1485). Bluesky ends each sign-in after about two weeks, and the site itself
+    /// publishes normally, so without this only the Debug pane would say it.
+    private(set) var skippedBluesky = false
     /// Whether the deploy currently in flight (or most recently completed) is this site's first
     /// successful publish — captured from `SiteSettings.workerDeployed` *before* the
     /// deploy pipeline runs (#1180), so it reflects the site's history going into this attempt,
@@ -1259,6 +1263,11 @@ final class DeployModel {
         (try? LicensingStore(sourceDirectory: siteDirectory).load())?.licenseChosen ?? false
     }
 
+    /// Reads without a Keychain prompt: this only decides what to show.
+    private func blueskyNeedsSignIn(siteID: String) -> Bool {
+        keychain.withoutUserInteraction.needsBlueskySignIn(siteID: siteID)
+    }
+
     /// Set `phase` and notify the transition hook. All of `runDeploy`'s phase changes route
     /// through here; the synchronous pre-Task `.running` set in `deploy(...)` intentionally does
     /// not (it exists only to close a re-entrancy race and is immediately superseded by
@@ -1306,6 +1315,8 @@ final class DeployModel {
         // may have moved on if a second `runDeploy` call started concurrently (see guard below).
         let myGeneration = summarizationGeneration
         drawerPresented = presentation == .foreground
+        skippedBluesky = false
+        let blueskyNeededSignIn = blueskyNeedsSignIn(siteID: siteID)
         blockedPresented = false
         domainConflictPresented = false
         domainConfigDriftPresented = false
@@ -1806,6 +1817,11 @@ final class DeployModel {
             lastPublished = await PublishStatus.recordPublished(url: displayURL, configDirectory: configDirectory)
             hasPublishedBefore = true
             storedBlocked = nil
+            // Set before the transition, which posts the completion notice.
+            skippedBluesky = blueskyNeedsSignIn(siteID: siteID)
+            // A background publish shows no drawer. When this is the one that found out that the
+            // sign-in has ended, show it once; the ones after it would only repeat the news.
+            if skippedBluesky, !blueskyNeededSignIn { drawerPresented = true }
             transition(siteID: siteID, to: .succeeded(url: displayURL, duration: duration))
             // An EmDash site renders its pages on request, so it has no built pages to weigh.
             if onPageWeights != nil, !resolvedTarget.rendersOnServer,

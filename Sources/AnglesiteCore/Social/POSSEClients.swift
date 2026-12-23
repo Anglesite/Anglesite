@@ -293,7 +293,8 @@ public enum AtprotoPutRecordClient {
     /// convenience method opens a new one every time.
     ///
     /// - Throws: ``POSSEClientError`` for a bad endpoint, non-2xx status, or undecodable body;
-    ///   ``ATProtoOAuthError/sessionExpired`` when the owner must sign in to Bluesky again.
+    ///   ``ATProtoOAuthError/sessionExpired`` when the owner must sign in to Bluesky again,
+    ///   or ``ATProtoOAuthError/storedSignInUnreadable(_:)``.
     public static func createSession(
         credentials: POSSECredentials.Bluesky,
         transport: POSSEHTTPTransport
@@ -315,6 +316,8 @@ public enum AtprotoPutRecordClient {
             _ = try await account.session()
             return Session(
                 did: account.did, profile: account.did, authorization: .dpop(ATProtoDPoPAuthorizer(account: account)))
+        case .unavailable(let error):
+            throw error
         }
     }
 

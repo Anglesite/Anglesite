@@ -28,6 +28,9 @@ public struct POSSECredentials: Equatable, Sendable {
             case appPassword(String)
             /// The site's Bluesky sign-in (#1485), limited to ``ATProtoOAuthScope``.
             case oauth(ATProtoOAuthAccount)
+            /// There is a sign-in, but it can't be read. Every login fails with this error, so
+            /// each pass logs the reason and publishes nothing.
+            case unavailable(ATProtoOAuthError)
         }
 
         /// The PDS origin XRPC calls are resolved against; `https://bsky.social` for almost
@@ -49,6 +52,13 @@ public struct POSSECredentials: Equatable, Sendable {
             self.pdsURL = pdsURL
             self.identifier = account.did
             self.authentication = .oauth(account)
+        }
+
+        /// An account whose stored sign-in can't be read. The address is never used.
+        init(unavailable error: ATProtoOAuthError, pdsURL: URL) {
+            self.pdsURL = pdsURL
+            self.identifier = "unavailable"
+            self.authentication = .unavailable(error)
         }
     }
 
@@ -78,7 +88,9 @@ public enum POSSECredentialResolver {
     ///
     /// For Bluesky, the site's sign-in wins over an app password, also after the server has ended
     /// it: the passes then report that the owner must sign in again. Falling back would publish
-    /// with a wider credential than the owner chose last, and perhaps to another account.
+    /// with a wider credential than the owner chose last, and perhaps to another account. For the
+    /// same reason a sign-in that can't be read leaves Bluesky out: the app password counts only
+    /// when there is no sign-in at all.
     public static func provider(
         secretStore: any SecretStore = PlatformSecretStore.make(),
         environment: [String: String] = ProcessInfo.processInfo.environment,
@@ -100,11 +112,17 @@ public enum POSSECredentialResolver {
                 mastodon = nil
             }
 
-            if let session = (try? secretStore.readATProtoOAuthSession(siteID: siteID)) ?? nil {
-                let account = ATProtoOAuthAccount(
-                    siteID: siteID, did: session.did, store: secretStore, sessions: blueskySessions)
+            do {
+                if let session = try secretStore.readATProtoOAuthSession(siteID: siteID) {
+                    let account = ATProtoOAuthAccount(
+                        siteID: siteID, did: session.did, store: secretStore, sessions: blueskySessions)
+                    return POSSECredentials(
+                        mastodon: mastodon, bluesky: .init(pdsURL: session.pdsURL, account: account))
+                }
+            } catch {
+                let reason = (error as? ATProtoOAuthError) ?? .storedSignInUnreadable(error.localizedDescription)
                 return POSSECredentials(
-                    mastodon: mastodon, bluesky: .init(pdsURL: session.pdsURL, account: account))
+                    mastodon: mastodon, bluesky: httpURL(defaultPDS).map { .init(unavailable: reason, pdsURL: $0) })
             }
 
             let blueskyIdentifier = nonBlank(settings.blueskyIdentifier)
@@ -115,7 +133,7 @@ public enum POSSECredentialResolver {
                 ?? nonBlank(environment["ANGLESITE_BLUESKY_APP_PASSWORD"])
             let pdsString = nonBlank(settings.blueskyPDSURL)
                 ?? nonBlank(environment["ANGLESITE_BLUESKY_PDS_URL"])
-                ?? "https://bsky.social"
+                ?? defaultPDS
             let bluesky: POSSECredentials.Bluesky?
             if let blueskyIdentifier, let blueskyPassword, let pdsURL = httpURL(pdsString) {
                 bluesky = .init(pdsURL: pdsURL, identifier: blueskyIdentifier, appPassword: blueskyPassword)
@@ -125,6 +143,8 @@ public enum POSSECredentialResolver {
             return POSSECredentials(mastodon: mastodon, bluesky: bluesky)
         }
     }
+
+    private static let defaultPDS = "https://bsky.social"
 
     private static func nonBlank(_ value: String?) -> String? {
         guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {

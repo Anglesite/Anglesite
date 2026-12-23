@@ -18,7 +18,7 @@ changed; where it differs from the text after it, "As built" is right.
 | Topic | What was built | Why |
 |---|---|---|
 | Onboarding UI | `BlueskyAccountBox` + `BlueskyAccountModel`, in Site Settings ▸ Social: a handle field and **Sign In…**. The sequence is `ATProtoOAuthSignIn` in `AnglesiteCore` | There was no screen for a Bluesky account before; an app password could only come from an environment variable or a hand-made Keychain entry |
-| App passwords | Still honored while the site has no sign-in, like Cloudflare's pasted token. A sign-in wins, **also after the server has ended it**. Neither one removes the other | Falling back would publish with a wider credential than the owner chose last, perhaps to another account |
+| App passwords | Still honored while the site has no sign-in, like Cloudflare's pasted token. A sign-in wins, **also after the server has ended it**. Neither one removes the other | Falling back would publish with a wider credential than the owner chose last, perhaps to another account. A stored sign-in that can't be read also leaves Bluesky out; the app password counts only when there is no sign-in at all |
 | Session storage | One Keychain entry per site (`SecretAccounts.atprotoOAuthSession(siteID:)`) that holds the tokens, the DPoP key, and the non-secret fields. Replaces component 6's three entries, which nothing used yet | A refresh token works once. With separate writes, a crash between them pairs a used token with a new one. It also keeps the account off a second Mac that opens the package from iCloud without the Keychain |
 | Refresh | `ATProtoOAuthSessions`, an actor: one refresh per site at a time, in a task that a cancelled publish can't stop | Three publish passes and several windows share a sign-in, and a server may end a sign-in whose refresh token it sees twice |
 | Refresh failure | Only `invalid_grant` is `.sessionExpired`. No connection, a 5xx, or another 400 leaves the sign-in alone | A publish without a connection must not sign the owner out |
@@ -31,7 +31,9 @@ prove which app it is. The atproto spec limits such a client's whole sign-in, no
 time, to
 [two weeks](https://atproto.com/specs/oauth), and Bluesky's server does the same
 ([`SESSION_LIFETIME`](https://github.com/bluesky-social/atproto/blob/main/packages/oauth/oauth-provider/src/oauth-constants.ts)).
-Then the owner signs in again, and the next publish sends what was skipped. A *confidential* client
+Then the owner signs in again, and the next publish sends what was skipped. The publish result and
+the completion notice say so (`DeployModel.skippedBluesky`). A publish in the background shows its
+result only when it is the one that found out. A *confidential* client
 gets up to two years there, but needs a server that holds a signing key and vouches for each token
 request, such as the callback Worker. Not decided.
 

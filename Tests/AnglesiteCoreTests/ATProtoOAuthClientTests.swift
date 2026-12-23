@@ -204,6 +204,15 @@ struct ATProtoOAuthClientTests {
         }
     }
 
+    @Test("any other error throws .callbackError with the code, so the app can report it")
+    func callbackError() {
+        let request = makeRequest()
+        let callback = URL(string: "https://auth.anglesite.dwk.io/atproto-callback?error=invalid_scope&error_description=Bad%20scope&state=abc123")!
+        #expect(throws: ATProtoOAuthError.callbackError(errorCode: "invalid_scope", description: "Bad scope")) {
+            _ = try ATProtoOAuthClient.authorizationCode(from: callback, matching: request)
+        }
+    }
+
     @Test("an error query param with a non-matching state throws .stateMismatch, not .callbackDenied")
     func callbackErrorWithMismatchedStateIsStateMismatch() {
         let request = makeRequest()

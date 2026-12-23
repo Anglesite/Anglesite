@@ -1150,7 +1150,8 @@ struct SiteWindow: View {
                 if model.deploy.drawerPresented {
                     DeployDrawerView(
                         model: model.deploy, siteName: site.name,
-                        onConnectDomain: { model.connectDomain.openSheet() }
+                        onConnectDomain: { model.connectDomain.openSheet() },
+                        onOpenSocialSettings: { model.openWebsiteSettings(landOn: .social) }
                     )
                         .transition(reduceMotion
                             ? .opacity

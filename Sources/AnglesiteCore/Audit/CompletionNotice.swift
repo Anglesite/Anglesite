@@ -74,14 +74,20 @@ public enum CompletionNoticeBuilder {
 
     /// Builds the deploy notice. All three outcomes share one identifier (`deploy.<siteID>`) so
     /// a retry's result replaces the earlier banner instead of stacking next to it.
-    public static func deploy(siteName: String, siteID: String, outcome: DeployOutcome) -> CompletionNotice {
+    ///
+    /// - Parameter skippedBluesky: Whether a successful publish left Bluesky out because the owner
+    ///   must sign in there again (#1485). The site itself is fine, so the notice stays a success.
+    public static func deploy(
+        siteName: String, siteID: String, outcome: DeployOutcome, skippedBluesky: Bool = false
+    ) -> CompletionNotice {
         let identifier = "deploy.\(siteID)"
         switch outcome {
         case .succeeded(let url, let duration):
             return CompletionNotice(
                 title: "Deploy Succeeded",
                 subtitle: siteName,
-                body: "Published to \(url) in \(formatDuration(duration)).",
+                body: "Published to \(url) in \(formatDuration(duration))."
+                    + (skippedBluesky ? " Bluesky was skipped: sign in again in Site Settings ▸ Social." : ""),
                 siteID: siteID, identifier: identifier, isFailure: false
             )
         case .failed(let reason):

@@ -345,6 +345,51 @@ struct BlueskyCredentialResolutionTests {
         #expect(provider("b", config).bluesky == nil)
     }
 
+    /// A Keychain that refuses to read the sign-in and nothing else.
+    private struct LockedSignIn: SecretStore {
+        struct Refused: Error {}
+        let base = InMemorySecretStore()
+        func read(account: String) throws -> String? {
+            if account == SecretAccounts.atprotoOAuthSession(siteID: "a") { throw Refused() }
+            return try base.read(account: account)
+        }
+        func write(_ value: String, account: String) throws { try base.write(value, account: account) }
+        func delete(account: String) throws { try base.delete(account: account) }
+    }
+
+    @Test("a sign-in that can't be read leaves Bluesky out; it doesn't fall back to the app password")
+    func unreadableSignInDoesNotFallBack() async throws {
+        let damaged = InMemorySecretStore()
+        try damaged.write(#"{"tokens":"secret-access"}"#, account: SecretAccounts.atprotoOAuthSession(siteID: "a"))
+        let stores: [(any SecretStore, needsSignIn: Bool)] = [(damaged, true), (LockedSignIn(), false)]
+        for (store, needsSignIn) in stores {
+            try store.write("app-password", account: SecretAccounts.blueskyAppPassword(siteID: "a"))
+            let provider = POSSECredentialResolver.provider(
+                secretStore: store, environment: ["ANGLESITE_BLUESKY_IDENTIFIER": "alice.example.com"])
+            let bluesky = try #require(provider("a", FileManager.default.temporaryDirectory).bluesky)
+            do {
+                _ = try await AtprotoPutRecordClient.createSession(credentials: bluesky, transport: { _ in
+                    Issue.record("sent a request")
+                    throw CancellationError()
+                })
+                Issue.record("opened a session")
+            } catch ATProtoOAuthError.storedSignInUnreadable(let reason) {
+                #expect(!reason.contains("secret"))
+            }
+            #expect(store.needsBlueskySignIn(siteID: "a") == needsSignIn)
+        }
+    }
+
+    @Test("signing in again is needed only once the server ended the sign-in")
+    func needsSignIn() throws {
+        let store = InMemorySecretStore()
+        #expect(!store.needsBlueskySignIn(siteID: "a"))
+        try store.writeATProtoOAuthSession(session(), siteID: "a")
+        #expect(!store.needsBlueskySignIn(siteID: "a"))
+        try store.writeATProtoOAuthSession(session(ended: true), siteID: "a")
+        #expect(store.needsBlueskySignIn(siteID: "a"))
+    }
+
     @Test("a session's description never holds its tokens")
     func descriptionIsSafe() throws {
         let session = try session()

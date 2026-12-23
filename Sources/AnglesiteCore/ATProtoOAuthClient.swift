@@ -191,8 +191,12 @@ public enum ATProtoOAuthError: Error, Equatable, Sendable {
     /// The callback's `state` didn't match the one this request minted — possible CSRF, never
     /// silently accepted.
     case stateMismatch
-    /// The authorization server (or the user) denied the request, e.g. `error=access_denied`.
+    /// The owner declined on the server's page (`error=access_denied`). Nothing to report.
     case callbackDenied(String)
+    /// The server answered the sign-in with any other OAuth error (`invalid_scope`,
+    /// `server_error`, …). The owner didn't choose this, so unlike `callbackDenied` it is
+    /// reported (the same split as `CloudflareOAuthError.callbackError`, #1856).
+    case callbackError(errorCode: String, description: String)
     /// The callback had a matching `state` but no `code`.
     case missingAuthorizationCode
     /// The token endpoint rejected the exchange or returned something undecodable.
@@ -204,6 +208,9 @@ public enum ATProtoOAuthError: Error, Equatable, Sendable {
     /// the same token." Distinct from `.network` and `.tokenExchangeFailed`, which say nothing
     /// about the stored sign-in.
     case sessionExpired
+    /// The site has a stored sign-in, but it can't be read. Not the same as having none: a
+    /// publish must not fall back to another credential.
+    case storedSignInUnreadable(String)
 }
 
 extension ATProtoOAuthError: LocalizedError {
@@ -219,11 +226,15 @@ extension ATProtoOAuthError: LocalizedError {
         case .pushedAuthorizationRequestFailed(let detail): "The server refused the sign-in request: \(detail)."
         case .stateMismatch: "The sign-in answer doesn't belong to this sign-in."
         case .callbackDenied(let reason): "The sign-in was declined: \(reason)."
+        case .callbackError(let code, let description):
+            "The server refused the sign-in: \(description == code ? code : "\(description) (\(code))")."
         case .missingAuthorizationCode: "The sign-in answer has no code."
         case .tokenExchangeFailed(let detail): "The server didn't complete the sign-in: \(detail)."
         case .dpopUnavailable: "This platform can't sign requests."
         case .sessionExpired:
             "The Bluesky sign-in has ended. Sign in again in Site Settings ▸ Social; the next publish sends what is missing."
+        case .storedSignInUnreadable(let detail):
+            "The stored Bluesky sign-in can't be read (\(detail)). Sign in again in Site Settings ▸ Social."
         }
     }
 }
@@ -348,6 +359,9 @@ public struct ATProtoOAuthClient: Sendable {
     /// The callback must also name the authorization server that was asked (`iss`, RFC 9207). Each
     /// atproto account can have its own server, so without this check one server could pass its
     /// code off as another's.
+    ///
+    /// Only `error=access_denied` throws `.callbackDenied`; any other `error` throws
+    /// `.callbackError`, which the caller reports.
     public static func authorizationCode(from callbackURL: URL, matching request: ATProtoOAuthRequest) throws -> String {
         let items = URLComponents(url: callbackURL, resolvingAgainstBaseURL: false)?.queryItems ?? []
         func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
@@ -358,7 +372,11 @@ public struct ATProtoOAuthClient: Sendable {
         let issuer = value("iss")
         guard issuer == nil || issuer == request.issuer else { throw ATProtoOAuthError.issuerMismatch }
         if let error = value("error") {
-            throw ATProtoOAuthError.callbackDenied(value("error_description") ?? error)
+            let description = value("error_description") ?? error
+            guard error == "access_denied" else {
+                throw ATProtoOAuthError.callbackError(errorCode: error, description: description)
+            }
+            throw ATProtoOAuthError.callbackDenied(description)
         }
         guard issuer != nil else { throw ATProtoOAuthError.issuerMismatch }
         guard let code = value("code"), !code.isEmpty else {

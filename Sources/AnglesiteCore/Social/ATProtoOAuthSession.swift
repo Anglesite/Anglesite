@@ -47,10 +47,29 @@ extension ATProtoOAuthSession: CustomStringConvertible, CustomDebugStringConvert
 }
 
 public extension SecretStore {
-    /// The site's Bluesky sign-in, or `nil` when there is none (or the entry isn't readable as one).
+    /// The site's Bluesky sign-in, or `nil` when there is none.
+    ///
+    /// - Throws: ``ATProtoOAuthError/storedSignInUnreadable(_:)`` for an entry that isn't a sign-in
+    ///   this version understands, or the store's own error.
     func readATProtoOAuthSession(siteID: String) throws -> ATProtoOAuthSession? {
         guard let text = try read(account: SecretAccounts.atprotoOAuthSession(siteID: siteID)) else { return nil }
-        return try? JSONDecoder().decode(ATProtoOAuthSession.self, from: Data(text.utf8))
+        do {
+            return try JSONDecoder().decode(ATProtoOAuthSession.self, from: Data(text.utf8))
+        } catch {
+            // Not `error`: a decoding error can quote the entry, which holds the tokens.
+            throw ATProtoOAuthError.storedSignInUnreadable("the entry is damaged")
+        }
+    }
+
+    /// Whether the site's Bluesky steps are skipped until the owner signs in again: the server
+    /// ended the sign-in, or its entry is damaged. An error of the store itself doesn't count,
+    /// because signing in again wouldn't fix it.
+    func needsBlueskySignIn(siteID: String) -> Bool {
+        do {
+            return try readATProtoOAuthSession(siteID: siteID)?.needsSignIn ?? false
+        } catch {
+            return error is ATProtoOAuthError
+        }
     }
 
     /// Stores the site's Bluesky sign-in, replacing any existing one. Go through
@@ -146,9 +165,21 @@ public actor ATProtoOAuthSessions {
     /// - Returns: The request to the server, when there is one, for a caller that wants its end.
     @discardableResult
     public func remove(siteID: String, from store: any SecretStore) throws -> Task<Void, Never>? {
-        let session = try store.readATProtoOAuthSession(siteID: siteID)
+        let session: ATProtoOAuthSession?
+        do {
+            session = try store.readATProtoOAuthSession(siteID: siteID)
+        } catch ATProtoOAuthError.storedSignInUnreadable {
+            session = nil  // Nothing to end at the server, but the owner can still remove it.
+        }
         try store.clearATProtoOAuthSession(siteID: siteID)
-        guard let session, let tokens = session.tokens, let endpoint = session.revocationEndpoint,
+        return session.flatMap { discard($0) }
+    }
+
+    /// Asks the server to end a sign-in that isn't stored here (any more).
+    /// - Returns: The request, when the server takes one.
+    @discardableResult
+    public func discard(_ session: ATProtoOAuthSession) -> Task<Void, Never>? {
+        guard let tokens = session.tokens, let endpoint = session.revocationEndpoint,
               let key = DPoPKeyPair(persistedRepresentation: tokens.dpopKey) else { return nil }
         let client = client
         return Task {

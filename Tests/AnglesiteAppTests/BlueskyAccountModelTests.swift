@@ -45,6 +45,11 @@ private actor FakeNetwork {
         return (Data((body ?? "").utf8), response)
     }
 
+    func refusal(_ code: String) throws -> URL {
+        let state = try #require(state)
+        return try #require(URL(string: "https://auth.anglesite.dwk.io/atproto-callback?error=\(code)&state=\(state)"))
+    }
+
     func callback() throws -> URL {
         let state = try #require(state)
         return try #require(URL(
@@ -139,6 +144,70 @@ private actor FakeNetwork {
         #expect(model.hint == nil)
         #expect(model.failure == nil)
         #expect(try store.readATProtoOAuthSession(siteID: "site-a") == nil)
+    }
+
+    @Test func aServerErrorIsReportedAndDecliningIsNot() async {
+        let network = network
+        let refused = makeModel(present: { _ in try await network.refusal("invalid_scope") })
+        refused.account = "alice.example.com"
+        await signInAndWait(refused)
+        #expect(refused.failure?.detail?.contains("invalid_scope") == true)
+
+        let declined = makeModel(present: { _ in try await network.refusal("access_denied") })
+        declined.account = "alice.example.com"
+        await signInAndWait(declined)
+        #expect(declined.failure == nil)
+    }
+
+    /// Opening a page in the site window releases the settings editor, and this model with it.
+    @Test func aSignInFinishedAfterTheSettingsCloseIsStillStored() async throws {
+        let network = network
+        let (opened, reportOpened) = AsyncStream.makeStream(of: Void.self)
+        let (mayFinish, finish) = AsyncStream.makeStream(of: Void.self)
+        var model: BlueskyAccountModel? = makeModel(present: { _ in
+            reportOpened.finish()
+            for await _ in mayFinish {}
+            return try await network.callback()
+        })
+        model?.account = "alice.example.com"
+        model?.signIn()
+        for await _ in opened {}
+        model = nil
+        finish.finish()
+        while try store.readATProtoOAuthSession(siteID: "site-a") == nil { await Task.yield() }
+        #expect(try store.readATProtoOAuthSession(siteID: "site-a")?.did == did)
+    }
+
+    @Test func cancelWhileTheSignInIsBeingStoredChangesNothing() async throws {
+        let model = makeModel()
+        model.account = "alice.example.com"
+        model.signIn()
+        while !model.isSaving, model.isSigningIn { await Task.yield() }
+        model.cancel()
+        while model.isSigningIn { await Task.yield() }
+        // Whether or not the loop above caught the save, the box and the store agree.
+        #expect(model.status == .connected(name: "alice.example.com"))
+        #expect(!model.isSaving)
+        #expect(try store.readATProtoOAuthSession(siteID: "site-a")?.did == did)
+    }
+
+    @Test func aDamagedSignInIsNotShownAsAnAppPasswordAndCanBeReplacedOrRemoved() async throws {
+        try store.write("secret", account: SecretAccounts.blueskyAppPassword(siteID: "site-a"))
+        let slot = SecretAccounts.atprotoOAuthSession(siteID: "site-a")
+        let model = makeModel(environment: ["ANGLESITE_BLUESKY_IDENTIFIER": "alice.example.com"])
+        try store.write("{}", account: slot)
+        model.load()
+        #expect(model.status == .signInUnreadable)
+        #expect(model.isConnected)
+
+        model.account = "alice.example.com"
+        await signInAndWait(model)
+        #expect(model.status == .connected(name: "alice.example.com"))
+
+        try store.write("{}", account: slot)
+        await model.disconnect()
+        #expect(model.failure == nil)
+        #expect(try store.read(account: slot) == nil)
     }
 
     @Test func aWindowThatNeverOpensIsReported() async {

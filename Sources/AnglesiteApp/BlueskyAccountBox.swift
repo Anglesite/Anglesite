@@ -43,7 +43,7 @@ struct BlueskyAccountBox: View {
         switch model.status {
         case .notConnected: "circle.dashed"
         case .connected, .appPassword: "checkmark.circle.fill"
-        case .signInEnded: "exclamationmark.circle.fill"
+        case .signInEnded, .signInUnreadable: "exclamationmark.circle.fill"
         }
     }
 
@@ -51,7 +51,7 @@ struct BlueskyAccountBox: View {
         switch model.status {
         case .notConnected: .secondary
         case .connected, .appPassword: .green
-        case .signInEnded: .orange
+        case .signInEnded, .signInUnreadable: .orange
         }
     }
 
@@ -61,6 +61,7 @@ struct BlueskyAccountBox: View {
         case .notConnected: Text("Not Connected")
         case .connected(let name): Text("Connected to \(name)")
         case .signInEnded(let name): Text("Signed out of \(name)")
+        case .signInUnreadable: Text("Anglesite can't read this sign-in")
         case .appPassword(let name): Text("Connected to \(name) with an app password")
         }
     }
@@ -70,7 +71,7 @@ struct BlueskyAccountBox: View {
         switch model.status {
         case .notConnected:
             EmptyView()
-        case .connected, .signInEnded:
+        case .connected, .signInEnded, .signInUnreadable:
             Button("Disconnect") { Task { await model.disconnect() } }
                 .disabled(model.isSigningIn)
         case .appPassword:
@@ -97,6 +98,7 @@ struct BlueskyAccountBox: View {
                 ProgressView().controlSize(.small)
                     .accessibilityLabel("Waiting for Bluesky")
                 Button("Cancel") { model.cancel() }
+                    .disabled(model.isSaving)
             } else {
                 Button("Sign In…") { model.signIn() }
                     .disabled(model.account.isEmpty)
@@ -107,6 +109,8 @@ struct BlueskyAccountBox: View {
             switch model.status {
             case .signInEnded:
                 Text("Bluesky ended this sign-in, so publishing skips it for now. Sign in again: your next publish sends the posts that were skipped.")
+            case .signInUnreadable:
+                Text("Publishing skips Bluesky for now. Sign in again to replace the sign-in stored on this Mac.")
             case .appPassword:
                 Text("An app password gives access to nearly your whole Bluesky account. Sign in here instead to limit what Anglesite can do.")
             case .notConnected, .connected:
