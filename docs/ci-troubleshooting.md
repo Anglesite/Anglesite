@@ -44,8 +44,9 @@ Swift-relevant changes are under `Sources/AnglesiteApp`,
 those two jobs. Those three targets are gated on `#if compiler(>=6.4)` in
 `Package.swift`, and the `macos-26` image's newest Xcode is 26.x (Swift
 6.3), so neither job has them in its package graph: there is nothing in
-the PR for them to build or test. `xcode27-compile` and `ios-build` still
-run. This is why `build-test` shows as *skipped* on such a PR, and it is
+the PR for them to build or test. `xcode27-compile`, which runs those two
+test targets, and `ios-build` still run. This is why `build-test` shows as
+*skipped* on such a PR, and it is
 correct only while that image has no Xcode 27. When it gets one, both jobs
 start compiling and running those targets, and `build-test`'s last step
 ("Guard the app-only path skip") reports an error on every run and fails
@@ -182,43 +183,35 @@ See [#644](https://github.com/Anglesite/Anglesite/issues/644) /
   below; if one of them still executed in this lane, the skip filter and the
   lane's suite list have drifted apart.
 
-## `xcode27-compile` — Swift 6.4 compile check (Xcode 27 preview, non-required)
+## `xcode27-compile` — app and intents tests (Swift 6.4, Xcode 27)
 
-**What it runs:** `swift build --build-tests` (compile only, never `swift
-test`) on the `xcode-27` preview runner image, covering the
-`#if compiler(>=6.4) && canImport(Darwin)`-gated targets (`AnglesiteAppCore`,
-`AnglesiteAppTests`, `AnglesiteIntentsTests`) that `build-test`'s Xcode 26.6
-toolchain can't even see in its package graph.
+**What it runs:** builds every target with Xcode 27 (`swift build
+--build-tests`), then runs `AnglesiteAppTests` and `AnglesiteIntentsTests`.
+Those two test targets and `AnglesiteAppCore` are gated on
+`#if compiler(>=6.4) && canImport(Darwin)` in `Package.swift`, so
+`build-test` on the hosted `macos-26` image (Xcode 26.x, Swift 6.3) can't
+even see them in its package graph
+([#855](https://github.com/Anglesite/Anglesite/issues/855)). The lane is
+required. For a PR that changes only the app it is the one lane that runs
+these tests, because `build-test` is skipped (see "How the workflow is
+gated").
 
-**Why compile-only, and why non-required:** the `xcode-27` image pairs the
-Xcode 27 SDK with a **macOS 26.x host**, and this package's `.macOS("27.0")`
-deployment target makes every macOS-27-only symbol a hard dyld bind — so
-built test bundles can't be *loaded* on that host, only compiled. Verified
-live across four runs, each clearing one dyld wall only to hit the next
-27-only bind (a CoreSpotlight/FoundationModels cross-import overlay,
-CloudKit's async overlay, and finally `AppIntents.EntityQuery
-.allowedExecutionTargets` — inside `AnglesiteIntentsTests` itself, one of the
-suites this lane exists for). Run coverage has to wait for a hosted image
-whose **host OS** is macOS 27, not just its SDK. Until then, this lane
-`continue-on-error: true`s and is deliberately excluded from `ci`'s `needs`
-list — the runner image is a preview (possible instability/queueing) and its
-Xcode is a beta build, so it must not block unrelated PRs. See
-[#855](https://github.com/Anglesite/Anglesite/issues/855).
+Until [#1822](https://github.com/Anglesite/Anglesite/issues/1822) the lane
+only compiled, because GitHub's `xcode-27` preview image had a macOS 26 host
+and a test bundle built for macOS 27 can't be loaded there. The image is now
+generally available on a macOS 27 host. The job id still says `compile`
+because the `SELFHOSTED_MAC_JOBS` repository variable names it.
 
-**What a red (or ⚠️ orange) usually means:** a genuine compile error in one
-of the three gated targets — this is real signal even though the job is
-non-required, since it's the *only* CI coverage those targets get at all
-(`build-test` can't see them, and this lane can't execute them either). If
-the "Select latest available Xcode" step itself fails with "has no Xcode 27",
-the preview image regressed to an older default Xcode; that's an
-infrastructure issue, not a code issue. Once the `xcode-27` image reaches GA,
-this lane should flip its build step back to `swift test`, drop
-`continue-on-error`, and join `ci`'s `needs` (per the
-[#855](https://github.com/Anglesite/Anglesite/issues/855) owner decision,
-2026-08-15) — if you're revisiting this lane, check whether that promotion is
-now overdue. Until then, run `swift test` locally on Xcode 27 for actual
-execution coverage of these targets before opening a PR that touches them
-(see `CONTRIBUTING.md` ▸ Testing).
+**What a red usually means:**
+
+- **"Build all targets including tests":** a compile error in one of the
+  gated targets, or code that Swift 6.3 accepts and 6.4 does not.
+- **"Test (AnglesiteAppTests, AnglesiteIntentsTests)":** a failing test, or
+  "No tests ran" when a target was renamed and the step's list was not. To
+  reproduce: `scripts/swift-test.sh --filter '^AnglesiteAppTests\.'` on a Mac
+  with Xcode 27.
+- **"Select latest available Xcode" with "has no Xcode 27":** the runner's
+  newest Xcode is too old. That is the runner, not the code.
 
 ## Timing-sensitive suites — `build-test`'s isolated-process step (macos-26)
 
@@ -675,8 +668,8 @@ One Apple-silicon Mac, registered to this repository with the label
 
 - **`macos-selfhosted-nightly.yml`**: the full `scripts/swift-test.sh` run
   under Xcode 27 with the container suites enabled, against `main`, every
-  night and on manual runs. It is the only place `AnglesiteAppTests`,
-  `AnglesiteIntentsTests` and the `ANGLESITE_CONTAINER_TESTS` suites execute
+  night and on manual runs. It is the only place the
+  `ANGLESITE_CONTAINER_TESTS` suites execute
   ([#1822](https://github.com/Anglesite/Anglesite/issues/1822)). The
   `ANGLESITE_CONTAINER_E2E` cases are left off: `swift test`'s runner cannot
   carry the virtualization entitlement, so they run only through
@@ -684,11 +677,13 @@ One Apple-silicon Mac, registered to this repository with the label
   blocks a PR; a failure opens or updates the issue titled "CI: macOS
   self-hosted nightly failing (Xcode 27 + container suites)".
 - **Any of `ci.yml`'s four macOS jobs that the `SELFHOSTED_MAC_JOBS`
-  repository variable names**, for pull requests from branches in this
-  repository. `gh variable set SELFHOSTED_MAC_JOBS --body "ios-build"` moves
+  repository variable names**, for pushes to `main` and for pull requests
+  from branches in this repository. `gh variable set SELFHOSTED_MAC_JOBS --body "ios-build"` moves
   one job; the value is a comma-separated list of job ids (`build-test`,
   `concurrency-tsan`, `xcode27-compile`, `ios-build`). Fork PRs, Dependabot PRs
-  and pushes to `main` always use hosted runners.
+  and manual runs always use hosted runners. `main` moved here because GitHub
+  gives up on a hosted Mac job after 15 minutes in the queue, which left
+  `main` red with nothing wrong in the code.
 
 **If macOS jobs sit "Queued" with no runner picking them up,** the Mac is
 off, asleep or the runner is stopped, and the variable still points jobs at
@@ -778,6 +773,14 @@ since the last `Package.resolved` or toolchain change; check
 `gh cache list` for entries on `refs/heads/main`. Because a cancelled `main`
 run never reaches its save step, `main` runs are no longer cancelled by the
 next push (GitHub keeps one running + one pending per concurrency group).
+
+**The self-hosted Mac uses none of the macOS caches.** Its two runners check
+out to different directories, and a cached `.pcm` file embeds that path, so a
+cache saved by one would break the other. The restore and save steps of
+`build-test`, `xcode27-compile` and `concurrency-tsan` therefore run only on
+hosted runners. While `SELFHOSTED_MAC_JOBS` sends `main` to the Mac, nothing
+refreshes the macOS caches, so a hosted run (a fork PR, a Dependabot PR or a
+manual run) can start cold and take longer. The Linux cache is not affected.
 
 **The npm download caches follow the same rule.** The JS lanes install
 through the local `.github/actions/npm-ci` action instead of setup-node's
