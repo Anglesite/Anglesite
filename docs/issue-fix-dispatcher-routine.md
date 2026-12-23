@@ -551,9 +551,16 @@ round on the owner's Mac:
 
 The owner chose the `/Users/dwk/Developer` copy. The fix-session prompt, the launch command and
 the runtime note above now name it, and the stale-copy warning names `/Volumes/Files`. The
-routine still has no step that updates the live checkout before a launch, so that copy must be
-kept on `main` by hand. If the routine is recreated, copy the paths from the prompt above, not
-from the 2026-09-04 entry.
+routine still has no step that updates either checkout before a launch, so both must be kept
+current by hand: the app checkout on `main`, and its `anglesite-skills` sibling at or above the
+minimum in `scripts/lib/stage-dev-image-context.sh`. If the routine is
+recreated, copy the paths from the prompt above, not from the 2026-09-04 entry.
+
+**Not yet applied to the live task.** When this entry was written, only this doc had changed.
+The live `anglesite-fix-dispatcher` task on the owner's Mac still starts fix sessions in the
+`/Volumes/Files` copy until its prompt is updated from this doc. Per the 2026-08-31 lesson,
+update it in the same step as this merge, and then replace this paragraph with the date it
+was applied.
 
 ## Creating the routine (retired Cloud instance)
 
