@@ -643,7 +643,7 @@ private struct AdvancedSettingsView: View {
                     .foregroundStyle(.secondary)
                 #endif
                 Toggle("Show Cloudflare bot management option in Content Licensing", isOn: $botPreferenceSyncUIEnabled)
-                Text("Lets you choose, per site, whether Anglesite's own AI-bot blocklist or Cloudflare's Bot Preference Sync (a Cloudflare dashboard setting) manages named-bot blocking in robots.txt. Off by default until it has been tested on a live site.")
+                Text("Lets you choose, per site, whether Anglesite's own AI-bot blocklist or Cloudflare's Bot Preference Sync (a Cloudflare dashboard setting) manages named-bot blocking in robots.txt. Off by default while this option is experimental.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

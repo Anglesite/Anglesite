@@ -2555,7 +2555,7 @@
         }
       }
     },
-    "Cloudflare adds its rules above Anglesite's in robots.txt, and only when at least one of those actions blocks or disallows bots. Its rules can state their own AI preferences, so make choices there that match the ones above." : {
+    "Cloudflare adds its rules above Anglesite's in robots.txt, and only when at least one of those actions blocks or disallows bots. If AI Training is set to Disallow above, choose Disallow for Training there too." : {
 
     },
     "Cloudflare couldn't register %@." : {
@@ -4462,7 +4462,7 @@
     "Lets people find you at your own name" : {
 
     },
-    "Lets you choose, per site, whether Anglesite's own AI-bot blocklist or Cloudflare's Bot Preference Sync (a Cloudflare dashboard setting) manages named-bot blocking in robots.txt. Off by default until it has been tested on a live site." : {
+    "Lets you choose, per site, whether Anglesite's own AI-bot blocklist or Cloudflare's Bot Preference Sync (a Cloudflare dashboard setting) manages named-bot blocking in robots.txt. Off by default while this option is experimental." : {
 
     },
     "License" : {
@@ -7902,6 +7902,9 @@
 
     },
     "Ungroup" : {
+
+    },
+    "Unlike the preferences above, these actions can stop bots from reaching your site. Choosing Block for Training can also stop some crawlers that search engines use." : {
 
     },
     "Unlock" : {

@@ -361,10 +361,14 @@ struct ContentLicensingTab: View {
                     }
                     // Dashboard names and behavior per Cloudflare's docs (#1627):
                     // https://developers.cloudflare.com/bots/additional-configurations/managed-robots-txt/
+                    // https://developers.cloudflare.com/bots/additional-configurations/block-ai-bots/
                     Text("In the Cloudflare dashboard, go to Security ▸ Settings and filter by Bot traffic. Open AI Crawler and Agent access policies, choose an action for Search, Agents, and Training, turn on Enable Bot Preference Sync, and save.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
-                    Text("Cloudflare adds its rules above Anglesite's in robots.txt, and only when at least one of those actions blocks or disallows bots. Its rules can state their own AI preferences, so make choices there that match the ones above.")
+                    Text("Unlike the preferences above, these actions can stop bots from reaching your site. Choosing Block for Training can also stop some crawlers that search engines use.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    Text("Cloudflare adds its rules above Anglesite's in robots.txt, and only when at least one of those actions blocks or disallows bots. If AI Training is set to Disallow above, choose Disallow for Training there too.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }

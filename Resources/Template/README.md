@@ -48,8 +48,9 @@ derives both of its crawler signals from this block:
   handles named-bot blocking for the zone instead. Anglesite does not check that the setting is
   turned on in Cloudflare's dashboard — this field only tells the build who's responsible. When it
   is on, [Cloudflare prepends its own rules](https://developers.cloudflare.com/bots/additional-configurations/managed-robots-txt/)
-  to this file, and they can include a `Content-Signal` line of their own, so keep the choices there
-  in step with this block.
+  to this file, and they can include a `Content-Signal` line of their own. Its actions go further
+  than this file: Block, and Disallow for Training, also refuse matching crawlers at Cloudflare's
+  edge.
 
 The resolved license is emitted three ways: `license` in the page's schema.org JSON-LD,
 `u-license` in the entry's Microformats2 markup, and `<link rel="license">` in `<head>`.
