@@ -529,7 +529,8 @@ public struct ContainerDeployExecutor: DeployExecutor {
     /// The values a publish writes to the host's `.site-config` that the template's build reads:
     /// - `SITE_URL`, as ``SiteAddress/published(in:)`` gives it, so a domain confirmed since the
     ///   last publish is used at once (#2602);
-    /// - the flags `SocialWorkerProvisionTarget` sets for the endpoints the live Worker serves;
+    /// - the flags `SocialWorkerProvisionTarget.prepare` sets, before the build, for the endpoints
+    ///   this version's Worker serves;
     /// - the Atmosphere identity, only when both of its values are there.
     ///
     /// A key the host's file doesn't have is left out, so a committed value stays.

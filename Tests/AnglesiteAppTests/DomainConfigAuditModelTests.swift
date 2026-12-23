@@ -504,10 +504,13 @@ struct DomainConfigAuditModelTests {
         #expect(probe.requestedDomains.isEmpty)
     }
 
-    /// The headers copy a publish leaves in `Config/` (#2601); the build's own `dist/` is only
-    /// ever in the container.
+    /// What a publish to an attached `example.com` leaves behind: the headers copy in `Config/`
+    /// (#2601; the build's own `dist/` is only ever in the container) and the confirmed domain in
+    /// `.site-config`. `tempSite` uses one directory for both.
     private func writeHeadersFile(_ contents: String, into configDirectory: URL) throws {
         try PublishedHeaders.record(contents, in: configDirectory)
+        try "DOMAIN=example.com\nCF_DOMAIN_ATTACHED=example.com\n".write(
+            to: configDirectory.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
     }
 
     @MainActor

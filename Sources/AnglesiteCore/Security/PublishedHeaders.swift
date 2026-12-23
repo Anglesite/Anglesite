@@ -32,7 +32,8 @@ public enum PublishedHeaders {
     ///
     /// Returns nothing for a site this doesn't apply to: one on GitHub Pages, which serves no
     /// custom headers; one whose pages a Worker renders, because Cloudflare applies `_headers` to
-    /// static files only; and one that was never published. Returns nothing either when the live
+    /// static files only; one that was never published; and one whose `domain` isn't attached to
+    /// it yet, because that address can still be another website. Returns nothing either when the live
     /// site gives no usable answer (#2007). A published site with no saved copy gets one finding
     /// that says the check didn't run, so an empty result always means that it did or that it
     /// doesn't apply.
@@ -43,6 +44,8 @@ public enum PublishedHeaders {
         guard DeployTargetKind(identifier: deployTarget) != .githubPages,
               !SiteEditingSurfaces.forSourceDirectory(sourceDirectory).serverRenderedDeploy
         else { return [] }
+        let config = (try? WebsiteAnalyticsAsset.loadConfig(siteDirectory: sourceDirectory)) ?? ""
+        guard SiteAddress.confirmedDomain(in: config)?.lowercased() == domain.lowercased() else { return [] }
         guard let contents = load(from: configDirectory) else {
             return await CloudflareDeployTarget.hasDeployedBefore(configDirectory: configDirectory)
                 ? [notChecked] : []

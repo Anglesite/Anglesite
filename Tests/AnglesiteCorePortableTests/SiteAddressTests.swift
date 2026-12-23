@@ -1,6 +1,7 @@
 // The published address and the other `.site-config` values a publish writes, and how they reach
 // the next publish's build (#2602, #2630).
 import AnglesiteTestSupport
+import AnglesiteSiteModel
 import Foundation
 import Testing
 @testable import AnglesiteCore
@@ -94,6 +95,60 @@ struct SiteAddressTests {
             """)
     }
 
+    /// A static site's Worker is provisioned after the build, so `prepare` has to work out which
+    /// endpoints this version will serve.
+    @Test("the build advertises the endpoints of the version it is for, not of the last one", arguments: [
+        // Turned off since the last publish: no longer advertised.
+        ([], true, "false", "false", "false"),
+        // Turned on: advertised from this publish.
+        ([WorkerComposition.webmentionWorkerID, WorkerComposition.micropubWorkerID, WorkerComposition.websubWorkerID],
+         true, "true", "true", "true"),
+        // Without the paid plan, provisioning stops before the Queues.
+        ([WorkerComposition.webmentionWorkerID, WorkerComposition.micropubWorkerID, WorkerComposition.websubWorkerID],
+         false, "false", "true", "false"),
+    ] as [([String], Bool, String, String, String)])
+    func endpointFlagsBeforeTheBuild(
+        workers: [String], paidPlan: Bool, webmention: String, micropub: String, websub: String
+    ) async throws {
+        let site = try writeSiteTree(prefix: "endpoint-flags", [
+            ".site-config": "WEBMENTION_RECEIVE_ENABLED=true\nWEBSUB_ENABLED=true\nSITE_NAME=News\n",
+        ])
+        defer { try? FileManager.default.removeItem(at: site) }
+        let target = SocialWorkerProvisionTarget(
+            cloudflareTarget: CloudflareDeployTarget(tokenSource: { "token" }), siteName: "news",
+            workers: workers.map {
+                WorkerDescriptor(
+                    id: $0, displayName: $0, description: $0, group: "social", binding: .settingsActivated,
+                    resources: .init(needsD1: true, needsKV: false, needsR2: false))
+            },
+            acknowledgesPaidPlan: paidPlan,
+            keyPairSource: { _ in .init(privateKeyPem: "private", publicKeyPem: "public", publishToken: "publish") },
+            solidOidcSigningKeySource: { _ in "jwk" }, webdavPepperSource: { _ in "pepper" },
+            secretRunner: EmDashDeployTargetTests.Secrets().runner, accountIDSource: { _ in nil })
+        // Every Cloudflare call fails, so nothing is provisioned.
+        let context = DeployTargetContext(
+            siteID: "s", siteDirectory: site, configDirectory: site.appendingPathComponent("Config"),
+            currentRoutes: [], credential: "token", baseEnvironment: [:],
+            executor: EmDashDeployTargetTests.FakeExecutor([
+                "d1 create news-social": .init(exitCode: 1, output: "Authentication error"),
+            ]),
+            onDomainAttach: nil, onMarkdownForAgents: nil, onProgress: nil)
+
+        #expect(await target.prepare(context: context) == nil)
+        #expect(try value("WEBMENTION_RECEIVE_ENABLED", site) == webmention)
+        #expect(try value("MICROPUB_ENABLED", site) == micropub)
+        #expect(try value("WEBSUB_ENABLED", site) == websub)
+        #expect(try value("SITE_NAME", site) == "News")
+        #expect(ContainerDeployExecutor.appWrittenValues(siteDirectory: site).map(\.value) == [webmention, micropub, websub])
+
+        guard !workers.isEmpty else { return }
+        // The publish stopped before its resources existed, so the flags are off again.
+        guard case .failed = await target.publish(context: context) else { Issue.record("expected a failure"); return }
+        for key in SocialWorkerProvisionTarget.liveEndpointFlags {
+            #expect(try value(key, site) == "false", "\(key)")
+        }
+    }
+
     @Test("the staged keys are the ones the template's build reads")
     func templateReadsStagedKeys() throws {
         let template = URL(fileURLWithPath: #filePath)
@@ -117,7 +172,7 @@ struct PublishedHeadersTests {
 
     private func findings(
         saved: String?, served: [String: String]?, published: Bool = true, deployTarget: String? = nil,
-        emDash: Bool = false
+        emDash: Bool = false, attached: String? = "example.com"
     ) async throws -> [DomainConfigAudit.Finding] {
         let root = try makeTempDir(prefix: "published-headers")
         defer { try? FileManager.default.removeItem(at: root) }
@@ -125,6 +180,8 @@ struct PublishedHeadersTests {
             at: root.appendingPathComponent("News.anglesite"), displayName: "News", kind: emDash ? .emdash : .anglesite)
         if published { await CloudflareDeployTarget.persistWorkerDeployed(configDirectory: package.configURL) }
         try PublishedHeaders.record(saved, in: package.configURL)
+        try "DOMAIN=example.com\n\(attached.map { "CF_DOMAIN_ATTACHED=\($0)\n" } ?? "")".write(
+            to: package.sourceURL.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
         return await PublishedHeaders.findings(
             deployTarget: deployTarget, domain: "example.com", sourceDirectory: package.sourceURL,
             configDirectory: package.configURL, probe: Probe(headers: served))
@@ -151,6 +208,14 @@ struct PublishedHeadersTests {
         #expect(try await findings(saved: declared, served: [:], deployTarget: GitHubPagesDeployTarget.id).isEmpty)
         #expect(try await findings(saved: nil, served: [:], emDash: true).isEmpty)
         #expect(try await findings(saved: declared, served: nil).isEmpty)
+    }
+
+    @Test("a domain that isn't attached to the site yet is never checked: it can be another website", arguments: [
+        nil, "old.example",
+    ])
+    func unattachedDomain(attached: String?) async throws {
+        #expect(try await findings(saved: declared, served: [:], attached: attached).isEmpty)
+        #expect(try await findings(saved: nil, served: [:], attached: attached).isEmpty)
     }
 
     @Test("the headers are read from the checkout the publish built, and a failure is logged")
