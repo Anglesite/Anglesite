@@ -1,0 +1,211 @@
+import Foundation
+// URLSession/URLRequest/HTTPURLResponse live in FoundationNetworking on non-Darwin
+// platforms (swift-corelibs-foundation); this import is a no-op on macOS.
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+/// Everything that can go wrong in ``PrivateFeedSignIn`` itself. A failure in the shared IndieAuth
+/// steps (state, PKCE exchange) stays a ``SiteIndieAuthError``, and a cancelled browser sheet is
+/// whatever the presenter threw.
+public enum PrivateFeedSignInError: Error, Equatable, Sendable {
+    /// The feed couldn't be fetched at all, or answered with something other than a refusal.
+    case unreachable(String)
+    /// The feed opens without signing in, so there is nothing to do.
+    case notPrivate
+    /// The feed is private but names no sign-in that an app can use.
+    case signInNotOffered
+    /// The feed, its sign-in or a redirect uses plain `http`, or an address with no host.
+    case insecureAddress
+    /// The feed's address redirects to another site. Follow the new address instead: a token for
+    /// the new site must not be sent to the old one.
+    case feedMoved(to: URL)
+    /// The feed names a sign-in on another site, or one that says it belongs to another site.
+    case untrustedSignIn
+    /// The friend's site signed in someone other than the owner of the reader's site.
+    case wrongIdentity
+    /// The token can't be used to read the feed: wrong type, or no `read` scope.
+    case unusableToken
+    /// Sign-in worked, but the feed still refuses the token. Nothing was stored.
+    case stillRefused(status: Int)
+}
+
+/// Signs a site's reader in to a friend's private feed (#1571, slice 2): finds the friend's
+/// sign-in from the feed's own refusal, runs IndieAuth with PKCE and a read-only scope, checks that
+/// the token opens the feed, and stores it in the per-feed secret slot from slice 1.
+///
+/// Unlike the app's other sign-ins, the server here belongs to someone else and its address comes
+/// from the network, so nothing it says is trusted beyond its own origin: the feed, the metadata
+/// and every endpoint must be `https` on one origin, and the callback must name the same server.
+/// Without that, a feed could point the owner at another site's sign-in and be sent that site's
+/// token.
+///
+/// The browser is the caller's job, through ``Presenter`` — the same seam as
+/// ``CloudflareOAuthSignIn``. Design and threat notes:
+/// `docs/superpowers/specs/2026-12-22-private-feed-sign-in-design.md`.
+public struct PrivateFeedSignIn: Sendable {
+    /// The single seam all network traffic flows through, as in ``SiteIndieAuthClient``.
+    public typealias Transport = SiteIndieAuthClient.Transport
+    /// Opens the authorize URL in a browser session and returns the URL it ends at, in
+    /// ``SiteIndieAuthAppAuth/callbackScheme``. Throws on cancel.
+    public typealias Presenter = @Sendable (_ authorizeURL: URL) async throws -> URL
+
+    /// The one scope a reader needs.
+    public static let scope = "read"
+
+    private let secretStore: any SecretStore
+    private let transport: Transport
+    private let present: Presenter
+
+    /// Creates a sign-in that stores its token in `secretStore` and shows the browser through
+    /// `present`.
+    public init(
+        secretStore: any SecretStore,
+        transport: @escaping Transport = SiteIndieAuthClient.defaultTransport,
+        present: @escaping Presenter
+    ) {
+        self.secretStore = secretStore
+        self.transport = transport
+        self.present = present
+    }
+
+    /// Signs in to `feedURL` as the owner of `siteURL`, and stores the token for `siteID`.
+    ///
+    /// `siteURL` is the reader's own published site. It is the identity the friend checks against
+    /// their contacts, and its Worker carries the callback back into the app
+    /// (``SiteIndieAuthAppAuth/redirectURI(siteURL:)``).
+    ///
+    /// Any token already stored for the feed stays until a new one is known to work.
+    public func signIn(feedURL: URL, siteID: String, siteURL: URL) async throws {
+        let metadata = try await discoverSignIn(feedURL: feedURL)
+        let request = try SiteIndieAuthClient.makeAuthorizationRequest(
+            metadata: metadata,
+            scope: Self.scope,
+            clientID: SiteIndieAuthAppAuth.clientID(siteURL: siteURL),
+            redirectURI: SiteIndieAuthAppAuth.redirectURI(siteURL: siteURL),
+            me: siteURL
+        )
+        let callback = try await present(request.authorizeURL)
+        // State first: until it matches, the rest of the callback is someone else's.
+        let code = try SiteIndieAuthClient.authorizationCode(
+            from: callback, matching: request, expectedCallback: SiteIndieAuthAppAuth.expectedCallback)
+        try Self.checkIssuer(of: callback, against: metadata)
+
+        let token = try await SiteIndieAuthClient(transport: transport).exchangeForBearerToken(code: code, for: request)
+        guard token.tokenType.caseInsensitiveCompare("Bearer") == .orderedSame,
+              token.scope.split(separator: " ").contains(Substring(Self.scope)),
+              Self.isSafeHeaderToken(token.accessToken)
+        else { throw PrivateFeedSignInError.unusableToken }
+        guard let me = URL(string: token.me), normalizedIdentityKey(for: me) == normalizedIdentityKey(for: siteURL) else {
+            throw PrivateFeedSignInError.wrongIdentity
+        }
+
+        let (_, response) = try await fetchFeed(feedURL, accessToken: token.accessToken)
+        guard (200..<300).contains(response.statusCode) else {
+            throw PrivateFeedSignInError.stillRefused(status: response.statusCode)
+        }
+        try secretStore.writeMicrosubFeedAutoAuthToken(token.accessToken, siteID: siteID, feedURL: feedURL.absoluteString)
+    }
+
+    // MARK: - Discovery
+
+    /// Fetches the feed with no credentials and returns the authorization server its refusal names.
+    ///
+    /// Only the feed's own response counts. The site's home page names a sign-in too, but on a
+    /// personal site that one is for its *owner*, so following it would ask the reader for their
+    /// friend's password.
+    func discoverSignIn(feedURL: URL) async throws -> IndieAuthMetadata {
+        guard Self.isSecure(feedURL) else { throw PrivateFeedSignInError.insecureAddress }
+        let (data, response) = try await fetchFeed(feedURL, accessToken: nil)
+        if let finalURL = response.url, !Self.sameOrigin(finalURL, feedURL) {
+            throw PrivateFeedSignInError.feedMoved(to: finalURL)
+        }
+        let challenge = response.value(forHTTPHeaderField: "WWW-Authenticate") ?? ""
+        switch response.statusCode {
+        case 401, 403: break
+        // A feed can show public posts to everyone and more to a signed-in reader. It says so with
+        // a challenge on a successful response.
+        case 200..<300 where challenge.range(of: "Bearer", options: .caseInsensitive) != nil: break
+        case 200..<300: throw PrivateFeedSignInError.notPrivate
+        default: throw PrivateFeedSignInError.unreachable("HTTP \(response.statusCode)")
+        }
+
+        let linkHeader = response.value(forHTTPHeaderField: "Link") ?? ""
+        let html = String(data: data, encoding: .utf8) ?? ""
+        guard let href = MicropubEndpointDiscovery.href(rel: "indieauth-metadata", inLinkHeader: linkHeader)
+                ?? MicropubEndpointDiscovery.href(rel: "indieauth-metadata", inHTML: html),
+              let metadataURL = URL(string: href, relativeTo: response.url ?? feedURL)?.absoluteURL
+        else { throw PrivateFeedSignInError.signInNotOffered }
+        return try await fetchMetadata(at: metadataURL, feedURL: feedURL)
+    }
+
+    private func fetchMetadata(at metadataURL: URL, feedURL: URL) async throws -> IndieAuthMetadata {
+        try Self.requireTrusted(metadataURL, feedURL: feedURL)
+        var request = URLRequest(url: metadataURL)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let (data, response) = try await send(request)
+        guard (200..<300).contains(response.statusCode),
+              let metadata = try? JSONDecoder().decode(IndieAuthMetadata.self, from: data)
+        else { throw PrivateFeedSignInError.signInNotOffered }
+
+        let finalURL = response.url ?? metadataURL
+        for url in [finalURL, metadata.authorizationEndpoint, metadata.tokenEndpoint] {
+            try Self.requireTrusted(url, feedURL: feedURL)
+        }
+        guard !metadata.issuer.isEmpty, finalURL.absoluteString.hasPrefix(metadata.issuer) else {
+            throw PrivateFeedSignInError.untrustedSignIn
+        }
+        return metadata
+    }
+
+    private func fetchFeed(_ feedURL: URL, accessToken: String?) async throws -> (Data, HTTPURLResponse) {
+        var request = URLRequest(url: feedURL)
+        // A cached refusal would hide that the token works, and a cached success that it doesn't.
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.setValue("text/html, application/feed+json, application/atom+xml, application/rss+xml, */*;q=0.1",
+                         forHTTPHeaderField: "Accept")
+        if let accessToken { request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization") }
+        return try await send(request)
+    }
+
+    private func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        do {
+            return try await transport(request)
+        } catch {
+            try Task.checkCancellation()
+            throw PrivateFeedSignInError.unreachable(error.localizedDescription)
+        }
+    }
+
+    // MARK: - Checks
+
+    /// RFC 9207: `iss` must be the server the request went to. It is required only from a server
+    /// that says it always sends it.
+    private static func checkIssuer(of callback: URL, against metadata: IndieAuthMetadata) throws {
+        let issuer = URLComponents(url: callback, resolvingAgainstBaseURL: false)?
+            .queryItems?.first { $0.name == "iss" }?.value
+        if issuer == nil, metadata.sendsIssuerInCallback != true { return }
+        guard issuer == metadata.issuer else { throw SiteIndieAuthError.issuerMismatch }
+    }
+
+    private static func requireTrusted(_ url: URL, feedURL: URL) throws {
+        guard isSecure(url) else { throw PrivateFeedSignInError.insecureAddress }
+        guard sameOrigin(url, feedURL) else { throw PrivateFeedSignInError.untrustedSignIn }
+    }
+
+    /// `https`, a host, and no user name or password in the address.
+    private static func isSecure(_ url: URL) -> Bool {
+        url.scheme?.lowercased() == "https" && url.host?.isEmpty == false && url.user == nil && url.password == nil
+    }
+
+    private static func sameOrigin(_ a: URL, _ b: URL) -> Bool {
+        a.scheme?.lowercased() == b.scheme?.lowercased()
+            && a.host?.lowercased() == b.host?.lowercased()
+            && (a.port ?? 443) == (b.port ?? 443)
+    }
+
+    /// RFC 6750's token characters, so a token from the network can't add a header line.
+    private static func isSafeHeaderToken(_ token: String) -> Bool {
+        token.wholeMatch(of: #/[A-Za-z0-9\-._~+/]+=*/#) != nil
+    }
+}
