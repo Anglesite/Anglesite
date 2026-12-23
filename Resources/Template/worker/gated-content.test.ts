@@ -14,9 +14,14 @@ import {
 import { READER_SESSION_COOKIE, createReaderSessionToken } from "./reader-session.ts";
 import { normalizeReaderIdentity } from "./reader-identity.ts";
 
-const testEnv = env as unknown as GatedContentEnv;
+const testEnv = env as unknown as GatedContentEnv & { readonly SOCIAL_KV: KVNamespace };
+
+function setContacts(...contacts: string[]): Promise<void> {
+  return testEnv.SOCIAL_KV.put("contacts:allowlist", JSON.stringify(contacts));
+}
 
 beforeEach(async () => {
+  await setContacts("alice.example");
   await createMicropubStore({ MICROPUB_DB: testEnv.MICROPUB_DB! }).init();
 });
 
@@ -69,6 +74,32 @@ describe("requireReaderSession", () => {
     const request = new Request("https://site.example/notes/hello", {
       headers: { Cookie: `${READER_SESSION_COOKIE}=garbage` },
     });
+    expect(await requireReaderSession(request, testEnv)).toBeNull();
+  });
+
+  it("matches a contact whose site is at a path", async () => {
+    await setContacts("people.example/alice");
+    const cookie = await sessionCookieFor("https://people.example/alice/");
+    const request = new Request("https://site.example/notes/hello", { headers: { Cookie: cookie } });
+    expect(await requireReaderSession(request, testEnv)).toBe("people.example/alice");
+  });
+
+  it("returns null for a valid cookie once the contact is off the list", async () => {
+    const cookie = await sessionCookieFor("https://alice.example/");
+    const request = new Request("https://site.example/notes/hello", { headers: { Cookie: cookie } });
+    expect(await requireReaderSession(request, testEnv)).toBe("alice.example");
+    await setContacts("bob.example");
+    expect(await requireReaderSession(request, testEnv)).toBeNull();
+    // Removing the last contact pushes an empty list.
+    await setContacts();
+    expect(await requireReaderSession(request, testEnv)).toBeNull();
+  });
+
+  it("returns null for a valid cookie when there is no list to check", async () => {
+    const cookie = await sessionCookieFor("https://alice.example/");
+    const request = new Request("https://site.example/notes/hello", { headers: { Cookie: cookie } });
+    expect(await requireReaderSession(request, { TOKEN_SIGNING_KEY: testEnv.TOKEN_SIGNING_KEY })).toBeNull();
+    await testEnv.SOCIAL_KV.delete("contacts:allowlist");
     expect(await requireReaderSession(request, testEnv)).toBeNull();
   });
 });
