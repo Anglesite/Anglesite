@@ -17,6 +17,17 @@ public enum SiteAddress {
         return domain
     }
 
+    /// The address on a domain that is still attached while the owner changes to another one: the
+    /// recorded `SITE_URL`, when it is on the domain `CF_DOMAIN_ATTACHED` names and `DOMAIN` is
+    /// already a different one that isn't confirmed. The old domain keeps serving the site until
+    /// then, so a publish must not move the site's address back to workers.dev in between.
+    static func addressDuringDomainChange(in config: String) -> String? {
+        guard value("DOMAIN", in: config) != nil, confirmedDomain(in: config) == nil,
+              let attached = value("CF_DOMAIN_ATTACHED", in: config),
+              let recorded = value("SITE_URL", in: config), isAddress(recorded, on: attached) else { return nil }
+        return recorded
+    }
+
     /// The address the site is published at, or `nil` before its first publish: the confirmed
     /// custom domain when there is one, else the recorded `SITE_URL`.
     ///
@@ -25,11 +36,15 @@ public enum SiteAddress {
     public static func published(in config: String) -> String? {
         let recorded = value("SITE_URL", in: config)
         guard let domain = confirmedDomain(in: config) else { return recorded }
-        if let recorded, let host = URL(string: recorded)?.host?.lowercased(),
-           [domain.lowercased(), "www.\(domain.lowercased())"].contains(host) {
-            return recorded
-        }
+        if let recorded, isAddress(recorded, on: domain) { return recorded }
         return "https://\(domain)"
+    }
+
+    /// Whether `address` is on `domain` or its `www.` host.
+    private static func isAddress(_ address: String, on domain: String) -> Bool {
+        let domain = domain.lowercased()
+        guard let host = URL(string: address)?.host?.lowercased() else { return false }
+        return host == domain || host == "www.\(domain)"
     }
 
     private static func value(_ key: String, in config: String) -> String? {

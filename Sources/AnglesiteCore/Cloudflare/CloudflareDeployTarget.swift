@@ -310,6 +310,8 @@ public struct CloudflareDeployTarget: DeployTarget {
     /// nothing in the deploy pipeline attached a custom domain, so an unverified `DOMAIN` was
     /// never trustworthy (#1085). Once it's confirmed, the address is the domain, also when an
     /// earlier publish recorded the workers.dev host (#2602) and when no publish recorded any.
+    /// While the owner changes from one custom domain to another, it stays on the old one, which
+    /// is still attached.
     /// Callers must call `customDomainAttachCommand.attach` (and let it persist
     /// `CF_DOMAIN_ATTACHED`) before this, so a domain confirmed *in this same deploy* is already
     /// visible to the check. Best-effort — a write failure must never turn a successful deploy
@@ -317,8 +319,9 @@ public struct CloudflareDeployTarget: DeployTarget {
     static func persistSiteURL(_ url: URL, siteDirectory: URL) {
         let configURL = siteDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
         let config = (try? String(contentsOf: configURL, encoding: .utf8)) ?? ""
-        let confirmed = SiteAddress.confirmedDomain(in: config) == nil ? nil : SiteAddress.published(in: config)
-        let updated = SiteConfigFile.upsert([("SITE_URL", confirmed ?? url.absoluteString)], into: config)
+        let onDomain = SiteAddress.confirmedDomain(in: config) == nil
+            ? SiteAddress.addressDuringDomainChange(in: config) : SiteAddress.published(in: config)
+        let updated = SiteConfigFile.upsert([("SITE_URL", onDomain ?? url.absoluteString)], into: config)
         guard updated != config else { return }
         try? updated.write(to: configURL, atomically: true, encoding: .utf8)
     }
