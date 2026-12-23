@@ -697,8 +697,8 @@ test("checkPII: the mailto self-link match stays linear on unclosed anchors", ()
 // #2676: text that only looks like an email address or a phone number.
 
 /** The categories `checkPII` reports for `content`, in order. */
-function piiCategories(content: string, file = "dist/index.html", publishedEmails?: ReadonlySet<string>): string[] {
-  return gate.checkPII(content, file, publishedEmails).map((i) => i.category);
+function piiCategories(content: string, file = "dist/index.html", published?: gate.PublishedContacts): string[] {
+  return gate.checkPII(content, file, published).map((i) => i.category);
 }
 
 test("checkPII: a fediverse handle is not an email address (#2676)", () => {
@@ -767,7 +767,7 @@ test("checkPII: a real phone number is still found, with or without separators (
 });
 
 test("checkPII: an address the owner published passes anywhere; any other address doesn't (#2676)", () => {
-  const published = new Set(["me@example.com"]);
+  const published = { emails: new Set(["me@example.com"]), phones: new Set<string>() };
   const feed = "<feed><author><name>Jo</name><email>Me@Example.com</email></author></feed>";
   assert.deepEqual(piiCategories(feed, "dist/atom.xml"), ["pii-email"]);
   assert.deepEqual(piiCategories(feed, "dist/atom.xml", published), []);
@@ -779,7 +779,7 @@ test("checkPII: an address the owner published passes anywhere; any other addres
 });
 
 test("checkPII: an address that masks like the published one offers no link, and an excerpt that finds nothing (#2681 review)", () => {
-  const published = new Set(["me@example.com"]);
+  const published = { emails: new Set(["me@example.com"]), phones: new Set<string>() };
   const page = "<p>me@example.com</p>\n<p>me@gmail.com</p>";
   const [ambiguous] = gate.checkPII(page, "dist/index.html", published);
   assert.deepEqual(ambiguous.location, { line: 2, column: 4, excerpt: "me…" });
@@ -789,4 +789,23 @@ test("checkPII: an address that masks like the published one offers no link, and
   const [other] = gate.checkPII("<p>me@example.com jane@example.com jack@example.com</p>", "dist/index.html", published);
   assert.equal(other.location?.excerpt, "ja…om");
   assert.equal(other.fix, "mailto-link");
+});
+
+test("checkPII: the phone number the owner published passes in any format; any other number doesn't (#2676)", () => {
+  const published = { emails: new Set<string>(), phones: new Set(["4085551234"]) };
+  const footer = '<a class="p-tel" href="tel:408-555-1234">408-555-1234</a>';
+  assert.deepEqual(piiCategories(footer), ["pii-phone"]);
+  for (const content of [footer, "+1-408-555-1234", "408.555.1234", "4085551234"]) {
+    assert.deepEqual(piiCategories(content, "dist/index.html", published), [], content);
+  }
+  const [other] = gate.checkPII(`${footer}\n<p>408-555-9967</p>`, "dist/index.html", published);
+  assert.deepEqual(other.location, { line: 2, column: 4, excerpt: "•••-•••-••67" });
+  // An SSN never passes, whatever the profile holds.
+  assert.deepEqual(piiCategories("123-45-6789", "dist/index.html", { ...published, phones: new Set(["123456789"]) }), ["pii-ssn"]);
+});
+
+test("checkPII: a phone number that masks like the published one gets an excerpt that finds nothing (#2681 review)", () => {
+  const published = { emails: new Set<string>(), phones: new Set(["4085551234"]) };
+  const [issue] = gate.checkPII("<p>408-555-1234</p>\n<p>415-555-9934</p>", "dist/index.html", published);
+  assert.deepEqual(issue.location, { line: 2, column: 4, excerpt: "•••-•••-••••" });
 });

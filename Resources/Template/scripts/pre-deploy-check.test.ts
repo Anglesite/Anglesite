@@ -25,7 +25,7 @@ import {
   scanSourceTree,
   checkServerBuild,
   checkPublicPII,
-  profileEmails,
+  profileContacts,
   partitionIssues,
   STRICT_EXEMPT_CATEGORIES,
 } from "./pre-deploy-check";
@@ -1422,22 +1422,29 @@ test("static build: a site's own /server/ and /client/ pages don't make it a ser
   }
 });
 
-test("profileEmails: the profile's one address, in lower case, and nothing from a bad file (#2676)", () => {
-  assert.deepEqual([...profileEmails('{"name":"Jo","email":"Me@Example.com"}')], ["me@example.com"]);
-  assert.deepEqual([...profileEmails('{"email":" me@example.com "}')], ["me@example.com"]);
-  for (const raw of [null, "", "{", "null", "[]", "{}", '{"email":""}', '{"email":["me@example.com"]}']) {
-    assert.equal(profileEmails(raw).size, 0, String(raw));
+test("profileContacts: the profile's email and phone number, and nothing from a bad file (#2676)", () => {
+  const read = (raw: string | null) => {
+    const { emails, phones } = profileContacts(raw);
+    return [...emails, ...phones];
+  };
+  assert.deepEqual(read('{"name":"Jo","email":" Me@Example.com "}'), ["me@example.com"]);
+  for (const telephone of ["408-555-1234", "(408) 555-1234", "+1 408 555 1234", "408.555.1234 ext. 56", "408-555-1234 x5"]) {
+    assert.deepEqual(read(JSON.stringify({ telephone })), ["4085551234"], telephone);
+  }
+  assert.deepEqual(read('{"telephone":4085551234}'), ["4085551234"]);
+  for (const raw of [null, "", "{", "null", "[]", "{}", '{"email":"","telephone":""}', '{"email":["me@example.com"],"telephone":"555-1234"}']) {
+    assert.deepEqual(read(raw), [], String(raw));
   }
 });
 
 /** The PII findings of a static site whose feed names its author, with `profile` as its profile. */
-async function feedAuthorFindings(profile: string | null): Promise<Array<{ category: string; file?: string; remediation?: string }>> {
+async function feedAuthorFindings(profile: string | null, footer = ""): Promise<Array<{ category: string; file?: string; remediation?: string }>> {
   const site = await mkdtemp(join(tmpdir(), "pdc-feed-"));
   try {
     const files: Record<string, string> = {
       "dist/_headers": "/*\n  Content-Security-Policy: default-src 'self'\n",
       "dist/robots.txt": "User-agent: *\n",
-      "dist/index.html": '<!doctype html><html><head><meta name="fediverse:creator" content="@jo@example.com"></head></html>',
+      "dist/index.html": '<!doctype html><html><head><meta name="fediverse:creator" content="@jo@example.com"></head>' + `<body>${footer}</body></html>`,
       "dist/atom.xml": "<feed><author><name>Jo</name><email>me@example.com</email></author></feed>",
       "dist/.well-known/keybase.txt": '{ "ctime": 1715712598, "expire_in": 504576000 }\n',
     };
@@ -1461,6 +1468,15 @@ test("a feed's author address passes only when it is the one in the site's profi
     assert.deepEqual(failures.map((f) => [f.category, f.file]), [["pii-email", "dist/atom.xml"]], String(profile));
     assert.match(failures[0].remediation ?? "", /src\/data\/profile\.json/);
   }
+});
+
+test("the profile's phone number passes in the footer that shows it, and no other number does (#2676)", async () => {
+  // What Hcard.astro renders.
+  const footer = '<a class="p-tel" href="tel:408-555-1234">408-555-1234</a>';
+  assert.deepEqual(await feedAuthorFindings('{"email":"me@example.com","telephone":"408-555-1234"}', footer), []);
+  const failures = await feedAuthorFindings('{"email":"me@example.com","telephone":"408-555-9999"}', footer);
+  assert.deepEqual(failures.map((f) => [f.category, f.file]), [["pii-phone", "dist/index.html"]]);
+  assert.match(failures[0].remediation ?? "", /"telephone" in src\/data\/profile\.json/);
 });
 
 test("server-rendered build: a missing Worker entry fails instead of falling back to static checks", async () => {
