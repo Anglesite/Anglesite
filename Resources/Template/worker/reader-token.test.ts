@@ -141,6 +141,28 @@ describe("/contacts/authorize", () => {
     expect(response.status).toBe(403);
   });
 
+  it.each(["", "profile"])("tells the app at once when it doesn't ask for `read` (scope %j)", async (scope) => {
+    const { challenge } = await createPkcePair();
+    const response = await send(authorizePath(challenge, { scope }), { headers: { Cookie: await sessionCookie() } });
+    expect(response.status).toBe(302);
+    const location = new URL(response.headers.get("location")!);
+    expect(location.origin + location.pathname).toBe(REDIRECT_URI);
+    expect(location.searchParams.get("error")).toBe("invalid_scope");
+    expect(location.searchParams.get("state")).toBe("app-state");
+    expect(location.searchParams.get("iss")).toBe(`${FRIEND}/contacts`);
+  });
+
+  it("does not accept an approval with a `resource` added, or a `resource` on another site", async () => {
+    const { challenge } = await createPkcePair();
+    const headers = { Cookie: await sessionCookie() };
+    const allow = new URL(await allowLink(await send(authorizePath(challenge), { headers })), FRIEND);
+    allow.searchParams.set("resource", `${FRIEND}/contacts/feed`);
+    expect((await send(allow.pathname + allow.search, { headers })).status).toBe(200);
+
+    const elsewhere = await send(authorizePath(challenge, { resource: "https://elsewhere.example/" }), { headers });
+    expect(new URL(elsewhere.headers.get("location")!).searchParams.get("error")).toBe("invalid_target");
+  });
+
   it("does not accept an approval on a changed request", async () => {
     const { challenge } = await createPkcePair();
     const headers = { Cookie: await sessionCookie() };
@@ -195,6 +217,18 @@ describe("/contacts/token and the read gate", () => {
       me: "https://me.example/",
       expires_in: 2_592_000,
     });
+  });
+
+  it("names the contact by the address the app asked about, path and trailing slash included", async () => {
+    await setContacts("host.example/~alice");
+    const { verifier, challenge } = await createPkcePair();
+    const headers = { Cookie: await sessionCookie("host.example/~alice") };
+    const path = authorizePath(challenge, { me: "https://host.example/~alice/" });
+    const approved = await send(await allowLink(await send(path, { headers })), { headers });
+    const code = new URL(approved.headers.get("location")!).searchParams.get("code")!;
+    const issued = (await (await redeem(code, verifier)).json()) as { access_token: string; me: string };
+    expect(issued.me).toBe("https://host.example/~alice/");
+    expect((await send("/contacts/feed", bearer(issued.access_token))).status).toBe(200);
   });
 
   it("redeems a code once, and only with its PKCE verifier", async () => {

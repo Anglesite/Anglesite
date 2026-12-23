@@ -22,6 +22,7 @@
  */
 
 import {
+  canonicalizeProfileUrl,
   createIndieAuth,
   createIndieAuthStore,
   verifyAccessToken,
@@ -67,6 +68,7 @@ interface ReaderConsent {
   readonly state: string;
   readonly codeChallenge: string;
   readonly scope: string;
+  readonly resources: readonly string[];
 }
 
 function consentFor(request: AuthorizationRequest, me: string, exp: number): ReaderConsent {
@@ -79,6 +81,7 @@ function consentFor(request: AuthorizationRequest, me: string, exp: number): Rea
     state: request.state,
     codeChallenge: request.codeChallenge,
     scope: request.scope,
+    resources: [...(request.resources ?? [])],
   };
 }
 
@@ -167,6 +170,16 @@ function signinRedirect(httpRequest: Request, request: AuthorizationRequest): Re
   });
 }
 
+/** Tell the app its request can't lead to a token, before the contact is asked for anything. */
+function scopeError(request: AuthorizationRequest, issuer: string): Response {
+  const url = new URL(request.redirectUri);
+  url.searchParams.set("error", "invalid_scope");
+  url.searchParams.set("error_description", "the only scope here is `read`");
+  url.searchParams.set("state", request.state);
+  url.searchParams.set("iss", issuer);
+  return new Response(null, { status: 302, headers: { location: url.toString(), "cache-control": "no-store" } });
+}
+
 /** The normalized identity the request's `me` hint names; `undefined` when there is no usable hint. */
 function hintedReader(request: AuthorizationRequest): string | undefined {
   if (!request.me) return undefined;
@@ -219,7 +232,9 @@ export async function handleReaderAuthorizationServer(
     scopesSupported: [READ_SCOPE],
     accessTokenLifetimeSeconds: TOKEN_LIFETIME_SECONDS,
     bearerTokens: {},
+    resourceIndicatorPolicy: (resource) => new URL(resource).origin === origin,
     async approveAuthorization(authorization, httpRequest) {
+      if (!authorization.scopes.includes(READ_SCOPE)) return scopeError(authorization, issuer);
       const cookie = readReaderSessionCookie(httpRequest);
       const session = cookie === null ? null : await verifyReaderSessionToken(cookie, env.TOKEN_SIGNING_KEY);
       const hinted = hintedReader(authorization);
@@ -238,7 +253,10 @@ export async function handleReaderAuthorizationServer(
       if (consent === null || !(await verifyReaderConsent(consent, authorization, session.me, env.TOKEN_SIGNING_KEY))) {
         return consentPage(httpRequest, authorization, session.me, env.TOKEN_SIGNING_KEY);
       }
-      return { me, scopes: authorization.scopes };
+      // The session holds the contact-list form of the identity, with no scheme or trailing slash.
+      // Answer with the address the app asked about, so that it recognizes its own user.
+      const asked = authorization.me === undefined ? null : canonicalizeProfileUrl(authorization.me);
+      return { me: asked ?? me, scopes: authorization.scopes };
     },
   });
 

@@ -21,8 +21,8 @@ answer that client:
 - **No sign-in between two Anglesite sites.** `/contacts/signin` looked only for a
   `rel="authorization_endpoint"` link. Anglesite sites declare only `rel="indieauth-metadata"`.
 - **Chrome stopped the approval.** Chrome applies `form-action` to every redirect after a form is
-  sent. The owner's consent page allowed only its own site, so an approval could not return to a
-  friend's site.
+  sent. The owner's consent page and the visitor's sign-in form allowed only their own site, so
+  the browser could not go on to the other one.
 
 So the slice has two parts, and each works alone: the friend's side (Worker) and the app's side
 (`AnglesiteCore`).
@@ -78,11 +78,11 @@ code at the owner's `/token`. The result names the contact, not the owner. `/mic
 |---|---|
 | Only the private feed's own response names the authorization server. The site's home page isn't used | A personal site's home page names the *owner's* sign-in. The reader would be asked for their friend's password |
 | The feed, the metadata and all endpoints must be `https` on one origin, and the feed must not redirect to another | A feed that points at another site's authorization server would otherwise receive that site's token |
-| The metadata `issuer` must be a prefix of the metadata address, and `iss` in the callback must equal it (RFC 9207) | Stops a feed that relays the browser to another site's real sign-in |
+| The metadata `issuer` must be on the feed's origin, with a path that contains the metadata's path. `iss` in the callback must equal it (RFC 9207) | Stops a feed that relays the browser to another site's real sign-in. A plain string prefix isn't enough: `https://me.example` is a prefix of `https://me.example.evil.example/…`, and it is the issuer of the owner's own site |
 | `state` and PKCE `S256` on every attempt | As in the app's other sign-ins (`SiteIndieAuthClient` is reused) |
 | The app's `client_id` and `redirect_uri` are on the reader's own site | The code passes only through the reader's own site, and the friend sees a name they know |
 | The token must be Bearer, carry `read`, and name the reader's own site as `me` | Anything else can't be used, or belongs to another person |
-| The token is stored only after it opens the feed, and only in the platform secret store | No plist, no `Config/`, no git, no log. Errors carry no token and no code |
+| The token is stored only after it opens the feed (a success on the feed's own site, with no challenge), and only in the platform secret store | No plist, no `Config/`, no git, no log. Errors carry no token, no code and nothing that the friend's token endpoint sent |
 
 ## 6. Left for slice 3
 
