@@ -924,6 +924,21 @@ struct DeployCommandTests {
         guard case .succeeded = result else { Issue.record("expected .succeeded, got \(result)"); return }
     }
 
+    @Test("A check that couldn't be made doesn't block a deploy, and isn't counted beside real drift")
+    func uncheckedDomainSettingIsNotDrift() async {
+        let siteDir = makeSiteDirectory(declaredHostname: "example.com")
+        let unchecked = DomainConfigAudit.Finding(
+            category: .edge, title: "Bot Fight Mode couldn't be checked", detail: "x",
+            remediation: .informational, isDrift: false)
+        let drift = makeFinding()
+        #expect(await CloudflareDeployTarget.checkDomainConfigDrift(
+            siteDirectory: siteDir, apiToken: "tok", domainConfigDriftSource: { _, _, _ in [unchecked] }) == nil)
+        guard case .domainConfigDrift(let findings) = await CloudflareDeployTarget.checkDomainConfigDrift(
+            siteDirectory: siteDir, apiToken: "tok", domainConfigDriftSource: { _, _, _ in [unchecked, drift] })
+        else { Issue.record("expected .domainConfigDrift"); return }
+        #expect(findings == [drift])
+    }
+
     @Test("No declared domain skips the check entirely (fail open, source never called)")
     func noDeclaredDomainSkipsDriftCheck() async {
         let siteDir = makeSiteDirectory(declaredHostname: nil)

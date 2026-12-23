@@ -8,7 +8,7 @@ struct DomainConfigAuditTests {
         dnssecActive: Bool = true,
         alwaysUseHTTPS: Bool = true,
         hsts: CloudflareZoneState.HSTS? = .init(maxAge: 31_536_000, includeSubdomains: true, preload: false),
-        botFightMode: Bool = true,
+        botFightMode: Bool? = true,
         wafCustomRules: [CloudflareZoneState.WAFCustomRule] = []
     ) -> CloudflareZoneState {
         CloudflareZoneState(
@@ -176,6 +176,17 @@ struct DomainConfigAuditTests {
 
         #expect(findings.count == 1)
         #expect(findings[0].remediation == .autoApply(.hardenEdge(.enableBotFightMode)))
+    }
+
+    @Test("a declared Bot Fight Mode with an unknown live state is informational")
+    func unknownBotFightModeIsInformational() {
+        let declared = DomainConfig(edge: .init(cloudflare: .init(botFightMode: true)))
+        let findings = DomainConfigAudit.evaluate(
+            declared: declared, live: cleanZoneState(botFightMode: nil), liveDNSRecords: [], domain: domain)
+
+        #expect(findings.count == 1)
+        #expect(findings[0].remediation == .informational)
+        #expect(!findings[0].isDrift)
     }
 
     @Test("flags a missing declared WAF rule as auto-applicable")
