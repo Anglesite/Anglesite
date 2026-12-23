@@ -267,18 +267,19 @@ Your job this run:
    > useful.
    >
    > You are running locally on the owner's Mac as a **background session** (`claude --bg`)
-   > started in the live checkout `/Volumes/Files/Developer/github.com/Anglesite/Anglesite`
+   > started in the live checkout `/Users/dwk/Developer/github.com/Anglesite/Anglesite`
    > (on `main`; it must stay clean). The harness blocks edits in that checkout until you
    > call `EnterWorktree`, which creates an isolated git worktree under `.claude/worktrees/`
    > per `CLAUDE.md` ▸ "Worktrees" — call it before your first edit and do all of your work
    > there; do not create a second worktree by hand. Two setup steps that `CLAUDE.md` calls
    > out and a fresh worktree needs: run `xcodegen generate` if you need
    > `Anglesite.xcodeproj` (it is gitignored, so a new worktree has none), and export
-   > `ANGLESITE_SIDECAR_SRC=/Volumes/Files/Developer/github.com/Anglesite/anglesite-skills`
+   > `ANGLESITE_SIDECAR_SRC=/Users/dwk/Developer/github.com/Anglesite/anglesite-skills`
    > if you touch anything that stages the MCP sidecar, since its `../anglesite-skills` default
    > resolves wrong from inside a worktree (the sidecar is that `anglesite-skills` checkout,
    > not any sibling `anglesite` directory). Never use the stale copy of this repo at
-   > `/Users/dwk/Developer/github.com/Anglesite/Anglesite` — it is weeks behind `main`.
+   > `/Volumes/Files/Developer/github.com/Anglesite/Anglesite` — it is far behind `main`, and
+   > its `anglesite-skills` sibling is too old for the sidecar minimum.
    >
    > Read the issue with `gh issue view <N> --repo Anglesite/Anglesite --json
    > title,body,comments`.
@@ -439,7 +440,7 @@ Your job this run:
    quotes a shell would mangle inline), then run, in one Bash call:
 
      ```
-     cd /Volumes/Files/Developer/github.com/Anglesite/Anglesite && claude --bg \
+     cd /Users/dwk/Developer/github.com/Anglesite/Anglesite && claude --bg \
        --permission-mode auto -n "factory-fix-issue-<N>-attempt-<ATTEMPT>" "$(cat <prompt-file>)"
      ```
 
@@ -451,7 +452,7 @@ Your job this run:
    Local-runtime facts. Do not "correct" any of them by reaching for a different tool:
    - **The cwd is the repo-targeting parameter.** The session starts in the live checkout
      and the harness blocks edits there until it calls `EnterWorktree` — which is why the
-     prompt tells it to work in that worktree and never touch the stale `/Users/dwk` copy.
+     prompt tells it to work in that worktree and never touch the stale `/Volumes/Files` copy.
    - **Every background session starts fresh** with no memory of this run, runs under the
      supervisor process, and keeps running after this dispatcher run ends. It needs the
      `claude` CLI to be logged in (step 0) — the Desktop app's login does not carry over.
@@ -654,6 +655,34 @@ those quiet periods.
 The 6-hour wait comes from the last 80 completed PR runs as of 2026-12-22, where Mac jobs that
 passed had waited up to 125 minutes for a runner. If a lane becomes blocking or non-blocking,
 update the names in the prompt's `test("…")` filter. They must match the `ci` job in `ci.yml`.
+
+## Operational update (2026-12-23) — live checkout moved back to `/Users/dwk/Developer`
+
+The 2026-09-04 update pointed fix sessions at `/Volumes/Files/Developer/github.com/Anglesite/Anglesite`
+and called the `/Users/dwk/Developer/…` copy stale. By 2026-12-23 this was the wrong way
+round on the owner's Mac:
+
+- `/Users/dwk/Developer/github.com/Anglesite/Anglesite` was on current `main` (#2623), and its
+  `anglesite-skills` sibling was at v1.16.0, the sidecar minimum.
+- `/Volumes/Files/Developer/github.com/Anglesite/Anglesite` was 1,248 commits behind its own
+  `origin/main`, and its `anglesite-skills` sibling was at `v1.9.0-35` on a feature branch,
+  below the minimum that `scripts/lib/stage-dev-image-context.sh` enforces.
+
+The owner chose the `/Users/dwk/Developer` copy. The fix-session prompt, the launch command and
+the runtime note above now name it, and the stale-copy warning names `/Volumes/Files`. The
+routine still has no step that updates either checkout before a launch, so both must be kept
+current by hand: the app checkout on `main`, and its `anglesite-skills` sibling at or above the
+minimum in `scripts/lib/stage-dev-image-context.sh`. If the routine is
+recreated, copy the paths from the prompt above, not from the 2026-09-04 entry.
+
+**Applied to the live task on 2026-12-23.** The prompt of the live `anglesite-fix-dispatcher`
+task on the owner's Mac (`~/.claude/scheduled-tasks/anglesite-fix-dispatcher/SKILL.md`) was
+updated from this doc on the same day: the fix-session prompt, the launch command and the
+runtime note now name the `/Users/dwk/Developer` copy, and the sidecar default reads
+`../anglesite-skills` (the live prompt still said `../anglesite`). A copy of the old prompt
+is at `~/.claude/scheduled-tasks/anglesite-fix-dispatcher-SKILL.md.bak-2026-12-23`.
+Only these path edits were applied. The 2026-12-22 change above (a CI outage is not a failed
+attempt) is not in the live task yet; its own paragraph tracks that sync.
 
 ## Creating the routine (retired Cloud instance)
 
