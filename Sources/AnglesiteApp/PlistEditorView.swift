@@ -455,7 +455,7 @@ struct PlistEditorView: View {
                         Text(Self.deployTargetName(model.deployTargetID))
                             .padding(.top, 3)
                         // Cloudflare is the host Anglesite offers first; any other is behind a
-                        // disclosure (docs/specs/2026-12-22-cloudflare-first-providers-decision.md).
+                        // disclosure (#2658, "Cloudflare first").
                         DisclosureGroup("Other Hosts", isExpanded: otherHostsExpanded) {
                             VStack(alignment: .leading, spacing: 2) {
                                 // `labelsHidden` hides the title visually (the grid's own leading
@@ -491,6 +491,16 @@ struct PlistEditorView: View {
         Binding(
             get: { showsOtherAnalytics ?? !model.analyticsSettings.customHeadTag.isEmpty },
             set: { showsOtherAnalytics = $0 })
+    }
+
+    private var customHeadTagBinding: Binding<String> {
+        Binding(
+            get: { model.analyticsSettings.customHeadTag },
+            set: {
+                // Deleting the code to paste new code must not close the box being typed in.
+                showsOtherAnalytics = true
+                model.analyticsSettings.customHeadTag = $0
+            })
     }
 
     /// The picker's selection — reads the normalized identifier the model loaded, writes through
@@ -557,7 +567,7 @@ struct PlistEditorView: View {
                             }
                             .frame(minWidth: 160, alignment: .leading)
                             .padding(.top, 4)
-                            HTMLSnippetEditor(text: $model.analyticsSettings.customHeadTag) {
+                            HTMLSnippetEditor(text: customHeadTagBinding) {
                                 Task { await model.saveAnalytics() }
                             }
                                 .frame(minWidth: 360, minHeight: 90)
@@ -568,11 +578,6 @@ struct PlistEditorView: View {
                         }
                     }
                     .padding(.top, 4)
-                }
-                // Keeps the group open once there is code in it, so deleting the code to paste new
-                // code doesn't close the box being typed in.
-                .onChange(of: model.analyticsSettings.customHeadTag) {
-                    if showsOtherAnalytics == nil { showsOtherAnalytics = true }
                 }
                 .textFieldStyle(.roundedBorder)
             }
