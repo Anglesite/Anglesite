@@ -2194,7 +2194,7 @@ struct SiteWindow: View {
             } else if case .plist(let plistEditorModel) = model.activeEditor {
                 PlistEditorView(
                     model: plistEditorModel, onDone: { model.returnToCanvas() },
-                    onMoveFromMastodon: model.canMoveFromMastodon ? { model.mastodonMove.open() } : nil
+                    onMoveFromMastodon: model.moveFromMastodonAction
                 ) { title in
                     await model.saveWebsiteTitle(title)
                 }

@@ -37,8 +37,15 @@ Everything but the sheet is in AnglesiteCore, and its tests run on Linux with re
   exact string, so the check does too.
 - **A follow is saved as sent before it is sent.** A quit in between can lose one follow for a day,
   but never sends one twice. The second round, 24 hours later, covers it. There is no third round.
-- **An answer that never came counts as sent.** A clear refusal by the site puts the account back in
-  the list. A refusal of one account skips it, so that it can't block the ones after it.
+- **An answer that never came counts as sent,** and so does an error on the server. A clear refusal
+  by the site puts the account back in the list. A refusal of one account skips it, so that it can't
+  block the ones after it.
+- **The follows are unlisted.** Each one is addressed with `bto`, which keeps it out of the public
+  outbox. Mastodon shows the outbox's total as the number of posts, so 500 follows would show as 500
+  posts.
+- **A server can hide the account from everyone who isn't signed in.** The app then can't see the
+  move, so the sheet has a button for the owner to say that it is done. An account that has already
+  moved can't sign in to any app, so the owner uses the exported file.
 - **The profile goes to the Worker as one JSON variable,** `AP_PROFILE`. A bio has line breaks and
   quotes that each config format escapes in its own way. The Worker drops each part it can't use,
   because `@dwk/activitypub` refuses to serve the whole actor for one bad link.

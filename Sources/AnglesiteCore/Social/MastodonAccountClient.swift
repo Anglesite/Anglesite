@@ -344,10 +344,33 @@ struct MastodonAccountClient: Sendable {
         token.wholeMatch(of: #/[A-Za-z0-9\-._~+/]+=*/#) != nil
     }
 
-    private static let session = CappedHTTPTransport.session(requestTimeout: timeout, resourceTimeout: 60)
+    private static let session = URLSession(
+        configuration: CappedHTTPTransport.configuration(requestTimeout: timeout, resourceTimeout: 60),
+        delegate: RefuseRedirects(), delegateQueue: nil)
 
-    /// Production transport: a session with no shared cache or cookies that stops reading at
-    /// ``maximumResponseBytes``.
+    /// Hands a redirect back as the answer. Following one could send the sign-in to another server
+    /// before ``send(_:)`` sees where it landed. The two forms are the ones that each platform's
+    /// Foundation calls, as in ``MTAStsPublishing``.
+    private final class RefuseRedirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+        #if canImport(FoundationNetworking)
+        func urlSession(
+            _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
+        ) {
+            completionHandler(nil)
+        }
+        #else
+        func urlSession(
+            _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest
+        ) async -> URLRequest? {
+            nil
+        }
+        #endif
+    }
+
+    /// Production transport: a session with no shared cache or cookies that follows no redirect and
+    /// stops reading at ``maximumResponseBytes``.
     static let defaultTransport: Transport = { request in
         try await CappedHTTPTransport.fetch(
             request, session: session, cap: maximumResponseBytes,

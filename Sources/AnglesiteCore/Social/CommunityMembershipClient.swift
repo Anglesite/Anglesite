@@ -54,14 +54,21 @@ public struct CommunityMembershipClient: Sendable {
 
     /// Returns the activity id the outbox reports back — persist it (`CommunitiesLedger`) so
     /// `unfollow` can reference the exact original `Follow` in its `Undo`.
+    ///
+    /// - Parameters:
+    ///   - target: The actor to follow.
+    ///   - isListed: Whether the follow shows in the site's public outbox. Mastodon counts every
+    ///     item there as a post, so a long list of follows would look like hundreds of posts.
     @discardableResult
-    public func follow(target: URL) async throws -> String {
-        let body: [String: Any] = [
+    public func follow(target: URL, isListed: Bool = true) async throws -> String {
+        var body: [String: Any] = [
             "@context": "https://www.w3.org/ns/activitystreams",
             "type": "Follow",
             "actor": ownActorURL.absoluteString,
             "object": target.absoluteString,
         ]
+        // `@dwk/activitypub` keeps an activity that is addressed only blindly out of the outbox.
+        if !isListed { body["bto"] = [target.absoluteString] }
         let data = try await post(body)
         return Self.activityID(from: data) ?? target.absoluteString
     }

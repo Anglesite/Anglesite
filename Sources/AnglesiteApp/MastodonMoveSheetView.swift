@@ -30,7 +30,7 @@ struct MastodonMoveSheetView: View {
                             for: failure, oldHandle: model.record?.oldHandle, siteHandle: model.siteHandle),
                         font: .callout)
                 }
-                if model.record?.signOutFailed == true { signOutNote }
+                if model.signOutFailed { signOutNote }
             }
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -191,7 +191,9 @@ struct MastodonMoveSheetView: View {
                 Text("2. Paste the handle into the first field.")
                 Text("3. Enter the password of your old account, and click Move Followers.")
             }
-            Text("You can't undo this. Anglesite sees when your account has moved, and goes on by itself.")
+            Text(model.needsWordOfMove
+                ? "You can't undo this. Your old server doesn't tell Anglesite when your account has moved, so click My Account Has Moved after step 3."
+                : "You can't undo this. Anglesite sees when your account has moved, and goes on by itself.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -292,6 +294,10 @@ struct MastodonMoveSheetView: View {
             case .ready:
                 if model.canPublishAgain {
                     Button("Publish Again") { model.publishAgain() }
+                }
+                if model.needsWordOfMove {
+                    Button("My Account Has Moved") { model.accountHasMoved() }
+                        .disabled(model.isChecking)
                 }
                 Button("Open Move Page") { model.openMovePage() }
                     .keyboardShortcut(.defaultAction)

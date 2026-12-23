@@ -34,6 +34,9 @@ struct MastodonMoveChecker: Sendable {
         }
     }
 
+    /// The old server answers questions about the account only to people who are signed in there.
+    struct PrivateServer: Error {}
+
     /// Where the old account is.
     enum MoveState: Equatable, Sendable {
         case notMoved
@@ -55,6 +58,10 @@ struct MastodonMoveChecker: Sendable {
         if let problem = await siteProblem() { return problem }
         do {
             if case .movedElsewhere(let other) = try await moveState() { return .movedElsewhere(other) }
+            return nil
+        } catch is PrivateServer {
+            // The account was read while the owner was signed in, and Mastodon itself refuses to
+            // move an account a second time.
             return nil
         } catch {
             return .oldServerUnreachable("\(error)")
@@ -93,6 +100,8 @@ struct MastodonMoveChecker: Sendable {
     ///
     /// Some servers answer the account lookup only to people who are signed in. Their actor
     /// document says the same thing in `movedTo`.
+    ///
+    /// - Throws: ``PrivateServer`` when the server refuses both without a sign-in.
     func moveState() async throws -> MoveState {
         do {
             guard let target = try await client.lookUp(username: username).moved else { return .notMoved }
@@ -101,8 +110,17 @@ struct MastodonMoveChecker: Sendable {
                 ? .movedHere : .movedElsewhere(target.acct)
         } catch let lookUpError {
             try Task.checkCancellation()
-            guard let url = URL(string: oldActor), let actor = try? await fetchActor(url) else { throw lookUpError }
-            return actor.movedTo.map(state(movedTo:)) ?? .notMoved
+            guard let url = URL(string: oldActor) else { throw lookUpError }
+            do {
+                return try await fetchActor(url).movedTo.map(state(movedTo:)) ?? .notMoved
+            } catch CommunityActorResolverError.requestFailed(401, _), CommunityActorResolverError.requestFailed(403, _) {
+                if case MastodonAccountError.requestFailed(let status, _) = lookUpError, [401, 403].contains(status) {
+                    throw PrivateServer()
+                }
+                throw lookUpError
+            } catch {
+                throw lookUpError
+            }
         }
     }
 

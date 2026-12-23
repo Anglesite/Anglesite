@@ -75,7 +75,7 @@ struct MastodonRefollow: Sendable {
             follows[index].sentAt = now()
             try await save(follows)
             do {
-                try await membership.follow(target: target)
+                try await membership.follow(target: target, isListed: false)
             } catch CommunityMembershipError.requestFailed(let status, let body) {
                 // The site refuses this one account. Stopping here would block all that come after it.
                 if (400..<500).contains(status), ![401, 403, 404, 408, 429].contains(status) {
@@ -84,8 +84,9 @@ struct MastodonRefollow: Sendable {
                     try await save(follows)
                     continue
                 }
-                // Status 0 means no answer: the follow may have arrived, so it stays marked as sent.
-                if status != 0 {
+                // Only a clear refusal puts it back. After no answer, or an error on the server, the
+                // follow may have gone out, so it stays marked as sent.
+                if (400..<500).contains(status) {
                     follows[index] = before
                     try await save(follows)
                 }

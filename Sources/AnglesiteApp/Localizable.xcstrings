@@ -4714,6 +4714,9 @@
     "MTA-STS" : {
 
     },
+    "My Account Has Moved" : {
+
+    },
     "Mail domain" : {
 
     },
@@ -8565,6 +8568,9 @@
 
     },
     "You can't undo this. Anglesite sees when your account has moved, and goes on by itself." : {
+
+    },
+    "You can't undo this. Your old server doesn't tell Anglesite when your account has moved, so click My Account Has Moved after step 3." : {
 
     },
     "You closed the sign-in page before finishing. Sign in when you're ready." : {

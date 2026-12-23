@@ -360,6 +360,8 @@ final class SiteWindowModel {
     /// Drives the Move from Mastodon assistant (Website ▸ Move from Mastodon…, #2671), and goes on
     /// with a move that has begun while the site is open.
     var mastodonMove = MastodonMoveModel()
+    /// Set by ``close(suddenTerminationLease:)``, which can run while `loadAndStart()` still waits.
+    @ObservationIgnored private var isClosed = false
     /// Cached `SiteSettings.communityActorURL != nil`, refreshed once per site open in
     /// `loadAndStart()` — the gate for Website ▸ Moderation… (#907/#370). A cached `Bool`
     /// rather than a live synchronous read: `SiteConfigStore.read(from:fileManager:)` is
@@ -1105,7 +1107,12 @@ final class SiteWindowModel {
 
     /// Website ▸ Move from Mastodon… (#2671). A hosted community's actor is a group, so it has no
     /// owner's account to move to it.
-    var canMoveFromMastodon: Bool { site?.isValid == true && !isHostedCommunity }
+    var canMoveFromMastodon: Bool { site?.isValid == true && !isHostedCommunity && mastodonMove.isConfigured }
+    /// Website Settings' button for the assistant, or `nil` where there is nothing to move.
+    var moveFromMastodonAction: (() -> Void)? {
+        guard canMoveFromMastodon else { return nil }
+        return { [mastodonMove] in mastodonMove.open() }
+    }
 
     /// Website ▸ Open EmDash (#2050): shown on an EmDash site, enabled once its admin URL is known.
     var showsOpenEmDash: Bool { editingSurfaces.externalContentEditor == .emdash }
@@ -1274,7 +1281,6 @@ final class SiteWindowModel {
 
     func handleSiteChanged() {
         stopInvisiblePublishing()
-        mastodonMove.stop()
         pageWeight.open(siteID: site?.id)
         siriReadinessModel = nil
         // Undo records are site-relative paths plus captured contents — replaying a different
@@ -1323,6 +1329,7 @@ final class SiteWindowModel {
         // navigation that asked doesn't wait forever.
         resolveFailedSaveLeave(discard: false)
         stopInvisiblePublishing()
+        isClosed = true
         mastodonMove.stop()
         followers.stopPendingPolling()
         sync.stop()
@@ -3418,6 +3425,9 @@ final class SiteWindowModel {
 
     func loadAndStart(siteID: String?, openSitesWindow: () -> Void, dismissSiteWindow: @escaping () -> Void) async {
         self.dismissSiteWindow = dismissSiteWindow
+        isClosed = false
+        // The site that this window showed until now.
+        mastodonMove.stop()
         // SwiftUI's NSPersistentUIManager will happily restore a WindowGroup with a
         // nil payload, or one whose value no longer matches a known site (sites.json
         // edited externally, a previous-session site was removed, etc). Both cases
@@ -3635,6 +3645,9 @@ final class SiteWindowModel {
         navModel.start(site: currentSite)
         navigator = navModel
         graphExplorer.start(site: currentSite)
+        // Before the network waits below. A window that closed while the site loaded must not start
+        // follows that nothing can stop.
+        if !isClosed, !Task.isCancelled { configureMastodonMove(for: currentSite) }
         cleanup.configure(site: currentSite)
         reader.configure(site: currentSite)
         followers.configure(site: currentSite)
@@ -3643,7 +3656,6 @@ final class SiteWindowModel {
         communities.configure(site: currentSite)
         await moderation.configure(site: currentSite)
         contacts.configure(site: currentSite)
-        configureMastodonMove(for: currentSite)
         domain.configure(site: currentSite)
         connectDomain.configure(site: currentSite)
         buyDomain.configure(site: currentSite)

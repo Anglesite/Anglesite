@@ -25,6 +25,8 @@ final class MastodonMoveWorld: @unchecked Sendable {
         var signedInAs = "amy"
         var allowsApps = true
         var allowsLookup = true
+        /// Whether the old account's actor answers a request that isn't signed.
+        var allowsActorFetch = true
         /// Where the old account moved to, as its server says.
         var movedTo: String?
         /// The live site's `alsoKnownAs`.
@@ -156,7 +158,9 @@ final class MastodonMoveWorld: @unchecked Sendable {
             return (state.revokeStatus, Data("{}".utf8), [:])
         case "/api/v1/accounts/verify_credentials":
             guard isSignedIn else { return (401, Data("{}".utf8), [:]) }
-            var account: [String: Any] = [
+            // Mastodon lets no app use an account that has moved.
+            guard state.movedTo == nil else { return (403, Data("{}".utf8), [:]) }
+            let account: [String: Any] = [
                 "id": "1", "username": state.signedInAs, "acct": state.signedInAs,
                 "uri": "https://mastodon.example/users/\(state.signedInAs)",
                 "avatar_static": "https://files.example/amy.png",
@@ -167,7 +171,6 @@ final class MastodonMoveWorld: @unchecked Sendable {
                     "fields": [["name": "Website", "value": "https://amy.example"], ["name": "", "value": ""]],
                 ],
             ]
-            account["moved"] = moved
             return ok(account, [:])
         case "/api/v1/accounts/1/following":
             guard isSignedIn else { return (401, Data("{}".utf8), [:]) }
@@ -180,11 +183,13 @@ final class MastodonMoveWorld: @unchecked Sendable {
                 ?? "https://mastodon.example/api/v1/accounts/1/following?limit=80&max_id=\(page + 1)"
             return ok(accounts, ["Link": "<\(next)>; rel=\"next\", <https://mastodon.example/x>; rel=\"prev\""])
         case "/api/v1/accounts/lookup":
-            guard state.allowsLookup, query["acct"] == "amy" else { return notFound }
+            guard state.allowsLookup else { return (401, Data("{}".utf8), [:]) }
+            guard query["acct"] == "amy" else { return notFound }
             var account: [String: Any] = ["id": "1", "username": "amy", "acct": "amy", "uri": oldActor]
             account["moved"] = moved
             return ok(account, [:])
         case "/users/amy":
+            guard state.allowsActorFetch else { return (401, Data("{}".utf8), [:]) }
             var actor: [String: Any] = ["id": oldActor, "inbox": "\(oldActor)/inbox"]
             actor["movedTo"] = state.movedTo
             return ok(actor, [:])

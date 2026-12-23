@@ -224,6 +224,7 @@ final class MastodonMoveModelTests {
         #expect(model.failure == .wrongAccount(signedInAs: "@bo@mastodon.example"))
         #expect(world.requests(to: "/api/v1/accounts/1/following").isEmpty)
         #expect(world.requests(to: "/oauth/revoke").count == 1)
+        #expect(!model.signOutFailed)
         #expect(!FileManager.default.fileExists(atPath: recordFile.path))
     }
 
@@ -249,6 +250,14 @@ final class MastodonMoveModelTests {
         let model = await connected()
         #expect(model.step == .review)
         #expect(model.record?.signOutFailed == true)
+        #expect(model.signOutFailed)
+
+        // Also when the sign-in led nowhere.
+        model.startOver()
+        world.state.signedInAs = "bo"
+        let other = await connected()
+        #expect(other.failure == .wrongAccount(signedInAs: "@bo@mastodon.example"))
+        #expect(other.signOutFailed)
     }
 
     @Test("a server without app sign-in is named, and the exported file works in its place")
@@ -312,8 +321,8 @@ final class MastodonMoveModelTests {
         #expect(model.step == .start)
         #expect(!FileManager.default.fileExists(atPath: recordFile.path))
 
-        world.state.movedTo = MastodonMoveWorld.siteActor
         let moved = await connected()
+        world.state.movedTo = MastodonMoveWorld.siteActor
         moved.confirm()
         await moved.settled()
         #expect(moved.step == .following)
@@ -325,9 +334,11 @@ final class MastodonMoveModelTests {
 
     @Test("follows that stopped go on from the same place when the owner asks")
     func followAgainNow() async {
+        world.state.followStatus = ["https://mastodon.example/users/cy": 429]
+        let model = await connected()
         world.state.movedTo = MastodonMoveWorld.siteActor
-        world.state.followStatus = ["https://mastodon.example/users/cy": 500]
-        let model = await ready()
+        model.confirm()
+        await model.settled()
         #expect(model.step == .following)
         guard case .followsStopped = model.failure else {
             Issue.record("unexpected failure: \(String(describing: model.failure))")
@@ -341,6 +352,59 @@ final class MastodonMoveModelTests {
         // One more request for the account that the site refused, and none for the first.
         #expect(world.follows.filter { $0 == "https://social.example/users/bo" }.count == 1)
         #expect(model.record?.follows.allSatisfy { $0.state == .sent } == true)
+    }
+
+    @Test("trying a finished move again survives a quit")
+    func followAgainAfterFinish() async {
+        world.state.followStatus = ["https://mastodon.example/users/cy": 422]
+        let model = await connected()
+        world.state.movedTo = MastodonMoveWorld.siteActor
+        world.state.siteFollowing = ["https://social.example/users/bo", "https://other.example/u/di"]
+        model.confirm()
+        await model.settled()
+        #expect(model.step == .finished)
+        #expect(model.canFollowAgain)
+
+        world.state.followStatus = [:]
+        model.followAgainNow()
+        await model.settled()
+        #expect(model.step == .following)
+        clock.advance(by: MastodonRefollow.patience)
+        let later = openSite()
+        await later.settled()
+        #expect(later.step == .finished)
+        // Refused, sent, and sent one more time after a day.
+        #expect(world.follows == Array(repeating: "https://mastodon.example/users/cy", count: 3))
+    }
+
+    @Test("an account that has moved can't sign in, so the owner is sent to the exported file")
+    func movedAccountUsesFile() async {
+        world.state.webfinger = ["acct:bo@social.example": "https://social.example/users/bo"]
+        world.state.movedTo = MastodonMoveWorld.siteActor
+        let model = await connected()
+        #expect(model.failure == .signInNotOffered(server: "mastodon.example"))
+        model.useExportedFile("Account address\nbo@social.example\n")
+        await model.settled()
+        model.confirm()
+        await model.settled()
+        #expect(model.step == .following)
+    }
+
+    @Test("where the old server doesn't show the move, the owner says that it is done")
+    func ownerConfirmsMove() async {
+        world.state.allowsLookup = false
+        world.state.allowsActorFetch = false
+        let model = await ready()
+        #expect(model.failure == nil)
+        #expect(model.needsWordOfMove)
+        model.openMovePage()
+        await model.settled()
+        #expect(around.openedPages.count == 1)
+        #expect(world.follows.isEmpty)
+        model.accountHasMoved()
+        await model.settled()
+        #expect(model.step == .following)
+        #expect(world.follows.count == 3)
     }
 
     @Test("handles in the forms that owners type", arguments: [

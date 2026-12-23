@@ -143,6 +143,13 @@ public final class MastodonMoveModel {
     public private(set) var followersArrived: Int?
     /// The site's own handle, `@name@host`, once the site has an address.
     public private(set) var siteHandle: String?
+    /// The app couldn't end its sign-in on the old server, so the owner should.
+    public private(set) var signOutFailed = false
+    /// The old server doesn't show the move to an app that isn't signed in, so the owner has to say
+    /// that the account has moved.
+    public private(set) var needsWordOfMove = false
+    /// Whether the assistant is attached to an open site.
+    public private(set) var isConfigured = false
     /// Bound to the sheet.
     public var isPresented = false
     public var oldHandle = ""
@@ -178,16 +185,20 @@ public final class MastodonMoveModel {
         stop()
         self.site = site
         self.actions = actions
+        isConfigured = true
+        signOutFailed = false
+        needsWordOfMove = false
         failure = nil
         followersArrived = nil
         isPresented = false
         oldHandle = ""
         resolveAddress()
         record = try? MastodonMoveRecord.store(in: site.configDirectory).load()
+        signOutFailed = record?.signOutFailed == true
         resume()
     }
 
-    /// Stops the work. Everything that matters is already saved.
+    /// Stops the work, as when the window closes. Everything that matters is already saved.
     public func stop() {
         work?.cancel()
         isChecking = false
@@ -219,6 +230,7 @@ public final class MastodonMoveModel {
         record = nil
         failure = nil
         followersArrived = nil
+        needsWordOfMove = false
         step = .start
     }
 
@@ -299,6 +311,7 @@ public final class MastodonMoveModel {
         }
         let handle = Self.normalizedHandle(oldHandle)
         failure = nil
+        signOutFailed = false
         step = .reading
         let outcome: Result<MastodonMoveRecord, any Error>
         do {
@@ -349,6 +362,8 @@ public final class MastodonMoveModel {
         }
 
         let client = MastodonAccountClient(server: server, transport: environment.accountTransport)
+        // Mastodon lets no app sign in to an account that has moved, so look before the sign-in.
+        if let target = try? await client.lookUp(username: name).moved { try refuse(target, siteActor: siteActor) }
         let request = try await client.beginSignIn()
         guard let callback = try await signIn(request.authorizeURL) else { throw SignInCancelled() }
         let session = try await client.finishSignIn(callback: callback, for: request)
@@ -359,23 +374,30 @@ public final class MastodonMoveModel {
             // Before the list: someone else's list must not be read, let alone saved.
             guard account.uri.map({ $0 == oldActor }) ?? (account.username.caseInsensitiveCompare(name) == .orderedSame)
             else { throw WrongAccount(handle: "@\(account.username)@\(host)") }
-            if let target = account.moved, target.uri != siteActor,
-               "@\(target.acct)".caseInsensitiveCompare(siteHandle ?? "") != .orderedSame {
-                throw MastodonMoveChecker.Problem.movedElsewhere(target.uri ?? target.acct)
-            }
+            if let target = account.moved { try refuse(target, siteActor: siteActor) }
             following = try await client.following(of: account, session)
         } catch {
-            _ = await signOut(session, client)
+            signOutFailed = await !signOut(session, client)
+            if case MastodonAccountError.requestFailed(let status, _) = error, [401, 403].contains(status) {
+                throw MastodonAccountError.signInNotOffered
+            }
             throw error
         }
         // Everything is read, so the sign-in ends here and not after the move. The app never has to
         // store it.
-        let signedOut = await signOut(session, client)
+        signOutFailed = await !signOut(session, client)
         let profile = MastodonProfile(account)
         return MastodonMoveRecord(
             oldHandle: "@\(name)@\(host)", oldActor: oldActor, username: account.username,
             profile: profile.isEmpty ? nil : profile,
-            follows: follows(following.map { ($0.acct, $0.uri) }), signOutFailed: !signedOut)
+            follows: follows(following.map { ($0.acct, $0.uri) }), signOutFailed: signOutFailed)
+    }
+
+    /// Refuses an account that already moved to some place other than this site.
+    private func refuse(_ target: MastodonAccount.MoveTarget, siteActor: String) throws {
+        guard target.uri != siteActor, "@\(target.acct)".caseInsensitiveCompare(siteHandle ?? "") != .orderedSame
+        else { return }
+        throw MastodonMoveChecker.Problem.movedElsewhere(target.uri ?? target.acct)
     }
 
     /// Ends the sign-in, also when the step was cancelled in the meantime.
@@ -566,14 +588,19 @@ public final class MastodonMoveModel {
         guard let checker = makeChecker() else { return }
         var looks = 0
         while !Task.isCancelled {
-            switch try? await checker.moveState() {
+            let state: MastodonMoveChecker.MoveState?
+            do {
+                state = try await checker.moveState()
+            } catch is MastodonMoveChecker.PrivateServer {
+                needsWordOfMove = !Task.isCancelled
+                return
+            } catch {
+                state = nil
+            }
+            switch state {
             case .movedHere:
-                guard !Task.isCancelled, var record else { return }
-                record.stage = .following
-                guard await save(record) else { return }
-                failure = nil
-                step = .following
-                await keepFollowing()
+                guard !Task.isCancelled else { return }
+                await beginFollowing()
                 return
             case .movedElsewhere(let other):
                 guard !Task.isCancelled else { return }
@@ -588,6 +615,26 @@ public final class MastodonMoveModel {
         }
     }
 
+    /// The owner says that the account has moved, for a server where the app can't see it.
+    public func accountHasMoved() {
+        guard step == .ready, needsWordOfMove else { return }
+        run { await $0.beginFollowing() }
+    }
+
+    private func beginFollowing() async {
+        guard let record else { return }
+        await beginFollowing(with: record)
+    }
+
+    private func beginFollowing(with record: MastodonMoveRecord) async {
+        var record = record
+        record.stage = .following
+        guard await save(record) else { return }
+        failure = nil
+        step = .following
+        await keepFollowing()
+    }
+
     // MARK: - 5. After the move
 
     /// Tries again now, after a stop or for the accounts that weren't found.
@@ -596,16 +643,13 @@ public final class MastodonMoveModel {
         for index in record.follows.indices where record.follows[index].state == .notFound {
             record.follows[index].state = .waiting
         }
-        self.record = record
-        step = .following
-        run { await $0.keepFollowing() }
+        run { await $0.beginFollowing(with: record) }
     }
 
     /// Whether ``followAgainNow()`` has something to do.
     public var canFollowAgain: Bool {
         guard let record, record.followsAgain, step == .following || step == .finished else { return false }
-        if case .followsStopped = failure { return true }
-        return step == .finished && record.follows.contains { $0.state == .notFound }
+        return step == .following ? failure != nil : record.follows.contains { $0.state == .notFound }
     }
 
     /// Follows the list, then waits a day for the second round. Ends when nothing is left to send.
@@ -616,15 +660,18 @@ public final class MastodonMoveModel {
             if record.followsAgain {
                 await followOnce()
                 guard !Task.isCancelled else { return }
+            } else {
+                failure = nil
             }
             guard var after = self.record else { return }
             let isDone = !after.followsAgain
                 || !after.follows.contains { $0.state == .waiting || $0.state == .sent }
             if isDone, failure == nil {
                 after.stage = .finished
-                guard await save(after) else { return }
-                step = .finished
-                return
+                if await save(after) {
+                    step = .finished
+                    return
+                }
             }
             guard (try? await environment.sleep(Self.followPause)) != nil else { return }
         }

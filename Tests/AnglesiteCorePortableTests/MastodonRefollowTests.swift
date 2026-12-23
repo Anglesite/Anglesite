@@ -51,6 +51,12 @@ struct MastodonMoveCheckerTests {
         #expect(try await checker.moveState() == .movedHere)
         world.state.movedTo = nil
         #expect(try await checker.moveState() == .notMoved)
+
+        // Nothing here can say where the account is, which is no reason to keep the owner from moving.
+        world.state.allowsActorFetch = false
+        await #expect(throws: MastodonMoveChecker.PrivateServer.self) { try await checker.moveState() }
+        world.state.alsoKnownAs = [MastodonMoveWorld.oldActor]
+        #expect(await checker.problem() == nil)
     }
 }
 
@@ -157,7 +163,17 @@ struct MastodonRefollowTests {
         #expect(world.follows.count == 4)
     }
 
-    @Test("a follow with no answer may have arrived, so it counts as sent; a refused one waits")
+    @Test("the follows stay out of the site's public list of posts")
+    func followsAreUnlisted() async throws {
+        let saved = Saved(list)
+        try await refollow().run(saved.follows) { await saved.save($0) }
+        let bodies = try world.requests(to: "/users/site/outbox").map {
+            try #require(try JSONSerialization.jsonObject(with: $0.httpBody ?? Data()) as? [String: Any])
+        }
+        #expect(bodies.compactMap { $0["bto"] as? [String] } == [[Self.bo], [Self.cy], [Self.di]])
+    }
+
+    @Test("a follow with no clear answer may have arrived, so it counts as sent; a refused one waits")
     func failures() async throws {
         let saved = Saved(list)
         world.state.followStatus = [Self.cy: 0]
@@ -166,7 +182,7 @@ struct MastodonRefollowTests {
         }
         #expect(await saved.follows.map(\.state) == [.sent, .sent, .waiting])
 
-        world.state.followStatus = [Self.di: 500]
+        world.state.followStatus = [Self.di: 429]
         await #expect(throws: MastodonRefollow.Stop.self) {
             try await refollow().run(saved.follows) { await saved.save($0) }
         }
@@ -177,6 +193,13 @@ struct MastodonRefollowTests {
             try await refollow().run(saved.follows) { await saved.save($0) }
         }
         #expect(await saved.follows.map(\.state) == [.sent, .sent, .waiting])
+
+        world.state.acceptsPublishToken = true
+        world.state.followStatus = [Self.di: 502]
+        await #expect(throws: MastodonRefollow.Stop.self) {
+            try await refollow().run(saved.follows) { await saved.save($0) }
+        }
+        #expect(await saved.follows.map(\.state) == [.sent, .sent, .sent])
     }
 
     @Test("one account that the site refuses doesn't stop the ones after it")
