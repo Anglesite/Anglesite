@@ -210,10 +210,10 @@ struct EmDashSocialCompositionTests {
             d1DatabaseName: "news-cms", d1DatabaseID: "db", mediaBucketName: "news-cms-media", sessionKVNamespaceID: "kv")
         let social = try WorkerComposition.generateWranglerToml(
             siteName: "news", workers: [Self.worker(WorkerComposition.microsubWorkerID), Self.indieauth], host: .emdash)
-        #expect(social.cronSchedules == ["*/15 * * * *"])
+        #expect(social.cronSchedules == ["0 * * * *"])
         #expect(!social.toml.contains("[triggers]"))
         let toml = try EmDashWorkerConfig.toml(workerName: "news", resources: resources, social: social)
-        #expect(toml.contains(#"crons = ["* * * * *", "*/15 * * * *"]"#))
+        #expect(toml.contains(#"crons = ["* * * * *", "0 * * * *"]"#))
         #expect(toml.components(separatedBy: "[triggers]").count == 2)
     }
 

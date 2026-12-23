@@ -5888,9 +5888,6 @@
     "Ready" : {
 
     },
-    "Receiving webmentions verifies each one asynchronously using a Cloudflare Queue, which isn't available on the Workers Free plan. Continuing will create a Queue on your connected Cloudflare account." : {
-
-    },
     "Recent changes aren't in the copy used by CMS Mode yet." : {
 
     },

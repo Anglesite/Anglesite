@@ -316,14 +316,15 @@ final class DeployModel {
 
     /// True while a foreground sheet is presented and awaiting the user's response to a prior
     /// deploy's outcome — a worker-name-conflict rename or the no-override security-block modal.
-    /// `phase` leaves `.running` as soon as one of these is
-    /// presented, so `isRunning` alone doesn't guard against a second deploy starting concurrently:
-    /// `runDeploy` unconditionally resets `blockedPresented` to `false` at the very start of every
-    /// run (foreground or background), and every terminal case in its result switch unconditionally
-    /// writes `workerNameConflictPresented` for *its own* outcome — so a second run's start or resolution would silently clobber a foreground sheet
-    /// the user is still looking at (#1076). Most visibly, `deployAutomatically`'s invisible publish
-    /// queue (#357) firing moments after a manual deploy parks on one of these dismisses it before
-    /// the user can act, since the background run's own reset/outcome always presents as `false`.
+    /// `phase` leaves `.running` as soon as one of these is presented, so `isRunning` alone doesn't
+    /// guard against a second deploy starting concurrently: `runDeploy` unconditionally resets
+    /// `blockedPresented` to `false` at the very start of every run (foreground or background), and
+    /// every terminal case in its result switch unconditionally writes
+    /// `workerNameConflictPresented` for *its own* outcome — so a second run's start or resolution
+    /// would silently clobber a foreground sheet the user is still looking at (#1076). Most
+    /// visibly, `deployAutomatically`'s invisible publish queue (#357) firing moments after a
+    /// manual deploy parks on one of these dismisses it before the user can act, since the
+    /// background run's own reset/outcome always presents as `false`.
     private var awaitingUserAction: Bool {
         workerNameConflictPresented || blockedPresented || domainConfigDriftPresented
             || activityPubHandleRenameConfirmationPresented
