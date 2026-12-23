@@ -124,7 +124,10 @@ To use it:
    Workers ▸ Posting Apps**, turn on **Allow apps with a less secure
    sign-in**, then publish. Most Micropub apps need this. It is off by
    default, because anyone who copies such an app's token can use it for 30
-   days. (The setting is `INDIEAUTH_BEARER_TOKENS` in `.site-config`.)
+   days. To stop a copied token, turn the setting off and publish: tokens from
+   before you turn it on again stay stopped. (The setting is
+   `INDIEAUTH_BEARER_TOKENS_SINCE` in `.site-config`, with the time you turned
+   it on.)
 3. Sign in to your site from a Micropub client via IndieAuth to get a
    token.
 

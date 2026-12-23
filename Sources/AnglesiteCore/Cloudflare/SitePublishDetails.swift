@@ -27,8 +27,8 @@ public struct SitePublishDetails: Sendable, Equatable {
     public let apActorSlug: String?
     /// See ``ActivityPubActor/keepsSharedInbox(siteDirectory:)``.
     public let apSharedInbox: Bool
-    /// See ``PostingAppAccess/allowsBearerTokens(siteDirectory:)``.
-    public let bearerTokensAllowed: Bool
+    /// See ``PostingAppAccess/bearerTokensSince(siteDirectory:)``.
+    public let bearerTokensSince: String?
     /// `SiteSettings.inboxCaptureEnabled`.
     public let inboxCaptureEnabled: Bool
     /// See ``DeployCoordinator/resolveInboxForwardEmail(sourceDirectory:)``.
@@ -53,7 +53,7 @@ public struct SitePublishDetails: Sendable, Equatable {
         apProfile = FediverseProfile.variable(siteDirectory: siteDirectory)
         apActorSlug = ActivityPubActor.configuredSlug(siteDirectory: siteDirectory)
         apSharedInbox = ActivityPubActor.keepsSharedInbox(siteDirectory: siteDirectory)
-        bearerTokensAllowed = PostingAppAccess.allowsBearerTokens(siteDirectory: siteDirectory)
+        bearerTokensSince = PostingAppAccess.bearerTokensSince(siteDirectory: siteDirectory)
         inboxCaptureEnabled = settings.inboxCaptureEnabled ?? false
         inboxForwardEmail = DeployCoordinator.resolveInboxForwardEmail(sourceDirectory: siteDirectory)
         isHostedCommunity = DeployCoordinator.resolveIsHostedCommunity(siteDirectory: siteDirectory)
@@ -102,7 +102,7 @@ extension SocialWorkerProvisionCommand {
             apProfile: details.apProfile,
             apActorSlug: details.apActorSlug,
             apSharedInbox: details.apSharedInbox,
-            bearerTokensAllowed: details.bearerTokensAllowed,
+            bearerTokensSince: details.bearerTokensSince,
             wellKnownDynamicClaims: wellKnownDynamicClaims,
             inboxCaptureEnabled: details.inboxCaptureEnabled,
             inboxForwardEmail: details.inboxForwardEmail,

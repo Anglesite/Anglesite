@@ -2771,7 +2771,7 @@ test("microsub: an unknown channel is rejected (404)", async () => {
 
 // --- Apps without DPoP (#2686) --------------------------------------------------------------
 
-const bearerEnv = { ...testEnv, INDIEAUTH_BEARER_TOKENS: "true" } as WorkerEnv;
+const bearerEnv = { ...testEnv, INDIEAUTH_BEARER_TOKENS_SINCE: "2026-01-01T00:00:00Z" } as WorkerEnv;
 const tokenHeaders = { "content-type": "application/x-www-form-urlencoded" };
 
 /** Trades an approved sign-in for a token without a DPoP proof, as Quill does. */
@@ -2793,8 +2793,9 @@ function postNote(token: string, appEnv: WorkerEnv, scheme = "Bearer"): Promise<
 }
 
 test("apps without DPoP: refused unless the owner lets them in (#2686)", async () => {
-  for (const setting of [undefined, "", "false", "1"]) {
-    const response = await tokenWithoutProof("create", { ...testEnv, INDIEAUTH_BEARER_TOKENS: setting } as WorkerEnv);
+  // The last two are a date that doesn't exist and a time that is still to come.
+  for (const setting of [undefined, "", "true", "2026-01-01", "2026-13-01T00:00:00Z", "2999-01-01T00:00:00Z"]) {
+    const response = await tokenWithoutProof("create", { ...testEnv, INDIEAUTH_BEARER_TOKENS_SINCE: setting } as WorkerEnv);
     expect(response.status, String(setting)).toBe(400);
     expect(await response.json()).toMatchObject({ error: "invalid_dpop_proof" });
   }
@@ -2850,6 +2851,32 @@ test("apps without DPoP: the token opens only Micropub and Microsub, and only wh
   );
   expect(revoked.status).toBe(200);
   expect((await postNote(token, bearerEnv)).status).toBe(401);
+});
+
+test("apps without DPoP: turned off and on again, the setting doesn't bring old tokens back (#2686)", async () => {
+  const { access_token: old } = await (await tokenWithoutProof("create", bearerEnv)).json() as { access_token: string };
+  const bound = await mintAccessToken("read");
+  expect((await postNote(old, bearerEnv)).status).toBe(201);
+  // Both were issued a minute ago, and the owner turns the setting on again now.
+  await testEnv.AUTH_DB.prepare("UPDATE access_tokens SET issued_at = issued_at - 60").run();
+  const now = new Date(Math.floor(Date.now() / 1000) * 1000).toISOString().replace(".000Z", "Z");
+  const onAgain = { ...testEnv, INDIEAUTH_BEARER_TOKENS_SINCE: now } as WorkerEnv;
+
+  expect((await postNote(old, testEnv)).status).toBe(401);
+  expect((await postNote(old, onAgain)).status).toBe(401);
+  // Its record is revoked, so the first setting can't bring it back either.
+  expect((await postNote(old, bearerEnv)).status).toBe(401);
+
+  const { access_token: fresh } = await (await tokenWithoutProof("create", onAgain)).json() as { access_token: string };
+  expect((await postNote(fresh, onAgain)).status).toBe(201);
+  const url = "https://owner.example/microsub?action=channels";
+  const channels = await worker.fetch(new Request(url, {
+    headers: {
+      authorization: `DPoP ${bound.token}`,
+      DPoP: await dpopProof(url, "GET", bound.keyPair, bound.token),
+    },
+  }), onAgain, createExecutionContext());
+  expect(channels.status).toBe(200);
 });
 
 test("apps without DPoP: an app that sends a proof still gets a bound token for an hour (#2686)", async () => {

@@ -1563,7 +1563,7 @@ final class PlistEditorModel {
         activityPubUsernameError = nil
         movedFromAccounts = MovedFromAccounts.load(siteDirectory: sourceDirectory)
         movedFromFailure = nil
-        allowsMorePostingApps = PostingAppAccess.allowsBearerTokens(siteDirectory: sourceDirectory)
+        allowsMorePostingApps = PostingAppAccess.bearerTokensSince(siteDirectory: sourceDirectory) != nil
         postingAppsFailure = nil
         // `actorURL` is nilable here (an unresolvable/malformed site URL doesn't skip the check,
         // it just narrows it to the local outbox ledger) — see `isActivityPubHandleLocked`'s own

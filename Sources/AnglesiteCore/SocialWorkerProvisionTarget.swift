@@ -29,7 +29,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
     private let apProfile: String?
     private let apActorSlug: String?
     private let apSharedInbox: Bool
-    private let bearerTokensAllowed: Bool
+    private let bearerTokensSince: String?
     private let inboxCaptureEnabled: Bool
     private let inboxForwardEmail: String?
     private let activityPubActorType: String?
@@ -75,7 +75,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
         apProfile: String? = nil,
         apActorSlug: String? = nil,
         apSharedInbox: Bool = false,
-        bearerTokensAllowed: Bool = false,
+        bearerTokensSince: String? = nil,
         inboxCaptureEnabled: Bool = false,
         inboxForwardEmail: String? = nil,
         activityPubActorType: String? = nil,
@@ -104,7 +104,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
         self.apProfile = apProfile
         self.apActorSlug = apActorSlug
         self.apSharedInbox = apSharedInbox
-        self.bearerTokensAllowed = bearerTokensAllowed
+        self.bearerTokensSince = bearerTokensSince
         self.inboxCaptureEnabled = inboxCaptureEnabled
         self.inboxForwardEmail = inboxForwardEmail
         self.activityPubActorType = activityPubActorType
@@ -541,7 +541,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
                 moderators: moderators,
                 apUsername: apUsername, apIcon: apIcon, alsoKnownAs: alsoKnownAs, apProfile: apProfile,
                 apActorSlug: apActorSlug, apSharedInbox: apSharedInbox,
-                bearerTokensAllowed: bearerTokensAllowed,
+                bearerTokensSince: bearerTokensSince,
                 experiments: experiments, mcpEnabled: mcpEnabled,
                 issuesEnabled: issuesEnabled, issuesProof: issuesProof,
                 host: composeInto == nil ? .staticAssets : .emdash

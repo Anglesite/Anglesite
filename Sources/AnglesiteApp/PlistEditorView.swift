@@ -1463,7 +1463,7 @@ struct PlistEditorView: View {
                         .font(.caption)
                     if let detail = failure.detail { FailureDetailsView(detail: detail) }
                 }
-                Text("Most IndieWeb apps, such as Quill, need this. Each one keeps its access for 30 days, and anyone who copies that access can use it too. To stop all of these apps, turn this off. Publish your site to apply a change.")
+                Text("Most IndieWeb apps, such as Quill, need this. Each one keeps its access for 30 days, and anyone who copies that access can use it too. To stop all of these apps, turn this off. If you turn it on again, each app must sign in again. Publish your site to apply a change.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

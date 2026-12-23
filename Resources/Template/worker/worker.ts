@@ -1,5 +1,6 @@
 import {
   createIndieAuth,
+  createIndieAuthStore,
   type AuthorizationRequest,
   type IndieAuthEnv,
 } from "@dwk/indieauth";
@@ -155,10 +156,11 @@ export interface WorkerEnv extends IndieAuthEnv {
   WEBMENTION_INBOX?: D1Database;
   SITE_URL?: string;
   /**
-   * `"true"` lets in apps that can't make a DPoP proof (#2686) — see `acceptsBearerTokens`. The
-   * owner's own setting, from `.site-config` through `WorkerComposition.generateWranglerToml`.
+   * Lets in apps that can't make a DPoP proof, from this time on (`2026-12-23T23:45:00Z`, #2686) —
+   * see `bearerTokensSince`. The owner's own setting, from `.site-config` through
+   * `WorkerComposition.generateWranglerToml`.
    */
-  INDIEAUTH_BEARER_TOKENS?: string;
+  INDIEAUTH_BEARER_TOKENS_SINCE?: string;
   /**
    * Domain proof for Anglesite's Workers Issues relay (#2095 slice 5): a one-way hash the relay
    * fetches from `/.well-known/anglesite-issues-proof` to confirm this site's owner registered
@@ -922,13 +924,48 @@ const INDIEAUTH_SCOPES_SUPPORTED = ["create", "update", "delete", "media", "foll
 const BEARER_TOKEN_LIFETIME_SECONDS = 30 * 24 * 60 * 60;
 
 /**
- * Whether the owner lets in apps that can't make a DPoP proof (#2686). Such an app gets a plain
- * Bearer token, which works for whoever holds it, for Micropub and Microsub only: `/mcp` and
- * everything else still need a bound token. With the setting off again, Micropub and Microsub
- * refuse the Bearer tokens that are already out.
+ * When the owner let in apps that can't make a DPoP proof (#2686), in Unix seconds, or `undefined`
+ * while they are kept out. Such an app gets a plain Bearer token, which works for whoever holds it,
+ * for Micropub and Microsub only: `/mcp` and everything else still need a bound token. With the
+ * setting off again, Micropub and Microsub refuse the Bearer tokens that are already out.
  */
-function acceptsBearerTokens(env: Pick<WorkerEnv, "INDIEAUTH_BEARER_TOKENS">): boolean {
-  return env.INDIEAUTH_BEARER_TOKENS?.trim() === "true";
+function bearerTokensSince(env: Pick<WorkerEnv, "INDIEAUTH_BEARER_TOKENS_SINCE">): number | undefined {
+  const value = env.INDIEAUTH_BEARER_TOKENS_SINCE?.trim() ?? "";
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(value)) return undefined;
+  const since = Date.parse(value) / 1000;
+  // Also false for a date that doesn't exist (`NaN`).
+  return since <= Date.now() / 1000 ? since : undefined;
+}
+
+function acceptsBearerTokens(env: Pick<WorkerEnv, "INDIEAUTH_BEARER_TOKENS_SINCE">): boolean {
+  return bearerTokensSince(env) !== undefined;
+}
+
+/** The `bearerTokensSince` whose earlier tokens this isolate has already revoked, per database. */
+const bearerTokensEnded = new WeakMap<D1Database, number>();
+
+/**
+ * Revokes the Bearer tokens from before the owner last turned the setting on (#2686). Without this,
+ * a copied token would work again as soon as the owner, who turned the setting off to stop it,
+ * turned it back on. `/micropub` and `/microsub` wait for it before they read a token, and a failure
+ * rejects the request instead of letting an old token through.
+ *
+ * `@dwk/indieauth` has no call for this, so it relies on that package's `access_tokens` table, in
+ * which an unbound token has an empty `jkt`. The "turned off and on again" test in worker.test.ts
+ * fails if a new version changes that.
+ */
+async function endEarlierBearerTokens(env: WorkerEnv): Promise<void> {
+  const since = bearerTokensSince(env);
+  if (since === undefined) return;
+  const db = env.AUTH_DB;
+  if (bearerTokensEnded.get(db) === since) return;
+  // Creates the table on a site where no app has signed in yet.
+  await createIndieAuthStore(env).init();
+  await db
+    .prepare("UPDATE access_tokens SET revoked = 1 WHERE jkt = '' AND revoked = 0 AND issued_at < ?")
+    .bind(since)
+    .run();
+  bearerTokensEnded.set(db, since);
 }
 
 function indieAuthHandler(request: Request, env: WorkerEnv) {
@@ -985,7 +1022,9 @@ function handleOAuthProtectedResourceMetadata(request: Request, env: WorkerEnv):
     scopes_supported: INDIEAUTH_SCOPES_SUPPORTED,
     // `@dwk/indieauth` issues DPoP-bound tokens (`token_type: "DPoP"`), and plain Bearer ones only
     // when the owner lets them in (#2686). The algorithms mirror the list that the
-    // authorization-server metadata document advertises.
+    // authorization-server metadata document advertises. `/mcp`'s challenge names this document
+    // too, and `/mcp` always needs a bound token: an MCP client that can't make one is refused there
+    // even with this setting on.
     ...(acceptsBearerTokens(env)
       ? { bearer_methods_supported: ["header"] }
       : { dpop_bound_access_tokens_required: true }),
@@ -1182,7 +1221,7 @@ function handleMicropub(
       return empty;
     }
   })();
-  return micropub(request, micropubEnv, ctx).then(async (response) => {
+  return endEarlierBearerTokens(env).then(() => micropub(request, micropubEnv, ctx)).then(async (response) => {
     if (request.method === "POST" && response.status === 201) {
       const { content, photos, visibility, btoTargets } = await contentPromise;
       ctx.waitUntil(
@@ -1999,7 +2038,8 @@ function handleMicrosub(
     AUTH_DB: env.AUTH_DB,
     TOKEN_SIGNING_KEY: env.TOKEN_SIGNING_KEY,
   };
-  return microsub(request, microsubEnv, ctx)
+  return endEarlierBearerTokens(env)
+    .then(() => microsub(request, microsubEnv, ctx))
     .then((response) => withResourceMetadataChallenge(response, baseUrl, env));
 }
 

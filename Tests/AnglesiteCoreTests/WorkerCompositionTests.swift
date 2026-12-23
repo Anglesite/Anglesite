@@ -700,9 +700,9 @@ struct WorkerCompositionTests {
     func bearerTokensVar(workerID: String, allowed: Bool, emitted: Bool) throws {
         let toml = try WorkerComposition.generateWranglerToml(
             siteName: "my-site", workers: [worker(workerID, d1: false, kv: false, r2: false)],
-            bearerTokensAllowed: allowed).toml
-        #expect(toml.contains("INDIEAUTH_BEARER_TOKENS = \"true\"") == emitted)
-        #expect(toml.contains("INDIEAUTH_BEARER_TOKENS") == emitted)
+            bearerTokensSince: allowed ? "2026-12-23T23:45:00Z" : nil).toml
+        #expect(toml.contains("INDIEAUTH_BEARER_TOKENS_SINCE = \"2026-12-23T23:45:00Z\"") == emitted)
+        #expect(toml.contains("INDIEAUTH_BEARER_TOKENS_SINCE") == emitted)
     }
 
     // AP_ICON (#1771): the actor's avatar, threaded the same way as AP_USERNAME.

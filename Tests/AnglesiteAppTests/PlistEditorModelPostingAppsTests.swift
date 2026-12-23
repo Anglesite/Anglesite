@@ -30,7 +30,9 @@ struct PlistEditorModelPostingAppsTests {
 
         model.setAllowsMorePostingApps(true)
         #expect(model.allowsMorePostingApps)
-        #expect(try siteConfig(of: model) == "SITE_URL=https://example.com\nINDIEAUTH_BEARER_TOKENS=true\n")
+        let turnedOn = try siteConfig(of: model)
+        #expect(turnedOn.hasPrefix("SITE_URL=https://example.com\nINDIEAUTH_BEARER_TOKENS_SINCE="))
+        #expect(PostingAppAccess.bearerTokensSince(in: turnedOn) != nil)
 
         model.setAllowsMorePostingApps(false)
         #expect(!model.allowsMorePostingApps)
