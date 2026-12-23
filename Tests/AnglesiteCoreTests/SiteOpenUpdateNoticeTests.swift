@@ -50,6 +50,21 @@ import Foundation
         #expect(!notice.details.joined().contains("^5.9.3"))
     }
 
+    /// #2673: an override alone still changes what the site is built from. It is named once, by
+    /// its package, never as `ws@8`.
+    @Test func appliedOverridesAreReportedByPackageName() {
+        let offers = DependencySyncOffers(
+            additions: [DependencyAdditionOffer(name: "ws", offeredRange: "^8.0.0", section: .dependencies)],
+            overrides: [
+                DependencyOverrideOffer(key: "ws@8", value: .range("^8.23.1")),
+                DependencyOverrideOffer(key: "@astroanimate/core", value: .nested(["astro": .range("$astro")])),
+            ])
+        let notice = try! #require(SiteOpenUpdateNotice.build(migration: .init(), dependencyOffers: offers))
+
+        #expect(notice.message == "Anglesite updated the parts of this site it maintains. Your site will rebuild.")
+        #expect(notice.details == ["Updated the site's building blocks: @astroanimate/core, ws."])
+    }
+
     @Test func heldBackOnlyOffersProduceAKeptAsIsNoticeWithTheConsequenceUnderDetails() {
         let offers = DependencySyncOffers(heldUpdates: [heldAstro()])
         let notice = try! #require(SiteOpenUpdateNotice.build(migration: .init(), dependencyOffers: offers))

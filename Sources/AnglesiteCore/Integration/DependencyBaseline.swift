@@ -10,6 +10,24 @@ public enum DependencyBaseline {
     /// import, and tests all point at the same file instead of re-hardcoding the name.
     public static let filename = "dependency-baseline.json"
 
+    /// The entry that records an `overrides` key (#2673), in the same flat map as the packages. No
+    /// package can have this name: npm allows a `/` only after an `@scope`. An app version from
+    /// before #2673 looks up package names only, so it ignores these entries.
+    static func key(forOverride key: String) -> String { "overrides/\(key)" }
+
+    /// `packages`, plus an entry for each of `overrides`, so that one the owner removes later isn't
+    /// added again.
+    ///
+    /// - Parameters:
+    ///   - packages: Package name → version range.
+    ///   - overrides: The `overrides` the site's `package.json` has now.
+    /// - Returns: The map to hand to ``save(_:to:)``.
+    static func recording(
+        _ overrides: [String: DependencyOverride], in packages: [String: String]
+    ) -> [String: String] {
+        overrides.reduce(into: packages) { $0[key(forOverride: $1.key)] = $1.value.ownRange ?? "" }
+    }
+
     /// `nil` (not a throw) when the file is absent or unreadable — that's the
     /// normal "no baseline yet" case the 3-way diff's legacy fallback handles.
     public static func load(from configDirectory: URL) -> [String: String]? {

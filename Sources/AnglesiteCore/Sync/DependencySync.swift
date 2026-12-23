@@ -39,8 +39,8 @@ public struct DependencyAdditionOffer: Sendable, Equatable {
 
 /// The full result of a `DependencySync.diff` call: version bumps for packages
 /// the site already has, new packages the template has that the site doesn't,
-/// and bumps held back because a foreign dependency's `peerDependencies` range
-/// excludes them (#1440).
+/// the template's `overrides` the site is missing (#2673), and bumps held back
+/// because a foreign dependency's `peerDependencies` range excludes them (#1440).
 public struct DependencySyncOffers: Sendable, Equatable {
     public let updates: [DependencyUpdateOffer]
     public let additions: [DependencyAdditionOffer]
@@ -49,6 +49,9 @@ public struct DependencySyncOffers: Sendable, Equatable {
     /// owner as information (consequence-phrased), never auto-applied by
     /// ``DependencySyncApplier``.
     public let heldUpdates: [DependencyHeldUpdate]
+    /// The template's `overrides` the site is missing. The template's packages may not install
+    /// without them (#2673).
+    public let overrides: [DependencyOverrideOffer]
 
     /// Memberwise initializer — offer sets are normally produced by
     /// ``DependencySyncChecker/check(sourceDirectory:configDirectory:templateDirectory:runningAppVersion:)``;
@@ -58,19 +61,24 @@ public struct DependencySyncOffers: Sendable, Equatable {
     ///   - updates: Version bumps for packages the site already has.
     ///   - additions: New packages the template has that the site doesn't.
     ///   - heldUpdates: Bumps withheld by ``DependencyPeerCheck`` (#1440).
+    ///   - overrides: The template's `overrides` the site is missing (#2673).
     public init(
         updates: [DependencyUpdateOffer] = [],
         additions: [DependencyAdditionOffer] = [],
-        heldUpdates: [DependencyHeldUpdate] = []
+        heldUpdates: [DependencyHeldUpdate] = [],
+        overrides: [DependencyOverrideOffer] = []
     ) {
         self.updates = updates
         self.additions = additions
         self.heldUpdates = heldUpdates
+        self.overrides = overrides
     }
 
     /// Held updates count as non-empty: the sheet still shows so the owner learns why a
     /// bump isn't being applied.
-    public var isEmpty: Bool { updates.isEmpty && additions.isEmpty && heldUpdates.isEmpty }
+    public var isEmpty: Bool {
+        updates.isEmpty && additions.isEmpty && heldUpdates.isEmpty && overrides.isEmpty
+    }
 }
 
 /// Three-way comparison between a site's dependencies, an optional scaffold-time

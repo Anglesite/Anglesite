@@ -216,4 +216,117 @@ import Foundation
         #expect(offers.updates.count == 2)
         #expect(offers.heldUpdates.isEmpty)
     }
+
+    // MARK: - #2673: the template's overrides come with its packages
+
+    /// An imported Astro 7 site without the template's packages. `@astroanimate/core` accepts no
+    /// Astro newer than 6, so adding it without its override makes `npm install` fail (ERESOLVE).
+    @Test func addsTheOverrideThatAnAddedPackageNeedsToInstall() throws {
+        let (source, config) = try makeSite(
+            siteConfig: "SITE_NAME=Imported\n",
+            packageJSON: """
+            { "dependencies": {}, "devDependencies": { "astro": "^7.4.7" }, "overrides": { "svgo": { "css-what": "^8.1.0" } } }
+            """,
+            baseline: nil
+        )
+        let template = try makeTemplate(packageJSON: """
+        {
+          "dependencies": { "astro": "^7.5.1", "@astroanimate/core": "0.1.2" },
+          "overrides": { "@astroanimate/core": { "astro": "$astro" } }
+        }
+        """)
+        let offers = DependencySyncChecker.check(
+            sourceDirectory: source, configDirectory: config, templateDirectory: template, runningAppVersion: "1.4.0")
+        #expect(offers.overrides == [
+            DependencyOverrideOffer(key: "@astroanimate/core", value: .nested(["astro": .range("$astro")]))
+        ])
+
+        try DependencySyncApplier.apply(offers, sourceDirectory: source, configDirectory: config, runningAppVersion: "1.4.0")
+        let updated = try String(contentsOf: source.appendingPathComponent("package.json"), encoding: .utf8)
+        #expect(try PackageJSONDependencies.extract(from: updated) == ["astro": "^7.5.1", "@astroanimate/core": "0.1.2"])
+        #expect(try PackageJSONDependencies.extractOverrides(from: updated) == [
+            "svgo": .nested(["css-what": .range("^8.1.0")]),
+            "@astroanimate/core": .nested(["astro": .range("$astro")]),
+        ])
+    }
+
+    /// A site that an earlier version of the app already gave the package, but not the override.
+    @Test func repairsASiteThatAlreadyHasThePackages() throws {
+        let packageJSON = """
+        { "dependencies": { "astro": "^7.5.1", "@astroanimate/core": "0.1.2" } }
+        """
+        let (source, config) = try makeSite(
+            siteConfig: "ANGLESITE_VERSION=1.2.0\n", packageJSON: packageJSON,
+            baseline: ["astro": "^7.5.1", "@astroanimate/core": "0.1.2"])
+        let template = try makeTemplate(packageJSON: """
+        {
+          "dependencies": { "astro": "^7.5.1", "@astroanimate/core": "0.1.2" },
+          "overrides": { "@astroanimate/core": { "astro": "$astro" } }
+        }
+        """)
+        let offers = DependencySyncChecker.check(
+            sourceDirectory: source, configDirectory: config, templateDirectory: template, runningAppVersion: "1.4.0")
+        #expect(offers.updates.isEmpty && offers.additions.isEmpty)
+        #expect(offers.overrides.map(\.key) == ["@astroanimate/core"])
+        #expect(!offers.isEmpty)
+    }
+
+    private func overrideKeys(packageJSON: String, lockedPackages: String, template: String) throws -> [String] {
+        let (source, config) = try makeSite(siteConfig: nil, packageJSON: packageJSON, baseline: nil)
+        try writeFile(
+            "{ \"lockfileVersion\": 3, \"packages\": { \(lockedPackages) } }",
+            to: source.appendingPathComponent("package-lock.json"))
+        return DependencySyncChecker.check(
+            sourceDirectory: source, configDirectory: config,
+            templateDirectory: try makeTemplate(packageJSON: template), runningAppVersion: "1.4.0"
+        ).overrides.map(\.key)
+    }
+
+    private static let zodTemplate = """
+    { "dependencies": { "astro": "^7.5.1" }, "overrides": { "zod": "^4.6.6", "ws@8": "^8.23.1" } }
+    """
+
+    /// npm applies a root override to every kind of requirement, and reports no error when it
+    /// gives a peer the wrong major version.
+    @Test(arguments: ["dependencies", "peerDependencies", "optionalDependencies"])
+    func keepsOutAnOverrideThatWouldBreakTheSitesOwnDependency(section: String) throws {
+        #expect(try overrideKeys(
+            packageJSON: """
+            { "dependencies": { "astro": "^7.5.1", "old-plugin": "^1.0.0" } }
+            """,
+            lockedPackages: """
+            "node_modules/old-plugin": { "\(section)": { "zod": "^3.25.0" } }
+            """,
+            template: Self.zodTemplate) == ["ws@8"])
+    }
+
+    /// `old-plugin` gets the `helper` nested in it, which needs `zod` 3, not the one at the top.
+    @Test func followsTheLockfileToWhatADependencyInstalls() throws {
+        #expect(try overrideKeys(
+            packageJSON: """
+            { "dependencies": { "astro": "^7.5.1", "old-plugin": "^1.0.0" } }
+            """,
+            lockedPackages: """
+            "node_modules/old-plugin": { "dependencies": { "@x/helper": "^1.0.0" } },
+            "node_modules/@x/helper": { "dependencies": { "zod": "^4.0.0" } },
+            "node_modules/old-plugin/node_modules/@x/helper": { "dependencies": { "leaf": "^1.0.0" } },
+            "node_modules/leaf": { "dependencies": { "zod": "^3.25.0", "old-plugin": "^1.0.0" } }
+            """,
+            template: Self.zodTemplate) == ["ws@8"])
+    }
+
+    /// The lockfile describes the site before this sync: Astro 5 needs `zod` 3, but the same
+    /// sync moves the site to Astro 7. A foreign package that has Astro as a peer changes nothing.
+    @Test func ignoresWhatThePackagesTheTemplateTracksNeededBefore() throws {
+        #expect(try overrideKeys(
+            packageJSON: """
+            { "dependencies": { "astro": "^5.18.2", "own-plugin": "^1.0.0" } }
+            """,
+            lockedPackages: """
+            "node_modules/astro": { "dependencies": { "zod": "^3.25.76", "zod-to-ts": "^1.2.0" } },
+            "node_modules/zod-to-ts": { "peerDependencies": { "zod": "^3" } },
+            "node_modules/own-plugin": { "peerDependencies": { "astro": ">=5" } }
+            """,
+            template: Self.zodTemplate) == ["ws@8", "zod"])
+    }
 }

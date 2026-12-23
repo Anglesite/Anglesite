@@ -128,19 +128,93 @@ public enum DependencyPeerCheck {
         return result
     }
 
+    /// The ranges that the site's *foreign* dependencies ask for, themselves and through what they
+    /// install, by the package they ask for (#2673). Read from `package-lock.json`.
+    ///
+    /// A package the template tracks is left out, with everything only it brings in: the template
+    /// keeps its own packages compatible with its overrides, and the lockfile may still describe
+    /// the version that this very sync is about to replace.
+    ///
+    /// - Parameters:
+    ///   - sourceDirectory: The site's `Source/` directory.
+    ///   - untrackedDependencyNames: The site dependencies the template doesn't declare.
+    ///   - trackedDependencyNames: The packages the template declares.
+    /// - Returns: Package name → the ranges required of it; empty without a readable lockfile.
+    public static func foreignRequirements(
+        sourceDirectory: URL,
+        untrackedDependencyNames: Set<String>,
+        trackedDependencyNames: Set<String>
+    ) -> [String: [String]] {
+        guard let packages = lockfilePackages(sourceDirectory: sourceDirectory) else { return [:] }
+        var result: [String: [String]] = [:]
+        var pending = untrackedDependencyNames.map { "node_modules/\($0)" }
+        var visited: Set<String> = []
+        while let path = pending.popLast() {
+            guard visited.insert(path).inserted, let entry = packages[path] as? [String: Any] else { continue }
+            // A root override applies to peer and optional requirements too.
+            for section in ["dependencies", "peerDependencies", "optionalDependencies"] {
+                for (name, range) in entry[section] as? [String: String] ?? [:] {
+                    result[name, default: []].append(range)
+                    guard !trackedDependencyNames.contains(name) else { continue }
+                    if let installed = lockfilePath(of: name, requiredBy: path, in: packages) { pending.append(installed) }
+                }
+            }
+        }
+        return result
+    }
+
+    /// Where the copy of `name` that the package at `path` gets is installed: in its own
+    /// `node_modules`, or the nearest one above it.
+    private static func lockfilePath(of name: String, requiredBy path: String, in packages: [String: Any]) -> String? {
+        var directory = path
+        while true {
+            let candidate = directory.isEmpty ? "node_modules/\(name)" : "\(directory)/node_modules/\(name)"
+            if packages[candidate] != nil { return candidate }
+            if directory.isEmpty { return nil }
+            directory = directory.range(of: "/node_modules/", options: .backwards)
+                .map { String(directory[..<$0.lowerBound]) } ?? ""
+        }
+    }
+
+    /// Whether `range` could be met without leaving the release line that `offeredRange` starts
+    /// in. A line is what a caret range stays inside: one major version, or one `0.x` minor.
+    /// `false` only when every alternative of `range` rules the whole line out; anything
+    /// unparseable counts as accepted, never guess.
+    static func acceptsReleaseLine(of offeredRange: String, range: String) -> Bool {
+        guard offeredRangeSatisfies(offeredRange, peerRange: range) == false,
+              let components = DependencyVersionComparator.numericComponents(offeredRange)
+        else { return true }
+        let floor = padded(components)
+        let line = floor[0] > 0 ? [floor[0]] : [0, floor[1]]
+        return range.components(separatedBy: "||").contains { alternative in
+            guard satisfies(padded(line), range: alternative) == false else { return true }
+            // An upper bound (`<4.0.0`) names a line without accepting anything in it.
+            return alternative.split(separator: " ").contains { token in
+                guard !token.hasPrefix("<") else { return false }
+                guard let required = DependencyVersionComparator.numericComponents(String(token)) else { return false }
+                return Array(padded(required).prefix(line.count)) == line
+            }
+        }
+    }
+
     // MARK: - Peer-requirement sources
+
+    /// The lockfile's `packages` object (v2/v3), or `nil` when there is no readable lockfile.
+    private static func lockfilePackages(sourceDirectory: URL) -> [String: Any]? {
+        let lockURL = sourceDirectory.appendingPathComponent("package-lock.json")
+        guard let data = try? Data(contentsOf: lockURL),
+              let json = try? JSONSerialization.jsonObject(with: data),
+              let root = json as? [String: Any]
+        else { return nil }
+        return root["packages"] as? [String: Any]
+    }
 
     /// Every `packages` entry in the lockfile, keyed as written (`node_modules/<name>`),
     /// mapped to its `peerDependencies` (empty when the entry declares none). `nil` when
     /// there is no readable lockfile at all — distinct from "entry absent", so the caller
     /// can fall back per package.
     private static func lockfilePeerEntries(sourceDirectory: URL) -> [String: [String: String]]? {
-        let lockURL = sourceDirectory.appendingPathComponent("package-lock.json")
-        guard let data = try? Data(contentsOf: lockURL),
-              let json = try? JSONSerialization.jsonObject(with: data),
-              let root = json as? [String: Any],
-              let packages = root["packages"] as? [String: Any]
-        else { return nil }
+        guard let packages = lockfilePackages(sourceDirectory: sourceDirectory) else { return nil }
         var entries: [String: [String: String]] = [:]
         for (key, value) in packages {
             guard let entry = value as? [String: Any] else { continue }
