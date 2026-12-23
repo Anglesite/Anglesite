@@ -100,6 +100,8 @@ const SOURCE_MODE = process.argv.includes("--source");
 const DIST_DIR = join(process.cwd(), "dist");
 const CONFIG_FILE = join(process.cwd(), ".site-config");
 const ANGLESITE_CONFIG_FILE = join(process.cwd(), "anglesite.json");
+/** The site's identity, which `Hcard.astro` shows in the footer (`src/lib/profile.ts`). */
+const PROFILE_PATH = "src/data/profile.json";
 const SOURCE_CONTENT_DIR = join(process.cwd(), "src", "content");
 
 async function* walk(dir: string): AsyncGenerator<string> {
@@ -1220,11 +1222,37 @@ const VENDORED_PII_CATEGORIES = new Set(["pii-email", "pii-phone"]);
  * `checkPII` for one public file, with the vendored relaxation applied: a chunk the build manifest
  * lists as wholly dependency code (EmDash's admin UI) skips the email and phone patterns, which
  * match its placeholder addresses and minified numeric constants. Its SSN check, and every other
- * check, still run.
+ * check, still run. `publishedEmails` is `profileEmails`' set.
  */
-export function checkPublicPII(content: string, rel: string, vendored: boolean): Issue[] {
-  const issues = checkPII(content, rel);
-  return vendored ? issues.filter((i) => !VENDORED_PII_CATEGORIES.has(i.category)) : issues;
+export function checkPublicPII(
+  content: string,
+  rel: string,
+  vendored: boolean,
+  publishedEmails: ReadonlySet<string> = new Set(),
+): Issue[] {
+  const issues = checkPII(content, rel, publishedEmails);
+  if (vendored) return issues.filter((i) => !VENDORED_PII_CATEGORIES.has(i.category));
+  return issues.map((i) => (i.category === "pii-email" ? { ...i, remediation: PUBLIC_EMAIL_REMEDIATION } : i));
+}
+
+/** How the owner says an address is meant to be public. A feed or a script can't hold the `mailto:`
+ * link that says so on a page. */
+const PUBLIC_EMAIL_REMEDIATION = `If you want everyone to see this address, set it as "email" in ${PROFILE_PATH}.`;
+
+/**
+ * The email address in the site's profile (`src/data/profile.json`), lower case, or an empty set.
+ * The owner put it there to be public: `Hcard.astro` shows it on every page. So the PII check
+ * accepts that one address wherever it appears, such as a feed's `<author><email>` (#2676).
+ * A leading `mailto:` is allowed. A file that is missing or doesn't parse publishes nothing.
+ */
+export function profileEmails(profileRaw: string | null): ReadonlySet<string> {
+  try {
+    const email: unknown = profileRaw === null ? undefined : JSON.parse(profileRaw)?.email;
+    const address = typeof email === "string" ? email.trim().toLowerCase().replace(/^mailto:/, "") : "";
+    return new Set(address === "" ? [] : [address]);
+  } catch {
+    return new Set();
+  }
 }
 
 /**
@@ -1483,6 +1511,7 @@ async function scan(): Promise<Issue[]> {
   let controlHtmlContent: string | null = null;
   let variantHtmlContent: string | null = null;
 
+  const publishedEmails = profileEmails(await readOrNull(join(process.cwd(), PROFILE_PATH)));
   const relPaths: string[] = [];
 
   for await (const file of walk(publicDir)) {
@@ -1491,7 +1520,7 @@ async function scan(): Promise<Issue[]> {
     const rel = publicRel(file);
     relPaths.push(rel);
 
-    issues.push(...checkPublicPII(content, rel, vendored.has(rel.replace(/\\/g, "/"))));
+    issues.push(...checkPublicPII(content, rel, vendored.has(rel.replace(/\\/g, "/")), publishedEmails));
     issues.push(...checkNoRestrictedContentInDist(rel, content));
 
     const isHtmlOrCss = /\.(html?|css)$/i.test(file);

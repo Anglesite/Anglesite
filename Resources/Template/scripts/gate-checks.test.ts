@@ -98,10 +98,12 @@ test("the deploy scan still reports blocked scripts and routes after the extract
 // oracles below are the original implementations, and the fuzz compares them output for output
 // on random inputs small enough for the originals to stay fast.
 
-/** `checkPII`'s email test before the rewrite, including its `mailto:`-link stripping. */
+/** `checkPII`'s email test before the rewrite, including its `mailto:`-link stripping. The
+ * lookbehinds leave out a fediverse handle, `@user@host` (#2676): the match must start its run of
+ * address characters, and not right after an `@` that itself starts one. */
 function oracleEmail(content: string): boolean {
-  const withoutMailtoLinks = content.replace(/mailto:[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "");
-  return /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/.test(withoutMailtoLinks);
+  const withoutMailtoLinks = content.replace(/mailto:[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, (link) => " ".repeat(link.length));
+  return /(?<![a-zA-Z0-9._%+-])(?<!(?<![a-zA-Z0-9._%+-])@)[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/.test(withoutMailtoLinks);
 }
 
 function oracleSRI(content: string, file: string): gate.Issue[] {
@@ -234,6 +236,12 @@ test("every content check stays fast on adversarial input", () => {
     "a@ repeated": "a@".repeat(size / 2),
     "a@ then a long domain run": "a@" + "a".repeat(size),
     "a@a. repeated": "a@a.".repeat(size / 4),
+    "@a@a.co repeated": "@a@a.co ".repeat(size / 8),
+    "<meta with no >": "<meta ".repeat(size / 6),
+    "<meta name=fediverse:creator content= repeated": '<meta name="fediverse:creator"' + " content=".repeat(size / 9) + ">",
+    "<meta fediverse:creator, spaces": '<meta name="fediverse:creator"' + " ".repeat(size) + ">",
+    "<meta fediverse:creator, long value": `<meta name="fediverse:creator" content="a@${"a.".repeat(size / 2)}">`,
+    "1 repeated": "1".repeat(size),
     "facebook.net repeated": "facebook.net".repeat(size / 12),
     "facebook.net per line, fbevents at the end": "facebook.net\n".repeat(size / 13) + "fbevents",
     "facebook.net on one line, fbevents on the next": "facebook.net".repeat(size / 6) + "\nfbevents",
@@ -684,4 +692,88 @@ test("checkPII: the mailto self-link match stays linear on unclosed anchors", ()
   gate.checkPII(`<a href="mailto:a@b.co">${" ".repeat(200_000)}x<b>`, "dist/index.html");
   gate.checkPII(`<a href="mailto:a@b.co">${" \n\t".repeat(50_000)}</b>`, "dist/index.html");
   assert.ok(Date.now() - start < 2000, `took ${Date.now() - start} ms`);
+});
+
+// #2676: text that only looks like an email address or a phone number.
+
+/** The categories `checkPII` reports for `content`, in order. */
+function piiCategories(content: string, file = "dist/index.html", publishedEmails?: ReadonlySet<string>): string[] {
+  return gate.checkPII(content, file, publishedEmails).map((i) => i.category);
+}
+
+test("checkPII: a fediverse handle is not an email address (#2676)", () => {
+  for (const content of [
+    '<meta name="fediverse:creator" content="@user@example.com">',
+    "<p>Follow me: @user@example.com</p>",
+    "@user@example.com",
+    '<a href="https://social.example/@user@example.com">(@user@example.com)</a>',
+  ]) {
+    assert.deepEqual(piiCategories(content), [], content);
+  }
+});
+
+test("checkPII: the fediverse:creator tag may leave out the handle's first @ (#2676)", () => {
+  for (const content of [
+    '<meta name="fediverse:creator" content="user@example.com">',
+    "<META content='user@example.com' name='fediverse:creator' />",
+    "<meta name=fediverse:creator content=user@example.com>",
+    '<meta\n  name="fediverse:creator"\n  content="user@example.com"\n>',
+  ]) {
+    assert.deepEqual(piiCategories(content), [], content);
+  }
+});
+
+test("checkPII: an email near a handle or a fediverse:creator tag is still found (#2676)", () => {
+  for (const [content, at] of [
+    ["<p>@user@example.com or jo.smith@example.com</p>", "jo.smith@"],
+    ['<meta name="fediverse:creator" content="user@example.com"><p>user@example.com</p>', "user@example.com</p>"],
+    // Only the handle itself is ignored: not other text in the tag, and not other tags.
+    ['<meta name="fediverse:creator" content="Write to user@example.com">', "user@"],
+    ['<meta name="fediverse:creator" content="@user@example.com" data-owner="jo@example.com">', "jo@"],
+    ['<meta name="author" content="user@example.com">', "user@"],
+    // An `@` inside a run of address characters doesn't start a handle.
+    ["<p>jo@smith@example.com</p>", "smith@"],
+  ] as const) {
+    const issues = gate.checkPII(content, "dist/index.html");
+    assert.deepEqual(issues.map((i) => i.category), ["pii-email"], content);
+    assert.equal(issues[0].location?.column, content.indexOf(at) + 1, content);
+  }
+});
+
+test("checkPII: a Unix time is not a phone number (#2676)", () => {
+  // The lines of a Keybase proof file that stopped a publish. The owner can't edit a signed file.
+  assert.deepEqual(piiCategories('  "ctime": 1715712598,\n  "expire_in": 504576000,\n', "dist/.well-known/keybase.txt"), []);
+  assert.deepEqual(piiCategories('<time data-unix="1000000000">1999999999</time>'), []);
+});
+
+test("checkPII: a real phone number is still found, with or without separators (#2676)", () => {
+  for (const [content, excerpt] of [
+    ["Call 555-123-4567", "•••-•••-••67"],
+    ["Call 555.123.4567", "•••.•••.••67"],
+    ["Call 5551234567", "••••••••67"],
+    ["Call +1-555-123-4567", "•••-•••-••67"],
+    ['{"telephone": 5551234567}', "••••••••67"],
+    ['<a href="tel:5551234567">Call</a>', "••••••••67"],
+    // Only a bare number is a time: these say they're phone numbers.
+    ["Call 155-123-4567", "•••-•••-••67"],
+    ['<a href="tel:1123456789">Call</a>', "••••••••89"],
+    // A time before a phone number doesn't hide it.
+    ['{"at": 1715712598, "call": "555-123-4567"}', "•••-•••-••67"],
+  ]) {
+    const issues = gate.checkPII(content, "dist/index.html");
+    assert.deepEqual(issues.map((i) => i.category), ["pii-phone"], content);
+    assert.equal(issues[0].location?.excerpt, excerpt, content);
+  }
+});
+
+test("checkPII: an address the owner published passes anywhere; any other address doesn't (#2676)", () => {
+  const published = new Set(["me@example.com"]);
+  const feed = "<feed><author><name>Jo</name><email>Me@Example.com</email></author></feed>";
+  assert.deepEqual(piiCategories(feed, "dist/atom.xml"), ["pii-email"]);
+  assert.deepEqual(piiCategories(feed, "dist/atom.xml", published), []);
+  for (const other of ["jo@example.com", "not.me@example.com", "me@example.com.au"]) {
+    const [issue] = gate.checkPII(`${feed}\n<p>${other}</p>`, "dist/atom.xml", published);
+    assert.equal(issue?.category, "pii-email", other);
+    assert.equal(issue.location?.line, 2, other);
+  }
 });

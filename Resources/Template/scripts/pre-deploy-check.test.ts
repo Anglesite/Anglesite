@@ -25,6 +25,7 @@ import {
   scanSourceTree,
   checkServerBuild,
   checkPublicPII,
+  profileEmails,
   partitionIssues,
   STRICT_EXEMPT_CATEGORIES,
 } from "./pre-deploy-check";
@@ -1418,6 +1419,47 @@ test("static build: a site's own /server/ and /client/ pages don't make it a ser
     assert.deepEqual(report.failures, []);
   } finally {
     await rm(site, { recursive: true, force: true });
+  }
+});
+
+test("profileEmails: the profile's one address, however it's written, and nothing from a bad file (#2676)", () => {
+  assert.deepEqual([...profileEmails('{"name":"Jo","email":"Me@Example.com"}')], ["me@example.com"]);
+  assert.deepEqual([...profileEmails('{"email":" mailto:me@example.com "}')], ["me@example.com"]);
+  for (const raw of [null, "", "{", "null", "[]", "{}", '{"email":""}', '{"email":["me@example.com"]}']) {
+    assert.equal(profileEmails(raw).size, 0, String(raw));
+  }
+});
+
+/** The PII findings of a static site whose feed names its author, with `profile` as its profile. */
+async function feedAuthorFindings(profile: string | null): Promise<Array<{ category: string; file?: string; remediation?: string }>> {
+  const site = await mkdtemp(join(tmpdir(), "pdc-feed-"));
+  try {
+    const files: Record<string, string> = {
+      "dist/_headers": "/*\n  Content-Security-Policy: default-src 'self'\n",
+      "dist/robots.txt": "User-agent: *\n",
+      "dist/index.html": '<!doctype html><html><head><meta name="fediverse:creator" content="@jo@example.com"></head></html>',
+      "dist/atom.xml": "<feed><author><name>Jo</name><email>me@example.com</email></author></feed>",
+      "dist/.well-known/keybase.txt": '{ "ctime": 1715712598, "expire_in": 504576000 }\n',
+    };
+    if (profile !== null) files["src/data/profile.json"] = profile;
+    for (const [path, content] of Object.entries(files)) {
+      await mkdir(join(site, path, ".."), { recursive: true });
+      await writeFile(join(site, path), content);
+    }
+    const run = await execFileAsync(TSX, [SCRIPT, "--json"], { cwd: site }).catch((e) => e);
+    assert.ok(run.stdout, `no report; stderr: ${run.stderr}`);
+    return JSON.parse(run.stdout).failures;
+  } finally {
+    await rm(site, { recursive: true, force: true });
+  }
+}
+
+test("a feed's author address passes only when it is the one in the site's profile (#2676)", async () => {
+  assert.deepEqual(await feedAuthorFindings('{"name":"Jo","email":"me@example.com"}'), []);
+  for (const profile of [null, '{"name":"Jo"}', '{"name":"Jo","email":"other@example.com"}']) {
+    const failures = await feedAuthorFindings(profile);
+    assert.deepEqual(failures.map((f) => [f.category, f.file]), [["pii-email", "dist/atom.xml"]], String(profile));
+    assert.match(failures[0].remediation ?? "", /src\/data\/profile\.json/);
   }
 });
 

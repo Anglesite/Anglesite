@@ -5,8 +5,8 @@
 // `•••-••-••89`). So the page searches its own text with the scan's patterns and keeps the match
 // whose mask equals the excerpt. The value stays in the page: the result names only a block.
 //
-// The patterns and masks mirror `Resources/Template/scripts/gate-checks.ts` (`PII_PATTERNS`,
-// `maskExcerpt`, `maskDigits`). The template is a separate package that this bundle can't import,
+// The patterns and masks mirror `Resources/Template/scripts/gate-checks.ts` (`PII_PATTERNS`, with
+// what they leave out: fediverse handles and Unix times, #2676; `maskExcerpt`, `maskDigits`). The template is a separate package that this bundle can't import,
 // so `test/host/reveal-finding.test.ts` pins the same examples as `gate-checks.test.ts`. Change
 // both together.
 
@@ -46,8 +46,14 @@ function* emails(text: string): Generator<Match> {
     if (!EMAIL_DOMAIN_AT.test(text)) continue;
     let start = at - 1;
     while (start > 0 && EMAIL_LOCAL_CHAR.test(text.charAt(start - 1))) start -= 1;
+    if (startsHandle(text, start - 1)) continue;
     yield { index: start, value: text.slice(start, EMAIL_DOMAIN_AT.lastIndex) };
   }
+}
+
+/** Mirrors `startsHandle` in gate-checks.ts: the first `@` of a fediverse handle, `@user@host`. */
+function startsHandle(text: string, index: number): boolean {
+  return text.charAt(index) === "@" && (index === 0 || !EMAIL_LOCAL_CHAR.test(text.charAt(index - 1)));
 }
 
 function regexMatches(pattern: RegExp): (text: string) => Generator<Match> {
@@ -58,7 +64,7 @@ function regexMatches(pattern: RegExp): (text: string) => Generator<Match> {
 
 const FINDERS: Record<FindingKind, (text: string) => Iterable<Match>> = {
   email: emails,
-  phone: regexMatches(/\b\d{3}[-.]?\d{3}[-.]?\d{4}\b/g),
+  phone: regexMatches(/\b(?!(?<!tel:)1\d{9}\b)\d{3}[-.]?\d{3}[-.]?\d{4}\b/gi),
   ssn: regexMatches(/\b\d{3}-\d{2}-\d{4}\b/g),
 };
 
