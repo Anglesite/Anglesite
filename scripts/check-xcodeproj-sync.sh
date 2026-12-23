@@ -12,6 +12,7 @@
 #   2. A narrowed/removed `sources:` entry that silently drops files from a target's compile
 #      phase — XcodeGen exits 0, but the dropped files are then absent from that target's
 #      Sources build phase (this script fails, naming the target and files).
+# It also asserts that the build phases' scripts/refresh-xcodeproj.sh leaves a current project alone.
 #
 # Membership is checked per application target (via the target's PBXSourcesBuildPhase), not by mere
 # presence of a file reference. Files are compared by their path *relative to*
@@ -62,6 +63,20 @@ xcodegen generate --quiet
 pbxproj="Anglesite.xcodeproj/project.pbxproj"
 if [[ ! -f "$pbxproj" ]]; then
   echo "error: $pbxproj not found after xcodegen generate." >&2
+  exit 1
+fi
+
+# The build phases run scripts/refresh-xcodeproj.sh while package targets compile, so on a project
+# that is already current it must change nothing (#2627). This is the one place that checks this
+# with the real xcodegen on a Mac; scripts/refresh-xcodeproj.test.sh uses a stub. PROJECT_DIR is
+# set as in a build phase, because project.yml uses it.
+project_inodes() { find Anglesite.xcodeproj -exec ls -di {} + | sort -k2; }
+inodes_before="$(project_inodes)"
+ANGLESITE_XCODEPROJ_CURRENT='' PROJECT_DIR="$repo_root" scripts/refresh-xcodeproj.sh
+inodes_after="$(project_inodes)"
+if [[ "$inodes_after" != "$inodes_before" ]]; then
+  echo "error: scripts/refresh-xcodeproj.sh changed a project that xcodegen had just generated:" >&2
+  diff <(echo "$inodes_before") <(echo "$inodes_after") >&2 || true
   exit 1
 fi
 
