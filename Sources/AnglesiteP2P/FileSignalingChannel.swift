@@ -1,5 +1,6 @@
 import Foundation
 import OSLog
+import Synchronization
 
 /// Directory-backed ``SignalingChannel``: each envelope is a file named `<seq>-<sender>.json`,
 /// discovered by a 100 ms polling loop (spec §Architecture 3). Local-only test/dev infra for the
@@ -25,13 +26,9 @@ public actor FileSignalingChannel: SignalingChannel {
 
     private let stream: AsyncStream<SignalingEnvelope>
     private let continuation: AsyncStream<SignalingEnvelope>.Continuation
-    /// `nonisolated(unsafe)`: assigned once from `init` — where the polling `Task`'s `[weak self]`
-    /// capture makes the compiler treat `self` as having "escaped," so it refuses ordinary
-    /// actor-isolated access to this property even though the assignment itself happens
-    /// synchronously before construction completes — and otherwise only touched from `close()`,
-    /// which (like every actor method) runs with exclusive access. No concurrent readers/writers
-    /// ever race on it in practice.
-    private nonisolated(unsafe) var pollTask: Task<Void, Never>?
+    /// The polling loop, set once from `init` and cancelled by `close()`. In a `Mutex` because the
+    /// loop captures `self`: once it exists, `init` can no longer write actor-isolated state.
+    private let pollTask = Mutex<Task<Void, Never>?>(nil)
 
     /// Filenames already read into `pending` or already delivered — never re-read on a later poll.
     private var seenFilenames: Set<String> = []
@@ -55,12 +52,13 @@ public actor FileSignalingChannel: SignalingChannel {
         } catch {
             Self.logger.error("failed to create signaling directory \(directory.path, privacy: .public): \(String(describing: error), privacy: .public)")
         }
-        self.pollTask = Task { [weak self] in
+        let task = Task { [weak self] in
             while let self, !Task.isCancelled {
                 await self.pollOnce()
                 try? await Task.sleep(for: FileSignalingChannel.pollInterval)
             }
         }
+        pollTask.withLock { $0 = task }
     }
 
     /// Writes `envelope` (stamped with this channel's own `sender` — see the type doc comment) as
@@ -85,8 +83,10 @@ public actor FileSignalingChannel: SignalingChannel {
     public func close() async {
         guard !closed else { return }
         closed = true
-        pollTask?.cancel()
-        pollTask = nil
+        pollTask.withLock { task in
+            task?.cancel()
+            task = nil
+        }
         continuation.finish()
     }
 

@@ -84,7 +84,7 @@ public enum MicroformatsRung {
 
         let entryBody = body(from: properties["content"], snapshot: snapshot)
         let markdown = entryBody ?? page.extraction.markdown
-        let published = firstStringValue(properties["published"]).flatMap(parseDate)
+        let published = firstStringValue(properties["published"]).flatMap(ISO8601Timestamp.date(from:))
         let sourceURL = firstStringValue(properties["url"]) ?? page.url
 
         // The entry's own `photo` properties come first — for a `.photo` item that first URL is
@@ -121,23 +121,6 @@ public enum MicroformatsRung {
         let text = stringValue(first) ?? htmlValue(first) ?? ""
         return text.count < 50
     }
-
-    /// Parses an ISO 8601 timestamp, trying both with and without fractional seconds.
-    private static func parseDate(_ text: String) -> Date? {
-        iso8601Formatter.date(from: text) ?? iso8601FractionalFormatter.date(from: text)
-    }
-
-    private nonisolated(unsafe) static let iso8601Formatter: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter
-    }()
-
-    private nonisolated(unsafe) static let iso8601FractionalFormatter: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter
-    }()
 
     /// The first element of an mf2 property's array value, if any.
     private static func firstElement(of propertyArray: Any?) -> Any? {
