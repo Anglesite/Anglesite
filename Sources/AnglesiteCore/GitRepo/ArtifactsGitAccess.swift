@@ -41,14 +41,36 @@ public struct ArtifactsGitAccess: Sendable {
         self.accountID = accountID
     }
 
-    /// True when the owner is signed in to Cloudflare and that sign-in can use Artifacts. `false`
-    /// for everything else, so an outage or a sign-in without the permission leaves GitHub as the
-    /// only choice instead of showing one that fails.
-    public func isAvailable() async -> Bool {
-        guard let token = try? await cloudflareToken(), !token.isEmpty,
-              let accountID = try? await accountID(token) else { return false }
-        return await client.probeAvailability(accountID: accountID, token: token)
+    /// Whether the owner's Cloudflare sign-in can store a site, and if not, what would help.
+    public enum Status: Sendable, Equatable {
+        /// The sign-in can use Artifacts.
+        case available
+        /// No usable Cloudflare sign-in on this Mac.
+        case signedOut
+        /// Cloudflare refused the sign-in: it was made before the app asked for Artifacts, or the
+        /// account doesn't allow it. Signing in again fixes the first.
+        case notAllowed
+        /// No clear answer from Cloudflare. Signing in again wouldn't help. Carries text for the log.
+        case unreachable(String)
     }
+
+    /// Asks Cloudflare whether the stored sign-in can use Artifacts.
+    public func status() async -> Status {
+        guard let token = try? await cloudflareToken(), !token.isEmpty else { return .signedOut }
+        do {
+            try await client.checkAccess(accountID: try await accountID(token), token: token)
+            return .available
+        } catch ArtifactsAPIError.unauthorized, CloudflareError.unauthorized {
+            return .notAllowed
+        } catch let error as ArtifactsAPIError {
+            return .unreachable(ArtifactsRepoFailure.message(for: error))
+        } catch {
+            return .unreachable("Couldn't find the Cloudflare account: \(error)")
+        }
+    }
+
+    /// True when ``status()`` is `.available`.
+    public func isAvailable() async -> Bool { await status() == .available }
 
     /// Makes a password for `remote`. Never throws: the failure travels with the secret, so the
     /// git operation can report it like any other credential problem.
@@ -59,12 +81,12 @@ public struct ArtifactsGitAccess: Sendable {
             return failed("couldn't read the Cloudflare sign-in: \(error)")
         }
         guard let token, !token.isEmpty else {
-            return failed("\(remote.remoteURL) needs a Cloudflare sign-in — sign in to Cloudflare in Settings, then try again.")
+            return failed("\(remote.remoteURL) needs a Cloudflare sign-in — sign in to Cloudflare at the next Publish Site, then try again.")
         }
         do {
             return .init(remote: remote, result: .success(try await client.createToken(for: remote, scope: scope, token: token)))
         } catch ArtifactsAPIError.unauthorized {
-            return failed("Cloudflare refused access to \(remote.remoteURL) — sign in to Cloudflare again in Settings, then try again.")
+            return failed("Cloudflare refused access to \(remote.remoteURL) — sign out of Cloudflare in Settings, sign in again at the next Publish Site, then try again.")
         } catch ArtifactsAPIError.network {
             return failed("couldn't reach Cloudflare — check your internet connection, then try again.")
         } catch {

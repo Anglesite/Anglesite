@@ -89,7 +89,7 @@ enum OwnerFacingCopy {
         let summary: String
         switch OwnerPhrasing.backupKind(for: reason) {
         case .notConnected:
-            summary = String(localized: "This site isn't connected to an online backup yet. Use Publish to GitHub to set one up.")
+            summary = String(localized: "This site isn't connected to an online backup yet. Set one up in the Website menu.")
         case .canceled:
             return Failure(summary: String(localized: "Backup canceled."), detail: nil)
         case .uploadFailed:

@@ -154,19 +154,44 @@ final class ArtifactsAPIStub: @unchecked Sendable {
         #expect(await access(ArtifactsAPIStub(status: 403, json: "{}")).isAvailable() == false)
     }
 
+    @Test("the status says whether a new sign-in would help", arguments: [
+        (200, ArtifactsGitAccess.Status.available), (401, .notAllowed), (403, .notAllowed),
+    ])
+    func status(code: Int, expected: ArtifactsGitAccess.Status) async {
+        let stub = ArtifactsAPIStub(status: code, json: #"{"success":true,"errors":[],"result":[]}"#)
+        #expect(await access(stub).status() == expected)
+        #expect(await access(stub, token: nil).status() == .signedOut)
+    }
+
+    @Test("an outage is not a sign-in problem")
+    func outage() async {
+        let down = await access(ArtifactsAPIStub(status: 503, json: "{}")).status()
+        guard case .unreachable = down else { Issue.record("got \(down)"); return }
+        let refused = ArtifactsGitAccess(
+            client: HTTPArtifactsClient(transport: { _ in throw URLError(.notConnectedToInternet) }),
+            cloudflareToken: { "cf" }, accountID: { _ in throw CloudflareError.unauthorized })
+        #expect(await refused.status() == .notAllowed)
+        let offline = ArtifactsGitAccess(
+            client: HTTPArtifactsClient(transport: { _ in throw URLError(.notConnectedToInternet) }),
+            cloudflareToken: { "cf" }, accountID: { _ in throw URLError(.notConnectedToInternet) })
+        guard case .unreachable = await offline.status() else { Issue.record("expected unreachable"); return }
+    }
+
     @Test("a secret belongs to the remote it was made for")
     func secret() async {
         let secret = await access(ArtifactsAPIStub(status: 201, json: ArtifactsAPIStub.token)).secret(for: site, scope: .read)
         #expect(secret == ArtifactsGitSecret(remote: site, result: .success("art_v2_x_abc123")))
     }
 
-    @Test("a refused secret says to sign in again, and never mentions GitHub")
+    /// Settings can only sign out of Cloudflare; the sign-in itself is at Publish Site.
+    @Test("a missing or refused sign-in points to Publish Site, and never mentions GitHub")
     func refusedSecret() async throws {
         let refused = await access(ArtifactsAPIStub(status: 403, json: "{}")).secret(for: site, scope: .write)
         let signedOut = await access(ArtifactsAPIStub(status: 201, json: ArtifactsAPIStub.token), token: nil).secret(for: site, scope: .write)
-        for secret in [refused, signedOut] {
+        for (secret, needsSignOut) in [(refused, true), (signedOut, false)] {
             guard case .failure(let failure) = secret.result else { Issue.record("expected a failure"); continue }
-            #expect(failure.text.contains("sign in to Cloudflare"))
+            #expect(failure.text.contains("at the next Publish Site"))
+            #expect(failure.text.contains("sign out of Cloudflare in Settings") == needsSignOut)
             #expect(!failure.text.contains("GitHub"))
         }
     }

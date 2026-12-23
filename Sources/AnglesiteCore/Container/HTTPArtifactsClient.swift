@@ -114,12 +114,16 @@ public struct HTTPArtifactsClient: Sendable {
     /// - Returns: `true` when a 2xx `success: true` envelope came back; `false` for any other
     ///   outcome, including a transport failure or non-2xx status — this never throws.
     public func probeAvailability(accountID: String, token: String) async -> Bool {
+        (try? await checkAccess(accountID: accountID, token: token)) != nil
+    }
+
+    /// The same check as ``probeAvailability(accountID:token:)``, for a caller that needs to know
+    /// why not: throws the `ArtifactsAPIError`.
+    func checkAccess(accountID: String, token: String) async throws {
         struct Namespace: Decodable {}
-        guard let data = try? await send(
-            path: "accounts/\(accountID)/artifacts/namespaces?limit=1",
-            method: "GET", body: nil, token: token)
-        else { return false }
-        return (try? Self.decodeEnvelope(data) as [Namespace]) != nil
+        let data = try await send(
+            path: "accounts/\(accountID)/artifacts/namespaces?limit=1", method: "GET", body: nil, token: token)
+        let _: [Namespace] = try Self.decodeEnvelope(data)
     }
 
     private static func path(_ remote: ArtifactsRemote) -> String {

@@ -1452,19 +1452,8 @@ final class SiteWindowModel {
     var canOpenIntegrationWizard: Bool { site != nil }
     var canOpenPreviewInBrowser: Bool { preview.readyURL != nil }
     var canShowGraph: Bool { site != nil }
-    var canPublishToGitHub: Bool { site?.isValid == true && !publish.isRunning }
-
-    /// Checks whether to offer "Keep a Copy on Cloudflare" (#1266), once no Publish Site is running.
-    func refreshCloudflareOffer() async {
-        guard !deploy.isRunning else { return }
-        await publish.refreshCloudflareOffer()
-    }
-
-    /// The window came to the front: check again only if the offer isn't there yet.
-    func refreshCloudflareOfferIfMissing() async {
-        guard !deploy.isRunning else { return }
-        await publish.refreshCloudflareOfferIfMissing()
-    }
+    /// Whether "Keep a Copy on Cloudflare" or "Publish to GitHub" can start (#1266).
+    var canKeepCopy: Bool { site?.isValid == true && !publish.isRunning }
 
     /// Publish Site. While publishing is paused after going back to an earlier version, and the
     /// site's files hold newer work, it asks the same question as Resume Publishing first, so one

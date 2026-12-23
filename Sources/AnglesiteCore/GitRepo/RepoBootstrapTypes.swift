@@ -144,6 +144,9 @@ public enum RepoPublishFailureKind: Sendable, Equatable {
     /// The repository was created on Cloudflare but the site couldn't be sent, and the empty
     /// repository was removed again, so nothing is left behind (#1266).
     case notSent
+    /// The site's history already points at a host the app doesn't know, so there is nowhere to
+    /// connect a new copy. Nothing left the Mac (#1266).
+    case hasOtherOrigin
     /// Anything else.
     case other
 }

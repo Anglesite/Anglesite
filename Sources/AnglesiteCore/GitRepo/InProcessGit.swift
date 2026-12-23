@@ -329,7 +329,7 @@ public enum InProcessGit {
         if remoteURL.hasPrefix("http"), lowered.contains("auth") || lowered.contains("credential") || lowered.contains("401") {
             detail += ArtifactsRemote(remoteURL: remoteURL) == nil
                 ? " — your GitHub token may have expired or lack access to this repository; update it in Settings."
-                : " — Cloudflare didn't accept Anglesite's access to this repository; sign in to Cloudflare again in Settings."
+                : " — Cloudflare didn't accept Anglesite's access to this repository; sign out of Cloudflare in Settings, then sign in again at the next Publish Site."
         }
         return detail
     }

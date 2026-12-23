@@ -82,15 +82,20 @@ struct AnglesiteTokenTemplateTests {
         #expect(Set(AnglesiteTokenTemplate.oauthScopeIDs.keys) == Set(keys).subtracting(["page_shield"]))
     }
 
-    /// #1266: the registered OAuth client doesn't allow `artifacts.write` yet, and asking for a scope
-    /// it doesn't allow fails every sign-in. Flip this in the change that follows the client's.
-    @Test("artifactsPermissionGroup is defined but not yet requested")
-    func artifactsPermissionGroupIsDefinedButNotYetRequested() {
-        #expect(AnglesiteTokenTemplate.artifactsPermissionGroup.type == "edit")
-        #expect(!AnglesiteTokenTemplate.permissionGroups
-            .contains { $0.key == AnglesiteTokenTemplate.artifactsPermissionGroup.key })
-        #expect(AnglesiteTokenTemplate.oauthScopeIDs[AnglesiteTokenTemplate.artifactsPermissionGroup.key] == nil)
-        #expect(!AnglesiteTokenTemplate.oauthScope.contains("artifacts"))
+    /// #1266: the registered OAuth client allows `artifacts.write`, and the live token form fills in
+    /// the key, so both the token and sign-in request it.
+    @Test("artifactsPermissionGroup is in the token template and the OAuth scope")
+    func artifactsPermissionGroupIsRequested() throws {
+        let group = AnglesiteTokenTemplate.artifactsPermissionGroup
+        #expect(group.key == "artifacts")
+        #expect(group.type == "edit")
+        #expect(AnglesiteTokenTemplate.permissionGroups.contains { $0 == group })
+        let components = try #require(URLComponents(url: AnglesiteTokenTemplate.createTokenURL,
+                                                     resolvingAgainstBaseURL: false))
+        let permissions = components.queryItems?.first { $0.name == "permissionGroupKeys" }?.value ?? ""
+        #expect(permissions.contains(#"{"key":"artifacts","type":"edit"}"#))
+        let scopes = AnglesiteTokenTemplate.oauthScope.split(separator: " ").map(String.init)
+        #expect(scopes.contains("artifacts.write"))
     }
 
     /// #2095 / #2536: the Observability key was verified against the live token form, and its

@@ -87,6 +87,14 @@ public struct ArtifactsRepoProvider: RepoProvider {
         guard let branch else {
             throw RepoBootstrapError(reason: "\(source.path) isn't a git repository to push from.", kind: .historyFailed)
         }
+        // `RepoBootstrap` already returned for an `origin` it knows, so this one is somewhere else.
+        let origin = await InProcessGit.offPool { () -> String? in
+            guard case .success(let repo) = Repository.at(source), case .success(let remote) = repo.remote(named: "origin") else { return nil }
+            return remote.URL
+        }
+        if let origin {
+            throw RepoBootstrapError(reason: "The site's origin is already \(origin).", kind: .hasOtherOrigin)
+        }
         let token = try await cloudflareToken()
         let created: ArtifactsRemote
         do {
@@ -140,7 +148,7 @@ public struct ArtifactsRepoProvider: RepoProvider {
             throw RepoBootstrapError(reason: "Couldn't read the Cloudflare sign-in: \(error)", kind: .noToken)
         }
         guard let token, !token.isEmpty else {
-            throw RepoBootstrapError(reason: "Sign in to Cloudflare in Settings first.", kind: .noToken)
+            throw RepoBootstrapError(reason: "Sign in to Cloudflare at the next Publish Site first.", kind: .noToken)
         }
         return token
     }

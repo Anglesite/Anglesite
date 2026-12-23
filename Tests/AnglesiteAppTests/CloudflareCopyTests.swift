@@ -7,7 +7,7 @@ import Testing
 struct CloudflareCopyFailureTests {
     private static let allKinds: [RepoPublishFailureKind] = [
         .secretFiles, .emptySite, .noIdentity, .historyFailed, .safetyCheckUnavailable, .siteNotRunning, .noToken,
-        .tokenRejected, .mayHaveCreated, .nameTaken, .hostRefused, .createdNotPushed, .notSent, .other,
+        .tokenRejected, .mayHaveCreated, .nameTaken, .hostRefused, .createdNotPushed, .notSent, .hasOtherOrigin, .other,
     ]
 
     @Test("the summary never quotes the reason, and never says the site went to GitHub", arguments: allKinds)
@@ -24,7 +24,16 @@ struct CloudflareCopyFailureTests {
     func room(kind: RepoPublishFailureKind) {
         let summary = CloudflareCopyFailure.failure(reason: "x", kind: kind).summary
         #expect(summary.contains("32 MB for each site and 100 MB in total"))
-        #expect(summary.contains("Publish to GitHub"))
+        #expect(summary.contains("GitHub, under Other Options"))
+    }
+
+    @Test("GitHub is offered only when it could take the same site")
+    func gitHubCouldHelp() {
+        #expect(CloudflareCopyFailure.gitHubCouldHelp(.notSent))
+        #expect(CloudflareCopyFailure.gitHubCouldHelp(.noToken))
+        for kind in [RepoPublishFailureKind.secretFiles, .emptySite, .noIdentity, .historyFailed, .siteNotRunning, .hasOtherOrigin] {
+            #expect(!CloudflareCopyFailure.gitHubCouldHelp(kind))
+        }
     }
 
     @Test("only a removed copy is called gone")
@@ -43,63 +52,111 @@ struct PublishDestinationTests {
         func create(name: String, isPrivate: Bool, source: URL) async throws -> RemoteRepo { throw RepoBootstrapError(reason: "unused") }
     }
 
-    /// Counts the checks, and answers yes from the second one on.
-    private actor LateSignIn {
-        private(set) var checks = 0
-        func check() -> Bool { checks += 1; return checks > 1 }
+    /// Signs in as often as asked, and answers what the test says Cloudflare would.
+    @MainActor private final class Cloudflare {
+        var signIns = 0
+        var outcome: CloudflareStandaloneSignIn.Outcome = .signedIn
     }
 
-    private func model(cloudflareIsAvailable: @escaping @Sendable () async -> Bool = { true }) -> PublishModel {
+    private struct RefusingVerifier: GitHubTokenVerifying {
+        func verify(token: String) async -> Result<GitHubAccount, GitHubTokenVerifyError> { .failure(.invalidToken) }
+    }
+
+    private func model(status: ArtifactsGitAccess.Status = .signedOut, _ cloudflare: Cloudflare? = nil) -> PublishModel {
+        let cloudflare = cloudflare ?? Cloudflare()
         func signedOut(_ host: RepoHost) -> RepoBootstrap {
             RepoBootstrap(provider: SignedOutProvider(), host: host, run: { _, _, _ in throw URLError(.cancelled) })
         }
         return PublishModel(
             bootstrap: signedOut(.github), cloudflareBootstrap: signedOut(.cloudflareArtifacts),
-            cloudflareIsAvailable: cloudflareIsAvailable, gitHubApp: nil, refreshSignIn: {})
+            cloudflareStatus: { status },
+            cloudflareSignIn: { cloudflare.signIns += 1; return cloudflare.outcome },
+            verifier: RefusingVerifier(), gitHubApp: nil, refreshSignIn: {})
     }
 
     private var source: URL { FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString) }
 
-    @Test("GitHub is the default, and Cloudflare is offered only when the sign-in can use it")
-    func offer() async {
-        let unavailable = model(cloudflareIsAvailable: { false })
-        await unavailable.refreshCloudflareOffer()
-        #expect(!unavailable.offersCloudflare)
-
-        let available = model()
-        #expect(!available.offersCloudflare)
-        await available.refreshCloudflareOffer()
-        #expect(available.offersCloudflare)
-        #expect(available.destination == .github)
-        available.publish(siteID: "s", source: source, repoName: "s")
-        await available.awaitCompletion()
-        #expect(available.tokenPromptPresented)
-    }
-
-    @Test("a sign-in made after the window opened brings the offer, and then nothing more is asked")
-    func offerAfterLaterSignIn() async {
-        let signIn = LateSignIn()
-        let publish = model(cloudflareIsAvailable: { await signIn.check() })
-        await publish.refreshCloudflareOffer()
-        #expect(!publish.offersCloudflare)
-        await publish.refreshCloudflareOfferIfMissing()
-        #expect(publish.offersCloudflare)
-        await publish.refreshCloudflareOfferIfMissing()
-        #expect(await signIn.checks == 2)
-    }
-
-    @Test("a refused Cloudflare sign-in never opens the GitHub sign-in, and keeps the offer for another try")
-    func cloudflareNeedsAuth() async {
-        let publish = model()
-        await publish.refreshCloudflareOffer()
-        publish.publish(siteID: "s", source: source, repoName: "s", to: .cloudflareArtifacts)
+    private func keepCopy(_ publish: PublishModel, on host: RepoHost = .cloudflareArtifacts) async {
+        publish.publish(siteID: "s", source: source, repoName: "s", to: host)
         await publish.awaitCompletion()
-        #expect(publish.destination == .cloudflareArtifacts)
+    }
+
+    @Test("no sign-in, or one from before the app asked for Artifacts, opens the Cloudflare sheet", arguments: [
+        ArtifactsGitAccess.Status.signedOut, .notAllowed,
+    ])
+    func asksForCloudflare(status: ArtifactsGitAccess.Status) async {
+        let publish = model(status: status)
+        await keepCopy(publish)
+        #expect(publish.cloudflareSignInPresented)
+        #expect(!publish.cloudflareSignInReason.isEmpty)
+        #expect(!publish.sheetPresented)
         #expect(!publish.tokenPromptPresented)
         #expect(!publish.signInPresented)
+    }
+
+    @Test("after a sign-in that changes nothing, the owner gets an answer, not the same sheet again")
+    func signInOnce() async throws {
+        let cloudflare = Cloudflare()
+        let publish = model(status: .notAllowed, cloudflare)
+        await keepCopy(publish)
+        publish.beginCloudflareSignIn()
+        await publish.cloudflareSignInTask?.value
+        await publish.awaitCompletion()
+        #expect(cloudflare.signIns == 1)
+        #expect(!publish.cloudflareSignInPresented)
         #expect(publish.sheetPresented)
-        #expect(publish.offersCloudflare)
         guard case .failed(let failure) = publish.phase else { Issue.record("got \(publish.phase)"); return }
         #expect(failure.summary.hasPrefix("Your Cloudflare sign-in can't store this site."))
+        #expect(publish.offersGitHubInstead)
+    }
+
+    @Test("a sign-in that fails keeps the sheet and says why; Cancel drops the parked copy")
+    func signInFailsThenCancel() async {
+        let cloudflare = Cloudflare()
+        cloudflare.outcome = .failed(message: "no", detail: nil)
+        let publish = model(status: .signedOut, cloudflare)
+        await keepCopy(publish)
+        publish.beginCloudflareSignIn()
+        await publish.cloudflareSignInTask?.value
+        #expect(publish.cloudflareSignInPresented)
+        #expect(publish.cloudflareVerification == .failed(message: "no", detail: nil))
+        publish.cancelCloudflareSignIn()
+        #expect(!publish.cloudflareSignInPresented)
+        publish.beginCloudflareSignIn()
+        #expect(publish.cloudflareSignInTask == nil)
+    }
+
+    @Test("an outage says so instead of asking for a sign-in that can't help")
+    func outage() async {
+        let publish = model(status: .unreachable("offline"))
+        await keepCopy(publish)
+        #expect(!publish.cloudflareSignInPresented)
+        guard case .failed(let failure) = publish.phase else { Issue.record("got \(publish.phase)"); return }
+        #expect(failure.detail == "offline")
+        #expect(publish.offersGitHubInstead)
+    }
+
+    @Test("Use GitHub Instead goes to GitHub, and the closing Cloudflare sheet doesn't drop it")
+    func gitHubInstead() async {
+        let publish = model(status: .signedOut)
+        await keepCopy(publish)
+        publish.useGitHubInstead()
+        await publish.awaitCompletion()
+        publish.cloudflareSignInSheetClosed()
+        #expect(publish.destination == .github)
+        #expect(!publish.cloudflareSignInPresented)
+        #expect(publish.tokenPromptPresented)
+        await publish.verifyAndSaveToken("token")
+        // Still parked: a dropped publish would say that nothing is waiting.
+        #expect(publish.tokenVerification != .failed(message: "No publish is waiting — close this and click Publish again."))
+    }
+
+    @Test("an owner who chose GitHub never sees the Cloudflare sheet")
+    func gitHubByChoice() async {
+        let publish = model()
+        await keepCopy(publish, on: .github)
+        #expect(publish.tokenPromptPresented)
+        #expect(!publish.cloudflareSignInPresented)
+        #expect(!publish.offersGitHubInstead)
     }
 }
