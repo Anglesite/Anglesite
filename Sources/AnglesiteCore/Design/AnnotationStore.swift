@@ -89,9 +89,9 @@ public enum AnnotationStore {
         }
         lines.append("      \(field("text", a.text))")
         lines.append("      \"resolved\": \(a.resolved ? "true" : "false")")
-        lines.append("      \(field("createdAt", isoFractional.string(from: a.createdAt)))")
+        lines.append("      \(field("createdAt", ISO8601Timestamp.string(from: a.createdAt, includingFractionalSeconds: true)))")
         if let resolvedAt = a.resolvedAt {
-            lines.append("      \(field("resolvedAt", isoFractional.string(from: resolvedAt)))")
+            lines.append("      \(field("resolvedAt", ISO8601Timestamp.string(from: resolvedAt, includingFractionalSeconds: true)))")
         }
         return "    {\n" + lines.joined(separator: ",\n") + "\n    }"
     }
@@ -215,7 +215,7 @@ public enum AnnotationStore {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .custom { decoder in
             let raw = try decoder.singleValueContainer().decode(String.self)
-            if let date = isoFractional.date(from: raw) ?? isoPlain.date(from: raw) { return date }
+            if let date = ISO8601Timestamp.date(from: raw) { return date }
             throw DecodingError.dataCorrupted(.init(
                 codingPath: decoder.codingPath,
                 debugDescription: "Expected an ISO-8601 timestamp, got \"\(raw)\""
@@ -223,11 +223,4 @@ public enum AnnotationStore {
         }
         return decoder
     }
-
-    private nonisolated(unsafe) static let isoPlain = ISO8601DateFormatter()
-    private nonisolated(unsafe) static let isoFractional: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f
-    }()
 }

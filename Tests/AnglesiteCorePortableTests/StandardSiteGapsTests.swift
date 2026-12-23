@@ -383,7 +383,7 @@ struct StandardSiteIdentityTests {
     func stagedBeforeBuild() async throws {
         let site = try Site(kind: .anglesite, siteConfig: "ATPROTO_DID=did:plc:owner\nATPROTO_SITE_ID=site-1\n")
         defer { try? FileManager.default.removeItem(at: site.root) }
-        let staging = try #require(ContainerDeployExecutor.atmosphereIdentityStagingArgv(siteDirectory: site.source))
+        let staging = try #require(ContainerDeployExecutor.appWrittenValuesStagingArgv(siteDirectory: site.source))
         #expect(staging.suffix(2) == ["ATPROTO_DID=did:plc:owner", "ATPROTO_SITE_ID=site-1"])
 
         let publishing = fakeControl()
@@ -408,18 +408,18 @@ struct StandardSiteIdentityTests {
         #expect(await previewing.execCalls.map(\.argv) == [["npm", "run", "build"]])
     }
 
-    @Test("a site with no connected account stages nothing")
+    @Test("a site with no connected account and no published address stages nothing")
     func nothingToStage() throws {
-        let site = try Site(kind: .anglesite)
+        let site = try Site(kind: .anglesite, siteConfig: "SITE_NAME=News\nATPROTO_SITE_ID=site-1\n")
         defer { try? FileManager.default.removeItem(at: site.root) }
-        #expect(ContainerDeployExecutor.atmosphereIdentityStagingArgv(siteDirectory: site.source) == nil)
+        #expect(ContainerDeployExecutor.appWrittenValuesStagingArgv(siteDirectory: site.source) == nil)
     }
 
     @Test("the staging script replaces only the two values, and runs none of them")
     func stagingScript() throws {
         let host = try Site(kind: .anglesite, siteConfig: "ATPROTO_DID=did:plc:$(touch pwned)\nATPROTO_SITE_ID=site-1\n")
         defer { try? FileManager.default.removeItem(at: host.root) }
-        let argv = try #require(ContainerDeployExecutor.atmosphereIdentityStagingArgv(siteDirectory: host.source))
+        let argv = try #require(ContainerDeployExecutor.appWrittenValuesStagingArgv(siteDirectory: host.source))
         let checkout = try writeSiteTree(prefix: "standard-site-checkout", [
             ".site-config": "SITE_NAME=News\nATPROTO_DID=did:plc:old\nLANG=en",
         ])

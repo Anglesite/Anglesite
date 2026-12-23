@@ -4,7 +4,7 @@ import AnglesiteCore
 /// Sheet shown when a deploy would change a federated ActivityPub actor's WebFinger handle
 /// (#1239, design doc §"Owner-chosen username") — asked in consequences to the owner's
 /// followers, per the house rule, rather than silently renaming. Mirrors
-/// `WebmentionPaidPlanConfirmationSheetView`'s park-and-retry shape, but offers two ways forward
+/// `WorkerNameConflictSheetView`'s park-and-retry shape, but offers two ways forward
 /// instead of one: keep the handle that's already discoverable, or confirm the switch.
 struct ActivityPubHandleRenameSheetView: View {
     let model: DeployModel

@@ -186,7 +186,7 @@ public enum ContentScanner {
     /// (or nil) → nil, matching `dateISO` returning null for unparseable values.
     static func parseDate(_ value: String?) -> Date? {
         guard let value, !value.isEmpty else { return nil }
-        if let date = isoFractional.date(from: value) ?? isoPlain.date(from: value) { return date }
+        if let date = ISO8601Timestamp.date(from: value) { return date }
         return dateOnlyFormatter.date(from: value)
     }
 
@@ -240,12 +240,6 @@ public enum ContentScanner {
 
     // MARK: - Date formatters
 
-    private nonisolated(unsafe) static let isoPlain = ISO8601DateFormatter()
-    private nonisolated(unsafe) static let isoFractional: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f
-    }()
     private static let dateOnlyFormatter: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")

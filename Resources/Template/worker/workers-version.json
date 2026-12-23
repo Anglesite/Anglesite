@@ -10,7 +10,7 @@
     "@dwk/micropub": "1.0.0-beta.3",
     "@dwk/websub": "1.0.0-beta.1",
     "@dwk/microsub": "1.0.0-beta.1",
-    "@dwk/activitypub": "1.0.0-beta.16",
+    "@dwk/activitypub": "1.0.0-beta.18",
     "@dwk/webfinger": "1.0.0-beta.1"
   }
 }

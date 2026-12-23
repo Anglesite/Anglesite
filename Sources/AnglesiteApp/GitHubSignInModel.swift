@@ -21,7 +21,8 @@ final class GitHubSignInModel {
         case checkingAccess(GitHubAccount)
         /// Signed in with access; the parked publish is about to continue.
         case connected(GitHubAccount)
-        case failed(message: String)
+        /// The owner sentence, and the error's technical text for Show Details (#2292).
+        case failed(message: String, detail: String? = nil)
     }
 
     private(set) var state: State = .idle
@@ -168,10 +169,11 @@ final class GitHubSignInModel {
     private func fail(_ error: any Error, for run: Int) {
         guard run == generation else { return }
         task = nil
-        state = .failed(message: Self.message(for: error))
+        state = .failed(message: Self.message(for: error), detail: OwnerPhrasing.technicalDetail(for: error))
     }
 
-    /// One owner-facing sentence per failure. None of them names OAuth, tokens, or the device flow.
+    /// One owner-facing sentence per failure. None of them names OAuth, tokens, the device flow,
+    /// or the Debug pane: the error itself goes under Show Details (#2292).
     static func message(for error: any Error) -> String {
         switch error as? GitHubDeviceFlowError {
         case .network:
@@ -181,7 +183,7 @@ final class GitHubSignInModel {
         case .expired:
             return String(localized: "The GitHub code expired before it was approved. Sign in again to get a new code.")
         case .disabled, .rejected, .unexpectedResponse, .none:
-            return String(localized: "GitHub didn't accept the sign-in. Try again in a moment. The Debug pane has the details.")
+            return String(localized: "GitHub didn't accept the sign-in. Try again in a moment.")
         }
     }
 }

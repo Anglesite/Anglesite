@@ -823,6 +823,8 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
             return "\(PreviewFailureText.virtualizationUnavailable) — using the remote runtime instead."
         case LocalContainerError.imageUnavailable(let m):
             return "\(PreviewFailureText.imageUnavailable): \(m)"
+        case LocalContainerError.imageDownloadFailed(let m):
+            return "\(PreviewFailureText.imageDownloadFailed): \(m)"
         case LocalContainerError.runtimeMissing(let m):
             return "\(PreviewFailureText.runtimeUnavailable): \(m)"
         case LocalContainerError.bootFailed(let m):

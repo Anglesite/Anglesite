@@ -287,19 +287,20 @@ public enum DeployCoordinator {
 
     /// The site's best-known public URL for `WorkerComposition`'s `SITE_URL` var (#359) — the
     /// address the composed Worker uses for its own outbound requests, e.g. `CommunityMembershipClient`'s
-    /// ActivityPub actor ID and outbox (#1085). The workers.dev host `DeployCommand.persistSiteURL`
-    /// records after every successful deploy wins whenever it's present: nothing in the deploy
-    /// pipeline actually attaches a custom domain yet (#1077), so a configured `DOMAIN`/
-    /// `SITE_DOMAIN` is never verified to be live, and trusting it unconditionally over a
-    /// known-working host silently breaks federation the moment the custom domain doesn't resolve.
-    /// A custom domain is used only as a last resort, before any deploy has ever persisted
-    /// `SITE_URL` — the best guess available at that point. `nil` before any deploy has ever run
-    /// and no custom domain is configured — the composed Worker degrades gracefully without it
-    /// (worker.ts's queue consumer no-ops).
+    /// ActivityPub actor ID and outbox (#1085) — and for every app surface that shows or fetches
+    /// the live site.
+    ///
+    /// The published address (``SiteAddress/published(in:)``) wins: the custom domain once it's
+    /// confirmed attached, else the host the last deploy recorded. A `DOMAIN`/`SITE_DOMAIN` that
+    /// isn't confirmed is never trusted over a known-working host, which would silently break
+    /// federation until the domain resolves. It's used only as a last resort, before any deploy
+    /// has ever recorded an address — the best guess available at that point. `nil` before any
+    /// deploy has ever run and no custom domain is configured — the composed Worker degrades
+    /// gracefully without it (worker.ts's queue consumer no-ops).
     public static func resolveSiteURL(siteDirectory: URL) -> String? {
         let config = (try? WebsiteAnalyticsAsset.loadConfig(siteDirectory: siteDirectory)) ?? ""
-        if let siteURL = WebsiteAnalyticsAsset.configValue("SITE_URL", in: config) {
-            return siteURL
+        if let address = SiteAddress.published(in: config) {
+            return address
         }
         if let domain = WebsiteAnalyticsAsset.configValue("DOMAIN", in: config)
             ?? WebsiteAnalyticsAsset.configValue("SITE_DOMAIN", in: config) {

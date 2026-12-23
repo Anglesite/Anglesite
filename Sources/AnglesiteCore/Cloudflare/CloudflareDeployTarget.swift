@@ -187,6 +187,8 @@ public struct CloudflareDeployTarget: DeployTarget {
         guard code == 0 else {
             return .failed(reason: "wrangler exited with code \(code)", exitCode: code)
         }
+        // The new version is live from here on, also when its URL can't be read below.
+        if !serverRendered { await Self.recordPublishedHeaders(context: context) }
         guard let url = Self.extractDeployedURL(from: wranglerResult.output) else {
             return .failed(
                 reason: "wrangler exited successfully (code 0), but no deployed URL could be found in its output — the deploy likely succeeded; check the deploy log for the URL",
@@ -198,7 +200,7 @@ public struct CloudflareDeployTarget: DeployTarget {
         try? DeployedRoutesSnapshot.save(context.currentRoutes, to: configDirectory)
         // Runs before `persistSiteURL` (#1077/#1124): a fresh confirmation from *this* deploy
         // persists `CF_DOMAIN_ATTACHED` as a side effect, which `persistSiteURL` checks to decide
-        // whether to leave `SITE_URL` alone.
+        // which address to record.
         let domainAttachOutcome = await customDomainAttachCommand.attach(
             siteDirectory: context.siteDirectory, apiToken: context.credential, source: "deploy:\(context.siteID)")
         context.onDomainAttach?(domainAttachOutcome)
@@ -297,45 +299,53 @@ public struct CloudflareDeployTarget: DeployTarget {
 
     // MARK: `.site-config` persistence
 
-    /// Persists the deployed URL into `.site-config`'s `SITE_URL` (#702) so the *next* build's
+    /// Persists the site's address into `.site-config`'s `SITE_URL` (#702) so the *next* build's
     /// `astro.config.ts` picks up the real host for canonical URLs, feed self-links, and JSON-LD
     /// instead of the `https://example.com` placeholder. This deploy's own `dist/` was already
     /// built before the URL was known, so the placeholder still ships on a site's first deploy —
-    /// every deploy after that carries the real host.
+    /// every deploy after that carries the real host (`ContainerDeployExecutor` stages it into
+    /// the committed checkout it builds, #2630).
     ///
-    /// Written even when a custom domain (`DOMAIN`/`SITE_DOMAIN`) is configured but not yet
-    /// confirmed live (#1085): before #1077, nothing in the deploy pipeline attached a custom
-    /// domain, so an unverified `DOMAIN` was never trustworthy and `SITE_URL` — the site's real,
-    /// reachable address — had to win `DeployCoordinator.resolveSiteURL`'s precedence regardless.
-    ///
-    /// Skipped once `CF_DOMAIN_ATTACHED` matches `DOMAIN` — the same "confirmed" signal
-    /// `CustomDomainAttachCommand.attach` itself checks (#1077) — because at that point `DOMAIN`
-    /// *is* verified live, and overwriting `SITE_URL` with the workers.dev host would shadow it in
-    /// `resolveSiteURL`'s precedence forever after, silently undoing every confirmed domain attach
-    /// on its very next deploy. Callers must call `customDomainAttachCommand.attach` (and let it
-    /// persist `CF_DOMAIN_ATTACHED`) before this, so a domain confirmed *in this same deploy* is
-    /// already visible to the check. Best-effort — a write failure must never turn a successful
-    /// deploy into a failed one.
+    /// The address is the deployed URL until a custom domain is confirmed live: before #1077,
+    /// nothing in the deploy pipeline attached a custom domain, so an unverified `DOMAIN` was
+    /// never trustworthy (#1085). Once it's confirmed, the address is the domain, also when an
+    /// earlier publish recorded the workers.dev host (#2602) and when no publish recorded any.
+    /// While the owner changes from one custom domain to another, it stays on the old one, which
+    /// is still attached.
+    /// Callers must call `customDomainAttachCommand.attach` (and let it persist
+    /// `CF_DOMAIN_ATTACHED`) before this, so a domain confirmed *in this same deploy* is already
+    /// visible to the check. Best-effort — a write failure must never turn a successful deploy
+    /// into a failed one.
     static func persistSiteURL(_ url: URL, siteDirectory: URL) {
         let configURL = siteDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
         let config = (try? String(contentsOf: configURL, encoding: .utf8)) ?? ""
-        if let domain = SiteConfigFile.value(forKey: "DOMAIN", in: config),
-           SiteConfigFile.value(forKey: "CF_DOMAIN_ATTACHED", in: config) == domain {
-            return
-        }
-        let updated = SiteConfigFile.upsert([("SITE_URL", url.absoluteString)], into: config)
+        let onDomain = SiteAddress.confirmedDomain(in: config) == nil
+            ? SiteAddress.addressDuringDomainChange(in: config) : SiteAddress.published(in: config)
+        let updated = SiteConfigFile.upsert([("SITE_URL", onDomain ?? url.absoluteString)], into: config)
         guard updated != config else { return }
         try? updated.write(to: configURL, atomically: true, encoding: .utf8)
+    }
+
+    /// Keeps the published `_headers` file for the domain check (``PublishedHeaders``, #2601).
+    /// Best-effort, like `persistSiteURL`: without it the check says it couldn't run.
+    static func recordPublishedHeaders(context: DeployTargetContext) async {
+        let source = "deploy:\(context.siteID)"
+        let contents = await context.executor.builtHeaders(source: source)
+        do {
+            try PublishedHeaders.record(contents, in: context.configDirectory)
+        } catch {
+            await LogCenter.shared.append(
+                source: source, stream: .stderr,
+                text: "couldn't keep this publish's security headers for the domain check: \(error)")
+        }
     }
 
     /// Marks this site as having successfully deployed at least once, via
     /// `SiteSettings.workerDeployed` (`Config/settings.plist`, #1960 — formerly `.site-config`'s
     /// `CF_WORKER_DEPLOYED`) — the signal `checkWorkerNameConflict` uses to skip the collision
-    /// check on every deploy after the first (#740). Written unconditionally, unlike
-    /// `persistSiteURL` (which skips when a custom domain is already configured) — deploy
-    /// history isn't confounded by domain choice. Best-effort, matching `persistSiteURL`; a
-    /// read-modify-write through `SiteConfigStore.update` so it never clobbers a field another
-    /// writer set during this same deploy.
+    /// check on every deploy after the first (#740). Written unconditionally. Best-effort,
+    /// matching `persistSiteURL`; a read-modify-write through `SiteConfigStore.update` so it never
+    /// clobbers a field another writer set during this same deploy.
     static func persistWorkerDeployed(configDirectory: URL) async {
         let store = SiteConfigStore(configDirectory: configDirectory)
         do {
@@ -469,7 +479,9 @@ public struct CloudflareDeployTarget: DeployTarget {
     /// doesn't apply (no `anglesite.json`, or no declared `domain.hostname` — nothing to compare
     /// against live state) or can't be confirmed. A read/decode error and a thrown/failed
     /// `domainConfigDriftSource` both fail open — same posture as `checkWorkerNameConflict`, since
-    /// a transient Cloudflare API hiccup here must never block an otherwise-good deploy.
+    /// a transient Cloudflare API hiccup here must never block an otherwise-good deploy. For the
+    /// same reason, a finding that only says a check couldn't be made (`isDrift == false`) doesn't
+    /// count.
     static func checkDomainConfigDrift(
         siteDirectory: URL,
         apiToken: String,
@@ -478,9 +490,9 @@ public struct CloudflareDeployTarget: DeployTarget {
         guard let declared = try? DomainConfigStore(sourceDirectory: siteDirectory).load(),
               let hostname = declared.domain?.hostname, !hostname.isEmpty
         else { return nil }
-        guard let findings = try? await domainConfigDriftSource(declared, hostname, apiToken), !findings.isEmpty
-        else { return nil }
-        return .domainConfigDrift(findings: findings)
+        guard let findings = try? await domainConfigDriftSource(declared, hostname, apiToken) else { return nil }
+        let drift = findings.filter(\.isDrift)
+        return drift.isEmpty ? nil : .domainConfigDrift(findings: drift)
     }
 
     // MARK: Default seams

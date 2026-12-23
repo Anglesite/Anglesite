@@ -5,11 +5,11 @@ import Foundation
 /// Tests `ATProtoOAuthClient`'s DPoP/PAR mechanics — pushed authorization request construction,
 /// DPoP proof/nonce-retry handling, callback validation, and token exchange/refresh — all against
 /// an injected `Transport`, no real network. Mirrors `CloudflareOAuthClientTests`/
-/// `SiteIndieAuthClientTests`' style; identity resolution and auth-server discovery are a
-/// separate, not-yet-scoped follow-up (see the design doc), so every endpoint here is passed in
-/// already-resolved rather than discovered by the client itself.
+/// `SiteIndieAuthClientTests`' style. Every endpoint here is passed in already-resolved;
+/// `ATProtoOAuthSignInTests` covers the lookup and discovery that find them.
 @Suite(.serialized)
 struct ATProtoOAuthClientTests {
+    private let issuer = "https://pds.example"
     private let parEndpoint = URL(string: "https://pds.example/oauth/par")!
     private let authorizationEndpoint = URL(string: "https://pds.example/oauth/authorize")!
     private let tokenEndpoint = URL(string: "https://pds.example/oauth/token")!
@@ -65,8 +65,9 @@ struct ATProtoOAuthClientTests {
             return (Data(body.utf8), self.response(200, url: self.parEndpoint))
         }
         let request = try await client.pushAuthorizationRequest(
-            parEndpoint: parEndpoint, authorizationEndpoint: authorizationEndpoint,
-            tokenEndpoint: tokenEndpoint, scope: ATProtoOAuthScope.requested, dpopKeyPair: DPoPKeyPair())
+            issuer: issuer, parEndpoint: parEndpoint, authorizationEndpoint: authorizationEndpoint,
+            tokenEndpoint: tokenEndpoint, scope: ATProtoOAuthScope.requested, loginHint: "alice.example.com",
+            dpopKeyPair: DPoPKeyPair())
 
         #expect(capturedRequest?.url == parEndpoint)
         #expect(capturedRequest?.httpMethod == "POST")
@@ -78,6 +79,7 @@ struct ATProtoOAuthClientTests {
         // `&` or `=` would split it into bogus form fields on the server (#2347).
         #expect(form["scope"] == ATProtoOAuthScope.requested)
         #expect(capturedBody?.contains("action=update") == false)
+        #expect(form["login_hint"] == "alice.example.com")
         #expect(form["code_challenge_method"] == "S256")
         #expect(form["code_challenge"]?.isEmpty == false)
         #expect(form["state"]?.isEmpty == false)
@@ -100,8 +102,8 @@ struct ATProtoOAuthClientTests {
             return (Data(body.utf8), self.response(200, url: self.parEndpoint))
         }
         _ = try await client.pushAuthorizationRequest(
-            parEndpoint: parEndpoint, authorizationEndpoint: authorizationEndpoint,
-            tokenEndpoint: tokenEndpoint, scope: "atproto", dpopKeyPair: DPoPKeyPair())
+            issuer: issuer, parEndpoint: parEndpoint, authorizationEndpoint: authorizationEndpoint,
+            tokenEndpoint: tokenEndpoint, scope: "atproto", loginHint: nil, dpopKeyPair: DPoPKeyPair())
 
         let claims = dpopClaims(from: try #require(capturedRequest))
         #expect(claims["htm"] as? String == "POST")
@@ -125,8 +127,8 @@ struct ATProtoOAuthClientTests {
             return (Data(body.utf8), self.response(200, url: self.parEndpoint))
         }
         let request = try await client.pushAuthorizationRequest(
-            parEndpoint: parEndpoint, authorizationEndpoint: authorizationEndpoint,
-            tokenEndpoint: tokenEndpoint, scope: "atproto", dpopKeyPair: DPoPKeyPair())
+            issuer: issuer, parEndpoint: parEndpoint, authorizationEndpoint: authorizationEndpoint,
+            tokenEndpoint: tokenEndpoint, scope: "atproto", loginHint: nil, dpopKeyPair: DPoPKeyPair())
 
         #expect(attempts == 2)
         #expect(URLComponents(url: request.authorizeURL, resolvingAgainstBaseURL: false)!
@@ -143,8 +145,8 @@ struct ATProtoOAuthClientTests {
         }
         await #expect(throws: ATProtoOAuthError.self) {
             _ = try await client.pushAuthorizationRequest(
-                parEndpoint: parEndpoint, authorizationEndpoint: authorizationEndpoint,
-                tokenEndpoint: tokenEndpoint, scope: "atproto", dpopKeyPair: DPoPKeyPair())
+                issuer: issuer, parEndpoint: parEndpoint, authorizationEndpoint: authorizationEndpoint,
+                tokenEndpoint: tokenEndpoint, scope: "atproto", loginHint: nil, dpopKeyPair: DPoPKeyPair())
         }
         #expect(attempts == 2)
     }
@@ -154,8 +156,8 @@ struct ATProtoOAuthClientTests {
         let client = makeClient { _ in (Data("bad".utf8), self.response(500, url: self.parEndpoint)) }
         await #expect(throws: ATProtoOAuthError.self) {
             _ = try await client.pushAuthorizationRequest(
-                parEndpoint: parEndpoint, authorizationEndpoint: authorizationEndpoint,
-                tokenEndpoint: tokenEndpoint, scope: "atproto", dpopKeyPair: DPoPKeyPair())
+                issuer: issuer, parEndpoint: parEndpoint, authorizationEndpoint: authorizationEndpoint,
+                tokenEndpoint: tokenEndpoint, scope: "atproto", loginHint: nil, dpopKeyPair: DPoPKeyPair())
         }
     }
 
@@ -164,8 +166,8 @@ struct ATProtoOAuthClientTests {
         let client = makeClient { _ in (Data("not json".utf8), self.response(200, url: self.parEndpoint)) }
         await #expect(throws: ATProtoOAuthError.self) {
             _ = try await client.pushAuthorizationRequest(
-                parEndpoint: parEndpoint, authorizationEndpoint: authorizationEndpoint,
-                tokenEndpoint: tokenEndpoint, scope: "atproto", dpopKeyPair: DPoPKeyPair())
+                issuer: issuer, parEndpoint: parEndpoint, authorizationEndpoint: authorizationEndpoint,
+                tokenEndpoint: tokenEndpoint, scope: "atproto", loginHint: nil, dpopKeyPair: DPoPKeyPair())
         }
     }
 
@@ -173,14 +175,14 @@ struct ATProtoOAuthClientTests {
 
     private func makeRequest(state: String = "abc123") -> ATProtoOAuthRequest {
         ATProtoOAuthRequest(
-            authorizeURL: authorizationEndpoint, state: state, codeVerifier: "verifier",
+            authorizeURL: authorizationEndpoint, state: state, codeVerifier: "verifier", issuer: issuer,
             tokenEndpoint: tokenEndpoint)
     }
 
     @Test("a matching state yields the code")
     func callbackMatchingState() throws {
         let request = makeRequest()
-        let callback = URL(string: "https://auth.anglesite.dwk.io/atproto-callback?code=xyz&state=abc123")!
+        let callback = URL(string: "https://auth.anglesite.dwk.io/atproto-callback?code=xyz&state=abc123&iss=https%3A%2F%2Fpds.example")!
         #expect(try ATProtoOAuthClient.authorizationCode(from: callback, matching: request) == "xyz")
     }
 
@@ -202,6 +204,15 @@ struct ATProtoOAuthClientTests {
         }
     }
 
+    @Test("any other error throws .callbackError with the code, so the app can report it")
+    func callbackError() {
+        let request = makeRequest()
+        let callback = URL(string: "https://auth.anglesite.dwk.io/atproto-callback?error=invalid_scope&error_description=Bad%20scope&state=abc123")!
+        #expect(throws: ATProtoOAuthError.callbackError(errorCode: "invalid_scope", description: "Bad scope")) {
+            _ = try ATProtoOAuthClient.authorizationCode(from: callback, matching: request)
+        }
+    }
+
     @Test("an error query param with a non-matching state throws .stateMismatch, not .callbackDenied")
     func callbackErrorWithMismatchedStateIsStateMismatch() {
         let request = makeRequest()
@@ -214,8 +225,21 @@ struct ATProtoOAuthClientTests {
     @Test("a matching state but missing code throws .missingAuthorizationCode")
     func callbackMissingCode() {
         let request = makeRequest()
-        let callback = URL(string: "https://auth.anglesite.dwk.io/atproto-callback?state=abc123")!
+        let callback = URL(string: "https://auth.anglesite.dwk.io/atproto-callback?state=abc123&iss=https%3A%2F%2Fpds.example")!
         #expect(throws: ATProtoOAuthError.missingAuthorizationCode) {
+            _ = try ATProtoOAuthClient.authorizationCode(from: callback, matching: request)
+        }
+    }
+
+    /// Mix-up defence (RFC 9207): each account can have its own server, so the answer has to say
+    /// which one it is from.
+    @Test("a callback from another server, or from an unnamed one, never yields the code",
+          arguments: ["&iss=https%3A%2F%2Fevil.example", ""])
+    func callbackIssuerMismatch(issuerQuery: String) throws {
+        let request = makeRequest()
+        let callback = try #require(
+            URL(string: "https://auth.anglesite.dwk.io/atproto-callback?code=xyz&state=abc123\(issuerQuery)"))
+        #expect(throws: ATProtoOAuthError.issuerMismatch) {
             _ = try ATProtoOAuthClient.authorizationCode(from: callback, matching: request)
         }
     }
@@ -225,7 +249,7 @@ struct ATProtoOAuthClientTests {
     @Test("exchange posts the PKCE verifier and a DPoP proof, decoding the token")
     func exchangeParsesToken() async throws {
         let request = ATProtoOAuthRequest(
-            authorizeURL: authorizationEndpoint, state: "abc123", codeVerifier: "verifier",
+            authorizeURL: authorizationEndpoint, state: "abc123", codeVerifier: "verifier", issuer: issuer,
             tokenEndpoint: tokenEndpoint)
         var capturedBody: String?
         var capturedRequest: URLRequest?
@@ -315,11 +339,51 @@ struct ATProtoOAuthClientTests {
         #expect(capturedBody?.contains("refresh_token=old-refresh") == true)
     }
 
-    @Test("a non-2xx refresh response throws .sessionExpired, not .tokenExchangeFailed")
-    func refreshHTTPFailureIsSessionExpired() async {
-        let client = makeClient { _ in (Data("revoked".utf8), self.response(400, url: tokenEndpoint)) }
+    @Test("a refused refresh token throws .sessionExpired, not .tokenExchangeFailed")
+    func refusedRefreshIsSessionExpired() async {
+        let client = makeClient { _ in
+            (Data(#"{"error":"invalid_grant"}"#.utf8), self.response(400, url: tokenEndpoint))
+        }
         await #expect(throws: ATProtoOAuthError.sessionExpired) {
             _ = try await client.refresh(refreshToken: "old", tokenEndpoint: tokenEndpoint, dpopKeyPair: DPoPKeyPair())
         }
+    }
+
+    /// Signing the owner out for any of these would throw away a sign-in that still works.
+    @Test("a refresh that fails for another reason isn't .sessionExpired")
+    func otherRefreshFailures() async {
+        func refresh(_ transport: @escaping ATProtoOAuthClient.Transport) async -> ATProtoOAuthError? {
+            do {
+                _ = try await makeClient(transport: transport)
+                    .refresh(refreshToken: "old", tokenEndpoint: tokenEndpoint, dpopKeyPair: DPoPKeyPair())
+                return nil
+            } catch {
+                return error as? ATProtoOAuthError
+            }
+        }
+        guard case .network = await refresh({ _ in throw URLError(.notConnectedToInternet) }) else {
+            Issue.record("offline should be .network")
+            return
+        }
+        let bodies: [(Int, String)] = [(500, "oops"), (400, #"{"error":"invalid_client_metadata"}"#), (400, "")]
+        for (status, body) in bodies {
+            let error = await refresh { _ in (Data(body.utf8), self.response(status, url: self.tokenEndpoint)) }
+            guard case .tokenExchangeFailed = error else {
+                Issue.record("HTTP \(status) \(body) gave \(String(describing: error))")
+                continue
+            }
+        }
+    }
+
+    @Test("a + in a token reaches the server as a +, not as a space")
+    func formEscapesPlus() async throws {
+        var capturedBody: String?
+        let client = makeClient { req in
+            capturedBody = req.httpBody.flatMap { String(data: $0, encoding: .utf8) }
+            return (Data(#"{"access_token":"t","token_type":"DPoP"}"#.utf8), self.response(200, url: tokenEndpoint))
+        }
+        _ = try await client.refresh(refreshToken: "a+b/c=", tokenEndpoint: tokenEndpoint, dpopKeyPair: DPoPKeyPair())
+        #expect(capturedBody?.contains("+") == false)
+        #expect(formValues(capturedBody)["refresh_token"] == "a+b/c=")
     }
 }

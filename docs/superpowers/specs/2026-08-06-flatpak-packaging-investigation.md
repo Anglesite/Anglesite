@@ -275,7 +275,9 @@ that don't block the phase they're filed under:
   registry-hosted image, mirroring the already-existing `ghcr.io/anglesite/anglesite-devserver`
   pipeline in `scripts/build-container-image.sh`, vs. vendoring a prebuilt OCI layout the way
   macOS's `Resources/container-image/` does) and is a large enough change to warrant its own
-  tracked issue rather than folding it into this one silently.
+  tracked issue rather than folding it into this one silently. **Decided since:** pull from ghcr.io
+  (2026-08-15), with one digest pinned per app release (2026-12-22) — see
+  [`container/README.md`](../../../container/README.md) ▸ "One digest per app release".
 - **Live-verifying the manifest, a Flatpak-based CI lane, and actual Flathub submission**, tracked
   in [#1293](https://github.com/Anglesite/Anglesite/issues/1293). Everything here targets a
   locally-buildable `flatpak-builder` manifest, not a live-tested build or a

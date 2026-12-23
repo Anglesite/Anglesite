@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Check that ci.yml's narrow macOS path groups list every script their jobs run.
 
-The four macOS jobs are gated on the `swiftMac` / `swiftMacTsan` / `swiftMacTest` outputs of the `changes`
-job, which list individual scripts instead of `scripts/**`. If a job gains a step that runs
-a script its group does not list, a PR changing only that script would skip the job that
-exercises it. This reads ci.yml as text (stdlib only, no YAML parser) and fails when:
+The four macOS jobs are gated on the `swiftMac` / `swiftMacApp` / `swiftMacTsan` /
+`swiftMacTest` outputs of the `changes` job, which list individual scripts instead of
+`scripts/**`. If a job gains a step that runs a script its group does not list, a PR changing
+only that script would skip the job that exercises it. This reads ci.yml as text (stdlib only, no YAML parser) and fails when:
 
   * a guarded job's `if:` no longer names its expected group,
   * a group no longer lists one of the inputs every Swift build depends on (COMPILE_INPUTS), or
@@ -23,7 +23,7 @@ import sys
 GUARDED = {
     "build-test": "swiftMacTest",
     "concurrency-tsan": "swiftMacTsan",
-    "xcode27-compile": "swiftMac",
+    "xcode27-compile": "swiftMacApp",
     "ios-build": "swiftMac",
 }
 

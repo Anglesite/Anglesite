@@ -89,11 +89,11 @@ enum OwnerFacingCopy {
         let summary: String
         switch OwnerPhrasing.backupKind(for: reason) {
         case .notConnected:
-            summary = String(localized: "This site isn't connected to an online backup yet. Use Publish to GitHub to set one up.")
+            summary = String(localized: "This site isn't connected to an online backup yet. Set one up in the Website menu.")
         case .canceled:
             return Failure(summary: String(localized: "Backup canceled."), detail: nil)
         case .uploadFailed:
-            summary = String(localized: "Anglesite couldn't send this site's changes to its online backup. Your site on this Mac is unchanged. Check your connection and GitHub sign-in, then try again.")
+            summary = String(localized: "Anglesite couldn't send this site's changes to its online backup. Your site on this Mac is unchanged. Check your connection and your GitHub or Cloudflare sign-in, then try again.")
         case .recordFailed:
             summary = String(localized: "Anglesite couldn't save this site's changes into its history. Your edits are still on this Mac.")
         case .historyUnreadable:
@@ -193,7 +193,9 @@ enum OwnerFacingCopy {
                 happened: String(localized: "Anglesite couldn't reach Cloudflare to start the preview."),
                 safe: safe,
                 next: String(localized: "Check your connection, then try again."))
-        case .couldNotStart:
+        case .couldNotStart, .imageDownloadFailed:
+            // The Mac app never downloads its image (it ships in the bundle), so the second kind
+            // is here only to keep the switch exhaustive.
             summary = OwnerPhrasing.compose(
                 happened: String(localized: "Anglesite couldn't start the preview."),
                 safe: safe,

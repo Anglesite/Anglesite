@@ -79,6 +79,12 @@ RUN chmod +x /usr/local/bin/entrypoint.sh \
              /usr/local/bin/hydrate.sh \
              /usr/local/bin/start-dev-server.sh
 
+# The Linux app (PodmanContainerControl) runs this same image and starts its guest processes
+# itself, at the paths Containers/anglesite-dev/Dockerfile uses. Keep both names, so one
+# published image serves Cloudflare and Linux (#1291).
+RUN ln -s hydrate.sh /usr/local/bin/anglesite-hydrate \
+ && ln -s ${ANGLESITE_HOME}/mcp-sidecar /usr/local/lib/anglesite-mcp
+
 WORKDIR /workspace
 EXPOSE 4321
 

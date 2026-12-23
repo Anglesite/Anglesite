@@ -15,7 +15,7 @@ public struct JoinedCommunity: Codable, Equatable, Sendable, Identifiable {
     /// When this site joined — recorded locally at join time because no public collection
     /// exists to recover it from later.
     public let joinedAt: Date
-    /// The `Follow` activity id `CommunityMembershipClient.follow(target:)` returned — threaded
+    /// The `Follow` activity id `CommunityMembershipClient.follow(target:isListed:)` returned — threaded
     /// back into `unfollow(target:followActivityID:)` on leave.
     public let followActivityID: String?
 

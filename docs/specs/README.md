@@ -18,6 +18,8 @@ Architecture decision records (ADRs): specs named `…-decision.md` / `…-decis
 
 | Date | Title | Issue | Status |
 |---|---|---|---|
+| 2026-12-22 | [All sites use `cf`: Anglesite drops Wrangler](2026-12-22-plain-site-cf-migration-decision.md) | [#2081](https://github.com/Anglesite/Anglesite/issues/2081) | current |
+| 2026-12-22 | [Cloudflare first: the order of providers for every service](2026-12-22-cloudflare-first-providers-decision.md) | [#1015](https://github.com/Anglesite/Anglesite/issues/1015), [#1266](https://github.com/Anglesite/Anglesite/issues/1266), [#1249](https://github.com/Anglesite/Anglesite/issues/1249), [#2081](https://github.com/Anglesite/Anglesite/issues/2081) | current |
 | 2026-12-16 | [EmDash Worker configuration with `@astrojs/cloudflare` 15 and `cf`](2026-12-16-emdash-cloudflare-config-decision.md) | [#2081](https://github.com/Anglesite/Anglesite/issues/2081) | current |
 | 2026-12-09 | [Warn on a chat edit card when the dry run doubts it](2026-12-09-assistant-dry-run-warning-decision.md) | [#2407](https://github.com/Anglesite/Anglesite/issues/2407), [#2358](https://github.com/Anglesite/Anglesite/issues/2358), [#2398](https://github.com/Anglesite/Anglesite/issues/2398), [#2403](https://github.com/Anglesite/Anglesite/issues/2403) | current |
 | 2026-12-08 | [Acceptable update lag for libgit2 and WebRTC](2026-12-08-native-dependency-update-lag-decision.md) | [#2383](https://github.com/Anglesite/Anglesite/issues/2383), [#2364](https://github.com/Anglesite/Anglesite/issues/2364), [#1208](https://github.com/Anglesite/Anglesite/issues/1208) | current |

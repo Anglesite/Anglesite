@@ -91,7 +91,7 @@ struct AISearchModelTests {
     @MainActor
     @Test("checkPolicyAndResolveZone ignores blank domain input")
     func ignoresBlankDomain() throws {
-        let model = AISearchModel(reader: StubCloudflareReader(), writer: StubCloudflareWriter(), provisioner: StubProvisioner(), preflight: StubPreflight(.reachable), keychain: keychain)
+        let model = AISearchModel(reader: StubCloudflareReader(), provisioner: StubProvisioner(), preflight: StubPreflight(.reachable), keychain: keychain)
         model.domainInput = "   "
         model.checkPolicyAndResolveZone(sourceDirectory: try tempSourceDirectory())
         #expect(model.phase == .idle)
@@ -102,7 +102,7 @@ struct AISearchModelTests {
     func noPolicyFilePassesThrough() async throws {
         let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimSet()
         defer { cfToken.release() }
-        let model = AISearchModel(reader: StubCloudflareReader(zoneID: "z1"), writer: StubCloudflareWriter(), provisioner: StubProvisioner(), preflight: StubPreflight(.reachable), keychain: keychain)
+        let model = AISearchModel(reader: StubCloudflareReader(zoneID: "z1"), provisioner: StubProvisioner(), preflight: StubPreflight(.reachable), keychain: keychain)
         model.domainInput = "Example.com"
 
         model.checkPolicyAndResolveZone(sourceDirectory: try tempSourceDirectory())
@@ -125,7 +125,7 @@ struct AISearchModelTests {
         policy.usage.aiInput = .no
         try LicensingStore(sourceDirectory: dir).save(policy)
 
-        let model = AISearchModel(reader: StubCloudflareReader(), writer: StubCloudflareWriter(), provisioner: StubProvisioner(), preflight: StubPreflight(.reachable), keychain: keychain)
+        let model = AISearchModel(reader: StubCloudflareReader(), provisioner: StubProvisioner(), preflight: StubPreflight(.reachable), keychain: keychain)
         model.domainInput = "example.com"
         model.checkPolicyAndResolveZone(sourceDirectory: dir)
         try await waitUntil("the policy check to finish") { !model.isRunning }
@@ -141,7 +141,7 @@ struct AISearchModelTests {
     func confirmCostProvisions() async throws {
         let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimSet()
         defer { cfToken.release() }
-        let model = AISearchModel(reader: StubCloudflareReader(zoneID: "z1"), writer: StubCloudflareWriter(), provisioner: StubProvisioner(), preflight: StubPreflight(.reachable), keychain: keychain)
+        let model = AISearchModel(reader: StubCloudflareReader(zoneID: "z1"), provisioner: StubProvisioner(), preflight: StubPreflight(.reachable), keychain: keychain)
         model.domainInput = "example.com"
         model.checkPolicyAndResolveZone(sourceDirectory: try tempSourceDirectory())
         try await waitUntil("the policy check and zone resolve to finish") { !model.isRunning }
@@ -163,7 +163,7 @@ struct AISearchModelTests {
         let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimSet()
         defer { cfToken.release() }
         let model = AISearchModel(
-            reader: StubCloudflareReader(zoneID: "z1"), writer: StubCloudflareWriter(),
+            reader: StubCloudflareReader(zoneID: "z1"),
             provisioner: FailingProvisioner(throwing: AISearchProvisionError.missingSitemap),
             preflight: StubPreflight(.reachable), keychain: keychain)
         model.domainInput = "example.com"
@@ -190,7 +190,7 @@ struct AISearchModelTests {
         let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimSet()
         defer { cfToken.release() }
         let model = AISearchModel(
-            reader: StubCloudflareReader(zoneID: "z1"), writer: StubCloudflareWriter(),
+            reader: StubCloudflareReader(zoneID: "z1"),
             provisioner: FailingProvisioner(throwing: CloudflareError.api(message: "quota exceeded")),
             preflight: StubPreflight(.reachable), keychain: keychain)
         model.domainInput = "example.com"
@@ -230,7 +230,7 @@ struct AISearchModelTests {
         defer { cfToken.release() }
         let preflight = StubPreflight(.unreachable)
         let model = AISearchModel(
-            reader: StubCloudflareReader(zoneID: "z1"), writer: StubCloudflareWriter(), provisioner: StubProvisioner(),
+            reader: StubCloudflareReader(zoneID: "z1"), provisioner: StubProvisioner(),
             preflight: preflight, keychain: keychain)
         model.domainInput = "example.com"
         model.checkPolicyAndResolveZone(sourceDirectory: try tempSourceDirectory())
@@ -251,7 +251,7 @@ struct AISearchModelTests {
         let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimSet()
         defer { cfToken.release() }
         let model = AISearchModel(
-            reader: StubCloudflareReader(zoneID: "z1"), writer: StubCloudflareWriter(), provisioner: StubProvisioner(),
+            reader: StubCloudflareReader(zoneID: "z1"), provisioner: StubProvisioner(),
             preflight: StubPreflight(.indeterminate), keychain: keychain)
         model.domainInput = "example.com"
         model.checkPolicyAndResolveZone(sourceDirectory: try tempSourceDirectory())
@@ -272,7 +272,7 @@ struct AISearchModelTests {
 
         let preflight = StubPreflight(.unreachable)
         let model = AISearchModel(
-            reader: StubCloudflareReader(zoneID: "z1"), writer: StubCloudflareWriter(), provisioner: StubProvisioner(),
+            reader: StubCloudflareReader(zoneID: "z1"), provisioner: StubProvisioner(),
             preflight: preflight, keychain: keychain)
         model.domainInput = "example.com"
         model.checkPolicyAndResolveZone(sourceDirectory: dir)
@@ -292,7 +292,7 @@ struct AISearchModelTests {
         defer { cfToken.release() }
         let preflight = HangUntilCancelledPreflight()
         let model = AISearchModel(
-            reader: StubCloudflareReader(zoneID: "z1"), writer: StubCloudflareWriter(), provisioner: StubProvisioner(),
+            reader: StubCloudflareReader(zoneID: "z1"), provisioner: StubProvisioner(),
             preflight: preflight, keychain: keychain)
         model.domainInput = "example.com"
         model.checkPolicyAndResolveZone(sourceDirectory: try tempSourceDirectory())
@@ -320,7 +320,7 @@ struct AISearchModelTests {
         defer { cfToken.release() }
         let reader = ControllableReader()
         let model = AISearchModel(
-            reader: reader, writer: StubCloudflareWriter(), provisioner: StubProvisioner(),
+            reader: reader, provisioner: StubProvisioner(),
             preflight: StubPreflight(.reachable), keychain: keychain)
         model.domainInput = "example.com"
 
@@ -351,7 +351,7 @@ struct AISearchModelTests {
         defer { cfToken.release() }
         let reader = ControllableReader()
         let model = AISearchModel(
-            reader: reader, writer: StubCloudflareWriter(), provisioner: StubProvisioner(),
+            reader: reader, provisioner: StubProvisioner(),
             preflight: StubPreflight(.reachable), keychain: keychain)
         model.domainInput = "stale.example"
 

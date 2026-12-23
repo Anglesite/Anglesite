@@ -105,22 +105,26 @@ public enum SnapshotBackup {
     #if canImport(Darwin)
     public static let live = Operations(
         detect: { root, branch, fetch in
-            await InProcessGit.offPool {
-                libgit2Detect(root, branch: branch, fetch: fetch, tokenProvider: InProcessGit.defaultTokenProvider)
+            let artifacts = fetch ? await InProcessGit.artifactsSecret(in: root, scope: .read) : nil
+            return await InProcessGit.offPool {
+                libgit2Detect(root, branch: branch, fetch: fetch, tokenProvider: InProcessGit.defaultTokenProvider, artifacts: artifacts)
             }
         },
         prepare: { root, branch, source in
             await LogCenter.shared.append(source: source, stream: .stdout, text: "checking the backup copy…")
+            let artifacts = await InProcessGit.artifactsSecret(in: root, scope: .read)
             let result = await InProcessGit.offPool {
-                libgit2Prepare(root, branch: branch, tokenProvider: InProcessGit.defaultTokenProvider)
+                libgit2Prepare(root, branch: branch, tokenProvider: InProcessGit.defaultTokenProvider, artifacts: artifacts)
             }
             await log(result, source: source)
             return result
         },
         push: { root, branch, subject, source in
             await LogCenter.shared.append(source: source, stream: .stdout, text: "backing up the current files only (snapshot)…")
+            let artifacts = await InProcessGit.artifactsSecret(in: root, scope: .write)
             let result = await InProcessGit.offPool {
-                libgit2Push(root, branch: branch, subject: subject, tokenProvider: InProcessGit.defaultTokenProvider)
+                libgit2Push(
+                    root, branch: branch, subject: subject, tokenProvider: InProcessGit.defaultTokenProvider, artifacts: artifacts)
             }
             await log(result, branch: branch, source: source)
             return result
@@ -129,7 +133,7 @@ public enum SnapshotBackup {
 
     /// Opens the repository and `origin` with its credentials.
     private static func openOrigin(
-        _ root: URL, tokenProvider: InProcessGit.TokenProvider
+        _ root: URL, tokenProvider: InProcessGit.TokenProvider, artifacts: ArtifactsGitSecret?
     ) -> Result<(Repository, Remote, Credentials), InProcessGit.CredentialFailure> {
         SwiftGit2Bootstrap.ensureInitialized
         let repo: Repository
@@ -142,15 +146,17 @@ public enum SnapshotBackup {
         case .success(let found): remote = found
         case .failure(let error): return .failure(.init(text: InProcessGit.errorText(error)))
         }
-        return InProcessGit.credentials(forRemoteURL: remote.URL, tokenProvider: tokenProvider)
+        return InProcessGit.credentials(forRemoteURL: remote.URL, tokenProvider: tokenProvider, artifacts: artifacts)
             .map { (repo, remote, $0) }
     }
 
-    static func libgit2Detect(_ root: URL, branch: String, fetch: Bool, tokenProvider: InProcessGit.TokenProvider) -> Bool {
+    static func libgit2Detect(
+        _ root: URL, branch: String, fetch: Bool, tokenProvider: InProcessGit.TokenProvider, artifacts: ArtifactsGitSecret? = nil
+    ) -> Bool {
         SwiftGit2Bootstrap.ensureInitialized
         let repo: Repository
         if fetch {
-            guard case .success(let (opened, remote, credentials)) = openOrigin(root, tokenProvider: tokenProvider),
+            guard case .success(let (opened, remote, credentials)) = openOrigin(root, tokenProvider: tokenProvider, artifacts: artifacts),
                   case .success = opened.fetch(remote, credentials: credentials)
             else { return false }
             repo = opened
@@ -164,9 +170,11 @@ public enum SnapshotBackup {
         return isSnapshotMessage(String(cString: message))
     }
 
-    static func libgit2Prepare(_ root: URL, branch: String, tokenProvider: InProcessGit.TokenProvider) -> Prepared {
+    static func libgit2Prepare(
+        _ root: URL, branch: String, tokenProvider: InProcessGit.TokenProvider, artifacts: ArtifactsGitSecret? = nil
+    ) -> Prepared {
         let repo: Repository
-        switch openOrigin(root, tokenProvider: tokenProvider) {
+        switch openOrigin(root, tokenProvider: tokenProvider, artifacts: artifacts) {
         case .success(let (opened, remote, credentials)):
             if case .failure(let error) = opened.fetch(remote, credentials: credentials) {
                 return .failed(reason: "couldn't read the backup copy: " + InProcessGit.pushFailureDetail(error, remoteURL: remote.URL))
@@ -200,9 +208,11 @@ public enum SnapshotBackup {
         git_oid_equal(ancestor, descendant) != 0 || git_graph_descendant_of(repo.pointer, descendant, ancestor) == 1
     }
 
-    static func libgit2Push(_ root: URL, branch: String, subject: String, tokenProvider: InProcessGit.TokenProvider) -> Pushed {
+    static func libgit2Push(
+        _ root: URL, branch: String, subject: String, tokenProvider: InProcessGit.TokenProvider, artifacts: ArtifactsGitSecret? = nil
+    ) -> Pushed {
         let opened: (Repository, Remote, Credentials)
-        switch openOrigin(root, tokenProvider: tokenProvider) {
+        switch openOrigin(root, tokenProvider: tokenProvider, artifacts: artifacts) {
         case .success(let found): opened = found
         case .failure(let failure): return .failed(reason: failure.text)
         }

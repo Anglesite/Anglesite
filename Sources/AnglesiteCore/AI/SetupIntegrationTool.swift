@@ -43,8 +43,13 @@ public enum SetupIntegrationArguments {
             let label = descriptor.fields.first { $0.key == key }?.label ?? key
             return "I need the \(label) to continue."
         case .failure(.providerRequired):
-            let names = descriptor.providers.map(\.displayName).joined(separator: ", ")
-            return "Which provider would you like? Options: \(names)."
+            // The providers that come first, then the others by name only when there are any.
+            let first = descriptor.providers.filter { !$0.isAdvanced }.map(\.displayName).joined(separator: ", ")
+            let others = descriptor.providers.filter(\.isAdvanced).map(\.displayName).joined(separator: ", ")
+            guard !first.isEmpty, !others.isEmpty else {
+                return "Which provider would you like? Options: \(first)\(others)."
+            }
+            return "Which provider would you like? Options: \(first). Other services: \(others)."
         case .failure(.unknownProvider(let p)):
             return "I don't recognize the provider \"\(p)\"."
         case .failure(.invalidValue(let key, let reason)):
@@ -65,6 +70,12 @@ public enum SetupIntegrationArguments {
             return "This site hasn't been deployed yet, so there's no host to check. Deploy it first, then try again."
         case .failure(.externalCheckFailed(let message)):
             return message
+        case .failure(.needsCloudflareWorker):
+            return "This site can't receive messages itself, because it doesn't publish with its own Cloudflare Worker. Choose a plain email link or another service."
+        case .failure(.editedContactForm(let path)):
+            return "You changed this site's contact form (\(path)), so I left it alone. It can't send messages to your site's own Worker. Rename or remove that file, then set up the form again. Or keep the service it uses now."
+        case .failure(.cloudflareAccessNeeded):
+            return "Your Cloudflare sign-in doesn't allow Anglesite to store messages. Sign in again in Settings, then try again."
         }
     }
 
@@ -131,7 +142,7 @@ public struct SetupIntegrationTool: Tool, Sendable {
         public var integrationType: String
         /// Provider id for integrations offering a choice; merged into the answers under the
         /// `"provider"` key.
-        @Guide(description: "Provider id when the integration needs one (e.g. 'cal', 'calendly', 'stripe').")
+        @Guide(description: "Provider id when the integration needs one (e.g. 'cal', 'calendly', 'stripe'). For a contact form, use 'cloudflare' unless the owner asks for another.")
         public var provider: String?
         /// Field values as comma-separated `key=value` pairs, parsed leniently by
         /// `SetupIntegrationArguments.parseConfig`.

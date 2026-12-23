@@ -334,6 +334,8 @@ struct SiteScaffolderTests {
         )["astro"]
         #expect(templateAstro != nil)
         #expect(baseline?["astro"] == templateAstro)
+        // The template's overrides are recorded too, so removing one later is respected (#2673).
+        #expect(baseline?.keys.contains("overrides/@astroanimate/core") == true)
 
         let siteConfig = try String(
             contentsOf: pkgURL.appendingPathComponent("Source/.site-config"), encoding: .utf8)

@@ -37,10 +37,7 @@ public struct LinkPostImageCapture: Sendable {
 
     private let transport: Transport
     private let gitCommit: GitCommit
-    // `nonisolated(unsafe)` for the same reason `NativeContentOperations` uses it: FileManager is
-    // a thread-safe singleton that only recent SDKs declare `Sendable`, and this keeps the
-    // test-injection seam without making the struct's `Sendable` conformance toolchain-dependent.
-    private nonisolated(unsafe) let fileManager: FileManager
+    private let fileManager: FileManager
 
     public init(
         transport: @escaping Transport = LinkPostImageCapture.defaultTransport,

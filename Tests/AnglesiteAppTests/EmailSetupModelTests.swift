@@ -58,6 +58,121 @@ import AnglesiteTestSupport
         return tmp
     }
 
+    // MARK: - Forwarding first
+
+    /// Email Routing with nothing set up yet. `confirm()` stands for the owner opening the link.
+    private actor FakeRouting: EmailRoutingProviding {
+        private var destinations: [EmailDestination] = []
+        private(set) var rules: [EmailRoutingRule] = []
+        private var enabled = false
+        func confirm() { destinations = destinations.map { EmailDestination(email: $0.email, isVerified: true) } }
+
+        func emailRoutingState(zoneID: String, apiToken: String) async throws -> EmailRoutingState {
+            EmailRoutingState(isEnabled: enabled)
+        }
+        func enableEmailRouting(zoneID: String, apiToken: String) async throws { enabled = true }
+        func emailRoutingRules(zoneID: String, apiToken: String) async throws -> [EmailRoutingRule] { rules }
+        func addEmailForwardingRule(zoneID: String, address: String, destination: String, apiToken: String) async throws {
+            rules.append(EmailRoutingRule(address: address, destinations: [destination], isEnabled: true))
+        }
+        func emailDestinations(zoneID: String, apiToken: String) async throws -> [EmailDestination] { destinations }
+        func addEmailDestination(_ email: String, zoneID: String, apiToken: String) async throws -> EmailDestination {
+            let added = EmailDestination(email: email, isVerified: false)
+            destinations.append(added)
+            return added
+        }
+    }
+
+    /// Answers the zone lookup and an empty DNS listing; nothing in these tests needs more.
+    private static let emptyZone = HTTPCloudflareClient(transport: { request in
+        let result = request.url!.path.hasSuffix("/zones")
+            ? #"[{"id":"z1","name":"example.com","status":"active"}]"# : "[]"
+        return (Data(#"{"success":true,"errors":[],"result":\#(result)}"#.utf8),
+                HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+    })
+
+    @Test func opensOnForwardingUnlessTheSiteHasAMailboxService() {
+        func step(_ provider: String?) -> EmailSetupModel.Step {
+            EmailSetupModel(
+                siteID: "s1", sourceDirectory: URL(fileURLWithPath: "/tmp"), domain: "", currentProvider: provider,
+                ops: FakeOps()
+            ).step
+        }
+        for provider in [nil, EmailForwardingSetup.providerID] {
+            guard case .forwarding = step(provider) else {
+                Issue.record("expected .forwarding for \(provider ?? "no provider")")
+                return
+            }
+        }
+        guard case .ecosystem = step("fastmail") else {
+            Issue.record("expected .ecosystem for a site that uses Fastmail")
+            return
+        }
+    }
+
+    @Test func choosingAMailboxKeepsTheTypedDomainAndBackReturnsToForwarding() {
+        let model = EmailSetupModel(siteID: "s1", sourceDirectory: URL(fileURLWithPath: "/tmp"), domain: "", ops: FakeOps())
+        model.forwarding.domain = " example.com "
+        model.chooseMailbox()
+        guard case .ecosystem = model.step else {
+            Issue.record("expected .ecosystem, got \(model.step)")
+            return
+        }
+        #expect(model.domain == "example.com")
+        model.back()
+        guard case .forwarding = model.step else {
+            Issue.record("expected .forwarding, got \(model.step)")
+            return
+        }
+    }
+
+    @Test func forwardingWaitsForTheOwnerToConfirmTheMailbox() async throws {
+        let routing = FakeRouting()
+        let site = try tempDirectory()
+        defer { try? FileManager.default.removeItem(at: site) }
+        let config = try tempDirectory()
+        defer { try? FileManager.default.removeItem(at: config) }
+        let setup = EmailForwardingSetup(
+            routing: routing, reader: Self.emptyZone, ops: FakeOps(), tokenProvider: { "tok" })
+        let first = EmailForwardingModel(
+            sourceDirectory: site, configDirectory: config, domain: "example.com", setup: setup)
+
+        await first.restore()
+        first.destination = "not an address"
+        first.start()
+        #expect(first.phase == .form)
+        #expect(first.failure != nil)
+
+        first.destination = "me@icloud.com"
+        first.start()
+        repeat { await Task.yield() } while first.isRunning
+        let request = try EmailForwardingSetup.request(
+            name: "hello", domain: "example.com", destination: "me@icloud.com").get()
+        #expect(first.phase == .waitingForConfirmation(request))
+        #expect(first.failure == nil)
+
+        // The owner closes the sheet. The next one opens at the same step.
+        let model = EmailForwardingModel(
+            sourceDirectory: site, configDirectory: config, domain: "", setup: setup)
+        await model.restore()
+        #expect(model.phase == .waitingForConfirmation(request))
+
+        // Check Again before the owner opens the link says so.
+        model.start()
+        repeat { await Task.yield() } while model.isRunning
+        #expect(model.phase == .waitingForConfirmation(request))
+        #expect(model.failure != nil)
+
+        await routing.confirm()
+        model.start()
+        repeat { await Task.yield() } while model.isRunning
+        #expect(model.phase == .done(request, needsSPFFix: false))
+        #expect(await routing.rules.map(\.address) == ["hello@example.com"])
+        #expect(try await SiteConfigStore(configDirectory: config).load().pendingEmailForwarding == nil)
+    }
+
+    // MARK: - A separate mailbox
+
     @Test func mixedEcosystemGoesStraightToDetailsWithFastmailRecommended() {
         let model = EmailSetupModel(siteID: "s1", sourceDirectory: URL(fileURLWithPath: "/tmp"), domain: "", ops: FakeOps())
         model.choose(ecosystem: .mixedOrOther)

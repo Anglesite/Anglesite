@@ -68,6 +68,8 @@ enum AXID {
     /// The Workers tab's Moved From field and its Add button (#2568).
     static let settingsMovedFromField = "settings.workers.movedFrom.field"
     static let settingsMovedFromAdd = "settings.workers.movedFrom.add"
+    /// The button there that opens the Move from Mastodon assistant (#2671).
+    static let settingsMoveFromMastodon = "settings.workers.movedFrom.assistant"
     /// A Workers-tab row's activation switch, keyed by the catalog's worker id
     /// (`WorkerDescriptor.id`, e.g. `solid-pod`) — stable and non-localized, unlike the
     /// catalog-supplied display name that is the switch's only label.
@@ -145,6 +147,15 @@ enum AXID {
     /// The Website inspector's toggle that changes that answer later.
     static let websiteInspectorWorkersPaidPlan = "websiteInspector.workersPaidPlan"
 
+    // MARK: Move from Mastodon (#2671)
+
+    static let mastodonMoveHandle = "mastodonMove.handle"
+    static let mastodonMoveSignIn = "mastodonMove.signIn"
+    static let mastodonMoveCopyProfile = "mastodonMove.copyProfile"
+    static let mastodonMoveFollowAgain = "mastodonMove.followAgain"
+    static let mastodonMoveConfirm = "mastodonMove.confirm"
+    static let mastodonMoveOpenPage = "mastodonMove.openPage"
+
     /// Every hand-assigned identifier, for `AXIDTests`' uniqueness/format checks (the
     /// toolbar family is generated from `SiteToolbarItemID`, and the per-worker / per-site
     /// families above from their stable ids; each is frozen by its own formatting test).
@@ -157,7 +168,9 @@ enum AXID {
         mainPaneTakeoverHeader, mainPaneTakeoverDone,
         settingsTabs, settingsWorkersLogs, settingsWorkersAnalytics,
         settingsWorkersIssues, settingsWorkersIssuesSetup, settingsTypographyToggle,
-        settingsMovedFromField, settingsMovedFromAdd,
+        settingsMovedFromField, settingsMovedFromAdd, settingsMoveFromMastodon,
+        mastodonMoveHandle, mastodonMoveSignIn, mastodonMoveCopyProfile, mastodonMoveFollowAgain,
+        mastodonMoveConfirm, mastodonMoveOpenPage,
         settingsTypographySourceCheck,
         debugSourceFilter, debugStreamFilter, debugSearchField,
         debugPauseToggle, debugAutoScrollToggle,

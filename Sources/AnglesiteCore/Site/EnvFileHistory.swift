@@ -96,7 +96,10 @@ public enum EnvFileHistory {
     #if canImport(Darwin)
     public static let live: Check = { root in
         let listed = await listTips {
-            await InProcessGit.offPool { libgit2RemoteTips(root, tokenProvider: InProcessGit.defaultTokenProvider) }
+            let artifacts = await InProcessGit.artifactsSecret(in: root, scope: .read)
+            return await InProcessGit.offPool {
+                libgit2RemoteTips(root, tokenProvider: InProcessGit.defaultTokenProvider, artifacts: artifacts)
+            }
         }
         switch listed {
         case .unreachable(let reason): return .unreachable(reason: reason)
@@ -109,7 +112,9 @@ public enum EnvFileHistory {
     }
 
     /// Lists `origin`'s branch tips (`git ls-remote --heads origin`), authenticating like a push.
-    static func libgit2RemoteTips(_ root: URL, tokenProvider: InProcessGit.TokenProvider) -> Tips {
+    static func libgit2RemoteTips(
+        _ root: URL, tokenProvider: InProcessGit.TokenProvider, artifacts: ArtifactsGitSecret? = nil
+    ) -> Tips {
         SwiftGit2Bootstrap.ensureInitialized
         // An unreadable repository is reported by the walk.
         guard case .success(let repo) = Repository.at(root) else { return .tips([]) }
@@ -122,7 +127,7 @@ public enum EnvFileHistory {
         let url = git_remote_url(remote).map { String(cString: $0) } ?? ""
 
         let credentials: Credentials
-        switch InProcessGit.credentials(forRemoteURL: url, tokenProvider: tokenProvider) {
+        switch InProcessGit.credentials(forRemoteURL: url, tokenProvider: tokenProvider, artifacts: artifacts) {
         case .success(let found): credentials = found
         case .failure(let failure): return .unreachable(failure.text)
         }
@@ -138,7 +143,9 @@ public enum EnvFileHistory {
             guard connected == GIT_OK.rawValue else {
                 let message = lastError("git_remote_connect")
                 if payload.attempts > ListPayload.maxAttempts {
-                    return .unreachable("authentication failed: your GitHub token may have expired or lack access to this repository")
+                    return .unreachable(ArtifactsRemote(remoteURL: url) == nil
+                        ? "authentication failed: your GitHub token may have expired or lack access to this repository"
+                        : "authentication failed: Cloudflare didn't accept Anglesite's access to this repository")
                 }
                 return .unreachable(connected == GIT_TIMEOUT.rawValue ? "timed out: \(message)" : message)
             }
@@ -392,7 +399,7 @@ private final class ListPayload {
     init(credentials: Credentials) { self.credentials = credentials }
 }
 
-/// The credential callback for ``EnvFileHistory/libgit2RemoteTips(_:tokenProvider:)``.
+/// The credential callback for ``EnvFileHistory/libgit2RemoteTips(_:tokenProvider:artifacts:)``.
 private func listCredentials(
     cred: UnsafeMutablePointer<UnsafeMutablePointer<git_credential>?>?,
     url: UnsafePointer<CChar>?,

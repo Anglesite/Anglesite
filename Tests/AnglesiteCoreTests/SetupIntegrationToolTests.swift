@@ -22,6 +22,15 @@ import Testing
         #expect(s.contains("Username"))
     }
 
+    @Test func providerQuestionNamesOtherServicesLast() {
+        let contact = SetupIntegrationArguments.reply(for: .failure(.providerRequired),
+                                                      descriptor: IntegrationCatalog.descriptor(for: .contact))
+        #expect(contact.hasSuffix("Options: Your site (Cloudflare), Plain email link. Other services: Formspree."))
+        let booking = SetupIntegrationArguments.reply(for: .failure(.providerRequired),
+                                                      descriptor: IntegrationCatalog.descriptor(for: .booking))
+        #expect(booking.hasSuffix("Options: Cal.com, Calendly."))
+    }
+
     @Test func describesDuplicateLineAsAlreadyThere() {
         let s = SetupIntegrationArguments.reply(for: .failure(.duplicateLine(file: "public/_redirects")),
                                                 descriptor: IntegrationCatalog.descriptor(for: .redirects))

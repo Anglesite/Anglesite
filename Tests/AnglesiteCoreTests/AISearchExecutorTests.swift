@@ -32,7 +32,7 @@ private final class FailingReader: CloudflareReading, @unchecked Sendable {
     func workerScriptNames(apiToken: String) async throws -> [String] { [] }
 }
 
-private func zoneState(botFightMode: Bool) -> CloudflareZoneState {
+private func zoneState(botFightMode: Bool?) -> CloudflareZoneState {
     CloudflareZoneState(
         dnssecActive: true, sslMode: "strict", alwaysUseHTTPS: true, hsts: nil,
         caaRecords: [], mxRecords: [], spfRecords: [], dmarcRecords: [], botFightMode: botFightMode)
@@ -58,54 +58,41 @@ struct AISearchExecutorTests {
         #expect(AISearchExecutor.policyBlockReason(for: policy) != nil)
     }
 
-    @Test("provision adds a WAF skip rule when Bot Fight Mode is on")
-    func provisionAddsWAFRuleWhenBotFightModeOn() async throws {
-        let writer = StubCloudflareWriter()
-        let executor = AISearchExecutor(reader: StubCloudflareReader(state: zoneState(botFightMode: true)), writer: writer, provisioner: StubProvisioner())
+    @Test("provision warns when Bot Fight Mode is on, and says how to turn it off")
+    func provisionWarnsWhenBotFightModeOn() async throws {
+        let executor = AISearchExecutor(reader: StubCloudflareReader(state: zoneState(botFightMode: true)), provisioner: StubProvisioner())
         let result = try await executor.provision(zoneID: "z1", domain: "Example.com", apiToken: "t")
-        #expect(result.wafSkipRuleAdded == true)
-        #expect(result.wafSkipRuleWarning == nil)
-        #expect(writer.createdRules.count == 1)
-        #expect(writer.createdRules.first?.action == "skip")
-        #expect(writer.createdRules.first?.actionParameters?.products == ["botFight"])
-    }
-
-    @Test("provision skips the WAF rule when Bot Fight Mode is off")
-    func provisionSkipsWAFRuleWhenBotFightModeOff() async throws {
-        let writer = StubCloudflareWriter()
-        let executor = AISearchExecutor(reader: StubCloudflareReader(state: zoneState(botFightMode: false)), writer: writer, provisioner: StubProvisioner())
-        let result = try await executor.provision(zoneID: "z1", domain: "example.com", apiToken: "t")
-        #expect(result.wafSkipRuleAdded == false)
-        #expect(result.wafSkipRuleWarning == nil)
-        #expect(writer.createdRules.isEmpty)
-    }
-
-    @Test("provision degrades to a warning when the WAF skip-rule write fails")
-    func provisionDegradesGracefullyWhenWAFRuleWriteFails() async throws {
-        let writer = StubCloudflareWriter()
-        writer.errorToThrow = .http(status: 429) // e.g. free-plan 5-rule quota exceeded
-        let executor = AISearchExecutor(reader: StubCloudflareReader(state: zoneState(botFightMode: true)), writer: writer, provisioner: StubProvisioner())
-        let result = try await executor.provision(zoneID: "z1", domain: "example.com", apiToken: "t")
-        #expect(result.wafSkipRuleAdded == false)
-        #expect(result.wafSkipRuleWarning != nil)
-        #expect(writer.createdRules.isEmpty)
-        // The instance itself must still be reported as provisioned — the caller shouldn't see
-        // a thrown error for a step that happened after the instance already existed.
+        #expect(result.crawlerWarning?.contains("Bot Fight Mode is on") == true)
+        // The instance itself must still be reported as provisioned.
         #expect(result.instance.id == "inst1")
+    }
+
+    @Test("provision has no warning when Bot Fight Mode is off")
+    func provisionHasNoWarningWhenBotFightModeOff() async throws {
+        let executor = AISearchExecutor(reader: StubCloudflareReader(state: zoneState(botFightMode: false)), provisioner: StubProvisioner())
+        let result = try await executor.provision(zoneID: "z1", domain: "example.com", apiToken: "t")
+        #expect(result.crawlerWarning == nil)
+    }
+
+    @Test("provision says it couldn't check when Bot Fight Mode is unknown")
+    func provisionWarnsWhenBotFightModeUnknown() async throws {
+        let executor = AISearchExecutor(reader: StubCloudflareReader(state: zoneState(botFightMode: nil)), provisioner: StubProvisioner())
+        let result = try await executor.provision(zoneID: "z1", domain: "example.com", apiToken: "t")
+        #expect(result.crawlerWarning?.contains("couldn't check Bot Fight Mode") == true)
     }
 
     @Test("provision degrades to a warning when the zone-state read fails")
     func provisionDegradesGracefullyWhenZoneStateReadFails() async throws {
-        let executor = AISearchExecutor(reader: FailingReader(), writer: StubCloudflareWriter(), provisioner: StubProvisioner())
+        let executor = AISearchExecutor(reader: FailingReader(), provisioner: StubProvisioner())
         let result = try await executor.provision(zoneID: "z1", domain: "example.com", apiToken: "t")
-        #expect(result.wafSkipRuleAdded == false)
-        #expect(result.wafSkipRuleWarning != nil)
+        #expect(result.crawlerWarning != nil)
+        #expect(result.instance.id == "inst1")
     }
 
     @Test("provision derives the instance namespace from the lowercased, dot-free domain")
     func provisionDerivesNamespace() async throws {
         let provisioner = StubProvisioner()
-        let executor = AISearchExecutor(reader: StubCloudflareReader(state: zoneState(botFightMode: false)), writer: StubCloudflareWriter(), provisioner: provisioner)
+        let executor = AISearchExecutor(reader: StubCloudflareReader(state: zoneState(botFightMode: false)), provisioner: provisioner)
         _ = try await executor.provision(zoneID: "z1", domain: "Example.com", apiToken: "t")
         #expect(provisioner.lastInstanceID == "example-com")
     }
@@ -114,7 +101,7 @@ struct AISearchExecutorTests {
     func provisionPropagatesProvisionerError() async throws {
         let provisioner = StubProvisioner()
         provisioner.errorToThrow = CloudflareError.unauthorized
-        let executor = AISearchExecutor(reader: StubCloudflareReader(state: zoneState(botFightMode: false)), writer: StubCloudflareWriter(), provisioner: provisioner)
+        let executor = AISearchExecutor(reader: StubCloudflareReader(state: zoneState(botFightMode: false)), provisioner: provisioner)
         await #expect(throws: CloudflareError.unauthorized) {
             try await executor.provision(zoneID: "z1", domain: "example.com", apiToken: "t")
         }
@@ -125,7 +112,7 @@ struct AISearchExecutorTests {
         let provisioner = StubProvisioner()
         provisioner.errorToThrow = AISearchProvisionError.instanceAlreadyExists
         provisioner.existingInstanceSource = "Example.com"
-        let executor = AISearchExecutor(reader: StubCloudflareReader(state: zoneState(botFightMode: false)), writer: StubCloudflareWriter(), provisioner: provisioner)
+        let executor = AISearchExecutor(reader: StubCloudflareReader(state: zoneState(botFightMode: false)), provisioner: provisioner)
         let result = try await executor.provision(zoneID: "z1", domain: "Example.com", apiToken: "t")
         #expect(result.instance.id == "example-com")
         #expect(result.instance.name == "example-com")
@@ -136,7 +123,7 @@ struct AISearchExecutorTests {
         let provisioner = StubProvisioner()
         provisioner.errorToThrow = AISearchProvisionError.instanceAlreadyExists
         provisioner.existingInstanceSource = "a-b.com"
-        let executor = AISearchExecutor(reader: StubCloudflareReader(state: zoneState(botFightMode: false)), writer: StubCloudflareWriter(), provisioner: provisioner)
+        let executor = AISearchExecutor(reader: StubCloudflareReader(state: zoneState(botFightMode: false)), provisioner: provisioner)
         await #expect(throws: AISearchProvisionError.instanceIDCollision) {
             // "a.b.com" and "a-b.com" both normalize to instance id "a-b-com".
             try await executor.provision(zoneID: "z1", domain: "a.b.com", apiToken: "t")

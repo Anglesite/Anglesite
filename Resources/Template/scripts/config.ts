@@ -71,7 +71,7 @@ export function siteLang(): string {
 
 export type BookingProvider = "cal" | "calendly";
 export type DonationsProvider = "stripe" | "liberapay" | "github-sponsors";
-export type ContactProvider = "formspree" | "mailto";
+export type ContactProvider = "cloudflare" | "formspree" | "mailto";
 export type TrackingProvider = "plausible" | "fathom" | "ga4";
 export type PodcastProvider = "spotify" | "transistor";
 export type BuyButtonProvider = "stripe" | "polar";
@@ -93,7 +93,7 @@ export function asDonationsProvider(
 export function asContactProvider(
   value: string | undefined,
 ): ContactProvider | undefined {
-  return value === "formspree" || value === "mailto" ? value : undefined;
+  return value === "cloudflare" || value === "formspree" || value === "mailto" ? value : undefined;
 }
 
 export function asTrackingProvider(
