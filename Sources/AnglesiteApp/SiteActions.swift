@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 import AnglesiteCore
 
 /// File-menu / launcher actions that are window-independent. Today this is just the
-/// “open an existing package as a site” flow, extracted from `SitesLauncherView.openFolder()`
+/// “open an existing package as a site” flow, extracted from `SitesLauncherView`
 /// so the File ▸ Open Site… command and the launcher footer share one implementation —
 /// in particular the MAS security-scoped-bookmark minting, which must live in exactly one place.
 @MainActor
@@ -41,9 +41,32 @@ enum SiteActions {
                     next: String(localized: "Check that it is an Anglesite site, then try again."),
                     error: underlying)
             case .importFolder:
+                // Say what is wrong with the folder, not just that import failed (#2674). The file
+                // names go in Show Details, with the rest of the reason.
+                let safe = String(localized: "The folder you chose is unchanged.")
+                switch underlying as? PackageTransfer.TransferError {
+                case .missingAstroConfig(_, found: nil):
+                    return OwnerFacingCopy.failure(
+                        String(localized: "“\(folderName)” doesn't hold a site that Anglesite can open."),
+                        safe: safe, next: String(localized: "Choose the main folder of the site."), error: underlying)
+                case .missingAstroConfig:
+                    return OwnerFacingCopy.failure(
+                        String(localized: "Anglesite can't open “\(folderName)” yet, because its settings file needs a different name."),
+                        safe: safe,
+                        next: String(localized: "Show Details names the file. Rename it, then import the folder again."),
+                        error: underlying)
+                case .ownFilesAtAppPaths:
+                    return OwnerFacingCopy.failure(
+                        String(localized: "Anglesite can't import “\(folderName)” yet, because some of its files have the same names as files that Anglesite uses."),
+                        safe: safe,
+                        next: String(localized: "Show Details names the files. Rename them, then import the folder again."),
+                        error: underlying)
+                case .sourceNotADirectory, .destinationExists, nil:
+                    break
+                }
                 return OwnerFacingCopy.failure(
                     String(localized: "Anglesite couldn't import “\(folderName)”."),
-                    safe: String(localized: "The folder you chose is unchanged."),
+                    safe: safe,
                     next: String(localized: "Check that it is an Anglesite site folder, then try again."),
                     error: underlying)
             }
@@ -295,8 +318,15 @@ enum SiteActions {
         picker.canChooseFiles = false
         picker.allowsMultipleSelection = false
         picker.prompt = String(localized: "Choose")
-        picker.message = String(localized: "Choose an existing Anglesite site folder to import.")
+        picker.message = String(localized: "Choose the main folder of the site to import.")
         guard picker.runModal() == .OK, let sourceDir = picker.url else { return nil }
+
+        // Refuse a folder that could never open before the owner names and places a package (#2674).
+        do {
+            try PackageTransfer.checkImportable(sourceDir)
+        } catch {
+            throw ImportError(folderName: sourceDir.lastPathComponent, underlying: error, action: .importFolder)
+        }
 
         // NSSavePanel silently ignores a directoryURL that doesn't exist yet and reverts to its
         // last-used location, so create the sites root first — otherwise Import as a fresh
@@ -316,7 +346,8 @@ enum SiteActions {
         #endif
         try? FileManager.default.createDirectory(at: sitesRoot, withIntermediateDirectories: true)
 
-        let name = sourceDir.deletingPathExtension().lastPathComponent
+        // The whole folder name: a folder called "example.com" is that site, not "example" (#2674).
+        let name = sourceDir.lastPathComponent
         let save = NSSavePanel()
         save.message = String(localized: "Save the imported site package.")
         save.nameFieldStringValue = "\(name).anglesite"

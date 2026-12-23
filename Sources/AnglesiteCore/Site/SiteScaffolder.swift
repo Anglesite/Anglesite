@@ -382,7 +382,9 @@ public actor SiteScaffolder {
         try contents.write(to: url, atomically: true, encoding: .utf8)
     }
 
-    private static func safeConfigValue(_ value: String) -> String {
+    /// The first line of `value`, trimmed: `.site-config` holds one `KEY=value` per line, so a line
+    /// break in an owner's text must not add another. `PackageTransfer` uses it too.
+    static func safeConfigValue(_ value: String) -> String {
         (value.components(separatedBy: .newlines).first ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }

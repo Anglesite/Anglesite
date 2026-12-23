@@ -52,6 +52,70 @@ struct PackageTransferTests {
         }
     }
 
+    /// A folder of site files with exactly `files` in it.
+    private func makeFolder(_ name: String, files: [String: String], in root: URL) throws -> URL {
+        let dir = root.appendingPathComponent(name, isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        for (path, text) in files {
+            try Data(text.utf8).write(to: dir.appendingPathComponent(path))
+        }
+        return dir
+    }
+
+    @Test("an Astro site with no .site-config gets one in the package, so the launcher can open it (#2674)")
+    func importWritesMissingSiteConfig() throws {
+        let fm = FileManager.default
+        let root = try tempDir(); defer { try? fm.removeItem(at: root) }
+        let src = try makeFolder("blog", files: ["astro.config.ts": "export default {};\n"], in: root)
+
+        let pkg = try PackageTransfer.importDirectory(
+            src, toPackageAt: root.appendingPathComponent("Blog.anglesite", isDirectory: true),
+            displayName: "My Blog\nLANG=xx", language: "fr-CA", fileManager: fm)
+
+        #expect(pkg.sourceValidation(fileManager: fm).isValid)
+        let config = try String(contentsOf: pkg.sourceURL.appendingPathComponent(".site-config"), encoding: .utf8)
+        #expect(config == "SITE_NAME=My Blog\nLANG=fr-CA\n")
+        // The chosen folder stays as it was.
+        #expect(try fm.contentsOfDirectory(atPath: src.path) == ["astro.config.ts"])
+    }
+
+    @Test("import keeps the .site-config that a site already has, byte for byte (#2674)")
+    func importKeepsExistingSiteConfig() throws {
+        let fm = FileManager.default
+        let root = try tempDir(); defer { try? fm.removeItem(at: root) }
+        let original = "# mine\r\nTHEME=custom"
+        let src = try makeFolder("blog", files: ["astro.config.ts": "", ".site-config": original], in: root)
+
+        let pkg = try PackageTransfer.importDirectory(
+            src, toPackageAt: root.appendingPathComponent("Blog.anglesite", isDirectory: true),
+            displayName: "Blog", fileManager: fm)
+
+        #expect(try Data(contentsOf: pkg.sourceURL.appendingPathComponent(".site-config")) == Data(original.utf8))
+    }
+
+    @Test("import refuses a folder with no astro.config.ts and makes no package (#2674)", arguments: [
+        (["package.json"], nil),
+        (["package.json", ".site-config"], nil),
+        (["package.json", "astro.config.mjs"], "astro.config.mjs"),
+        (["astro.config.js"], "astro.config.js"),
+    ] as [([String], String?)])
+    func importRefusesFolderWithoutAstroConfig(files: [String], found: String?) throws {
+        let fm = FileManager.default
+        let root = try tempDir(); defer { try? fm.removeItem(at: root) }
+        let src = try makeFolder("site", files: Dictionary(uniqueKeysWithValues: files.map { ($0, "{}") }), in: root)
+        let pkgURL = root.appendingPathComponent("Site.anglesite", isDirectory: true)
+
+        let expected = PackageTransfer.TransferError.missingAstroConfig(src, found: found)
+        #expect(throws: expected) { try PackageTransfer.checkImportable(src, fileManager: fm) }
+        #expect(throws: expected) {
+            _ = try PackageTransfer.importDirectory(src, toPackageAt: pkgURL, displayName: "Site", fileManager: fm)
+        }
+        #expect(!fm.fileExists(atPath: pkgURL.path))
+        // The reason names the file that the owner has to add or rename.
+        #expect(expected.localizedDescription.contains("astro.config.ts"))
+        if let found { #expect(expected.localizedDescription.contains(found)) }
+    }
+
     private func makePackageWithSource(in root: URL) throws -> AnglesitePackage {
         let fm = FileManager.default
         let (pkg, _) = try AnglesitePackage.createSkeleton(at: root.appendingPathComponent("Acme.anglesite", isDirectory: true), displayName: "Acme")
@@ -158,6 +222,7 @@ struct PackageTransferTests {
         try await gitFixture(["init"], in: pkg.sourceURL)
         try await gitFixture(["config", "user.email", "t@t.io"], in: pkg.sourceURL)
         try await gitFixture(["config", "user.name", "t"], in: pkg.sourceURL)
+        try "export default {};".write(to: pkg.sourceURL.appendingPathComponent("astro.config.ts"), atomically: true, encoding: .utf8)
         try "seed".write(to: pkg.sourceURL.appendingPathComponent("index.md"), atomically: true, encoding: .utf8)
         try await gitFixture(["add", "-A"], in: pkg.sourceURL)
         try await gitFixture(["commit", "-m", "seed"], in: pkg.sourceURL)
