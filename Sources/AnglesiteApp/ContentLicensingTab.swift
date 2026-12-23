@@ -310,7 +310,7 @@ struct ContentLicensingTab: View {
                 .pickerStyle(.segmented)
                 .frame(maxWidth: 280)
                 Text(model.licensingPolicy.usage.botBlocklistManagedBy == .cloudflare
-                     ? "Cloudflare's Bot Preference Sync manages named-bot blocking for this site. Turn it on for this address in the Cloudflare dashboard — Anglesite can confirm the address is there but can't confirm the sync itself is enabled there, since Cloudflare doesn't expose that setting through an API yet."
+                     ? "Cloudflare's Bot Preference Sync manages named-bot blocking for this site. It works only after you turn it on in the Cloudflare dashboard, and Anglesite doesn't check that for you."
                      : "Anglesite manages named-bot blocking below. This site is also on Cloudflare — switch to Cloudflare if you'd rather its dashboard-managed Bot Preference Sync keep the blocklist current for you.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -359,7 +359,12 @@ struct ContentLicensingTab: View {
                         Text("Cloudflare's Bot Preference Sync manages named-bot blocking for this site, but Anglesite can't find this site's address in your Cloudflare account. Check the address, or sign in to Cloudflare again in Settings.")
                             .font(.callout)
                     }
-                    Text("Cloudflare periodically updates this site's robots.txt with named-bot rules for the categories you choose there (Search, Agent, Training). Anglesite's own \"AI Answers\"/\"AI Training\" signals above still apply either way.")
+                    // Dashboard names and behavior per Cloudflare's docs (#1627):
+                    // https://developers.cloudflare.com/bots/additional-configurations/managed-robots-txt/
+                    Text("In the Cloudflare dashboard, go to Security ▸ Settings and filter by Bot traffic. Open AI Crawler and Agent access policies, choose an action for Search, Agents, and Training, turn on Enable Bot Preference Sync, and save.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    Text("Cloudflare adds its rules above Anglesite's in robots.txt, and only when at least one of those actions blocks or disallows bots. Its rules can state their own AI preferences, so make choices there that match the ones above.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }

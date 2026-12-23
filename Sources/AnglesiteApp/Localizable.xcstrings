@@ -2555,6 +2555,9 @@
         }
       }
     },
+    "Cloudflare adds its rules above Anglesite's in robots.txt, and only when at least one of those actions blocks or disallows bots. Its rules can state their own AI preferences, so make choices there that match the ones above." : {
+
+    },
     "Cloudflare couldn't register %@." : {
 
     },
@@ -2585,9 +2588,6 @@
     "Cloudflare didn't make this change." : {
 
     },
-    "Cloudflare periodically updates this site's robots.txt with named-bot rules for the categories you choose there (Search, Agent, Training). Anglesite's own \"AI Answers\"/\"AI Training\" signals above still apply either way." : {
-
-    },
     "Cloudflare refused the request. Show Details has Cloudflare's reason." : {
 
     },
@@ -2607,6 +2607,9 @@
 
     },
     "Cloudflare's Bot Preference Sync manages named-bot blocking for this site, but Anglesite can't find this site's address in your Cloudflare account. Check the address, or sign in to Cloudflare again in Settings." : {
+
+    },
+    "Cloudflare's Bot Preference Sync manages named-bot blocking for this site. It works only after you turn it on in the Cloudflare dashboard, and Anglesite doesn't check that for you." : {
 
     },
     "Cloudflare's Content Signals Policy states a usage preference per purpose in robots.txt. It's a signal that well-behaved crawlers honor, not an enforced block." : {
@@ -4179,6 +4182,9 @@
     "In progress" : {
 
     },
+    "In the Cloudflare dashboard, go to Security ▸ Settings and filter by Bot traffic. Open AI Crawler and Agent access policies, choose an action for Search, Agents, and Training, turn on Enable Bot Preference Sync, and save." : {
+
+    },
     "In the Google Admin console, open Apps, then Google Workspace, then Gmail, then Authenticate email. Choose Generate new record, then copy the TXT record value. A new key can take up to 72 hours to appear." : {
 
     },
@@ -4456,7 +4462,7 @@
     "Lets people find you at your own name" : {
 
     },
-    "Lets you choose, per site, whether Anglesite's own AI-bot blocklist or Cloudflare's Bot Preference Sync (a Cloudflare dashboard setting) manages named-bot blocking in robots.txt. Off by default — Cloudflare's feature isn't generally available yet." : {
+    "Lets you choose, per site, whether Anglesite's own AI-bot blocklist or Cloudflare's Bot Preference Sync (a Cloudflare dashboard setting) manages named-bot blocking in robots.txt. Off by default until it has been tested on a live site." : {
 
     },
     "License" : {

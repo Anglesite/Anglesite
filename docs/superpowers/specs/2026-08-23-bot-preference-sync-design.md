@@ -5,6 +5,17 @@
 **Related:** [Cloudflare: Bot Preference Sync](https://blog.cloudflare.com/bot-preference-sync/); #689 (per-content-type content licensing), #991 (Content-Signal / named-bot blocklist clamp), #992 (RSL phase 3), #1093 (per-route robots-config.json)
 **Scope:** Let a site owner choose, per site, whether Anglesite's own named-bot blocklist or Cloudflare's Bot Preference Sync is responsible for blocking AI crawlers in `robots.txt`. Anglesite's `Content-Signal` permissions (search/aiInput/aiTrain) keep being emitted by Anglesite either way — Cloudflare's feature doesn't produce that directive. Ships behind a feature flag, off by default.
 
+## Update 2026-12-22 (#1627)
+
+Cloudflare now documents the feature. Read against its docs on 2026-12-22; nothing here was checked on a live zone. Where this section and the rest of the document differ, this section holds.
+
+- **Dashboard path: confirmed.** [Cloudflare's robots.txt page](https://developers.cloudflare.com/bots/additional-configurations/managed-robots-txt/) uses the same link this design guessed, `?to=/:account/:zone/security/settings`. In the dashboard: Security ▸ Settings, filter by "Bot traffic", open "AI Crawler and Agent access policies" ([renamed 2026-11-04](https://developers.cloudflare.com/changelog/post/2026-11-04-personal-agent-policies/)), set the actions, turn on "Enable Bot Preference Sync", save.
+- **General availability: not announced.** The page says managed `robots.txt` is available on all plans, but we found no entry in the [Bots changelog](https://developers.cloudflare.com/changelog/product/bots/) that names Bot Preference Sync. The flag stays off.
+- **Decision 1's premise changed.** The page says Cloudflare adds its Content Signals Policy whenever the sync adds rules, and its sample output has a `Content-signal: search=yes, ai-train=no, use=reference` line. A site can then serve two sets of signals that disagree. Anglesite still emits its own, and the tab now asks the owner to make matching choices in both places.
+- **Cloudflare adds nothing while every policy allows.** Turning the sync on is not enough: at least one of Search, Agent or Training must block or disallow.
+- **There is an API now.** Cloudflare's OpenAPI spec has `bot_preference_sync_enabled` (default `false`) and `ai_training` on `/zones/{zone_id}/bot_management`, readable with "Bot Management Read". The app does not read it yet; the tab no longer says it can't be read.
+- **Default selection only half matches.** Cloudflare turns the sync on for [new customers](https://blog.cloudflare.com/bot-preference-sync/), not for existing ones. So for an existing account, preselecting Cloudflare can name a sync that is off. Settle this before the flag's default changes, for example by reading the API field above.
+
 ## Background
 
 Cloudflare's Bot Preference Sync is a zone-level dashboard setting (not yet GA — "keep an eye on our changelog for availability") that periodically writes a `# BEGIN/END Cloudflare Bot Preference Sync` block into the edge-served `robots.txt`, grouping named bots (from Cloudflare's BotBase registry) under three owner-chosen categories — Search, Agent, Training — each Allow / Block-on-ad-pages / Block (Training is Allow/Disallow only). It **prepends** above whatever `robots.txt` the origin already serves; existing `Disallow` directives are left alone. There is no public API for it — dashboard only — and the article names no exact settings path yet.
