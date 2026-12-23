@@ -13,8 +13,10 @@ export interface StringSetKVEnv {
 
 /**
  * Parses the bare JSON array of strings stored at `key` in `SOCIAL_KV`. Returns an empty set
- * for a missing binding, missing key, or malformed JSON — never throws, so a KV outage or an
- * unexpected value degrades to "nothing is in the set" rather than crashing the caller.
+ * for a missing binding, missing key, or malformed JSON, so an unexpected value degrades to
+ * "nothing is in the set". A failed KV read does throw: "the list can't be read" isn't "not on the
+ * list", and an empty set would tell a contact, or their feed reader, that access has ended.
+ * `@dwk/webmention` catches the throw itself and records the vouch check as failed.
  */
 export async function readStringSetFromKV(env: StringSetKVEnv, key: string): Promise<ReadonlySet<string>> {
   if (!env.SOCIAL_KV) return new Set();

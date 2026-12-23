@@ -40,6 +40,11 @@ describe("readStringSetFromKV", () => {
     expect(await readStringSetFromKV(env, "some:key")).toEqual(new Set());
   });
 
+  it("throws when the KV read fails, rather than reporting an empty list", async () => {
+    const env = { SOCIAL_KV: { get: () => Promise.reject(new Error("KV is down")) } };
+    await expect(readStringSetFromKV(env, "some:key")).rejects.toThrow("KV is down");
+  });
+
   it("filters out non-string entries from the array", async () => {
     const env = { SOCIAL_KV: { get: async () => JSON.stringify(["alice.example", 42, null, "bob.example"]) } };
     expect(await readStringSetFromKV(env, "some:key")).toEqual(new Set(["alice.example", "bob.example"]));
