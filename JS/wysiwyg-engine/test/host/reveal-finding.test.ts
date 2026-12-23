@@ -67,6 +67,13 @@ describe("revealFinding", () => {
     expect(revealFinding("phone", "••••••••67")).toEqual({ found: true, exact: true, blockId: "b2" });
   });
 
+  it("marks nothing for the excerpt of an address that masks like the published one (#2681 review)", () => {
+    document.body.innerHTML = `
+      <p data-anglesite-block-id="b1">me@example.com</p>
+      <p data-anglesite-block-id="b2">me@gmail.com</p>`;
+    expect(revealFinding("email", "me…")).toEqual({ found: true, exact: false, blockId: null });
+  });
+
   it("ignores script and style text", () => {
     document.body.innerHTML = `<script>var e = "jo@example.com";</script><style>/* jo@example.com */</style>`;
     expect(revealFinding("email", "jo…om")).toEqual({ found: false, exact: false, blockId: null });

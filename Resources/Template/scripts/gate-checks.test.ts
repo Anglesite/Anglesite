@@ -777,3 +777,16 @@ test("checkPII: an address the owner published passes anywhere; any other addres
     assert.equal(issue.location?.line, 2, other);
   }
 });
+
+test("checkPII: an address that masks like the published one offers no link, and an excerpt that finds nothing (#2681 review)", () => {
+  const published = new Set(["me@example.com"]);
+  const page = "<p>me@example.com</p>\n<p>me@gmail.com</p>";
+  const [ambiguous] = gate.checkPII(page, "dist/index.html", published);
+  assert.deepEqual(ambiguous.location, { line: 2, column: 4, excerpt: "me…" });
+  assert.notEqual(ambiguous.location?.excerpt, gate.maskExcerpt("me@example.com"));
+  assert.equal(ambiguous.fix, undefined);
+  // An address with another mask keeps both, also when a third address shares it.
+  const [other] = gate.checkPII("<p>me@example.com jane@example.com jack@example.com</p>", "dist/index.html", published);
+  assert.equal(other.location?.excerpt, "ja…om");
+  assert.equal(other.fix, "mailto-link");
+});

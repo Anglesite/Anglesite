@@ -1422,9 +1422,9 @@ test("static build: a site's own /server/ and /client/ pages don't make it a ser
   }
 });
 
-test("profileEmails: the profile's one address, however it's written, and nothing from a bad file (#2676)", () => {
+test("profileEmails: the profile's one address, in lower case, and nothing from a bad file (#2676)", () => {
   assert.deepEqual([...profileEmails('{"name":"Jo","email":"Me@Example.com"}')], ["me@example.com"]);
-  assert.deepEqual([...profileEmails('{"email":" mailto:me@example.com "}')], ["me@example.com"]);
+  assert.deepEqual([...profileEmails('{"email":" me@example.com "}')], ["me@example.com"]);
   for (const raw of [null, "", "{", "null", "[]", "{}", '{"email":""}', '{"email":["me@example.com"]}']) {
     assert.equal(profileEmails(raw).size, 0, String(raw));
   }

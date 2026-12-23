@@ -1243,12 +1243,12 @@ const PUBLIC_EMAIL_REMEDIATION = `If you want everyone to see this address, set 
  * The email address in the site's profile (`src/data/profile.json`), lower case, or an empty set.
  * The owner put it there to be public: `Hcard.astro` shows it on every page. So the PII check
  * accepts that one address wherever it appears, such as a feed's `<author><email>` (#2676).
- * A leading `mailto:` is allowed. A file that is missing or doesn't parse publishes nothing.
+ * The value is a plain address, as the footer needs. A file that is missing or doesn't parse publishes nothing.
  */
 export function profileEmails(profileRaw: string | null): ReadonlySet<string> {
   try {
     const email: unknown = profileRaw === null ? undefined : JSON.parse(profileRaw)?.email;
-    const address = typeof email === "string" ? email.trim().toLowerCase().replace(/^mailto:/, "") : "";
+    const address = typeof email === "string" ? email.trim().toLowerCase() : "";
     return new Set(address === "" ? [] : [address]);
   } catch {
     return new Set();

@@ -136,6 +136,22 @@ function startsHandle(content: string, index: number): boolean {
   return content[index] === "@" && (index === 0 || !EMAIL_LOCAL_CHAR.test(content[index - 1]));
 }
 
+/**
+ * Whether a found `address` has the same masked excerpt as one the scan passed over because the
+ * owner published it. The app finds the value on the page by its excerpt (`reveal-finding.ts`), so
+ * it would mark or link the published address instead (#2681 review).
+ */
+function sharesPublishedMask(address: string, published: ReadonlySet<string>): boolean {
+  const mask = maskExcerpt(address.toLowerCase());
+  return [...published].some((other) => maskExcerpt(other) === mask);
+}
+
+/** The excerpt for such an address: its first two characters, a shape `maskExcerpt` never makes
+ * for an email, so the page finds no exact match and marks nothing. */
+function maskAmbiguous(value: string): string {
+  return `${value.slice(0, 2)}…`;
+}
+
 /** The first match of a non-global `pattern`, as an index and length. */
 function findPattern(pattern: RegExp): (content: string) => Match | null {
   return (content) => {
@@ -372,15 +388,17 @@ export function checkPII(content: string, file: string, publishedEmails: Readonl
     const haystack = name === "email" ? emailText : content;
     const match = find(haystack, publishedEmails);
     if (match) {
+      const ambiguous = name === "email" && sharesPublishedMask(content.slice(match.index, match.index + match.length), publishedEmails);
+      const mask = name !== "email" ? maskDigits : ambiguous ? maskAmbiguous : maskExcerpt;
       issues.push({
         severity: "error",
         category: `pii-${name.toLowerCase()}`,
         message: `Possible ${name} found`,
         file,
-        location: locateMatch(content, match.index, match.length, name === "email" ? maskExcerpt : maskDigits),
+        location: locateMatch(content, match.index, match.length, mask),
         // Only an email on a built page can become a link; a phone number or SSN has no safe
-        // automatic repair.
-        ...(name === "email" && isBuiltPage(file) ? { fix: "mailto-link" as const } : {}),
+        // automatic repair, and an ambiguous email could be mistaken for the published one.
+        ...(name === "email" && !ambiguous && isBuiltPage(file) ? { fix: "mailto-link" as const } : {}),
       });
     }
   }
