@@ -5,7 +5,7 @@
 public enum IntegrationID: String, Sendable, CaseIterable {
     /// Time-booking widget (Cal.com or Calendly).
     case booking
-    /// Contact form (Formspree) or plain mailto link.
+    /// Contact form that the site's own Worker receives, a plain mailto link, or Formspree.
     case contact
     /// Donation button (Stripe, Liberapay, or GitHub Sponsors).
     case donations
@@ -160,14 +160,19 @@ public struct Field: Sendable, Equatable, Identifiable {
     /// Visibility condition, letting one descriptor adapt its questions to the chosen provider
     /// or an earlier answer instead of splitting into near-duplicate descriptors.
     public let visibleWhen: Condition
+    /// Whether the field sets up a service of another provider that Cloudflare can do for free, so
+    /// the wizard puts it in the closed "Other Services" group (#2658, "Cloudflare first").
+    public let isAdvanced: Bool
     /// `Identifiable` for SwiftUI lists — the key is the natural unique id.
     public var id: String { key }
     /// Creates a field. The defaults make the common case — a required, always-visible field
     /// with no help text — terse in descriptor literals.
     public init(key: String, label: String, kind: FieldKind, isOptional: Bool = false,
-                defaultValue: String? = nil, help: String? = nil, visibleWhen: Condition = .always) {
+                defaultValue: String? = nil, help: String? = nil, visibleWhen: Condition = .always,
+                isAdvanced: Bool = false) {
         self.key = key; self.label = label; self.kind = kind; self.isOptional = isOptional
         self.defaultValue = defaultValue; self.help = help; self.visibleWhen = visibleWhen
+        self.isAdvanced = isAdvanced
     }
 }
 
@@ -187,9 +192,13 @@ public struct Provider: Sendable, Equatable, Identifiable {
     /// One-line disclosure shown under the provider's row in the picker — for caveats the
     /// owner should know at the decision point (e.g. GA4's visitor-consent obligations).
     public let note: String?
+    /// Whether the wizard puts this provider in the closed "Other Services" group, because a
+    /// provider that comes first does the same job (#2658, "Cloudflare first").
+    public let isAdvanced: Bool
     /// Creates a provider entry for a descriptor literal.
-    public init(id: String, displayName: String, cspDomains: [String], note: String? = nil) {
+    public init(id: String, displayName: String, cspDomains: [String], note: String? = nil, isAdvanced: Bool = false) {
         self.id = id; self.displayName = displayName; self.cspDomains = cspDomains; self.note = note
+        self.isAdvanced = isAdvanced
     }
 }
 
@@ -241,6 +250,9 @@ public enum Operation: Sendable, Equatable {
     /// is not idempotent-by-content-match — each call appends again. Use for accumulating files
     /// (`public/_redirects`, `public/_headers`) rather than one-shot feature toggles.
     case appendLine(file: Template, line: Template, when: Condition)
+    /// Turns on Inbox Capture (`SiteSettings.inboxCaptureEnabled`), so the next publish gives the
+    /// site's Worker its `/inbox` endpoint. Planning fails when the site's host has no such Worker.
+    case enableInboxCapture(when: Condition)
 }
 
 /// The complete declarative definition of one installable integration: identity, wizard copy,
@@ -262,10 +274,15 @@ public struct IntegrationDescriptor: Sendable, Equatable, Identifiable {
     public let fields: [Field]
     /// The setup steps, applied in order once planned.
     public let operations: [Operation]
+    /// Whether the picker puts the whole integration in the closed "Other Services" group, because
+    /// Anglesite has a free way to do the same job elsewhere, which ``summary`` names (#2658,
+    /// "Cloudflare first").
+    public let isAdvanced: Bool
     /// Memberwise initializer used by ``IntegrationCatalog``'s descriptor literals.
     public init(id: IntegrationID, displayName: String, summary: String,
-                providers: [Provider], fields: [Field], operations: [Operation]) {
+                providers: [Provider], fields: [Field], operations: [Operation], isAdvanced: Bool = false) {
         self.id = id; self.displayName = displayName; self.summary = summary
         self.providers = providers; self.fields = fields; self.operations = operations
+        self.isAdvanced = isAdvanced
     }
 }
