@@ -89,7 +89,9 @@ struct SecurityAuditTests {
     func botFightModeUnknown() {
         var s = clean(); s.botFightMode = nil
         let f = SecurityAudit.evaluate(s, expectsMail: false)
-        #expect(f.contains { $0.severity == .info && $0.title == "Bot Fight Mode couldn't be checked" })
+        let unchecked = f.first { $0.title == "Bot Fight Mode couldn't be checked" }
+        #expect(unchecked?.severity == .info)
+        #expect(unchecked?.remediation?.contains("sign in again") == true)
         #expect(!f.contains { $0.title == "Bot Fight Mode is off" })
     }
 
