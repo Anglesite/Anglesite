@@ -5,28 +5,28 @@ import Foundation
 public enum RepoHost: String, CaseIterable, Codable, Sendable {
     /// GitHub (`github.com`) — the original provider; `gh`/REST bootstrap paths.
     case github
-    /// Cloudflare Artifacts — private beta. Host and URL shapes are assumed pending beta access;
-    /// ``artifactsHostName`` is the single value to correct once verified (#1266).
+    /// Cloudflare Artifacts (#1266) — git hosting in the owner's own Cloudflare account. The host
+    /// name holds the account ID; ``ArtifactsRemote`` owns the URL shape.
     case cloudflareArtifacts
-
-    /// The Artifacts git/browse host. Unverified private-beta assumption — the one place to fix.
-    public static let artifactsHostName = "artifacts.cloudflare.com"
 
     /// The provider for a remote's host name, or nil for hosts the app doesn't recognize —
     /// callers treat nil as "not published", never as an error.
     ///
-    /// - Parameter hostName: The remote URL's host, e.g. `"github.com"` or `"artifacts.cloudflare.com"`.
+    /// - Parameter hostName: The remote URL's host, e.g. `"github.com"` or
+    ///   `"<account ID>.artifacts.cloudflare.net"`.
     ///   Matched case-insensitively.
     /// - Returns: The matching provider, or nil when `hostName` isn't recognized.
     public static func match(hostName: String) -> RepoHost? {
         switch hostName.lowercased() {
         case "github.com", "www.github.com": .github
-        case artifactsHostName: .cloudflareArtifacts
+        case let name where ArtifactsRemote.accountID(host: name) != nil: .cloudflareArtifacts
         default: nil
         }
     }
 
-    /// Browser URL for a repo on this host (no `.git` suffix).
+    /// Browser URL for a repo on this host (no `.git` suffix). An Artifacts repository has no web
+    /// address in Cloudflare's docs, so its URL is the owning account in the Cloudflare dashboard
+    /// (then Storage & databases ▸ Artifacts).
     ///
     /// - Parameters:
     ///   - owner: The GitHub account/organization, or Cloudflare account ID, that owns the repo.
@@ -35,7 +35,7 @@ public enum RepoHost: String, CaseIterable, Codable, Sendable {
     public func browseURL(owner: String, name: String) -> URL? {
         switch self {
         case .github: URL(string: "https://github.com/\(owner)/\(name)")
-        case .cloudflareArtifacts: URL(string: "https://\(Self.artifactsHostName)/\(owner)/\(name)")
+        case .cloudflareArtifacts: URL(string: "https://dash.cloudflare.com/\(owner)")
         }
     }
 }
@@ -45,7 +45,7 @@ public struct RemoteRepo: Sendable, Equatable {
     /// Browser URL, e.g. `https://github.com/owner/name` — always https, regardless of whether
     /// the remote itself was an ssh URL.
     public let url: URL
-    /// The GitHub account or organization owning the repository.
+    /// The GitHub account or organization, or the Cloudflare account ID, owning the repository.
     public let owner: String
     /// The repository name, with any `.git` suffix already stripped.
     public let name: String
@@ -66,6 +66,8 @@ public struct RemoteRepo: Sendable, Equatable {
     public static func parse(remoteURL raw: String) -> RemoteRepo? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
+
+        if let artifacts = ArtifactsRemote(remoteURL: trimmed) { return RemoteRepo(artifacts) }
 
         var owner = "", name = "", host = ""
         if trimmed.hasPrefix("git@") || (!trimmed.contains("://") && trimmed.contains(":")) {
@@ -89,7 +91,9 @@ public struct RemoteRepo: Sendable, Equatable {
             return nil
         }
 
-        guard let repoHost = RepoHost.match(hostName: host) else { return nil }
+        // An Artifacts host reached here only with a URL `ArtifactsRemote` refused (not https, or
+        // not the git path), so it isn't a remote the app can use.
+        guard let repoHost = RepoHost.match(hostName: host), repoHost != .cloudflareArtifacts else { return nil }
 
         if name.hasSuffix(".git") { name = String(name.dropLast(4)) }
         guard !owner.isEmpty, !name.isEmpty, let browse = repoHost.browseURL(owner: owner, name: name) else {
@@ -99,7 +103,15 @@ public struct RemoteRepo: Sendable, Equatable {
     }
 }
 
-/// Why a publish to GitHub stopped, for owner copy (#2292). `reason` stays the full text for
+extension RemoteRepo {
+    /// An Artifacts repository; the owner is its Cloudflare account ID.
+    init?(_ remote: ArtifactsRemote) {
+        guard let url = RepoHost.cloudflareArtifacts.browseURL(owner: remote.accountID, name: remote.repo) else { return nil }
+        self.init(url: url, owner: remote.accountID, name: remote.repo, host: .cloudflareArtifacts)
+    }
+}
+
+/// Why a publish to GitHub or Cloudflare stopped, for owner copy (#2292). `reason` stays the full text for
 /// Show Details (it can name paths, git, or GitHub's own message); the app uses `kind` to say what
 /// happened, what is safe, and the next step.
 public enum RepoPublishFailureKind: Sendable, Equatable {
@@ -115,9 +127,9 @@ public enum RepoPublishFailureKind: Sendable, Equatable {
     case safetyCheckUnavailable
     /// The safety check needs the site open, and it isn't. Nothing left the Mac (#2456 review).
     case siteNotRunning
-    /// No GitHub token, or the Keychain couldn't read it.
+    /// No GitHub token or Cloudflare sign-in, or the Keychain couldn't read it.
     case noToken
-    /// GitHub rejected the token.
+    /// GitHub or Cloudflare rejected the token.
     case tokenRejected
     /// The request to create the repository may have reached GitHub, but no clear answer came
     /// back: a lost connection or timeout, a server error, or an unreadable reply after a 2xx.
@@ -125,10 +137,13 @@ public enum RepoPublishFailureKind: Sendable, Equatable {
     case mayHaveCreated
     /// A repository with that name is already on the owner's GitHub account.
     case nameTaken
-    /// GitHub refused the request or sent an unexpected reply; no repository was made.
-    case githubRefused
+    /// GitHub or Cloudflare refused the request or sent an unexpected reply; no repository was made.
+    case hostRefused
     /// The repository was created on GitHub, but the push (or wiring it up) failed.
     case createdNotPushed
+    /// The repository was created on Cloudflare but the site couldn't be sent, and the empty
+    /// repository was removed again, so nothing is left behind (#1266).
+    case notSent
     /// Anything else.
     case other
 }
@@ -162,6 +177,14 @@ public protocol RepoProvider: Sendable {
     /// Create the remote repo and wire `origin` in `source`, without pushing. The first publish
     /// of a site whose history holds an environment file sends a snapshot instead (#2350).
     func create(name: String, isPrivate: Bool, source: URL) async throws -> RemoteRepo
+    /// Takes back a repository that ``create(name:isPrivate:source:)`` made a moment ago, when the
+    /// site then couldn't be sent to it: deletes it and removes `origin`. Returns `false` when
+    /// it is still there. The default keeps it (GitHub: the owner deletes it).
+    func undoCreate(_ created: RemoteRepo, source: URL) async -> Bool
+}
+
+extension RepoProvider {
+    public func undoCreate(_ created: RemoteRepo, source: URL) async -> Bool { false }
 }
 
 /// GitHub provider backed by the `gh` CLI. Reuses `gh`'s credential store (per CLAUDE.md the app

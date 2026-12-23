@@ -194,6 +194,8 @@ struct SiteWindow: View {
             )
         }
         .task(id: model.site?.id) { await model.observeStoreChanges() }
+        // Again after each Publish Site, which is where most owners first sign in to Cloudflare.
+        .task(id: model.deploy.isRunning) { await model.refreshCloudflareOffer() }
         // Warm path: an already-open window reacts to a new `PreviewSiteIntent` request (the
         // cold path is `applyPendingNavigation` in `SiteWindowModel.loadAndStart`).
         .onChange(of: model.router.pendingNavigation) { _, _ in
@@ -793,12 +795,13 @@ struct SiteWindow: View {
 
         case .github:
             if let remote = model.publish.existingRemote {
+                let onGitHub = remote.host == .github
                 Button {
                     NSWorkspace.shared.open(remote.url)
                 } label: {
-                    Label("View on GitHub", systemImage: "arrow.up.forward.square")
+                    Label(onGitHub ? "View on GitHub" : "View on Cloudflare", systemImage: "arrow.up.forward.square")
                 }
-                .help("Open this site's GitHub repository")
+                .help(onGitHub ? "Open this site's GitHub repository" : "Open the Cloudflare account that has this site's copy")
                 .accessibilityIdentifier(AXID.toolbar(.github))
             } else {
                 Button {

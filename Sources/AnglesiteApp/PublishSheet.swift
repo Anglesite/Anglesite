@@ -1,15 +1,18 @@
 import SwiftUI
 import AnglesiteCore
 
-/// Progress + result for "Publish to GitHub". The auth sub-flow is a separate sheet
-/// (`GitHubTokenPromptView`) presented by `SiteWindow` when the model enters `.needsAuth`.
+/// Progress + result for "Publish to GitHub" and "Keep a Copy on Cloudflare" (#1266). The auth
+/// sub-flow is a separate sheet (`GitHubTokenPromptView`) presented by `SiteWindow` when the model enters `.needsAuth`.
 struct PublishSheet: View {
     @Bindable var model: PublishModel
     let siteName: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Publish \u{201C}\(siteName)\u{201D} to GitHub").font(.headline)
+            switch model.destination {
+            case .github: Text("Publish \u{201C}\(siteName)\u{201D} to GitHub").font(.headline)
+            case .cloudflareArtifacts: Text("Keep a copy of \u{201C}\(siteName)\u{201D} on Cloudflare").font(.headline)
+            }
             content
             Divider()
             HStack {
@@ -29,6 +32,13 @@ struct PublishSheet: View {
             ProgressView().controlSize(.small)
         case .running(let milestone):
             HStack(spacing: 8) { ProgressView().controlSize(.small); Text(milestone).foregroundStyle(.secondary) }
+        case .published(let repo) where repo.host == .cloudflareArtifacts:
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Your Cloudflare account has a private copy of this site", systemImage: "checkmark.circle.fill")
+                    .labelStyle(.status(.success))
+                Text("In Cloudflare, look in Storage & databases, then Artifacts.").font(.callout).foregroundStyle(.secondary)
+                Link("View on Cloudflare", destination: repo.url)
+            }
         case .published(let repo):
             VStack(alignment: .leading, spacing: 8) {
                 Label("Published to GitHub", systemImage: "checkmark.circle.fill").labelStyle(.status(.success))
@@ -36,7 +46,10 @@ struct PublishSheet: View {
             }
         case .failed(let failure):
             VStack(alignment: .leading, spacing: 8) {
-                Label("Couldn't publish", systemImage: "exclamationmark.triangle.fill").labelStyle(.status(.warning))
+                Label(
+                    model.destination == .github ? "Couldn't publish" : "Couldn't keep a copy",
+                    systemImage: "exclamationmark.triangle.fill"
+                ).labelStyle(.status(.warning))
                 Text(failure.summary).font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if let detail = failure.detail { FailureDetailsView(detail: detail) }

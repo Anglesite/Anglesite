@@ -1,9 +1,31 @@
 # Cloudflare Artifacts as default site-repo host — design (#1266)
 
-**Status:** approved design, pre-implementation. Implementation is gated on
-Cloudflare Artifacts beta access (capability probe, §6).
+**Status:** approved design. Slices 1–3 are built; the 2026-12-22 amendment below
+replaces the parts of this text that it names.
 **Issue:** [#1266](https://github.com/Anglesite/Anglesite/issues/1266) (becomes the epic).
 **Reference:** [Cloudflare CI/CD announcement](https://blog.cloudflare.com/ci-workflows/).
+
+## Amendment, 2026-12-22 (slice 3)
+
+- **GitHub stays the default; Artifacts is a choice** (owner decision, replaces
+  "Artifacts is the default for new sites"). The menu offers "Keep a Copy on
+  Cloudflare…" beside "Publish to GitHub…".
+- **Every Cloudflare account can choose it** (owner decision). Artifacts became
+  generally available on 2026-12-10, on Workers Free too, with 32 MB for each
+  repository, 100 MB in all, and 1,000 operations a day
+  ([limits](https://developers.cloudflare.com/artifacts/platform/limits/)). The
+  app can't read an account's plan, so it doesn't predict whether a site fits:
+  when the first push fails, it deletes the empty repository, removes `origin`,
+  and points to GitHub.
+- **The real API differs from §2–§3's assumptions.** Repositories live in a
+  namespace (`accounts/{id}/artifacts/namespaces/{ns}/repos`; Anglesite uses
+  `anglesite`). The remote is
+  `https://{account}.artifacts.cloudflare.net/git/{ns}/{repo}.git`. Git doesn't
+  accept the Cloudflare token: each push or fetch makes its own token for that
+  one repository, which lasts 15 minutes (`ArtifactsGitAccess`).
+- **The probe (§6) also stands for permission.** The registered OAuth client
+  must allow `artifacts.write` before the app may ask for it. Until then the
+  probe fails and nothing is offered.
 
 ## 1. Problem and goal
 

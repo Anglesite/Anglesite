@@ -98,12 +98,13 @@ public enum AnglesiteTokenTemplate {
     ]
 
     /// The Artifacts permission group (#1266) — deliberately **not** in ``permissionGroups`` yet.
-    /// The key is an unverified private-beta assumption. On the live token-creation form (checked
-    /// Dec 17, 2026), keys the form didn't fill in were skipped quietly and the rest still loaded,
-    /// so in the prefill an unknown key only leaves the token without that permission. But an
-    /// unknown OAuth scope fails the whole sign-in with `invalid_scope`. Slice 3 appends this
-    /// once verified, which extends ``createTokenURL`` automatically, and adds its OAuth scope ID
-    /// to `oauthScopeIDs` to extend ``oauthScope``.
+    /// Its OAuth scope ID is `artifacts.write` (Cloudflare's List OAuth scopes endpoint, Dec 22,
+    /// 2026), but the registered OAuth client must allow that scope first: until it does, asking
+    /// for it fails every sign-in. After that, append this to ``permissionGroups`` and the ID to
+    /// `oauthScopeIDs` together. A sign-in without it reads as "Artifacts not available"
+    /// (``ArtifactsGitAccess/isAvailable()``), so the app doesn't offer Cloudflare as a place for
+    /// the site. The key itself is still unchecked on the live token form, which skips a key it
+    /// doesn't know.
     public static let artifactsPermissionGroup: (key: String, type: String) = ("artifacts", "edit")
 
     /// The Observability permission group (#2095). "Observability Write" alone covers all three

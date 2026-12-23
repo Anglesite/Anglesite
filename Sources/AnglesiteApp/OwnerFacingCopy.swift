@@ -93,7 +93,7 @@ enum OwnerFacingCopy {
         case .canceled:
             return Failure(summary: String(localized: "Backup canceled."), detail: nil)
         case .uploadFailed:
-            summary = String(localized: "Anglesite couldn't send this site's changes to its online backup. Your site on this Mac is unchanged. Check your connection and GitHub sign-in, then try again.")
+            summary = String(localized: "Anglesite couldn't send this site's changes to its online backup. Your site on this Mac is unchanged. Check your connection and your GitHub or Cloudflare sign-in, then try again.")
         case .recordFailed:
             summary = String(localized: "Anglesite couldn't save this site's changes into its history. Your edits are still on this Mac.")
         case .historyUnreadable:

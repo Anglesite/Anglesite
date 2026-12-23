@@ -1454,6 +1454,12 @@ final class SiteWindowModel {
     var canShowGraph: Bool { site != nil }
     var canPublishToGitHub: Bool { site?.isValid == true && !publish.isRunning }
 
+    /// Checks whether to offer "Keep a Copy on Cloudflare" (#1266), once no Publish Site is running.
+    func refreshCloudflareOffer() async {
+        guard !deploy.isRunning else { return }
+        await publish.refreshCloudflareOffer()
+    }
+
     /// Publish Site. While publishing is paused after going back to an earlier version, and the
     /// site's files hold newer work, it asks the same question as Resume Publishing first, so one
     /// click can't replace the version the owner went back to (#2486).

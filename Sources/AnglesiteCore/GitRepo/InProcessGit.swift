@@ -78,7 +78,12 @@ public enum InProcessGit {
         if arguments.count == 3, arguments[0] == "push" {
             await log.append(source: source, stream: .stdout, text: "pushing \(arguments[2]) to \(arguments[1])…")
         }
-        let result = await offPool { streamSync(siteDirectory: siteDirectory, arguments: arguments, tokenProvider: tokenProvider) }
+        // Only a push needs a password, and a Cloudflare one is made for each push (#1266).
+        let artifacts = arguments.count == 3 && arguments[0] == "push"
+            ? await artifactsSecret(forRemote: arguments[1], in: siteDirectory, scope: .write) : nil
+        let result = await offPool {
+            streamSync(siteDirectory: siteDirectory, arguments: arguments, tokenProvider: tokenProvider, artifacts: artifacts)
+        }
         for line in result.stdoutLines {
             await log.append(source: source, stream: .stdout, text: line)
         }
@@ -180,7 +185,8 @@ public enum InProcessGit {
     private static func streamSync(
         siteDirectory: URL,
         arguments: [String],
-        tokenProvider: TokenProvider
+        tokenProvider: TokenProvider,
+        artifacts: ArtifactsGitSecret?
     ) -> StreamOutcome {
         SwiftGit2Bootstrap.ensureInitialized
 
@@ -219,7 +225,7 @@ public enum InProcessGit {
         }
 
         if arguments.count == 3, arguments[0] == "push" {
-            return push(remoteName: arguments[1], branch: arguments[2], in: repo, tokenProvider: tokenProvider)
+            return push(remoteName: arguments[1], branch: arguments[2], in: repo, tokenProvider: tokenProvider, artifacts: artifacts)
         }
 
         let result = unsupported(arguments)
@@ -230,7 +236,8 @@ public enum InProcessGit {
         remoteName: String,
         branch: String,
         in repo: Repository,
-        tokenProvider: TokenProvider
+        tokenProvider: TokenProvider,
+        artifacts: ArtifactsGitSecret?
     ) -> StreamOutcome {
         let remoteURL: String
         switch repo.remote(named: remoteName) {
@@ -239,7 +246,7 @@ public enum InProcessGit {
         }
 
         let credentials: Credentials
-        switch Self.credentials(forRemoteURL: remoteURL, tokenProvider: tokenProvider) {
+        switch Self.credentials(forRemoteURL: remoteURL, tokenProvider: tokenProvider, artifacts: artifacts) {
         case .success(let found): credentials = found
         case .failure(let message): return .init(exitCode: 1, stderr: message.text)
         }
@@ -262,8 +269,22 @@ public enum InProcessGit {
     /// remotes, exotic setups) goes through libgit2's default credentials. A missing token fails
     /// fast with a remediation instead of a network round-trip that would end in an opaque
     /// libgit2 auth error. Shared by the push here and the snapshot backup (#2350).
-    static func credentials(forRemoteURL remoteURL: String, tokenProvider: TokenProvider) -> Result<Credentials, CredentialFailure> {
+    ///
+    /// A Cloudflare Artifacts remote (#1266) uses only `artifacts`, the password made for that same
+    /// repository, and fails without one: the GitHub token never goes to Cloudflare.
+    static func credentials(
+        forRemoteURL remoteURL: String, tokenProvider: TokenProvider, artifacts: ArtifactsGitSecret? = nil
+    ) -> Result<Credentials, CredentialFailure> {
         guard remoteURL.hasPrefix("https://") || remoteURL.hasPrefix("http://") else { return .success(.default) }
+        if let remote = ArtifactsRemote(remoteURL: remoteURL) {
+            guard let artifacts, artifacts.remote == remote else {
+                return .failure(.init(text: "no Cloudflare access was prepared for \(remoteURL) — try again."))
+            }
+            return artifacts.result
+                // Artifacts ignores the user name; git needs one.
+                .map { Credentials.plaintext(username: "x", password: $0) }
+                .mapError { CredentialFailure(text: $0.text) }
+        }
         let token: String?
         do {
             token = try tokenProvider()
@@ -277,6 +298,22 @@ public enum InProcessGit {
         return .success(.plaintext(username: "x-access-token", password: token))
     }
 
+    /// The password for `name` when it is a Cloudflare Artifacts remote (#1266), made just before
+    /// the operation that needs it; `nil` for every other remote. Call it before the blocking
+    /// libgit2 work, which can't wait for the request.
+    static func artifactsSecret(
+        forRemote name: String = "origin", in root: URL, scope: HTTPArtifactsClient.TokenScope,
+        access: ArtifactsGitAccess = .live
+    ) async -> ArtifactsGitSecret? {
+        let url = await offPool { () -> String? in
+            SwiftGit2Bootstrap.ensureInitialized
+            guard case .success(let repo) = Repository.at(root), case .success(let remote) = repo.remote(named: name) else { return nil }
+            return remote.URL
+        }
+        guard let remote = url.flatMap(ArtifactsRemote.init(remoteURL:)) else { return nil }
+        return await access.secret(for: remote, scope: scope)
+    }
+
     /// Adds the token hint to an auth-looking failure on an HTTPS remote, and the connection hint
     /// to a timeout (#2406).
     static func pushFailureDetail(_ error: NSError, remoteURL: String) -> String {
@@ -286,7 +323,9 @@ public enum InProcessGit {
         }
         let lowered = detail.lowercased()
         if remoteURL.hasPrefix("http"), lowered.contains("auth") || lowered.contains("credential") || lowered.contains("401") {
-            detail += " — your GitHub token may have expired or lack access to this repository; update it in Settings."
+            detail += ArtifactsRemote(remoteURL: remoteURL) == nil
+                ? " — your GitHub token may have expired or lack access to this repository; update it in Settings."
+                : " — Cloudflare didn't accept Anglesite's access to this repository; sign in to Cloudflare again in Settings."
         }
         return detail
     }

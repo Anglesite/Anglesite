@@ -82,9 +82,8 @@ struct AnglesiteTokenTemplateTests {
         #expect(Set(AnglesiteTokenTemplate.oauthScopeIDs.keys) == Set(keys).subtracting(["page_shield"]))
     }
 
-    /// #1266 slices 1–2 must not touch the live token template: the dashboard prefill quietly
-    /// skips a key it doesn't know, but an unknown OAuth scope fails every sign-in. Slice 3 flips this by appending
-    /// `artifactsPermissionGroup` to `permissionGroups` once verified.
+    /// #1266: the registered OAuth client doesn't allow `artifacts.write` yet, and asking for a scope
+    /// it doesn't allow fails every sign-in. Flip this in the change that follows the client's.
     @Test("artifactsPermissionGroup is defined but not yet requested")
     func artifactsPermissionGroupIsDefinedButNotYetRequested() {
         #expect(AnglesiteTokenTemplate.artifactsPermissionGroup.type == "edit")

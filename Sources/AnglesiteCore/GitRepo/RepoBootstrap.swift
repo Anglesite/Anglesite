@@ -3,7 +3,7 @@ import Foundation
 import SwiftGit2
 #endif
 
-/// One-tap "Publish to GitHub". Owns the git-side preflight (detect remote, init, commit) and
+/// One-tap "Publish to GitHub", or a private copy in the owner's Cloudflare account (#1266). Owns the git-side preflight (detect remote, init, commit) and
 /// delegates the create-remote-and-push step to a `RepoProvider`. See #68 / the design doc.
 ///
 /// The git `origin` is the source of truth for published state — `remote(of:)` reads it; nothing
@@ -27,7 +27,7 @@ public actor RepoBootstrap {
         /// Running the source push gate (#1959) — app-owned script integrity, then the source
         /// scan — against the commit that is about to be pushed.
         case scanning
-        /// Creating the repository on GitHub via the `RepoProvider`.
+        /// Creating the repository on the host via the `RepoProvider`.
         case creatingRepo
         /// Wiring `origin` and pushing the local history up.
         case pushing
@@ -39,9 +39,10 @@ public actor RepoBootstrap {
     public enum Event: Sendable, Equatable {
         /// A stage started (or completed, for `.pushing`); `message` is user-facing progress text.
         case progress(step: Step, message: String)
-        /// Provider has no credentials. The UI presents a GitHub token prompt, then retries `publish`.
+        /// Provider has no credentials. The UI presents a GitHub token prompt, then retries `publish`
+        /// (for Cloudflare it says to sign in again).
         case needsAuth
-        /// The site is on GitHub — either just pushed, or detected as already published (in which
+        /// The site is on its host — either just pushed, or detected as already published (in which
         /// case no other event precedes it).
         case published(RemoteRepo)
         /// The pipeline stopped. `reason` is the full text for Show Details (a `RepoBootstrapError`'s
@@ -55,6 +56,8 @@ public actor RepoBootstrap {
         case blocked(failures: [PreDeployCheck.ScanFailure], warnings: [PreDeployCheck.ScanWarning])
     }
 
+    /// Where `provider` creates repositories.
+    private let host: RepoHost
     private let provider: RepoProvider
     private let run: RepoCommandRunner
     private let gate: SourcePublishGate
@@ -68,10 +71,11 @@ public actor RepoBootstrap {
     /// there is none — there is no "no gate" value. `snapshots` sends the current files only
     /// when the owner chose that (#2350); tests inject fakes.
     public init(
-        provider: RepoProvider, run: @escaping RepoCommandRunner, gate: SourcePublishGate = .live,
+        provider: RepoProvider, host: RepoHost = .github, run: @escaping RepoCommandRunner, gate: SourcePublishGate = .live,
         snapshots: SnapshotBackup.Operations = .live
     ) {
         self.provider = provider
+        self.host = host
         self.run = run
         self.gate = gate
         self.snapshots = snapshots
@@ -299,7 +303,8 @@ public actor RepoBootstrap {
                         emit(.failed(reason: SourcePublishGate.siteNotRunningReason, kind: .siteNotRunning))
                         continuation.finish(); return
                     }
-                    emit(.progress(step: .creatingRepo, message: "Creating private repository on GitHub…"))
+                    emit(.progress(step: .creatingRepo, message: self.host == .github
+                        ? "Creating private repository on GitHub…" : "Making a private copy in your Cloudflare account…"))
                     // Sanitize the display name: callers pass human names ("My Cool Site!"); GitHub
                     // repo names must be URL-safe slugs, so derive one via SiteSlug.
                     let slug = SiteSlug.derive(from: repoName)
@@ -309,7 +314,8 @@ public actor RepoBootstrap {
                     } else {
                         created = try await self.provider.createAndPush(name: slug, isPrivate: isPrivate, source: source)
                     }
-                    emit(.progress(step: .pushing, message: "Pushed to \(created.url.absoluteString)"))
+                    emit(.progress(step: .pushing, message: self.host == .github
+                        ? "Pushed to \(created.url.absoluteString)" : "Your site's files are in your Cloudflare account"))
                     emit(.published(created))
                 } catch let err as RepoBootstrapError {
                     emit(.failed(reason: err.reason, kind: err.kind))
@@ -332,15 +338,19 @@ public actor RepoBootstrap {
         // The repository now exists and `origin` points at it, so a second "Publish to GitHub"
         // reports it as published. Say how to send the site instead (#2384 review); Back Up
         // refuses `main`, so only suggest it elsewhere.
-        func failure(_ reason: String) -> RepoBootstrapError {
+        // A host whose empty repository can be taken back leaves nothing to finish (#1266).
+        func failure(_ reason: String) async -> RepoBootstrapError {
+            if await provider.undoCreate(created, source: source) {
+                return RepoBootstrapError(reason: "Couldn't send the site: \(reason)", kind: .notSent)
+            }
             let next = branch == "main" ? "" : " Back Up sends it there."
             return RepoBootstrapError(
                 reason: "Created \(created.url.absoluteString), but couldn't send the site: \(reason)"
                     + (reason.hasSuffix(".") ? "" : ".") + next)
         }
-        if case .failed(let reason) = await snapshots.prepare(source, branch, log) { throw failure(reason) }
+        if case .failed(let reason) = await snapshots.prepare(source, branch, log) { throw await failure(reason) }
         let subject = "Publish \(ISO8601DateFormatter().string(from: Date()))"
-        if case .failed(let reason) = await snapshots.push(source, branch, subject, log) { throw failure(reason) }
+        if case .failed(let reason) = await snapshots.push(source, branch, subject, log) { throw await failure(reason) }
         return created
     }
 
@@ -349,16 +359,41 @@ public actor RepoBootstrap {
     /// always built. Off-Darwin, `git`/`gh` run through `ProcessSupervisor.shared.run`, which
     /// streams their output into `logCenter` under `repo-bootstrap` itself (#1966) — per
     /// CLAUDE.md "logs are sacred", every spawned subprocess must reach the debug pane.
-    public static func live(supervisor: ProcessSupervisor = .shared, logCenter: LogCenter = .shared) -> RepoBootstrap {
+    ///
+    /// `host` picks where a new repository goes. GitHub is the default; Cloudflare (#1266) is a
+    /// choice the UI offers only when `ArtifactsGitAccess.isAvailable()` says it will work, and only
+    /// on Darwin — elsewhere the provider reports that it isn't signed in.
+    public static func live(
+        host: RepoHost = .github, supervisor: ProcessSupervisor = .shared, logCenter: LogCenter = .shared
+    ) -> RepoBootstrap {
         let runner: RepoCommandRunner = { executable, args, cwd in
             try await supervisor.run(
                 source: "repo-bootstrap", executable: executable, arguments: args,
                 currentDirectoryURL: cwd, logCenter: logCenter)
         }
         #if canImport(Darwin)
-        return RepoBootstrap(provider: HTTPRepoProvider(), run: runner)
+        switch host {
+        case .github: return RepoBootstrap(provider: HTTPRepoProvider(), run: runner)
+        case .cloudflareArtifacts: return RepoBootstrap(provider: ArtifactsRepoProvider(), host: host, run: runner)
+        }
         #else
-        return RepoBootstrap(provider: GHRepoProvider(run: runner), run: runner)
+        switch host {
+        case .github: return RepoBootstrap(provider: GHRepoProvider(run: runner), run: runner)
+        case .cloudflareArtifacts: return RepoBootstrap(provider: UnavailableRepoProvider(), host: host, run: runner)
+        }
         #endif
     }
 }
+
+#if !canImport(Darwin)
+/// Stands in for a host this platform has no provider for yet: never signed in, creates nothing.
+struct UnavailableRepoProvider: RepoProvider {
+    func isAuthenticated() async -> Bool { false }
+    func createAndPush(name: String, isPrivate: Bool, source: URL) async throws -> RemoteRepo {
+        throw RepoBootstrapError(reason: "This isn't available on this platform yet.")
+    }
+    func create(name: String, isPrivate: Bool, source: URL) async throws -> RemoteRepo {
+        throw RepoBootstrapError(reason: "This isn't available on this platform yet.")
+    }
+}
+#endif
