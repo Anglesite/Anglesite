@@ -1,0 +1,126 @@
+import Foundation
+
+/// Follows the old account's accounts again from the site (#2671). A move brings followers, but not
+/// the accounts that the owner follows.
+///
+/// Each follow can notify a person, so sending one twice is worse than sending it late. The list is
+/// saved with the follow marked as sent *before* it is sent. A quit in between leaves a follow that
+/// may not have arrived, and the second round a day later covers it.
+struct MastodonRefollow: Sendable {
+    /// Why a run stopped before the end of the list. What was not sent is still waiting.
+    enum Stop: Error, Equatable, Sendable {
+        /// The live site refuses the app's key.
+        case keyRefused
+        case siteUnreachable(String)
+    }
+
+    /// The time between two follows, so that the site's Worker isn't flooded with deliveries.
+    static let pause: Duration = .seconds(1)
+    /// How long an account has to accept before the follow is sent a second time.
+    static let patience: TimeInterval = 24 * 60 * 60
+
+    let siteURL: URL
+    let publishToken: String
+    /// The site's actor and the owner's old accounts, none of which the site should follow.
+    let ownActors: Set<String>
+    /// Accounts the site asked to follow by some other way, such as a joined community.
+    let alreadyAsked: Set<String>
+    let oldServer: MastodonAccountClient
+    let transport: MastodonAccountClient.Transport
+    let sleep: @Sendable (Duration) async throws -> Void
+    let now: @Sendable () -> Date
+
+    /// Sends every follow that is due, and marks the ones that were accepted.
+    ///
+    /// - Parameters:
+    ///   - follows: The list as last saved.
+    ///   - save: Stores the list. If it fails, the run stops before the follow is sent.
+    func run(_ follows: [MastodonFollow], save: @Sendable ([MastodonFollow]) async throws -> Void) async throws {
+        var follows = follows
+        // Also the check that the site answers at all: without it, a run with no network would mark
+        // a follow as sent before finding out.
+        let accepted: Set<String>
+        do {
+            accepted = try await ActivityPubFollowersClient.following(siteURL: siteURL, transport: transport)
+                .allMembers()
+        } catch {
+            try Task.checkCancellation()
+            throw Stop.siteUnreachable("\(error)")
+        }
+        let known = accepted.union(alreadyAsked)
+        for index in follows.indices where follows[index].actor.map(known.contains) == true {
+            follows[index].state = .accepted
+        }
+        try await save(follows)
+
+        let membership = CommunityMembershipClient(
+            ownActorURL: ActivityPubActor.actorURL(siteURL: siteURL), publishToken: publishToken, transport: transport)
+        for index in follows.indices where isDue(follows[index]) {
+            try Task.checkCancellation()
+            guard let target = await actor(of: follows[index]) else {
+                follows[index].state = .notFound
+                try await save(follows)
+                continue
+            }
+            follows[index].actor = target.absoluteString
+            // An account from a file has no address until now, so it wasn't checked above.
+            guard !known.contains(target.absoluteString), !ownActors.contains(target.absoluteString) else {
+                follows[index].state = .accepted
+                try await save(follows)
+                continue
+            }
+
+            let before = follows[index]
+            follows[index].state = before.state == .sent ? .sentAgain : .sent
+            follows[index].sentAt = now()
+            try await save(follows)
+            do {
+                try await membership.follow(target: target)
+            } catch CommunityMembershipError.requestFailed(let status, let body) {
+                // The site refuses this one account. Stopping here would block all that come after it.
+                if (400..<500).contains(status), ![401, 403, 404, 408, 429].contains(status) {
+                    follows[index].state = .notFound
+                    follows[index].sentAt = before.sentAt
+                    try await save(follows)
+                    continue
+                }
+                // Status 0 means no answer: the follow may have arrived, so it stays marked as sent.
+                if status != 0 {
+                    follows[index] = before
+                    try await save(follows)
+                }
+                try Task.checkCancellation()
+                throw [401, 403, 404].contains(status)
+                    ? Stop.keyRefused : Stop.siteUnreachable("HTTP \(status): \(body)")
+            }
+            try await sleep(Self.pause)
+        }
+    }
+
+    private func isDue(_ follow: MastodonFollow) -> Bool {
+        switch follow.state {
+        case .waiting: true
+        case .sent: Self.isSecondRoundDue(follow, now: now())
+        case .sentAgain, .accepted, .notFound: false
+        }
+    }
+
+    static func isSecondRoundDue(_ follow: MastodonFollow, now: Date) -> Bool {
+        now.timeIntervalSince(follow.sentAt ?? .distantPast) >= patience
+    }
+
+    /// The account's address: as the old server gave it, else from its own server, else from the
+    /// old server's record of it.
+    private func actor(of follow: MastodonFollow) async -> URL? {
+        var address = follow.actor
+        if address == nil {
+            address = try? await CommunityActorResolver(transport: transport).resolveActorID("@\(follow.handle)")
+        }
+        if address == nil {
+            address = try? await oldServer.actorID(ofAccount: follow.handle)
+        }
+        guard let url = address.flatMap(URL.init(string:)), url.scheme?.lowercased() == "https", url.host != nil
+        else { return nil }
+        return url
+    }
+}

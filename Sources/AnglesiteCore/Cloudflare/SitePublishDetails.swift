@@ -20,6 +20,8 @@ public struct SitePublishDetails: Sendable, Equatable {
     public let apIcon: String?
     /// The site's "Moved From" list. See ``MovedFromAccounts``.
     public let alsoKnownAs: [String]
+    /// The bio, banner and links of the Fediverse profile. See ``FediverseProfile``.
+    public let apProfile: String?
     /// `SiteSettings.inboxCaptureEnabled`.
     public let inboxCaptureEnabled: Bool
     /// See ``DeployCoordinator/resolveInboxForwardEmail(sourceDirectory:)``.
@@ -41,6 +43,7 @@ public struct SitePublishDetails: Sendable, Equatable {
         apUsername = DeployCoordinator.resolveActivityPubUsername(siteDirectory: siteDirectory)
         apIcon = DeployCoordinator.resolveActivityPubIcon(siteDirectory: siteDirectory)
         alsoKnownAs = MovedFromAccounts.load(siteDirectory: siteDirectory)
+        apProfile = FediverseProfile.variable(siteDirectory: siteDirectory)
         inboxCaptureEnabled = settings.inboxCaptureEnabled ?? false
         inboxForwardEmail = DeployCoordinator.resolveInboxForwardEmail(sourceDirectory: siteDirectory)
         isHostedCommunity = DeployCoordinator.resolveIsHostedCommunity(siteDirectory: siteDirectory)
@@ -86,6 +89,7 @@ extension SocialWorkerProvisionCommand {
             apUsername: details.apUsername,
             apIcon: details.apIcon,
             alsoKnownAs: details.alsoKnownAs,
+            apProfile: details.apProfile,
             wellKnownDynamicClaims: wellKnownDynamicClaims,
             inboxCaptureEnabled: details.inboxCaptureEnabled,
             inboxForwardEmail: details.inboxForwardEmail,

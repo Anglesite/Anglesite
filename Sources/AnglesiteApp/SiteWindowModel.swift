@@ -4,6 +4,7 @@ import Observation
 import OSLog
 import AnglesiteCore
 import AnglesiteIntents
+import AnglesiteIOS
 import AnglesiteSiteModel
 
 /// Which content the main pane shows: the live preview, or the inline text editor
@@ -356,6 +357,9 @@ final class SiteWindowModel {
     /// Drives the main-pane Contacts view (Website ▸ Contacts…, #966): the site's private list
     /// of known people, plus an opt-in Contacts.framework matching scan.
     var contacts = ContactsModel()
+    /// Drives the Move from Mastodon assistant (Website ▸ Move from Mastodon…, #2671), and goes on
+    /// with a move that has begun while the site is open.
+    var mastodonMove = MastodonMoveModel()
     /// Cached `SiteSettings.communityActorURL != nil`, refreshed once per site open in
     /// `loadAndStart()` — the gate for Website ▸ Moderation… (#907/#370). A cached `Bool`
     /// rather than a live synchronous read: `SiteConfigStore.read(from:fileManager:)` is
@@ -1099,6 +1103,10 @@ final class SiteWindowModel {
     /// site with neither never gets an item that opens an always-empty pane.
     var canOpenModeration: Bool { isHostedCommunity || moderation.canReviewComments }
 
+    /// Website ▸ Move from Mastodon… (#2671). A hosted community's actor is a group, so it has no
+    /// owner's account to move to it.
+    var canMoveFromMastodon: Bool { site?.isValid == true && !isHostedCommunity }
+
     /// Website ▸ Open EmDash (#2050): shown on an EmDash site, enabled once its admin URL is known.
     var showsOpenEmDash: Bool { editingSurfaces.externalContentEditor == .emdash }
     var canOpenEmDash: Bool { emdashAdminURL != nil }
@@ -1266,6 +1274,7 @@ final class SiteWindowModel {
 
     func handleSiteChanged() {
         stopInvisiblePublishing()
+        mastodonMove.stop()
         pageWeight.open(siteID: site?.id)
         siriReadinessModel = nil
         // Undo records are site-relative paths plus captured contents — replaying a different
@@ -1314,6 +1323,7 @@ final class SiteWindowModel {
         // navigation that asked doesn't wait forever.
         resolveFailedSaveLeave(discard: false)
         stopInvisiblePublishing()
+        mastodonMove.stop()
         followers.stopPendingPolling()
         sync.stop()
         preview.close()
@@ -3633,6 +3643,7 @@ final class SiteWindowModel {
         communities.configure(site: currentSite)
         await moderation.configure(site: currentSite)
         contacts.configure(site: currentSite)
+        configureMastodonMove(for: currentSite)
         domain.configure(site: currentSite)
         connectDomain.configure(site: currentSite)
         buyDomain.configure(site: currentSite)
@@ -4015,6 +4026,34 @@ final class SiteWindowModel {
             siteName: site.name,
             onProgress: onProgress
         )
+    }
+
+    // MARK: - Move from Mastodon (#2671)
+
+    private func configureMastodonMove(for site: CurrentSite) {
+        let siteID = site.id
+        mastodonMove.configure(
+            site: .init(id: siteID, sourceDirectory: site.sourceDirectory, configDirectory: site.configDirectory),
+            actions: .init(
+                signIn: { page in
+                    do {
+                        return try await SiteMicropubSignIn().authenticate(
+                            authorizeURL: page, callbackScheme: MastodonMoveModel.callbackScheme)
+                    } catch is SiteWebAuthenticationCancelled {
+                        return nil
+                    }
+                },
+                publish: { [weak self] in
+                    // Its own task: closing the window stops the assistant, but a publish that has
+                    // begun runs to its end, like any other (#526).
+                    let result = await Task { await self?.publishOnRequest(siteID: siteID, onProgress: nil) }.value
+                    return MastodonMoveFailure.outcome(of: result)
+                },
+                openPage: { NSWorkspace.shared.open($0) },
+                copy: {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString($0, forType: .string)
+                }))
     }
 
     /// Checks the open site as Check Site does, without opening the sheet. `nil` when this window
