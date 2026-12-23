@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import AnglesiteTestSupport
 @testable import AnglesiteCore
 
 /// #2318: with a reviewer, the chat's edit tools and the live-page image description wait for the
@@ -234,6 +235,23 @@ struct SetupThemeToolReviewTests {
         #expect(reply.contains("Warm"))
         let css = try String(contentsOf: root.appendingPathComponent("src/styles/global.css"), encoding: .utf8)
         #expect(css.contains("#aa3300"))
+    }
+
+    /// Committed by the time the reviewer hears the theme landed: that is when the undo step is
+    /// made, and undoing a file the theme created needs the file in the site's history.
+    @Test("an applied theme is committed, with and without a reviewer (#2679)", arguments: [true, false])
+    func applyCommits(reviewed: Bool) async throws {
+        let root = try makeSite()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try CommittedFiles.start(in: root)
+        let tool = SetupThemeTool(
+            catalog: catalog, sourceDirectory: root,
+            reviewer: reviewed ? ScriptedReviewer(.accept(nil)).reviewer : nil)
+
+        _ = try await tool.call(arguments: .init(themeID: "warm"))
+
+        #expect(try CommittedFiles.contents(of: "src/styles/global.css", in: root).contains("#aa3300"))
+        #expect(try CommittedFiles.uncommitted(in: root) == "")
     }
 }
 

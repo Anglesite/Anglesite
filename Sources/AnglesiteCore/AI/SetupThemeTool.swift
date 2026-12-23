@@ -106,6 +106,7 @@ public struct SetupThemeTool: Tool, Sendable {
         )
         guard let reviewer else {
             let result = DesignApplyService.apply(input, to: sourceDirectory)
+            await SettingsCommitter.commitDesign(result, in: sourceDirectory).value
             return SetupThemeArguments.reply(for: result, themeName: theme.name)
         }
         // The app snapshots every file the theme writes, so the accept is one ⌘Z step.
@@ -115,6 +116,9 @@ public struct SetupThemeTool: Tool, Sendable {
             filePaths: DesignApplyService.relativePaths(writtenBy: input))
         let outcome = await reviewer(proposal) { [sourceDirectory] _ in
             let result = DesignApplyService.apply(input, to: sourceDirectory)
+            // Committed before this returns, so the undo step that follows starts from a committed
+            // theme: undoing a file the theme created needs the file in the site's history (#2679).
+            await SettingsCommitter.commitDesign(result, in: sourceDirectory).value
             await box.set(result)
             if case .success = result { return true }
             return false

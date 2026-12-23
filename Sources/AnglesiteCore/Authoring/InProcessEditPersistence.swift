@@ -41,6 +41,9 @@ public enum InProcessEditPersistence {
     }
 
     private static func performImport(_ bundleURL: URL, commit: String, into sourceDirectory: URL) async throws {
+        // The app's own commit in progress would look like another app's staged change, and set this
+        // edit aside.
+        await SettingsCommitter.settled(in: sourceDirectory)
         SwiftGit2Bootstrap.ensureInitialized
         let canonical = try result(Repository.at(sourceDirectory))
         let head = try result(canonical.HEAD())

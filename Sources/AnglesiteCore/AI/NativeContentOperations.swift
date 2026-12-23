@@ -796,7 +796,8 @@ public struct NativeContentOperations: ContentOperationsService {
     @Sendable public static func processGitCommit(_ projectRoot: URL, _ relPath: String, _ message: String) async -> String? {
         SwiftGit2Bootstrap.ensureInitialized
         guard case .success(let repo) = Repository.at(projectRoot) else { return nil }
-        guard case .success = repo.add(path: relPath) else { return nil }
+        // `add(path:)` takes a pattern: escaped, `[slug].astro` matches only itself (#2679).
+        guard case .success = repo.add(path: EditImportPlan.literalPathspec(relPath)) else { return nil }
         let signature = await GitIdentity.signature(for: repo)
         guard case .success(let commit) = repo.commit(message: message, signature: signature) else { return nil }
         return commit.oid.description
@@ -811,8 +812,9 @@ public struct NativeContentOperations: ContentOperationsService {
     /// unstage (`remove(path:)` deletes from disk too), so bailing out mid-loop would leave an
     /// earlier path staged with no commit to consume it — which would break `processGitCommit`'s
     /// "nothing else staged in between" assumption for whichever commit runs next. Every path is
-    /// therefore checked to exist up front, turning the realistic failure (a path that isn't on
-    /// disk) into a clean no-op before anything is staged. An `add` that fails for some *other*
+    /// therefore checked up front, turning the realistic failure (a path that is neither on disk
+    /// nor in the last commit) into a clean no-op before anything is staged. A path that is only in
+    /// the last commit is committed as removed (#2679). An `add` that fails for some *other*
     /// reason after that check can still leave a partial stage; that window is narrow enough to
     /// accept rather than grow the fork's API for.
     @Sendable public static func processGitCommitPaths(
@@ -820,14 +822,20 @@ public struct NativeContentOperations: ContentOperationsService {
     ) async -> String? {
         SwiftGit2Bootstrap.ensureInitialized
         guard !relPaths.isEmpty else { return nil }
-        guard relPaths.allSatisfy({
-            FileManager.default.fileExists(atPath: projectRoot.appendingPathComponent($0).path)
-        }) else { return nil }
         guard case .success(let repo) = Repository.at(projectRoot) else { return nil }
-        for relPath in relPaths {
-            guard case .success = repo.add(path: relPath) else { return nil }
-        }
+        let removed = Set(relPaths.filter {
+            !FileManager.default.fileExists(atPath: projectRoot.appendingPathComponent($0).path)
+        })
+        guard removed.allSatisfy({ repo.headHasEntry(atPath: $0) }) else { return nil }
+        // Resolved before anything is staged, so nothing else runs between staging and committing.
         let signature = await GitIdentity.signature(for: repo)
+        for relPath in relPaths {
+            // `add(path:)` takes a pattern, so an Astro route like `[slug].astro` is escaped to
+            // match only itself; `remove(path:)` takes the path as it is.
+            let staged = removed.contains(relPath)
+                ? repo.remove(path: relPath) : repo.add(path: EditImportPlan.literalPathspec(relPath))
+            guard case .success = staged else { return nil }
+        }
         guard case .success(let commit) = repo.commit(message: message, signature: signature) else { return nil }
         return commit.oid.description
     }
@@ -863,7 +871,8 @@ public struct NativeContentOperations: ContentOperationsService {
     /// `processGitCommit` for a set of paths that belong in **one** commit — e.g. a link post's
     /// entry plus the card image it references (#1451), which must never land in separate commits
     /// (a clone would see an entry pointing at an image that isn't there yet). Same best-effort
-    /// contract as `processGitCommit`: nil on any failure.
+    /// contract as `processGitCommit`: nil on any failure. A path that is only in the last commit
+    /// is committed as removed (#2679).
     @Sendable public static func processGitCommitPaths(
         _ projectRoot: URL, _ relPaths: [String], _ message: String
     ) async -> String? {
