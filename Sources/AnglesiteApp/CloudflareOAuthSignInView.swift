@@ -17,6 +17,9 @@ struct CloudflareOAuthSignInView: View {
     let signInHint: String?
     let onSignIn: () -> Void
     let onCancel: () -> Void
+    /// "Use GitHub Instead", under Other Options, for the one flow that has another place to go
+    /// (#1266). `nil` shows no disclosure.
+    var onUseGitHub: (() -> Void)?
 
     /// What Anglesite does with the Cloudflare access it asks for. Meridian rule: before sending
     /// the owner to another company's sign-in, say why *and* what the app will do with access.
@@ -65,6 +68,8 @@ struct CloudflareOAuthSignInView: View {
 
             status
                 .frame(minHeight: 16, alignment: .leading)
+
+            if let onUseGitHub { GitHubInsteadView(action: onUseGitHub).disabled(isHandingOff) }
 
             HStack {
                 Spacer()

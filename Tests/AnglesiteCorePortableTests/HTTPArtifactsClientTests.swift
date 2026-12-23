@@ -154,6 +154,29 @@ final class ArtifactsAPIStub: @unchecked Sendable {
         #expect(await access(ArtifactsAPIStub(status: 403, json: "{}")).isAvailable() == false)
     }
 
+    @Test("the status says whether a new sign-in would help", arguments: [
+        (200, ArtifactsGitAccess.Status.available), (401, .notAllowed), (403, .notAllowed),
+    ])
+    func status(code: Int, expected: ArtifactsGitAccess.Status) async {
+        let stub = ArtifactsAPIStub(status: code, json: #"{"success":true,"errors":[],"result":[]}"#)
+        #expect(await access(stub).status() == expected)
+        #expect(await access(stub, token: nil).status() == .signedOut)
+    }
+
+    @Test("an outage is not a sign-in problem")
+    func outage() async {
+        let down = await access(ArtifactsAPIStub(status: 503, json: "{}")).status()
+        guard case .unreachable = down else { Issue.record("got \(down)"); return }
+        let refused = ArtifactsGitAccess(
+            client: HTTPArtifactsClient(transport: { _ in throw URLError(.notConnectedToInternet) }),
+            cloudflareToken: { "cf" }, accountID: { _ in throw CloudflareError.unauthorized })
+        #expect(await refused.status() == .notAllowed)
+        let offline = ArtifactsGitAccess(
+            client: HTTPArtifactsClient(transport: { _ in throw URLError(.notConnectedToInternet) }),
+            cloudflareToken: { "cf" }, accountID: { _ in throw URLError(.notConnectedToInternet) })
+        guard case .unreachable = await offline.status() else { Issue.record("expected unreachable"); return }
+    }
+
     @Test("a secret belongs to the remote it was made for")
     func secret() async {
         let secret = await access(ArtifactsAPIStub(status: 201, json: ArtifactsAPIStub.token)).secret(for: site, scope: .read)

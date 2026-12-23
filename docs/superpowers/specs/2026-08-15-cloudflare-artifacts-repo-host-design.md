@@ -7,16 +7,20 @@ replaces the parts of this text that it names.
 
 ## Amendment, 2026-12-22 (slice 3)
 
-- **GitHub stays the default; Artifacts is a choice** (owner decision, replaces
-  "Artifacts is the default for new sites"). The menu offers "Keep a Copy on
-  Cloudflare…" beside "Publish to GitHub…".
-- **Every Cloudflare account can choose it** (owner decision). Artifacts became
+- **Artifacts is the default; GitHub is an advanced option** (owner decision,
+  2026-12-22: Cloudflare is the preferred provider for every service). This
+  restores §2's provider mix; slice 3 shipped first with GitHub as the default.
+  Settings ▸ Advanced ▸ Copies of your sites sets the place for sites without a
+  copy (`AppSettings.siteCopyHost`). The Cloudflare sign-in and failure sheets
+  offer GitHub for one site under Other Options. `origin` decides for a site
+  that has a copy, so no site moves.
+- **Every Cloudflare account can use it** (owner decision). Artifacts became
   generally available on 2026-12-10, on Workers Free too, with 32 MB for each
   repository, 100 MB in all, and 1,000 operations a day
   ([limits](https://developers.cloudflare.com/artifacts/platform/limits/)). The
   app can't read an account's plan, so it doesn't predict whether a site fits:
   when the first push fails, it deletes the empty repository, removes `origin`,
-  and points to GitHub.
+  and points to GitHub under Other Options.
 - **The real API differs from §2–§3's assumptions.** Repositories live in a
   namespace (`accounts/{id}/artifacts/namespaces/{ns}/repos`; Anglesite uses
   `anglesite`). The remote is
@@ -25,8 +29,9 @@ replaces the parts of this text that it names.
   one repository, which lasts 15 minutes (`ArtifactsGitAccess`).
 - **The probe (§6) also stands for permission.** The registered OAuth client
   has allowed `artifacts.write` since 2026-12-22, and the app asks for it. A
-  sign-in made before that fails the probe, so nothing is offered until the
-  owner signs in to Cloudflare again.
+  sign-in made before that fails the probe, and "Keep a Copy" then asks the
+  owner to sign in again, once. This replaces §6's silent fallback to GitHub.
+  An outage says so and asks for no sign-in.
 
 ## 1. Problem and goal
 

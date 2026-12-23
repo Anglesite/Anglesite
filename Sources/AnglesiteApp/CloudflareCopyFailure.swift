@@ -4,12 +4,22 @@ import AnglesiteCore
 /// Owner copy for a failed "Keep a Copy on Cloudflare" (#1266), the counterpart of
 /// ``GitHubPublishFailure``: the pipeline's `reason` goes only in `detail` (Show Details).
 enum CloudflareCopyFailure {
+    /// Whether the same site could still go to GitHub: not for a problem in the site itself, or
+    /// one that stops every copy.
+    static func gitHubCouldHelp(_ kind: RepoPublishFailureKind) -> Bool {
+        switch kind {
+        case .noToken, .tokenRejected, .mayHaveCreated, .nameTaken, .hostRefused, .createdNotPushed, .notSent, .other: true
+        case .secretFiles, .emptySite, .noIdentity, .historyFailed, .safetyCheckUnavailable, .siteNotRunning, .hasOtherOrigin: false
+        }
+    }
+
     static func failure(reason: String, kind: RepoPublishFailureKind) -> OwnerFacingCopy.Failure {
         let nothingSent = String(localized: "Nothing was sent to Cloudflare.")
         let unchanged = String(localized: "Your site on this Mac is unchanged.")
         // Cloudflare gives no reason the app can rely on when a site doesn't fit, and no way to ask
-        // which plan the account is on, so say what a free account holds. GitHub is the way out.
-        let mayBeTooBig = String(localized: "Check your internet connection, then try again. If it stops again, your site may be too big: a free Cloudflare account has room for 32 MB for each site and 100 MB in total. Publish to GitHub has more room.")
+        // which plan the account is on, so say what a free account holds. GitHub, which the sheet offers
+        // under Other Options, is the way out.
+        let mayBeTooBig = String(localized: "Check your internet connection, then try again. If it stops again, your site may be too big: a free Cloudflare account has room for 32 MB for each site and 100 MB in total. GitHub, under Other Options, has more room.")
         let summary: String
         switch kind {
         case .secretFiles:
@@ -44,7 +54,7 @@ enum CloudflareCopyFailure {
             summary = OwnerPhrasing.compose(
                 happened: String(localized: "Your Cloudflare sign-in can't store this site."),
                 safe: nothingSent,
-                next: String(localized: "Sign out of Cloudflare in Settings, sign in again the next time you use Publish Site, then try again."))
+                next: String(localized: "Check that the Cloudflare account allows Artifacts, or use GitHub under Other Options."))
         case .mayHaveCreated:
             // No "nothing was sent": an empty copy may exist. A retry picks another name, so
             // there is nothing for the owner to clean up first.
@@ -61,7 +71,7 @@ enum CloudflareCopyFailure {
             summary = OwnerPhrasing.compose(
                 happened: String(localized: "Cloudflare didn't make a place for your site."),
                 safe: nothingSent,
-                next: String(localized: "Try again in a few minutes, or use Publish to GitHub. Show Details has Cloudflare's reason."))
+                next: String(localized: "Try again in a few minutes, or use GitHub under Other Options. Show Details has Cloudflare's reason."))
         case .notSent:
             summary = OwnerPhrasing.compose(
                 happened: String(localized: "Anglesite couldn't send your site to Cloudflare."),
@@ -72,6 +82,11 @@ enum CloudflareCopyFailure {
                 happened: String(localized: "Anglesite couldn't send your site to Cloudflare, and an empty copy may still be there."),
                 safe: unchanged,
                 next: mayBeTooBig)
+        case .hasOtherOrigin:
+            summary = OwnerPhrasing.compose(
+                happened: String(localized: "This site already keeps its history somewhere Anglesite doesn't know."),
+                safe: nothingSent,
+                next: String(localized: "It stays where it is. Show Details has the address."))
         case .other:
             summary = OwnerPhrasing.compose(
                 happened: String(localized: "Anglesite couldn't keep a copy of your site on Cloudflare."),

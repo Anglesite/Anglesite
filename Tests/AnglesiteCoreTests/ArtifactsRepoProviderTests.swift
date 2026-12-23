@@ -122,7 +122,7 @@ import Testing
         #expect(try await git(["remote"], in: source).isEmpty)
     }
 
-    @Test("an origin that is already there is kept, and the new repository is deleted")
+    @Test("an origin that is already there is kept, and no repository is made")
     func existingOriginIsKept() async throws {
         let source = try await makeRepo()
         try await git(["remote", "add", "origin", "https://example.com/mine.git"], in: source)
@@ -130,8 +130,8 @@ import Testing
         let error = await #expect(throws: RepoBootstrapError.self) {
             _ = try await provider(pushingTo: "file:///unused", requests: requests).createAndPush(name: "site", isPrivate: true, source: source)
         }
-        #expect(error?.kind == .notSent)
-        #expect(requests.all == ["POST repos", "DELETE repos/site"])
+        #expect(error?.kind == .hasOtherOrigin)
+        #expect(requests.all.isEmpty)
         #expect(try await git(["remote", "get-url", "origin"], in: source) == "https://example.com/mine.git")
     }
 

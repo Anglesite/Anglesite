@@ -439,6 +439,7 @@ enum AdvancedSettingsCopy {
 /// Development overrides, credentials, and diagnostics — the sharp tools (#529).
 private struct AdvancedSettingsView: View {
     @AppStorage(AppSettings.Key.sitesRootOverride) private var sitesRootOverride: String = ""
+    @AppStorage(AppSettings.Key.siteCopyHost) private var siteCopyHost: RepoHost = .cloudflareArtifacts
     @AppStorage(AppSettings.Key.debugPaneEnabled) private var debugPaneEnabled: Bool = false
     @AppStorage(AppSettings.Key.developerToolsEnabled) private var developerToolsEnabled: Bool = false
     @AppStorage(AppSettings.Key.workerIssuesEnabled) private var workerIssuesEnabled: Bool = false
@@ -506,6 +507,16 @@ private struct AdvancedSettingsView: View {
                     promptTitle: "Choose sites root directory"
                 )
                 Text("By default, Anglesite saves new and imported site packages to the Anglesite folder in iCloud Drive, falling back to `~/Sites/` when iCloud is unavailable. Override this for development or testing.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("Copies of your sites") {
+                Picker("Keep new copies on", selection: $siteCopyHost) {
+                    Text("Cloudflare").tag(RepoHost.cloudflareArtifacts)
+                    Text("GitHub").tag(RepoHost.github)
+                }
+                Text("Where Keep a Copy puts a site's private copy. Cloudflare uses the account that publishes your sites. GitHub needs its own account. A site that already has a copy stays where it is.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
