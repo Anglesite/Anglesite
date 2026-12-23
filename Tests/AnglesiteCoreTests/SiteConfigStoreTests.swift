@@ -151,24 +151,11 @@ struct SiteConfigStoreTests {
         #expect(loaded.provisionedWorkerResources == nil)
     }
 
-    @Test("webmentionReceivePaidPlanAcknowledged round-trips through save/load")
-    func webmentionPaidPlanFlagRoundTrips() async throws {
+    @Test("a settings.plist that still holds the removed paid-plan answer decodes")
+    func decodesPlistWithRemovedPaidPlanKey() async throws {
         let dir = try tempConfigDir()
         defer { try? FileManager.default.removeItem(at: dir.deletingLastPathComponent()) }
-        let store = SiteConfigStore(configDirectory: dir)
-
-        let settings = SiteSettings(webmentionReceivePaidPlanAcknowledged: true)
-        try await store.save(settings)
-
-        let loaded = try await store.load()
-        #expect(loaded.webmentionReceivePaidPlanAcknowledged == true)
-    }
-
-    @Test("a settings.plist written before webmentionReceivePaidPlanAcknowledged existed still decodes (forward-compat)")
-    func decodesOldPlistWithoutPaidPlanField() async throws {
-        let dir = try tempConfigDir()
-        defer { try? FileManager.default.removeItem(at: dir.deletingLastPathComponent()) }
-        // Simulates a plist written by a build that predates this field.
+        // Builds before Queues came to the Workers Free plan saved this answer.
         let oldFormat = """
         <?xml version="1.0" encoding="UTF-8"?>
         <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -176,6 +163,8 @@ struct SiteConfigStoreTests {
         <dict>
             <key>displayName</key>
             <string>My Site</string>
+            <key>webmentionReceivePaidPlanAcknowledged</key>
+            <true/>
         </dict>
         </plist>
         """
@@ -183,7 +172,7 @@ struct SiteConfigStoreTests {
         let store = SiteConfigStore(configDirectory: dir)
 
         let loaded = try await store.load()
-        #expect(loaded.webmentionReceivePaidPlanAcknowledged == nil)
+        #expect(loaded.displayName == "My Site")
     }
 
     @Test("communityOutboxURL round-trips through save/load")

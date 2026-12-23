@@ -123,7 +123,7 @@ public struct HTTPRepoProvider: RepoProvider {
         // have come after GitHub created it, too (#2456 review).
         case .network, .malformedResponse: return .mayHaveCreated
         case .http(let status) where status >= 500: return .mayHaveCreated
-        case .http, .api: return .githubRefused
+        case .http, .api: return .hostRefused
         }
     }
 

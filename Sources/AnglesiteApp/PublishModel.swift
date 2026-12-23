@@ -2,7 +2,8 @@ import AppKit
 import SwiftUI
 import AnglesiteCore
 
-/// SwiftUI-facing wrapper around `RepoBootstrap`. Drives one publish at a time, mirrors the
+/// SwiftUI-facing wrapper around `RepoBootstrap`, for "Keep a Copy on Cloudflare" (#1266, the
+/// default) and "Publish to GitHub". Drives one publish at a time, mirrors the
 /// `DeployModel` shape (a `Phase`, an `isRunning` flag, a sheet-presentation flag). All decision
 /// logic lives in `RepoBootstrap`; this only maps events to view state.
 @MainActor
@@ -33,9 +34,26 @@ final class PublishModel {
         case failed(message: String, detail: String? = nil)
     }
 
+    /// One publish: what to send, and where.
+    private struct Request {
+        let siteID: String
+        let source: URL
+        let repoName: String
+        let destination: RepoHost
+        /// "Publish Current Files Only" (#2350).
+        var snapshot = false
+        /// The owner just signed in to Cloudflare for this one, so don't ask again.
+        var signedInAgain = false
+    }
+
     private(set) var phase: Phase = .idle
     /// Remote read on window open; drives the toolbar label (Publish vs View on GitHub).
     private(set) var existingRemote: RemoteRepo?
+    /// Where the current (or last) publish goes; the sheet's wording follows it.
+    private(set) var destination: RepoHost = .cloudflareArtifacts
+    /// True when a copy on Cloudflare failed for a reason GitHub could avoid (no room, no access,
+    /// an outage), so the sheet offers it under Other Options (#1266).
+    private(set) var offersGitHubInstead = false
 
     /// Bound to the progress/result sheet in `SiteWindow`.
     var sheetPresented: Bool = false
@@ -48,6 +66,17 @@ final class PublishModel {
     /// Bound to `GitHubSignInView` when the provider needs a GitHub token and the Anglesite GitHub
     /// App is registered (#2310).
     var signInPresented: Bool = false
+    /// Bound to `CloudflareOAuthSignInView` when Cloudflare needs a sign-in, or a newer one (#1266).
+    var cloudflareSignInPresented: Bool = false
+    /// Why the Cloudflare sign-in is needed, for that sheet.
+    private(set) var cloudflareSignInReason = ""
+    private(set) var cloudflareVerification: CloudflareTokenVerification = .idle
+    /// Shown under the sheet's spinner while a sign-in stays silent (#1951).
+    var cloudflareSignInHint: String? { cloudflareSignInAttempt.hint }
+    /// True from the moment the Cloudflare sheet is asked for until the owner answers it.
+    @ObservationIgnored private var waitsForCloudflareSignIn = false
+    /// The running Cloudflare sign-in; read by tests to await it.
+    @ObservationIgnored private(set) var cloudflareSignInTask: Task<Void, Never>?
     /// The GitHub sign-in, or `nil` while no GitHub App is registered
     /// (`GitHubAppRegistration.anglesite`) — then the pasted-token prompt stays.
     let gitHubSignIn: GitHubSignInModel?
@@ -56,25 +85,33 @@ final class PublishModel {
     var isRunning: Bool { if case .running = phase { return true }; return false }
 
     private let bootstrap: RepoBootstrap
+    private let cloudflareBootstrap: RepoBootstrap
+    private let cloudflareStatus: @Sendable () async -> ArtifactsGitAccess.Status
+    private let cloudflareSignInAttempt: CloudflareSignInAttempt
+    private let cloudflareSignIn: @MainActor () async -> CloudflareStandaloneSignIn.Outcome
     private let onboarding: GitHubTokenOnboarding
     private let keychain: KeychainStore
     private var inFlight: Task<Void, Never>?
     private var refreshTask: Task<Void, Never>?
     /// Site parked while the token prompt is open; retried once a token verifies. `nil` outside
     /// that flow.
-    /// `snapshot` carries "Publish Current Files Only" across the prompt (#2350).
-    private var pendingPublish: (siteID: String, source: URL, repoName: String, snapshot: Bool)?
+    private var pendingPublish: Request?
     /// The most recent publish, for "Publish Current Files Only" (#2350).
-    private var lastPublish: (siteID: String, source: URL, repoName: String, snapshot: Bool)?
+    private var lastPublish: Request?
     /// Refreshes a GitHub sign-in that is about to expire, before each publish reads the token.
     private let refreshSignIn: @MainActor () async -> Void
 
+    /// - cloudflareBootstrap, cloudflareStatus, cloudflareSignIn: the same pipeline for the owner's
+    ///   Cloudflare account, what stops it when it asks for access, and the sign-in that gives it.
     /// - gitHubApp: the GitHub App to sign in with; `nil` keeps the pasted-token prompt.
     /// - gitHubSignIn: tests inject a model; production builds one from `gitHubApp`.
     /// - refreshSignIn: tests inject a stub; production refreshes and checks the sign-in through
     ///   `GitHubOAuthTokenSource.shared`.
     init(
         bootstrap: RepoBootstrap = .live(),
+        cloudflareBootstrap: RepoBootstrap = .live(host: .cloudflareArtifacts),
+        cloudflareStatus: (@Sendable () async -> ArtifactsGitAccess.Status)? = nil,
+        cloudflareSignIn: (@MainActor () async -> CloudflareStandaloneSignIn.Outcome)? = nil,
         verifier: GitHubTokenVerifying = GitHubAPITokenVerifier(),
         keychain: KeychainStore = KeychainStore(),
         gitHubApp: GitHubAppRegistration? = GitHubAppRegistration.anglesite,
@@ -82,6 +119,13 @@ final class PublishModel {
         refreshSignIn: (@MainActor () async -> Void)? = nil
     ) {
         self.bootstrap = bootstrap
+        self.cloudflareBootstrap = cloudflareBootstrap
+        // Optional and resolved here, like `SourcePublishGate`'s async closures (#1990).
+        self.cloudflareStatus = cloudflareStatus ?? { await ArtifactsGitAccess.live.status() }
+        let attempt = CloudflareSignInAttempt()
+        self.cloudflareSignInAttempt = attempt
+        self.cloudflareSignIn = cloudflareSignIn
+            ?? { await CloudflareStandaloneSignIn.signIn(context: "Keep a Copy", attempt: attempt) }
         self.onboarding = GitHubTokenOnboarding(verifier: verifier)
         self.keychain = keychain
         self.gitHubSignIn = gitHubSignIn ?? gitHubApp.map { registration in
@@ -113,10 +157,65 @@ final class PublishModel {
         refreshTask = Task { self.existingRemote = await bootstrap.remote(of: source) }
     }
 
-    /// Toolbar action. No-op if a publish is already running. `siteID` keys the source push
-    /// gate's runtime lookup (#1959).
-    func publish(siteID: String, source: URL, repoName: String) {
-        start(siteID: siteID, source: source, repoName: repoName)
+    /// Toolbar and menu action. No-op if a publish is already running. `siteID` keys the source
+    /// push gate's runtime lookup (#1959). `destination` is `AppSettings.siteCopyHost`: Cloudflare,
+    /// unless the owner chose GitHub.
+    func publish(siteID: String, source: URL, repoName: String, to destination: RepoHost) {
+        start(Request(siteID: siteID, source: source, repoName: repoName, destination: destination))
+    }
+
+    /// "Use GitHub Instead" under Other Options: sends this site to GitHub, this once. The default
+    /// for other sites stays in Settings.
+    func useGitHubInstead() {
+        guard let request = pendingPublish ?? lastPublish, !isRunning else { return }
+        cancelCloudflareSignIn()
+        start(Request(
+            siteID: request.siteID, source: request.source, repoName: request.repoName, destination: .github,
+            snapshot: request.snapshot))
+    }
+
+    /// The Cloudflare sheet's sign-in button. Runs in a task this model owns, so Cancel can stop a
+    /// sign-in still waiting on the system window. On success the parked copy goes on by itself.
+    func beginCloudflareSignIn() {
+        guard cloudflareSignInTask == nil, var pending = pendingPublish else { return }
+        cloudflareVerification = .checking
+        cloudflareSignInTask = Task { [weak self] in
+            guard let self else { return }
+            let outcome = await cloudflareSignIn()
+            // Cancel already reset the sheet; a late outcome must not touch it, or a newer attempt.
+            guard !Task.isCancelled else { return }
+            cloudflareSignInTask = nil
+            switch outcome {
+            case .signedIn:
+                cloudflareVerification = .idle
+                waitsForCloudflareSignIn = false
+                pendingPublish = nil
+                cloudflareSignInPresented = false
+                pending.signedInAgain = true
+                start(pending)
+            case .cancelled:
+                cloudflareVerification = .idle
+            case .failed(let message, let detail):
+                cloudflareVerification = .failed(message: message, detail: detail)
+            }
+        }
+    }
+
+    /// The Cloudflare sheet went away (`SiteWindow`'s `onDismiss`). That comes after the animation,
+    /// when a sign-in or Use GitHub Instead may already have parked something of its own, so it
+    /// cancels only while this sheet is still what the owner was asked.
+    func cloudflareSignInSheetClosed() {
+        if waitsForCloudflareSignIn { cancelCloudflareSignIn() }
+    }
+
+    /// Cancel on the Cloudflare sheet.
+    func cancelCloudflareSignIn() {
+        waitsForCloudflareSignIn = false
+        cloudflareSignInTask?.cancel()
+        cloudflareSignInTask = nil
+        pendingPublish = nil
+        cloudflareSignInPresented = false
+        cloudflareVerification = .idle
     }
 
     /// Called by the token-prompt sheet's "Connect and Publish" button. Verifies the token against
@@ -152,7 +251,7 @@ final class PublishModel {
             pendingPublish = nil
             tokenPromptPresented = false
             tokenVerification = .idle
-            start(siteID: pending.siteID, source: pending.source, repoName: pending.repoName, snapshot: pending.snapshot)
+            start(pending)
         case .stay(let message, let detail):
             tokenVerification = .failed(message: message, detail: detail)
         case .abort:
@@ -171,7 +270,7 @@ final class PublishModel {
         signInPresented = false
         guard let pending = pendingPublish else { return }
         pendingPublish = nil
-        start(siteID: pending.siteID, source: pending.source, repoName: pending.repoName, snapshot: pending.snapshot)
+        start(pending)
     }
 
     /// Cancel on the sign-in sheet, or the sheet closing any other way (`SiteWindow`'s
@@ -207,37 +306,48 @@ final class PublishModel {
     /// again, sending the current files without the earlier versions.
     func publishCurrentFilesOnly() {
         blockedPresented = false
-        guard let lastPublish else { return }
-        start(siteID: lastPublish.siteID, source: lastPublish.source, repoName: lastPublish.repoName, snapshot: true)
+        guard var request = lastPublish else { return }
+        request.snapshot = true
+        start(request)
     }
 
     /// Single entry point for kicking off a publish. The `guard` is the only concurrency gate —
     /// it prevents both a second toolbar tap and `verifyAndSaveToken` from opening a second
     /// `consume` loop over the same window.
-    private func start(siteID: String, source: URL, repoName: String, snapshot: Bool = false) {
+    private func start(_ request: Request) {
         guard !isRunning else { return }
-        lastPublish = (siteID, source, repoName, snapshot)
+        lastPublish = request
+        destination = request.destination
         phase = .running(milestone: "Starting…")
         sheetPresented = true
         blockedPresented = false
+        offersGitHubInstead = false
         inFlight = Task {
-            await self.refreshSignIn()
+            let pipeline: RepoBootstrap
+            switch request.destination {
+            case .github:
+                await self.refreshSignIn()
+                pipeline = bootstrap
+            case .cloudflareArtifacts:
+                pipeline = cloudflareBootstrap
+            }
             await self.consume(
-                bootstrap.publish(siteID: siteID, source: source, repoName: repoName, isPrivate: true, snapshot: snapshot),
-                siteID: siteID,
-                source: source,
-                repoName: repoName
-            )
+                pipeline.publish(
+                    siteID: request.siteID, source: request.source, repoName: request.repoName, isPrivate: true,
+                    snapshot: request.snapshot),
+                for: request)
         }
     }
 
-    private func consume(_ stream: AsyncStream<RepoBootstrap.Event>, siteID: String, source: URL, repoName: String) async {
+    private func consume(_ stream: AsyncStream<RepoBootstrap.Event>, for request: Request) async {
         for await event in stream {
             switch event {
             case .progress(_, let message): phase = .running(milestone: message)
+            case .needsAuth where request.destination == .cloudflareArtifacts:
+                await askForCloudflareSignIn(for: request)
             case .needsAuth:
                 phase = .needsAuth
-                pendingPublish = lastPublish ?? (siteID, source, repoName, false)
+                pendingPublish = request
                 sheetPresented = false
                 if let gitHubSignIn {
                     // Start from the explanation, whatever an earlier sign-in left behind.
@@ -250,6 +360,8 @@ final class PublishModel {
             case .published(let repo):
                 phase = .published(repo)
                 existingRemote = repo
+            case .failed(let reason, let kind) where request.destination == .cloudflareArtifacts:
+                failCloudflareCopy(reason: reason, kind: kind)
             case .failed(let reason, let kind):
                 phase = .failed(GitHubPublishFailure.failure(reason: reason, kind: kind))
             case .blocked(let failures, let warnings):
@@ -263,5 +375,42 @@ final class PublishModel {
         // If the task was cancelled without a terminal event, the stream finishes while phase is
         // still .running — reset so isRunning clears and the toolbar button re-enables.
         if case .running = phase { phase = .idle }
+    }
+
+    /// Cloudflare isn't ready to take this site. Asks for the sign-in when that can help: once, so
+    /// an account that doesn't allow Artifacts gets an answer instead of the same sheet again.
+    private func askForCloudflareSignIn(for request: Request) async {
+        switch await cloudflareStatus() {
+        case .signedOut where !request.signedInAgain:
+            parkForCloudflareSignIn(request, reason: String(
+                localized: "Keeping a copy needs a one-time sign-in to your Cloudflare account."))
+        case .notAllowed where !request.signedInAgain:
+            parkForCloudflareSignIn(request, reason: String(
+                localized: "Your Cloudflare sign-in doesn't let Anglesite keep copies of sites yet. Sign in again to allow it."))
+        case .signedOut:
+            failCloudflareCopy(reason: "Cloudflare gave no usable sign-in.", kind: .noToken)
+        case .notAllowed:
+            failCloudflareCopy(reason: "Cloudflare refused access to Artifacts, right after a new sign-in.", kind: .noToken)
+        case .unreachable(let reason):
+            failCloudflareCopy(reason: reason, kind: .hostRefused)
+        case .available:
+            // The pipeline's own check failed a moment ago, and this one passed.
+            failCloudflareCopy(reason: "Cloudflare didn't answer the first check.", kind: .hostRefused)
+        }
+    }
+
+    private func parkForCloudflareSignIn(_ request: Request, reason: String) {
+        phase = .needsAuth
+        pendingPublish = request
+        cloudflareSignInReason = reason
+        cloudflareVerification = .idle
+        sheetPresented = false
+        waitsForCloudflareSignIn = true
+        cloudflareSignInPresented = true
+    }
+
+    private func failCloudflareCopy(reason: String, kind: RepoPublishFailureKind) {
+        phase = .failed(CloudflareCopyFailure.failure(reason: reason, kind: kind))
+        offersGitHubInstead = CloudflareCopyFailure.gitHubCouldHelp(kind)
     }
 }

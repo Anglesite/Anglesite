@@ -66,11 +66,6 @@ enum CompletionNotificationHub {
                 // #2315: the owner stopped it themselves, from the drawer they are looking at —
                 // nothing finished, so no notice; just stop showing progress on the Dock tile.
                 DockProgressController.shared.clear(token: dockToken)
-            case .webmentionPaidPlanConfirmationNeeded:
-                // Same reasoning as `.workerNameConflict` — the confirmation sheet (wired
-                // separately) carries the actionable info, and the deploy is parked rather than
-                // finished.
-                DockProgressController.shared.clear(token: dockToken)
             case .domainConfigDrift(let findings):
                 // Unlike `.workerNameConflict`, this deploy isn't parked for an in-app retry — it
                 // just stopped, like `.blocked` — so it does get a completion notice.

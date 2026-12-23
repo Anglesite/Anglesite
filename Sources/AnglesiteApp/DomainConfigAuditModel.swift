@@ -44,6 +44,7 @@ final class DomainConfigAuditModel {
     private let resolutionProbe: any DomainResolutionProbing
     private let servedHeadersProbe: any ServedHeadersProbing
     private let certificateProbe: any TLSCertificateProbing
+    private let landingProbe: any LandingAddressProbing
     private var inFlight: Task<Void, Never>?
 
     private var currentSite: CurrentSite?
@@ -54,7 +55,8 @@ final class DomainConfigAuditModel {
         keychain: any SecretStore = KeychainStore(),
         resolutionProbe: any DomainResolutionProbing = SystemDomainResolutionProbe(),
         servedHeadersProbe: any ServedHeadersProbing = HTTPServedHeadersProbe(),
-        certificateProbe: any TLSCertificateProbing = SystemTLSCertificateProbe()
+        certificateProbe: any TLSCertificateProbing = SystemTLSCertificateProbe(),
+        landingProbe: any LandingAddressProbing = HTTPLandingAddressProbe()
     ) {
         self.reader = reader
         self.writer = writer
@@ -62,6 +64,7 @@ final class DomainConfigAuditModel {
         self.resolutionProbe = resolutionProbe
         self.servedHeadersProbe = servedHeadersProbe
         self.certificateProbe = certificateProbe
+        self.landingProbe = landingProbe
     }
 
     /// Threaded from `SiteWindowModel.loadAndStart`, mirroring `HardenModel.configure(site:)`.
@@ -122,7 +125,7 @@ final class DomainConfigAuditModel {
 
         inFlight?.cancel()
         inFlight = Task { @MainActor [weak self] in
-            await self?.performAudit(declared: declared, domain: domain, sourceDirectory: site.sourceDirectory)
+            await self?.performAudit(declared: declared, domain: domain, site: site)
         }
     }
 
@@ -175,7 +178,7 @@ final class DomainConfigAuditModel {
         phase = newPhase
     }
 
-    private func performAudit(declared: DomainConfig, domain: String, sourceDirectory: URL) async {
+    private func performAudit(declared: DomainConfig, domain: String, site: CurrentSite) async {
         guard let token = await apiToken() else {
             setPhase(Self.noToken(.check))
             return
@@ -192,11 +195,19 @@ final class DomainConfigAuditModel {
 
             let state = try await reader.zoneState(zoneID: zoneID, domain: domain, apiToken: token)
             let records = try await reader.listDNSRecords(zoneID: zoneID, apiToken: token)
+            let www = await wwwResolution
+            async let mainAddress = MainAddressAudit.findings(
+                declared: declared, live: state, domain: domain, www: www,
+                sourceDirectory: site.sourceDirectory, landingProbe: landingProbe, certificateProbe: certificateProbe)
             let findings = DomainConfigAudit.evaluate(
                 declared: declared, live: state, liveDNSRecords: records, domain: domain)
-                + DomainResolutionAudit.evaluate(domain: domain, apex: await apexResolution, www: await wwwResolution)
+                + DomainResolutionAudit.evaluate(domain: domain, apex: await apexResolution, www: www)
                 + TLSCertificateAudit.evaluate(domain: domain, result: await certificate)
-                + (await servedHeaderFindings(declared: declared, domain: domain, sourceDirectory: sourceDirectory))
+                + (await PublishedHeaders.findings(
+                    deployTarget: declared.deployTarget, domain: domain,
+                    sourceDirectory: site.sourceDirectory, configDirectory: site.configDirectory,
+                    probe: servedHeadersProbe))
+                + (await mainAddress)
             let planItems = findings.compactMap { finding -> DomainConfigReconcileItem? in
                 guard case .autoApply(let item) = finding.remediation else { return nil }
                 return item
@@ -207,23 +218,6 @@ final class DomainConfigAuditModel {
         } catch {
             setPhase(Self.checkFailure(domain: domain, error: error))
         }
-    }
-
-    /// The #2007 served-headers check: diffs `dist/_headers`' root block against what the live
-    /// site actually serves. Never throws and never blocks `.results` — every "can't tell" case
-    /// (no build yet, GitHub Pages, an unanswerable probe) resolves to no findings rather than a
-    /// failure, per the issue's resolved defaults 2, 6, and 7.
-    private func servedHeaderFindings(
-        declared: DomainConfig, domain: String, sourceDirectory: URL
-    ) async -> [DomainConfigAudit.Finding] {
-        guard DeployTargetKind(identifier: declared.deployTarget) != .githubPages else { return [] }
-        let headersURL = sourceDirectory.appendingPathComponent("dist").appendingPathComponent("_headers")
-        guard let contents = try? String(contentsOf: headersURL, encoding: .utf8) else { return [] }
-        guard let expected = HeadersFileParser.headers(forPath: "/*", in: contents), !expected.isEmpty else {
-            return []
-        }
-        guard let served = await servedHeadersProbe.fetchHeaders(domain: domain) else { return [] }
-        return ServedHeadersAudit.evaluate(expected: expected, served: served)
     }
 
     private func performReconcile(

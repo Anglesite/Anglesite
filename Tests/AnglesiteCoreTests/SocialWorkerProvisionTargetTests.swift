@@ -178,26 +178,6 @@ struct SocialWorkerProvisionTargetPublishTests {
         #expect(!executor.ran(.wranglerSubcommand(args: ["d1", "create", "site-social"])))
     }
 
-    @Test("publish returns .webmentionPaidPlanConfirmationNeeded before creating a Queue when unacknowledged")
-    func publishGatesQueueOnPaidPlanAcknowledgement() async throws {
-        let tmpDir = try temporaryDirectory()
-        let executor = FakeExecutor()
-            .set(.build, exitCode: 0, output: "")
-            .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
-        let inner = CloudflareDeployTarget(tokenSource: { "tok" })
-        let webmention = worker(WorkerComposition.webmentionWorkerID, d1: false, kv: false, r2: false)
-        let target = SocialWorkerProvisionTarget(
-            cloudflareTarget: inner, siteName: "site", workers: [webmention], acknowledgesPaidPlan: false,
-            keyPairSource: stubKeyPairSource, solidOidcSigningKeySource: stubSolidOidcSigningKeySource,
-            webdavPepperSource: stubWebdavPepperSource, secretRunner: stubSecretRunner,
-            accountIDSource: stubAccountIDSource)
-        let cmd = DeployCommand(target: target, executor: executor)
-        let result = await cmd.deploy(siteID: "s", siteDirectory: tmpDir, configDirectory: TestSiteLayout.configDirectory(for: tmpDir))
-        #expect(result == .webmentionPaidPlanConfirmationNeeded)
-        let resources = await target.resources
-        #expect(resources.queueName == nil)
-    }
-
     /// The resumability property this actor exists for (per its own doc comment on `resources`
     /// and on the type itself): a resource id already created in a failed run must survive that
     /// failure so a retry doesn't recreate it. D1 creation succeeds; the very next step (KV
@@ -266,7 +246,7 @@ struct SocialWorkerProvisionTargetPublishTests {
         let inner = CloudflareDeployTarget(tokenSource: { "tok" })
         let websub = worker(WorkerComposition.websubWorkerID, d1: false, kv: false, r2: false)
         let target = SocialWorkerProvisionTarget(
-            cloudflareTarget: inner, siteName: "site", workers: [websub], acknowledgesPaidPlan: true,
+            cloudflareTarget: inner, siteName: "site", workers: [websub],
             keyPairSource: stubKeyPairSource, solidOidcSigningKeySource: stubSolidOidcSigningKeySource,
             webdavPepperSource: stubWebdavPepperSource, secretRunner: stubSecretRunner,
             accountIDSource: stubAccountIDSource)

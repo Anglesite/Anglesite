@@ -31,8 +31,9 @@ export type UsagePermission = "yes" | "no" | "unset";
 
 /**
  * Who blocks named AI crawlers in `robots.txt`: Anglesite's own hardcoded list
- * (`blockAICrawlers`), or Cloudflare's Bot Preference Sync — a zone-level dashboard setting with
- * no public API (see docs/superpowers/specs/2026-08-23-bot-preference-sync-design.md). Mirrors
+ * (`blockAICrawlers`), or Cloudflare's Bot Preference Sync — a zone-level Cloudflare setting
+ * that Anglesite does not read (see
+ * docs/superpowers/specs/2026-08-23-bot-preference-sync-design.md). Mirrors
  * `BotBlocklistManager` in `LicensingStore.swift`.
  */
 export type BotBlocklistManager = "anglesite" | "cloudflare";

@@ -90,7 +90,7 @@ struct SecurityTxtAuditRunnerTests {
     func silentForArtifactsOrigin() async throws {
         let findings = try await Self.run(
             config: "SECURITY_CONTACT=s@example.com\n",
-            gitRunner: Self.gitRunner(remote: "https://\(RepoHost.artifactsHostName)/acct123/site.git\n"))
+            gitRunner: Self.gitRunner(remote: "https://0123456789abcdef0123456789abcdef.artifacts.cloudflare.net/git/anglesite/site.git\n"))
         #expect(findings.isEmpty)
     }
 
