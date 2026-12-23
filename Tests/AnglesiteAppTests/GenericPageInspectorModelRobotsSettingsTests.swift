@@ -73,7 +73,8 @@ struct GenericPageInspectorModelRobotsSettingsTests {
         model.noindexBinding().wrappedValue = true
         let saved = await model.save()
         #expect(!saved)
-        #expect(model.saveError?.hasPrefix("Anglesite couldn't save your changes") == true)
+        // The same message as the other two inspectors (`OwnerFacingCopy.pageSaveFailure`).
+        #expect(model.saveError == OwnerFacingCopy.pageSaveFailure(CocoaError(.fileWriteUnknown)).summary)
         // #2292: the thrown error goes under Show Details, not into the owner sentence.
         #expect(model.saveErrorDetail?.isEmpty == false)
         #expect(model.loadError == nil)
