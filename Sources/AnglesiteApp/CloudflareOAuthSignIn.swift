@@ -72,6 +72,14 @@ extension CloudflareOAuthSignIn {
     /// is told apart from a real cancel.
     @MainActor
     static let defaultPresenter: Presenter = { @MainActor authorizeURL in
+        try await presentSystemSignIn(authorizeURL, callback: CloudflareOAuthConfiguration.redirectURI)
+    }
+
+    /// The body of ``defaultPresenter``, for any sign-in whose callback is an address on the
+    /// callback Worker: Cloudflare's, and Bluesky's (`BlueskyAccountModel`, #1485). Everything the
+    /// doc comment above says applies to both.
+    @MainActor
+    static func presentSystemSignIn(_ authorizeURL: URL, callback: URL) async throws -> URL {
         let gate = ContinuationGate<URL>()
         let live = LiveSession()
         return try await withTaskCancellationHandler {
@@ -86,9 +94,7 @@ extension CloudflareOAuthSignIn {
                 let startedAt = clock.now
                 let session = ASWebAuthenticationSession(
                     url: authorizeURL,
-                    callback: .https(
-                        host: CloudflareOAuthConfiguration.redirectURI.host!,
-                        path: CloudflareOAuthConfiguration.redirectURI.path)
+                    callback: .https(host: callback.host ?? "", path: callback.path)
                 ) { callbackURL, error in
                     // Release the strong references only once the session has reported back.
                     live.release()

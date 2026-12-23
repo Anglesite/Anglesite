@@ -20,20 +20,45 @@ public struct POSSECredentials: Equatable, Sendable {
 
     /// Everything ``BlueskyPOSSEClient`` needs for one post.
     public struct Bluesky: Equatable, Sendable {
+        /// How requests prove that they come from the account.
+        enum Authentication: Equatable, Sendable {
+            /// App password (not the account password) — Bluesky's revocable per-app credential,
+            /// with access to nearly the whole account. A secret; same in-memory-only handling as
+            /// the Mastodon token.
+            case appPassword(String)
+            /// The site's Bluesky sign-in (#1485), limited to ``ATProtoOAuthScope``.
+            case oauth(ATProtoOAuthAccount)
+            /// There is a sign-in, but it can't be read. Every login fails with this error, so
+            /// each pass logs the reason and publishes nothing.
+            case unavailable(ATProtoOAuthError)
+        }
+
         /// The PDS origin XRPC calls are resolved against; `https://bsky.social` for almost
         /// everyone, but configurable for self-hosted PDSes.
         public let pdsURL: URL
         /// Handle or DID used to create the session.
         public let identifier: String
-        /// App password (not the account password) — Bluesky's revocable per-app credential.
-        /// A secret; same in-memory-only handling as the Mastodon token.
-        public let appPassword: String
+        let authentication: Authentication
 
-        /// Memberwise initializer.
+        /// An account that authenticates with an app password.
         public init(pdsURL: URL, identifier: String, appPassword: String) {
             self.pdsURL = pdsURL
             self.identifier = identifier
-            self.appPassword = appPassword
+            self.authentication = .appPassword(appPassword)
+        }
+
+        /// An account that the owner signed in to. Named by its DID, which never changes.
+        init(pdsURL: URL, account: ATProtoOAuthAccount) {
+            self.pdsURL = pdsURL
+            self.identifier = account.did
+            self.authentication = .oauth(account)
+        }
+
+        /// An account whose stored sign-in can't be read. The address is never used.
+        init(unavailable error: ATProtoOAuthError, pdsURL: URL) {
+            self.pdsURL = pdsURL
+            self.identifier = "unavailable"
+            self.authentication = .unavailable(error)
         }
     }
 
@@ -60,9 +85,16 @@ public enum POSSECredentialResolver {
 
     /// Builds a provider backed by `Config/settings.plist` + the platform secret store. Environment
     /// variables are an automation/development fallback and never get persisted or logged.
+    ///
+    /// For Bluesky, the site's sign-in wins over an app password, also after the server has ended
+    /// it: the passes then report that the owner must sign in again. Falling back would publish
+    /// with a wider credential than the owner chose last, and perhaps to another account. For the
+    /// same reason a sign-in that can't be read leaves Bluesky out: the app password counts only
+    /// when there is no sign-in at all.
     public static func provider(
         secretStore: any SecretStore = PlatformSecretStore.make(),
-        environment: [String: String] = ProcessInfo.processInfo.environment
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        blueskySessions: ATProtoOAuthSessions = .shared
     ) -> Provider {
         { siteID, configDirectory in
             let settings = (try? SiteConfigStore.read(from: configDirectory)) ?? SiteSettings()
@@ -80,6 +112,19 @@ public enum POSSECredentialResolver {
                 mastodon = nil
             }
 
+            do {
+                if let session = try secretStore.readATProtoOAuthSession(siteID: siteID) {
+                    let account = ATProtoOAuthAccount(
+                        siteID: siteID, did: session.did, store: secretStore, sessions: blueskySessions)
+                    return POSSECredentials(
+                        mastodon: mastodon, bluesky: .init(pdsURL: session.pdsURL, account: account))
+                }
+            } catch {
+                let reason = (error as? ATProtoOAuthError) ?? .storedSignInUnreadable(error.localizedDescription)
+                return POSSECredentials(
+                    mastodon: mastodon, bluesky: httpURL(defaultPDS).map { .init(unavailable: reason, pdsURL: $0) })
+            }
+
             let blueskyIdentifier = nonBlank(settings.blueskyIdentifier)
                 ?? nonBlank(environment["ANGLESITE_BLUESKY_IDENTIFIER"])
             let blueskyPassword = ((try? secretStore.read(
@@ -88,7 +133,7 @@ public enum POSSECredentialResolver {
                 ?? nonBlank(environment["ANGLESITE_BLUESKY_APP_PASSWORD"])
             let pdsString = nonBlank(settings.blueskyPDSURL)
                 ?? nonBlank(environment["ANGLESITE_BLUESKY_PDS_URL"])
-                ?? "https://bsky.social"
+                ?? defaultPDS
             let bluesky: POSSECredentials.Bluesky?
             if let blueskyIdentifier, let blueskyPassword, let pdsURL = httpURL(pdsString) {
                 bluesky = .init(pdsURL: pdsURL, identifier: blueskyIdentifier, appPassword: blueskyPassword)
@@ -98,6 +143,8 @@ public enum POSSECredentialResolver {
             return POSSECredentials(mastodon: mastodon, bluesky: bluesky)
         }
     }
+
+    private static let defaultPDS = "https://bsky.social"
 
     private static func nonBlank(_ value: String?) -> String? {
         guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {

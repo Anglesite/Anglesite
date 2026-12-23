@@ -8,11 +8,34 @@ independently landable children, both shipped: [#1889](https://github.com/Angles
 (client-metadata document hosting — this spec's "Client-metadata hosting" and "Redirect mechanism"
 rows) and [#1890](https://github.com/Anglesite/Anglesite/issues/1890) (this doc's components 3/4/6:
 PAR, token exchange/refresh, and Keychain storage — the "DPoP/PAR client mechanics" slice —
-implemented in `ATProtoOAuthClient.swift`). Components 1/2 (`ATProtoIdentityResolver`,
-`ATProtoAuthServerMetadata`) remain unbuilt: #1890's client takes the PAR/authorize/token endpoints
-as already-resolved parameters rather than discovering them itself, so identity resolution and
-auth-server metadata discovery are still a separate, not-yet-filed follow-up. Onboarding UI and
-app-password migration/coexistence remain out of scope, tracked on the parent #1485.
+implemented in `ATProtoOAuthClient.swift`). The rest shipped on #1485 itself: components 1/2
+(`ATProtoIdentityResolver`, `ATProtoAuthServerMetadata`), the sign-in in Site Settings ▸ Social,
+coexistence with app passwords, and the call sites. "As built" below records what that added or
+changed; where it differs from the text after it, "As built" is right.
+
+## As built (#1485)
+
+| Topic | What was built | Why |
+|---|---|---|
+| Onboarding UI | `BlueskyAccountBox` + `BlueskyAccountModel`, in Site Settings ▸ Social: a handle field and **Sign In…**. The sequence is `ATProtoOAuthSignIn` in `AnglesiteCore` | There was no screen for a Bluesky account before; an app password could only come from an environment variable or a hand-made Keychain entry |
+| App passwords | Still honored while the site has no sign-in, like Cloudflare's pasted token. A sign-in wins, **also after the server has ended it**. Neither one removes the other | Falling back would publish with a wider credential than the owner chose last, perhaps to another account. A stored sign-in that can't be read also leaves Bluesky out; the app password counts only when there is no sign-in at all |
+| Session storage | One Keychain entry per site (`SecretAccounts.atprotoOAuthSession(siteID:)`) that holds the tokens, the DPoP key, and the non-secret fields. Replaces component 6's three entries, which nothing used yet | A refresh token works once. With separate writes, a crash between them pairs a used token with a new one. It also keeps the account off a second Mac that opens the package from iCloud without the Keychain |
+| Refresh | `ATProtoOAuthSessions`, an actor: one refresh per site at a time, in a task that a cancelled publish can't stop | Three publish passes and several windows share a sign-in, and a server may end a sign-in whose refresh token it sees twice |
+| Refresh failure | Only `invalid_grant` is `.sessionExpired`. No connection, a 5xx, or another 400 leaves the sign-in alone | A publish without a connection must not sign the owner out |
+| Extra checks | The callback's `iss`, the token's `sub` against the account that was looked up, and the `atproto` scope; every host that another server names must be HTTPS on a public domain name; no redirects on metadata or token requests; the access token goes only to the account's own PDS | [atproto OAuth spec](https://atproto.com/specs/oauth), RFC 9207 |
+| Call sites | `AtprotoPutRecordClient.Session` carries either a bearer token or a DPoP signer, so POSSE, Standard.site and the blogroll graph changed only where they open it. `BlueskyThreadClient` and `BlueskyBackfeedSync` read the public AppView without auth and didn't change | |
+| Post links | With a sign-in, `syndication:` links use the account's DID (`bsky.app/profile/did:…/post/…`) | The handle can change, for one through Anglesite's own "Use this domain as your Bluesky handle", and the old link would stop working |
+
+**Sign-ins last two weeks.** Anglesite is a *public* OAuth client: it has no secret of its own to
+prove which app it is. The atproto spec limits such a client's whole sign-in, not only its idle
+time, to
+[two weeks](https://atproto.com/specs/oauth), and Bluesky's server does the same
+([`SESSION_LIFETIME`](https://github.com/bluesky-social/atproto/blob/main/packages/oauth/oauth-provider/src/oauth-constants.ts)).
+Then the owner signs in again, and the next publish sends what was skipped. The publish result and
+the completion notice say so (`DeployModel.skippedBluesky`). A publish in the background shows its
+result only when it is the one that found out. A *confidential* client
+gets up to two years there, but needs a server that holds a signing key and vouches for each token
+request, such as the callback Worker. Not decided.
 
 ## Scope
 
@@ -198,13 +221,13 @@ two-key pattern rather than Cloudflare's un-scoped keys:
   and shipped in #1889: served from `https://auth.anglesite.dwk.io/atproto/client-metadata.json`
   by `Workers/anglesite-oauth-callback/`. `ATProtoOAuthConfiguration.clientMetadataURL` (Child B,
   #1890) should point at that URL rather than carry a placeholder.
-- **Onboarding UI.** No `ATProtoOAuthSignInView` or equivalent is designed here — deliberately, per
+- **Onboarding UI.** *Shipped, see "As built".* No `ATProtoOAuthSignInView` or equivalent is designed here — deliberately, per
   scoping decision above. Would follow the `TokenOnboarding` verify → persist → flash → proceed
   shape once built.
-- **Migration/coexistence with app passwords.** Whether existing app-password credentials keep
+- **Migration/coexistence with app passwords.** *Decided, see "As built".* Whether existing app-password credentials keep
   working after this ships (matching Cloudflare's "legacy pasted token still honored" precedent) or
   are forced to migrate is not decided here.
-- **Call-site migration.** `BlueskyPOSSEClient`, `BlueskyThreadClient`, `BlueskyBackfeedSync` all
+- **Call-site migration.** *Shipped, see "As built".* `BlueskyPOSSEClient`, `BlueskyThreadClient`, `BlueskyBackfeedSync` all
   currently authenticate via `createSession` + Bearer JWT from the app password; wiring them to
   consume `ATProtoOAuthSession` (DPoP-proofed requests instead of a plain Bearer header) is a
   separate follow-up.
