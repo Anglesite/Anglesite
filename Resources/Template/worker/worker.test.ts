@@ -2480,7 +2480,7 @@ test("microsub queue consumer: dispatches into @dwk/microsub's consumer without 
 
 test("microsub scheduled poller: no-ops (does not throw) when unprovisioned", async () => {
   const { MICROSUB_DB: _unusedDB, ...envWithoutMicrosub } = testEnv;
-  const controller = { cron: "*/15 * * * *", scheduledTime: Date.now() } as unknown as Parameters<
+  const controller = { cron: "0 * * * *", scheduledTime: Date.now() } as unknown as Parameters<
     NonNullable<typeof worker.scheduled>
   >[0];
   await expect(
@@ -2489,7 +2489,7 @@ test("microsub scheduled poller: no-ops (does not throw) when unprovisioned", as
 });
 
 test("microsub scheduled poller: does not throw when provisioned (no followed feeds to poll)", async () => {
-  const controller = { cron: "*/15 * * * *", scheduledTime: Date.now() } as unknown as Parameters<
+  const controller = { cron: "0 * * * *", scheduledTime: Date.now() } as unknown as Parameters<
     NonNullable<typeof worker.scheduled>
   >[0];
   await expect(
@@ -2557,15 +2557,15 @@ test("solid-pod GC scheduled: no-ops (does not throw) when GC_DB/BLOBS are unbou
   ).resolves.toBeUndefined();
 });
 
-test("scheduled dispatch: \"*/5 * * * *\" routes to solid-pod GC, \"*/15 * * * *\" still routes to Microsub's poller", async () => {
+test("scheduled dispatch: \"*/5 * * * *\" routes to solid-pod GC, \"0 * * * *\" still routes to Microsub's poller", async () => {
   // Locks in the scheduled() dispatch extension: it must branch on controller.cron rather than
-  // always calling Microsub's poller (the pre-existing behavior every "*/15 * * * *" tick still
+  // always calling Microsub's poller (the pre-existing behavior every "0 * * * *" tick still
   // needs). Neither solid-pod nor Microsub is provisioned in this fixture, so both branches
   // no-op — this test exercises the branch selection itself, not either handler's inner logic.
   const gcController = { cron: "*/5 * * * *", scheduledTime: Date.now() } as unknown as Parameters<
     NonNullable<typeof worker.scheduled>
   >[0];
-  const microsubController = { cron: "*/15 * * * *", scheduledTime: Date.now() } as unknown as Parameters<
+  const microsubController = { cron: "0 * * * *", scheduledTime: Date.now() } as unknown as Parameters<
     NonNullable<typeof worker.scheduled>
   >[0];
   await expect(

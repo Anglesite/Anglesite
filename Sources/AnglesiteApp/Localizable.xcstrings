@@ -3513,9 +3513,6 @@
     "Enable" : {
 
     },
-    "Enable & Retry" : {
-
-    },
     "Enable AI Search" : {
 
     },
@@ -4198,9 +4195,6 @@
 
     },
     "Inactive — not used" : {
-
-    },
-    "Inbound Webmention and WebSub require the Workers Paid plan" : {
 
     },
     "Inbox Capture" : {
@@ -5898,12 +5892,6 @@
 
     },
     "Ready" : {
-
-    },
-    "Receiving webmentions and sending feed updates to subscribers both work asynchronously using Cloudflare Queues, which aren't available on the Workers Free plan. Continuing will create the Queues these features need on your connected Cloudflare account." : {
-
-    },
-    "Receiving webmentions verifies each one asynchronously using a Cloudflare Queue, which isn't available on the Workers Free plan. Continuing will create a Queue on your connected Cloudflare account." : {
 
     },
     "Recent changes aren't in the copy used by CMS Mode yet." : {

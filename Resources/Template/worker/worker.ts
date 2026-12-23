@@ -2693,7 +2693,7 @@ export default {
 
   // Cron Trigger, present unconditionally; dispatched by `controller.cron`, mirroring how
   // `queue()` above dispatches on the queue-name suffix. Two schedules land here today:
-  // Microsub's feed poller (V-4.3, #365, "*/15 * * * *") and solid-pod's R2 garbage-collection
+  // Microsub's feed poller (V-4.3, #365, "0 * * * *") and solid-pod's R2 garbage-collection
   // cron ("*/5 * * * *"). Both no-op for a site without the matching feature provisioned.
   async scheduled(
     controller: ScheduledController,
