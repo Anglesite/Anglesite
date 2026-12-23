@@ -42,6 +42,18 @@ enum OwnerFacingCopy {
             detail: error.map(OwnerPhrasing.technicalDetail(for:)))
     }
 
+    // MARK: Page inspector save
+
+    /// A page inspector's save failed (#2292). The three inspector models (page metadata, typed
+    /// entry, generic page) share this one message, so their words can't drift apart. The edits
+    /// stay in the form for a retry (#2317); `error` goes only in `detail`.
+    static func pageSaveFailure(_ error: any Error) -> Failure {
+        failure(
+            String(localized: "Anglesite couldn't save your changes to this page."),
+            safe: String(localized: "Your published site is unchanged."),
+            error: error)
+    }
+
     // MARK: iCloud sync
 
     /// The sync badge/popover line for a `SyncScheduler.Status.failed(reason:)`.
