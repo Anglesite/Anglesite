@@ -34,8 +34,10 @@ public struct HTTPLandingAddressProbe: LandingAddressProbing {
     }
 
     public func landingHost(from host: String) async -> String? {
-        guard let url = URL(string: "https://\(host)/"),
-              let (_, response) = try? await transport(URLRequest(url: url, timeoutInterval: Self.timeout)),
+        guard let url = URL(string: "https://\(host)/") else { return nil }
+        // A permanent redirect is cacheable, and the owner checks again to see that a fix worked.
+        let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: Self.timeout)
+        guard let (_, response) = try? await transport(request),
               let landed = response.url?.host?.lowercased()
         else { return nil }
         if landed == host.lowercased(), !(200..<300).contains(response.statusCode) { return nil }

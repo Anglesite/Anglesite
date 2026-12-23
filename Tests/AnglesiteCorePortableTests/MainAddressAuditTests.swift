@@ -16,17 +16,33 @@ struct MainAddressAuditTests {
         (nil, nil, nil),
         ("example.com", nil, nil),
         // www keeps the visitor, or sends them to another site.
-        ("example.com", "www.example.com", "www doesn't lead to your main address"),
-        (nil, "www.example.com", "www doesn't lead to your main address"),
-        ("example.com", "old.example.net", "www leads somewhere else"),
+        ("example.com", "www.example.com", "www.example.com doesn't lead to your main address"),
+        (nil, "www.example.com", "www.example.com doesn't lead to your main address"),
+        ("example.com", "old.example.net", "www.example.com leads somewhere else"),
         // The main address itself leads away. One finding, not two: www is where it leads.
         ("www.example.com", "www.example.com", "Main address leads somewhere else"),
         ("parked.example.net", nil, "Main address leads somewhere else"),
     ] as [(String?, String?, String?)])
     func leads(landing: String?, wwwLanding: String?, title: String?) {
-        let found = MainAddressAudit.evaluate(domain: "example.com", landing: landing, wwwLanding: wwwLanding)
+        let found = MainAddressAudit.evaluate(
+            domain: "example.com", main: "example.com", landing: landing, wwwLanding: wwwLanding)
         #expect(found.map(\.title) == [title].compactMap(\.self))
         #expect(found.allSatisfy { $0.remediation == .informational })
+    }
+
+    @Test("a site whose links use www has that as its main address", arguments: [
+        ("www.example.com", "www.example.com", nil),
+        // Neither redirects: the bare domain should, and not the other way round.
+        ("example.com", "www.example.com", "example.com doesn't lead to your main address"),
+        ("example.com", "example.com", "Main address leads somewhere else"),
+        ("old.example.net", "www.example.com", "example.com leads somewhere else"),
+    ] as [(String?, String?, String?)])
+    func mainIsWWW(landing: String?, wwwLanding: String?, title: String?) async throws {
+        let config = Self.attached + "SITE_URL=https://www.example.com\n"
+        #expect(MainAddressAudit.mainAddress(domain: "example.com", config: config) == "www.example.com")
+        #expect(MainAddressAudit.mainAddress(domain: "example.com", config: Self.attached) == "example.com")
+        let landings = ["example.com": landing, "www.example.com": wwwLanding].compactMapValues(\.self)
+        #expect(try await titles(config: config, landing: Landing(hosts: landings)) == [title].compactMap(\.self))
     }
 
     // MARK: - The whole check
@@ -57,7 +73,7 @@ struct MainAddressAuditTests {
 
     @Test("www is checked only when it resolves")
     func onlyResolvedWWW() async throws {
-        #expect(try await titles() == ["www doesn't lead to your main address"])
+        #expect(try await titles() == ["www.example.com doesn't lead to your main address"])
         #expect(try await titles(www: .notResolved).isEmpty)
         #expect(try await titles(www: .indeterminate).isEmpty)
     }
@@ -94,7 +110,7 @@ struct MainAddressAuditTests {
         #expect(try await titles(
             config: "", live: StubCloudflareReader.defaultState,
             declared: DomainConfig(domain: .init(hostname: "example.com"), deployTarget: GitHubPagesDeployTarget.id))
-            == ["www doesn't lead to your main address"])
+            == ["www.example.com doesn't lead to your main address"])
     }
 
     // MARK: - The probe
@@ -110,6 +126,8 @@ struct MainAddressAuditTests {
     func probe(landed: String, status: Int, host: String?) async throws {
         let probe = HTTPLandingAddressProbe { request in
             #expect(request.url?.absoluteString == "https://www.example.com/")
+            // Checking again after a fix must not repeat a redirect from the cache.
+            #expect(request.cachePolicy == .reloadIgnoringLocalCacheData)
             let url = try #require(URL(string: landed))
             return (Data(), try #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)))
         }

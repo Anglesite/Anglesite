@@ -511,7 +511,7 @@ struct DomainConfigAuditModelTests {
             Issue.record("expected .results, got \(model.phase)")
             return
         }
-        #expect(findings.map(\.title) == ["www doesn't lead to your main address"])
+        #expect(findings.map(\.title) == ["www.example.com doesn't lead to your main address"])
         #expect(plan.isEmpty)
     }
 

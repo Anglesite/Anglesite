@@ -1,9 +1,10 @@
 import Foundation
 
-/// Checks that every way to type a site's address leads to its main one (#1994). The main address
-/// is the domain the owner declared in `anglesite.json`; the site's links, feeds and sitemap
-/// already use it (``SiteAddress``). Companion to ``DomainResolutionAudit`` and
-/// ``TLSCertificateAudit``.
+/// Checks that every way to type a site's address leads to its main one (#1994). Companion to
+/// ``DomainResolutionAudit`` and ``TLSCertificateAudit``.
+///
+/// The main address is the domain the owner declared in `anglesite.json`, or its `www.` form when
+/// that is the address the site's own links use (``mainAddress(domain:config:)``).
 ///
 /// Every finding is `.informational`: Anglesite sets up no redirects between addresses, and the
 /// switch to `https` has its own command.
@@ -15,15 +16,15 @@ public enum MainAddressAudit {
     ///
     /// - Parameters:
     ///   - domain: The declared domain, which is also its Cloudflare zone's name.
-    ///   - www: Whether `www.<domain>` resolves. It is checked only when it does; one that doesn't
-    ///     is ``DomainResolutionAudit``'s to report.
+    ///   - www: Whether `www.<domain>` resolves. When it doesn't there is no second address to
+    ///     check, and ``DomainResolutionAudit`` reports it.
     public static func findings(
         declared: DomainConfig, live: CloudflareZoneState, domain: String, www: DomainResolutionResult,
         sourceDirectory: URL, landingProbe: any LandingAddressProbing, certificateProbe: any TLSCertificateProbing
     ) async -> [DomainConfigAudit.Finding] {
         let onCloudflare = DeployTargetKind(identifier: declared.deployTarget) != .githubPages
+        let config = (try? WebsiteAnalyticsAsset.loadConfig(siteDirectory: sourceDirectory)) ?? ""
         if onCloudflare {
-            let config = (try? WebsiteAnalyticsAsset.loadConfig(siteDirectory: sourceDirectory)) ?? ""
             guard SiteAddress.confirmedDomain(in: config)?.lowercased() == domain.lowercased() else { return [] }
         }
         async let landing = landingProbe.landingHost(from: domain)
@@ -36,38 +37,55 @@ public enum MainAddressAudit {
             wwwCertificate = TLSCertificateAudit.evaluate(domain: host, result: await certificateProbe.probe(host: host))
             wwwLanding = await landed
         }
-        return evaluate(domain: domain, landing: await landing, wwwLanding: wwwLanding)
-            + wwwCertificate
+        let addresses = www == .resolved
+            ? evaluate(
+                domain: domain, main: mainAddress(domain: domain, config: config),
+                landing: await landing, wwwLanding: wwwLanding)
+            : evaluate(domain: domain, main: domain, landing: await landing, wwwLanding: nil)
+        return addresses + wwwCertificate
             + (onCloudflare ? evaluateSecureRedirect(domain: domain, declared: declared, live: live) : [])
+    }
+
+    /// The address the site's links use: `www.<domain>` when the owner wrote that in `SITE_URL`,
+    /// which ``SiteAddress/published(in:)`` keeps, else the declared domain itself.
+    static func mainAddress(domain: String, config: String) -> String {
+        let domain = domain.lowercased(), www = "www.\(domain)"
+        let published = SiteAddress.published(in: config).flatMap { URL(string: $0)?.host?.lowercased() }
+        return published == www ? www : domain
     }
 
     /// Grades where the two addresses lead.
     ///
     /// - Parameters:
-    ///   - domain: The site's main address.
+    ///   - domain: The declared domain.
+    ///   - main: Which of `domain` and `www.<domain>` is the site's main address.
     ///   - landing: The host a visitor to `domain` ends up at; `nil` for "don't know".
     ///   - wwwLanding: The same for `www.<domain>`.
     /// - Returns: Zero or one finding. A main address that leads elsewhere comes first, because
-    ///   `www` is usually where it leads.
-    static func evaluate(domain: String, landing: String?, wwwLanding: String?) -> [DomainConfigAudit.Finding] {
-        let main = domain.lowercased(), www = "www.\(main)"
-        if let landing = landing?.lowercased(), landing != main {
+    ///   the other address is usually where it leads.
+    static func evaluate(
+        domain: String, main: String, landing: String?, wwwLanding: String?
+    ) -> [DomainConfigAudit.Finding] {
+        let domain = domain.lowercased(), main = main.lowercased()
+        let mainIsWWW = main != domain
+        let other = mainIsWWW ? domain : "www.\(domain)"
+        let mainLanding = (mainIsWWW ? wwwLanding : landing)?.lowercased()
+        let otherLanding = (mainIsWWW ? landing : wwwLanding)?.lowercased()
+
+        if let mainLanding, mainLanding != main {
             return [finding(
                 title: "Main address leads somewhere else",
-                detail: "Your site's main address is \(main), and its links use it, but \(main) sends visitors to \(landing). Remove that redirect where you manage the domain.")]
+                detail: "Your site's main address is \(main), and its links use it, but \(main) sends visitors to \(mainLanding). Remove that redirect where you manage the domain.")]
         }
-        switch wwwLanding?.lowercased() {
-        case nil, main:
-            return []
-        case www:
+        guard let otherLanding, otherLanding != main else { return [] }
+        if otherLanding == other {
             return [finding(
-                title: "www doesn't lead to your main address",
-                detail: "Your site's main address is \(main), but \(www) shows a page without sending visitors there. Search engines can treat the two as different sites. Where you manage the domain, set \(www) to redirect to \(main).")]
-        case let other?:
-            return [finding(
-                title: "www leads somewhere else",
-                detail: "\(www) sends visitors to \(other) and not to your site's main address, \(main). It may still be set up for an earlier site. Where you manage the domain, set \(www) to redirect to \(main).")]
+                title: "\(other) doesn't lead to your main address",
+                detail: "Your site's main address is \(main), but \(other) shows a page without sending visitors there. Search engines can treat the two as different sites. Where you manage the domain, set \(other) to redirect to \(main).")]
         }
+        return [finding(
+            title: "\(other) leads somewhere else",
+            detail: "\(other) sends visitors to \(otherLanding) and not to your site's main address, \(main). It may still be set up for an earlier site. Where you manage the domain, set \(other) to redirect to \(main).")]
     }
 
     /// Whether visitors who type the address without `https` get the secure site: Cloudflare's
