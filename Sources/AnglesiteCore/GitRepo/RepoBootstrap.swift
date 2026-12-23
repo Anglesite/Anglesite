@@ -66,7 +66,7 @@ public actor RepoBootstrap {
 
     /// Injection seam for tests: pass a fake ``RepoProvider`` and ``RepoCommandRunner`` to drive
     /// the pipeline without touching GitHub or spawning processes. Production wiring comes from
-    /// ``live(supervisor:logCenter:)``. `gate` runs before the first push (#1959); its default,
+    /// ``live(host:supervisor:logCenter:)``. `gate` runs before the first push (#1959); its default,
     /// `SourcePublishGate.live`, scans in the site's registered runtime and refuses the push when
     /// there is none — there is no "no gate" value. `snapshots` sends the current files only
     /// when the owner chose that (#2350); tests inject fakes.
