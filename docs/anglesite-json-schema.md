@@ -35,6 +35,7 @@ DNS records the owner already had before Anglesite touched the zone are never mi
 | `edge` | object | See [Edge](#edge). |
 | `email` | object | See [Email](#email). |
 | `workers` | object | See [Workers](#workers). |
+| `fediverse` | object | See [Fediverse](#fediverse). |
 | `experimental` | object | See [Experimental](#experimental). |
 | `typography` | object or boolean | See [Typography](#typography). |
 
@@ -119,6 +120,22 @@ The Workers Settings tab toggle writes this array here (in addition to the app-p
 yet, so a deploy never fails or silently activates the wrong set just because the two haven't
 synced. A hand edit to `active` takes effect on the next deploy once the app's own copy in
 `Config/` matches it again (e.g. after the next toggle in the Workers tab).
+
+## Fediverse
+
+The text and banner of the site's Fediverse profile (#2671). The Move from Mastodon assistant writes
+this section when the owner copies the old profile. The name, the handle and the picture are not
+here: they come from the site's title and from `.site-config`'s `AP_USERNAME` and `AP_ICON`.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `bio` | string | The bio, as plain text. A blank line starts a new paragraph. |
+| `banner` | string | A path on the site such as `/fediverse-banner.jpg`, or an `https` address. |
+| `links` | array of object | Labelled values, each `{ "name": …, "value": … }`. |
+
+A publish sends the section to the Worker as one variable, `AP_PROFILE`, so a change takes effect at
+the next publish. Cloudflare limits a variable to 5 KB. A profile over that loses links from the
+end, and then the bio. Without this section the Worker serves its own one-line bio.
 
 ## Experimental
 

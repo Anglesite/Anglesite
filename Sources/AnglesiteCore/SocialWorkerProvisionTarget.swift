@@ -26,6 +26,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
     private let apUsername: String?
     private let apIcon: String?
     private let alsoKnownAs: [String]
+    private let apProfile: String?
     private let inboxCaptureEnabled: Bool
     private let inboxForwardEmail: String?
     private let activityPubActorType: String?
@@ -68,6 +69,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
         apUsername: String? = nil,
         apIcon: String? = nil,
         alsoKnownAs: [String] = [],
+        apProfile: String? = nil,
         inboxCaptureEnabled: Bool = false,
         inboxForwardEmail: String? = nil,
         activityPubActorType: String? = nil,
@@ -93,6 +95,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
         self.apUsername = apUsername
         self.apIcon = apIcon
         self.alsoKnownAs = alsoKnownAs
+        self.apProfile = apProfile
         self.inboxCaptureEnabled = inboxCaptureEnabled
         self.inboxForwardEmail = inboxForwardEmail
         self.activityPubActorType = activityPubActorType
@@ -527,7 +530,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
                 displayName: displayName,
                 activityPubActorType: activityPubActorType,
                 moderators: moderators,
-                apUsername: apUsername, apIcon: apIcon, alsoKnownAs: alsoKnownAs,
+                apUsername: apUsername, apIcon: apIcon, alsoKnownAs: alsoKnownAs, apProfile: apProfile,
                 experiments: experiments, mcpEnabled: mcpEnabled,
                 issuesEnabled: issuesEnabled, issuesProof: issuesProof,
                 host: composeInto == nil ? .staticAssets : .emdash

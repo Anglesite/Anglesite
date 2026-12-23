@@ -1682,6 +1682,32 @@ test("activitypub: actor document lists AP_ALSO_KNOWN_AS accounts, and omits the
   expect(await plain.json()).not.toHaveProperty("alsoKnownAs");
 });
 
+test("activitypub: actor document serves the AP_PROFILE bio, banner and links (#2671)", async () => {
+  const response = await worker.fetch(
+    new Request("https://owner.example/users/site"),
+    {
+      ...testEnv,
+      AP_PROFILE: JSON.stringify({
+        summary: "Hello",
+        image: "/fediverse-banner.png",
+        fields: [{ name: "Website", value: "https://owner.example" }],
+      }),
+    } as WorkerEnv,
+    createExecutionContext(),
+  );
+  expect(response.status).toBe(200);
+  const body = await response.json() as {
+    summary?: string;
+    image?: { type: string; url: string };
+    attachment?: Array<{ type: string; name: string; value: string }>;
+  };
+  expect(body.summary).toBe("<p>Hello</p>");
+  expect(body.image).toEqual({ type: "Image", url: "https://owner.example/fediverse-banner.png" });
+  expect(body.attachment).toHaveLength(1);
+  expect(body.attachment?.[0]).toMatchObject({ type: "PropertyValue", name: "Website" });
+  expect(body.attachment?.[0]?.value).toContain("https://owner.example");
+});
+
 // --- Fediverse handle: AP_USERNAME default/override/validation (#1239) ---------------------
 // `preferredUsername` and the WebFinger map both derive from `resolvePreferredUsername`; the
 // actor IRI (`/users/site`) never changes regardless of the resolved handle.
@@ -2728,6 +2754,53 @@ test("activityPubConfig: actor.alsoKnownAs is undefined when AP_ALSO_KNOWN_AS is
       activityPubConfig(request, makeActivityPubEnv({ AP_ALSO_KNOWN_AS: value }))?.actor.alsoKnownAs,
     ).toBeUndefined();
   }
+});
+
+// activityPubConfig: AP_PROFILE → actor.summary, actor.image and actor.fields (#2671).
+test("activityPubConfig: AP_PROFILE gives the actor its bio, banner and links", () => {
+  const request = new Request("https://example.com/users/site");
+  const config = activityPubConfig(
+    request,
+    makeActivityPubEnv({
+      AP_PROFILE: JSON.stringify({
+        summary: "Bikes & <b>bread</b>.\nIn San Jose.\n\nThey/them",
+        image: "/fediverse-banner.jpg",
+        fields: [{ name: "Website", value: "https://example.com" }, { name: " Radio ", value: " N1ABC " }],
+      }),
+    }),
+  );
+  expect(config?.actor.summary).toBe(
+    "<p>Bikes &amp; &lt;b&gt;bread&lt;/b&gt;.<br>In San Jose.</p><p>They/them</p>",
+  );
+  expect(config?.actor.image).toBe("https://example.com/fediverse-banner.jpg");
+  expect(config?.actor.fields).toEqual([
+    { name: "Website", value: "https://example.com" },
+    { name: "Radio", value: "N1ABC" },
+  ]);
+});
+
+test("activityPubConfig: without a usable AP_PROFILE the actor keeps the one-line bio", () => {
+  const request = new Request("https://example.com/users/site");
+  for (const value of [undefined, "", "{", "null", "7", "[]", '{"summary":"  ","image":3,"fields":"x"}']) {
+    const actor = activityPubConfig(request, makeActivityPubEnv({ AP_PROFILE: value }))?.actor;
+    expect(actor?.summary).toBe("Posts from example.com");
+    expect(actor?.image).toBeUndefined();
+    expect(actor?.fields).toBeUndefined();
+  }
+});
+
+test("activityPubConfig: leaves out the parts of AP_PROFILE that @dwk/activitypub would throw on", () => {
+  const request = new Request("https://example.com/users/site");
+  const profile = (value: unknown) =>
+    activityPubConfig(request, makeActivityPubEnv({ AP_PROFILE: JSON.stringify(value) }))?.actor;
+  expect(profile({ image: "javascript:alert(1)" })?.image).toBeUndefined();
+  expect(profile({ image: "https://me:secret@example.com/a.jpg" })?.image).toBeUndefined();
+  const actor = profile({
+    summary: "Still here",
+    fields: [null, "x", { name: "", value: "a" }, { name: "b" }, { name: "c", value: "https://me:secret@example.com" }],
+  });
+  expect(actor?.fields).toBeUndefined();
+  expect(actor?.summary).toBe("<p>Still here</p>");
 });
 
 // --- Worker read gate (#1568) ------------------------------------------------------------

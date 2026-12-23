@@ -56,6 +56,9 @@
     "%@ already has its own rule in your Cloudflare account. Choose another address, or change that rule in Cloudflare." : {
 
     },
+    "%@ already moved to another account." : {
+
+    },
     "%@ isn't confirmed yet. Open the link in Cloudflare's email, then choose Check Again." : {
 
     },
@@ -72,6 +75,9 @@
 
     },
     "%@ doesn't lead to your site yet. Point the address to Cloudflare at the company you bought it from, then publish again." : {
+
+    },
+    "%@ doesn't let Anglesite sign in." : {
 
     },
     "%@ has been changed since this edit. Undoing will overwrite those changes." : {
@@ -318,6 +324,15 @@
     "1 effect found" : {
 
     },
+    "1. Click Open Move Page. Anglesite copies your new handle, %@." : {
+
+    },
+    "2. Paste the handle into the first field." : {
+
+    },
+    "3. Enter the password of your old account, and click Move Followers." : {
+
+    },
     "301" : {
 
     },
@@ -343,6 +358,9 @@
 
     },
     "A mailbox service, such as iCloud+ or Fastmail, keeps this mail apart and lets you reply from your new address. Most of them cost money each month." : {
+
+    },
+    "A new handle can take a few minutes. Wait, then publish again." : {
 
     },
     "A Social Security number" : {
@@ -491,6 +509,9 @@
 
     },
     "Account" : {
+
+    },
+    "Accounts you follow again" : {
 
     },
     "Acknowledgments" : {
@@ -647,6 +668,9 @@
 
     },
     "Adding the website to your list…" : {
+
+    },
+    "Adding your old account to your site…" : {
 
     },
     "Address" : {
@@ -970,6 +994,9 @@
     "Anglesite couldn't connect to Zoho. Check your internet connection." : {
 
     },
+    "Anglesite couldn't copy the pictures from your old profile." : {
+
+    },
     "Anglesite couldn't connect to the preview." : {
 
     },
@@ -1040,6 +1067,9 @@
 
     },
     "Anglesite couldn't find your GitHub token." : {
+
+    },
+    "Anglesite couldn't find “%@”." : {
 
     },
     "Anglesite couldn't finish ending the experiment." : {
@@ -1225,6 +1255,9 @@
     "Anglesite couldn't read that file. Choose a text or Markdown file." : {
 
     },
+    "Anglesite couldn't read that file. Download it again, then choose the new one." : {
+
+    },
     "Anglesite couldn't read the DNS records for %@." : {
 
     },
@@ -1280,6 +1313,9 @@
 
     },
     "Anglesite couldn't read your GitHub sign-in." : {
+
+    },
+    "Anglesite couldn't read your old account." : {
 
     },
     "Anglesite couldn't read your domain's current settings. Check your internet connection and try again." : {
@@ -1355,6 +1391,9 @@
 
     },
     "Anglesite couldn't save the link post." : {
+
+    },
+    "Anglesite couldn't save the move on this Mac." : {
 
     },
     "Anglesite couldn't save the redirect." : {
@@ -1480,6 +1519,9 @@
     "Anglesite couldn't sign in to Cloudflare. Nothing was published, and your edits are saved. Try again in a moment." : {
 
     },
+    "Anglesite couldn't sign out of your old server. There, go to Preferences ▸ Account ▸ Authorized apps, and remove Anglesite." : {
+
+    },
     "Anglesite couldn't start creating the site. Nothing was added to your list of sites. Try again." : {
 
     },
@@ -1540,6 +1582,9 @@
     "Anglesite didn't change your mail security settings. The policy only works after these records are published." : {
 
     },
+    "Anglesite found no accounts in that file." : {
+
+    },
     "Anglesite got your signature key from Zoho." : {
 
     },
@@ -1579,10 +1624,16 @@
     "Anglesite stopped before it finished this change." : {
 
     },
+    "Anglesite stopped following your accounts for now." : {
+
+    },
     "Anglesite stopped this publish, because your site has a private settings file that would go to GitHub." : {
 
     },
     "Anglesite stopped, because your site has a private settings file that would go to Cloudflare." : {
+
+    },
+    "Anglesite tries again by itself. You can also try now." : {
 
     },
     "Anglesite uses this access to keep your website's files on GitHub: it creates a private repository for the site, saves each change there, publishes it with GitHub Pages when you choose that, and shows GitHub's security reports for it. GitHub asks for access to all your repositories so Anglesite can create new ones for your sites; Anglesite only changes the repositories it creates. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ Advanced ▸ Credentials." : {
@@ -2268,6 +2319,9 @@
     "Check the handle, then try again." : {
 
     },
+    "Check the handle. It has two parts, like @you@mastodon.social." : {
+
+    },
     "Check the post, then try again." : {
 
     },
@@ -2320,6 +2374,12 @@
 
     },
     "Checking GitHub…" : {
+
+    },
+    "Checking one more time…" : {
+
+    },
+    "Checking that your live site is ready…" : {
 
     },
     "Checking for open GitHub security advisories and Dependabot alerts…" : {
@@ -2597,6 +2657,9 @@
 
     },
     "Close Settings and open it again. If macOS asks to use your keychain, click Allow." : {
+
+    },
+    "Close this window, choose Publish Site, then come back here." : {
 
     },
     "Closes this message and backs up your site as it is now, without the earlier versions." : {
@@ -2961,6 +3024,9 @@
 
     },
     "Copy markdown link to clipboard" : {
+
+    },
+    "Copy my profile" : {
 
     },
     "Corners" : {
@@ -3636,6 +3702,9 @@
     "Enter the domain you already own." : {
 
     },
+    "Enter your old account above. On your old server, go to Preferences ▸ Import and export ▸ Data export, and download the file next to Follows. Then choose that file here." : {
+
+    },
     "Entries" : {
 
     },
@@ -4170,6 +4239,9 @@
     "If the community still shows after you restart Anglesite, leave it again." : {
 
     },
+    "If you cancel it later, your followers don't come back to your old account." : {
+
+    },
     "If you don't see the email, look in your spam folder." : {
 
     },
@@ -4177,6 +4249,9 @@
 
     },
     "If you no longer use the other setup, delete it in your Cloudflare dashboard under AI Search. Show Details has its name. Then try again." : {
+
+    },
+    "If your server doesn't let Anglesite sign in" : {
 
     },
     "If your site was edited outside Anglesite, undo that change. Then click Apply This Design to try again." : {
@@ -4488,6 +4563,9 @@
     "Keep which version of %@" : {
 
     },
+    "Keep your old account and its server on. The servers of your followers still look there, and your old posts are there." : {
+
+    },
     "Keeping a copy needs a one-time sign-in to your Cloudflare account." : {
 
     },
@@ -4746,6 +4824,9 @@
     "MTA-STS" : {
 
     },
+    "My Account Has Moved" : {
+
+    },
     "Mail domain" : {
 
     },
@@ -4784,6 +4865,9 @@
 
     },
     "Managed by Anglesite" : {
+
+    },
+    "Mastodon lets only you start the move, on your old server:" : {
 
     },
     "Match my site" : {
@@ -4859,6 +4943,12 @@
 
     },
     "Move Down" : {
+
+    },
+    "Move from Mastodon" : {
+
+    },
+    "Move from Mastodon…" : {
 
     },
     "Move To…" : {
@@ -4971,6 +5061,9 @@
     "New Dependencies" : {
 
     },
+    "New followers" : {
+
+    },
     "New Inventory…" : {
 
     },
@@ -5017,6 +5110,9 @@
 
     },
     "Next Tip" : {
+
+    },
+    "Next, Anglesite publishes your site and checks it. Nothing moves until you start the move yourself." : {
 
     },
     "No AI company currently honors this standard; it records your terms — the license and AI usage settings above — in machine-readable form (rsl.xml, a robots.txt License: line, and a matching Link header)." : {
@@ -5220,6 +5316,9 @@
     "None" : {
 
     },
+    "Not asked yet" : {
+
+    },
     "Not Connected" : {
 
     },
@@ -5266,6 +5365,9 @@
 
     },
     "Notes" : {
+
+    },
+    "Nothing has changed on your site or your old account." : {
 
     },
     "Nothing is waiting to publish — close this and click Publish Site again." : {
@@ -5341,6 +5443,15 @@
 
     },
     "On the Workers Paid plan, Anglesite keeps a ready copy of each article, so pages load faster and your site uses less of its computing time. Each change you publish replaces the copy right away." : {
+
+    },
+    "On your old server's Data export page, download the file next to Follows." : {
+
+    },
+    "On your old server, cancel that move first. Mastodon can make you wait 30 days before you move again." : {
+
+    },
+    "On your old server, sign in to the right account. Then try again." : {
 
     },
     "On the free plan, keeping copies would use up the plan's daily limit of visits sooner, so Anglesite leaves it off. If you're not sure, choose Free Plan. You can change this later in the Website inspector." : {
@@ -5487,6 +5598,9 @@
     "Open it again, or click Reveal in Finder to see it." : {
 
     },
+    "Open Move Page" : {
+
+    },
     "Open the Anglesite app on your iPhone or iPad and scan this code to pair it with this Mac. The code carries this Mac's device ID and public key — nothing leaves your iCloud account." : {
 
     },
@@ -5575,6 +5689,9 @@
 
     },
     "Other Options" : {
+
+    },
+    "Other servers can't find %@ yet." : {
 
     },
     "Other Services" : {
@@ -5881,6 +5998,9 @@
     "Publish Again…" : {
 
     },
+    "Publish and Check" : {
+
+    },
     "Publish Current Files Only" : {
 
     },
@@ -5909,6 +6029,15 @@
 
     },
     "Publish a private copy of this site to your GitHub account" : {
+
+    },
+    "Publish Again" : {
+
+    },
+    "Publish again." : {
+
+    },
+    "Publish again. If you see this message again, your site is from an older version of Anglesite and can't take the move yet." : {
 
     },
     "Publish it at least once, then followers will appear here." : {
@@ -5960,6 +6089,12 @@
 
     },
     "Publish your site first. A QR code must open your public website, not the preview on this Mac." : {
+
+    },
+    "Publish your site from this Mac, then try again." : {
+
+    },
+    "Publish your site, then come back here." : {
 
     },
     "Publish your site, then set up AI Search again." : {
@@ -6025,6 +6160,9 @@
     "Publishing your newer changes replaces that version. Keeping it puts your pages back to how they were then; your newer changes stay in your site's history." : {
 
     },
+    "Publishing your site…" : {
+
+    },
     "Publishing…" : {
 
     },
@@ -6080,6 +6218,9 @@
 
     },
     "Reading the settings for %@…" : {
+
+    },
+    "Reading your old account…" : {
 
     },
     "Ready" : {
@@ -7201,6 +7342,9 @@
     "Start it again when you're ready." : {
 
     },
+    "Start Over" : {
+
+    },
     "Start with This Idea" : {
 
     },
@@ -7234,6 +7378,18 @@
           }
         }
       }
+    },
+    "Step 1 of 4: your old account" : {
+
+    },
+    "Step 2 of 4: get your site ready" : {
+
+    },
+    "Step 3 of 4: start the move" : {
+
+    },
+    "Step 4 of 4: after the move" : {
+
     },
     "Still processing %@. Once it finishes, come back and use \"I already own a domain\" with %@ to connect it." : {
       "localizations" : {
@@ -7365,6 +7521,9 @@
     "TLS report mailbox" : {
 
     },
+    "To move from Mastodon, publish this site on Cloudflare." : {
+
+    },
     "Try again in a few minutes, or use GitHub under Other Options. Show Details has Cloudflare's reason." : {
 
     },
@@ -7456,6 +7615,9 @@
 
     },
     "The assistant couldn't start." : {
+
+    },
+    "The assistant does the move with you. To do it by hand, add your old account here, then publish your site. After that, start the move in your old account's settings. Your old posts stay where they are." : {
 
     },
     "The build produced no output." : {
@@ -7557,6 +7719,9 @@
     "The most recent safety check found no issues." : {
 
     },
+    "The move is finished" : {
+
+    },
     "The new title is saved on the site itself." : {
 
     },
@@ -7650,6 +7815,12 @@
     "There are no editable website details." : {
 
     },
+    "These accounts haven't accepted yet" : {
+
+    },
+    "These are the accounts you follow now. Your site asks each one after the move. If one doesn't answer, your site asks one more time, a day later." : {
+
+    },
     "These captions aren't on your site yet. Choose a file." : {
 
     },
@@ -7696,6 +7867,9 @@
 
     },
     "This bans the reported member or removes the reported post, whichever was flagged. The report itself stays open until you dismiss it." : {
+
+    },
+    "This can take a day or more. Anglesite goes on while this site is open, and starts again at the same place the next time you open it." : {
 
     },
     "This can't be undone." : {
@@ -7890,6 +8064,9 @@
     "This site's history is in an unexpected state, so iCloud sync is paused. Your site on this Mac is unchanged." : {
 
     },
+    "This site's host can't receive followers." : {
+
+    },
     "This site's identity couldn't be read. Try reopening it and connecting again." : {
 
     },
@@ -8011,6 +8188,9 @@
 
     },
     "Try again, or click Copy Rewrite and paste it in yourself." : {
+
+    },
+    "Try again, or turn off Copy my profile." : {
 
     },
     "Try again." : {
@@ -8233,6 +8413,9 @@
     "Use the assistant" : {
 
     },
+    "Use the exported file below instead." : {
+
+    },
     "Use this domain as your Bluesky handle" : {
 
     },
@@ -8336,6 +8519,9 @@
 
     },
     "Wait until the preview shows your site. Then check the change, and try again if it isn't there." : {
+
+    },
+    "Waiting for an answer" : {
 
     },
     "Waiting for Bluesky" : {
@@ -8566,6 +8752,15 @@
     "You can still chat." : {
 
     },
+    "You can't undo a move" : {
+
+    },
+    "You can't undo this. Anglesite sees when your account has moved, and goes on by itself." : {
+
+    },
+    "You can't undo this. Your old server doesn't tell Anglesite when your account has moved, so click My Account Has Moved after step 3." : {
+
+    },
     "You closed the sign-in page before finishing. Sign in when you're ready." : {
 
     },
@@ -8578,10 +8773,22 @@
     "You left %@, but Anglesite couldn't remove it from its list on this Mac." : {
 
     },
+    "You must wait 30 days before you can move your old account again." : {
+
+    },
+    "You sign in on your old server's own page, and Anglesite never sees your password. It can only read your profile and the list of accounts you follow. It signs out as soon as it has read them." : {
+
+    },
+    "You signed in as %@, not as the account you entered." : {
+
+    },
     "You signed in to another account than “%@”." : {
 
     },
     "You've used today's free Workers AI amount." : {
+
+    },
+    "Your account has moved." : {
 
     },
     "Your account's own sign-in page opens. Anglesite can then create posts, manage your site's Standard.site records, and upload their images. It can't read your messages, or change your profile, your follows, or posts you already made. The sign-in stays on this Mac, and Bluesky asks you to sign in again about every two weeks." : {
@@ -8680,6 +8887,19 @@
     "Your followers are unchanged." : {
 
     },
+    "Your followers can move to your site. Anglesite prepares your site, checks it, and then follows the same accounts for you." : {
+
+    },
+    "Your followers will move from %@ to **%@**. This new handle can't change after people follow you." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your followers will move from %1$@ to **%2$@**. This new handle can't change after people follow you."
+          }
+        }
+      }
+    },
     "Your homepage image wasn't added." : {
 
     },
@@ -8707,6 +8927,12 @@
     "Your list of moderators is unchanged." : {
 
     },
+    "Your live site doesn't list %@ as your old account yet." : {
+
+    },
+    "Your live site doesn't recognize this Mac." : {
+
+    },
     "Your new address" : {
 
     },
@@ -8729,6 +8955,18 @@
 
     },
     "Your old account" : {
+
+    },
+    "your old account" : {
+
+    },
+    "Your old account hasn't moved, and your followers are safe." : {
+
+    },
+    "Your old posts stay on your old server." : {
+
+    },
+    "Your old server doesn't answer." : {
 
     },
     "Your other DNS records are unchanged." : {
@@ -8761,6 +8999,12 @@
     "Your pages will look the same; only design or code will change." : {
 
     },
+    "Your picture, banner, bio and links replace the ones on your site's profile." : {
+
+    },
+    "Your place in the list is saved." : {
+
+    },
     "Your post is still in this window." : {
 
     },
@@ -8779,6 +9023,12 @@
     "Your signature doesn't show yet. New records can take a few hours (Google: up to 72 hours)." : {
 
     },
+    "your site" : {
+
+    },
+    "Your site can't accept followers yet." : {
+
+    },
     "Your site can't take photos yet." : {
 
     },
@@ -8791,6 +9041,9 @@
     "Your site doesn't have a followers list online yet." : {
 
     },
+    "Your site has a question for you before it can publish." : {
+
+    },
     "Your site has no files to copy yet." : {
 
     },
@@ -8801,6 +9054,9 @@
 
     },
     "Your site is published, but Anglesite couldn't turn on Markdown for Agents for %@. It needs a Cloudflare Pro plan or higher. If your plan has it, publish again." : {
+
+    },
+    "Your site is ready for the move." : {
 
     },
     "Your site is published, but Anglesite couldn't turn off Markdown for Agents for %@. It may still be on. Publish again to retry." : {
@@ -8819,6 +9075,9 @@
 
     },
     "Your site isn't on the web yet. Choose Publish Site to put it there." : {
+
+    },
+    "Your site isn't online yet, so there is no place to move to." : {
 
     },
     "Your site on this Mac is unchanged, and nothing was left on Cloudflare." : {
@@ -8955,6 +9214,9 @@
 
     },
     "^[%lld post](inflect: true) couldn't be saved." : {
+
+    },
+    "^[Follow %lld account](inflect: true) again after the move" : {
 
     },
     "claude-code-acp" : {

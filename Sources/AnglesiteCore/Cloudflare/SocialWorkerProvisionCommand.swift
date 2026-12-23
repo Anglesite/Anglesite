@@ -199,6 +199,9 @@ public actor SocialWorkerProvisionCommand {
         /// Actor IRIs of the owner's old Fediverse accounts (``MovedFromAccounts``, #2568),
         /// threaded into `AP_ALSO_KNOWN_AS` via `WorkerComposition.generateWranglerToml`.
         alsoKnownAs: [String] = [],
+        /// The bio, banner and links of the Fediverse profile (``FediverseProfile``, #2671),
+        /// threaded into `AP_PROFILE` via `WorkerComposition.generateWranglerToml`.
+        apProfile: String? = nil,
         /// Effective active dynamic `/.well-known/` route claims (#746), with owner attribution —
         /// forwarded verbatim to `DeployCommand.deploy`'s pre-build #744 collision check, the same
         /// way `DeployModel.runDeploy` threads `WorkerRouteClaims.wellKnownClaims(routeClaims)`
@@ -327,7 +330,7 @@ public actor SocialWorkerProvisionCommand {
                         cloudflareTarget: cloudflareTarget,
                         siteName: siteName, workers: composable, routeClaims: routeClaims, knownResources: resources,
                         siteURL: siteURL, displayName: displayName, apUsername: apUsername, apIcon: apIcon,
-                        alsoKnownAs: alsoKnownAs,
+                        alsoKnownAs: alsoKnownAs, apProfile: apProfile,
                         activityPubActorType: activityPubActorType, moderators: moderators,
                         keyPairSource: keyPairSource, solidOidcSigningKeySource: solidOidcSigningKeySource,
                         webdavPepperSource: webdavPepperSource, secretRunner: secretRunner,
@@ -354,7 +357,7 @@ public actor SocialWorkerProvisionCommand {
             cloudflareTarget: cloudflareTarget,
             siteName: siteName, workers: workers, routeClaims: routeClaims, knownResources: resources,
             siteURL: siteURL, displayName: displayName, apUsername: apUsername, apIcon: apIcon,
-            alsoKnownAs: alsoKnownAs, inboxCaptureEnabled: inboxCaptureEnabled,
+            alsoKnownAs: alsoKnownAs, apProfile: apProfile, inboxCaptureEnabled: inboxCaptureEnabled,
             inboxForwardEmail: inboxForwardEmail, activityPubActorType: activityPubActorType,
             moderators: moderators, experiments: experiments, mcpEnabled: mcpEnabled,
             issuesEnabled: issuesEnabled, issuesProof: issuesProof,

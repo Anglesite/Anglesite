@@ -194,6 +194,8 @@ export interface WorkerEnv extends IndieAuthEnv {
    * Unset (or unusable) means no `icon`, and every platform shows its placeholder avatar.
    * `AP_ALSO_KNOWN_AS` is a comma-joined list of the owner's old accounts, as actor IRIs (#2568) —
    * see `resolveAlsoKnownAs` below. Unset means the actor document has no `alsoKnownAs`.
+   * `AP_PROFILE` is the bio, banner and links (#2671), as one JSON object — see `resolveApProfile`
+   * below. Unset means the one-line bio and no banner or links.
    * See `WorkerComposition.generateWranglerToml` (Swift) for the binding generation.
    */
   ACTOR?: DurableObjectNamespace<ActivityPubObject>;
@@ -206,6 +208,7 @@ export interface WorkerEnv extends IndieAuthEnv {
   AP_USERNAME?: string;
   AP_ICON?: string;
   AP_ALSO_KNOWN_AS?: string;
+  AP_PROFILE?: string;
   /**
    * Solid-OIDC signing key (V-storage, identity layer for `@dwk/solid-pod`). Optional: a site
    * that hasn't provisioned Solid-OIDC has none of it bound, and every `/oidc/*` route degrades
@@ -1611,7 +1614,12 @@ export function resolvePreferredUsername(env: WorkerEnv, host: string): string {
  * `resolvePreferredUsername` takes for `AP_USERNAME`.
  */
 export function resolveApIcon(env: WorkerEnv, baseUrl: string): string | undefined {
-  const raw = env.AP_ICON?.trim();
+  return resolveImageUrl(env.AP_ICON, baseUrl);
+}
+
+/** The rules of {@link resolveApIcon}, for any picture on the actor. */
+function resolveImageUrl(value: string | undefined, baseUrl: string): string | undefined {
+  const raw = value?.trim();
   if (!raw) return undefined;
   let url: URL;
   try {
@@ -1638,11 +1646,65 @@ export function resolveAlsoKnownAs(env: WorkerEnv): string[] | undefined {
   return aliases.length > 0 ? [...new Set(aliases)] : undefined;
 }
 
+/** The most links a profile can have. Mastodon shows four; some servers allow more. */
+const MAX_PROFILE_FIELDS = 20;
+
+/**
+ * The bio, banner and links from `env.AP_PROFILE` (#2671): `{ summary, image, fields }`, where
+ * `summary` is plain text, `image` follows {@link resolveApIcon}'s rules, and each field is
+ * `{ name, value }`. The app writes it from `anglesite.json`, which can be edited by hand, and
+ * `@dwk/activitypub` throws on a bad banner or field, which would take the whole actor down. So
+ * anything unusable is left out, one part at a time.
+ */
+export function resolveApProfile(
+  env: WorkerEnv,
+  baseUrl: string,
+): Pick<ActivityPubConfig["actor"], "summary" | "image" | "fields"> {
+  let profile: Record<string, unknown>;
+  try {
+    const parsed: unknown = JSON.parse(env.AP_PROFILE ?? "{}");
+    if (typeof parsed !== "object" || parsed === null) return {};
+    profile = parsed as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+  const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+  const hasCredentials = (value: string) => {
+    if (!URL.canParse(value)) return false;
+    const { username, password } = new URL(value);
+    return username !== "" || password !== "";
+  };
+
+  const summary = text(profile.summary);
+  const image = resolveImageUrl(text(profile.image), baseUrl);
+  const fields = (Array.isArray(profile.fields) ? profile.fields : [])
+    .map((field) => ({ name: text(field?.name), value: text(field?.value) }))
+    .filter(({ name, value }) => name !== "" && value !== "" && !hasCredentials(value))
+    .slice(0, MAX_PROFILE_FIELDS);
+  return {
+    ...(summary ? { summary: bioHtml(summary) } : {}),
+    ...(image && !hasCredentials(image) ? { image } : {}),
+    ...(fields.length > 0 ? { fields } : {}),
+  };
+}
+
+/** Plain text as the HTML that a peer expects in `summary`: a blank line starts a paragraph. */
+function bioHtml(bio: string): string {
+  const escaped = bio
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+  return escaped
+    .split(/\n[ \t]*\n\s*/)
+    .map((paragraph) => `<p>${paragraph.replace(/\n/g, "<br>")}</p>`)
+    .join("");
+}
+
 /**
  * Exported for `worker.test.ts` — a pure, synchronous mapping from `env` to
  * `@dwk/activitypub`'s config shape, so the `AP_ACTOR_TYPE`/`AP_MODERATORS` wiring (V-5.1b, #907),
- * the `AP_ICON` avatar (#1771) and the `AP_ALSO_KNOWN_AS` list (#2568) are testable without
- * standing up a real Durable Object.
+ * the `AP_ICON` avatar (#1771), the `AP_ALSO_KNOWN_AS` list (#2568) and the `AP_PROFILE` text and
+ * banner (#2671) are testable without standing up a real Durable Object.
  */
 export function activityPubConfig(request: Request, env: WorkerEnv): ActivityPubConfig | null {
   if (!env.ACTOR || !env.AP_PRIVATE_KEY || !env.AP_PUBLIC_KEY) return null;
@@ -1659,6 +1721,7 @@ export function activityPubConfig(request: Request, env: WorkerEnv): ActivityPub
       // entirely when undefined.
       icon: resolveApIcon(env, baseUrl),
       alsoKnownAs: resolveAlsoKnownAs(env),
+      ...resolveApProfile(env, baseUrl),
     },
     // Only meaningful for a Group actor — @dwk/activitypub ignores this for a Person, but the
     // check here also guards against a stray AP_MODERATORS on an otherwise-Person site.

@@ -1558,6 +1558,9 @@ struct SiteWindow: View {
         }) {
             ConnectDomainSheetView(model: model.connectDomain)
         }
+        .sheet(isPresented: $bindableModel.mastodonMove.isPresented) {
+            MastodonMoveSheetView(model: model.mastodonMove)
+        }
         .sheet(isPresented: $bindableModel.buyDomain.sheetPresented) {
             BuyDomainSheetView(model: model.buyDomain)
         }
@@ -2190,7 +2193,10 @@ struct SiteWindow: View {
                         await model.ensureComponentEditorLoaded()
                     }
             } else if case .plist(let plistEditorModel) = model.activeEditor {
-                PlistEditorView(model: plistEditorModel, onDone: { model.returnToCanvas() }) { title in
+                PlistEditorView(
+                    model: plistEditorModel, onDone: { model.returnToCanvas() },
+                    onMoveFromMastodon: model.moveFromMastodonAction
+                ) { title in
                     await model.saveWebsiteTitle(title)
                 }
             } else {

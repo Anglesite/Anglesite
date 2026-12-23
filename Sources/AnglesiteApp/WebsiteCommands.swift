@@ -106,6 +106,10 @@ struct WebsiteCommands: Commands {
             Button("Moderation…") { model?.presentModeration() }
                 .disabled(model?.canOpenModeration != true)
 
+            // #2671: moves the owner's followers from an old Mastodon account to this site.
+            Button("Move from Mastodon…") { model?.mastodonMove.open() }
+                .disabled(model?.canMoveFromMastodon != true)
+
             // #2556: branded QR codes that open the site's public pages.
             Button("QR Codes…") { model?.openQRCodes() }
                 .disabled(model?.canMakeQRCode != true)

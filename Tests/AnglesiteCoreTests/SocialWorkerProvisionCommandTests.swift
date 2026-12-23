@@ -374,7 +374,7 @@ struct SocialWorkerProvisionCommandTests {
         #expect(executor.wranglerSubcommandArguments.isEmpty)
     }
 
-    @Test("threads activityPubActorType, moderators and alsoKnownAs into the deployed wrangler.toml")
+    @Test("threads activityPubActorType, moderators, alsoKnownAs and apProfile into the deployed wrangler.toml")
     func provisionsGroupActorWithModerators() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
@@ -393,7 +393,7 @@ struct SocialWorkerProvisionCommandTests {
 
         let result = await command.provision(
             siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: [activitypub],
-            alsoKnownAs: ["https://mastodon.social/users/alice"],
+            alsoKnownAs: ["https://mastodon.social/users/alice"], apProfile: #"{"summary":"Hi"}"#,
             activityPubActorType: "Group", moderators: ["https://mod.example/actor"]
         )
 
@@ -405,6 +405,7 @@ struct SocialWorkerProvisionCommandTests {
         #expect(toml.contains("AP_ACTOR_TYPE = \"Group\""))
         #expect(toml.contains("AP_MODERATORS = \"https://mod.example/actor\""))
         #expect(toml.contains("AP_ALSO_KNOWN_AS = \"https://mastodon.social/users/alice\""))
+        #expect(toml.contains(##"AP_PROFILE = "{\"summary\":\"Hi\"}""##))
     }
 
     @Test("omitting activityPubActorType leaves an ordinary Person actor, unaffected")

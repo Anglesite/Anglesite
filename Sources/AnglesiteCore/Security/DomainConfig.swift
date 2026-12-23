@@ -39,6 +39,8 @@ public struct DomainConfig: Equatable, Sendable {
     /// rules it uses. `nil` (no `typography` key) means on with every default rule, the same as
     /// the template's `scripts/typography.ts`. See ``Typography``.
     public var typography: Typography?
+    /// The bio, banner and links of the site's Fediverse profile (#2671). See ``Fediverse``.
+    public var fediverse: Fediverse?
 
     public init(
         version: Int = 1,
@@ -51,7 +53,8 @@ public struct DomainConfig: Equatable, Sendable {
         deployTarget: String? = nil,
         githubPages: GitHubPages? = nil,
         experimental: Experimental? = nil,
-        typography: Typography? = nil
+        typography: Typography? = nil,
+        fediverse: Fediverse? = nil
     ) {
         self.version = version
         self.domain = domain
@@ -64,6 +67,7 @@ public struct DomainConfig: Equatable, Sendable {
         self.githubPages = githubPages
         self.experimental = experimental
         self.typography = typography
+        self.fediverse = fediverse
     }
 
     /// The owner's declared hostname and attachment intent — replaces the `DOMAIN`/`DOMAIN_CHOICE`
@@ -319,7 +323,7 @@ public struct DomainConfig: Equatable, Sendable {
 extension DomainConfig: Codable {
     private enum CodingKeys: String, CodingKey {
         case version, domain, dns, edge, email, workers, experiments, deployTarget, githubPages, experimental
-        case typography
+        case typography, fediverse
     }
 
     public init(from decoder: Decoder) throws {
@@ -338,6 +342,8 @@ extension DomainConfig: Codable {
         // treats one it can't read as "on", so a hand-written `"typography": "off"` reads as `nil`
         // (on) instead of making `load()` throw. Not written back, so the value on disk survives.
         typography = try? container.decodeIfPresent(Typography.self, forKey: .typography)
+        // The same for a profile: a mistake in it must not hide the domain and Worker settings.
+        fediverse = try? container.decodeIfPresent(Fediverse.self, forKey: .fediverse)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -353,5 +359,6 @@ extension DomainConfig: Codable {
         try container.encodeIfPresent(githubPages, forKey: .githubPages)
         try container.encodeIfPresent(experimental, forKey: .experimental)
         try container.encodeIfPresent(typography, forKey: .typography)
+        try container.encodeIfPresent(fediverse, forKey: .fediverse)
     }
 }

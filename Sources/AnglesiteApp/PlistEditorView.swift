@@ -35,6 +35,9 @@ struct PlistEditorView: View {
     @Bindable var model: PlistEditorModel
     /// Returns the main pane to the canvas (#714 v2 slice 2's Done chrome).
     var onDone: () -> Void = {}
+    /// Opens the Move from Mastodon assistant (#2671). `nil` for a hosted community, which has no
+    /// owner's account to move.
+    var onMoveFromMastodon: (() -> Void)?
     /// Renames the site in the Sites list after its title saved; returns the error when that
     /// failed, so the field can say so (#2430).
     let onWebsiteTitleSaved: @MainActor (String) async -> (any Error)?
@@ -1399,6 +1402,10 @@ struct PlistEditorView: View {
     private var movedFromSection: some View {
         SettingsBox(title: "Moved From") {
             VStack(alignment: .leading, spacing: 8) {
+                if let onMoveFromMastodon {
+                    Button("Move from Mastodon…", action: onMoveFromMastodon)
+                        .accessibilityIdentifier(AXID.settingsMoveFromMastodon)
+                }
                 ForEach(model.movedFromAccounts, id: \.self) { account in
                     let name = PlistEditorModel.movedFromDisplayName(account)
                     HStack {
@@ -1430,7 +1437,9 @@ struct PlistEditorView: View {
                         .font(.caption)
                     if let detail = model.movedFromErrorDetail { FailureDetailsView(detail: detail) }
                 }
-                Text("Moving from Mastodon? Add your old account here, then publish your site. After that, start the move in your old account's settings. Your followers move to your site. Your old posts stay where they are.")
+                Text(onMoveFromMastodon == nil
+                    ? "Moving from Mastodon? Add your old account here, then publish your site. After that, start the move in your old account's settings. Your followers move to your site. Your old posts stay where they are."
+                    : "The assistant does the move with you. To do it by hand, add your old account here, then publish your site. After that, start the move in your old account's settings. Your old posts stay where they are.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
