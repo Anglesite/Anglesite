@@ -7,10 +7,13 @@
 #   * stale project              -> file updated; directory, user data and a process working in
 #                                   the directory survive
 #   * ANGLESITE_XCODEPROJ_CURRENT=1 -> xcodegen not run
+#   * no project yet             -> created
+#   * scheme no longer generated -> removed
 #   * xcodegen fails             -> script fails, project untouched
 #   * xcodegen writes elsewhere  -> script fails instead of reporting the project as current
 #   * xcodegen not installed     -> warns, exits 0
-#   * scripts/build-app.sh       -> regenerates once, then tells the build phases to skip
+#   * scripts/build-app.sh       -> regenerates once in place, then tells the build phases to skip
+#   * git hooks                  -> `git commit --amend` keeps the project directory
 #   * project.yml                -> no build phase calls xcodegen itself
 #
 # Runs in CI's linux-build-test lane (ci.yml): it needs only bash, coreutils, findutils, git,
@@ -34,9 +37,14 @@ repo="$tmp/repo"
 project="$repo/Anglesite.xcodeproj"
 mkdir -p "$repo/scripts" "$repo/Sources"
 cp "$SCRIPT_DIR/refresh-xcodeproj.sh" "$SCRIPT_DIR/build-app.sh" "$repo/scripts/"
+cp -R "$SCRIPT_DIR/git-hooks" "$repo/scripts/"
+rm "$repo/scripts/git-hooks/pre-commit"  # checks the app's string catalog, which isn't here
+printf '.build/\nAnglesite.xcodeproj/\n' > "$repo/.gitignore"
 echo "name: Anglesite" > "$repo/project.yml"
 echo a > "$repo/Sources/A.swift"
-git init -q "$repo"
+git init -q -b main "$repo"
+git -C "$repo" config user.email test@example.com
+git -C "$repo" config user.name "Refresh Test"
 
 # The stub's "project" is the directory name, the spec and the source list, so it differs when
 # any of the three does. Like the real xcodegen, it follows a linked spec to its directory.
@@ -70,7 +78,11 @@ runs() { if [[ -f "$calls" ]]; then grep -c run "$calls"; else echo 0; fi; }
 refresh() { (cd / && "$repo/scripts/refresh-xcodeproj.sh") > "$tmp/out" 2>&1; }
 no_scratch_left() { [[ -z "$(ls -A "$repo/.build")" ]]; }
 
-(cd "$repo" && xcodegen generate)
+# ---- No project yet ---------------------------------------------------------------------------
+
+check "no project: succeeds" refresh
+check "no project: created" grep -qx A.swift "$project/project.pbxproj"
+check "no project: no out-of-date warning" test ! -s "$tmp/out"
 mkdir -p "$project/xcuserdata"
 echo mine > "$project/xcuserdata/state"
 
@@ -86,6 +98,7 @@ check "current: scratch directory removed" no_scratch_left
 
 echo b > "$repo/Sources/B.swift"
 dir_before="$(ls -di "$project")"
+echo old > "$project/xcshareddata/xcschemes/Removed.xcscheme"
 scheme_before="$(ls -i "$project/xcshareddata/xcschemes/Anglesite.xcscheme")"
 # Stands in for a compile in flight: its working directory is the project directory.
 mkfifo "$tmp/go"
@@ -99,6 +112,8 @@ check "stale: named after the repo, not the scratch directory" grep -qx repo "$p
 check "stale: directory not replaced" test "$(ls -di "$project")" = "$dir_before"
 check "stale: unchanged file not replaced" \
   test "$(ls -i "$project/xcshareddata/xcschemes/Anglesite.xcscheme")" = "$scheme_before"
+check "stale: scheme no longer generated is removed" \
+  test ! -e "$project/xcshareddata/xcschemes/Removed.xcscheme"
 check "stale: user data kept" grep -qx mine "$project/xcuserdata/state"
 check "stale: warns" grep -q "^warning: .*out of date" "$tmp/out"
 check "stale: scratch directory removed" no_scratch_left
@@ -132,11 +147,23 @@ mv "$tmp/xcodegen.off" "$stubs/xcodegen"
 
 # ---- Callers ----------------------------------------------------------------------------------
 
+before="$(snapshot)"
 runs_before="$(runs)"
 check "build-app.sh: succeeds" bash -c 'cd "$1" && scripts/build-app.sh -scheme Anglesite build' _ "$repo"
 check "build-app.sh: regenerates once" test "$(runs)" = "$((runs_before + 1))"
+check "build-app.sh: current project untouched" test "$(snapshot)" = "$before"
 check "build-app.sh: tells the build phases to skip" \
   grep -qx "current=1 args=-scheme Anglesite build" "$tmp/xcodebuild.log"
+
+git -C "$repo" add -A
+git -C "$repo" commit -qm one
+git -C "$repo" config core.hooksPath scripts/git-hooks
+echo c > "$repo/Sources/C.swift"
+git -C "$repo" add -A
+dir_before="$(ls -di "$project")"
+check "git amend: succeeds" git -C "$repo" commit -q --amend -m two
+check "git amend: project updated by the hook" grep -qx C.swift "$project/project.pbxproj"
+check "git amend: directory not replaced" test "$(ls -di "$project")" = "$dir_before"
 
 spec="$SCRIPT_DIR/../project.yml"
 phases="$(grep -c 'name: Regenerate Xcode project' "$spec")"

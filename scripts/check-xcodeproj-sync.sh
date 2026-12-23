@@ -69,10 +69,13 @@ fi
 # The build phases run scripts/refresh-xcodeproj.sh while package targets compile, so on a project
 # that is already current it must change nothing (#2627). This is the one place that checks this
 # with the real xcodegen on a Mac; scripts/refresh-xcodeproj.test.sh uses a stub.
-inodes_before="$(ls -di Anglesite.xcodeproj "$pbxproj")"
+project_inodes() { find Anglesite.xcodeproj -exec ls -di {} + | sort -k2; }
+inodes_before="$(project_inodes)"
 ANGLESITE_XCODEPROJ_CURRENT='' scripts/refresh-xcodeproj.sh
-if [[ "$(ls -di Anglesite.xcodeproj "$pbxproj")" != "$inodes_before" ]]; then
-  echo "error: scripts/refresh-xcodeproj.sh changed a project that xcodegen had just generated." >&2
+inodes_after="$(project_inodes)"
+if [[ "$inodes_after" != "$inodes_before" ]]; then
+  echo "error: scripts/refresh-xcodeproj.sh changed a project that xcodegen had just generated:" >&2
+  diff <(echo "$inodes_before") <(echo "$inodes_after") >&2 || true
   exit 1
 fi
 

@@ -1,26 +1,25 @@
 #!/usr/bin/env bash
 #
-# The "Regenerate Xcode project" build phase of project.yml's targets: brings the gitignored
-# Anglesite.xcodeproj up to date with project.yml and Sources/ (#123) without ever removing
-# the project directory (#2627).
+# Brings the gitignored Anglesite.xcodeproj up to date with project.yml and Sources/ (#123)
+# without ever removing the project directory (#2627). Used by everything that can run while a
+# build does: the "Regenerate Xcode project" build phase of project.yml's targets, the git hooks
+# (scripts/git-hooks/regenerate-xcodeproj.sh) and scripts/build-app.sh.
 #
-# Why not just run `xcodegen generate` here: xcodegen deletes Anglesite.xcodeproj and copies a
+# Why not just run `xcodegen generate`: xcodegen deletes Anglesite.xcodeproj and copies a
 # new one into its place on every run, even when nothing changed. Xcode compiles package targets
-# with that directory as the working directory, at the same time as this phase, so each compile
-# in flight at that moment fails with "failed to determine current working directory".
+# with that directory as the working directory, so each compile in flight at that moment fails with "failed to determine current working directory".
 #
 # Instead, xcodegen runs in a scratch directory that links to everything in the repo except the
 # project. Only generated files that differ are then moved into the real project, each with a
-# rename. A current project is not touched at all, and a stale one keeps its directory.
+# rename, and shared schemes that project.yml no longer defines are removed, as xcodegen does. A
+# current project is not touched at all, and a stale one keeps its directory.
 #
-# Xcode has already read its list of files to compile when this phase runs, so a project that
-# just went stale can still fail *this* build; the next one succeeds.
-#
-# Files that xcodegen no longer generates (such as the scheme of a removed target) stay until the
-# next plain `xcodegen generate`, which the git hooks and scripts/build-app.sh run.
+# Xcode has already read its list of files to compile when the build phase runs, so a project that
+# just went stale can still fail *that* build; the next one succeeds.
 #
 # Best-effort like the other pre-build scripts: warns and continues if xcodegen isn't installed.
-# scripts/build-app.sh sets ANGLESITE_XCODEPROJ_CURRENT=1, because it has just regenerated.
+# scripts/build-app.sh sets ANGLESITE_XCODEPROJ_CURRENT=1 for the build phases, because it has
+# just run this script itself.
 
 set -euo pipefail
 
@@ -62,7 +61,19 @@ if [[ ! -f "$mirror/Anglesite.xcodeproj/project.pbxproj" ]]; then
   exit 1
 fi
 
+existed=0
+[[ ! -d "$project" ]] || existed=1
 updated=0
+
+if [[ -d "$project/xcshareddata/xcschemes" ]]; then
+  while IFS= read -r -d '' installed; do
+    if [[ ! -f "$mirror/Anglesite.xcodeproj/${installed#"$project/"}" ]]; then
+      rm -f "$installed"
+      updated=1
+    fi
+  done < <(find "$project/xcshareddata/xcschemes" -type f -print0)
+fi
+
 while IFS= read -r -d '' generated; do
   installed="$project/${generated#"$mirror/Anglesite.xcodeproj/"}"
   if ! cmp -s "$generated" "$installed"; then
@@ -72,6 +83,6 @@ while IFS= read -r -d '' generated; do
   fi
 done < <(find "$mirror/Anglesite.xcodeproj" -type f -print0)
 
-if [[ "$updated" == 1 ]]; then
-  echo "warning: Anglesite.xcodeproj was out of date and has been updated. If this build fails, build again." >&2
+if [[ "$existed" == 1 && "$updated" == 1 ]]; then
+  echo "warning: Anglesite.xcodeproj was out of date and has been updated. If a build is running and fails, build again." >&2
 fi

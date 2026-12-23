@@ -8,7 +8,7 @@
 # hooks silently, and the next build fails with a confusing
 # `error: cannot find 'X' in scope` instead of a stale-project error (#123).
 #
-# xcodegen generate is idempotent and takes ~1-2s, so running it unconditionally
+# scripts/refresh-xcodeproj.sh is idempotent and takes ~1-2s, so running it unconditionally
 # before every build removes that whole class of failure regardless of how the
 # checkout got to its current state.
 #
@@ -24,9 +24,11 @@ if ! command -v xcodegen >/dev/null 2>&1; then
   exit 1
 fi
 
-xcodegen generate --quiet
+# Not `xcodegen generate`: that deletes the project directory, which breaks another build running
+# in this checkout, such as one in Xcode (#2627).
+ANGLESITE_XCODEPROJ_CURRENT='' scripts/refresh-xcodeproj.sh
 
 # The project is current now, so the "Regenerate Xcode project" build phases can skip their own
-# check (scripts/refresh-xcodeproj.sh, #2627).
+# check.
 export ANGLESITE_XCODEPROJ_CURRENT=1
 exec xcodebuild "$@"
