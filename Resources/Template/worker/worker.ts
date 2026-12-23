@@ -22,6 +22,8 @@ import { discoverCollection, generateSlug } from "./post-type-discovery.ts";
 import {
   createActivityPub,
   ActivityPubObject,
+  resolveConfig,
+  verifyInboxSignature,
   type ActivityPubConfig,
   type ActivityPubEnv,
 } from "@dwk/activitypub";
@@ -1759,7 +1761,7 @@ export function activityPubConfig(request: Request, env: WorkerEnv): ActivityPub
   if (!env.ACTOR || !env.AP_PRIVATE_KEY || !env.AP_PUBLIC_KEY || !slug) return null;
   const baseUrl = new URL(request.url).origin;
   const isGroup = env.AP_ACTOR_TYPE === "Group";
-  return {
+  const config: ActivityPubConfig = {
     baseUrl,
     actor: {
       username: slug,
@@ -1790,6 +1792,16 @@ export function activityPubConfig(request: Request, env: WorkerEnv): ActivityPub
     // already named a shared inbox keeps it (#2684): peers that follow it still send there, and
     // `isSharedInboxDelivery` tells the two kinds of request apart.
     sharedInbox: hasSharedInbox(env),
+  };
+  const signedUrl = originalUrls.get(request);
+  if (!signedUrl) return config;
+  return {
+    ...config,
+    // An RFC 9421 signature covers the whole address that the other server sent the delivery to.
+    verifyInboxSignature: (inbox) => {
+      const { keyResolver, clockSkewSeconds, now } = resolveConfig(config);
+      return verifyInboxSignature({ ...inbox, url: signedUrl }, keyResolver, { clockSkewSeconds, now });
+    },
   };
 }
 
@@ -2042,6 +2054,9 @@ function siteOrigin(env: Pick<WorkerEnv, "SITE_URL">): string | null {
   }
 }
 
+/** The address each request had before {@link atMainAddress} moved it, for its signature. */
+const originalUrls = new WeakMap<Request, string>();
+
 /** A host only a local preview answers on: an IP address, a name without a dot, or a local name. */
 function isLocalHost(hostname: string): boolean {
   return !hostname.includes(".") || /^[\d.]+$/.test(hostname) || /\.(localhost|local)$/.test(hostname);
@@ -2081,8 +2096,9 @@ function isPageRequest(request: Request): boolean {
  * names one actor, one sign-in server and one set of posts, whichever address was used (#2688).
  *
  * `Origin` and `Referer` move too when they name the address the request came in on: a form on the
- * site's own page stays a same-site request. `Host` stays, because another server's signature
- * covers it. A WebFinger lookup for `@name@www.example.com` finds the same account.
+ * site's own page stays a same-site request. `Host` stays, and {@link originalUrls} keeps the
+ * address, because another server's signature covers them. A WebFinger lookup for
+ * `@name@www.example.com` finds the same account.
  */
 function atMainAddress(request: Request, origin: string): Request {
   const from = new URL(request.url);
@@ -2095,6 +2111,7 @@ function atMainAddress(request: Request, origin: string): Request {
     }
   }
   const moved = new Request(to.href, request);
+  originalUrls.set(moved, request.url);
   for (const name of ["origin", "referer"]) {
     const value = request.headers.get(name);
     if (value && URL.canParse(value) && new URL(value).origin === from.origin) {

@@ -173,6 +173,30 @@ ${items || "<li>No restricted posts yet.</li>"}
 }
 
 /**
+ * The post at `pathname` on this site. A post is stored under the address it was made at, so one
+ * from before the site got its own domain has another host (#2688): when no post has the exact
+ * address, the newest live one with the same path is the post. All of them are this site's.
+ */
+async function findPost(db: D1Database, origin: string, pathname: string): Promise<PostRecord | null> {
+  const store = createMicropubStore({ MICROPUB_DB: db });
+  const exact = await store.getPost(`${origin}${pathname}`);
+  if (exact) return exact;
+  // The path starts at the first "/" after the eight characters of "https://".
+  const moved = await db.prepare(
+    `SELECT url FROM posts WHERE deleted = 0 AND substr(url, instr(substr(url, 9), '/') + 8) = ?
+     ORDER BY created_at DESC LIMIT 1`,
+  ).bind(pathname).first<{ url: string }>();
+  return moved ? store.getPost(moved.url) : null;
+}
+
+/** `record` with its address on `origin`, where readers can open it (#2688). */
+function atOrigin(record: PostRecord, origin: string): PostRecord {
+  if (!URL.canParse(record.url)) return record;
+  const { pathname, search } = new URL(record.url);
+  return { ...record, url: `${origin}${pathname}${search}` };
+}
+
+/**
  * The Worker's asset-404 fallback hook: given a path that fell through static-asset serving,
  * decide whether it's a gated restricted-post permalink. Returns `null` to leave the original
  * 404 untouched (path doesn't look like a post URL, the feature isn't provisioned, the requester
@@ -190,13 +214,12 @@ export async function handleGatedFallback(
   const me = await requireReader(request, env);
   if (me === null) return forbidden(request);
 
-  const store = createMicropubStore({ MICROPUB_DB: env.MICROPUB_DB });
   const origin = new URL(request.url).origin;
-  const record = await store.getPost(`${origin}${pathname}`);
+  const record = await findPost(env.MICROPUB_DB, origin, pathname);
   if (!record || record.deleted) return null;
   if (record.properties.visibility?.[0] !== "contacts") return null;
 
-  return renderGatedPermalink(record, request.method);
+  return renderGatedPermalink(atOrigin(record, origin), request.method);
 }
 
 /** `GET /contacts/feed`: the private h-feed, gated the same way as a permalink. */
@@ -221,5 +244,6 @@ export async function handlePrivateFeed(request: Request, env: GatedContentEnv):
       },
     },
   );
-  return renderPrivateFeed(records, request.method);
+  const origin = new URL(request.url).origin;
+  return renderPrivateFeed(records.map((record) => atOrigin(record, origin)), request.method);
 }

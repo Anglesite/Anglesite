@@ -78,9 +78,13 @@ public enum MainAddressAudit {
         let otherLanding = (mainIsWWW ? landing : wwwLanding)?.lowercased()
 
         if let mainLanding, mainLanding != main {
+            // The site's Worker sends a page request on its other address to the main one (#2688), so
+            // a main address that leads back there makes a loop.
+            let loop = mainLanding == other
+                ? " Until then, signing in with your site's address can fail, because each address sends the browser to the other." : ""
             return [finding(
                 title: "Main address leads somewhere else",
-                detail: "Your site's main address is \(main), and its links use it, but \(main) sends visitors to \(mainLanding). Remove that redirect where you manage the domain.")]
+                detail: "Your site's main address is \(main), and its links use it, but \(main) sends visitors to \(mainLanding). Remove that redirect where you manage the domain.\(loop)")]
         }
         guard let otherLanding, otherLanding != main else { return [] }
         if otherLanding == other {

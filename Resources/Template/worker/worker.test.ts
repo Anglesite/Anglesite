@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { createIndieAuthStore, type AuthorizationRequest } from "@dwk/indieauth";
+import { signRequest, signRequestRfc9421 } from "@dwk/activitypub";
 import { generateSigningJwk, type SolidOidcAuthorizationRequest } from "@dwk/solid-oidc";
 import { beforeEach, expect, test } from "vitest";
 import {
@@ -1981,6 +1982,47 @@ test("one identity: a post sent to another address lands in the one outbox (#268
     .toBe("https://owner.example/users/site");
 });
 
+test("one identity: a signed delivery to another address is accepted, in both signature formats (#2688)", async () => {
+  const peer = "https://peer.example/users/bo";
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () => Response.json({
+    id: peer,
+    type: "Person",
+    inbox: `${peer}/inbox`,
+    publicKey: { id: `${peer}#main-key`, owner: peer, publicKeyPem: testEnv.AP_PUBLIC_KEY },
+  }, { headers: { "content-type": "application/activity+json" } })) as typeof fetch;
+  try {
+    const sharedInboxEnv = { ...testEnv, AP_SHARED_INBOX: "true" } as WorkerEnv;
+    for (const origin of ["https://owner.example", ...otherOrigins]) {
+      for (const sign of [signRequest, signRequestRfc9421]) {
+        for (const path of ["/users/site/inbox", "/inbox"]) {
+          const body = new TextEncoder().encode(JSON.stringify({
+            "@context": "https://www.w3.org/ns/activitystreams",
+            id: `https://peer.example/likes/${crypto.randomUUID()}`,
+            type: "Like",
+            actor: peer,
+            object: "https://owner.example/users/site",
+          }));
+          const signed = await sign(`${origin}${path}`, body, {
+            keyId: `${peer}#main-key`,
+            privateKeyPem: testEnv.AP_PRIVATE_KEY!,
+          });
+          const deliver = (sent: Uint8Array) => worker.fetch(
+            new Request(`${origin}${path}`, { method: "POST", headers: signed.headers, body: sent }),
+            sharedInboxEnv,
+            createExecutionContext(),
+          );
+          expect((await deliver(body)).status, `${sign.name} ${origin}${path}`).toBe(202);
+          const changed = new TextEncoder().encode(new TextDecoder().decode(body).replace("Like", "Follow"));
+          expect((await deliver(changed)).status, `changed: ${sign.name} ${origin}${path}`).toBe(401);
+        }
+      }
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("one identity: a page goes to the main address, by a redirect that no browser keeps (#2688)", async () => {
   const page = { headers: { accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8" } };
   for (const origin of otherOrigins) {
@@ -3246,6 +3288,40 @@ test("gated permalink fallback: unrelated 404s are untouched, plausible post URL
     );
     expect(removed.status, slug).toBe(403);
   }
+});
+
+test("read gate: a post from before the site got its domain is at the same path on the domain (#2688)", async () => {
+  const store = createMicropubStore({ MICROPUB_DB: testEnv.MICROPUB_DB! });
+  const insert = (url: string, name: string, now: number) => store.insertPost({
+    url, type: "h-entry", properties: { name: [name], visibility: ["contacts"] }, now,
+  });
+  await insert("https://my-site.me.workers.dev/notes/moved-post", "Made on workers.dev", 2_000);
+  await insert("https://my-site.me.workers.dev/notes/reused-path", "The older one", 2_000);
+  await insert("https://owner.example/notes/reused-path", "The newer one", 3_000);
+  await testEnv.SOCIAL_KV!.put("contacts:allowlist", JSON.stringify(["alice.example"]));
+  const headers = { Cookie: await sessionCookieFor("https://alice.example/") };
+  const read = (path: string, init: RequestInit = { headers }) => worker.fetch(
+    new Request(`https://owner.example${path}`, init),
+    { ...testEnv, ASSETS: assetsAlways404() },
+    createExecutionContext(),
+  );
+
+  const moved = await read("/notes/moved-post");
+  expect(moved.status).toBe(200);
+  const page = await moved.text();
+  expect(page).toContain("Made on workers.dev");
+  expect(page).toContain('class="u-url" href="https://owner.example/notes/moved-post"');
+  expect(await (await read("/notes/reused-path")).text()).toContain("The newer one");
+  expect((await read("/notes/moved")).status).toBe(404);
+  expect((await read("/notes/moved-post", {})).status).toBe(403);
+
+  const feed = await (await read("/contacts/feed")).text();
+  expect(feed).toContain('href="https://owner.example/notes/moved-post"');
+  expect(feed).not.toContain("workers.dev/notes");
+
+  // A deleted post stays deleted, also when an older one has its path.
+  await store.setDeleted("https://owner.example/notes/reused-path", true, 4_000);
+  expect((await read("/notes/reused-path")).status).toBe(404);
 });
 
 // --- MCP server endpoint (#1576) ----------------------------------------------------------
