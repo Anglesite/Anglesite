@@ -4,7 +4,7 @@ import Foundation
 /// ``DomainResolutionAudit`` and ``TLSCertificateAudit``.
 ///
 /// The main address is the domain the owner declared in `anglesite.json`, or its `www.` form when
-/// that is the address the site's own links use (``mainAddress(domain:config:)``).
+/// that is the address the site's own links use (`mainAddress(domain:config:)`).
 ///
 /// Every finding is `.informational`: Anglesite sets up no redirects between addresses, and the
 /// switch to `https` has its own command.
@@ -15,9 +15,14 @@ public enum MainAddressAudit {
     /// that address can still be another website.
     ///
     /// - Parameters:
+    ///   - declared: The site's `anglesite.json`.
+    ///   - live: The zone's settings, as Cloudflare gave them.
     ///   - domain: The declared domain, which is also its Cloudflare zone's name.
     ///   - www: Whether `www.<domain>` resolves. When it doesn't there is no second address to
     ///     check, and ``DomainResolutionAudit`` reports it.
+    ///   - sourceDirectory: The site's `Source/` directory, for its published address.
+    ///   - landingProbe: Follows an address to the one it ends on.
+    ///   - certificateProbe: Reads the certificate of the `www.` address.
     public static func findings(
         declared: DomainConfig, live: CloudflareZoneState, domain: String, www: DomainResolutionResult,
         sourceDirectory: URL, landingProbe: any LandingAddressProbing, certificateProbe: any TLSCertificateProbing
