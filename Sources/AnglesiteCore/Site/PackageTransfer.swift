@@ -19,6 +19,10 @@ public enum PackageTransfer {
         /// package (#2674). `found` is the name of an Astro config file that the folder has in its
         /// place, for example `astro.config.mjs`, or `nil` when it has none.
         case missingAstroConfig(URL, found: String?)
+        /// The chosen import source isn't a site Anglesite made, and has its own files at these
+        /// `paths`, where Anglesite keeps files of its own. Site-open sync and the publish check
+        /// (``AppOwnedScriptsGate``) would replace them with the app's (#2674).
+        case ownFilesAtAppPaths(URL, paths: [String])
 
         /// Legible messages so the export NSAlert / import ImportError show a real reason rather
         /// than a raw "error 1" (parity with `AnglesitePackage.PackageError`, #259).
@@ -32,6 +36,8 @@ public enum PackageTransfer {
                 return "The folder has \(found), but Anglesite reads only astro.config.ts. Rename the file to astro.config.ts, then import the folder again."
             case .missingAstroConfig(_, found: nil):
                 return "The folder has no astro.config.ts file, so it isn't the main folder of an Astro site."
+            case .ownFilesAtAppPaths(_, let paths):
+                return "Anglesite keeps files of its own at these paths, and would replace the site's: \(paths.joined(separator: ", ")). Rename the site's files, and change the imports that use them. Then import the folder again."
             }
         }
     }
@@ -47,12 +53,26 @@ public enum PackageTransfer {
     /// Checks that `sourceDir` is a site that Anglesite can open once it is imported. Import calls
     /// this first; the app also calls it before it asks where to save the package.
     ///
+    /// A folder with no `.site-config` is a site that Anglesite didn't make. Opening it brings in
+    /// the app-owned `scripts/` and `src/lib/` files, and a file already at one of those paths
+    /// would be "restored" to the app's copy: right for a changed copy of the app's file, but here
+    /// it is the owner's own code. The publish check pins the same paths, so the two can't both
+    /// stay, and the folder is refused. A folder that has a `.site-config` is taken as one of
+    /// Anglesite's, whose older copies the sync is there to refresh.
+    ///
     /// - Parameters:
     ///   - sourceDir: The folder the owner chose.
+    ///   - templateDirectory: The app's template, which says which paths are the app's. With
+    ///     `nil` that check is skipped, as site-open sync is.
     ///   - fileManager: The file manager to look with.
-    /// - Throws: ``TransferError/sourceNotADirectory(_:)`` or
-    ///   ``TransferError/missingAstroConfig(_:found:)``.
-    public static func checkImportable(_ sourceDir: URL, fileManager: FileManager = .default) throws {
+    /// - Throws: ``TransferError/sourceNotADirectory(_:)``,
+    ///   ``TransferError/missingAstroConfig(_:found:)`` or
+    ///   ``TransferError/ownFilesAtAppPaths(_:paths:)``.
+    public static func checkImportable(
+        _ sourceDir: URL,
+        templateDirectory: URL? = TemplateRuntime.resolve().url,
+        fileManager: FileManager = .default
+    ) throws {
         var isDir: ObjCBool = false
         guard fileManager.fileExists(atPath: sourceDir.path, isDirectory: &isDir), isDir.boolValue else {
             throw TransferError.sourceNotADirectory(sourceDir)
@@ -62,6 +82,14 @@ public enum PackageTransfer {
         }
         guard has(astroConfigName) else {
             throw TransferError.missingAstroConfig(sourceDir, found: renamableAstroConfigNames.first(where: has))
+        }
+        guard !has(WebsiteAnalyticsAsset.configRelativePath), let templateDirectory else { return }
+        let comparison = AppOwnedScriptsGate.verify(
+            sourceDirectory: sourceDir, pins: AppOwnedScriptsGate.pins(templateDirectory: templateDirectory))
+        // A path that exists but can't be read counts too: what is there is still the owner's.
+        let ownPaths = comparison.modifiedPaths + comparison.missingPaths.filter(has)
+        guard ownPaths.isEmpty else {
+            throw TransferError.ownFilesAtAppPaths(sourceDir, paths: ownPaths.sorted())
         }
     }
 
@@ -76,6 +104,8 @@ public enum PackageTransfer {
     ///   - displayName: The site's name, for the marker and for a new `.site-config`.
     ///   - language: The `LANG` of a new `.site-config`; defaults to this computer's language, as
     ///     for a new site.
+    ///   - templateDirectory: The app's template, for
+    ///     ``checkImportable(_:templateDirectory:fileManager:)``.
     ///   - fileManager: The file manager to copy with.
     /// - Returns: The new package.
     /// - Throws: A ``TransferError`` before anything is made, or the error of a failed copy or
@@ -86,9 +116,10 @@ public enum PackageTransfer {
         toPackageAt packageURL: URL,
         displayName: String,
         language: String = SiteLanguageAsset.hostLanguageTag(),
+        templateDirectory: URL? = TemplateRuntime.resolve().url,
         fileManager: FileManager = .default
     ) throws -> AnglesitePackage {
-        try checkImportable(sourceDir, fileManager: fileManager)
+        try checkImportable(sourceDir, templateDirectory: templateDirectory, fileManager: fileManager)
         guard !fileManager.fileExists(atPath: packageURL.path) else {
             throw TransferError.destinationExists(packageURL)
         }

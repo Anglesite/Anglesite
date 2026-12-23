@@ -42,21 +42,31 @@ enum SiteActions {
                     error: underlying)
             case .importFolder:
                 // Say what is wrong with the folder, not just that import failed (#2674). The file
-                // name goes in Show Details, with the rest of the reason.
-                if case .missingAstroConfig(_, let found)? = underlying as? PackageTransfer.TransferError {
+                // names go in Show Details, with the rest of the reason.
+                let safe = String(localized: "The folder you chose is unchanged.")
+                switch underlying as? PackageTransfer.TransferError {
+                case .missingAstroConfig(_, found: nil):
                     return OwnerFacingCopy.failure(
-                        found == nil
-                            ? String(localized: "“\(folderName)” doesn't hold a site that Anglesite can open.")
-                            : String(localized: "Anglesite can't open “\(folderName)” yet, because its settings file needs a different name."),
-                        safe: String(localized: "The folder you chose is unchanged."),
-                        next: found == nil
-                            ? String(localized: "Choose the main folder of the site.")
-                            : String(localized: "Show Details names the file. Rename it, then import the folder again."),
+                        String(localized: "“\(folderName)” doesn't hold a site that Anglesite can open."),
+                        safe: safe, next: String(localized: "Choose the main folder of the site."), error: underlying)
+                case .missingAstroConfig:
+                    return OwnerFacingCopy.failure(
+                        String(localized: "Anglesite can't open “\(folderName)” yet, because its settings file needs a different name."),
+                        safe: safe,
+                        next: String(localized: "Show Details names the file. Rename it, then import the folder again."),
                         error: underlying)
+                case .ownFilesAtAppPaths:
+                    return OwnerFacingCopy.failure(
+                        String(localized: "Anglesite can't import “\(folderName)” yet, because some of its files have the same names as files that Anglesite uses."),
+                        safe: safe,
+                        next: String(localized: "Show Details names the files. Rename them, then import the folder again."),
+                        error: underlying)
+                case .sourceNotADirectory, .destinationExists, nil:
+                    break
                 }
                 return OwnerFacingCopy.failure(
                     String(localized: "Anglesite couldn't import “\(folderName)”."),
-                    safe: String(localized: "The folder you chose is unchanged."),
+                    safe: safe,
                     next: String(localized: "Check that it is an Anglesite site folder, then try again."),
                     error: underlying)
             }
@@ -308,7 +318,7 @@ enum SiteActions {
         picker.canChooseFiles = false
         picker.allowsMultipleSelection = false
         picker.prompt = String(localized: "Choose")
-        picker.message = String(localized: "Choose an existing Anglesite site folder to import.")
+        picker.message = String(localized: "Choose the main folder of the site to import.")
         guard picker.runModal() == .OK, let sourceDir = picker.url else { return nil }
 
         // Refuse a folder that could never open before the owner names and places a package (#2674).

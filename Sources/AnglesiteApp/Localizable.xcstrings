@@ -838,6 +838,9 @@
     "Anglesite can't find %@ in your Cloudflare account." : {
 
     },
+    "Anglesite can't import “%@” yet, because some of its files have the same names as files that Anglesite uses." : {
+
+    },
     "Anglesite can't keep this site's add-ons up to date automatically." : {
 
     },
@@ -2506,9 +2509,6 @@
     "Choose an Anglesite site package." : {
 
     },
-    "Choose an existing Anglesite site folder to import." : {
-
-    },
     "Choose an image file to replace this image" : {
       "comment" : "Block editor notice: the file dropped on an image is not an image."
     },
@@ -2525,6 +2525,9 @@
 
     },
     "Choose the image again, or pick a different file." : {
+
+    },
+    "Choose the main folder of the site to import." : {
 
     },
     "Choose the main folder of the site." : {
@@ -6967,6 +6970,9 @@
 
     },
     "Show Details names the file. Rename it, then import the folder again." : {
+
+    },
+    "Show Details names the files. Rename them, then import the folder again." : {
 
     },
     "Show Details names the redirect. Fix it, then save again." : {

@@ -33,8 +33,8 @@ struct SiteActionsErrorCopyTests {
         #expect(error.failure.detail != nil)
     }
 
-    @Test("a folder that isn't a site, or names its settings file differently, says so (#2674)")
-    func importMissingAstroConfigCopy() {
+    @Test("a folder that import refuses says why, with the file names under Show Details (#2674)")
+    func importRefusalCopy() {
         let folder = URL(fileURLWithPath: "/Users/owner/Blog", isDirectory: true)
         func failure(found: String?) -> OwnerFacingCopy.Failure {
             SiteActions.ImportError(
@@ -53,6 +53,15 @@ struct SiteActionsErrorCopyTests {
         #expect(renamable.summary
             == "Anglesite can't open “Blog” yet, because its settings file needs a different name. The folder you chose is unchanged. Show Details names the file. Rename it, then import the folder again.")
         #expect(renamable.detail?.contains("astro.config.mjs") == true)
+
+        let ownFiles = SiteActions.ImportError(
+            folderName: "Blog",
+            underlying: PackageTransfer.TransferError.ownFilesAtAppPaths(folder, paths: ["src/lib/tags.ts"]),
+            action: .importFolder
+        ).failure
+        #expect(ownFiles.summary
+            == "Anglesite can't import “Blog” yet, because some of its files have the same names as files that Anglesite uses. The folder you chose is unchanged. Show Details names the files. Rename them, then import the folder again.")
+        #expect(ownFiles.detail?.contains("src/lib/tags.ts") == true)
     }
 
     @Test("choosing a different site during re-authorization says so, with no detail")
