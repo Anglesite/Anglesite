@@ -22,6 +22,8 @@ import { discoverCollection, generateSlug } from "./post-type-discovery.ts";
 import {
   createActivityPub,
   ActivityPubObject,
+  resolveConfig,
+  verifyInboxSignature,
   type ActivityPubConfig,
   type ActivityPubEnv,
 } from "@dwk/activitypub";
@@ -1759,7 +1761,7 @@ export function activityPubConfig(request: Request, env: WorkerEnv): ActivityPub
   if (!env.ACTOR || !env.AP_PRIVATE_KEY || !env.AP_PUBLIC_KEY || !slug) return null;
   const baseUrl = new URL(request.url).origin;
   const isGroup = env.AP_ACTOR_TYPE === "Group";
-  return {
+  const config: ActivityPubConfig = {
     baseUrl,
     actor: {
       username: slug,
@@ -1790,6 +1792,16 @@ export function activityPubConfig(request: Request, env: WorkerEnv): ActivityPub
     // already named a shared inbox keeps it (#2684): peers that follow it still send there, and
     // `isSharedInboxDelivery` tells the two kinds of request apart.
     sharedInbox: hasSharedInbox(env),
+  };
+  const signedUrl = originalUrls.get(request);
+  if (!signedUrl) return config;
+  return {
+    ...config,
+    // An RFC 9421 signature covers the whole address that the other server sent the delivery to.
+    verifyInboxSignature: (inbox) => {
+      const { keyResolver, clockSkewSeconds, now } = resolveConfig(config);
+      return verifyInboxSignature({ ...inbox, url: signedUrl }, keyResolver, { clockSkewSeconds, now });
+    },
   };
 }
 
@@ -2033,13 +2045,81 @@ function websubConfig(origin: string): WebSubConfig {
  * then silently never fan out to. Failing the hub route closed here keeps both sides of the same
  * feature agreeing on what "provisioned" means.
  */
-function siteOrigin(env: WorkerEnv): string | null {
+function siteOrigin(env: Pick<WorkerEnv, "SITE_URL">): string | null {
   if (!env.SITE_URL) return null;
   try {
     return new URL(env.SITE_URL).origin;
   } catch {
     return null;
   }
+}
+
+/** The address each request had before {@link atMainAddress} moved it, for its signature. */
+const originalUrls = new WeakMap<Request, string>();
+
+/** A host only a local preview answers on: an IP address, a name without a dot, or a local name. */
+function isLocalHost(hostname: string): boolean {
+  return !hostname.includes(".") || /^[\d.]+$/.test(hostname) || /\.(localhost|local)$/.test(hostname);
+}
+
+/**
+ * The Solid pod, its WebDAV mount and its sign-in. The pod's files are stored under the address
+ * they were saved at, so {@link atMainAddress} would hide those of a site that later got a domain.
+ */
+const POD_PATHS = /^\/(?:pod|dav|dav-credentials|oidc)(?:\/|$)|^\/\.well-known\/openid-configuration$/;
+
+/**
+ * The site's main origin, when `request` came in on another address that this Worker also answers
+ * on, such as `www.` or `workers.dev` (#2688). `null` when the request needs no change.
+ *
+ * A `workers.dev` main address is a temporary one. Until the first publish after a site gets its own
+ * domain, `SITE_URL` still has it, and people who find the site on its domain must not be sent back.
+ */
+export function otherAddressMainOrigin(request: Request, env: Pick<WorkerEnv, "SITE_URL">): string | null {
+  const origin = siteOrigin(env);
+  const url = new URL(request.url);
+  if (!origin || url.origin === origin || isLocalHost(url.hostname) || POD_PATHS.test(url.pathname)) return null;
+  const main = new URL(origin).hostname;
+  return main.endsWith(".workers.dev") || isLocalHost(main) ? null : origin;
+}
+
+/** Whether a browser asks for a page to show, and not a script or another server for data. */
+function isPageRequest(request: Request): boolean {
+  if (request.method !== "GET" && request.method !== "HEAD") return false;
+  const accept = request.headers.get("accept") ?? "";
+  // Mastodon names HTML as its last choice when it asks for an actor or a post.
+  return accept.includes("text/html") && !/application\/(?:activity|ld)\+json/.test(accept);
+}
+
+/**
+ * `request` as if it had been sent to `origin`, the site's main address, so that every handler
+ * names one actor, one sign-in server and one set of posts, whichever address was used (#2688).
+ *
+ * `Origin` and `Referer` move too when they name the address the request came in on: a form on the
+ * site's own page stays a same-site request. `Host` stays, and {@link originalUrls} keeps the
+ * address, because another server's signature covers them. A WebFinger lookup for
+ * `@name@www.example.com` finds the same account.
+ */
+function atMainAddress(request: Request, origin: string): Request {
+  const from = new URL(request.url);
+  const to = new URL(`${origin}${from.pathname}${from.search}`);
+  if (to.pathname === "/.well-known/webfinger") {
+    const resource = to.searchParams.get("resource");
+    const at = resource?.lastIndexOf("@") ?? -1;
+    if (resource && /^acct:/i.test(resource) && at > 0 && resource.slice(at + 1).toLowerCase() === from.host) {
+      to.searchParams.set("resource", `${resource.slice(0, at)}@${to.host}`);
+    }
+  }
+  const moved = new Request(to.href, request);
+  originalUrls.set(moved, request.url);
+  for (const name of ["origin", "referer"]) {
+    const value = request.headers.get(name);
+    if (value && URL.canParse(value) && new URL(value).origin === from.origin) {
+      const { pathname, search } = new URL(value);
+      moved.headers.set(name, name === "origin" ? origin : `${origin}${pathname}${search}`);
+    }
+  }
+  return moved;
 }
 
 /**
@@ -2732,8 +2812,8 @@ function isWellKnownNamespace(pathname: string): boolean {
 const RUNNING_EXPERIMENT = (experimentsArtifact as ExperimentsArtifact).experiment;
 
 export default {
-  async fetch(request: Request, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
-    const url = new URL(request.url);
+  async fetch(incoming: Request, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
+    const url = new URL(incoming.url);
     const pathname = url.pathname;
 
     // Malformed percent-encoding can't name any claimed route or asset; answer plainly instead
@@ -2747,6 +2827,19 @@ export default {
     if (decoded === null) {
       return notFound();
     }
+
+    // One site, one identity (#2688): a request on another of the site's addresses is answered as
+    // the main one. A page goes there instead, so sign-in cookies and forms stay on one address.
+    // The redirect is temporary, because the main address can change. Pages that are static files
+    // don't get here: they are served first, and their canonical link names the main address.
+    const mainOrigin = otherAddressMainOrigin(incoming, env);
+    if (mainOrigin && isPageRequest(incoming)) {
+      return new Response(null, {
+        status: 307,
+        headers: { location: `${mainOrigin}${pathname}${url.search}`, "cache-control": "no-store" },
+      });
+    }
+    const request = mainOrigin ? atMainAddress(incoming, mainOrigin) : incoming;
 
     // Experiment assignment + serving (#1270 slice 1): a request on the running experiment's own
     // page is fully owned by this branch — it never reaches ROUTES or asset-first serving.

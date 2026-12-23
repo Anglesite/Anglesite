@@ -79,6 +79,18 @@ hostname as `preferredUsername` when no override is set. A site previewing on
 belonging to the origin (well-known design §"Origins and aliases"); the handle becomes
 permanent only at first federation on the production domain (below).
 
+*Amended 2026-12-23 (#2688): the origin is the site's main address, `SITE_URL`, and not the address of
+the request.* One Worker can also answer on `www.` and `workers.dev`, and each of those had an actor
+and an IndieAuth server of its own. The Worker now answers a request on any of them as the main address,
+and sends a page there with a temporary redirect. `acct:<name>@www.example.com` finds the same actor.
+Three kinds of request keep the address they came in on:
+
+- a request in a local preview;
+- every request while `SITE_URL` is a `workers.dev` address. A site has that until the first publish
+  after its own domain is attached, so the domain must not lead back to it;
+- a request to the Solid pod, its WebDAV mount or its sign-in, because the pod's files are stored under
+  the address they were saved at.
+
 ### Owner-chosen username, mutable only before first federation
 
 The owner may replace the username half (keeping the domain half fixed — it *is* the
