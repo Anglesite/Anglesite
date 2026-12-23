@@ -181,7 +181,9 @@ enum OwnerFacingCopy {
                 happened: String(localized: "Anglesite couldn't reach Cloudflare to start the preview."),
                 safe: safe,
                 next: String(localized: "Check your connection, then try again."))
-        case .couldNotStart:
+        case .couldNotStart, .imageDownloadFailed:
+            // The Mac app never downloads its image (it ships in the bundle), so the second kind
+            // is here only to keep the switch exhaustive.
             summary = OwnerPhrasing.compose(
                 happened: String(localized: "Anglesite couldn't start the preview."),
                 safe: safe,

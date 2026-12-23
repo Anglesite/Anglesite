@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 #
-# Build the Cloudflare/shared Anglesite dev-server OCI image (issue #62).
+# Build the shared Anglesite dev-server OCI image: Cloudflare Sandbox (issue #62) and the Linux
+# app (#1291) both run it.
 #
 # This script uses the lowercase container/ build context. It is not the active
 # macOS app-bundled image path; use scripts/vendor-container-image.sh for the
 # Apple Containerization image that becomes Resources/container-image/.
 #
-# This path remains for the Cloudflare Sandbox / remote-runtime image pipeline.
+# This path serves the Cloudflare Sandbox / remote-runtime pipeline and the image the packaged
+# Linux app downloads on first start. Each app release pins one pushed digest, so make a push
+# part of preparing a Linux release (container/README.md, "One digest per app release").
 # Node is pinned to scripts/node-version.txt; git, the Astro/site toolchain, and
 # the MCP sidecar runtime is baked in; the template's dependency closure
 # is pre-installed so cold starts skip npm ci (design §5b).
@@ -18,9 +21,9 @@
 # Env overrides:
 #   IMAGE_REPO            registry repo (default: ghcr.io/anglesite/anglesite-devserver)
 #   IMAGE_TAG            human tag    (default: dev)
-#   PLATFORM             build arch   (default: linux/arm64). Set linux/amd64 for the
-#                        Cloudflare substrate (CF Containers are amd64-only), or a
-#                        comma list "linux/amd64,linux/arm64" for a multi-arch manifest.
+#   PLATFORM             build arch   (default: linux/arm64 for a local build,
+#                        linux/amd64,linux/arm64 with --push). A pushed digest needs both:
+#                        Cloudflare Containers are amd64-only, and Linux desktops are either.
 #   ANGLESITE_SIDECAR_SRC sidecar checkout (default: ../anglesite-skills sibling)
 #   ANGLESITE_PLUGIN_SRC  legacy alias for ANGLESITE_SIDECAR_SRC
 #
@@ -38,16 +41,20 @@ set -euo pipefail
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO_ROOT=$(cd "$SCRIPT_DIR/.." && pwd)
 CONTAINER_DIR="$REPO_ROOT/container"
-# shellcheck source=SCRIPTDIR/lib/sidecar-manifests.sh
-source "$SCRIPT_DIR/lib/sidecar-manifests.sh"
+# Also brings in sidecar-manifests.sh. Used here for MIN_SIDECAR_VERSION and its check.
+# shellcheck source=SCRIPTDIR/lib/stage-dev-image-context.sh
+source "$SCRIPT_DIR/lib/stage-dev-image-context.sh"
 VERSION_FILE="$SCRIPT_DIR/node-version.txt"
 
 IMAGE_REPO="${IMAGE_REPO:-ghcr.io/anglesite/anglesite-devserver}"
 IMAGE_TAG="${IMAGE_TAG:-dev}"
-PLATFORM="${PLATFORM:-linux/arm64}"
 
 PUSH=0
 [[ "${1:-}" == "--push" ]] && PUSH=1
+
+DEFAULT_PLATFORM="linux/arm64"
+[[ $PUSH -eq 1 ]] && DEFAULT_PLATFORM="linux/amd64,linux/arm64"
+PLATFORM="${PLATFORM:-$DEFAULT_PLATFORM}"
 
 # buildx can only --load a single-platform image into the local store. A multi-arch
 # (comma-separated) PLATFORM must be pushed straight to the registry.
@@ -69,6 +76,7 @@ SIDECAR_SRC="${ANGLESITE_SIDECAR_SRC:-${ANGLESITE_PLUGIN_SRC:-$DEFAULT_SRC}}"
     || { echo "$SIDECAR_SRC is this app checkout, not the MCP sidecar (set ANGLESITE_SIDECAR_SRC to an anglesite-skills checkout)" >&2; exit 1; }
 [[ -f "$SIDECAR_SRC/server/index.mjs" && -f "$SIDECAR_SRC/package.json" ]] \
     || { echo "$SIDECAR_SRC is not an Anglesite MCP sidecar (need server/index.mjs and package.json)" >&2; exit 1; }
+require_min_sidecar_version "$SIDECAR_SRC" "$MIN_SIDECAR_VERSION"
 TEMPLATE_DIR="$REPO_ROOT/Resources/Template"
 [[ -f "$TEMPLATE_DIR/package.json" ]] \
     || { echo "template manifests missing under $TEMPLATE_DIR" >&2; exit 1; }
@@ -107,6 +115,8 @@ cp "$TEMPLATE_DIR/package.json" "$CTX/template/"
 # ---- Build --------------------------------------------------------------------
 IMAGE_REF="${IMAGE_REPO}:${IMAGE_TAG}"
 META="$CTX/metadata.json"
+# The app commit this image was built from ("-dirty" when the checkout has local changes).
+REVISION=$(git -C "$REPO_ROOT" describe --always --dirty --abbrev=12 --exclude '*')
 OUTPUT="--load"
 [[ $PUSH -eq 1 ]] && OUTPUT="--push"
 
@@ -115,13 +125,18 @@ BUILD_ARGS=(
     --platform "$PLATFORM"
     --build-arg "NODE_VERSION=$NODE_VERSION"
     --tag "$IMAGE_REF"
+    --label "org.opencontainers.image.source=https://github.com/Anglesite/Anglesite"
+    --label "org.opencontainers.image.revision=$REVISION"
     --metadata-file "$META"
     "$OUTPUT"
 )
 # Provenance attestations make a --push emit an OCI *index* manifest that both Apple
 # `container` and Cloudflare image pull can reject as an unexpected multi-arch image.
 # Strip them on push only; a local --load build keeps its (harmless) default metadata.
-[[ $PUSH -eq 1 ]] && BUILD_ARGS+=(--provenance=false)
+# A push also gets a tag of its own. $IMAGE_TAG moves with the next push, and a digest that no
+# tag names is easy to delete by mistake in a registry clean-up, while a released app still
+# downloads it (#1291).
+[[ $PUSH -eq 1 ]] && BUILD_ARGS+=(--provenance=false --tag "${IMAGE_REPO}:app-${REVISION}")
 
 echo "==> Building $IMAGE_REF for $PLATFORM (Node v$NODE_VERSION)"
 docker buildx build "${BUILD_ARGS[@]}" "$CTX"
@@ -150,7 +165,7 @@ if [[ $PUSH -eq 1 ]]; then
         echo "${IMAGE_REPO}@${DIGEST}" > "$DIGEST_FILE"
         echo
         echo "Wrote pinned reference to $DIGEST_FILE"
-        echo "Run scripts/pin-cloudflare-canonical-image.sh to update Dockerfile.cloudflare."
+        echo "Run scripts/pin-cloudflare-canonical-image.sh to update the Linux app's pin and Dockerfile.cloudflare."
     else
         echo >&2
         echo "warning: no digest resolved from buildx metadata; container/CANONICAL_IMAGE_DIGEST not written" >&2

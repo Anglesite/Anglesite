@@ -15,7 +15,8 @@ import CWebKitGTK
 /// composes.
 ///
 /// Usage: `anglesite-linux [path/to/Site.anglesite]`, or open a package from the header-bar
-/// button. Requires podman and a loaded `localhost/anglesite-dev:latest` image.
+/// button. Requires podman; the first start downloads the container image this build pins
+/// (`LinuxDevImagePin`), or runs a developer's own `scripts/build-podman-image.sh` build.
 @main
 struct AnglesiteLinuxApp: App {
     /// What the window shows. `.ready`'s payload feeds `PreviewWebView` directly.
@@ -31,6 +32,9 @@ struct AnglesiteLinuxApp: App {
     let model = ShellModel()
     let engineSource = ShellModel.engineSource()
     @State private var status: PreviewStatus = .noSite
+    /// Whether the current open is waiting for the container image to download. Separate from
+    /// `status` because the two arrive on different tasks, in no fixed order.
+    @State private var downloadingImage = false
     @State private var router: MCPApplyEditRouter?
     @State private var openDialog: Signal = .init()
     @State private var quitting = false
@@ -108,7 +112,9 @@ struct AnglesiteLinuxApp: App {
         case .starting(let name):
             StatusPage()
                 .title("Starting \(name)…")
-                .description("Booting the site container and dev server. First boot clones the site and installs dependencies.")
+                .description(downloadingImage
+                    ? "Downloading the tools Anglesite needs to show your site. This happens once, and again after some updates. It can take several minutes."
+                    : "Booting the site container and dev server. First boot clones the site and installs dependencies.")
                 .child { Spinner() }
         case .ready(_, let url):
             PreviewWebView(
@@ -138,11 +144,17 @@ struct AnglesiteLinuxApp: App {
 
         let placeholderName = packageURL.deletingPathExtension().lastPathComponent
         status = .starting(name: placeholderName)
+        downloadingImage = false
 
         observation = Task {
             let site: ShellModel.OpenedSite
             do {
-                site = try await model.open(packageURL: packageURL)
+                site = try await model.open(packageURL: packageURL) { downloading in
+                    Idle {
+                        guard openGeneration == generation else { return }
+                        downloadingImage = downloading
+                    }
+                }
             } catch {
                 let failure = ShellFailureCopy.openFailed(error)
                 await Self.logDetail(failure)

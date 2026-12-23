@@ -3,6 +3,7 @@
 // all against a recording fake `SiteRuntime`, so no podman, container image, or GTK is needed.
 // Every wait is event-driven (a `for await` over the fake's event stream), never a timed sleep.
 import Foundation
+import Synchronization
 import Testing
 import AnglesiteCore
 import AnglesiteSiteModel
@@ -70,6 +71,34 @@ private actor FakeSiteRuntime: SiteRuntime {
     }
 }
 
+/// A `SiteRuntime` whose `start` waits for `download`, like a boot that is still downloading its
+/// image, and then reports whether the shell cancelled it meanwhile.
+private actor DownloadingRuntime: SiteRuntime {
+    let mcpClient = MCPClient(supervisor: ProcessSupervisor())
+    nonisolated let started: AsyncStream<Void>
+    nonisolated let wasCancelled: AsyncStream<Bool>
+    private let startedContinuation: AsyncStream<Void>.Continuation
+    private let wasCancelledContinuation: AsyncStream<Bool>.Continuation
+    private let download: Task<Void, Never>
+    private let stateMachine = SiteRuntimeStateMachine()
+
+    init(download: Task<Void, Never>) {
+        self.download = download
+        (started, startedContinuation) = AsyncStream<Void>.makeStream()
+        (wasCancelled, wasCancelledContinuation) = AsyncStream<Bool>.makeStream()
+    }
+
+    func start(siteID: String, siteDirectory: URL) async {
+        startedContinuation.yield()
+        await download.value
+        wasCancelledContinuation.yield(Task.isCancelled)
+    }
+
+    func stop() async {}
+
+    func observe() -> AsyncStream<SiteRuntimeState> { stateMachine.observe() }
+}
+
 /// Hands out `FakeSiteRuntime`s numbered in creation order, so event assertions can name
 /// "the first runtime" and "the second runtime" without capturing the instances.
 private final class RuntimeFactory: @unchecked Sendable {
@@ -119,7 +148,7 @@ struct ShellModelLifecycleTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let (package, marker) = try Self.makePackage(in: root, named: "Alpha", displayName: "Alpha Site")
         let factory = RuntimeFactory()
-        let model = ShellModel(makeRuntime: { factory.make() })
+        let model = ShellModel(makeRuntime: { _ in factory.make() })
         var events = factory.log.stream.makeAsyncIterator()
 
         let site = try await model.open(packageURL: package.url)
@@ -138,7 +167,7 @@ struct ShellModelLifecycleTests {
         let notAPackage = root.appendingPathComponent("Nope.anglesite", isDirectory: true)
         try FileManager.default.createDirectory(at: notAPackage, withIntermediateDirectories: true)
         let factory = RuntimeFactory()
-        let model = ShellModel(makeRuntime: { factory.make() })
+        let model = ShellModel(makeRuntime: { _ in factory.make() })
 
         await #expect(throws: AnglesitePackage.PackageError.self) {
             _ = try await model.open(packageURL: notAPackage)
@@ -154,7 +183,7 @@ struct ShellModelLifecycleTests {
         let (alpha, _) = try Self.makePackage(in: root, named: "Alpha", displayName: "Alpha")
         let (beta, betaMarker) = try Self.makePackage(in: root, named: "Beta", displayName: "Beta")
         let factory = RuntimeFactory()
-        let model = ShellModel(makeRuntime: { factory.make() })
+        let model = ShellModel(makeRuntime: { _ in factory.make() })
         var events = factory.log.stream.makeAsyncIterator()
 
         _ = try await model.open(packageURL: alpha.url)
@@ -176,7 +205,7 @@ struct ShellModelLifecycleTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let (alpha, _) = try Self.makePackage(in: root, named: "Alpha", displayName: "Alpha")
         let factory = RuntimeFactory()
-        let model = ShellModel(makeRuntime: { factory.make() })
+        let model = ShellModel(makeRuntime: { _ in factory.make() })
         var events = factory.log.stream.makeAsyncIterator()
 
         _ = try await model.open(packageURL: alpha.url)
@@ -198,7 +227,7 @@ struct ShellModelLifecycleTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let (alpha, _) = try Self.makePackage(in: root, named: "Alpha", displayName: "Alpha")
         let factory = RuntimeFactory()
-        let model = ShellModel(makeRuntime: { factory.make() })
+        let model = ShellModel(makeRuntime: { _ in factory.make() })
         var events = factory.log.stream.makeAsyncIterator()
 
         _ = try await model.open(packageURL: alpha.url)
@@ -234,7 +263,7 @@ struct ShellModelLifecycleTests {
             for await _ in released { return }
         }
         factory.holdNextStop(until: gate)
-        let model = ShellModel(makeRuntime: { factory.make() })
+        let model = ShellModel(makeRuntime: { _ in factory.make() })
         var events = factory.log.stream.makeAsyncIterator()
 
         _ = try await model.open(packageURL: alpha.url)
@@ -258,6 +287,57 @@ struct ShellModelLifecycleTests {
         let remaining = Array(factory.log.events.dropFirst(2))
         #expect(remaining.last == .stop(runtime: 2))
         #expect(remaining.count == 1 || remaining.first == .start(runtime: 2, siteID: (try Self.markerID(of: beta)), siteDirectory: beta.sourceURL))
+    }
+
+    @Test("the runtime's image-download signal reaches the open that asked for it")
+    func imageDownloadReachesTheOpen() async throws {
+        let root = try Self.makeTempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (package, _) = try Self.makePackage(in: root, named: "Alpha", displayName: "Alpha")
+        let factory = RuntimeFactory()
+        let model = ShellModel(makeRuntime: { onImageDownload in
+            onImageDownload(true)
+            onImageDownload(false)
+            return factory.make()
+        })
+        let (signals, continuation) = AsyncStream<Bool>.makeStream()
+
+        _ = try await model.open(packageURL: package.url) { continuation.yield($0) }
+        continuation.finish()
+
+        var received: [Bool] = []
+        for await signal in signals { received.append(signal) }
+        #expect(received == [true, false])
+        await model.stopCurrent()
+    }
+
+    @Test("closing or switching a site cancels a start that is still waiting for its image",
+          arguments: [true, false])
+    func supersededStartIsCancelled(bySwitching: Bool) async throws {
+        let root = try Self.makeTempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (alpha, _) = try Self.makePackage(in: root, named: "Alpha", displayName: "Alpha")
+        let (beta, _) = try Self.makePackage(in: root, named: "Beta", displayName: "Beta")
+        let factory = RuntimeFactory()
+        let (finished, finishDownload) = AsyncStream<Void>.makeStream()
+        let downloading = DownloadingRuntime(download: Task { for await _ in finished {} })
+        let handedOut = Mutex(false)
+        let model = ShellModel(makeRuntime: { _ in
+            let first = handedOut.withLock { taken in defer { taken = true }; return !taken }
+            return first ? downloading : factory.make()
+        })
+
+        _ = try await model.open(packageURL: alpha.url)
+        _ = await downloading.started.first { _ in true }
+        if bySwitching {
+            _ = try await model.open(packageURL: beta.url)
+        } else {
+            await model.stopCurrent()
+        }
+        finishDownload.finish()
+
+        #expect(await downloading.wasCancelled.first { _ in true } == true)
+        await model.stopCurrent()
     }
 
     private static func markerID(of package: AnglesitePackage) throws -> String {

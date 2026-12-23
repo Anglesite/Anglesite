@@ -3,6 +3,7 @@
 #if canImport(Glibc)
 import Testing
 import Foundation
+import Synchronization
 @testable import AnglesiteCore
 
 @Suite("PodmanContainerControl")
@@ -61,6 +62,165 @@ struct PodmanContainerControlTests {
         let invocation = control.podmanInvocation(["stop", "-t", "5", "anglesite-test"])
         #expect(invocation.executable.path == "/some/other/prefix/bin/flatpak-spawn")
         #expect(invocation.arguments == ["--host", "/usr/bin/podman", "stop", "-t", "5", "anglesite-test"])
+    }
+
+    // MARK: Pinned image (#1291)
+
+    private static let pinned = "ghcr.io/anglesite/anglesite-devserver@sha256:" + String(repeating: "a", count: 64)
+
+    @Test("the pinned image is the default, and a developer's override wins over it")
+    func defaultImageOrder() {
+        #expect(PodmanContainerControl.defaultImage(environment: [:], pinned: Self.pinned) == Self.pinned)
+        #expect(PodmanContainerControl.defaultImage(environment: [:], pinned: nil) == "localhost/anglesite-dev:latest")
+        #expect(PodmanContainerControl.defaultImage(
+            environment: ["ANGLESITE_DEV_IMAGE": "localhost/mine:1"], pinned: Self.pinned) == "localhost/mine:1")
+        #expect(PodmanContainerControl.defaultImage(
+            environment: ["ANGLESITE_DEV_IMAGE": ""], pinned: Self.pinned) == Self.pinned)
+    }
+
+    @Test("a published pin names one exact digest, never a tag that can move")
+    func pinIsADigest() {
+        guard let reference = LinuxDevImagePin.reference else { return } // nothing published yet
+        #expect(reference.range(
+            of: "^[a-z0-9._:/-]+@sha256:[0-9a-f]{64}$", options: .regularExpression) != nil, "\(reference)")
+    }
+
+    /// Stands in for the podman CLI: records each call's arguments, one call to a line, and exits
+    /// with the code the test gives that command. `run` always fails, which ends `start` right
+    /// after the step under test.
+    private struct FakePodman {
+        let directory: URL
+        var executable: URL { directory.appendingPathComponent("podman") }
+        var repo: URL { directory.appendingPathComponent("Source", isDirectory: true) }
+
+        init(exists: Int, pull: Int = 0, pullError: String = "") throws {
+            directory = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+                .appendingPathComponent("fake-podman-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(
+                at: directory.appendingPathComponent("Source/.git", isDirectory: true), withIntermediateDirectories: true)
+            try """
+                #!/bin/sh
+                echo "$*" >> '\(directory.path)/calls'
+                case "$1" in
+                    image) exit \(exists) ;;
+                    pull) echo '\(pullError)' >&2; exit \(pull) ;;
+                    *) echo 'Error: test stop' >&2; exit 125 ;;
+                esac
+                """.write(to: executable, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
+        }
+
+        /// The first two words of each recorded call.
+        func calls() throws -> [String] {
+            try String(contentsOf: directory.appendingPathComponent("calls"), encoding: .utf8)
+                .split(separator: "\n").map { $0.split(separator: " ").prefix(2).joined(separator: " ") }
+        }
+
+        func remove() { try? FileManager.default.removeItem(at: directory) }
+    }
+
+    /// Runs `start` against `podman` until it fails.
+    private static func start(
+        _ podman: FakePodman, image: String = pinned
+    ) async -> (error: LocalContainerError?, downloads: [Bool]) {
+        let downloads = Mutex<[Bool]>([])
+        let control = PodmanContainerControl(
+            image: image,
+            onImageDownload: { downloading in downloads.withLock { $0.append(downloading) } },
+            podmanExecutable: podman.executable, supervisor: ProcessSupervisor(),
+            logCenter: LogCenter(), flatpakHostSpawn: false)
+        var failure: LocalContainerError?
+        do {
+            _ = try await control.start(siteID: "s", sourceRepo: podman.repo, ref: "HEAD") { _, _ in }
+        } catch {
+            failure = error as? LocalContainerError
+        }
+        return (failure, downloads.withLock { $0 })
+    }
+
+    @Test("the first start downloads the pinned image, says so, and then boots")
+    func firstStartDownloads() async throws {
+        let podman = try FakePodman(exists: 1)
+        defer { podman.remove() }
+        let result = await Self.start(podman)
+        #expect(try podman.calls() == ["image exists", "pull \(Self.pinned)", "run -d"])
+        #expect(result.downloads == [true, false])
+    }
+
+    @Test("later starts don't download again")
+    func laterStartsDoNotDownload() async throws {
+        let podman = try FakePodman(exists: 0)
+        defer { podman.remove() }
+        let result = await Self.start(podman)
+        #expect(try podman.calls() == ["image exists", "run -d"])
+        #expect(result.downloads.isEmpty)
+    }
+
+    @Test("a developer's local image is never looked for on a registry")
+    func localImageIsNeverDownloaded() async throws {
+        let podman = try FakePodman(exists: 1)
+        defer { podman.remove() }
+        _ = await Self.start(podman, image: PodmanContainerControl.localImage)
+        #expect(try podman.calls() == ["run -d"])
+    }
+
+    @Test("a failed download stops the start with its own error, and ends the download signal")
+    func failedDownload() async throws {
+        let podman = try FakePodman(exists: 1, pull: 125, pullError: "dial tcp: lookup ghcr.io: no such host")
+        defer { podman.remove() }
+        let result = await Self.start(podman)
+        #expect(try podman.calls() == ["image exists", "pull \(Self.pinned)"])
+        #expect(result.downloads == [true, false])
+        guard case .imageDownloadFailed(let detail)? = result.error else {
+            Issue.record("expected imageDownloadFailed, got \(String(describing: result.error))")
+            return
+        }
+        #expect(detail.contains("no such host"))
+    }
+
+    @Test("podman failing to look for the image isn't read as \"not downloaded yet\"")
+    func brokenPodman() async throws {
+        let podman = try FakePodman(exists: 125)
+        defer { podman.remove() }
+        let result = await Self.start(podman)
+        #expect(try podman.calls() == ["image exists"])
+        #expect(result.error == .bootFailed("podman image exists failed (exit 125): "))
+    }
+
+    @Test("a missing podman is reported before any download")
+    func missingPodman() async throws {
+        let podman = try FakePodman(exists: 0)
+        defer { podman.remove() }
+        try FileManager.default.removeItem(at: podman.executable)
+        let result = await Self.start(podman)
+        guard case .runtimeMissing? = result.error else {
+            Issue.record("expected runtimeMissing, got \(String(describing: result.error))")
+            return
+        }
+        #expect(result.downloads.isEmpty)
+    }
+
+    // The messages are podman 4.9.3's own, with the references shortened.
+    @Test("a download that can't succeed says reinstall; one that can says try again")
+    func pullFailureSorting() {
+        let refused = [
+            "Error: initializing source docker://ghcr.io/x@sha256:a: reading manifest sha256:a in ghcr.io/x: manifest unknown",
+            "Error: initializing source docker://ghcr.io/x@sha256:a: Requesting bearer token: invalid status code from registry 403 (Forbidden)",
+        ]
+        for output in refused {
+            #expect(PodmanContainerControl.pullFailure(exitCode: 125, output: output)
+                == .imageUnavailable("podman pull failed (exit 125): \(output)"))
+        }
+        let retryable = [
+            "Error: initializing source docker://ghcr.io/x@sha256:a: pinging container registry ghcr.io: Get \"https://ghcr.io/v2/\": dial tcp: lookup ghcr.io: no such host",
+            "Error: writing blob: adding layer with blob \"sha256:b\": processing tar file: write /usr/bin/node: no space left on device",
+        ]
+        for output in retryable {
+            #expect(PodmanContainerControl.pullFailure(exitCode: 125, output: output)
+                == .imageDownloadFailed("podman pull failed (exit 125): \(output)"))
+        }
+        #expect(PodmanContainerControl.pullFailure(exitCode: 127, output: "not found")
+            == .runtimeMissing("podman pull failed (exit 127): not found"))
     }
 }
 #endif

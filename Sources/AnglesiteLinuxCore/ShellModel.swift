@@ -20,7 +20,7 @@ import AnglesiteCore
 /// lets `Tests/AnglesiteLinuxTests` run on the plain `swift:*-noble` Linux CI leg, where the
 /// GTK toolchain the executable needs isn't installed.
 public actor ShellModel {
-    /// What `open(packageURL:)` hands the shell: the site's identity from its marker, the runtime
+    /// What ``open(packageURL:onImageDownload:)`` hands the shell: the site's identity, the runtime
     /// whose `observe()` stream the shell renders, and the edit router for the preview bridge.
     public struct OpenedSite: Sendable {
         /// The site's user-visible name, from the package marker.
@@ -36,11 +36,17 @@ public actor ShellModel {
 
     /// Builds the runtime each opened site runs in. Production is
     /// ``makePodmanRuntime()``; tests inject a recording fake so the open/switch/stop ordering
-    /// is checked without podman.
-    public typealias RuntimeFactory = @Sendable () -> any SiteRuntime
+    /// is checked without podman. The factory's argument is ``open(packageURL:onImageDownload:)``'s
+    /// `onImageDownload`, for the runtime to call.
+    public typealias RuntimeFactory =
+        @Sendable (_ onImageDownload: @escaping @Sendable (Bool) -> Void) -> any SiteRuntime
 
     private let makeRuntime: RuntimeFactory
     private var current: OpenedSite?
+    /// The task booting `current`. Cancelled when that site is superseded or closed, so a boot
+    /// that was still waiting for the image download ends there. Otherwise it would go on to boot
+    /// a container nobody wants, under the name the same site's next open needs (#1291).
+    private var startTask: Task<Void, Never>?
 
     /// The chain of not-yet-finished `runtime.stop()` calls from previous opens. Kept (rather
     /// than fire-and-forgotten) for two reasons: `stopCurrent()` awaits it so process exit
@@ -53,7 +59,7 @@ public actor ShellModel {
     ///
     /// - Parameter makeRuntime: The per-site runtime factory; defaults to the production
     ///   podman-backed stack.
-    public init(makeRuntime: @escaping RuntimeFactory = { ShellModel.makePodmanRuntime() }) {
+    public init(makeRuntime: @escaping RuntimeFactory = { ShellModel.makePodmanRuntime(onImageDownload: $0) }) {
         self.makeRuntime = makeRuntime
     }
 
@@ -61,11 +67,15 @@ public actor ShellModel {
     /// through `PodmanContainerControl`, with a fresh `MCPClient` per site (the runtime connects
     /// it to the container's published MCP port once the guest is up).
     ///
+    /// - Parameter onImageDownload: Called with `true` while the container image downloads
+    ///   (first start, or first start after an update) and with `false` when that ends.
     /// - Returns: A runtime ready for `start(siteID:siteDirectory:)`.
-    public static func makePodmanRuntime() -> any SiteRuntime {
+    public static func makePodmanRuntime(
+        onImageDownload: @escaping @Sendable (Bool) -> Void = { _ in }
+    ) -> any SiteRuntime {
         LocalContainerSiteRuntime(
             ref: "HEAD",
-            control: PodmanContainerControl(),
+            control: PodmanContainerControl(onImageDownload: onImageDownload),
             mcpClient: MCPClient(supervisor: .shared)
         )
     }
@@ -75,11 +85,16 @@ public actor ShellModel {
     /// detached (gated on the previous teardown) and the caller watches `runtime.observe()`
     /// for `.starting` → `.ready`/`.failed`.
     ///
-    /// - Parameter packageURL: The `.anglesite` package to open.
+    /// - Parameters:
+    ///   - packageURL: The `.anglesite` package to open.
+    ///   - onImageDownload: Called with `true` while this open waits for the container image to
+    ///     download and with `false` when that ends. Not called when nothing needs downloading.
     /// - Returns: The opened site's identity, runtime, and edit router.
     /// - Throws: `AnglesitePackage.PackageError` when the marker is missing or unreadable — the
     ///   previously-open site (if any) is left running in that case.
-    public func open(packageURL: URL) throws -> OpenedSite {
+    public func open(
+        packageURL: URL, onImageDownload: @escaping @Sendable (Bool) -> Void = { _ in }
+    ) throws -> OpenedSite {
         let package = AnglesitePackage(url: packageURL)
         let marker = try package.readMarker()
 
@@ -91,7 +106,7 @@ public actor ShellModel {
             }
         }
 
-        let runtime = makeRuntime()
+        let runtime = makeRuntime(onImageDownload)
         let site = OpenedSite(
             displayName: marker.displayName,
             siteID: marker.siteID.uuidString,
@@ -102,7 +117,8 @@ public actor ShellModel {
 
         let sourceURL = package.sourceURL
         let stopGate = inFlightStop
-        Task {
+        startTask?.cancel()
+        startTask = Task {
             await stopGate?.value
             await startIfStillCurrent(site, sourceURL: sourceURL)
         }
@@ -127,6 +143,8 @@ public actor ShellModel {
     /// guest down, astro/MCP included) — even when the quit lands mid-site-switch. Idempotent:
     /// a second call with nothing open returns without touching any runtime.
     public func stopCurrent() async {
+        startTask?.cancel()
+        startTask = nil
         await inFlightStop?.value
         inFlightStop = nil
         guard let site = current else { return }
