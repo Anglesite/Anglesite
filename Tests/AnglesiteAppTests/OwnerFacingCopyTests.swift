@@ -110,6 +110,15 @@ struct OwnerFacingCopyTests {
         #expect(detail.contains("settings.plist"))
     }
 
+    @Test("a page inspector save failure says what is safe and keeps the error in detail (#2292)")
+    func pageSaveFailure() throws {
+        let failure = OwnerFacingCopy.pageSaveFailure(PathError())
+        #expect(failure.summary == "Anglesite couldn't save your changes to this page. Your published site is unchanged.")
+        #expect(!failure.summary.contains("settings.plist"))
+        let detail = try #require(failure.detail)
+        #expect(detail.contains("settings.plist"))
+    }
+
     @Test("failure(_:) with no error has nothing to disclose")
     func failureWithoutError() {
         let failure = OwnerFacingCopy.failure("Nothing is waiting to publish.")
@@ -239,6 +248,15 @@ struct OwnerFacingCopyTests {
         #expect(!Self.usesCloudflareJargon(failure.summary), "leaked jargon: \(failure.summary)")
         // The technical reading survives for the Details disclosure.
         #expect(failure.detail?.contains("zone") == true)
+    }
+
+    @Test("a step's 'what is safe' goes between what happened and the next step; the detail is unchanged")
+    func addressNotOnAccountWithSafe() {
+        let plain = OwnerFacingCopy.addressNotOnAccount("example.com")
+        let withSafe = OwnerFacingCopy.addressNotOnAccount("example.com", safe: "Nothing was changed.")
+        #expect(plain.summary == "Anglesite can't find example.com in your Cloudflare account. Check the spelling. If the address is new, add it to Cloudflare first, or sign in again in Settings.")
+        #expect(withSafe.summary == "Anglesite can't find example.com in your Cloudflare account. Nothing was changed. Check the spelling. If the address is new, add it to Cloudflare first, or sign in again in Settings.")
+        #expect(withSafe.detail == plain.detail)
     }
 
     @Test("Cloudflare errors read in owner terms, with the technical reason kept as detail (#2291)",

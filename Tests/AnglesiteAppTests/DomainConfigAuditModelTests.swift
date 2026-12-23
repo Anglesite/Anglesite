@@ -116,11 +116,13 @@ struct DomainConfigAuditModelTests {
         model.runAudit()
         try await waitUntil("the audit to finish") { !model.isRunning }
 
-        guard case .failed(_, let reason, _) = model.phase else {
+        guard case .failed(_, let reason, let detail) = model.phase else {
             Issue.record("expected .failed, got \(model.phase)")
             return
         }
-        #expect(reason.contains("example.com"))
+        let expected = OwnerFacingCopy.addressNotOnAccount("example.com", safe: "Nothing was changed.")
+        #expect(reason == expected.summary)
+        #expect(detail == expected.detail)
     }
 
     // MARK: - Owner copy (#2292): message says what happened, what is safe, the next step;
