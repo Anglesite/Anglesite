@@ -127,9 +127,10 @@ struct DeployDrawerView: View {
                 }
                 // Markdown for Agents (#1247) requires a Cloudflare Pro plan or higher — surfaced
                 // so a Free-plan owner who turned the toggle on learns it isn't actually taking
-                // effect, instead of only finding out by reading the debug log.
+                // effect. The result doesn't carry the cause, so the copy names the plan
+                // requirement without claiming it is the reason (#2292).
                 if case .succeeded = model.phase, case .failed(let hostname) = model.markdownForAgentsStatus {
-                    Text("Couldn't enable Markdown for Agents for \(hostname) — often a Cloudflare plan limit (Pro plan or higher). See the debug log for details.")
+                    Text("Your site is published, but Anglesite couldn't turn on Markdown for Agents for \(hostname). It needs a Cloudflare Pro plan or higher. If your plan has it, publish again.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

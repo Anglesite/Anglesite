@@ -1281,7 +1281,7 @@ final class PlistEditorModel {
         case .noToken:
             return (CloudflareTokenMessage.notFoundWithHint, "exclamationmark.triangle.fill", true)
         case .failed(let host):
-            return (String(localized: "Anglesite couldn't connect \(host). Try again in a moment. The Debug pane has details."), "exclamationmark.triangle.fill", true)
+            return (String(localized: "Anglesite couldn't connect \(host). Try again in a moment."), "exclamationmark.triangle.fill", true)
         }
     }
 

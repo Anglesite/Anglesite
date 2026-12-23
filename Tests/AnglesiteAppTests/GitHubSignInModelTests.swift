@@ -130,7 +130,13 @@ import AnglesiteTestSupport
         let model = Self.makeModel(FakeGitHub(), store: InMemorySecretStore(), recorder: Recorder())
         model.start()
         await Self.settle(model)
-        #expect(model.state == .failed(message: GitHubSignInModel.message(for: GitHubDeviceFlowError.network)))
+        guard case .failed(let message, let detail) = model.state else {
+            Issue.record("expected .failed, got \(model.state)")
+            return
+        }
+        #expect(message == GitHubSignInModel.message(for: GitHubDeviceFlowError.network))
+        // The error goes under Show Details, never into the sentence (#2292).
+        #expect(detail?.isEmpty == false)
         #expect(!model.isBusy)
     }
 
