@@ -727,6 +727,9 @@
     "Alt text" : {
       "comment" : "Block editor, page-quality check category: an image with no description for people who can't see it."
     },
+    "An app password gives access to nearly your whole Bluesky account. Sign in here instead to limit what Anglesite can do." : {
+
+    },
     "An article isn't showing to readers because it needs a fix." : {
 
     },
@@ -976,6 +979,9 @@
     "Anglesite couldn't delete “%@”." : {
 
     },
+    "Anglesite couldn't disconnect the Bluesky account." : {
+
+    },
     "Anglesite couldn't dismiss this report." : {
 
     },
@@ -995,6 +1001,9 @@
 
     },
     "Anglesite couldn't find the account %@." : {
+
+    },
+    "Anglesite couldn't find the Bluesky account “%@”." : {
 
     },
     "Anglesite couldn't find the place for this integration in your site, so it didn't change anything. This can happen after a page was edited by hand. Undo that edit, then try again." : {
@@ -1175,6 +1184,9 @@
 
     },
     "Anglesite couldn't reach GitHub. Check your internet connection, then try again." : {
+
+    },
+    "Anglesite couldn't reach the server that hosts “%@”." : {
 
     },
     "Anglesite couldn't reach this site. Your site is unchanged. Check your internet connection and that your site is published, then try again." : {
@@ -1430,6 +1442,9 @@
 
     },
     "Anglesite couldn't set up the site for EmDash. Nothing was added to your list of sites. Try again." : {
+
+    },
+    "Anglesite couldn't sign in to Bluesky." : {
 
     },
     "Anglesite couldn't sign in to Cloudflare. Nothing was published, and your edits are saved. Try again in a moment." : {
@@ -1895,10 +1910,10 @@
     "Bluesky" : {
 
     },
-    "Bluesky account connected" : {
+    "Bluesky ended this sign-in, so publishing skips it for now. Sign in again: your next publish sends the posts that were skipped." : {
 
     },
-    "Bluesky account not connected" : {
+    "Bluesky handle" : {
 
     },
     "Body" : {
@@ -2191,6 +2206,9 @@
 
     },
     "Check the community's address, then try again." : {
+
+    },
+    "Check the handle, then try again." : {
 
     },
     "Check the post, then try again." : {
@@ -2726,9 +2744,6 @@
     "Connect This Site" : {
 
     },
-    "Connect a Bluesky account for POSSE syndication to turn this on." : {
-
-    },
     "Connect a Cloudflare account to preview this site." : {
 
     },
@@ -2775,6 +2790,9 @@
 
     },
     "Connected to %@" : {
+
+    },
+    "Connected to %@ with an app password" : {
 
     },
     "Connected with an older API token" : {
@@ -3327,6 +3345,9 @@
     "Discard Changes" : {
 
     },
+    "Disconnect" : {
+
+    },
     "Dismiss" : {
 
     },
@@ -3550,6 +3571,9 @@
 
     },
     "Enter it like @you@mastodon.social, then try again." : {
+
+    },
+    "Enter one like you.bsky.social or example.com." : {
 
     },
     "Enter the address to manage" : {
@@ -3939,6 +3963,9 @@
     "Hand-authored" : {
 
     },
+    "Handle" : {
+
+    },
     "Handles can only contain letters, numbers, underscores, periods, and hyphens." : {
 
     },
@@ -4264,6 +4291,9 @@
 
     },
     "It is no longer in your site." : {
+
+    },
+    "It is still connected." : {
 
     },
     "It is still in the list." : {
@@ -6008,6 +6038,9 @@
     "Remove prop" : {
 
     },
+    "Remove the Bluesky app password" : {
+
+    },
     "Remove the Cloudflare sign-in or saved token in Settings ▸ Advanced ▸ Credentials, then search again." : {
 
     },
@@ -6721,6 +6754,9 @@
     "Sign In" : {
 
     },
+    "Sign in to Bluesky above to turn this on." : {
+
+    },
     "Sign In to Cloudflare…" : {
 
     },
@@ -6797,6 +6833,9 @@
 
     },
     "Signed in as %@. One more step: let Anglesite reach the repositories in your GitHub account. On GitHub's page, choose your account and All repositories, then choose Install." : {
+
+    },
+    "Signed out of %@" : {
 
     },
     "Signing in to Cloudflare from a Publish sheet stores this credential; it's what every Cloudflare-backed feature (publishing, Harden, Domain Config Audit, Onion Routing, Analytics, domain buy/transfer, and inbound Webmention/Micropub sync) uses first. Refreshed automatically when it expires." : {
@@ -7027,6 +7066,9 @@
         }
       }
     },
+    "Still waiting for Bluesky. If no sign-in window appeared, click Cancel and try again." : {
+
+    },
     "Still waiting for Cloudflare. If no sign-in window appeared, click Cancel and try again — the Debug pane has details." : {
 
     },
@@ -7189,6 +7231,9 @@
     "That doesn't look like a web address. Copy the whole address from your browser's address bar, then paste it again." : {
 
     },
+    "That isn't a Bluesky handle." : {
+
+    },
     "That item isn't a file. Choose a file." : {
 
     },
@@ -7202,6 +7247,9 @@
 
     },
     "That's a different site — choose the original package folder instead." : {
+
+    },
+    "The Bluesky sign-in window didn't open." : {
 
     },
     "The Fediverse isn't turned on for this site" : {
@@ -7373,6 +7421,9 @@
 
     },
     "The safety check stopped before it finished." : {
+
+    },
+    "The server that hosts “%@” doesn't offer this kind of sign-in." : {
 
     },
     "The setting is unchanged." : {
@@ -7774,6 +7825,9 @@
     "Try again later." : {
 
     },
+    "Try again with that account, or enter the other one's handle." : {
+
+    },
     "Try again, or click Copy Rewrite and paste it in yourself." : {
 
     },
@@ -8081,6 +8135,9 @@
     "Wait until the preview shows your site. Then check the change, and try again if it isn't there." : {
 
     },
+    "Waiting for Bluesky" : {
+
+    },
     "Waiting for GitHub…" : {
 
     },
@@ -8304,6 +8361,12 @@
 
     },
     "You left %@, but Anglesite couldn't remove it from its list on this Mac." : {
+
+    },
+    "You signed in to another account than “%@”." : {
+
+    },
+    "Your account's own sign-in page opens. Anglesite can then create posts, manage your site's Standard.site records, and upload their images. It can't read your messages, or change your profile, your follows, or posts you already made. The sign-in stays on this Mac, and Bluesky asks you to sign in again about every two weeks." : {
 
     },
     "Your changes are still in the form. Click Save to try again." : {

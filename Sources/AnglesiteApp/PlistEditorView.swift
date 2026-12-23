@@ -1101,23 +1101,7 @@ struct PlistEditorView: View {
 
     private var socialTab: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SettingsBox(title: "Bluesky") {
-                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
-                    GridRow {
-                        Text("Account")
-                            .frame(minWidth: 160, alignment: .leading)
-                        HStack(spacing: 8) {
-                            Image(systemName: model.blueskyConnected ? "checkmark.circle.fill" : "circle.dashed")
-                                .foregroundStyle(model.blueskyConnected ? .green : .secondary)
-                                .frame(width: 18)
-                            Text(model.blueskyConnected ? "Connected" : "Not Connected")
-                                .foregroundStyle(.secondary)
-                        }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel(model.blueskyConnected ? "Bluesky account connected" : "Bluesky account not connected")
-                    }
-                }
-            }
+            BlueskyAccountBox(model: model.bluesky)
             SettingsBox(title: "Atmosphere") {
                 VStack(alignment: .leading, spacing: 8) {
                     Toggle("Publish posts to the Atmosphere", isOn: publishToAtmosphereBinding)
@@ -1129,7 +1113,7 @@ struct PlistEditorView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     if !model.blueskyConnected {
-                        Text("Connect a Bluesky account for POSSE syndication to turn this on.")
+                        Text("Sign in to Bluesky above to turn this on.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

@@ -318,11 +318,13 @@ final class PlistEditorModel {
 
     // MARK: - Social tab (#1233)
 
-    /// Whether this site has a Bluesky POSSE credential configured — the same
+    /// The Social tab's Bluesky box: the site's account and signing in to it (#1485).
+    let bluesky: BlueskyAccountModel
+    /// Whether this site has a Bluesky account configured — the same
     /// `POSSECredentialResolver` check that gates `POSSESyndicationCommand` and
     /// `StandardSitePublishCommand` themselves, so the Settings toggle's default-on state can
     /// never read "connected" when the actual publish pass would no-op.
-    private(set) var blueskyConnected = false
+    var blueskyConnected: Bool { bluesky.isConnected }
     private(set) var socialFailure: OwnerFacingCopy.Failure?
     /// The owner summary of `socialFailure`; `socialErrorDetail` holds its Show Details text (#2292).
     var socialError: String? { socialFailure?.summary }
@@ -331,7 +333,6 @@ final class PlistEditorModel {
     /// read-modify-write saves — mirrors `workerSettings`'s role for the Workers tab.
     private var socialSettings = SiteSettings()
     private let siteID: String?
-    private let posseCredentials: POSSECredentialResolver.Provider
 
     /// "Publish posts to the Atmosphere" toggle state: an explicit choice always wins, and an
     /// unset choice defaults **on** once a Bluesky account is connected (design doc §6 — "the
@@ -388,7 +389,7 @@ final class PlistEditorModel {
          capabilityProber: CloudflareCapabilityProber = CloudflareCapabilityProber(),
          reader: any CloudflareReading = HTTPCloudflareClient(),
          appSettings: AppSettings = .shared,
-         posseCredentials: @escaping POSSECredentialResolver.Provider = POSSECredentialResolver.provider(),
+         bluesky: BlueskyAccountModel? = nil,
          domainOperations: any DomainOperationsService = DomainOperations(),
          mtaStsHost: MTAStsPolicyHostCommand = MTAStsPolicyHostCommand(),
          repoSecurity: any RepoSecurityReading & RepoSecurityWriting = HTTPGitHubClient(),
@@ -406,7 +407,8 @@ final class PlistEditorModel {
         self.sourceDirectory = sourceDirectory
         self.configDirectory = configDirectory
         self.siteID = siteID
-        self.posseCredentials = posseCredentials
+        // Resolved here for the same reason as `workerCatalogProvider` below.
+        self.bluesky = bluesky ?? BlueskyAccountModel(siteID: siteID, configDirectory: configDirectory)
         // Resolved here rather than as a default argument: a closure creating and awaiting an
         // actor can't be a default value in this @MainActor initializer under strict concurrency.
         self.workerCatalogProvider = workerCatalogProvider ?? {
@@ -1927,17 +1929,15 @@ final class PlistEditorModel {
     }
 
     /// Loads what the Social tab shows: persisted `SiteSettings` (for the Atmosphere toggle) and
-    /// whether a Bluesky POSSE credential currently resolves for this site. Called from the tab's
-    /// `.task`, so it re-runs on each tab open — e.g. after the owner sets up Bluesky POSSE
-    /// syndication elsewhere and comes back to turn Atmosphere publishing on.
+    /// the site's Bluesky account. Called from the tab's `.task`, so it re-runs on each tab open —
+    /// e.g. after a publish found out that Bluesky had ended the sign-in.
     func loadSocial() async {
-        guard let configDirectory, let siteID else {
+        bluesky.load()
+        guard let configDirectory else {
             socialSettings = SiteSettings()
-            blueskyConnected = false
             return
         }
         socialSettings = (try? await SiteConfigStore(configDirectory: configDirectory).load()) ?? SiteSettings()
-        blueskyConnected = posseCredentials(siteID, configDirectory).bluesky != nil
     }
 
     /// Persists the "Publish posts to the Atmosphere" toggle immediately (read-modify-write, same

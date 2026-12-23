@@ -72,11 +72,10 @@ public enum MastodonPOSSEClient {
     }
 }
 
-/// Posts to Bluesky over the AT Protocol XRPC API: creates an app-password session, then a
+/// Posts to Bluesky over the AT Protocol XRPC API: opens a session (see
+/// ``AtprotoPutRecordClient/createSession(credentials:transport:)``), then creates an
 /// `app.bsky.feed.post` record with a link facet and an external-card embed for the canonical URL.
 public enum BlueskyPOSSEClient {
-    private struct SessionRequest: Encodable { let identifier: String; let password: String }
-    private struct SessionResponse: Decodable { let accessJwt: String; let did: String; let handle: String }
     private struct ByteSlice: Encodable { let byteStart: Int; let byteEnd: Int }
     private struct LinkFeature: Encodable {
         let type = "app.bsky.richtext.facet#link"
@@ -121,7 +120,7 @@ public enum BlueskyPOSSEClient {
     ///
     /// - Parameters:
     ///   - post: The source-derived copy to publish.
-    ///   - credentials: PDS origin, handle/identifier, and app password.
+    ///   - credentials: The PDS origin and the account, by app password or Bluesky sign-in.
     ///   - recordKey: Deterministic record key (see ``POSSEStableKey``); the same input must
     ///     always yield the same key or the 409-dedupe guarantee breaks.
     ///   - now: The record's `createdAt`; injected for test determinism.
@@ -141,13 +140,7 @@ public enum BlueskyPOSSEClient {
         thumb: AtprotoPutRecordClient.BlobRef? = nil,
         transport: POSSEHTTPTransport
     ) async throws -> URL {
-        let session: SessionResponse = try await jsonRequest(
-            path: "/xrpc/com.atproto.server.createSession",
-            baseURL: credentials.pdsURL,
-            body: SessionRequest(identifier: credentials.identifier, password: credentials.appPassword),
-            bearer: nil,
-            transport: transport
-        )
+        let session = try await AtprotoPutRecordClient.createSession(credentials: credentials, transport: transport)
         let text = post.text(limit: 300)
         let link = post.canonicalURL.absoluteString
         guard let linkRange = text.range(of: link, options: .backwards) else {
@@ -163,51 +156,26 @@ public enum BlueskyPOSSEClient {
         )
         let body = CreateRecordRequest(repo: session.did, rkey: recordKey, record: record)
         do {
-            let response: CreateRecordResponse = try await jsonRequest(
+            let response: CreateRecordResponse = try await AtprotoPutRecordClient.jsonRequest(
                 path: "/xrpc/com.atproto.repo.createRecord",
                 baseURL: credentials.pdsURL,
                 body: body,
-                bearer: session.accessJwt,
+                session: session,
                 transport: transport
             )
             guard let returnedKey = response.uri.split(separator: "/").last else {
                 throw POSSEClientError.invalidResponse(platform: "Bluesky")
             }
-            return publicURL(handle: session.handle, recordKey: String(returnedKey))
+            return publicURL(profile: session.profile, recordKey: String(returnedKey))
         } catch POSSEClientError.rejected(_, 409) {
             // A deterministic rkey makes a retry after a crash idempotent. Conflict means the
             // record already exists, so reconstruct its stable public URL.
-            return publicURL(handle: session.handle, recordKey: recordKey)
+            return publicURL(profile: session.profile, recordKey: recordKey)
         }
     }
 
-    private static func jsonRequest<Body: Encodable, Response: Decodable>(
-        path: String,
-        baseURL: URL,
-        body: Body,
-        bearer: String?,
-        transport: POSSEHTTPTransport
-    ) async throws -> Response {
-        guard let endpoint = URL(string: path, relativeTo: baseURL)?.absoluteURL else {
-            throw POSSEClientError.invalidEndpoint
-        }
-        var request = URLRequest(url: endpoint)
-        request.httpMethod = "POST"
-        request.httpBody = try JSONEncoder().encode(body)
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        if let bearer { request.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization") }
-        let (data, response) = try await transport(request)
-        guard (200..<300).contains(response.statusCode) else {
-            throw POSSEClientError.rejected(platform: "Bluesky", status: response.statusCode)
-        }
-        guard let decoded = try? JSONDecoder().decode(Response.self, from: data) else {
-            throw POSSEClientError.invalidResponse(platform: "Bluesky")
-        }
-        return decoded
-    }
-
-    private static func publicURL(handle: String, recordKey: String) -> URL {
-        if let url = URL(string: "https://bsky.app/profile/\(handle)/post/\(recordKey)") {
+    private static func publicURL(profile: String, recordKey: String) -> URL {
+        if let url = URL(string: "https://bsky.app/profile/\(profile)/post/\(recordKey)") {
             return url
         }
         guard let fallback = URL(string: "https://bsky.app") else {
@@ -225,7 +193,7 @@ public enum BlueskyPOSSEClient {
 /// 409-conflict special case to handle the way `BlueskyPOSSEClient.post` does.
 public enum AtprotoPutRecordClient {
     private struct SessionRequest: Encodable { let identifier: String; let password: String }
-    private struct SessionResponse: Decodable { let accessJwt: String; let did: String }
+    private struct SessionResponse: Decodable { let accessJwt: String; let did: String; let handle: String? }
     private struct PutRecordRequest<Record: Encodable>: Encodable {
         let repo: String
         let collection: String
@@ -291,30 +259,63 @@ public enum AtprotoPutRecordClient {
     /// An authenticated PDS session, reusable across multiple ``putRecord(collection:rkey:record:pdsURL:session:transport:)``
     /// calls — callers writing a batch of records (e.g. ``StandardSitePublishCommand``) should
     /// call ``createSession(credentials:transport:)`` once per run rather than once per record,
-    /// since every call is a fresh app-password login against the PDS.
-    public struct Session: Equatable, Sendable {
+    /// since with an app password every call is a fresh login against the PDS.
+    public struct Session: Sendable {
+        /// How each request carries the session.
+        enum Authorization: Sendable {
+            case bearer(String)
+            case dpop(ATProtoDPoPAuthorizer)
+        }
+
         public let did: String
-        let accessJwt: String
+        /// The account's name in a `bsky.app` address: its handle when the PDS has just reported
+        /// it, else its DID. A DID address works too, and still works after a handle change.
+        let profile: String
+        let authorization: Authorization
+
+        /// Sends `request` as this session's account.
+        func send(_ request: URLRequest, transport: POSSEHTTPTransport) async throws -> (Data, HTTPURLResponse) {
+            switch authorization {
+            case .bearer(let accessJwt):
+                var request = request
+                request.setValue("Bearer \(accessJwt)", forHTTPHeaderField: "Authorization")
+                return try await transport(request)
+            case .dpop(let authorizer):
+                return try await authorizer.send(request, transport: transport)
+            }
+        }
     }
 
-    /// Logs into `credentials.pdsURL` via `com.atproto.server.createSession`. Reuse the returned
-    /// ``Session`` across every ``putRecord(collection:rkey:record:pdsURL:session:transport:)``
-    /// call in a batch instead of calling ``put(collection:rkey:record:credentials:transport:)``
-    /// per record — that convenience method logs in fresh every time.
+    /// Opens a session for `credentials`: logs in via `com.atproto.server.createSession` with an
+    /// app password, or readies the stored Bluesky sign-in. Reuse the returned ``Session`` across
+    /// every ``putRecord(collection:rkey:record:pdsURL:session:transport:)`` call in a batch
+    /// instead of calling ``put(collection:rkey:record:credentials:transport:)`` per record — that
+    /// convenience method opens a new one every time.
     ///
-    /// - Throws: ``POSSEClientError`` for a bad endpoint, non-2xx status, or undecodable body.
+    /// - Throws: ``POSSEClientError`` for a bad endpoint, non-2xx status, or undecodable body;
+    ///   ``ATProtoOAuthError/sessionExpired`` when the owner must sign in to Bluesky again.
     public static func createSession(
         credentials: POSSECredentials.Bluesky,
         transport: POSSEHTTPTransport
     ) async throws -> Session {
-        let session: SessionResponse = try await jsonRequest(
-            path: "/xrpc/com.atproto.server.createSession",
-            baseURL: credentials.pdsURL,
-            body: SessionRequest(identifier: credentials.identifier, password: credentials.appPassword),
-            bearer: nil,
-            transport: transport
-        )
-        return Session(did: session.did, accessJwt: session.accessJwt)
+        switch credentials.authentication {
+        case .appPassword(let password):
+            let session: SessionResponse = try await jsonRequest(
+                path: "/xrpc/com.atproto.server.createSession",
+                baseURL: credentials.pdsURL,
+                body: SessionRequest(identifier: credentials.identifier, password: password),
+                session: nil,
+                transport: transport
+            )
+            return Session(
+                did: session.did, profile: session.handle ?? session.did, authorization: .bearer(session.accessJwt))
+        case .oauth(let account):
+            // Refreshes the token if it is due, so a pass that can't publish says so once, up
+            // front, like a failed app password login.
+            _ = try await account.session()
+            return Session(
+                did: account.did, profile: account.did, authorization: .dpop(ATProtoDPoPAuthorizer(account: account)))
+        }
     }
 
     /// Writes `record` to `collection` at `rkey` in `session`'s repo, using an already-authenticated
@@ -334,7 +335,7 @@ public enum AtprotoPutRecordClient {
             path: "/xrpc/com.atproto.repo.putRecord",
             baseURL: pdsURL,
             body: body,
-            bearer: session.accessJwt,
+            session: session,
             transport: transport
         )
         return Result(did: session.did, uri: response.uri)
@@ -365,8 +366,7 @@ public enum AtprotoPutRecordClient {
         guard let endpoint = components?.url else { throw POSSEClientError.invalidEndpoint }
         var request = URLRequest(url: endpoint)
         request.httpMethod = "GET"
-        request.setValue("Bearer \(session.accessJwt)", forHTTPHeaderField: "Authorization")
-        let (data, response) = try await transport(request)
+        let (data, response) = try await session.send(request, transport: transport)
         if response.statusCode == 404 { return nil }
         guard (200..<300).contains(response.statusCode) else {
             throw POSSEClientError.rejected(platform: "Bluesky", status: response.statusCode)
@@ -401,8 +401,7 @@ public enum AtprotoPutRecordClient {
             DeleteRecordRequest(repo: session.did, collection: collection, rkey: rkey)
         )
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer \(session.accessJwt)", forHTTPHeaderField: "Authorization")
-        let (_, response) = try await transport(request)
+        let (_, response) = try await session.send(request, transport: transport)
         guard (200..<300).contains(response.statusCode) else {
             throw POSSEClientError.rejected(platform: "Bluesky", status: response.statusCode)
         }
@@ -429,8 +428,7 @@ public enum AtprotoPutRecordClient {
         request.httpMethod = "POST"
         request.httpBody = data
         request.setValue(mimeType, forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer \(session.accessJwt)", forHTTPHeaderField: "Authorization")
-        let (responseData, response) = try await transport(request)
+        let (responseData, response) = try await session.send(request, transport: transport)
         guard (200..<300).contains(response.statusCode) else {
             throw POSSEClientError.rejected(platform: "Bluesky", status: response.statusCode)
         }
@@ -461,11 +459,13 @@ public enum AtprotoPutRecordClient {
         )
     }
 
-    private static func jsonRequest<Body: Encodable, Response: Decodable>(
+    /// POSTs `body` and decodes the answer, for this client and ``BlueskyPOSSEClient``. `session`
+    /// is `nil` only for the login itself.
+    fileprivate static func jsonRequest<Body: Encodable, Response: Decodable>(
         path: String,
         baseURL: URL,
         body: Body,
-        bearer: String?,
+        session: Session?,
         transport: POSSEHTTPTransport
     ) async throws -> Response {
         guard let endpoint = URL(string: path, relativeTo: baseURL)?.absoluteURL else {
@@ -475,8 +475,11 @@ public enum AtprotoPutRecordClient {
         request.httpMethod = "POST"
         request.httpBody = try JSONEncoder().encode(body)
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        if let bearer { request.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization") }
-        let (data, response) = try await transport(request)
+        let (data, response) = if let session {
+            try await session.send(request, transport: transport)
+        } else {
+            try await transport(request)
+        }
         guard (200..<300).contains(response.statusCode) else {
             throw POSSEClientError.rejected(platform: "Bluesky", status: response.statusCode)
         }

@@ -125,14 +125,17 @@ public struct ATProtoOAuthRequest: Sendable {
     public let authorizeURL: URL
     let state: String
     let codeVerifier: String
+    /// The authorization server the request was pushed to. The callback's `iss` must match it.
+    public let issuer: String
     /// Resolved once by whoever discovered the auth server's metadata and handed it to
     /// `pushAuthorizationRequest`; carried here so `exchange` reuses it without rediscovery.
     public let tokenEndpoint: URL
 
-    public init(authorizeURL: URL, state: String, codeVerifier: String, tokenEndpoint: URL) {
+    public init(authorizeURL: URL, state: String, codeVerifier: String, issuer: String, tokenEndpoint: URL) {
         self.authorizeURL = authorizeURL
         self.state = state
         self.codeVerifier = codeVerifier
+        self.issuer = issuer
         self.tokenEndpoint = tokenEndpoint
     }
 }
@@ -149,6 +152,9 @@ public struct ATProtoOAuthTokenResponse: Decodable, Sendable, Equatable {
     /// this value immediately, overwriting whatever refresh token was just consumed.
     public let refreshToken: String?
     public let scope: String?
+    /// The DID of the account that signed in. The caller must compare it with the account that the
+    /// sign-in was for before it uses the token.
+    public let sub: String?
 
     enum CodingKeys: String, CodingKey {
         case accessToken = "access_token"
@@ -156,14 +162,30 @@ public struct ATProtoOAuthTokenResponse: Decodable, Sendable, Equatable {
         case expiresIn = "expires_in"
         case refreshToken = "refresh_token"
         case scope
+        case sub
     }
 }
 
-/// Failure modes across the PAR push → authorize → callback → exchange/refresh flow. `Equatable`
-/// so tests can assert exact cases, mirroring `CloudflareOAuthError`/`SiteIndieAuthError`. Identity
-/// resolution and auth-server discovery aren't this type's job (a separate, not-yet-scoped
-/// component per the design doc), so there's no case for either failing here.
+/// The token endpoint's error response (RFC 6749 §5.2).
+private struct TokenRefusal: Decodable {
+    let error: String
+}
+
+/// Failure modes of the whole sign-in: account lookup (``ATProtoIdentityResolver``), server
+/// discovery (``ATProtoAuthServerMetadata``), and the PAR push → authorize → callback →
+/// exchange/refresh flow. `Equatable` so tests can assert exact cases, mirroring
+/// `CloudflareOAuthError`/`SiteIndieAuthError`.
 public enum ATProtoOAuthError: Error, Equatable, Sendable {
+    /// There is no account with this handle or DID, or its documents disagree.
+    case identityResolutionFailed(String)
+    /// The account's server doesn't offer atproto OAuth.
+    case oauthUnsupported(String)
+    /// A server couldn't be reached, or had trouble of its own. Trying again later can work.
+    case network(String)
+    /// The callback came from another authorization server than the one asked, or named none.
+    case issuerMismatch
+    /// The owner signed in to another account than the one the sign-in was for.
+    case accountMismatch
     /// The PAR endpoint rejected the pushed request or returned something undecodable.
     case pushedAuthorizationRequestFailed(String)
     /// The callback's `state` didn't match the one this request minted — possible CSRF, never
@@ -177,17 +199,40 @@ public enum ATProtoOAuthError: Error, Equatable, Sendable {
     case tokenExchangeFailed(String)
     /// Signing the DPoP proof needs CryptoKit (Apple platforms only).
     case dpopUnavailable
-    /// A refresh was rejected — atproto rotates refresh tokens per use, so a revoked/expired/
-    /// already-consumed token always means "run the full sign-in flow again," never "retry the
-    /// same token." Distinct from `.tokenExchangeFailed` so a caller can tell the two apart.
+    /// The server refused the refresh token — atproto rotates refresh tokens per use, so a revoked/
+    /// expired/already-consumed token always means "run the full sign-in flow again," never "retry
+    /// the same token." Distinct from `.network` and `.tokenExchangeFailed`, which say nothing
+    /// about the stored sign-in.
     case sessionExpired
+}
+
+extension ATProtoOAuthError: LocalizedError {
+    /// For the Debug pane, where the publish passes log it, and for Show Details. The owner's own
+    /// wording is the app's job (`BlueskyAccountModel`).
+    public var errorDescription: String? {
+        switch self {
+        case .identityResolutionFailed(let detail): "Account lookup failed: \(detail)."
+        case .oauthUnsupported(let detail): "The account's server doesn't offer sign-in to apps: \(detail)."
+        case .network(let detail): "A server couldn't be reached: \(detail)."
+        case .issuerMismatch: "The sign-in answer came from an unexpected server."
+        case .accountMismatch: "The sign-in was for another account."
+        case .pushedAuthorizationRequestFailed(let detail): "The server refused the sign-in request: \(detail)."
+        case .stateMismatch: "The sign-in answer doesn't belong to this sign-in."
+        case .callbackDenied(let reason): "The sign-in was declined: \(reason)."
+        case .missingAuthorizationCode: "The sign-in answer has no code."
+        case .tokenExchangeFailed(let detail): "The server didn't complete the sign-in: \(detail)."
+        case .dpopUnavailable: "This platform can't sign requests."
+        case .sessionExpired:
+            "The Bluesky sign-in has ended. Sign in again in Site Settings ▸ Social; the next publish sends what is missing."
+        }
+    }
 }
 
 /// Pushed Authorization Request (RFC 9126) + DPoP-bound token exchange/refresh against an
 /// atproto authorization server — the "DPoP/PAR client mechanics" slice of atproto OAuth (#1890).
-/// Every endpoint (PAR, authorize, token) is passed in already-resolved: identity resolution
-/// (handle/DID → PDS) and auth-server metadata discovery are a distinct, not-yet-scoped follow-up
-/// per the design doc, so this type has no network step of its own beyond PAR/exchange/refresh.
+/// Every endpoint (PAR, authorize, token) is passed in already-resolved, by
+/// ``ATProtoIdentityResolver`` and ``ATProtoAuthServerMetadata``; ``ATProtoOAuthSignIn`` runs all
+/// three in order. This type has no network step of its own beyond PAR/exchange/refresh/revoke.
 ///
 /// This type only builds requests, parses callbacks, and exchanges/refreshes tokens — presenting
 /// the actual browser sheet (`ASWebAuthenticationSession`) is the caller's job, kept out of this
@@ -203,15 +248,16 @@ public struct ATProtoOAuthClient: Sendable {
     private let transport: Transport
 
     /// Creates a client. Defaults to the registered Anglesite client (`ATProtoOAuthConfiguration`)
-    /// and the production transport; override both for tests.
+    /// and, for a `nil` transport, the production one, which never follows a redirect; override
+    /// both for tests.
     public init(
         clientID: URL = ATProtoOAuthConfiguration.clientID,
         redirectURI: URL = ATProtoOAuthConfiguration.redirectURI,
-        transport: @escaping Transport = ATProtoOAuthClient.defaultTransport
+        transport: Transport? = nil
     ) {
         self.clientID = clientID
         self.redirectURI = redirectURI
-        self.transport = transport
+        self.transport = transport ?? ATProtoOAuthTransport.standard
     }
 
     /// Pushes an authorization request (RFC 9126) to `parEndpoint`, DPoP-proofed with
@@ -223,11 +269,16 @@ public struct ATProtoOAuthClient: Sendable {
     /// attempt with no nonce, and — if the server answers with an RFC 9449 §8 `use_dpop_nonce`
     /// challenge — exactly one retry echoing the nonce. Anything else, including a second
     /// challenge, surfaces as `.pushedAuthorizationRequestFailed`.
+    ///
+    /// `issuer` is the authorization server's identity, which the callback must repeat.
+    /// `loginHint` is the handle or DID the owner gave, so the server's page opens on that account.
     public func pushAuthorizationRequest(
+        issuer: String,
         parEndpoint: URL,
         authorizationEndpoint: URL,
         tokenEndpoint: URL,
         scope: String,
+        loginHint: String?,
         dpopKeyPair: DPoPKeyPair
     ) async throws -> ATProtoOAuthRequest {
         let verifier = Self.makeCodeVerifier()
@@ -242,7 +293,8 @@ public struct ATProtoOAuthClient: Sendable {
             URLQueryItem(name: "code_challenge", value: try Self.codeChallenge(for: verifier)),
             URLQueryItem(name: "code_challenge_method", value: "S256"),
         ]
-        let bodyData = Data((form.percentEncodedQuery ?? "").utf8)
+        if let loginHint { form.queryItems?.append(URLQueryItem(name: "login_hint", value: loginHint)) }
+        let bodyData = Self.formBody(form)
 
         func makeRequest(nonce: String?) throws -> URLRequest {
             var urlRequest = URLRequest(url: parEndpoint)
@@ -285,12 +337,17 @@ public struct ATProtoOAuthClient: Sendable {
             throw ATProtoOAuthError.pushedAuthorizationRequestFailed("couldn't build the authorize URL")
         }
         return ATProtoOAuthRequest(
-            authorizeURL: authorizeURL, state: state, codeVerifier: verifier, tokenEndpoint: tokenEndpoint)
+            authorizeURL: authorizeURL, state: state, codeVerifier: verifier, issuer: issuer,
+            tokenEndpoint: tokenEndpoint)
     }
 
     /// Extracts and validates the authorization code from a completed browser session's callback
     /// URL against the `state` minted for `request`. Static and side-effect-free: pure URL
     /// parsing, mirroring `CloudflareOAuthClient.authorizationCode(from:matching:)`.
+    ///
+    /// The callback must also name the authorization server that was asked (`iss`, RFC 9207). Each
+    /// atproto account can have its own server, so without this check one server could pass its
+    /// code off as another's.
     public static func authorizationCode(from callbackURL: URL, matching request: ATProtoOAuthRequest) throws -> String {
         let items = URLComponents(url: callbackURL, resolvingAgainstBaseURL: false)?.queryItems ?? []
         func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
@@ -298,9 +355,12 @@ public struct ATProtoOAuthClient: Sendable {
         guard let state = value("state"), state == request.state else {
             throw ATProtoOAuthError.stateMismatch
         }
+        let issuer = value("iss")
+        guard issuer == nil || issuer == request.issuer else { throw ATProtoOAuthError.issuerMismatch }
         if let error = value("error") {
             throw ATProtoOAuthError.callbackDenied(value("error_description") ?? error)
         }
+        guard issuer != nil else { throw ATProtoOAuthError.issuerMismatch }
         guard let code = value("code"), !code.isEmpty else {
             throw ATProtoOAuthError.missingAuthorizationCode
         }
@@ -332,8 +392,10 @@ public struct ATProtoOAuthClient: Sendable {
     /// resolved once. atproto rotates refresh tokens per use: the returned response's
     /// `refreshToken` is what the caller must persist, never the one passed in here.
     ///
-    /// Any failure (HTTP or transport) surfaces as `.sessionExpired`, not `.tokenExchangeFailed` —
-    /// per the design doc, a refresh failure always means "run the full sign-in flow again."
+    /// A refused refresh token surfaces as `.sessionExpired`: run the full sign-in flow again. A
+    /// server that can't be reached or has trouble of its own surfaces as `.network` or
+    /// `.tokenExchangeFailed` instead, because the stored sign-in can still be good — a publish
+    /// without a connection must not sign the owner out.
     public func refresh(
         refreshToken: String,
         tokenEndpoint: URL,
@@ -345,21 +407,50 @@ public struct ATProtoOAuthClient: Sendable {
             URLQueryItem(name: "refresh_token", value: refreshToken),
             URLQueryItem(name: "client_id", value: clientID.absoluteString),
         ]
-        do {
-            return try await postToken(form: form, tokenEndpoint: tokenEndpoint, dpopKeyPair: dpopKeyPair)
-        } catch ATProtoOAuthError.tokenExchangeFailed {
+        let (data, http) = try await postForm(form, to: tokenEndpoint, dpopKeyPair: dpopKeyPair)
+        // Only `invalid_grant` is about the refresh token (RFC 6749 §5.2). A 400 can also mean that
+        // the server couldn't read this app's client metadata just now.
+        if (400..<500).contains(http.statusCode),
+           let refusal = try? JSONDecoder().decode(TokenRefusal.self, from: data), refusal.error == "invalid_grant" {
             throw ATProtoOAuthError.sessionExpired
         }
+        return try Self.token(in: data, response: http)
     }
 
-    /// Shared POST body for `exchange`/`refresh`: DPoP-proofs `form` against `tokenEndpoint` with
-    /// the same nonce-retry-once behavior as `pushAuthorizationRequest`, then decodes the token.
+    /// Ends a sign-in on the server (RFC 7009), so its tokens stop working there too. Best-effort:
+    /// the caller has forgotten the tokens either way, and they expire by themselves.
+    public func revoke(token: String, revocationEndpoint: URL, dpopKeyPair: DPoPKeyPair) async {
+        var form = URLComponents()
+        form.queryItems = [
+            URLQueryItem(name: "token", value: token),
+            URLQueryItem(name: "client_id", value: clientID.absoluteString),
+        ]
+        _ = try? await postForm(form, to: revocationEndpoint, dpopKeyPair: dpopKeyPair)
+    }
+
     private func postToken(
         form: URLComponents,
         tokenEndpoint: URL,
         dpopKeyPair: DPoPKeyPair
     ) async throws -> ATProtoOAuthTokenResponse {
-        let bodyData = Data((form.percentEncodedQuery ?? "").utf8)
+        let (data, http) = try await postForm(form, to: tokenEndpoint, dpopKeyPair: dpopKeyPair)
+        return try Self.token(in: data, response: http)
+    }
+
+    /// `form` as an `application/x-www-form-urlencoded` body. `URLComponents` leaves `+` alone,
+    /// which a form decoder reads as a space, and a server's tokens and codes may contain one.
+    private static func formBody(_ form: URLComponents) -> Data {
+        Data((form.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B").utf8)
+    }
+
+    /// Shared POST for `exchange`/`refresh`/`revoke`: DPoP-proofs `form` against `tokenEndpoint`
+    /// with the same nonce-retry-once behavior as `pushAuthorizationRequest`.
+    private func postForm(
+        _ form: URLComponents,
+        to tokenEndpoint: URL,
+        dpopKeyPair: DPoPKeyPair
+    ) async throws -> (Data, HTTPURLResponse) {
+        let bodyData = Self.formBody(form)
 
         func makeRequest(nonce: String?) throws -> URLRequest {
             var urlRequest = URLRequest(url: tokenEndpoint)
@@ -380,6 +471,10 @@ public struct ATProtoOAuthClient: Sendable {
         if let nonce = DPoPNonceChallenge.nonce(in: data, response: http) {
             (data, http) = try await sendToken(makeRequest(nonce: nonce))
         }
+        return (data, http)
+    }
+
+    private static func token(in data: Data, response http: HTTPURLResponse) throws -> ATProtoOAuthTokenResponse {
         guard (200..<300).contains(http.statusCode) else {
             throw ATProtoOAuthError.tokenExchangeFailed("HTTP \(http.statusCode): \(String(data: data, encoding: .utf8) ?? "")")
         }
@@ -394,7 +489,8 @@ public struct ATProtoOAuthClient: Sendable {
         do {
             return try await transport(urlRequest)
         } catch {
-            throw ATProtoOAuthError.pushedAuthorizationRequestFailed(error.localizedDescription)
+            try Task.checkCancellation()
+            throw ATProtoOAuthError.network(error.localizedDescription)
         }
     }
 
@@ -402,15 +498,8 @@ public struct ATProtoOAuthClient: Sendable {
         do {
             return try await transport(urlRequest)
         } catch {
-            throw ATProtoOAuthError.tokenExchangeFailed(error.localizedDescription)
+            throw ATProtoOAuthError.network(error.localizedDescription)
         }
-    }
-
-    /// Production transport: a plain `URLSession` POST, no auth of its own.
-    public static let defaultTransport: Transport = { request in
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
-        return (data, http)
     }
 
     /// 32 random bytes, base64url-encoded (no padding) — well within RFC 7636's 43-128 char range.
