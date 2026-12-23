@@ -80,6 +80,8 @@ public final class AppSettings: @unchecked Sendable {
         public static let activeAssistantBackend = "anglesite.activeAssistantBackend"
         /// Backs ``AppSettings/communitySearchInstance``.
         public static let communitySearchInstance = "anglesite.communitySearchInstance"
+        /// Backs ``AppSettings/siteCopyHost`` (#1266).
+        public static let siteCopyHost = "anglesite.siteCopyHost"
         /// Backs ``AppSettings/externalLLMBaseURL`` (#1482).
         public static let externalLLMBaseURL = "anglesite.externalLLM.baseURL"
         /// Backs ``AppSettings/externalLLMModel`` (#1482).
@@ -343,6 +345,14 @@ public final class AppSettings: @unchecked Sendable {
             return (stored?.isEmpty == false ? stored : nil) ?? CommunitySearchClient.defaultInstance
         }
         set { defaults.set(newValue, forKey: Key.communitySearchInstance) }
+    }
+
+    /// Where a site's private copy goes when the owner first keeps one: Cloudflare unless they
+    /// chose GitHub in Settings ▸ Advanced (owner decision, Dec 22, 2026, #1266). Never moves a
+    /// site that already has a copy; its `origin` decides.
+    public var siteCopyHost: RepoHost {
+        get { defaults.string(forKey: Key.siteCopyHost).flatMap(RepoHost.init(rawValue:)) ?? .cloudflareArtifacts }
+        set { defaults.set(newValue.rawValue, forKey: Key.siteCopyHost) }
     }
 
     /// Base URL of the user-configured OpenAI-compatible endpoint (#1482) — `nil` until set.
