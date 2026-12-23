@@ -69,9 +69,11 @@ public struct WYSIWYGBlockClipboardPayload: Codable, Equatable, Sendable {
 
     /// True when pasting this into the component at `componentPath` (project-relative) would put
     /// that component inside itself, which never ends when the page renders. Checks the imports
-    /// by path only: an alias `specifier` can't be resolved here, and the sidecar has no check.
-    /// Direct self-use only: a pasted `<B />` whose `B.astro` already uses this component also
-    /// loops, and nothing catches that yet.
+    /// by path only: an alias `specifier` can't be resolved here, and the sidecar doesn't follow
+    /// one either.
+    /// Direct self-use only, so Paste can be turned off up front. A pasted `<B />` whose `B.astro`
+    /// already uses this component also loops: the sidecar refuses that insert with
+    /// `nests-itself` (#2625), because only it can read the other components' imports.
     public func wouldNest(intoComponentAt componentPath: String) -> Bool {
         let target = Self.normalizedPath(componentPath)
         return content.imports?.contains { $0.componentPath.map(Self.normalizedPath) == target } ?? false

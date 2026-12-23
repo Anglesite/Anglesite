@@ -15,7 +15,7 @@ struct EditFailureCopyTests {
 
     @Test("no summary quotes the raw message; it goes in detail", arguments: [
         "canceled", "stale", "not-saved", "unsupported-op", "unreachable", "preview-not-running",
-        "already-exists", "dynamic-expression", "invalid-input", "no-match",
+        "already-exists", "dynamic-expression", "nests-itself", "invalid-input", "no-match",
     ])
     func rawMessageOnlyInDetail(reason: String) {
         let failure = copy(reason)
@@ -45,6 +45,14 @@ struct EditFailureCopyTests {
         let summary = copy("preview-not-running", subject: .page).summary
         #expect(summary.contains("isn't running yet"))
         #expect(summary.contains("Your page is unchanged."))
+    }
+
+    @Test("an insert that would nest a component in itself says why and names another place (#2625)")
+    func nestsItselfNamesAnotherPlace() {
+        let summary = copy("nests-itself").summary
+        #expect(summary.contains("a component can't contain itself"))
+        #expect(summary.contains("Your component is unchanged."))
+        #expect(summary.contains("Add it to a different component or page."))
     }
 
     @Test("the subject picks the safe sentence")

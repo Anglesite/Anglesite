@@ -15,12 +15,18 @@ import AnglesiteCore
 
     @Test("no edit dialog quotes the raw message", arguments: [
         "canceled", "stale", "not-saved", "preview-not-running", "unsupported-op", "unreachable",
-        "already-exists", "dynamic-expression", "invalid-input", "no-match",
+        "already-exists", "dynamic-expression", "nests-itself", "invalid-input", "no-match",
     ])
     func editFailedNeverQuotesTheMessage(reason: String) {
         let text = EditIntentDialogs.editFailed(reply(reason), change: Self.change)
         #expect(!text.contains("MCPError"))
         #expect(!text.contains("/Users"))
+    }
+
+    @Test("a component that would contain itself gives the reason and no retry (#2625)")
+    func nestsItselfHasNoRetry() {
+        #expect(EditIntentDialogs.editFailed(reply("nests-itself"), change: Self.change)
+            == "Anglesite didn't add Sparkles to Acme, because a component can't contain itself. Nothing was changed.")
     }
 
     @Test("a lost connection makes no unchanged claim; a refusal does")

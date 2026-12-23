@@ -46,11 +46,13 @@ _version_ge() {
 # `audio`/`video`/`captions` prop editors the template's blocks.manifest.json declares (#2366).
 # An older sidecar rejects the whole manifest, so the block editor would offer no blocks.
 # v1.16.0 (sidecar #487) adds the `get_node_source` read tool that block and outline Copy use
-# (#2316); with an older sidecar, Copy can't give block Paste anything.
+# (#2316); with an older sidecar, Copy can't give block Paste anything. v1.16.2 (sidecar #492)
+# refuses an insert that would put a component inside itself through another component
+# (#2625); with an older sidecar, Paste writes a component that never finishes rendering.
 # This is the oldest sidecar the app fully works with, not the CI sidecar pin in
 # .github/workflows/ci.yml: CI can pin a newer release without a change here. Raise it
 # only when an app feature stops working with an older sidecar.
-MIN_SIDECAR_VERSION="1.16.0"
+MIN_SIDECAR_VERSION="1.16.2"
 
 # Fails loud if the sidecar checkout at $1's package.json declares a version older than $2
 # ("x.y.z"). Without this, a too-old sidecar checkout bakes a broken MCP path into the staged

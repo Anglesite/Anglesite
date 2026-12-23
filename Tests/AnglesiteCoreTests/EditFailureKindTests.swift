@@ -19,6 +19,7 @@ struct EditFailureKindTests {
         ("preview-not-running", .previewNotRunning),
         ("already-exists", .nameTaken),
         ("dynamic-expression", .usesOuterValues),
+        ("nests-itself", .nestsItself),
         ("invalid-input", .invalidValue),
         ("no-match", .refused),
     ])

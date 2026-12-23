@@ -27,6 +27,9 @@ public enum EditFailureKind: Sendable, Equatable {
     /// The part can't move into its own component because it uses values from the rest of the
     /// file (`dynamic-expression`).
     case usesOuterValues
+    /// The insert would put a component inside itself, directly or through other components, so
+    /// the page would never finish rendering (`nests-itself`, #2625).
+    case nestsItself
     /// The preview server refused the value (`invalid-input`).
     case invalidValue
     /// The selector matched more than one element (`.ambiguous`).
@@ -64,6 +67,7 @@ extension EditReply {
         case RouterReason.previewNotRunning: return .previewNotRunning
         case "already-exists": return .nameTaken
         case "dynamic-expression": return .usesOuterValues
+        case "nests-itself": return .nestsItself
         case "invalid-input": return .invalidValue
         default: return .refused
         }
