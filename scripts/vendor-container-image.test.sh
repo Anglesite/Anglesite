@@ -2,13 +2,13 @@
 #
 # Exercises vendor-container-image.sh's build-context handling without the Apple `container` CLI:
 # a stub `container` on PATH records the context `container build` gets and fakes `image save`.
-# Checks that the build runs from a world-readable copy under /tmp (not from the checkout, where
-# a real build once saw "transferring context: 2B"), that the copy holds every staged
-# file even when a source file is mode 0600, and that both the copy and the staged files are gone
-# afterwards. Runs against a throwaway copy of the files the script needs, never the real tree.
+# Checks that the build runs from Containers/anglesite-dev itself, that it holds every staged file,
+# that the staged files are gone afterwards, and that a CLI too old to build from the checkout is
+# refused before anything is staged. Runs against a throwaway copy of the files the script needs,
+# never the real tree.
 #
-# It guards the mechanism only: the stub inspects mode bits and paths, and CI runs as root. It
-# cannot show what the real builder reads or skips; only a real run on a Mac can show that.
+# It guards the mechanism only: it cannot show what the real builder reads or skips; only a real
+# run on a Mac can show that.
 # `rsync` is stubbed too (the staging helper uses it), so the swift-image Linux lane needs nothing.
 set -euo pipefail
 
@@ -35,13 +35,12 @@ echo '{"lockfileVersion":3}' > "$root/Resources/Template/package-lock.json"
 touch "$root/Resources/container-image/.gitkeep"
 echo '    public static let protocolVersion = "2026-07-28"' > "$root/Sources/AnglesiteCore/AI/MCPClient.swift"
 
-# A sidecar checkout whose package.json other users cannot read.
+# A minimal sidecar checkout.
 sidecar="$WORK/sidecar"
 mkdir -p "$sidecar/server"
 echo 'console.log("mcp")' > "$sidecar/server/index.mjs"
 echo '{"name":"anglesite","version":"9.8.7"}' > "$sidecar/package.json"
 echo 'lockfileVersion: 9' > "$sidecar/pnpm-lock.yaml"
-chmod 600 "$sidecar/package.json"
 
 # --- Stubs ------------------------------------------------------------------------------------
 stubs="$WORK/stubs"
@@ -50,12 +49,11 @@ log="$WORK/container.log"
 cat > "$stubs/container" <<STUB
 #!/usr/bin/env bash
 case "\$1" in
+    --version) echo "container CLI version \${STUB_CLI_VERSION:-1.7.1} (build: release, commit: 0000000)"; exit 0 ;;
     system) exit 0 ;;
     build)
         ctx="\${!#}"
         echo "context=\$ctx" >> "$log"
-        # Every staged file, with "other" read permission, as the builder would need them.
-        (cd "\$ctx" && find . -type f -perm -o=r | sort) > "$WORK/readable.txt"
         (cd "\$ctx" && find . -type f | sort) > "$WORK/all.txt"
         exit 0 ;;
     image)
@@ -84,10 +82,11 @@ else
 fi
 
 ctx="$(sed -n 's/^context=//p' "$log" 2>/dev/null | head -1)"
-case "$ctx" in
-    /tmp/anglesite-dev-context.*) pass "builds from a copy under /tmp ($ctx)" ;;
-    *) fail "build context is '$ctx', want /tmp/anglesite-dev-context.*" ;;
-esac
+if [[ -n "$ctx" && "$ctx" -ef "$root/Containers/anglesite-dev" ]]; then
+    pass "builds from Containers/anglesite-dev"
+else
+    fail "build context is '$ctx', want $root/Containers/anglesite-dev"
+fi
 
 expected="./Dockerfile
 ./hydrate.sh
@@ -102,13 +101,6 @@ if [[ "$(cat "$WORK/all.txt" 2>/dev/null)" == "$expected" ]]; then
 else
     fail "build context files differ:"; diff <(echo "$expected") "$WORK/all.txt" | sed 's/^/  | /' || true
 fi
-if [[ "$(cat "$WORK/readable.txt" 2>/dev/null)" == "$expected" ]]; then
-    pass "every file in the build context is world-readable (source package.json was 0600)"
-else
-    fail "files the builder could not read:"; comm -23 <(echo "$expected") "$WORK/readable.txt" | sed 's/^/  | /'
-fi
-
-if [[ -n "$ctx" && ! -e "$ctx" ]]; then pass "temporary build context removed on exit"; else fail "temporary build context left at '$ctx'"; fi
 left="$(cd "$root/Containers/anglesite-dev" && ls -A | grep -v '^Dockerfile$' || true)"
 if [[ -z "$left" ]]; then pass "staged files removed from the checkout on exit"; else fail "staged files left in Containers/anglesite-dev: $left"; fi
 
@@ -116,6 +108,17 @@ if grep -q '"sidecarVersion": "9.8.7"' "$root/Resources/container-image/vendor-m
     pass "vendor-manifest.json stamps the staged sidecar version"
 else
     fail "vendor-manifest.json missing or wrong sidecarVersion"
+fi
+
+# --- A CLI that cannot build from the checkout is refused --------------------------------------
+: > "$log"
+if PATH="$stubs:$PATH" STUB_CLI_VERSION=1.1.0 ANGLESITE_SIDECAR_SRC="$sidecar" \
+    bash "$root/scripts/vendor-container-image.sh" > "$out" 2>&1; then
+    fail "accepted container CLI 1.1.0"
+elif grep -q 'needs >= 1.7.1' "$out" && [[ ! -s "$log" ]] && ! grep -q Staging "$out"; then
+    pass "refuses container CLI 1.1.0 before staging or building"
+else
+    fail "container CLI 1.1.0 failed for another reason:"; sed 's/^/  | /' "$out"
 fi
 
 [[ $failures -eq 0 ]] || { echo "$failures failure(s)"; exit 1; }

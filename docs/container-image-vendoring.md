@@ -48,7 +48,7 @@ These apply to this section's two scripts only — `build-podman-image.sh` and
 `build-container-image.sh` (below) are not arm64/Apple-Silicon-only.
 
 - An Apple-Silicon Mac.
-- The Apple [`container`](https://github.com/apple/container) CLI, ≥ 1.1, on `PATH`.
+- The Apple [`container`](https://github.com/apple/container) CLI, ≥ 1.7.1, on `PATH`.
 - `ANGLESITE_SIDECAR_SRC` pointing at a checkout of the sibling
   [`Anglesite/anglesite-skills`](https://github.com/Anglesite/anglesite-skills) repo
   with a `server/index.mjs` and `package.json` — see [Worktrees and `ANGLESITE_SIDECAR_SRC`](#worktrees-and-anglesite_sidecar_src) below. `ANGLESITE_PLUGIN_SRC` is a legacy alias.
@@ -65,7 +65,7 @@ This builds `anglesite-dev:latest` from `Containers/anglesite-dev/` with the
 explicitly so the CLI doesn't try to resolve an unused amd64 `FROM` stage),
 exports it as an OCI layout via `container image save` (a two-step
 build-then-save, not `container build --output type=oci`, which is broken in
-CLI 1.1.0), and writes the result into `Resources/container-image/`. It also
+CLI 1.1.0 and 1.7.1), and writes the result into `Resources/container-image/`. It also
 stamps `vendor-manifest.json` with the app's current MCP protocol version and
 the staged sidecar's `package.json` version — `check-container-resources.sh`
 compares that stamp on every subsequent build so a sidecar/app protocol drift
@@ -78,17 +78,19 @@ the template's dependency manifests into `Containers/anglesite-dev/` via
 then cleans the staged copies up on exit — they're gitignored build-time
 inputs, not tracked content.
 
-The build itself runs from a world-readable copy of that context under
-`/tmp/anglesite-dev-context.*`, not from the checkout, and the copy is removed
-on exit. This is a workaround for an observed failure, not a known cause: with
-`container` CLI 1.1.0 (builder shim 0.12.0) and a checkout at
-`~/Developer/github.com/Anglesite/anglesite`, the build log showed
-`transferring context: 2B` and every `COPY` of a staged file failed with
-`not found`, also after `container builder stop` / `delete`. A copy of the same
-staged context in `/tmp` got its `COPY` steps through. If you see
-`transferring context: 2B` again, note where your checkout is.
-`scripts/vendor-container-image.test.sh` checks the copy, its permissions and
-its cleanup with a stubbed `container` CLI.
+The build runs directly from `Containers/anglesite-dev/`. The script refuses
+`container` CLI versions older than 1.7.1: with CLI 1.1.0 (builder shim 0.12.0),
+a build from the checkout could send an empty context, so every `COPY` of a
+staged file failed with `not found` (#2444). If you see that error again, look at
+the size under `load build context`. `transferring context: 2B` under
+`load .dockerignore` is normal; it only means there is no `.dockerignore`.
+
+Don't run this script twice at once in the same checkout. Both runs stage into
+`Containers/anglesite-dev/` and write `Resources/container-image/image.tar`, so
+they delete each other's files and either can fail.
+
+`scripts/vendor-container-image.test.sh` checks the context, its cleanup and the
+version check with a stubbed `container` CLI.
 
 ### 2. Vendor the kernel + initfs
 

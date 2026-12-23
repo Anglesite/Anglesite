@@ -7,10 +7,7 @@
 # copies don't linger after the build. Source this file, then call stage_dev_image_context "$CTX".
 #
 # The EXIT trap it registers runs in the *caller's* shell (this function is sourced, not
-# subshelled) and overwrites any EXIT trap already set there. The same cleanup command is also
-# left in STAGE_DEV_IMAGE_CLEANUP, so a caller that needs its own EXIT cleanup sets its trap
-# *after* this call and includes "$STAGE_DEV_IMAGE_CLEANUP" in it (vendor-container-image.sh
-# does, for its /tmp copy of the context).
+# subshelled) and overwrites any EXIT trap already set there.
 
 # shellcheck source=SCRIPTDIR/sidecar-manifests.sh
 source "$(dirname "${BASH_SOURCE[0]}")/sidecar-manifests.sh"
@@ -141,6 +138,5 @@ stage_dev_image_context() {
     # as a string with the paths substituted now — `local`s go out of scope with this function's
     # stack frame, so a trap naming them by variable (rather than value) would see them unbound
     # by the time EXIT actually fires.
-    STAGE_DEV_IMAGE_CLEANUP="rm -rf '$sidecar_stage' '$template_stage' '$ctx/hydrate.sh' '$ctx/install-sidecar-deps.sh'"
-    trap "$STAGE_DEV_IMAGE_CLEANUP" EXIT
+    trap "rm -rf '$sidecar_stage' '$template_stage' '$ctx/hydrate.sh' '$ctx/install-sidecar-deps.sh'" EXIT
 }
