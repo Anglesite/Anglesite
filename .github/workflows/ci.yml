@@ -48,6 +48,7 @@ jobs:
     outputs:
       swift: ${{ steps.filter.outputs.swift }}
       swiftMac: ${{ steps.filter.outputs.swiftMac }}
+      swiftMacApp: ${{ steps.filter.outputs.swiftMacApp }}
       swiftMacTsan: ${{ steps.filter.outputs.swiftMacTsan }}
       swiftMacTest: ${{ steps.filter.outputs.swiftMacTest }}
       wysiwyg: ${{ steps.filter.outputs.wysiwyg }}
@@ -117,19 +118,21 @@ jobs:
             return 1
           }
 
-          swift=false; swiftMac=false; swiftMacTsan=false; swiftMacTest=false; wysiwyg=false; safariExt=false; importEngine=false; emdashGate=false; template=false; helpBook=false; workers=false; docsIndex=false
+          swift=false; swiftMac=false; swiftMacApp=false; swiftMacTsan=false; swiftMacTest=false; wysiwyg=false; safariExt=false; importEngine=false; emdashGate=false; template=false; helpBook=false; workers=false; docsIndex=false
           # `swift` is the broad group: it gates the Linux and lint lanes, which start at once on
-          # ubuntu runners, so over-triggering them is cheap. The three groups below gate the four
+          # ubuntu runners, so over-triggering them is cheap. The four groups below gate the four
           # macOS lanes, which share five runner slots with every other PR, so they list only
           # what those lanes read (audited 2026-12-08; scripts/check-ci-path-filters.py fails CI
           # when a macOS job runs a script its group does not list):
-          #   swiftMac     — xcode27-compile, ios-build: anything that changes what compiles,
-          #                  plus the scripts those jobs (xcode27-compile's test run included)
+          #   swiftMac     — ios-build: anything that changes what compiles, plus the scripts it
           #                  and the AnglesiteMobile build phases run.
+          #   swiftMacApp  — xcode27-compile: what compiles, plus its own scripts and the template,
+          #                  which AnglesiteAppTests loads and scaffolds from.
           #   swiftMacTsan — concurrency-tsan: what compiles, plus its own scripts.
-          #   swiftMacTest — build-test: what compiles, plus what only it reads — the template
+          #   swiftMacTest — build-test: what compiles, plus the template
           #                  and attribution manifests its tests and manifest checks load, and
-          #                  its own scripts. A template-only PR therefore runs build-test alone.
+          #                  its own scripts. A template-only PR therefore runs build-test
+          #                  and xcode27-compile.
           # `scripts/**` as a whole and `packaging/flatpak/**` are deliberately in none of them:
           # a script no macOS job runs (and the Flatpak manifest) cannot change a macOS result.
           # Under scripts/lib/, the macOS jobs read only timing-sensitive-tests.sh (build-test) and
@@ -166,7 +169,8 @@ jobs:
             return 1
           }
           matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Template/**' 'Resources/Attributions/**' 'scripts/**' 'container/install-sidecar-deps*' 'packaging/flatpak/**' '.github/workflows/ci.yml' && swift=true
-          matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/annotate-swift-log.sh' 'scripts/check-xcodeproj-sync.sh' 'scripts/build-wysiwyg-engine.sh' 'scripts/build-import-engine.sh' 'scripts/swift-test.sh' 'scripts/lib/live-model-tests.sh' 'scripts/check-test-userdefaults-leak.sh' '.github/workflows/ci.yml' && swiftMac=true
+          matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'scripts/check-xcodeproj-sync.sh' 'scripts/build-wysiwyg-engine.sh' 'scripts/build-import-engine.sh' '.github/workflows/ci.yml' && swiftMac=true
+          matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Template/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/annotate-swift-log.sh' 'scripts/swift-test.sh' 'scripts/lib/live-model-tests.sh' 'scripts/check-test-userdefaults-leak.sh' '.github/workflows/ci.yml' && swiftMacApp=true
           matches_outside_app 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/annotate-swift-log.sh' 'scripts/test-concurrency-tsan.sh' 'scripts/check-test-userdefaults-leak.sh' '.github/workflows/ci.yml' && swiftMacTsan=true
           matches_outside_app 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/annotate-swift-log.sh' 'scripts/check-test-userdefaults-leak.sh' 'Resources/Template/**' 'Resources/Attributions/**' 'scripts/node-version.txt' 'scripts/lib/timing-sensitive-tests.sh' 'scripts/lib/live-model-tests.sh' 'scripts/generate-npm-attributions.mjs' 'scripts/generate-container-attributions.sh' 'scripts/attributions-overrides.json' 'scripts/generate-swift-attributions.sh' 'scripts/generate-swift-attributions.test.sh' 'scripts/test-timing-sensitive.sh' 'scripts/swift-test.sh' 'scripts/worker-catalog.lock.json' 'scripts/check-emdash-overlay.sh' 'container/install-sidecar-deps.sh' 'container/install-sidecar-deps.test.sh' '.github/workflows/ci.yml' && swiftMacTest=true
           matches 'JS/wysiwyg-engine/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' '.github/workflows/ci.yml' && wysiwyg=true
@@ -182,6 +186,7 @@ jobs:
 
           echo "swift=$swift" >> "$GITHUB_OUTPUT"
           echo "swiftMac=$swiftMac" >> "$GITHUB_OUTPUT"
+          echo "swiftMacApp=$swiftMacApp" >> "$GITHUB_OUTPUT"
           echo "swiftMacTsan=$swiftMacTsan" >> "$GITHUB_OUTPUT"
           echo "swiftMacTest=$swiftMacTest" >> "$GITHUB_OUTPUT"
           echo "wysiwyg=$wysiwyg" >> "$GITHUB_OUTPUT"
@@ -768,8 +773,9 @@ jobs:
   # check out to different directories and precompiled modules embed that path, so a cache saved
   # by one breaks the other (the "missing required module 'SwiftShims'" failure described in
   # linux-build-test's cache step); and a cold build there takes about two minutes. So `main`
-  # refreshes the macOS caches only while the variable is empty, and hosted runs (forks,
-  # Dependabot, manual) can start cold. Their `timeout-minutes` allow for that.
+  # pushes refresh the macOS caches only while the variable is empty, and hosted runs (forks,
+  # Dependabot, manual) can start cold. Their `timeout-minutes` allow for that. A manual run on
+  # `main` is hosted, so it saves all three caches: that is how to warm them.
   build-test:
     # macos-26, not macos-15: the macos-15 image's OS libswift_Concurrency (Swift 6.2.3-era,
     # no assertions) carries a task-allocator bug (swiftlang/swift#86204 class) that crashed
@@ -1141,7 +1147,7 @@ jobs:
     # No sibling-plugin checkout here (same as concurrency-tsan): these targets have no
     # plugin/Node dependency.
     needs: changes
-    if: needs.changes.outputs.swiftMac == 'true'
+    if: needs.changes.outputs.swiftMacApp == 'true'
     runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',xcode27-compile,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'xcode-27' }}
     # A hosted run takes about 13 minutes with a warm cache, and may not have one (see
     # "Self-hosted Mac routing" above).
@@ -1236,11 +1242,13 @@ jobs:
           status=0
           for target in AnglesiteAppTests AnglesiteIntentsTests; do
             log="$RUNNER_TEMP/swift-test-xcode27-$target.log"
-            scripts/swift-test.sh -c debug --parallel --filter "^$target\\." 2>&1 | tee "$log" || status=1
+            ok=1
+            scripts/swift-test.sh -c debug --parallel --filter "^$target\\." 2>&1 | tee "$log" || { ok=0; status=1; }
             cat "$log" >> "$RUNNER_TEMP/swift-test-xcode27.log"
             count=$(sed -n 's/.*Test run with \([0-9][0-9]*\) test.*/\1/p' "$log" | awk '{ n += $1 } END { print n + 0 }')
             echo "$target: $count tests run"
-            if [ "$count" -eq 0 ]; then
+            # Only after a clean exit: a crash also leaves no count, and is already a failure.
+            if [ "$ok" -eq 1 ] && [ "$count" -eq 0 ]; then
               echo "::error title=No tests ran::--filter matched nothing in $target. If the target was renamed, update this step."
               status=1
             fi

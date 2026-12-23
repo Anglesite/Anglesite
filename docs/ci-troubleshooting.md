@@ -25,12 +25,14 @@ any group's match list (see the `matches` patterns in that step).
 **The macOS lanes have their own, narrower groups.** `swift` is broad
 (`scripts/**` included) and gates the Linux and lint lanes, which start at
 once on ubuntu runners. The four macOS lanes share five runner slots with
-every other PR, so they are gated on three groups that list only what those
-lanes read: `swiftMac` (`xcode27-compile`, `ios-build`), `swiftMacTsan`
+every other PR, so they are gated on four groups that list only what those
+lanes read: `swiftMac` (`ios-build`), `swiftMacApp` (`xcode27-compile`,
+which adds the template that `AnglesiteAppTests` loads), `swiftMacTsan`
 (`concurrency-tsan`) and `swiftMacTest` (`build-test`, which adds the
 template, the attribution manifests and its own scripts). So a PR that
 changes only a script no macOS job runs, or only the Flatpak manifest,
-skips all four; a template-only PR runs `build-test` alone. If you add a
+skips all four; a template-only PR runs `build-test` and
+`xcode27-compile`. If you add a
 step to a macOS job that runs a script, add that script (and anything it
 sources) to the job's group: the `workflow-lint` lane runs
 `scripts/check-ci-path-filters.py`, which fails when a macOS job uses a
@@ -778,9 +780,11 @@ next push (GitHub keeps one running + one pending per concurrency group).
 out to different directories, and a cached `.pcm` file embeds that path, so a
 cache saved by one would break the other. The restore and save steps of
 `build-test`, `xcode27-compile` and `concurrency-tsan` therefore run only on
-hosted runners. While `SELFHOSTED_MAC_JOBS` sends `main` to the Mac, nothing
-refreshes the macOS caches, so a hosted run (a fork PR, a Dependabot PR or a
-manual run) can start cold and take longer. The Linux cache is not affected.
+hosted runners. While `SELFHOSTED_MAC_JOBS` sends `main` to the Mac, pushes do
+not refresh the macOS caches, so a hosted run (a fork PR, a Dependabot PR or
+a manual run) can start cold and take longer. To warm all three, run the
+workflow by hand on `main` (Actions ▸ CI ▸ Run workflow): manual runs are
+hosted, so that run saves them. The Linux cache is not affected.
 
 **The npm download caches follow the same rule.** The JS lanes install
 through the local `.github/actions/npm-ci` action instead of setup-node's
