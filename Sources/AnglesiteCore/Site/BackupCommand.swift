@@ -206,7 +206,7 @@ public actor BackupCommand {
         // Note: cancelling after commit but before push leaves a local commit; the next backup detects it (ahead of origin with a clean tree) and pushes it — see `pushPendingCommitsIfAhead` (#246).
         if Task.isCancelled { return .failed(reason: "backup canceled", exitCode: nil) }
         onProgress?(.backupCommitting)
-        let commitMessage = "Backup \(Self.iso8601Formatter.string(from: clock()))"
+        let commitMessage = backupSubject()
         if let failure = await streamGit(["commit", "-m", commitMessage], in: siteDirectory, source: source, label: "git commit") {
             return failure
         }
@@ -261,7 +261,7 @@ public actor BackupCommand {
             return refusal
         }
         onProgress?(.backupPushing)
-        let subject = "Backup \(Self.iso8601Formatter.string(from: clock()))"
+        let subject = backupSubject()
         switch await snapshots.push(siteDirectory, branch, subject, source) {
         case .pushed(let sha): return .succeeded(commitSHA: sha, branch: branch, remote: remoteURL)
         case .failed(let reason): return .failed(reason: reason, exitCode: nil)
@@ -381,17 +381,12 @@ public actor BackupCommand {
         return .succeeded(commitSHA: sha, branch: branch, remote: remoteURL)
     }
 
-    /// ISO-8601 timestamps in commit messages so they sort correctly under `git log` and
-    /// stay locale-agnostic. `Backup 2026-06-10T14:13:20Z` — unambiguous, machine-friendly.
-    ///
-    /// Configured once here and only read via `string(from:)` afterward. Apple doesn't document
-    /// `ISO8601DateFormatter` as thread-safe, so `nonisolated(unsafe)` is a deliberate choice
-    /// asserting that never-mutated-after-init invariant.
-    private nonisolated(unsafe) static let iso8601Formatter: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime]
-        return f
-    }()
+    /// The commit subject for a backup: an ISO-8601 timestamp, so backups sort correctly under
+    /// `git log` and stay locale-agnostic. `Backup 2026-06-10T14:13:20Z` — unambiguous,
+    /// machine-friendly.
+    private func backupSubject() -> String {
+        "Backup \(ISO8601Timestamp.string(from: clock()))"
+    }
 
     // MARK: - Default production seams
 

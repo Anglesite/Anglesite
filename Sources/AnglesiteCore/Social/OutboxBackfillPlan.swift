@@ -169,24 +169,17 @@ public enum OutboxBackfillPlan {
         return String(trimmed.prefix(excerptMaxLength)) + "…"
     }
 
-    /// `TypedContentEditor.format()` writes every non-`.date`-kind field (i.e. every in-scope
-    /// collection's date field except `blog`'s `pubDate`) as fractional-second ISO8601
-    /// (`2026-06-26T12:00:00.000Z`), which `SocialPublishPlan.parseDate(_:)` cannot parse (it
-    /// only handles plain ISO8601 or a bare `yyyy-MM-dd`). Mirrors the fractional-then-plain
-    /// fallback `ContentScanner.swift` already uses.
-    private nonisolated(unsafe) static let isoFractional: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter
-    }()
-
     /// Tries each of `keys` in order against `frontmatter`, returning the first one that parses
-    /// as a date: fractional-seconds ISO8601 first, then `SocialPublishPlan.parseDate(_:)`
-    /// (plain ISO8601 or bare `yyyy-MM-dd`, which covers `blog`'s `pubDate`).
+    /// as a date: a full ISO8601 timestamp first, then `SocialPublishPlan.parseDate(_:)` (which
+    /// adds the bare `yyyy-MM-dd` of `blog`'s `pubDate`).
+    ///
+    /// The first step is needed because `TypedContentEditor.format()` writes every other in-scope
+    /// date field with fractional seconds (`2026-06-26T12:00:00.000Z`), which
+    /// `SocialPublishPlan.parseDate(_:)` cannot parse.
     private static func date(in frontmatter: [String: FrontmatterValue], keys: [String]) -> Date? {
         for key in keys {
             guard let raw = SocialPublishPlan.string(frontmatter[key]) else { continue }
-            if let date = isoFractional.date(from: raw) { return date }
+            if let date = ISO8601Timestamp.date(from: raw) { return date }
             if let date = SocialPublishPlan.parseDate(raw) { return date }
         }
         return nil
