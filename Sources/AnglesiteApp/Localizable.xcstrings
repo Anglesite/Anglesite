@@ -847,6 +847,9 @@
     "Anglesite can't open “%@” because some of its files are missing. Nothing was deleted. Restore the missing files from a backup, or remove the site from Anglesite with its row menu." : {
 
     },
+    "Anglesite can't open “%@” yet, because its settings file needs a different name." : {
+
+    },
     "Anglesite can't place effects on this page." : {
 
     },
@@ -2524,6 +2527,9 @@
     "Choose the image again, or pick a different file." : {
 
     },
+    "Choose the main folder of the site." : {
+
+    },
     "Choose the original site instead." : {
 
     },
@@ -3270,7 +3276,7 @@
     "Create a website" : {
 
     },
-    "Create one with **Add Site → Create new site…**, or use **Add Site → Import existing site…** to add an existing `.anglesite` package." : {
+    "Create one with **Add Site → Create New Site…**. If you already have one, use **Add Site → Import Existing Site…** for a folder, or **Add Site → Open Site…** for an `.anglesite` package." : {
 
     },
     "Create the Variant Page" : {
@@ -6960,6 +6966,9 @@
     "Show Details names the campaign. Fix it, then save again." : {
 
     },
+    "Show Details names the file. Rename it, then import the folder again." : {
+
+    },
     "Show Details names the redirect. Fix it, then save again." : {
 
     },
@@ -9369,6 +9378,9 @@
           }
         }
       }
+    },
+    "“%@” doesn't hold a site that Anglesite can open." : {
+
     },
     "“%@” is a different site." : {
 
