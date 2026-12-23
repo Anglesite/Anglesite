@@ -59,6 +59,7 @@ public enum HardenPlanner {
     /// DMARC at `_dmarc.<domain>`).
     public static func plan(from state: CloudflareZoneState, domain: String) -> HardenPlan {
         var items: [HardenPlanItem] = []
+        var uncheckedSettings: [String] = []
 
         if !state.dnssecActive {
             items.append(.enableDNSSEC)
@@ -79,9 +80,11 @@ public enum HardenPlanner {
             items.append(.enableHSTS(maxAge: 31_536_000, includeSubdomains: true, preload: false))
         }
 
-        // Unknown (`nil`) is not "off": don't offer to turn on what may already be on.
-        if state.botFightMode == false {
-            items.append(.enableBotFightMode)
+        // Unknown (`nil`) is not "off": don't offer to turn on what may already be on, but say so.
+        switch state.botFightMode {
+        case true?: break
+        case false?: items.append(.enableBotFightMode)
+        case nil: uncheckedSettings.append("Bot Fight Mode")
         }
 
         if !state.speedBrain {
@@ -119,7 +122,7 @@ public enum HardenPlanner {
             }
         }
 
-        return HardenPlan(items: items)
+        return HardenPlan(items: items, uncheckedSettings: uncheckedSettings)
     }
 }
 

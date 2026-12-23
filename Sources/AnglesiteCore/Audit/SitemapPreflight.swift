@@ -14,8 +14,8 @@ public enum SitemapPreflightResult: Sendable, Equatable {
     /// The server definitively said the sitemap isn't there (404/410). Only these statuses
     /// count: anything else non-2xx can't distinguish "no sitemap" from the *probe itself*
     /// being rejected — notably Bot Fight Mode 403-challenging a bare `URLSession` request on
-    /// a perfectly deployed site (the same bot-detection this feature's WAF skip rule exists
-    /// for, see `AISearchExecutor`), or an origin hiccup (5xx).
+    /// a perfectly deployed site (the same bot detection that `AISearchExecutor` warns about), or
+    /// an origin hiccup (5xx).
     case unreachable
     /// Anything that isn't a definitive answer: no HTTP response at all (timeout, DNS
     /// failure, TLS error, …) or an ambiguous status (403 challenge, 429, 5xx). Treat as

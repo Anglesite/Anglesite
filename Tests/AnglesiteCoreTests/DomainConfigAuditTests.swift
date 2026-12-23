@@ -186,6 +186,7 @@ struct DomainConfigAuditTests {
 
         #expect(findings.count == 1)
         #expect(findings[0].remediation == .informational)
+        #expect(!findings[0].isDrift)
     }
 
     @Test("flags a missing declared WAF rule as auto-applicable")

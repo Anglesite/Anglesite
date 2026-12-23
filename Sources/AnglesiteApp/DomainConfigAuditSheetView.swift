@@ -58,7 +58,9 @@ struct DomainConfigAuditSheetView: View {
             return "Comparing this site's domain settings to \(domain)…"
         case .results(let findings, _, let domain, _):
             if findings.isEmpty { return "\(domain) matches this site's domain settings" }
-            return "\(findings.count) drift finding\(findings.count == 1 ? "" : "s") for \(domain)"
+            let driftCount = findings.filter(\.isDrift).count
+            if driftCount == 0 { return "No drift found for \(domain), but not everything could be checked" }
+            return "\(driftCount) drift finding\(driftCount == 1 ? "" : "s") for \(domain)"
         case .reconciling(let domain):
             return "Reconciling \(domain)…"
         case .succeeded(let result):
@@ -73,7 +75,8 @@ struct DomainConfigAuditSheetView: View {
 
     private var headerSubtitle: String? {
         switch model.phase {
-        case .results:
+        case .results(let findings, _, _, _):
+            guard findings.isEmpty || findings.contains(where: \.isDrift) else { return nil }
             return "Review the drift below. Auto-fixable changes can be applied with one click."
         case .succeeded(let result):
             // A failed re-check shows as a FailureNote above the lists (#2292); the header

@@ -56,7 +56,12 @@ struct HardenPlannerTests {
     func unknownBotFightModeIsNotPlanned() {
         var s = hardened()
         s.botFightMode = nil
-        #expect(HardenPlanner.plan(from: s, domain: "example.com").isEmpty)
+        let plan = HardenPlanner.plan(from: s, domain: "example.com")
+        #expect(plan.isEmpty)
+        #expect(!plan.isAllClear)
+        #expect(plan.uncheckedSettings == ["Bot Fight Mode"])
+        #expect(plan.summary == "No changes needed. Bot Fight Mode couldn't be checked.")
+        #expect(HardenPlanner.plan(from: hardened(), domain: "example.com").isAllClear)
     }
 
     @Test("only missing CAA CAs are added")
