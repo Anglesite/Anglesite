@@ -43,6 +43,11 @@ public enum AnglesiteTokenTemplate {
         ("zone_settings", "edit"),
         ("dns", "edit"),
         ("zone_waf", "edit"),
+        // Bot Fight Mode: `GET` and `PUT /zones/{id}/bot_management` accept no other permission.
+        // Checked on Dec 22, 2026: the key fills in Bot Management: Edit on the live form, and the
+        // registered OAuth client allows `bot-management.write`. A sign-in or token made before
+        // that doesn't have it until the owner connects Cloudflare again.
+        ("bot_management", "edit"),
         ("response_compression", "edit"),
         ("page_shield", "edit"),
         ("analytics", "read"),
@@ -86,6 +91,7 @@ public enum AnglesiteTokenTemplate {
         "zone_settings": "zone-settings.write",
         "dns": "dns.write",
         "zone_waf": "zone-waf.write",
+        "bot_management": "bot-management.write",
         "response_compression": "response-compression.write",
         "analytics": "analytics.read",
         "challenge_widgets": "challenge-widgets.write",

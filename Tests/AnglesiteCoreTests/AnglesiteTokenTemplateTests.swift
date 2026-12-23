@@ -42,6 +42,14 @@ struct AnglesiteTokenTemplateTests {
         #expect(permissions.contains(#"{"key":"registrar_domains","type":"admin"}"#))
     }
 
+    /// Bot Fight Mode's endpoint accepts only the Bot Management permissions, and Harden turns the
+    /// mode on, so Read isn't enough.
+    @Test("Bot Management is requested with write access, for Bot Fight Mode")
+    func botManagementIsRequested() {
+        #expect(AnglesiteTokenTemplate.permissionGroups.contains { $0.key == "bot_management" && $0.type == "edit" })
+        #expect(AnglesiteTokenTemplate.oauthScope.split(separator: " ").contains("bot-management.write"))
+    }
+
     /// #2547: these keys filled in nothing on the live token form, so the prefill must not use them.
     @Test("the template doesn't use the keys the live token form dropped")
     func noDroppedKeys() {
