@@ -21,11 +21,15 @@ export type PageExtension = ".astro" | ".md" | ".mdx";
 
 /** Markup that is quoted or commented out: fenced code, inline code (within a paragraph), comments. */
 const NOT_SHOWN =
-  /^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t]*\1[^\n]*$|(?![\s\S]))|(`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?[^`]\2(?!`)|<!--[\s\S]*?-->|\{\/\*[\s\S]*?\*\/\}/gm;
+  /^[ \t]*(`{3,}(?=[^`\n]*\n)|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t]*\1[^\n]*$|(?![\s\S]))|(`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?[^`]\2(?!`)|<!--[\s\S]*?-->|\{\/\*[\s\S]*?\*\/\}/gm;
 /** The frontmatter or component script, which isn't part of what the page shows. */
 const FRONTMATTER = /^\uFEFF?\s*---[^\n]*\n[\s\S]*?\n---[ \t]*(?:\n|$)/;
-/** A Markdown image, or the `src` of an `<img>` (or Astro's `<Image>`) with a literal value. */
-const PICTURE = /!\[[^\]]*\]\(\s*<?([^\s<>)]+)|<img\b(?:[^>"']|"[^"]*"|'[^']*')*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
+/**
+ * A Markdown image, or the `src` of an `<img>` (or Astro's `<Image>`) with a literal value. Alt
+ * text may hold escaped or paired brackets, and a path paired parentheses or, inside `<>`, spaces.
+ */
+const PICTURE =
+  /!\[(?:\\.|\[[^[\]]*\]|[^[\]\\])*\]\(\s*(?:<([^<>\n]+)>|((?:[^\s()<>]|\([^\s()]*\))+))|<(?:img|image)\b(?:[^>"']|"[^"]*"|'[^']*')*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
 
 /**
  * The first picture in `source` (Markdown, HTML or Astro markup) that is big enough to share, as
@@ -35,7 +39,7 @@ export function shareImageIn(source: string | undefined, siteRoot: string = proc
   if (!source) return undefined;
   const shown = source.replace(FRONTMATTER, "").replace(NOT_SHOWN, " ");
   for (const match of shown.matchAll(PICTURE)) {
-    const path = match[1] ?? match[2] ?? match[3];
+    const path = match[1] ?? match[2] ?? match[3] ?? match[4];
     if (path && isShareable(path, siteRoot)) return path;
   }
   return undefined;

@@ -22,6 +22,7 @@ function withSite<T>(body: (root: string) => T, files: Record<string, string> = 
     "public/images/other.gif": gif(2000, 1500),
     "public/images/small.gif": gif(800, 600),
     "public/images/my cat.gif": gif(1600, 900),
+    "public/images/photo(1).gif": gif(1600, 900),
     "public/images/art.svg": "<svg/>",
     "secret.gif": gif(1600, 900),
     ...files,
@@ -58,6 +59,15 @@ test("Markdown titles, links around a picture and HTML tags are all read", () =>
   assert.equal(inMarkup("<img src={hero}>"), undefined);
 });
 
+test("alt text with brackets, and paths with parentheses or spaces, are read (#2635 review)", () => {
+  // The app's own importer escapes brackets in alt text (`PortableTextMarkdownConverter`).
+  assert.equal(inMarkup("![a \\[b\\] c](/images/large.gif)"), "/images/large.gif");
+  assert.equal(inMarkup("![a [b] c](/images/large.gif)"), "/images/large.gif");
+  assert.equal(inMarkup("![x](/images/photo(1).gif)"), "/images/photo(1).gif");
+  assert.equal(inMarkup("![x](</images/my cat.gif>)"), "/images/my cat.gif");
+  assert.equal(inMarkup('<Image src="/images/large.gif" alt="" />'), "/images/large.gif");
+});
+
 test("the path is returned as written, with its escapes and its query", () => {
   assert.equal(inMarkup("![](/images/my%20cat.gif?v=2)"), "/images/my%20cat.gif?v=2");
   assert.equal(inMarkup("![](/images/%E0%A4%A.gif)"), undefined, "malformed escape");
@@ -76,6 +86,7 @@ test("a picture that is only quoted or commented out doesn't count", () => {
   assert.equal(inMarkup("<!-- ![](/images/large.gif) -->"), undefined);
   assert.equal(inMarkup('{/* <img src="/images/large.gif"> */}'), undefined);
   assert.equal(inMarkup("A stray ` mark.\n\n![](/images/large.gif)\n\nAnd ` another."), "/images/large.gif");
+  assert.equal(inMarkup("```foo``` bar\n\n![](/images/large.gif)"), "/images/large.gif", "a code span, not a fence");
   assert.equal(inMarkup("```\ncode\n```\n![](/images/large.gif)"), "/images/large.gif");
 });
 

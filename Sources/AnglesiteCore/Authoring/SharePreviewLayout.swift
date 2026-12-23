@@ -49,7 +49,7 @@ public struct SharePreviewLayout: Sendable, Equatable {
     /// One line of text on the card.
     public struct Line: Sendable, Equatable {
         /// Which of the card's texts this is, so the view can style it.
-        public enum Role: Sendable, Equatable {
+        public enum Role: Sendable, Hashable {
             /// The page's title.
             case title
             /// The page's description.
