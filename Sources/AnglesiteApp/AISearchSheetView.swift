@@ -79,12 +79,12 @@ struct AISearchSheetView: View {
             .padding()
         case .awaitingCostConfirmation:
             VStack(alignment: .leading, spacing: 8) {
-                Text("AI Search billing scales with reader traffic, unlike other Cloudflare features in this app.")
+                Text("The cost of AI Search depends on how many questions readers ask and how much content your site has.")
                 // Prices read on 2026-12-22. Billing started on 2026-12-01, so read the page again
                 // before you change these lines.
                 Text("Free each month for your Cloudflare account: 1,000 questions from readers, 10 GB of storage, and 5 million tokens (small pieces of text) to read your pages.")
                     .font(.callout).foregroundStyle(.secondary)
-                Text("After that, Cloudflare bills your account: $0.75 for each 1,000 questions, $2 for each GB, and $0.75 for each million tokens. The AI models that write the answers are billed separately, after a free amount each day.")
+                Text("After that, Cloudflare bills your account: $0.75 for each 1,000 questions, $2 a month for each GB stored, and $0.75 for each million tokens. The AI models that write the answers are billed separately, after a free amount each day.")
                     .font(.callout).foregroundStyle(.secondary)
                 Link("See Cloudflare's current prices", destination: Self.pricingURL)
                     .font(.callout)
