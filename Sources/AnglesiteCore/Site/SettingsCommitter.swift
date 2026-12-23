@@ -10,7 +10,7 @@ import Synchronization
 ///
 /// Commits asked for here run one at a time in each site, in the order they were asked for: a switch
 /// flipped twice makes two quick changes to one file. The commits themselves take turns with the
-/// app's other ones that stage certain files, in ``SiteHistoryQueue``. A backup and a sync between
+/// app's other ones that stage certain files, in `SiteHistoryQueue`. A backup and a sync between
 /// Macs don't: they commit every change in the site, so they can't leave one of its files out.
 ///
 /// Like every in-app commit this is best effort. The change is already saved, so a commit that
