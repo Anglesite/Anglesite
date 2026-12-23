@@ -207,6 +207,22 @@ struct EmDashSocialCompositionTests {
         #expect(executor.environments["cf d1 create --name news-social"]?["CLOUDFLARE_ACCOUNT_ID"] == nil)
     }
 
+    @Test("a site that turned off its last social endpoint stops advertising the ones it had")
+    func lastEndpointTurnedOff() async throws {
+        let dir = try Self.tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let context = Self.context(dir, executor: FakeExecutor(Self.created))
+        let config = context.siteDirectory.appendingPathComponent(".site-config")
+        try "SITE_NAME=News\nWEBSUB_ENABLED=true\nMICROPUB_ENABLED=false\n".write(to: config, atomically: true, encoding: .utf8)
+        // As `SocialWorkerProvisionCommand` builds it when no worker can be composed.
+        let target = EmDashDeployTarget(
+            cloudflareTarget: CloudflareDeployTarget(tokenSource: { "tok" }), siteName: "news",
+            encryptionKeySource: { _ in "emdash_enc_v1_key" }, secretRunner: Secrets().runner)
+
+        #expect(await target.prepare(context: context) == nil)
+        #expect(try String(contentsOf: config, encoding: .utf8) == "SITE_NAME=News\nWEBSUB_ENABLED=false\nMICROPUB_ENABLED=false\n")
+    }
+
     @Test("the social crons join EmDash's, which keeps its own")
     func mergesCrons() throws {
         let resources = EmDashWorkerConfig.Resources(

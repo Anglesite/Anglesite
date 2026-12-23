@@ -17,11 +17,15 @@ struct EmDashDeployTargetTests {
         private(set) var environments: [String: [String: String]] = [:]
 
         private let manifest: AssetManifest?
+        private let headers: String?
 
-        init(_ outputs: [String: DeployStepResult], manifest: AssetManifest? = nil) {
+        init(_ outputs: [String: DeployStepResult], manifest: AssetManifest? = nil, headers: String? = nil) {
             self.outputs = outputs
             self.manifest = manifest
+            self.headers = headers
         }
+
+        func builtHeaders(source: String) async -> String? { headers }
 
         func assetManifest(siteDirectory: URL, source: String) async -> AssetManifest? { manifest }
 

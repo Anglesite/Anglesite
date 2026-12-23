@@ -130,6 +130,18 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
         return authorization
     }
 
+    /// Writes the endpoint flags for the version about to be built, so that its pages and feeds
+    /// advertise exactly the endpoints the Worker published with them serves (#2630). Provisioning
+    /// itself waits for `publish`, after the pre-deploy check has passed.
+    public func prepare(context: DeployTargetContext) async -> DeployCommand.Result? {
+        do {
+            try writeEndpointFlags(siteDirectory: context.siteDirectory, afterProvisioning: true)
+            return nil
+        } catch {
+            return .failed(reason: "couldn't save which endpoints this site has: \(error)", exitCode: nil)
+        }
+    }
+
     /// Provisions every Cloudflare resource the active workers need (D1, KV, R2, Queues,
     /// secrets), regenerates `wrangler.toml`, then delegates to `cloudflareTarget.publish(context:)`
     /// for the actual `wrangler deploy`. Idempotent and resumable: each resource is created only
@@ -143,6 +155,8 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
     /// it isn't repeated here.
     public func publish(context: DeployTargetContext) async -> DeployCommand.Result {
         if let failure = await provision(context: context) {
+            // `prepare` counted on resources that may not exist now.
+            try? writeEndpointFlags(siteDirectory: context.siteDirectory, afterProvisioning: false)
             return failure
         }
         // Every resource/secret/migration step is done — hand off to the inner Cloudflare
@@ -494,6 +508,10 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
 
     // MARK: - Config persistence
 
+    /// The `.site-config` flags of ``endpointFlags(afterProvisioning:)``, for the publish
+    /// executor to copy into its checkout.
+    static let liveEndpointFlags = ["WEBMENTION_RECEIVE_ENABLED", "MICROPUB_ENABLED", "WEBSUB_ENABLED"]
+
     /// Regenerates `Config/wrangler.toml` (#1960) from `resources`/`workers`/`routeClaims`/etc.
     /// and reconciles `.site-config`'s derived `*_ENABLED` flags to the current true state. Copied
     /// from `SocialWorkerProvisionCommand.persistConfig` (#1821 Task 13) — moved rather than
@@ -521,45 +539,60 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
                 host: composeInto == nil ? .staticAssets : .emdash
             )
             try WranglerConfigFile.write(composeInto?(configuration) ?? configuration.toml, configDirectory: configDirectory)
-            // Reflects "the receiver is actually live" (webmention worker active AND its Queue
-            // exists), not just "webmention worker is in the active set" — and is written
-            // unconditionally on every call (not gated behind `if hasWebmentionReceive`), so a
-            // redeploy always reconciles it to the current true state, the same way the
-            // D1/KV/R2/Queue TOML blocks above are always regenerated fresh. Without this, a
-            // site that later deactivates webmention would keep advertising
-            // `<link rel="webmention">` at an endpoint the Worker no longer serves.
-            let hasWebmentionReceive = workers.contains(where: { $0.id == WorkerComposition.webmentionWorkerID })
-            let webmentionReceiveEnabled = hasWebmentionReceive && resources.queueName != nil
-            // Same "actually live" contract for Micropub: the flag gates BaseLayout.astro's
-            // `<link rel="micropub">` discovery tag (Micropub/Micro.blog clients — including the
-            // Micro.blog iOS/Mac apps — resolve the posting endpoint from that link, per
-            // https://book.micro.blog/micropub/). Micropub has no bespoke queue of its own — it
-            // rides the shared per-site D1 database (bound as MICROPUB_DB) and R2 bucket (bound
-            // as MEDIA), both generic `resources` fields — so "actually live" here means those
-            // two ids were actually assigned by provisioning, not just that the worker is in the
-            // active set.
-            let hasMicropub = workers.contains(where: { $0.id == WorkerComposition.micropubWorkerID })
-            let micropubEnabled = hasMicropub && resources.d1DatabaseID != nil && resources.r2BucketName != nil
-            // Same "actually live" contract for the WebSub hub: the flag gates the feeds'
-            // rel="hub" advertisement (src/lib/feeds.ts), which must never point at an endpoint
-            // the Worker doesn't serve or a hub whose Queue doesn't exist.
-            let hasWebSub = workers.contains(where: { $0.id == WorkerComposition.websubWorkerID })
-            let websubEnabled = hasWebSub && resources.websubQueueName != nil
-            let configURL = siteDirectory.appendingPathComponent(".site-config")
-            let existing = (try? String(contentsOf: configURL, encoding: .utf8)) ?? ""
-            let updated = SiteConfigFile.upsert(
-                [
-                    ("WEBMENTION_RECEIVE_ENABLED", webmentionReceiveEnabled ? "true" : "false"),
-                    ("MICROPUB_ENABLED", micropubEnabled ? "true" : "false"),
-                    ("WEBSUB_ENABLED", websubEnabled ? "true" : "false"),
-                ], into: existing
-            )
-            if updated != existing {
-                try updated.write(to: configURL, atomically: true, encoding: .utf8)
-            }
+            try writeEndpointFlags(siteDirectory: siteDirectory, afterProvisioning: false)
             return nil
         } catch {
             return .failed(reason: "couldn't write wrangler.toml: \(error)", exitCode: nil)
+        }
+    }
+
+    /// Whether each endpoint the template's pages and feeds advertise is live, by its
+    /// `.site-config` flag: the endpoint's worker is active, and so are the resources it needs.
+    /// Not just "the worker is in the active set", or a page would link to an endpoint that can't
+    /// answer.
+    ///
+    /// - `WEBMENTION_RECEIVE_ENABLED` gates `<link rel="webmention">`; the receiver needs its Queue.
+    /// - `MICROPUB_ENABLED` gates `<link rel="micropub">`, from which Micropub clients (including
+    ///   the Micro.blog apps, https://book.micro.blog/micropub/) resolve the posting endpoint. It
+    ///   has no resource of its own: it rides the shared D1 database (bound as MICROPUB_DB) and R2
+    ///   bucket (bound as MEDIA).
+    /// - `WEBSUB_ENABLED` gates the feeds' rel="hub" (src/lib/feeds.ts); the hub needs its Queue.
+    ///
+    /// - Parameter afterProvisioning: Also counts a resource that ``provision(context:tool:)`` is
+    ///   about to create, for the build of the version that will use it. A Queue counts only when
+    ///   the owner has accepted the paid plan it needs, because provisioning stops there otherwise.
+    private func endpointFlags(afterProvisioning: Bool) -> [(key: String, live: Bool)] {
+        func active(_ id: String) -> Bool { workers.contains { $0.id == id } }
+        func queue(_ name: String?) -> Bool { name != nil || (afterProvisioning && acknowledgesPaidPlan) }
+        let hasMicropubStorage = resources.d1DatabaseID != nil && resources.r2BucketName != nil
+        return [
+            ("WEBMENTION_RECEIVE_ENABLED", active(WorkerComposition.webmentionWorkerID) && queue(resources.queueName)),
+            ("MICROPUB_ENABLED", active(WorkerComposition.micropubWorkerID) && (hasMicropubStorage || afterProvisioning)),
+            ("WEBSUB_ENABLED", active(WorkerComposition.websubWorkerID) && queue(resources.websubQueueName)),
+        ]
+    }
+
+    /// Turns every flag off, for a site whose Worker has no social endpoints at all. Changes only
+    /// flags that are on, so a site that never had an endpoint isn't touched.
+    static func clearEndpointFlags(siteDirectory: URL) throws {
+        let configURL = siteDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
+        guard let existing = try? String(contentsOf: configURL, encoding: .utf8) else { return }
+        let on = liveEndpointFlags.filter { SiteConfigFile.value(forKey: $0, in: existing) == "true" }
+        guard !on.isEmpty else { return }
+        try SiteConfigFile.upsert(on.map { ($0, "false") }, into: existing)
+            .write(to: configURL, atomically: true, encoding: .utf8)
+    }
+
+    /// Writes every flag, also the ones that are off, so a publish always reconciles them: a site
+    /// that turns webmention off must stop advertising an endpoint its Worker no longer serves.
+    private func writeEndpointFlags(siteDirectory: URL, afterProvisioning: Bool) throws {
+        let configURL = siteDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
+        let existing = (try? String(contentsOf: configURL, encoding: .utf8)) ?? ""
+        let updated = SiteConfigFile.upsert(
+            endpointFlags(afterProvisioning: afterProvisioning).map { ($0.key, $0.live ? "true" : "false") },
+            into: existing)
+        if updated != existing {
+            try updated.write(to: configURL, atomically: true, encoding: .utf8)
         }
     }
 }
