@@ -71,30 +71,31 @@ private actor FakeSiteRuntime: SiteRuntime {
     }
 }
 
-/// A `SiteRuntime` whose `start` waits for `download`, like a boot that is still downloading its
-/// image, and then reports whether the shell cancelled it meanwhile.
-private actor DownloadingRuntime: SiteRuntime {
+/// A `SiteRuntime` whose `start` takes long unless it is cancelled, like a boot that is still
+/// downloading its image. It records its start only when that ends, so the log's order shows
+/// whether the shell waited for it.
+private actor SlowStartRuntime: SiteRuntime {
     let mcpClient = MCPClient(supervisor: ProcessSupervisor())
     nonisolated let started: AsyncStream<Void>
-    nonisolated let wasCancelled: AsyncStream<Bool>
     private let startedContinuation: AsyncStream<Void>.Continuation
-    private let wasCancelledContinuation: AsyncStream<Bool>.Continuation
-    private let download: Task<Void, Never>
+    private let log: RuntimeEventLog
     private let stateMachine = SiteRuntimeStateMachine()
+    private(set) var wasCancelled = false
 
-    init(download: Task<Void, Never>) {
-        self.download = download
+    init(log: RuntimeEventLog) {
+        self.log = log
         (started, startedContinuation) = AsyncStream<Void>.makeStream()
-        (wasCancelled, wasCancelledContinuation) = AsyncStream<Bool>.makeStream()
     }
 
     func start(siteID: String, siteDirectory: URL) async {
         startedContinuation.yield()
-        await download.value
-        wasCancelledContinuation.yield(Task.isCancelled)
+        // The bound only keeps a missing cancel from hanging the suite.
+        try? await Task.sleep(for: .seconds(20)) // sleep-is-subject
+        wasCancelled = Task.isCancelled
+        log.record(.start(runtime: 0, siteID: siteID, siteDirectory: siteDirectory))
     }
 
-    func stop() async {}
+    func stop() async { log.record(.stop(runtime: 0)) }
 
     func observe() -> AsyncStream<SiteRuntimeState> { stateMachine.observe() }
 }
@@ -311,32 +312,38 @@ struct ShellModelLifecycleTests {
         await model.stopCurrent()
     }
 
-    @Test("closing or switching a site cancels a start that is still waiting for its image",
+    @Test("closing or switching a site cancels its unfinished start and waits for it before the stop",
           arguments: [true, false])
-    func supersededStartIsCancelled(bySwitching: Bool) async throws {
+    func unfinishedStartIsCancelledAndAwaited(bySwitching: Bool) async throws {
         let root = try Self.makeTempDir()
         defer { try? FileManager.default.removeItem(at: root) }
-        let (alpha, _) = try Self.makePackage(in: root, named: "Alpha", displayName: "Alpha")
-        let (beta, _) = try Self.makePackage(in: root, named: "Beta", displayName: "Beta")
+        let (alpha, alphaMarker) = try Self.makePackage(in: root, named: "Alpha", displayName: "Alpha")
+        let (beta, betaMarker) = try Self.makePackage(in: root, named: "Beta", displayName: "Beta")
         let factory = RuntimeFactory()
-        let (finished, finishDownload) = AsyncStream<Void>.makeStream()
-        let downloading = DownloadingRuntime(download: Task { for await _ in finished {} })
+        let slow = SlowStartRuntime(log: factory.log)
         let handedOut = Mutex(false)
         let model = ShellModel(makeRuntime: { _ in
             let first = handedOut.withLock { taken in defer { taken = true }; return !taken }
-            return first ? downloading : factory.make()
+            return first ? slow : factory.make()
         })
+        var events = factory.log.stream.makeAsyncIterator()
 
         _ = try await model.open(packageURL: alpha.url)
-        _ = await downloading.started.first { _ in true }
+        _ = await slow.started.first { _ in true }
         if bySwitching {
             _ = try await model.open(packageURL: beta.url)
         } else {
             await model.stopCurrent()
         }
-        finishDownload.finish()
 
-        #expect(await downloading.wasCancelled.first { _ in true } == true)
+        #expect(try await Self.next(from: &events)
+            == .start(runtime: 0, siteID: alphaMarker.siteID.uuidString, siteDirectory: alpha.sourceURL))
+        #expect(try await Self.next(from: &events) == .stop(runtime: 0))
+        if bySwitching {
+            #expect(try await Self.next(from: &events)
+                == .start(runtime: 1, siteID: betaMarker.siteID.uuidString, siteDirectory: beta.sourceURL))
+        }
+        #expect(await slow.wasCancelled)
         await model.stopCurrent()
     }
 

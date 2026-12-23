@@ -93,7 +93,10 @@ struct PodmanContainerControlTests {
         var executable: URL { directory.appendingPathComponent("podman") }
         var repo: URL { directory.appendingPathComponent("Source", isDirectory: true) }
 
-        init(exists: Int, pull: Int = 0, pullError: String = "") throws {
+        /// A `slowPull` takes 20 seconds, and records it when it is told to stop before that. It
+        /// waits in short steps because `Process` sees a child's exit only once the child's own
+        /// children are gone too.
+        init(exists: Int, pull: Int = 0, pullError: String = "", slowPull: Bool = false) throws {
             directory = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
                 .appendingPathComponent("fake-podman-\(UUID().uuidString)", isDirectory: true)
             try FileManager.default.createDirectory(
@@ -103,7 +106,11 @@ struct PodmanContainerControlTests {
                 echo "$*" >> '\(directory.path)/calls'
                 case "$1" in
                     image) exit \(exists) ;;
-                    pull) echo '\(pullError)' >&2; exit \(pull) ;;
+                    pull)
+                        echo '\(pullError)' >&2
+                        trap "echo 'pull stopped' >> '\(directory.path)/calls'; exit 143" TERM
+                        i=0; while [ $i -lt \(slowPull ? 200 : 0) ]; do sleep 0.1; i=$((i+1)); done
+                        exit \(pull) ;;
                     *) echo 'Error: test stop' >&2; exit 125 ;;
                 esac
                 """.write(to: executable, atomically: true, encoding: .utf8)
@@ -176,6 +183,24 @@ struct PodmanContainerControlTests {
             return
         }
         #expect(detail.contains("no such host"))
+    }
+
+    @Test("cancelling the start stops podman's download and boots nothing")
+    func cancelStopsTheDownload() async throws {
+        let podman = try FakePodman(exists: 1, slowPull: true)
+        defer { podman.remove() }
+        let (downloads, continuation) = AsyncStream<Bool>.makeStream()
+        let control = PodmanContainerControl(
+            image: Self.pinned, onImageDownload: { continuation.yield($0) },
+            podmanExecutable: podman.executable, supervisor: ProcessSupervisor(),
+            logCenter: LogCenter(), flatpakHostSpawn: false)
+        let start = Task {
+            _ = try await control.start(siteID: "s", sourceRepo: podman.repo, ref: "HEAD") { _, _ in }
+        }
+        _ = await downloads.first { $0 }
+        start.cancel()
+        await #expect(throws: CancellationError.self) { try await start.value }
+        #expect(try podman.calls() == ["image exists", "pull \(Self.pinned)", "pull stopped"])
     }
 
     @Test("podman failing to look for the image isn't read as \"not downloaded yet\"")

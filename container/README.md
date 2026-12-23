@@ -134,6 +134,6 @@ a new image reaches people only with a new release. To prepare a Linux release:
    `ANGLESITE_PODMAN_PINNED_IMAGE_TEST=1 swift test --filter pinnedImageServesATemplateSite`.
 
 Never delete a pushed version that a release pins, because that release's new users
-could no longer start a preview. Each push gets its own `app-<commit>` tag, so a
+could no longer start a preview. Each push gets its own `app-<commit>-<time>` tag, so a
 clean-up of untagged versions leaves them alone. An update downloads the new image
 and leaves the old one in the owner's podman storage.

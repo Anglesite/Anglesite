@@ -13,8 +13,8 @@
 #   * --check                              -> agrees after a pin, fails on a hand edit
 #   * --verify-public (stubbed curl)       -> private, one-platform and unpinned images fail
 #
-# Then runs --check on this repo's own files, so a digest that was committed without its Swift
-# pin (or the reverse) fails here.
+# Then runs --check on this repo's own files, so a hand-edited Swift pin fails here. (A PR that
+# changes only container/CANONICAL_IMAGE_DIGEST doesn't trigger this lane.)
 #
 # Runs in CI's linux-build-test lane (ci.yml). No docker/network dependency — the one command
 # that uses the network runs against a stub `curl`. Run it locally after changing

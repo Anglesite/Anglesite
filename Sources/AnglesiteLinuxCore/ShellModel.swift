@@ -43,12 +43,11 @@ public actor ShellModel {
 
     private let makeRuntime: RuntimeFactory
     private var current: OpenedSite?
-    /// The task booting `current`. Cancelled when that site is superseded or closed, so a boot
-    /// that was still waiting for the image download ends there. Otherwise it would go on to boot
-    /// a container nobody wants, under the name the same site's next open needs (#1291).
+    /// The task booting `current`. ``retireCurrent()`` cancels it, which also stops an image
+    /// download it is waiting for (#1291).
     private var startTask: Task<Void, Never>?
 
-    /// The chain of not-yet-finished `runtime.stop()` calls from previous opens. Kept (rather
+    /// The chain of not-yet-finished teardowns from previous opens. Kept (rather
     /// than fire-and-forgotten) for two reasons: `stopCurrent()` awaits it so process exit
     /// can't race past an in-flight teardown and leak that container, and each new site's
     /// `start()` is gated on it so re-opening the *same* package can't hit a podman
@@ -98,13 +97,7 @@ public actor ShellModel {
         let package = AnglesitePackage(url: packageURL)
         let marker = try package.readMarker()
 
-        if let previous = current {
-            let priorStops = inFlightStop
-            inFlightStop = Task {
-                await priorStops?.value
-                await previous.runtime.stop()
-            }
-        }
+        retireCurrent()
 
         let runtime = makeRuntime(onImageDownload)
         let site = OpenedSite(
@@ -117,12 +110,29 @@ public actor ShellModel {
 
         let sourceURL = package.sourceURL
         let stopGate = inFlightStop
-        startTask?.cancel()
         startTask = Task {
             await stopGate?.value
             await startIfStillCurrent(site, sourceURL: sourceURL)
         }
         return site
+    }
+
+    /// Adds the open site's teardown to the `inFlightStop` chain: cancel its boot, wait for the
+    /// boot to end, then stop its runtime. The wait matters because a boot that is still running
+    /// has a container `runtime.stop()` can't see yet: quitting would leave it running, and the
+    /// same site's next open would find its container name taken (#1291).
+    private func retireCurrent() {
+        guard let previous = current else { return }
+        current = nil
+        let cancelledStart = startTask
+        cancelledStart?.cancel()
+        startTask = nil
+        let priorStops = inFlightStop
+        inFlightStop = Task {
+            await priorStops?.value
+            await cancelledStart?.value
+            await previous.runtime.stop()
+        }
     }
 
     /// The deferred half of `open`: boots `site` only if nothing superseded it while it waited
@@ -143,13 +153,8 @@ public actor ShellModel {
     /// guest down, astro/MCP included) — even when the quit lands mid-site-switch. Idempotent:
     /// a second call with nothing open returns without touching any runtime.
     public func stopCurrent() async {
-        startTask?.cancel()
-        startTask = nil
+        retireCurrent()
         await inFlightStop?.value
-        inFlightStop = nil
-        guard let site = current else { return }
-        current = nil
-        await site.runtime.stop()
     }
 
     /// The engine JS (block editor + page bridge, `JS/wysiwyg-engine`) to inject into the

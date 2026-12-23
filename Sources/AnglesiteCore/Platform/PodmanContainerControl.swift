@@ -158,12 +158,26 @@ public struct PodmanContainerControl: LocalContainerControl {
         }
         onImageDownload(true)
         defer { onImageDownload(false) }
-        let pull = try await runPodman(["pull", image])
-        guard pull.exitCode == 0 else {
-            throw Self.pullFailure(exitCode: pull.exitCode, output: pull.stderr)
+        try await pullImage()
+    }
+
+    /// `podman pull`, streamed live to the debug pane. The owner can close the site or open
+    /// another one during the minutes this takes, so cancelling the start's task stops podman.
+    /// (`flatpak-spawn` passes the signal on to the host's podman.)
+    private func pullImage() async throws {
+        let invocation = podmanInvocation(["pull", image])
+        let result: ProcessSupervisor.RunResult
+        do {
+            result = try await supervisor.runUntilCancelled(
+                source: Self.logSource, executable: invocation.executable,
+                arguments: invocation.arguments, logCenter: logCenter)
+        } catch {
+            throw LocalContainerError.runtimeMissing("podman pull failed: \(error)")
         }
-        // The owner can close the site or open another one during the minutes a download takes.
         try Task.checkCancellation()
+        guard result.exitCode == 0 else {
+            throw Self.pullFailure(exitCode: result.exitCode, output: result.stderr)
+        }
     }
 
     /// One podman command, streamed live to the debug pane. A spawn failure means podman (or
@@ -336,6 +350,18 @@ public struct PodmanContainerControl: LocalContainerControl {
             }
         }
 
+        // A failed boot's cleanup. In a task of its own because the failure can be the start's
+        // cancellation, and `terminate`'s polling is a busy loop inside a cancelled task (see
+        // `ProcessSupervisor.waitForExitOrTerminate`).
+        func abandonGuest(_ handles: [ProcessSupervisor.Handle]) async {
+            await Task {
+                for handle in handles { await supervisor.terminate(handle) }
+                bridgeSubscription.cancel()
+                await bridgeTask.value
+                await stopContainer(name: name)
+            }.value
+        }
+
         var handles: [ProcessSupervisor.Handle] = []
         do {
             let astroInvocation = podmanInvocation(["exec", name, "sh", "-lc", astroCommand])
@@ -354,10 +380,7 @@ public struct PodmanContainerControl: LocalContainerControl {
             )
             handles.append(mcpHandle)
         } catch {
-            for handle in handles { await supervisor.terminate(handle) }
-            bridgeSubscription.cancel()
-            await bridgeTask.value
-            await stopContainer(name: name)
+            await abandonGuest(handles)
             throw LocalContainerError.bootFailed("guest process launch failed: \(error)")
         }
 
@@ -374,20 +397,14 @@ public struct PodmanContainerControl: LocalContainerControl {
             previewURL = preview
             mcpURL = mcp
         } catch {
-            for handle in handles { await supervisor.terminate(handle) }
-            bridgeSubscription.cancel()
-            await bridgeTask.value
-            await stopContainer(name: name)
+            await abandonGuest(handles)
             throw LocalContainerError.bootFailed("port lookup failed: \(error)")
         }
 
         do {
             try await waitUntilServing(previewURL, timeout: Self.previewReadyTimeout)
         } catch {
-            for handle in handles { await supervisor.terminate(handle) }
-            bridgeSubscription.cancel()
-            await bridgeTask.value
-            await stopContainer(name: name)
+            await abandonGuest(handles)
             throw LocalContainerError.bootFailed("preview server did not become ready: \(error)")
         }
 

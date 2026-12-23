@@ -56,6 +56,18 @@ DEFAULT_PLATFORM="linux/arm64"
 [[ $PUSH -eq 1 ]] && DEFAULT_PLATFORM="linux/amd64,linux/arm64"
 PLATFORM="${PLATFORM:-$DEFAULT_PLATFORM}"
 
+# A pushed image names the commit it was built from, so that commit has to describe it. The files
+# that a push and the pin script write are not in the image, so they may have changed.
+if [[ $PUSH -eq 1 ]]; then
+    CHANGED=$(git -C "$REPO_ROOT" status --porcelain -- . \
+        ':!container/CANONICAL_IMAGE_DIGEST' ':!container/Dockerfile.cloudflare' \
+        ':!Sources/AnglesiteCore/Platform/LinuxDevImagePin.swift')
+    if [[ -n "$CHANGED" ]]; then
+        printf 'This checkout has local changes. Commit or remove them before a --push:\n%s\n' "$CHANGED" >&2
+        exit 1
+    fi
+fi
+
 # buildx can only --load a single-platform image into the local store. A multi-arch
 # (comma-separated) PLATFORM must be pushed straight to the registry.
 if [[ "$PLATFORM" == *,* && $PUSH -eq 0 ]]; then
@@ -116,7 +128,9 @@ cp "$TEMPLATE_DIR/package.json" "$CTX/template/"
 IMAGE_REF="${IMAGE_REPO}:${IMAGE_TAG}"
 META="$CTX/metadata.json"
 # The app commit this image was built from ("-dirty" when the checkout has local changes).
-REVISION=$(git -C "$REPO_ROOT" describe --always --dirty --abbrev=12 --exclude '*')
+DIRTY=(--dirty)
+[[ $PUSH -eq 1 ]] && DIRTY=()  # checked above
+REVISION=$(git -C "$REPO_ROOT" describe --always ${DIRTY[@]+"${DIRTY[@]}"} --abbrev=12 --exclude '*')
 OUTPUT="--load"
 [[ $PUSH -eq 1 ]] && OUTPUT="--push"
 
@@ -136,7 +150,8 @@ BUILD_ARGS=(
 # A push also gets a tag of its own. $IMAGE_TAG moves with the next push, and a digest that no
 # tag names is easy to delete by mistake in a registry clean-up, while a released app still
 # downloads it (#1291).
-[[ $PUSH -eq 1 ]] && BUILD_ARGS+=(--provenance=false --tag "${IMAGE_REPO}:app-${REVISION}")
+# The time makes it unique: one commit can be pushed twice, for example with a newer sidecar.
+[[ $PUSH -eq 1 ]] && BUILD_ARGS+=(--provenance=false --tag "${IMAGE_REPO}:app-${REVISION}-$(date -u +%Y%m%d%H%M%S)")
 
 echo "==> Building $IMAGE_REF for $PLATFORM (Node v$NODE_VERSION)"
 docker buildx build "${BUILD_ARGS[@]}" "$CTX"
