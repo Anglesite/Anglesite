@@ -36,7 +36,12 @@ public enum InProcessEditPersistence {
     ///   ``SiteRuntimePersistenceError/syncFailed(_:)`` with a human-readable reason.
     public static func importBundle(_ bundleURL: URL, commit: String, into sourceDirectory: URL) async throws {
         try await Task.detached(priority: .userInitiated) {
-            try await performImport(bundleURL, commit: commit, into: sourceDirectory)
+            // A change the app has saved and not committed yet would look like another app's work, and
+            // set this edit aside; so would a file staged while the import runs.
+            await SettingsCommitter.settled(in: sourceDirectory)
+            try await SiteHistoryQueue.run(in: sourceDirectory) {
+                try await performImport(bundleURL, commit: commit, into: sourceDirectory)
+            }
         }.value
     }
 

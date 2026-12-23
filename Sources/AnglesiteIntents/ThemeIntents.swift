@@ -78,6 +78,8 @@ public struct ApplyThemeIntent: AppIntent {
             )
         )
         let result = DesignApplyService.apply(input, to: package)
+        // A publish leaves out what isn't committed (#2679).
+        await SettingsCommitter.commitDesign(result, in: package.sourceURL).value
         return SetupThemeArguments.reply(for: result, themeName: theme.name)
     }
 }

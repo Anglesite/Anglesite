@@ -80,6 +80,76 @@ struct SettingsCommitterTests {
         #expect(await !recorder.overlapped)
     }
 
+    @Test("two writers of one site never commit at once, and settled(in:) waits for both (#2679)")
+    func serializedAcrossWriters() async {
+        let recorder = Recorder()
+        let site = URL(fileURLWithPath: "/tmp/site-\(UUID().uuidString)")
+        let commit: SettingsCommitter.Commit = { _, paths, message in
+            await recorder.record(paths, message)
+            return "abc"
+        }
+        let settings = SettingsCommitter(sourceDirectory: site, commit: commit)
+        for number in 1...3 {
+            settings(["anglesite.json"], "settings \(number)")
+            SettingsCommitter.commitChanged(["src/a.css"], in: site, message: "design \(number)", commit: commit)
+        }
+        await SettingsCommitter.settled(in: site)
+
+        #expect(await recorder.requests.count == 6)
+        #expect(await !recorder.overlapped)
+    }
+
+    /// `git_index_add_all` reads `[slug]` as a pattern, so on Apple platforms the path is escaped.
+    @Test("a dynamic route's file is committed, and so is putting it back (#2679)")
+    func dynamicRoute() async throws {
+        let repo = try repo()
+        let path = "src/pages/[slug].astro"
+        try Repo.write("one\n", repo.host, path)
+        await SettingsCommitter.run([path], in: repo.host, message: "anglesite: apply copy suggestion")
+        #expect(try Repo.git(["show", "HEAD:\(path)"], in: repo.host) == "one")
+
+        let host = repo.host
+        _ = await NativeContentOperations(siteDirectory: { _ in host })
+            .restoreContent(siteID: "s", relativePath: path, contents: "two\n")
+        #expect(try Repo.git(["show", "HEAD:\(path)"], in: repo.host) == "two")
+    }
+
+    @Test("a picture added to the site is published, and one taken out again isn't (#2679)")
+    func mediaFiles() async throws {
+        let repo = try repo()
+        let path = "public/images/shop.png"
+        try Repo.write("picture", repo.host, path)
+        await SettingsCommitter.commitChanged([path], in: repo.host, message: "anglesite: update media files").value
+        _ = try repo.prepare()
+        #expect(repo.text(repo.publish, path) == "picture")
+
+        try FileManager.default.removeItem(at: repo.host.appendingPathComponent(path))
+        await SettingsCommitter.commitChanged([path], in: repo.host, message: "anglesite: update media files").value
+        _ = try repo.prepare()
+        #expect(repo.text(repo.publish, path) == nil)
+        #expect(try Repo.git(["status", "--porcelain"], in: repo.host) == "")
+    }
+
+    @Test("a removed file that can't be committed is logged, but not one the site's history never had (#2679)")
+    func failedRemovalIsLogged() async throws {
+        let repo = try repo()
+        let log = LogCenter()
+        let path = "public/images/shop.png"
+        try Repo.write("picture", repo.host, path)
+        await SettingsCommitter.commitChanged([path], in: repo.host, message: "add", logCenter: log).value
+        try FileManager.default.removeItem(at: repo.host.appendingPathComponent(path))
+
+        await SettingsCommitter.commitChanged(
+            ["public/images/never.png"], in: repo.host, message: "remove", commit: { _, _, _ in nil }, logCenter: log
+        ).value
+        #expect(await log.snapshot().isEmpty)
+
+        await SettingsCommitter.commitChanged(
+            [path], in: repo.host, message: "remove", commit: { _, _, _ in nil }, logCenter: log
+        ).value
+        #expect(await log.snapshot().map(\.text).count { $0.contains(path) } == 1)
+    }
+
     @Test("a commit that fails is logged, and the next one still runs")
     func failureIsLogged() async {
         let log = LogCenter()

@@ -52,6 +52,8 @@ struct WYSIWYGMediaFileTests {
         defer { fixture.remove() }
         let (controller, undoManager) = Self.makeController(componentName: "AudioPlayer")
         controller.mediaSiteDirectory = fixture.site
+        let spy = CommitSpy()
+        controller.mediaCommit = spy.commit
         let model = WYSIWYGInspectorModel(controller: controller, blockId: "b1", sourceDirectory: fixture.site)
         let descriptor = try #require(model.descriptors.first { $0.name == "src" })
         let published = fixture.site.appendingPathComponent("public/audio/episode-1.mp3")
@@ -76,6 +78,8 @@ struct WYSIWYGMediaFileTests {
         await controller.undoCoordinator.pendingPerform?.value
         #expect(model.stringValue(for: "src") == "/audio/episode-1.mp3")
         #expect(FileManager.default.fileExists(atPath: published.path), "Redo puts the file back")
+        // Choose, Undo and Redo each reach the next publish (#2679).
+        #expect(await spy.commits == Array(repeating: ["public/audio/episode-1.mp3"], count: 3))
     }
 
     @Test("choosing a different file takes the replaced sound file out of the published site")
@@ -137,6 +141,9 @@ struct WYSIWYGMediaFileTests {
         let undoManager = UndoManager()
         undoManager.groupsByEvent = false
         controller.undoCoordinator.undoManager = undoManager
+        let spy = CommitSpy()
+        controller.mediaSiteDirectory = fixture.site
+        controller.mediaCommit = spy.commit
 
         await insertDroppedMedia(
             try fixture.ownerFile("Shop Tour.webm"), kind: .video, canvas: controller, siteDirectory: fixture.site
@@ -148,6 +155,7 @@ struct WYSIWYGMediaFileTests {
         #expect(block.props["src"] == .string("/video/shop-tour.webm"))
         #expect(controller.selectedBlockId == newId)
         #expect(undoManager.undoActionName == "Add Video")
+        #expect(await spy.commits == [["public/video/shop-tour.webm"]])
         #expect(controller.dropFailure == nil)
     }
 

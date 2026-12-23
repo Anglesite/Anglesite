@@ -149,6 +149,8 @@ public final class DesignInterviewModel: Identifiable {
             productContextMarkdown: productContextMarkdown
         )
         let result = DesignApplyService.apply(input, to: package)
+        // A publish leaves out what isn't committed (#2679).
+        await SettingsCommitter.commitDesign(result, in: package.sourceURL).value
         applyResult = result
         if case .success = result {
             draft.stage = .done

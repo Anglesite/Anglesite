@@ -3205,6 +3205,9 @@ final class SiteWindowModel {
         contentActionKind = .undo
         guard let site else { return .failed }
         let url = site.sourceDirectory.appendingPathComponent(mutation.relativePath)
+        // The change being undone may still be on its way into the site's history (#2679), and the
+        // undo is committed on top of it.
+        await SettingsCommitter.settled(in: site.sourceDirectory)
 
         guard let contents = mutation.before else {
             closeSurfaces(for: url, relativePath: mutation.relativePath)

@@ -19,6 +19,8 @@ final class CopyEditReportModel: Identifiable {
     /// Production passes `SiteWindowModel.contentUndoCoordinator.register`; `nil` in tests that
     /// don't care about undo.
     private let registerUndo: ((ContentUndoCoordinator.Mutation) -> Void)?
+    /// Commits an accepted rewrite, because a publish leaves out what isn't committed (#2679).
+    private let commitPage: SettingsCommitter
 
     var report: CopyEditReport?
     var running = false
@@ -55,12 +57,14 @@ final class CopyEditReportModel: Identifiable {
 
     init(siteID: String, sourceDirectory: URL, conventionsStore: ProjectConventionsStore,
          auditor: (any CopyEditAuditing)? = CopyEditAuditorFactory.makeDefault(),
-         registerUndo: ((ContentUndoCoordinator.Mutation) -> Void)? = nil) {
+         registerUndo: ((ContentUndoCoordinator.Mutation) -> Void)? = nil,
+         commitPage: SettingsCommitter.Commit? = nil) {
         self.siteID = siteID
         self.sourceDirectory = sourceDirectory
         self.conventionsStore = conventionsStore
         self.auditor = auditor
         self.registerUndo = registerUndo
+        self.commitPage = SettingsCommitter(sourceDirectory: sourceDirectory, commit: commitPage)
     }
 
     /// Whether the finding still waits for the owner's decision.
@@ -108,6 +112,7 @@ final class CopyEditReportModel: Identifiable {
             }
             try updated.write(to: url, atomically: true, encoding: .utf8)
             appliedFindingIDs.insert(finding.id)
+            commitPage([finding.filePath], "anglesite: apply copy suggestion")
             registerUndo?(ContentUndoCoordinator.Mutation(
                 relativePath: finding.filePath, before: contents, after: updated,
                 actionName: String(localized: "Copy Suggestion")))

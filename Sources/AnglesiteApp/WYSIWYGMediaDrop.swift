@@ -61,6 +61,7 @@ func insertDroppedMedia(
         block: content, undoActionName: actionName)
     guard case .rejected(let reason, let message, _) = result else {
         canvas.dismissDropFailure()
+        await canvas.commitMedia([path])
         return
     }
     await logCenter.append(

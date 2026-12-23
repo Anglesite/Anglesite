@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import AnglesiteTestSupport
 @testable import AnglesiteCore
 @testable import AnglesiteIntents
 
@@ -58,7 +59,9 @@ extension AppIntentsTests {
         func appliesThemeVars() async throws {
             let package = try makePackage()
             defer { try? FileManager.default.removeItem(at: package) }
-            let cssURL = package.appendingPathComponent("Source/src/styles/global.css")
+            let source = package.appendingPathComponent("Source")
+            let cssURL = source.appendingPathComponent("src/styles/global.css")
+            try CommittedFiles.start(in: source)
 
             var intent = ApplyThemeIntent()
             intent.site = entity(directory: package)
@@ -74,6 +77,8 @@ extension AppIntentsTests {
             let designMD = try String(contentsOf: package.appendingPathComponent("Source/DESIGN.md"), encoding: .utf8)
             #expect(designMD.contains("`sunset`"))
             #expect(FileManager.default.fileExists(atPath: package.appendingPathComponent("Source/PRODUCT.md").path))
+            // A publish leaves out what isn't committed (#2679).
+            #expect(try CommittedFiles.uncommitted(in: source) == "")
         }
 
         @Test("a site missing its stylesheet reports the failure instead of throwing")

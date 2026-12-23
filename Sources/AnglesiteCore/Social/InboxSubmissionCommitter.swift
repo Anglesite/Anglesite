@@ -129,22 +129,25 @@ public enum InboxSubmissionCommitter {
     @Sendable public static func processGitCommitBatch(
         _ projectRoot: URL, _ relPaths: [String], _ message: String
     ) async -> String? {
-        SwiftGit2Bootstrap.ensureInitialized
-        guard case .success(let repo) = Repository.at(projectRoot) else { return nil }
-        for relPath in relPaths {
-            // `add(path:)` is `git_index_add_all`, which leaves a deleted file's index entry in
-            // place — a path that's gone from the working tree (e.g. `DeployStateRelocation`
-            // moving `Source/wrangler.toml` out of the repo, #1960) is staged as a removal
-            // instead, the way `git add <deleted-path>` records it.
-            if FileManager.default.fileExists(atPath: projectRoot.appendingPathComponent(relPath).path) {
-                guard case .success = repo.add(path: relPath) else { return nil }
-            } else {
-                guard case .success = repo.remove(path: relPath) else { return nil }
+        await SiteHistoryQueue.run(in: projectRoot) { () -> String? in
+            SwiftGit2Bootstrap.ensureInitialized
+            guard case .success(let repo) = Repository.at(projectRoot) else { return nil }
+            // Resolved before anything is staged, so nothing else runs between staging and committing.
+            let signature = await GitIdentity.signature(for: repo)
+            for relPath in relPaths {
+                // `add(path:)` is `git_index_add_all`, which leaves a deleted file's index entry in
+                // place — a path that's gone from the working tree (e.g. `DeployStateRelocation`
+                // moving `Source/wrangler.toml` out of the repo, #1960) is staged as a removal
+                // instead, the way `git add <deleted-path>` records it.
+                if FileManager.default.fileExists(atPath: projectRoot.appendingPathComponent(relPath).path) {
+                    guard case .success = repo.add(path: relPath) else { return nil }
+                } else {
+                    guard case .success = repo.remove(path: relPath) else { return nil }
+                }
             }
+            guard case .success(let commit) = repo.commit(message: message, signature: signature) else { return nil }
+            return commit.oid.description
         }
-        let signature = await GitIdentity.signature(for: repo)
-        guard case .success(let commit) = repo.commit(message: message, signature: signature) else { return nil }
-        return commit.oid.description
     }
 
     /// Whether `relPath` is tracked by the repo at `projectRoot` — specifically, whether the
@@ -170,19 +173,21 @@ public enum InboxSubmissionCommitter {
     @Sendable public static func processGitCommitBatch(
         _ projectRoot: URL, _ relPaths: [String], _ message: String
     ) async -> String? {
-        let git = URL(fileURLWithPath: "/usr/bin/git")
-        func run(_ args: [String]) async -> ProcessSupervisor.RunResult? {
-            let result = try? await ProcessSupervisor.shared.run(
-                source: "git:inbox", executable: git, arguments: args, currentDirectoryURL: projectRoot)
-            guard let result, result.exitCode == 0 else { return nil }
-            return result
+        await SiteHistoryQueue.run(in: projectRoot) { () -> String? in
+            let git = URL(fileURLWithPath: "/usr/bin/git")
+            func run(_ args: [String]) async -> ProcessSupervisor.RunResult? {
+                let result = try? await ProcessSupervisor.shared.run(
+                    source: "git:inbox", executable: git, arguments: args, currentDirectoryURL: projectRoot)
+                guard let result, result.exitCode == 0 else { return nil }
+                return result
+            }
+            guard await run(["rev-parse", "--git-dir"]) != nil,
+                  await run(["add", "--"] + relPaths) != nil,
+                  await run(["commit", "-m", message, "--"] + relPaths) != nil,
+                  let head = await run(["rev-parse", "HEAD"])
+            else { return nil }
+            return head.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        guard await run(["rev-parse", "--git-dir"]) != nil,
-              await run(["add", "--"] + relPaths) != nil,
-              await run(["commit", "-m", message, "--"] + relPaths) != nil,
-              let head = await run(["rev-parse", "HEAD"])
-        else { return nil }
-        return head.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Off-Darwin counterpart of the Darwin `isTracked` above: `git ls-files --error-unmatch`

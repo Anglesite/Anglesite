@@ -172,6 +172,9 @@ struct WYSIWYGDropFailureTests {
         defer { try? FileManager.default.removeItem(at: site) }
         let controller = Self.makeController()
         controller.forceTargetVersion = "stale"
+        let spy = CommitSpy()
+        controller.mediaSiteDirectory = site
+        controller.mediaCommit = spy.commit
         let logCenter = LogCenter()
 
         let dropped = await insertDroppedImage(
@@ -184,6 +187,7 @@ struct WYSIWYGDropFailureTests {
         #expect(controller.dropFailure?.summary == "Anglesite couldn't add the image here. Your page is unchanged. Try again.")
         let lines = await logCenter.snapshot()
         #expect(lines.contains { $0.text.contains("its drop was not added to the page") })
+        #expect(await spy.commits.isEmpty)
     }
 
     @Test("a picture drop that works adds the block, keeps the copy and clears an old message")
@@ -192,6 +196,9 @@ struct WYSIWYGDropFailureTests {
         defer { try? FileManager.default.removeItem(at: site) }
         let controller = Self.makeController()
         controller.reportDropFailure(WYSIWYGDropFailure.unsupportedFile)
+        let spy = CommitSpy()
+        controller.mediaSiteDirectory = site
+        controller.mediaCommit = spy.commit
 
         let dropped = try #require(await insertDroppedImage(
             canvas: controller, siteDirectory: site, license: nil, logCenter: LogCenter(),
@@ -200,6 +207,8 @@ struct WYSIWYGDropFailureTests {
         #expect(controller.model.rootIds == [dropped.blockId])
         #expect(dropped.model.blocks[dropped.blockId]?.props["src"] == .string(dropped.assetPath))
         #expect(Self.images(in: site) == [String(dropped.assetPath.dropFirst("/images/".count))])
+        // The page is published with it, so the picture has to be too (#2679).
+        #expect(await spy.commits == [["public" + dropped.assetPath]])
         #expect(controller.dropFailure == nil)
     }
 
