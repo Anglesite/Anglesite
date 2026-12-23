@@ -62,21 +62,17 @@ targets:
       # else, so a checkout that advanced without tripping scripts/git-hooks (e.g. synced
       # via fetch+reset instead of `git checkout`/`merge`/`rebase`) doesn't silently build
       # a stale project and fail with a confusing `cannot find 'X' in scope` (#123).
-      # xcodegen generate is idempotent and ~1-2s. Caveat: Xcode has already resolved this
-      # invocation's Compile Sources list before this phase runs, so a project that just
-      # went stale still fails *this* build — but the rewritten pbxproj makes the very next
-      # build succeed without anyone having to remember to run `xcodegen generate` by hand.
-      # scripts/build-app.sh covers the CLI/agent case fully (regenerates before invoking
-      # xcodebuild at all); this phase is the equivalent backstop for ⌘B in Xcode.
-      # Best-effort like the other pre-build scripts below: warn and continue rather than
-      # fail the build if xcodegen isn't installed.
+      # Never call `xcodegen generate` from a build phase: it deletes and recreates the project
+      # directory, which is the working directory of package compiles running at the same time
+      # (#2627). scripts/refresh-xcodeproj.sh updates only the files that differ, in place.
+      # Caveat: Xcode has already resolved this invocation's Compile Sources list before this
+      # phase runs, so a project that just went stale still fails *this* build — but the
+      # updated pbxproj makes the very next build succeed without anyone having to remember to
+      # run `xcodegen generate` by hand. scripts/build-app.sh covers the CLI/agent case fully
+      # (regenerates before invoking xcodebuild at all, and tells this phase to skip); this
+      # phase is the equivalent backstop for ⌘B in Xcode.
       - name: Regenerate Xcode project
-        script: |
-          if command -v xcodegen >/dev/null 2>&1; then
-            xcodegen generate --quiet
-          else
-            echo "warning: xcodegen not found on PATH — skipping project regeneration (brew install xcodegen)." >&2
-          fi
+        script: "\"${PROJECT_DIR}/scripts/refresh-xcodeproj.sh\""
         basedOnDependencyAnalysis: false
       # Guard first (among the rest) so a Release build with unvendored container
       # resources fails before the remaining (slower) build phases run. Debug only warns.
@@ -197,12 +193,7 @@ targets:
       # See the Anglesite target's matching comment above (#123) — same backstop, this
       # target just doesn't need the container-resources/help-index phases that follow it there.
       - name: Regenerate Xcode project
-        script: |
-          if command -v xcodegen >/dev/null 2>&1; then
-            xcodegen generate --quiet
-          else
-            echo "warning: xcodegen not found on PATH — skipping project regeneration (brew install xcodegen)." >&2
-          fi
+        script: "\"${PROJECT_DIR}/scripts/refresh-xcodeproj.sh\""
         basedOnDependencyAnalysis: false
       - name: Build WYSIWYG engine
         script: "\"${PROJECT_DIR}/scripts/build-wysiwyg-engine.sh\""
@@ -401,12 +392,7 @@ targets:
       # Same backstop as the Anglesite target's matching phase (#123) — a stale gitignored
       # xcodeproj must regenerate before this target's own build can trust its file list.
       - name: Regenerate Xcode project
-        script: |
-          if command -v xcodegen >/dev/null 2>&1; then
-            xcodegen generate --quiet
-          else
-            echo "warning: xcodegen not found on PATH — skipping project regeneration (brew install xcodegen)." >&2
-          fi
+        script: "\"${PROJECT_DIR}/scripts/refresh-xcodeproj.sh\""
         basedOnDependencyAnalysis: false
       - name: Build Safari extension
         script: "\"${PROJECT_DIR}/scripts/build-safari-extension.sh\""

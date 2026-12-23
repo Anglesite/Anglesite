@@ -25,4 +25,8 @@ if ! command -v xcodegen >/dev/null 2>&1; then
 fi
 
 xcodegen generate --quiet
+
+# The project is current now, so the "Regenerate Xcode project" build phases can skip their own
+# check (scripts/refresh-xcodeproj.sh, #2627).
+export ANGLESITE_XCODEPROJ_CURRENT=1
 exec xcodebuild "$@"

@@ -306,6 +306,7 @@ Ground rules:
 | `xcodebuild: error: … does not contain an Xcode project` | Fresh worktree; `.xcodeproj` is gitignored | `xcodegen generate` (or just use `scripts/build-app.sh`) |
 | `swift` missing, ancient, or failing with toolchain errors | `xcode-select` points at CommandLineTools | `export DEVELOPER_DIR=/Applications/Xcode…app/Contents/Developer` (27+) |
 | `error: cannot find 'X' in scope` on code that clearly exists | Stale generated `.xcodeproj` (checkout synced via fetch+reset) | `scripts/build-app.sh` regenerates before building |
+| `failed to determine current working directory` in package code | Something replaced `Anglesite.xcodeproj` while the build ran (#2627) | Build again; don't run `xcodegen generate` in a checkout that is building |
 | `vendor-node.sh: Operation not permitted` during build | Stale `.xcodeproj` picked up `ENABLE_USER_SCRIPT_SANDBOXING=YES` (Xcode's "recommended settings") | `xcodegen generate`; decline Xcode's recommended-settings prompt |
 | "Check container resources" build warning (Debug) / error (Release) | Gitignored container artifacts absent in this worktree | rsync the three `Resources/container-*` dirs from the main checkout (see above), then rebuild |
 | App runs but previews fail: `imageLayoutNotProvisioned; …` | Same as above — app was built without the artifacts | Same rsync, then rebuild |
