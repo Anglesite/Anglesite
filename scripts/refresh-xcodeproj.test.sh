@@ -4,6 +4,7 @@
 # that does what the real one does to the project: delete the directory, then write a new one.
 #
 #   * current project            -> directory and files are the very same ones afterwards
+#   * build phase environment    -> build settings don't get into the project
 #   * stale project              -> file updated; directory, user data and a process working in
 #                                   the directory survive
 #   * ANGLESITE_XCODEPROJ_CURRENT=1 -> xcodegen not run
@@ -46,8 +47,10 @@ git init -q -b main "$repo"
 git -C "$repo" config user.email test@example.com
 git -C "$repo" config user.name "Refresh Test"
 
-# The stub's "project" is the directory name, the spec and the source list, so it differs when
-# any of the three does. Like the real xcodegen, it follows a linked spec to its directory.
+# The stub's "project" is the directory name, the spec, the source list and PROJECT_DIR (the real
+# xcodegen replaces ${PROJECT_DIR} in the spec if it is set), so it differs when any of them does.
+# Like the real xcodegen, it follows a linked spec to its directory. The mode is a file, not a
+# variable, because the script under test clears the environment.
 stubs="$tmp/stubs"
 calls="$tmp/xcodegen.log"
 mkdir -p "$stubs"
@@ -55,14 +58,14 @@ cat > "$stubs/xcodegen" <<STUB
 #!/usr/bin/env bash
 set -euo pipefail
 echo run >> "$calls"
-case "\${STUB_XCODEGEN:-}" in
+case "\$(cat "$tmp/mode" 2>/dev/null)" in
   fail) echo "spec error" >&2; exit 1 ;;
   elsewhere) exit 0 ;;
 esac
 cd "\$(dirname "\$(readlink -f project.yml)")"
 rm -rf Anglesite.xcodeproj
 mkdir -p Anglesite.xcodeproj/xcshareddata/xcschemes
-{ basename "\$PWD"; cat project.yml; ls Sources; } > Anglesite.xcodeproj/project.pbxproj
+{ basename "\$PWD"; cat project.yml; ls Sources; echo "\${PROJECT_DIR:-}"; } > Anglesite.xcodeproj/project.pbxproj
 echo scheme > Anglesite.xcodeproj/xcshareddata/xcschemes/Anglesite.xcscheme
 STUB
 cat > "$stubs/xcodebuild" <<STUB
@@ -93,6 +96,11 @@ check "current: succeeds" refresh
 check "current: nothing replaced" test "$(snapshot)" = "$before"
 check "current: says nothing" test ! -s "$tmp/out"
 check "current: scratch directory removed" no_scratch_left
+
+export PROJECT_DIR="$repo"
+check "build phase environment: succeeds" refresh
+unset PROJECT_DIR
+check "build phase environment: nothing replaced" test "$(snapshot)" = "$before"
 
 # ---- Stale project ----------------------------------------------------------------------------
 
@@ -129,9 +137,9 @@ unset ANGLESITE_XCODEPROJ_CURRENT
 check "skip: xcodegen not run" test "$(runs)" = "$runs_before"
 
 for mode in fail elsewhere; do
-  export STUB_XCODEGEN="$mode"
+  echo "$mode" > "$tmp/mode"
   if refresh; then fail "xcodegen $mode: script fails"; else pass "xcodegen $mode: script fails"; fi
-  unset STUB_XCODEGEN
+  rm "$tmp/mode"
   check "xcodegen $mode: project untouched" test "$(snapshot)" = "$before"
   check "xcodegen $mode: scratch directory removed" no_scratch_left
 done

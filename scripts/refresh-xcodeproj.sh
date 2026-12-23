@@ -55,7 +55,11 @@ for entry in "$repo_root"/*; do
   esac
 done
 
-(cd "$mirror" && xcodegen generate --quiet)
+# With a minimal environment: xcodegen replaces each ${NAME} in project.yml that is set in its
+# environment. In a build phase that is every build setting, so ${PROJECT_DIR} would become this
+# checkout's absolute path, and the project would differ from one generated in a shell.
+(cd "$mirror" && env -i PATH="$PATH" HOME="${HOME:-/}" USER="${USER:-$(id -un)}" \
+  TMPDIR="${TMPDIR:-/tmp}" xcodegen generate --quiet)
 if [[ ! -f "$mirror/Anglesite.xcodeproj/project.pbxproj" ]]; then
   echo "error: xcodegen did not write the project to $mirror." >&2
   exit 1
