@@ -46,9 +46,7 @@ struct EmDashSocialCompositionTests {
             onDomainAttach: nil, onMarkdownForAgents: nil, onProgress: nil)
     }
 
-    private static func target(
-        _ secrets: Secrets, workers: [WorkerDescriptor], acknowledgesPaidPlan: Bool = true
-    ) -> EmDashDeployTarget {
+    private static func target(_ secrets: Secrets, workers: [WorkerDescriptor]) -> EmDashDeployTarget {
         let cloudflareTarget = CloudflareDeployTarget(tokenSource: { "tok" })
         return EmDashDeployTarget(
             cloudflareTarget: cloudflareTarget, siteName: "news",
@@ -57,7 +55,6 @@ struct EmDashSocialCompositionTests {
                 SocialWorkerProvisionTarget(
                     cloudflareTarget: cloudflareTarget, siteName: "news", workers: workers,
                     siteURL: "https://news.example", displayName: "News",
-                    acknowledgesPaidPlan: acknowledgesPaidPlan,
                     keyPairSource: { _ in .init(privateKeyPem: "private", publicKeyPem: "public", publishToken: "publish") },
                     solidOidcSigningKeySource: { _ in "jwk" }, webdavPepperSource: { _ in "pepper" },
                     secretRunner: secrets.runner, accountIDSource: { _ in nil }, composeInto: composeInto)
@@ -138,7 +135,7 @@ struct EmDashSocialCompositionTests {
             social: { composeInto in
                 SocialWorkerProvisionTarget(
                     cloudflareTarget: cloudflareTarget, siteName: "news", workers: workers,
-                    siteURL: "https://news.example", displayName: "News", acknowledgesPaidPlan: true,
+                    siteURL: "https://news.example", displayName: "News",
                     keyPairSource: { _ in .init(privateKeyPem: "private", publicKeyPem: "public", publishToken: "publish") },
                     solidOidcSigningKeySource: { _ in "jwk" }, webdavPepperSource: { _ in "pepper" },
                     secretRunner: secrets.runner, accountIDSource: { _ in nil }, composeInto: composeInto)
@@ -220,16 +217,14 @@ struct EmDashSocialCompositionTests {
         #expect(toml.components(separatedBy: "[triggers]").count == 2)
     }
 
-    @Test("a queue-backed endpoint waits for the owner's paid-plan confirmation, as on any site")
-    func asksAboutPaidPlan() async throws {
+    @Test("a queue-backed endpoint gets its Queue with no question about a paid plan, as on any site")
+    func createsQueueWithoutAsking() async throws {
         let dir = try Self.tempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
         let executor = FakeExecutor(Self.created)
-        let target = Self.target(Secrets(), workers: [Self.webmention], acknowledgesPaidPlan: false)
-        #expect(await target.prepare(context: Self.context(dir, executor: executor)) == .webmentionPaidPlanConfirmationNeeded)
-        #expect(!executor.steps.contains { $0.hasPrefix("queues create") })
-        // What was created before the question is kept for the next publish.
-        #expect(await target.socialResources?.d1DatabaseID == "9e8d7c6b-aaaa-bbbb-cccc-1234567890ab")
+        let target = Self.target(Secrets(), workers: [Self.webmention])
+        #expect(await target.prepare(context: Self.context(dir, executor: executor)) == nil)
+        #expect(executor.steps.contains { $0.hasPrefix("queues create") })
     }
 
     @Test("the deployed-set record omits Micropub on an EmDash site only (#2165)")

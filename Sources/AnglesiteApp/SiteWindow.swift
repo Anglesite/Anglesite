@@ -1451,11 +1451,6 @@ struct SiteWindow: View {
                 }
             }
         }
-        .sheet(isPresented: $bindableModel.deploy.webmentionPaidPlanConfirmationPresented) {
-            WebmentionPaidPlanConfirmationSheetView(model: model.deploy) {
-                model.deploy.cancelWebmentionPaidPlanConfirmation()
-            }
-        }
         .sheet(isPresented: $bindableModel.deploy.activityPubHandleRenameConfirmationPresented) {
             if let change = model.deploy.activityPubHandleRenameChange {
                 ActivityPubHandleRenameSheetView(model: model.deploy, change: change) {

@@ -25,7 +25,6 @@ final class DeployModel {
         case failed(reason: String, exitCode: Int32?)
         case blocked(failures: [PreDeployCheck.ScanFailure], warnings: [PreDeployCheck.ScanWarning])
         case workerNameConflict(name: String)
-        case webmentionPaidPlanConfirmationNeeded
         case domainConfigDrift(findings: [DomainConfigAudit.Finding])
         /// The owner stopped the publish while the site was being built or checked (#2315).
         /// Nothing went public; the drawer says so, and no completion notice is posted.
@@ -152,11 +151,6 @@ final class DeployModel {
     /// Whether a foreground name clash picks a free name by itself (#2291). Always on in the app;
     /// tests of the fallback sheet turn it off.
     private let automaticWorkerRename: Bool
-    /// Bound to a `.sheet` in `SiteWindow` for the `.webmentionPaidPlanConfirmationNeeded`
-    /// outcome — inbound Webmention needs a Cloudflare Queue, which requires the Workers Paid
-    /// plan. Reuses `pendingDeploy` to park and retry, same as the token-prompt and
-    /// worker-name-conflict flows.
-    var webmentionPaidPlanConfirmationPresented: Bool = false
     /// Bound to a `.sheet` in `SiteWindow` for the ActivityPub handle-rename confirmation (#1239)
     /// — the resolved handle differs from the last-deployed baseline and the actor has already
     /// federated. Reuses `pendingDeploy` to park and retry, same as the other confirmation
@@ -321,19 +315,18 @@ final class DeployModel {
     private(set) var isGoingBack = false
 
     /// True while a foreground sheet is presented and awaiting the user's response to a prior
-    /// deploy's outcome — a worker-name-conflict rename, a paid-plan confirmation, or the
-    /// no-override security-block modal. `phase` leaves `.running` as soon as one of these is
+    /// deploy's outcome — a worker-name-conflict rename or the no-override security-block modal.
+    /// `phase` leaves `.running` as soon as one of these is
     /// presented, so `isRunning` alone doesn't guard against a second deploy starting concurrently:
     /// `runDeploy` unconditionally resets `blockedPresented` to `false` at the very start of every
     /// run (foreground or background), and every terminal case in its result switch unconditionally
-    /// writes `workerNameConflictPresented`/`webmentionPaidPlanConfirmationPresented` for *its own*
-    /// outcome — so a second run's start or resolution would silently clobber a foreground sheet
+    /// writes `workerNameConflictPresented` for *its own* outcome — so a second run's start or resolution would silently clobber a foreground sheet
     /// the user is still looking at (#1076). Most visibly, `deployAutomatically`'s invisible publish
     /// queue (#357) firing moments after a manual deploy parks on one of these dismisses it before
     /// the user can act, since the background run's own reset/outcome always presents as `false`.
     private var awaitingUserAction: Bool {
-        workerNameConflictPresented || webmentionPaidPlanConfirmationPresented || blockedPresented
-            || domainConfigDriftPresented || activityPubHandleRenameConfirmationPresented
+        workerNameConflictPresented || blockedPresented || domainConfigDriftPresented
+            || activityPubHandleRenameConfirmationPresented
             // #2291: an automatic Worker rename answers the name clash for the owner. Between the
             // clash and the retried publish no sheet is up and `phase` isn't `.running`, so without
             // this a go-back or background publish could start, and the retry would then replace it.
@@ -345,8 +338,8 @@ final class DeployModel {
     /// `pendingDeploy`, which a background publish can leave set with nothing on screen.
     var isWaitingForAnswerToPublish: Bool {
         tokenPromptPresented || licenseGatePresented || workersPlanQuestionPresented
-            || workerNameConflictPresented || webmentionPaidPlanConfirmationPresented
-            || activityPubHandleRenameConfirmationPresented || automaticRenameBase != nil
+            || workerNameConflictPresented || activityPubHandleRenameConfirmationPresented
+            || automaticRenameBase != nil
     }
 
     /// Why calling `deploy(...)` right now would *not* run a deploy through to a terminal phase —
@@ -491,8 +484,6 @@ final class DeployModel {
             return .failed(reason: String(localized: "Another site on your Cloudflare account already uses the name “\(name)”. Publish this site from Anglesite, and Anglesite will choose a free name."))
         case .domainConfigDrift(let findings):
             return .failed(reason: String(localized: "Some of your address's settings on Cloudflare don't match what this site expects. Open the site in Anglesite to review them, then publish again."))
-        case .webmentionPaidPlanConfirmationNeeded:
-            return .failed(reason: "unexpected: paid-plan confirmation needed outside worker provisioning")
         case .failed(let reason, _):
             return .failed(reason: reason)
         }
@@ -545,10 +536,7 @@ final class DeployModel {
             return .failed(reason: why.ownerReason, exitCode: nil)
         case .finished(let result):
             if gate.isCanceled { return .failed(reason: PublishCancellation.canceledReason, exitCode: nil) }
-            // Publish Site asks these on a sheet. The next Publish Site asks them again.
-            if case .webmentionPaidPlanConfirmationNeeded = phase {
-                return .failed(reason: Self.paidPlanQuestionReason, exitCode: nil)
-            }
+            // Publish Site asks this on a sheet. The next Publish Site asks it again.
             if activityPubHandleRenameChange != nil {
                 return .failed(reason: Self.handleChangeQuestionReason, exitCode: nil)
             }
@@ -560,8 +548,6 @@ final class DeployModel {
         }
     }
 
-    nonisolated static let paidPlanQuestionReason =
-        "Some of this site's features need the Cloudflare Workers Paid plan. Choose Publish Site in Anglesite to confirm that."
     nonisolated static let handleChangeQuestionReason =
         "Your Fediverse handle changed, and that disconnects the people who already follow you. Choose Publish Site in Anglesite to pick the handle to use."
 
@@ -678,7 +664,7 @@ final class DeployModel {
     ) async -> Result<PublishHistoryEntry, PublishGoBack.Failure> {
         let source = "deploy:\(siteID)"
         guard !isGoingBack else { return .failure(.failed) }
-        // A deploy parked on a prompt (a Worker rename, a paid-plan confirmation, domain drift)
+        // A deploy parked on a prompt (a Worker rename, a handle change, domain drift)
         // would run when the owner answers it and replace the version gone back to (#1076).
         guard !awaitingUserAction else {
             await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: a publish is waiting for an answer to its question")
@@ -1049,31 +1035,6 @@ final class DeployModel {
         domainConfigDriftPresented = false
     }
 
-    /// Called by the paid-plan confirmation sheet's "Enable & Retry" button. Persists the
-    /// acknowledgment into `SiteSettings` (so future deploys never re-prompt) and retries the
-    /// parked deploy — `runDeploy` re-reads settings and passes `acknowledgesPaidPlan: true`
-    /// into `SocialWorkerProvisionCommand.provision`, which then creates the Queue.
-    func acknowledgeWebmentionPaidPlanAndRetry() async {
-        guard let pending = pendingDeploy else { return }
-        let configStore = SiteConfigStore(configDirectory: pending.configDirectory)
-        var settings = (try? await configStore.load()) ?? SiteSettings()
-        settings.webmentionReceivePaidPlanAcknowledged = true
-        try? await configStore.save(settings)
-        pendingDeploy = nil
-        // Deliberately NOT clearing webmentionPaidPlanConfirmationPresented here — mirrors
-        // renameWorkerAndRetry's identical reasoning: the sheet stays open while the retried
-        // deploy runs, and runDeploy's terminal cases dismiss it once the outcome is known.
-        deploy(
-            siteID: pending.siteID, siteDirectory: pending.siteDirectory,
-            configDirectory: pending.configDirectory, currentRoutes: pending.currentRoutes,
-            containerControlProvider: pending.containerControlProvider, siteName: pending.siteName)
-    }
-
-    func cancelWebmentionPaidPlanConfirmation() {
-        pendingDeploy = nil
-        webmentionPaidPlanConfirmationPresented = false
-    }
-
     /// Called by the handle-rename confirmation sheet's "Keep `@old@…`" button (#1239). Reverts
     /// `.site-config`'s `AP_USERNAME` to the pre-change handle (removing the key entirely when
     /// that handle is just the hostname default, matching `PlistEditorModel.saveActivityPubUsername`'s
@@ -1419,7 +1380,6 @@ final class DeployModel {
             currentMilestone = nil
             currentMilestonePhase = nil
             workerNameConflictPresented = false
-            webmentionPaidPlanConfirmationPresented = false
             activityPubHandleRenameConfirmationPresented = false
             transition(siteID: siteID, to: .failed(reason: reason, exitCode: nil))
             return .failed(reason: reason, exitCode: nil)
@@ -1442,8 +1402,7 @@ final class DeployModel {
         // generic `.failed` phase/result rather than a dedicated `Phase` case, since several
         // views (`DeployDrawerView` et al.) match `Phase` exhaustively and a new case would need
         // updating all of them — this flow's shape (park + a park-and-retry sheet) doesn't need
-        // one to work correctly, the same way `SocialWorkerProvisionCommand.Result`'s webmention
-        // paid-plan case already folds into `.failed` for callers with no dedicated case.
+        // one to work correctly.
         let hasActivityPub = workers.contains(where: { $0.id == WorkerComposition.activitypubWorkerID })
         if hasActivityPub, let change = await DeployCoordinator.unconfirmedActivityPubHandleRename(
             settings: settings, siteDirectory: siteDirectory, configDirectory: configDirectory
@@ -1454,7 +1413,6 @@ final class DeployModel {
             currentMilestone = nil
             currentMilestonePhase = nil
             workerNameConflictPresented = false
-            webmentionPaidPlanConfirmationPresented = false
             pendingDeploy = (siteID, siteDirectory, configDirectory, currentRoutes, containerControlProvider, siteName)
             activityPubHandleRenameChange = change
             drawerPresented = false
@@ -1595,11 +1553,9 @@ final class DeployModel {
         // used to recover already-created resource ids from `wrangler.toml` on disk is gone,
         // `provisionedWorkerResources` is now the ONLY source of truth for "what's already been
         // created" — leaving this gated on `.succeeded` meant a failure partway through (e.g. a
-        // KV create failing after D1 succeeded, or a `.webmentionPaidPlanConfirmationNeeded` park
-        // below with resources already created) lost those ids entirely, and the next attempt
+        // KV create failing after D1 succeeded) lost those ids entirely, and the next attempt
         // would re-issue `d1 create`/`kv namespace create` against names that already exist on
-        // the account. Placed before the early `.webmentionPaidPlanConfirmationNeeded` return
-        // below so that outcome is covered too. `persistProvisionedResources` further down
+        // the account. `persistProvisionedResources` further down
         // bundles `.succeeded`-only side effects (`lastDeployedWorkerIDs`, `apUsername`,
         // `communityActorURL`) that assume a deployed URL exists, so it can't just be called
         // unconditionally here — this narrower write covers every other outcome, and
@@ -1617,22 +1573,6 @@ final class DeployModel {
             } catch {
                 // Best-effort: resource ids are also recoverable from `Config/wrangler.toml`.
             }
-        }
-
-        if case .webmentionPaidPlanConfirmationNeeded = provisionResult {
-            pendingDeploy = (siteID, siteDirectory, configDirectory, currentRoutes, containerControlProvider, siteName)
-            subscription.cancel()
-            _ = await logTask.value
-            currentMilestone = nil
-            currentMilestonePhase = nil
-            workerNameConflictPresented = false
-            activityPubHandleRenameConfirmationPresented = false
-            transition(siteID: siteID, to: .webmentionPaidPlanConfirmationNeeded)
-            drawerPresented = false
-            webmentionPaidPlanConfirmationPresented = presentation == .foreground
-            return .failed(
-                reason: "Inbound Webmention and WebSub require the Cloudflare Workers Paid plan — confirm to continue",
-                exitCode: nil)
         }
 
         // Whether the WebSub hub is actually live after this provision (worker active AND its
@@ -1693,7 +1633,6 @@ final class DeployModel {
         if gate?.isCanceled == true {
             currentMilestonePhase = nil
             workerNameConflictPresented = false
-            webmentionPaidPlanConfirmationPresented = false
             activityPubHandleRenameConfirmationPresented = false
             // A stopped publish also ends any automatic-rename chain (#2291).
             automaticallyRenamedTo = nil
@@ -1776,7 +1715,6 @@ final class DeployModel {
             )
             currentMilestone = nil
             workerNameConflictPresented = false
-            webmentionPaidPlanConfirmationPresented = false
             activityPubHandleRenameConfirmationPresented = false
             if let settings = try? await SiteConfigStore(configDirectory: configDirectory).load() {
                 sourceBundleStatus = await SourceBundleStatus.check(siteDirectory: siteDirectory, settings: settings)
@@ -1817,7 +1755,6 @@ final class DeployModel {
             }
         case .failed(let reason, let exit):
             workerNameConflictPresented = false
-            webmentionPaidPlanConfirmationPresented = false
             activityPubHandleRenameConfirmationPresented = false
             transition(siteID: siteID, to: .failed(reason: reason, exitCode: exit))
             guard presentation == .foreground else { return result }
@@ -1845,7 +1782,6 @@ final class DeployModel {
             // streaming-log drawer would just be noise.
             drawerPresented = false
             workerNameConflictPresented = false
-            webmentionPaidPlanConfirmationPresented = false
             activityPubHandleRenameConfirmationPresented = false
             blockedPresented = presentation == .foreground
         case .workerNameConflict(let name):
@@ -1869,7 +1805,6 @@ final class DeployModel {
                 }
                 workerNameConflictPresented = presentation == .foreground
             }
-            webmentionPaidPlanConfirmationPresented = false
             activityPubHandleRenameConfirmationPresented = false
         case .domainConfigDrift(let findings):
             transition(siteID: siteID, to: .domainConfigDrift(findings: findings))
@@ -1878,23 +1813,8 @@ final class DeployModel {
             // directly — no `pendingDeploy` park.
             drawerPresented = false
             workerNameConflictPresented = false
-            webmentionPaidPlanConfirmationPresented = false
             activityPubHandleRenameConfirmationPresented = false
             domainConfigDriftPresented = presentation == .foreground
-        case .webmentionPaidPlanConfirmationNeeded:
-            // Unreachable in practice: `provisionResult`'s own `.webmentionPaidPlanConfirmationNeeded`
-            // case (with its `resources` payload) is handled by the early return above, before
-            // `asDeployCommandResult` ever runs — this arm exists only to keep the switch exhaustive.
-            workerNameConflictPresented = false
-            webmentionPaidPlanConfirmationPresented = false
-            activityPubHandleRenameConfirmationPresented = false
-            transition(
-                siteID: siteID,
-                to: .failed(
-                    reason: "unexpected: paid-plan confirmation needed outside worker provisioning",
-                    exitCode: nil
-                )
-            )
         }
         return result
     }

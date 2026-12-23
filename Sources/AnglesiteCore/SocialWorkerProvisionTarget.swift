@@ -26,7 +26,6 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
     private let apUsername: String?
     private let apIcon: String?
     private let alsoKnownAs: [String]
-    private let acknowledgesPaidPlan: Bool
     private let inboxCaptureEnabled: Bool
     private let inboxForwardEmail: String?
     private let activityPubActorType: String?
@@ -69,7 +68,6 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
         apUsername: String? = nil,
         apIcon: String? = nil,
         alsoKnownAs: [String] = [],
-        acknowledgesPaidPlan: Bool = false,
         inboxCaptureEnabled: Bool = false,
         inboxForwardEmail: String? = nil,
         activityPubActorType: String? = nil,
@@ -95,7 +93,6 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
         self.apUsername = apUsername
         self.apIcon = apIcon
         self.alsoKnownAs = alsoKnownAs
-        self.acknowledgesPaidPlan = acknowledgesPaidPlan
         self.inboxCaptureEnabled = inboxCaptureEnabled
         self.inboxForwardEmail = inboxForwardEmail
         self.activityPubActorType = activityPubActorType
@@ -342,11 +339,8 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
         let needsWebmentionQueue = hasWebmentionReceive && resources.queueName == nil
         let needsWebSubQueue = hasWebSub && resources.websubQueueName == nil
         let needsMicrosubQueue = hasMicrosub && resources.microsubQueueName == nil
-        if needsWebmentionQueue || needsWebSubQueue || needsMicrosubQueue {
-            guard acknowledgesPaidPlan else {
-                return .webmentionPaidPlanConfirmationNeeded
-            }
-        }
+        // Cloudflare Queues are on the Workers Free plan since February 2026, so nothing here asks
+        // about a paid plan: https://developers.cloudflare.com/queues/platform/pricing/
         if needsWebmentionQueue {
             let name = "\(siteName)-webmention"
             let result = await run(tool.createQueue(named: name), context: context, environment: environment, source: source)
