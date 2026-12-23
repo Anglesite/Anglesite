@@ -76,4 +76,11 @@ struct LinkMetadataParserTests {
         #expect(LinkMetadataParser.parse(html: "<head><title>Plain</title></head>").imageURL == nil)
         #expect(LinkMetadataParser.parse(html: #"<meta property="og:image" content="  ">"#).imageURL == nil)
     }
+
+    @Test("og:url is the page's own address")
+    func pageAddress() {
+        let html = #"<head><meta property="og:url" content="https://example.com/a/?b=1&amp;c=2"></head>"#
+        #expect(LinkMetadataParser.parse(html: html).pageAddress == "https://example.com/a/?b=1&c=2")
+        #expect(LinkMetadataParser.parse(html: "<head></head>").pageAddress == nil)
+    }
 }

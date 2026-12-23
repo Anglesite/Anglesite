@@ -1,6 +1,7 @@
 ---
 import { getCollection, render } from "astro:content";
 import BlogPost from "../../layouts/BlogPost.astro";
+import { shareImageIn } from "../../lib/share-image.ts";
 
 export async function getStaticPaths() {
   const posts = await getCollection("blog", ({ data }) => (import.meta.env.PROD ? !data.draft : true));
@@ -16,6 +17,7 @@ const { Content } = await render(post);
   description={post.data.description}
   pubDate={post.data.pubDate}
   updated={post.data.updated}
+  image={shareImageIn(post.body)}
   draft={post.data.draft}
   syndication={post.data.syndication}
   lang={post.data.lang || undefined}
