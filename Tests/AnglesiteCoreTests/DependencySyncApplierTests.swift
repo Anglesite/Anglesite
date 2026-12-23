@@ -202,4 +202,17 @@ import Foundation
             try DependencySyncApplier.apply(DependencySyncOffers(), sourceDirectory: source, configDirectory: config, runningAppVersion: "1.4.0")
         }
     }
+
+    /// #2673: the baseline remembers every override the site has, so one the owner removes later
+    /// isn't added again — and the lockfile goes, because an override changes what npm resolves.
+    @Test func addsOverridesAndRecordsThemInTheBaseline() throws {
+        let (source, config) = try makeSourceAndConfig()
+        let offers = DependencySyncOffers(overrides: [DependencyOverrideOffer(key: "ws@8", value: .range("^8.23.1"))])
+        try DependencySyncApplier.apply(offers, sourceDirectory: source, configDirectory: config, runningAppVersion: "1.4.0")
+
+        let updated = try String(contentsOf: source.appendingPathComponent("package.json"), encoding: .utf8)
+        #expect(try PackageJSONDependencies.extractOverrides(from: updated) == ["ws@8": .range("^8.23.1")])
+        #expect(DependencyBaseline.load(from: config) == ["astro": "^5.0.0", "overrides/ws@8": "^8.23.1"])
+        #expect(!FileManager.default.fileExists(atPath: source.appendingPathComponent("package-lock.json").path))
+    }
 }

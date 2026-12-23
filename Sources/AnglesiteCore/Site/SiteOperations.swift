@@ -390,8 +390,6 @@ public struct SiteOperations: Sendable {
             return "Publishing stopped: \(nameTakenSentence(name))"
         case .domainConfigDrift(let findings):
             return "Publishing stopped: \(driftSentence(findings.count))"
-        case .webmentionPaidPlanConfirmationNeeded:
-            return "Publishing didn't finish. Open the site in Anglesite and publish from there."
         case .failed(PublishCancellation.canceledReason, _):
             return "Publishing was canceled. Your live site didn't change."
         case .failed(let reason, _):
@@ -474,8 +472,6 @@ public struct SiteOperations: Sendable {
             return "Setting up social features stopped: \(nameTakenSentence(name))\(resourceSuffix(resources))"
         case .domainConfigDrift(let findings, let resources):
             return "Setting up social features stopped: \(driftSentence(findings.count))\(resourceSuffix(resources))"
-        case .webmentionPaidPlanConfirmationNeeded(let resources):
-            return "Setting up social features paused: receiving webmentions and sending feed updates need the Cloudflare Workers Paid plan. Confirm your plan in Anglesite, then try again.\(resourceSuffix(resources))"
         case .failed(let reason, _, let resources):
             return "Setting up social features failed: \(reason).\(resourceSuffix(resources))"
         }

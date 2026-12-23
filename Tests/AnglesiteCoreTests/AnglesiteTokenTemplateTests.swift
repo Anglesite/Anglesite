@@ -42,6 +42,14 @@ struct AnglesiteTokenTemplateTests {
         #expect(permissions.contains(#"{"key":"registrar_domains","type":"admin"}"#))
     }
 
+    /// Bot Fight Mode's endpoint accepts only the Bot Management permissions, and Harden turns the
+    /// mode on, so Read isn't enough.
+    @Test("Bot Management is requested with write access, for Bot Fight Mode")
+    func botManagementIsRequested() {
+        #expect(AnglesiteTokenTemplate.permissionGroups.contains { $0.key == "bot_management" && $0.type == "edit" })
+        #expect(AnglesiteTokenTemplate.oauthScope.split(separator: " ").contains("bot-management.write"))
+    }
+
     /// #2547: these keys filled in nothing on the live token form, so the prefill must not use them.
     @Test("the template doesn't use the keys the live token form dropped")
     func noDroppedKeys() {
@@ -82,16 +90,28 @@ struct AnglesiteTokenTemplateTests {
         #expect(Set(AnglesiteTokenTemplate.oauthScopeIDs.keys) == Set(keys).subtracting(["page_shield"]))
     }
 
-    /// #1266 slices 1–2 must not touch the live token template: the dashboard prefill quietly
-    /// skips a key it doesn't know, but an unknown OAuth scope fails every sign-in. Slice 3 flips this by appending
-    /// `artifactsPermissionGroup` to `permissionGroups` once verified.
-    @Test("artifactsPermissionGroup is defined but not yet requested")
-    func artifactsPermissionGroupIsDefinedButNotYetRequested() {
-        #expect(AnglesiteTokenTemplate.artifactsPermissionGroup.type == "edit")
-        #expect(!AnglesiteTokenTemplate.permissionGroups
-            .contains { $0.key == AnglesiteTokenTemplate.artifactsPermissionGroup.key })
-        #expect(AnglesiteTokenTemplate.oauthScopeIDs[AnglesiteTokenTemplate.artifactsPermissionGroup.key] == nil)
-        #expect(!AnglesiteTokenTemplate.oauthScope.contains("artifacts"))
+    /// The ID was copied from Cloudflare's scope list on Dec 22, 2026 (named Workers AI Read there).
+    /// Running a model needs no more than Read.
+    @Test("Workers AI is requested with read access")
+    func workersAIIsRequested() {
+        #expect(AnglesiteTokenTemplate.permissionGroups.contains { $0.key == "ai" && $0.type == "read" })
+        #expect(AnglesiteTokenTemplate.oauthScope.split(separator: " ").contains("ai.read"))
+    }
+
+    /// #1266: the registered OAuth client allows `artifacts.write`, and the live token form fills in
+    /// the key, so both the token and sign-in request it.
+    @Test("artifactsPermissionGroup is in the token template and the OAuth scope")
+    func artifactsPermissionGroupIsRequested() throws {
+        let group = AnglesiteTokenTemplate.artifactsPermissionGroup
+        #expect(group.key == "artifacts")
+        #expect(group.type == "edit")
+        #expect(AnglesiteTokenTemplate.permissionGroups.contains { $0 == group })
+        let components = try #require(URLComponents(url: AnglesiteTokenTemplate.createTokenURL,
+                                                     resolvingAgainstBaseURL: false))
+        let permissions = components.queryItems?.first { $0.name == "permissionGroupKeys" }?.value ?? ""
+        #expect(permissions.contains(#"{"key":"artifacts","type":"edit"}"#))
+        let scopes = AnglesiteTokenTemplate.oauthScope.split(separator: " ").map(String.init)
+        #expect(scopes.contains("artifacts.write"))
     }
 
     /// #2095 / #2536: the Observability key was verified against the live token form, and its

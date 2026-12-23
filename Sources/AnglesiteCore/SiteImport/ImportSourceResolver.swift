@@ -148,24 +148,10 @@ public enum ImportSourceResolver {
     /// no rung claimed.
     private static func readabilityItem(for page: CapturedPage, sourceURL: String) -> ImportItem {
         let extraction = page.extraction
-        let published = extraction.publishedISO.flatMap { text in
-            iso8601Formatter.date(from: text) ?? iso8601FractionalFormatter.date(from: text)
-        }
+        let published = extraction.publishedISO.flatMap(ISO8601Timestamp.date(from:))
         return ImportItem(sourceURL: sourceURL, title: extraction.title, published: published,
                           lang: extraction.lang, markdown: extraction.markdown,
                           excerpt: extraction.excerpt, images: extraction.images,
                           rung: .readability, hint: .none)
     }
-
-    private nonisolated(unsafe) static let iso8601Formatter: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter
-    }()
-
-    private nonisolated(unsafe) static let iso8601FractionalFormatter: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter
-    }()
 }

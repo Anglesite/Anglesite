@@ -11,7 +11,7 @@ public enum CommunityMembershipError: Error, Equatable, Sendable {
     /// arbitrary payload into logs/UI.
     case requestFailed(status: Int, body: String)
     /// Reserved for a response body that can't be interpreted; currently unused because
-    /// ``CommunityMembershipClient/follow(target:)`` degrades gracefully when the outbox reply
+    /// ``CommunityMembershipClient/follow(target:isListed:)`` degrades gracefully when the outbox reply
     /// carries no activity id instead of failing.
     case decodingFailed(String)
 }
@@ -54,19 +54,26 @@ public struct CommunityMembershipClient: Sendable {
 
     /// Returns the activity id the outbox reports back — persist it (`CommunitiesLedger`) so
     /// `unfollow` can reference the exact original `Follow` in its `Undo`.
+    ///
+    /// - Parameters:
+    ///   - target: The actor to follow.
+    ///   - isListed: Whether the follow shows in the site's public outbox. Mastodon counts every
+    ///     item there as a post, so a long list of follows would look like hundreds of posts.
     @discardableResult
-    public func follow(target: URL) async throws -> String {
-        let body: [String: Any] = [
+    public func follow(target: URL, isListed: Bool = true) async throws -> String {
+        var body: [String: Any] = [
             "@context": "https://www.w3.org/ns/activitystreams",
             "type": "Follow",
             "actor": ownActorURL.absoluteString,
             "object": target.absoluteString,
         ]
+        // `@dwk/activitypub` keeps an activity that is addressed only blindly out of the outbox.
+        if !isListed { body["bto"] = [target.absoluteString] }
         let data = try await post(body)
         return Self.activityID(from: data) ?? target.absoluteString
     }
 
-    /// `followActivityID` is the id `follow(target:)` returned, if this membership was joined
+    /// `followActivityID` is the id `follow(target:isListed:)` returned, if this membership was joined
     /// through this client (the common case). When it's `nil` — e.g. membership predates this
     /// feature — a synthetic nested `Follow` object stands in, a shape most AP implementations
     /// accept for `Undo` since the concrete activity id was never recorded client-side.

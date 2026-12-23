@@ -228,10 +228,7 @@ final class TypedEntryEditorModel: InspectorEditorModel {
             saveFailure = nil
             return true
         } catch {
-            saveFailure = OwnerFacingCopy.failure(
-                String(localized: "Anglesite couldn't save your changes to this page."),
-                safe: String(localized: "Your published site is unchanged."),
-                error: error)
+            saveFailure = OwnerFacingCopy.pageSaveFailure(error)
             return false
         }
     }

@@ -5,27 +5,35 @@ import FoundationNetworking
 #endif
 
 /// Failure taxonomy for the Cloudflare Artifacts REST API, mirroring `GitHubRepoAPIError` so
-/// `ArtifactsRepoProvider` (slice 3, #1266) can map cases to owner-facing messages the same way.
-/// Duplicate-name failures arrive as `.api(message:)` with Cloudflare's own message — the API's
-/// error codes are unverified in private beta, so none are special-cased yet.
+/// `ArtifactsRepoProvider` can map cases to owner-facing messages the same way.
 public enum ArtifactsAPIError: Error, Equatable, Sendable {
     /// The request never got an HTTP response (offline, DNS, TLS).
     case network
-    /// 401/403 — the token lacks Artifacts access (or beta enrollment).
+    /// 401/403 — the token lacks Artifacts access.
     case unauthorized(status: Int)
-    /// Any other non-2xx status.
+    /// The namespace already holds a repository with this name (409, or Cloudflare's code 10201).
+    case nameAlreadyExists
+    /// Any other non-2xx status without a message from Cloudflare.
     case http(status: Int)
-    /// A 2xx envelope with `success: false`; carries Cloudflare's first error message verbatim.
+    /// Cloudflare refused the request and said why; carries its first error message verbatim.
     case api(message: String)
-    /// A 2xx envelope that didn't decode.
+    /// A 2xx reply that didn't decode, or that names a remote outside the account and namespace it was asked for.
     case malformedResponse
 }
 
-/// Cloudflare Artifacts REST client. Endpoint path and response shape are private-beta
-/// assumptions (#1266) — kept in this one file, alongside `RepoHost.artifactsHostName`, so beta
-/// verification is a single-file correction. Only creates the remote repository; wiring `origin`
-/// and pushing is `ArtifactsRepoProvider`'s job (slice 3), matching the `HTTPGitHubClient` split.
+/// Cloudflare Artifacts REST client (#1266). Paths and shapes follow Cloudflare's published API
+/// schema (`/accounts/{account_id}/artifacts/namespaces/…`, read Dec 22, 2026). Creates and deletes
+/// remote repositories and makes git tokens for them; wiring `origin` and pushing is
+/// `ArtifactsRepoProvider`'s job, matching the `HTTPGitHubClient` split.
 public struct HTTPArtifactsClient: Sendable {
+    /// What a git token may do.
+    public enum TokenScope: String, Sendable {
+        /// Clone and fetch.
+        case read
+        /// Clone, fetch and push.
+        case write
+    }
+
     private let baseURL: URL
     private let transport: CloudflareTransport
 
@@ -38,44 +46,67 @@ public struct HTTPArtifactsClient: Sendable {
         self.transport = transport
     }
 
-    /// Creates a repository under the account and returns it as a `RemoteRepo` with
-    /// `host == .cloudflareArtifacts` and `owner == accountID`.
+    /// Creates an empty repository. Artifacts has no public repositories: every read needs a token.
+    ///
+    /// The reply also carries a git token. It isn't returned, because a push makes its own
+    /// short-lived one (``createToken(for:scope:lifetime:token:)``).
     ///
     /// - Parameters:
-    ///   - name: The repository name to create.
-    ///   - isPrivate: Whether the repository should be private.
-    ///   - accountID: The Cloudflare account under which to create the repository; becomes the
-    ///     returned `RemoteRepo`'s `owner`.
-    ///   - token: A Cloudflare API token authorized for Artifacts on `accountID`.
-    /// - Returns: The created repository as a `RemoteRepo`.
-    /// - Throws: ``ArtifactsAPIError`` — `.network` if the request never got a response,
-    ///   `.unauthorized(status:)` for a 401/403, `.http(status:)` for any other non-2xx status,
-    ///   `.api(message:)` for a 2xx envelope with `success: false`, or `.malformedResponse` for a
-    ///   2xx envelope that didn't decode or that yielded an unusable browse URL.
-    public func createRepo(name: String, isPrivate: Bool, accountID: String, token: String) async throws -> RemoteRepo {
+    ///   - remote: The account, namespace and name to create.
+    ///   - defaultBranch: The branch a clone checks out.
+    ///   - token: A Cloudflare API token that can edit Artifacts on the account.
+    /// - Returns: The remote Cloudflare says it created, always in the same account and namespace.
+    /// - Throws: ``ArtifactsAPIError``.
+    public func createRepo(_ remote: ArtifactsRemote, defaultBranch: String, token: String) async throws -> ArtifactsRemote {
         struct Body: Encodable {
             let name: String
-            let isPrivate: Bool
-            enum CodingKeys: String, CodingKey { case name, isPrivate = "private" }
+            let defaultBranch: String
+            enum CodingKeys: String, CodingKey { case name, defaultBranch = "default_branch" }
         }
+        struct Result: Decodable { let remote: String }
         let data = try await send(
-            path: "accounts/\(accountID)/artifacts/repos",
-            method: "POST",
-            body: try JSONEncoder().encode(Body(name: name, isPrivate: isPrivate)),
-            token: token)
-
-        struct Result: Decodable { let name: String }
+            path: "\(Self.path(remote))/repos", method: "POST",
+            body: try JSONEncoder().encode(Body(name: remote.repo, defaultBranch: defaultBranch)), token: token)
         let result: Result = try Self.decodeEnvelope(data)
-        guard let url = RepoHost.cloudflareArtifacts.browseURL(owner: accountID, name: result.name) else {
+        // The site is pushed to this URL, so don't take a place that wasn't asked for.
+        guard let created = ArtifactsRemote(remoteURL: result.remote),
+              created.accountID == remote.accountID, created.namespace == remote.namespace else {
             throw ArtifactsAPIError.malformedResponse
         }
-        return RemoteRepo(url: url, owner: accountID, name: result.name, host: .cloudflareArtifacts)
+        return created
     }
 
-    /// True when the account can list Artifacts repos — the #1266 private-beta gate. Strict on
-    /// purpose: only a 2xx `success: true` envelope counts, so a 404 from an account without
-    /// beta access reads as unavailable (`CloudflareCapabilityProber`'s permissive not-401/403
-    /// rule would get this wrong). Advisory like all probes — callers may re-probe.
+    /// Deletes a repository. Only for one this app just created and couldn't fill.
+    /// - Throws: ``ArtifactsAPIError``.
+    public func deleteRepo(_ remote: ArtifactsRemote, token: String) async throws {
+        _ = try await send(path: "\(Self.path(remote))/repos/\(remote.repo)", method: "DELETE", body: nil, token: token)
+    }
+
+    /// Makes a git token for one repository and returns the part git sends as a password.
+    ///
+    /// - Parameters:
+    ///   - remote: The repository the token works for; it opens no other.
+    ///   - scope: Read, or read and write.
+    ///   - lifetime: Seconds until the token stops working (Cloudflare takes 60 or more).
+    ///   - token: A Cloudflare API token that can edit Artifacts on the account.
+    /// - Throws: ``ArtifactsAPIError``.
+    public func createToken(for remote: ArtifactsRemote, scope: TokenScope, lifetime: Int = 900, token: String) async throws -> String {
+        struct Body: Encodable { let repo: String, scope: String, ttl: Int }
+        struct Result: Decodable { let plaintext: String }
+        let data = try await send(
+            path: "\(Self.path(remote))/tokens", method: "POST",
+            body: try JSONEncoder().encode(Body(repo: remote.repo, scope: scope.rawValue, ttl: lifetime)), token: token)
+        let result: Result = try Self.decodeEnvelope(data)
+        // `<secret>?expires=<unix seconds>`: HTTP Basic wants the secret alone.
+        let secret = result.plaintext.components(separatedBy: "?expires=")[0]
+        guard !secret.isEmpty else { throw ArtifactsAPIError.malformedResponse }
+        return secret
+    }
+
+    /// True when the token can use Artifacts on the account. Strict on purpose: only a 2xx
+    /// `success: true` envelope counts, so a token without the Artifacts permission and an outage
+    /// both read as unavailable (`CloudflareCapabilityProber`'s permissive not-401/403 rule would
+    /// get this wrong). Advisory like all probes — callers may re-probe.
     ///
     /// - Parameters:
     ///   - accountID: The Cloudflare account to probe.
@@ -83,12 +114,20 @@ public struct HTTPArtifactsClient: Sendable {
     /// - Returns: `true` when a 2xx `success: true` envelope came back; `false` for any other
     ///   outcome, including a transport failure or non-2xx status — this never throws.
     public func probeAvailability(accountID: String, token: String) async -> Bool {
-        struct Repo: Decodable {}
-        guard let data = try? await send(
-            path: "accounts/\(accountID)/artifacts/repos?per_page=1",
-            method: "GET", body: nil, token: token)
-        else { return false }
-        return (try? Self.decodeEnvelope(data) as [Repo]) != nil
+        (try? await checkAccess(accountID: accountID, token: token)) != nil
+    }
+
+    /// The same check as ``probeAvailability(accountID:token:)``, for a caller that needs to know
+    /// why not: throws the `ArtifactsAPIError`.
+    func checkAccess(accountID: String, token: String) async throws {
+        struct Namespace: Decodable {}
+        let data = try await send(
+            path: "accounts/\(accountID)/artifacts/namespaces?limit=1", method: "GET", body: nil, token: token)
+        let _: [Namespace] = try Self.decodeEnvelope(data)
+    }
+
+    private static func path(_ remote: ArtifactsRemote) -> String {
+        "accounts/\(remote.accountID)/artifacts/namespaces/\(remote.namespace)"
     }
 
     /// Sends one authenticated request; maps transport/status failures to `ArtifactsAPIError`.
@@ -110,29 +149,45 @@ public struct HTTPArtifactsClient: Sendable {
         } catch {
             throw ArtifactsAPIError.network
         }
+        if (200..<300).contains(http.statusCode) { return data }
+        let failure = (try? JSONDecoder().decode(Failure.self, from: data))?.errors?.first
         switch http.statusCode {
-        case 200..<300: return data
         case 401, 403: throw ArtifactsAPIError.unauthorized(status: http.statusCode)
+        case 409: throw ArtifactsAPIError.nameAlreadyExists
+        case 400..<500 where failure != nil: throw Self.error(for: failure!)
         default: throw ArtifactsAPIError.http(status: http.statusCode)
         }
     }
 
-    /// Unwraps Cloudflare's `{success, errors, result}` envelope; `success: false` becomes
-    /// `.api(message:)` with the first error message.
+    /// Unwraps Cloudflare's `{success, errors, result}` envelope; `success: false` becomes the
+    /// error its first message describes.
     private static func decodeEnvelope<T: Decodable>(_ data: Data) throws -> T {
         guard let envelope = try? JSONDecoder().decode(Envelope<T>.self, from: data) else {
             throw ArtifactsAPIError.malformedResponse
         }
         guard envelope.success, let result = envelope.result else {
-            throw ArtifactsAPIError.api(message: envelope.errors?.first?.message ?? "Cloudflare returned an unexpected response.")
+            guard let first = envelope.errors?.first else {
+                throw ArtifactsAPIError.api(message: "Cloudflare returned an unexpected response.")
+            }
+            throw error(for: first)
         }
         return result
     }
+
+    private static func error(for message: APIMessage) -> ArtifactsAPIError {
+        message.code == 10201 ? .nameAlreadyExists : .api(message: message.message)
+    }
+
+    private struct APIMessage: Decodable {
+        let code: Int?
+        let message: String
+    }
+
+    private struct Failure: Decodable { let errors: [APIMessage]? }
 
     private struct Envelope<R: Decodable>: Decodable {
         let success: Bool
         let errors: [APIMessage]?
         let result: R?
-        struct APIMessage: Decodable { let message: String }
     }
 }

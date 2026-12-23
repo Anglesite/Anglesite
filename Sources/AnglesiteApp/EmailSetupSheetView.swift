@@ -1,7 +1,8 @@
 import SwiftUI
 import AnglesiteCore
 
-/// Wizard UI for `EmailSetupModel` (#769) — Apple-first ecosystem question, provider
+/// Wizard UI for `EmailSetupModel` (#769) — free forwarding first (`EmailForwardingView`), then,
+/// for an owner who wants a separate mailbox, the Apple-first ecosystem question, provider
 /// recommendation + domain/DMARC details, a review of the exact DNS records (with any SPF merge
 /// called out), then apply. Structural template: header/content/footer split, same as
 /// `DomainSheetView`.
@@ -44,6 +45,8 @@ struct EmailSetupSheetView: View {
     @ViewBuilder
     private var statusIcon: some View {
         switch model.step {
+        case .forwarding where model.forwarding.isRunning:
+            ProgressView().controlSize(.small)
         case .buildingPlan, .applying:
             ProgressView().controlSize(.small)
         case .result(let result):
@@ -58,7 +61,7 @@ struct EmailSetupSheetView: View {
 
     private var headerTitle: String {
         switch model.step {
-        case .ecosystem: return "Set Up Business Email"
+        case .forwarding, .ecosystem: return "Set Up Business Email"
         case .appleTier: return "Personal or business?"
         case .details: return "Email provider details"
         case .buildingPlan: return "Checking your address's current email settings…"
@@ -85,6 +88,8 @@ struct EmailSetupSheetView: View {
     @ViewBuilder
     private var content: some View {
         switch model.step {
+        case .forwarding:
+            EmailForwardingView(model: model.forwarding) { model.chooseMailbox() }
         case .ecosystem:
             ecosystemStep
         case .appleTier:
@@ -574,13 +579,19 @@ struct EmailSetupSheetView: View {
     private var footer: some View {
         HStack {
             switch model.step {
-            case .appleTier, .details:
+            case .ecosystem, .appleTier, .details:
                 Button("Back") { model.back() }
+            case .forwarding:
+                if case .waitingForConfirmation = model.forwarding.phase {
+                    Button("Back") { model.forwarding.changeAddress() }
+                }
             default:
                 EmptyView()
             }
             Spacer()
             switch model.step {
+            case .forwarding:
+                forwardingButtons
             case .details:
                 Button("Continue") { model.buildPlan() }
                     .buttonStyle(.borderedProminent)
@@ -600,5 +611,26 @@ struct EmailSetupSheetView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
+    }
+
+    @ViewBuilder
+    private var forwardingButtons: some View {
+        switch model.forwarding.phase {
+        case .form:
+            Button("Cancel") { onDone() }
+            Button("Forward My Mail") { model.forwarding.start() }
+                .buttonStyle(.borderedProminent)
+                .disabled(!model.forwarding.canStart)
+        case .working:
+            // As in `.applying`: a stop between two changes could break the domain's mail.
+            EmptyView()
+        case .waitingForConfirmation:
+            // The site's settings keep the request, so the next open starts at this step.
+            Button("Finish Later") { onDone() }
+            Button("Check Again") { model.forwarding.start() }
+                .buttonStyle(.borderedProminent)
+        case .done:
+            Button("Done") { onDone() }.keyboardShortcut(.defaultAction)
+        }
     }
 }

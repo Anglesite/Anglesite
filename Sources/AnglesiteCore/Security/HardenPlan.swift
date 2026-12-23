@@ -5,17 +5,34 @@ public struct HardenPlan: Sendable, Equatable {
     public let items: [HardenPlanItem]
     /// True when the zone already matches the hardening baseline and there is nothing to apply.
     public var isEmpty: Bool { items.isEmpty }
+    /// Names of settings whose live state couldn't be read. They are not in ``items``, so an empty
+    /// plan is an all-clear only when this is empty too.
+    public let uncheckedSettings: [String]
+
+    /// True when every setting was read and none needs a change.
+    public var isAllClear: Bool { items.isEmpty && uncheckedSettings.isEmpty }
 
     /// Creates a plan. Normally produced by `HardenPlanner.plan(from:domain:)`; direct
     /// construction is for tests.
-    public init(items: [HardenPlanItem]) {
+    public init(items: [HardenPlanItem], uncheckedSettings: [String] = []) {
         self.items = items
+        self.uncheckedSettings = uncheckedSettings
+    }
+
+    /// One sentence that names ``uncheckedSettings``, or `nil` when every setting was read.
+    public var uncheckedNote: String? {
+        guard !uncheckedSettings.isEmpty else { return nil }
+        return "\(uncheckedSettings.joined(separator: ", ")) couldn't be checked."
     }
 
     /// Human-readable preview shown before the user opts in: one `+`-prefixed line per item, or an
-    /// explicit "fully hardened" sentence — an empty preview would read as a bug, not success.
+    /// explicit "fully hardened" sentence — an empty preview would read as a bug, not success. It
+    /// doesn't claim "fully hardened" when a setting couldn't be read.
     public var summary: String {
-        if items.isEmpty { return "Zone is fully hardened. No changes needed." }
+        if items.isEmpty {
+            if let uncheckedNote { return "No changes needed. \(uncheckedNote)" }
+            return "Zone is fully hardened. No changes needed."
+        }
         return items.map(\.description).joined(separator: "\n")
     }
 }

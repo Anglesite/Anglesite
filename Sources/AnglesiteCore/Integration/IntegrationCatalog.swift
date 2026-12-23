@@ -30,7 +30,7 @@ public extension IntegrationDescriptor {
         }
         for (i, op) in operations.enumerated() {
             switch op {
-            case .copyFile(_, _, let w), .copyTemplatedFile(_, _, let w), .writeConfig(_, let w), .injectAtAnchor(_, _, _, let w, _), .appendLine(_, _, let w):
+            case .copyFile(_, _, let w), .copyTemplatedFile(_, _, let w), .writeConfig(_, let w), .injectAtAnchor(_, _, _, let w, _), .appendLine(_, _, let w), .enableInboxCapture(let w):
                 check(w, "operation \(i)")
             case .addCSPDomains(let fromProvider, _, let fromFieldHost, let w):
                 check(w, "operation \(i)")
@@ -129,10 +129,12 @@ public enum IntegrationCatalog {
     static let contact = IntegrationDescriptor(
         id: .contact,
         displayName: "Contact Form",
-        summary: "Let visitors reach you with a form (Formspree) or a plain email link.",
+        summary: "Let visitors reach you with a form on your site or a plain email link.",
         providers: [
-            Provider(id: "formspree", displayName: "Formspree", cspDomains: ["formspree.io"]),
+            Provider(id: "cloudflare", displayName: "Your site (Cloudflare)", cspDomains: [],
+                     note: "Free. Your site receives the messages, and Anglesite collects them when you open the site. To get them by email too, add an address in Site Settings \u{25B8} Workers."),
             Provider(id: "mailto", displayName: "Plain email link", cspDomains: []),
+            Provider(id: "formspree", displayName: "Formspree", cspDomains: ["formspree.io"], isAdvanced: true),
         ],
         fields: [
             Field(key: "formEndpoint", label: "Form URL", kind: .url,
@@ -154,6 +156,7 @@ public enum IntegrationCatalog {
                 ConfigEntry(key: "CONTACT_EMAIL", value: "{{email}}"),
                 ConfigEntry(key: "CONTACT_BUTTON_TEXT", value: "{{buttonText}}"),
             ], when: .always),
+            .enableInboxCapture(when: .providerIs("cloudflare")),
             .addCSPDomains(fromProvider: true, extra: [], fromFieldHost: nil, when: .always),
         ])
 
@@ -189,7 +192,7 @@ public enum IntegrationCatalog {
     static let giscus = IntegrationDescriptor(
         id: .giscus,
         displayName: "Comments (giscus)",
-        summary: "Add GitHub-Discussions-backed comments to blog posts.",
+        summary: "Comments on blog posts that readers write with a GitHub account. For replies from other sites with no other service, turn on Webmentions in Site Settings \u{25B8} Workers.",
         providers: [],
         fields: [
             Field(key: "repo", label: "Repository", kind: .text, help: "owner/repo for the discussions backend."),
@@ -221,7 +224,8 @@ public enum IntegrationCatalog {
                 ConfigEntry(key: "GISCUS_MAPPING", value: "{{mapping}}"),
             ], when: .always),
             .addCSPDomains(fromProvider: false, extra: ["giscus.app"], fromFieldHost: nil, when: .always),
-        ])
+        ],
+        isAdvanced: true)
 
     // MARK: newsletter
     static let newsletter = IntegrationDescriptor(
@@ -374,7 +378,7 @@ public enum IntegrationCatalog {
     static let tracking = IntegrationDescriptor(
         id: .tracking,
         displayName: "Analytics",
-        summary: "Add visitor analytics: privacy-friendly options (Plausible, Fathom) or Google Analytics 4.",
+        summary: "Plausible, Fathom or Google Analytics 4. For free visitor counts with no other service, turn on Cloudflare in Site Settings \u{25B8} Analytics.",
         providers: [
             Provider(id: "plausible", displayName: "Plausible", cspDomains: ["plausible.io"]),
             Provider(id: "fathom", displayName: "Fathom", cspDomains: ["cdn.usefathom.com"]),
@@ -417,7 +421,8 @@ public enum IntegrationCatalog {
                 ConfigEntry(key: "TRACKING_MEASUREMENT_ID", value: "{{measurementId}}"),
             ], when: .always),
             .addCSPDomains(fromProvider: true, extra: [], fromFieldHost: nil, when: .always),
-        ])
+        ],
+        isAdvanced: true)
 
     // MARK: share
     static let share = IntegrationDescriptor(
@@ -491,7 +496,8 @@ public enum IntegrationCatalog {
             Field(key: "relMe2", label: "Profile link #2", kind: .url, isOptional: true),
             Field(key: "relMe3", label: "Profile link #3", kind: .url, isOptional: true),
             Field(key: "webmentionUsername", label: "webmention.io username", kind: .text, isOptional: true,
-                  help: "Usually your domain, e.g. example.com — enables webmention/pingback discovery via webmention.io."),
+                  help: "Usually your domain, e.g. example.com — enables webmention/pingback discovery via webmention.io. You don't need it when Webmentions is on in Site Settings \u{25B8} Workers.",
+                  isAdvanced: true),
         ],
         operations: [
             // No imports-anchor injection needed: this integration adds no component, and

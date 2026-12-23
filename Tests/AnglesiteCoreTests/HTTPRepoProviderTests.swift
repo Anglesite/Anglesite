@@ -149,8 +149,8 @@ struct HTTPRepoProviderFailureKindTests {
 
     @Test("a refusal is certain: no repository was made")
     func refused() {
-        #expect(HTTPRepoProvider.kind(for: .http(status: 404)) == .githubRefused)
-        #expect(HTTPRepoProvider.kind(for: .api(message: "Repository creation failed.")) == .githubRefused)
+        #expect(HTTPRepoProvider.kind(for: .http(status: 404)) == .hostRefused)
+        #expect(HTTPRepoProvider.kind(for: .api(message: "Repository creation failed.")) == .hostRefused)
         #expect(HTTPRepoProvider.kind(for: .unauthorized(status: 401)) == .tokenRejected)
         #expect(HTTPRepoProvider.kind(for: .nameAlreadyExists) == .nameTaken)
     }

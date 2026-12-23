@@ -42,6 +42,18 @@ enum OwnerFacingCopy {
             detail: error.map(OwnerPhrasing.technicalDetail(for:)))
     }
 
+    // MARK: Page inspector save
+
+    /// A page inspector's save failed (#2292). The three inspector models (page metadata, typed
+    /// entry, generic page) share this one message, so their words can't drift apart. The edits
+    /// stay in the form for a retry (#2317); `error` goes only in `detail`.
+    static func pageSaveFailure(_ error: any Error) -> Failure {
+        failure(
+            String(localized: "Anglesite couldn't save your changes to this page."),
+            safe: String(localized: "Your published site is unchanged."),
+            error: error)
+    }
+
     // MARK: iCloud sync
 
     /// The sync badge/popover line for a `SyncScheduler.Status.failed(reason:)`.
@@ -77,11 +89,11 @@ enum OwnerFacingCopy {
         let summary: String
         switch OwnerPhrasing.backupKind(for: reason) {
         case .notConnected:
-            summary = String(localized: "This site isn't connected to an online backup yet. Use Publish to GitHub to set one up.")
+            summary = String(localized: "This site isn't connected to an online backup yet. Set one up in the Website menu.")
         case .canceled:
             return Failure(summary: String(localized: "Backup canceled."), detail: nil)
         case .uploadFailed:
-            summary = String(localized: "Anglesite couldn't send this site's changes to its online backup. Your site on this Mac is unchanged. Check your connection and GitHub sign-in, then try again.")
+            summary = String(localized: "Anglesite couldn't send this site's changes to its online backup. Your site on this Mac is unchanged. Check your connection and your GitHub or Cloudflare sign-in, then try again.")
         case .recordFailed:
             summary = String(localized: "Anglesite couldn't save this site's changes into its history. Your edits are still on this Mac.")
         case .historyUnreadable:
@@ -181,7 +193,9 @@ enum OwnerFacingCopy {
                 happened: String(localized: "Anglesite couldn't reach Cloudflare to start the preview."),
                 safe: safe,
                 next: String(localized: "Check your connection, then try again."))
-        case .couldNotStart:
+        case .couldNotStart, .imageDownloadFailed:
+            // The Mac app never downloads its image (it ships in the bundle), so the second kind
+            // is here only to keep the switch exhaustive.
             summary = OwnerPhrasing.compose(
                 happened: String(localized: "Anglesite couldn't start the preview."),
                 safe: safe,
@@ -369,9 +383,16 @@ enum OwnerFacingCopy {
     /// tool (Domain, Harden, AI Search, Onion Routing, Domain Config Audit, email security) so
     /// they no longer each carry their own "Zone not found… Zone Read permission" copy. The
     /// technical reading goes in `detail`, for the sheet's Details disclosure (D1, #1963).
-    static func addressNotOnAccount(_ domain: String) -> Failure {
+    ///
+    /// A step that can say what is safe (Harden, Domain Config Audit, Onion Routing) passes it
+    /// as `safe`, and it goes between what happened and the next step. All callers share this
+    /// one source, so their words and detail can't drift apart.
+    static func addressNotOnAccount(_ domain: String, safe: String? = nil) -> Failure {
         Failure(
-            summary: String(localized: "Anglesite can't find \(domain) in your Cloudflare account. Check the spelling. If the address is new, add it to Cloudflare first, or sign in again in Settings."),
+            summary: OwnerPhrasing.compose(
+                happened: String(localized: "Anglesite can't find \(domain) in your Cloudflare account."),
+                safe: safe,
+                next: String(localized: "Check the spelling. If the address is new, add it to Cloudflare first, or sign in again in Settings.")),
             detail: "No Cloudflare zone named \"\(domain)\" is visible to the stored API token (zone lookup returned nothing). The token needs Zone:Read on that zone.")
     }
 

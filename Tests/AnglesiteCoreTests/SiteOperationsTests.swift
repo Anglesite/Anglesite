@@ -222,22 +222,21 @@ struct SiteOperationsTests {
 
         let result = await ops.provisionSocialWorker(site: site)
 
-        // The fixed V-2 starter pack's "webmention" worker id is `@dwk/webmention`'s catalog id
-        // (`WorkerComposition.webmentionWorkerID`), which also carries inbound receive — so this
-        // call now parks on the Cloudflare Queues paid-plan confirmation gate (#359) before ever
-        // creating the Queue or deploying. D1/KV are still provisioned first (both webmention and
-        // indieauth need them), so their ids are already in `resources` when the gate returns.
-        guard case .webmentionPaidPlanConfirmationNeeded(let resources) = result else {
-            Issue.record("expected webmentionPaidPlanConfirmationNeeded, got \(result)")
+        guard case .succeeded(_, let resources, _) = result else {
+            Issue.record("expected success, got \(result)")
             return
         }
-        #expect(await recorder.arguments == [
+        // The fixed V-2 starter pack's "webmention" worker also receives, so it gets a Queue.
+        // Queues are free on Cloudflare, so nothing stops to ask first.
+        #expect(await recorder.arguments.prefix(3) == [
             ["d1", "create", "blue-bottle-cafe-social"],
             ["kv", "namespace", "create", "blue-bottle-cafe-social"],
+            ["queues", "create", "blue-bottle-cafe-webmention"],
         ])
-        #expect(await recorder.ran(.wrangler) == false)
+        #expect(await recorder.ran(.wrangler))
         #expect(resources.d1DatabaseID == "d1-id")
         #expect(resources.kvNamespaceID == "kv-id")
+        #expect(resources.queueName == "blue-bottle-cafe-webmention")
     }
 
     @Test("provisionSocialWorker's fixed V-2 starter pack (webmention + indieauth) restores the pre-#708 Feature.v2 default")
@@ -255,17 +254,14 @@ struct SiteOperationsTests {
 
         let result = await ops.provisionSocialWorker(site: site)
 
-        // As in `socialWorkerProvisionOperation` above, the starter pack's real "webmention" id
-        // now parks on the paid-plan confirmation gate (#359) before the IndieAuth migration step
-        // or deploy — so D1/KV are provisioned but the AUTH_DB migration never runs.
-        guard case .webmentionPaidPlanConfirmationNeeded = result else {
-            Issue.record("expected webmentionPaidPlanConfirmationNeeded, got \(result)")
+        guard case .succeeded = result else {
+            Issue.record("expected success, got \(result)")
             return
         }
         let arguments = await recorder.arguments
         #expect(arguments.contains(["d1", "create", "blue-bottle-cafe-social"]))
         #expect(arguments.contains(["kv", "namespace", "create", "blue-bottle-cafe-social"]))
-        #expect(!arguments.contains(["d1", "migrations", "apply", "AUTH_DB", "--remote"]))
+        #expect(arguments.contains(["d1", "migrations", "apply", "AUTH_DB", "--remote"]))
         let toml = try String(
             contentsOf: package.appendingPathComponent("Config/wrangler.toml"), encoding: .utf8)
         #expect(!toml.contains("[[r2_buckets]]"))
@@ -515,15 +511,13 @@ struct SiteOperationsTests {
         #expect(try await configStore.load().lastDeployedAPUsername == "alice")
     }
 
-    /// The acknowledgement is only read when a Queue still has to be created, so this site has none.
-    @Test("headless deploy creates the webmention Queue for a site that acknowledged the paid plan (#2606)")
-    func headlessDeployForwardsPaidPlanAcknowledgement() async throws {
+    @Test("headless deploy creates the webmention Queue")
+    func headlessDeployCreatesWebmentionQueue() async throws {
         let package = try temporaryPackage()
         defer { try? FileManager.default.removeItem(at: package) }
         let site = makeSite(name: "Blue Bottle Cafe", packageURL: package)
         let configStore = SiteConfigStore(configDirectory: site.configDirectory)
-        try await configStore.save(SiteSettings(
-            activeWorkerIDs: ["webmention"], webmentionReceivePaidPlanAcknowledged: true))
+        try await configStore.save(SiteSettings(activeWorkerIDs: ["webmention"]))
         let recorder = SocialWorkerRecorder()
         let ops = SiteOperations(
             factory: SocialWorkerFactory(recorder: recorder),

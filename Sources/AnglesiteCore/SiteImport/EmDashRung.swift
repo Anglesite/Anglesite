@@ -330,7 +330,7 @@ public enum EmDashRung {
     /// SQLite's `YYYY-MM-DD HH:MM:SS` (UTC), and a bare `YYYY-MM-DD`.
     static func parseDate(_ text: String?) -> Date? {
         guard let text = text?.trimmingCharacters(in: .whitespaces), !text.isEmpty else { return nil }
-        if let date = iso8601Formatter.date(from: text) ?? iso8601FractionalFormatter.date(from: text) {
+        if let date = ISO8601Timestamp.date(from: text) {
             return date
         }
         for formatter in plainFormatters {
@@ -340,8 +340,8 @@ public enum EmDashRung {
     }
 
     /// The non-ISO forms, built once: SQLite's `CURRENT_TIMESTAMP`, a `T`-separated local
-    /// datetime without zone, and a bare date. Read-only after setup, like the ISO ones below.
-    private nonisolated(unsafe) static let plainFormatters: [DateFormatter] = [
+    /// datetime without zone, and a bare date.
+    private static let plainFormatters: [DateFormatter] = [
         "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd",
     ].map { format in
         let formatter = DateFormatter()
@@ -350,18 +350,6 @@ public enum EmDashRung {
         formatter.timeZone = TimeZone(identifier: "UTC")
         return formatter
     }
-
-    private nonisolated(unsafe) static let iso8601Formatter: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter
-    }()
-
-    private nonisolated(unsafe) static let iso8601FractionalFormatter: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter
-    }()
 
     // MARK: Collection shape
 

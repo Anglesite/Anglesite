@@ -1638,6 +1638,41 @@ struct DeployModelTests {
         #expect(reason.contains("license"))
     }
 
+    @Test("a publish that finds the Bluesky sign-in ended says so once, also without a window prompt (#1485)")
+    func endedBlueskySignInIsShown() async throws {
+        let control = ScriptedContainerControl()
+        let keychain = InMemorySecretStore()
+        let account = SecretAccounts.atprotoOAuthSession(siteID: "s")
+        let fields = #""did":"did:plc:a","pdsURL":"https://pds.example.com","issuer":"https://auth.example.com","#
+            + #""tokenEndpoint":"https://auth.example.com/token""#
+        try keychain.write(#"{\#(fields),"tokens":{"accessToken":"a","dpopKey":"AQ=="}}"#, account: account)
+        let model = DeployModel(
+            command: DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" })),
+            logCenter: LogCenter(), keychain: keychain, tokenAvailabilityOverride: { true })
+        let dir = try temporaryDirectory()
+        func publish() async -> InvisiblePublishQueue.Result {
+            await model.deployAutomatically(
+                siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [],
+                containerControlProvider: { (siteID: "s", control: control) })
+        }
+
+        let first = Task { await publish() }
+        try await waitUntil("the build to start") { await control.builds == 1 }
+        try keychain.write("{\(fields)}", account: account)
+        await control.finishBuild()
+        guard case .succeeded = await first.value else {
+            Issue.record("expected the publish to succeed, got \(model.phase)")
+            return
+        }
+        #expect(model.skippedBluesky)
+        #expect(model.drawerPresented)
+
+        // The next one is no news, so it doesn't open the drawer again.
+        _ = await publish()
+        #expect(model.skippedBluesky)
+        #expect(!model.drawerPresented)
+    }
+
     // MARK: - deployOnRequest (#2616)
 
     @Test("a publish asked for outside the window runs in the site's container and shows nothing")
@@ -1834,25 +1869,6 @@ struct DeployModelTests {
         return DeployModel(
             command: DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" })),
             logCenter: LogCenter(), tokenAvailabilityOverride: { true }, workerCatalog: { [worker] })
-    }
-
-    @Test("a publish from Siri that needs the paid-plan answer sends the owner to Publish Site")
-    func deployOnRequestNeedsPaidPlanAnswer() async throws {
-        let control = ScriptedContainerControl()
-        await control.finishBuild()
-        let model = modelWithWorker(WorkerComposition.webmentionWorkerID)
-        let dir = try temporaryDirectory()
-        try await SiteConfigStore(configDirectory: dir)
-            .save(SiteSettings(activeWorkerIDs: [WorkerComposition.webmentionWorkerID]))
-
-        let result = await model.deployOnRequest(
-            siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [],
-            containerControlProvider: { (siteID: "s", control: control) })
-
-        #expect(result == .failed(reason: DeployModel.paidPlanQuestionReason, exitCode: nil))
-        let presented = model.webmentionPaidPlanConfirmationPresented
-        #expect(!presented)
-        #expect(await control.uploads == 0)
     }
 
     @Test("a publish from Siri after a Fediverse handle change sends the owner to Publish Site")

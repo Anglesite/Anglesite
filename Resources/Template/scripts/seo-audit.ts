@@ -4,7 +4,8 @@
  * things that decide how a page looks in search results and as a link card. For each page: a
  * `<title>`, a `<meta name="description">` that isn't too long (unless it's a kind of entry with
  * no place to write one, like a note), and a `<link rel="canonical">`.
- * For each share image (`og:image`): that it's big enough for a large link card.
+ * For each share image (`og:image`): that it's big enough for a large link card. For a page with
+ * no share image: that it doesn't hold a picture of its own that would do as one.
  *
  * The app runs this inside the site's container, where the build writes `dist/`, as it does
  * `broken-links.ts` and `page-weight.ts`; both supply the reference resolution used here. No
@@ -36,13 +37,12 @@ import {
   urlPathForDistPath,
   walkFiles,
 } from "./broken-links";
-import { imageSize, type ImageSize } from "./image-size";
+import { MIN_SHARE_IMAGE, fillsShareCard, imageSize } from "./image-size";
 import { ENTRY_COLLECTIONS } from "../src/lib/collections.ts";
+import { pageShareImage } from "../src/lib/share-image.ts";
 
 /** Search results and link cards cut a description off at roughly this length. */
 export const MAX_DESCRIPTION_LENGTH = 160;
-/** The size social networks ask for before they show a share image as a large card. */
-export const MIN_SHARE_IMAGE: ImageSize = { width: 1200, height: 630 };
 /**
  * Collections whose entries have no field for a description: notes, likes, photos and the like.
  * Their schemas are strict, so an owner told to add one would break the build. Articles have
@@ -59,13 +59,15 @@ export type ProblemKind =
   | "missing-description"
   | "long-description"
   | "missing-canonical"
+  | "unshared-picture"
   | "small-share-image";
 
 /** Advisory kinds — reported, but they don't make the CLI exit 1 on their own. */
 export const INFO_KINDS: ReadonlySet<ProblemKind> = new Set(["long-description"]);
 
 /**
- * One problem. Page-level kinds set `page`. `small-share-image` sets `asset`, its size, and the
+ * One problem. Page-level kinds set `page`, and `unshared-picture` also the `asset` that could be
+ * the page's share image. `small-share-image` sets `asset`, its size, and the
  * `pages` that share it — grouped by image, since one image used site-wide is one fix.
  */
 export interface SEOProblem {
@@ -74,7 +76,7 @@ export interface SEOProblem {
   page?: string;
   /** Length of the description, for `long-description`. */
   length?: number;
-  /** Site-absolute URL path of the image, for `small-share-image`. */
+  /** Site-absolute URL path of the image, for `unshared-picture` and `small-share-image`. */
   asset?: string;
   width?: number;
   height?: number;
@@ -92,6 +94,11 @@ export interface SEOReport {
 export interface ScanOptions {
   /** Hosts treated as this site (from `.site-config` `DOMAIN`). */
   siteHosts?: Set<string>;
+  /**
+   * The picture that could be the share image of the page at this route, when the page doesn't
+   * use one. Left out, nothing is said about pages with no share image.
+   */
+  unsharedPicture?: (page: string) => string | undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -212,7 +219,11 @@ export function scan(distDir: string, options: ScanOptions = {}): SEOReport {
     }
     if (!head.canonical && !head.noindex) pageProblems.push({ kind: "missing-canonical", page });
 
-    if (!head.image) continue;
+    if (!head.image) {
+      const asset = head.noindex ? undefined : options.unsharedPicture?.(page);
+      if (asset) pageProblems.push({ kind: "unshared-picture", page, asset });
+      continue;
+    }
     // `og:image` is always written as a full URL, so the page's canonical host counts as this
     // site too: a site with no custom domain yet has no `DOMAIN` to compare with.
     const hosts = new Set(options.siteHosts);
@@ -231,13 +242,25 @@ export function scan(distDir: string, options: ScanOptions = {}): SEOReport {
   for (const [file, pages] of shareImages) {
     // `null` for an SVG or AVIF, or a damaged file: nothing to say about its size.
     const size = imageSize(readFileSync(join(distDir, file)));
-    if (!size || (size.width >= MIN_SHARE_IMAGE.width && size.height >= MIN_SHARE_IMAGE.height)) continue;
+    if (!size || fillsShareCard(size)) continue;
     imageProblems.push({ kind: "small-share-image", asset: `/${file}`, ...size, pages: pages.sort(compare) });
   }
 
   pageProblems.sort((a, b) => compare(a.page ?? "", b.page ?? "")); // stable: keeps each page's order
   imageProblems.sort((a, b) => compare(a.asset ?? "", b.asset ?? ""));
   return { version: 1, pagesScanned, problems: [...pageProblems, ...imageProblems] };
+}
+
+/**
+ * {@link ScanOptions.unsharedPicture} for a real site. `BaseLayout.astro` shares a page's own
+ * picture by itself since #1995, so this is for a site made before that: its layouts are the
+ * owner's and aren't updated. Only an `.astro` page can name its share image there, and only when
+ * the site's layout takes one; nothing is said about a page whose owner couldn't act on it.
+ */
+export function unsharedPictureIn(siteRoot: string): (page: string) => string | undefined {
+  const layout = join(siteRoot, "src", "layouts", "BaseLayout.astro");
+  const takesImage = existsSync(layout) && /^\s*image\?:/m.test(readFileSync(layout, "utf-8"));
+  return (page) => (takesImage ? pageShareImage(page, siteRoot, [".astro"]) : undefined);
 }
 
 // ---------------------------------------------------------------------------
@@ -259,6 +282,9 @@ export function formatReport(report: SEOReport): string {
         break;
       case "missing-canonical":
         lines.push(`  ✗ ${p.page}: no <link rel="canonical">`);
+        break;
+      case "unshared-picture":
+        lines.push(`  ✗ ${p.page}: has no og:image, but its picture ${p.asset} is big enough to be one`);
         break;
       case "small-share-image":
         lines.push(
@@ -284,7 +310,10 @@ if (process.argv[1]?.endsWith("seo-audit.ts")) {
   const siteRoot = process.cwd();
   const distDir = join(siteRoot, "dist");
   try {
-    const report = scan(distDir, { siteHosts: collectSiteInputs(siteRoot, distDir).siteHosts });
+    const report = scan(distDir, {
+      siteHosts: collectSiteInputs(siteRoot, distDir).siteHosts,
+      unsharedPicture: unsharedPictureIn(siteRoot),
+    });
     console.log(wantJson ? JSON.stringify(report, null, 2) : formatReport(report));
     process.exit(exitCodeFor(report));
   } catch (err) {

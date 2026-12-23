@@ -8,7 +8,8 @@
 /// exactly what can drift. A live record with no `anglesite:` comment is never inspected: it's
 /// external by definition and the abort-don't-clobber posture falls out of not touching it.
 public enum DomainConfigAudit {
-    /// One piece of drift between declared and live state.
+    /// One piece of drift between declared and live state, or a check that couldn't be made
+    /// (``isDrift`` is `false`).
     public struct Finding: Sendable, Equatable, Identifiable {
         public enum Category: String, Sendable, Equatable {
             case dns
@@ -33,13 +34,20 @@ public enum DomainConfigAudit {
         public let title: String
         public let detail: String
         public let remediation: Remediation
+        /// `false` when the live state couldn't be read, so nothing is known to differ. The audit
+        /// shows such a finding, but it never stops a publish
+        /// (`CloudflareDeployTarget.checkDomainConfigDrift`).
+        public let isDrift: Bool
 
-        /// Memberwise initializer.
-        public init(category: Category, title: String, detail: String, remediation: Remediation) {
+        /// Memberwise initializer. A finding is drift unless the caller says otherwise.
+        public init(
+            category: Category, title: String, detail: String, remediation: Remediation, isDrift: Bool = true
+        ) {
             self.category = category
             self.title = title
             self.detail = detail
             self.remediation = remediation
+            self.isDrift = isDrift
         }
 
         /// Content-derived identity, matching `AuditReport.Finding`'s rationale: the same drift
@@ -180,11 +188,21 @@ public enum DomainConfigAudit {
                         .enableHSTS(maxAge: maxAge, includeSubdomains: includeSubdomains, preload: preload)))))
             }
         }
-        if edge.cloudflare?.botFightMode == true, !live.botFightMode {
-            findings.append(.init(
-                category: .edge, title: "Bot Fight Mode is off",
-                detail: "Declared but not applied on the live zone.",
-                remediation: .autoApply(.hardenEdge(.enableBotFightMode))))
+        if edge.cloudflare?.botFightMode == true {
+            switch live.botFightMode {
+            case true?:
+                break
+            case false?:
+                findings.append(.init(
+                    category: .edge, title: "Bot Fight Mode is off",
+                    detail: "Declared but not applied on the live zone.",
+                    remediation: .autoApply(.hardenEdge(.enableBotFightMode))))
+            case nil:
+                findings.append(.init(
+                    category: .edge, title: "Bot Fight Mode couldn't be checked",
+                    detail: "Declared, but Cloudflare didn't say whether it is on.",
+                    remediation: .informational, isDrift: false))
+            }
         }
         for rule in edge.cloudflare?.wafRules ?? [] {
             let isLive = live.wafCustomRules.contains {

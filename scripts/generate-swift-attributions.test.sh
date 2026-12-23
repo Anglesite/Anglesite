@@ -6,8 +6,9 @@
 #
 #   * nested checkout present        -> a libgit2 entry with the version.h version, the COPYING
 #                                       text and the table's SPDX id; a LibXDiff entry assembled
-#                                       from its licenseParts (header notices + LGPL file), both
-#                                       sorted ahead of SwiftGit2's entry
+#                                       from its licenseParts (header notices + LGPL file); a
+#                                       reftable entry with its own LICENSE; all three sorted
+#                                       ahead of SwiftGit2's entry
 #   * a licenseParts file missing    -> exits 1, "license part not found (header xhistogram.c)"
 #   * nested checkout empty          -> exits 1, "checkout missing or empty"
 #   * nested license file missing    -> exits 1, "no license file found"
@@ -52,7 +53,8 @@ JSON
         > "$root/.build/checkouts/SwiftGit2/LICENSE.md"
     printf 'fixture libgit2 COPYING text\n' > "$libgit2/COPYING"
     printf '#define LIBGIT2_VERSION           "9.8.7"\n' > "$libgit2/include/git2/version.h"
-    mkdir -p "$libgit2/deps/xdiff" "$libgit2/deps/winhttp"
+    mkdir -p "$libgit2/deps/xdiff" "$libgit2/deps/winhttp" "$libgit2/deps/reftable"
+    printf 'fixture reftable LICENSE text\n' > "$libgit2/deps/reftable/LICENSE"
     printf '/*\n *  LibXDiff fixture notice\n *\n *  LGPL line\n */\n\n#define XDIFF_H\n' \
         > "$libgit2/deps/xdiff/xdiff.h"
     printf '/*\n * Histogram fixture notice\n */\n#include "xinclude.h"\n' \
@@ -72,7 +74,7 @@ if run "$root" && python3 - "$root/out.json" <<'PY'
 import json, sys
 entries = json.load(open(sys.argv[1]))
 names = [e["name"] for e in entries]
-assert names == ["libgit2", "LibXDiff (bundled in libgit2)", "SwiftGit2"], names
+assert names == ["libgit2", "LibXDiff (bundled in libgit2)", "reftable (bundled in libgit2)", "SwiftGit2"], names
 libgit2 = entries[0]
 assert libgit2["version"] == "9.8.7", libgit2["version"]
 assert libgit2["licenseText"] == "fixture libgit2 COPYING text\n", libgit2["licenseText"]
@@ -88,10 +90,14 @@ expected = separator.join([
     "fixture LGPL text\n",
 ])
 assert xdiff["licenseText"] == expected, repr(xdiff["licenseText"])
-assert entries[2]["version"] == "cabf713c7db9", entries[2]["version"]
+reftable = entries[2]
+assert reftable["version"] == "9.8.7", reftable["version"]
+assert reftable["licenseSPDXId"] == "BSD-3-Clause", reftable["licenseSPDXId"]
+assert reftable["licenseText"] == "fixture reftable LICENSE text\n", reftable["licenseText"]
+assert entries[3]["version"] == "cabf713c7db9", entries[3]["version"]
 PY
-then pass "nested checkout present -> libgit2 and LibXDiff entries emitted"
-else fail "nested checkout present -> libgit2 and LibXDiff entries emitted"; cat "$root/stderr"
+then pass "nested checkout present -> libgit2, LibXDiff and reftable entries emitted"
+else fail "nested checkout present -> libgit2, LibXDiff and reftable entries emitted"; cat "$root/stderr"
 fi
 
 # Asserts a failing run: exit 1, the expected message, and no overrides advice.

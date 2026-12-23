@@ -37,8 +37,9 @@ public struct CloudflareZoneState: Sendable, Equatable {
     public var spfRecords: [String]
     /// TXT records at `_dmarc.<zone>` whose content starts with `v=DMARC1`.
     public var dmarcRecords: [String]
-    /// Whether Bot Fight Mode is enabled (free-plan bot management).
-    public var botFightMode: Bool
+    /// Whether Bot Fight Mode is enabled (free-plan bot management). `nil` when unknown: the
+    /// token can't read it, or the zone's plan has no Bot Fight Mode to report.
+    public var botFightMode: Bool?
     /// Custom WAF rules in the `http_request_firewall_custom` phase.
     public var wafCustomRules: [WAFCustomRule]
     /// Speed Brain (speculation-rules prefetching) zone setting.
@@ -88,7 +89,7 @@ public struct CloudflareZoneState: Sendable, Equatable {
     /// grows a new check.
     public init(dnssecActive: Bool, sslMode: String, alwaysUseHTTPS: Bool, hsts: HSTS?,
                 caaRecords: [String], mxRecords: [String], spfRecords: [String], dmarcRecords: [String],
-                botFightMode: Bool = false, wafCustomRules: [WAFCustomRule] = [],
+                botFightMode: Bool? = false, wafCustomRules: [WAFCustomRule] = [],
                 speedBrain: Bool = false, ech: Bool = false, zstdCompression: Bool = false,
                 pageShield: PageShieldState? = nil, onionRouting: Bool = false) {
         self.dnssecActive = dnssecActive

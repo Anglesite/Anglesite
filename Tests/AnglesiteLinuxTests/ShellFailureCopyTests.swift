@@ -44,6 +44,7 @@ struct ShellFailureCopyTests {
             ("\(PreviewFailureText.virtualizationUnavailable) — using the remote runtime instead.", .virtualizationUnavailable),
             ("\(PreviewFailureText.runtimeUnavailable), but it is not available yet (x).", .runtimeUnavailable),
             ("\(PreviewFailureText.imageUnavailable): missing", .imageMissing),
+            ("\(PreviewFailureText.imageDownloadFailed): i/o timeout", .imageDownloadFailed),
             ("\(PreviewFailureText.cloneFailed): fatal: not a git repository", .couldNotLoadSite),
             ("\(PreviewFailureText.handshakeFailed) (protocol 3). If you're developing…", .previewOutOfDate),
             ("\(PreviewFailureText.dependencyConflict): a needs b", .partsDontFit),
@@ -71,7 +72,8 @@ struct ShellFailureCopyTests {
     func everyKnownKindHidesTheMessage() {
         let raw = "RAW-TECHNICAL-TEXT"
         let openers = [
-            PreviewFailureText.imageUnavailable, PreviewFailureText.cloneFailed,
+            PreviewFailureText.imageUnavailable, PreviewFailureText.imageDownloadFailed,
+            PreviewFailureText.cloneFailed,
             PreviewFailureText.handshakeFailed, PreviewFailureText.dependencyConflict,
             PreviewFailureText.cloudflareUnreachable, PreviewFailureText.localStartFailed,
             PreviewFailureText.remoteStartFailed, PreviewFailureText.runtimeUnavailable,
