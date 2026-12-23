@@ -77,16 +77,55 @@ import AnglesiteCore
         #expect(commitsSeen == [1])
     }
 
+    private func window() -> SiteWindowModel {
+        SiteWindowModel(
+            contentGraph: SiteContentGraph(), knowledgeIndex: SiteKnowledgeIndex(), semanticRanker: nil,
+            conventionsEngine: ProjectConventionsEngine(), runtimeFactory: NeverStartedSiteRuntimeFactory(),
+            contentIndexerStore: ContentIndexerStore())
+    }
+
+    @Test("a close waits for the commit of a save made just before it")
+    func closingWaitsForAnEarlierSave() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("FileEditorModelCommitTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let packageURL = root.appendingPathComponent("Test.anglesite", isDirectory: true)
+        let (package, _) = try AnglesitePackage.createSkeleton(at: packageURL, displayName: "Test")
+        let page = package.sourceURL.appendingPathComponent("index.astro")
+        try FileManager.default.createDirectory(at: package.sourceURL, withIntermediateDirectories: true)
+        try "old".write(to: page, atomically: true, encoding: .utf8)
+        let (gate, opener) = AsyncStream<Void>.makeStream()
+        let editor = FileEditorModel(
+            file: FileRef(url: page, group: .pages, name: "index.astro"), sourceDirectory: package.sourceURL,
+            commit: { _, _, _ in
+                for await _ in gate {}
+                return "abc"
+            })
+        await editor.load()
+        editor.text = "saved"
+        let model = window()
+        model.site = SiteStore.Site(
+            id: "site-a", name: "Test", packageURL: packageURL, isValid: true, missingSentinels: [])
+        model.activeEditor = .text(editor)
+        #expect(await editor.save())
+        #expect(!editor.isDirty)
+
+        let controller = SuddenTerminationController(disable: {}, enable: {})
+        model.close(suddenTerminationLease: controller.acquire())
+        for _ in 0..<500 { await Task.yield() }
+        #expect(controller.activeLeaseCount == 1, "the close is still waiting for the commit")
+
+        opener.finish()
+        while controller.activeLeaseCount > 0 { await Task.yield() }
+    }
+
     @Test("edits written while the window closes are committed before the close ends")
     func closingCommits() async throws {
         let site = try Site()
         defer { site.remove() }
         let editor = await editor(site)
         editor.text = "saved during close"
-        let model = SiteWindowModel(
-            contentGraph: SiteContentGraph(), knowledgeIndex: SiteKnowledgeIndex(), semanticRanker: nil,
-            conventionsEngine: ProjectConventionsEngine(), runtimeFactory: NeverStartedSiteRuntimeFactory(),
-            contentIndexerStore: ContentIndexerStore())
+        let model = window()
         model.activeEditor = .text(editor)
         let controller = SuddenTerminationController(disable: {}, enable: {})
 

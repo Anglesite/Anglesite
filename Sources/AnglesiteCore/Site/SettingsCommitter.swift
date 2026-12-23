@@ -13,6 +13,9 @@ import Synchronization
 /// app's other ones that stage certain files, in `SiteHistoryQueue`. A backup and a sync between
 /// Macs don't: they commit every change in the site, so they can't leave one of its files out.
 ///
+/// A commit that is asked for keeps macOS from ending the app until it is made, and quitting waits for
+/// it (``allSettled()``): the file is saved already, so nothing would ask for the commit again.
+///
 /// Like every in-app commit this is best effort. The change is already saved, so a commit that
 /// fails is logged and reported nowhere else; the next one that includes the file picks it up.
 @MainActor
@@ -56,6 +59,11 @@ public final class SettingsCommitter {
         await task?.value
     }
 
+    /// Returns once every commit asked for so far has ended, in every site. For quitting the app.
+    nonisolated public static func allSettled() async {
+        for task in last.withLock({ Array($0.values) }) { await task.value }
+    }
+
     /// One commit, for a writer that makes a single change and keeps no committer.
     nonisolated public static func run(
         _ relPaths: [String], in sourceDirectory: URL, message: String, commit: Commit? = nil,
@@ -69,18 +77,22 @@ public final class SettingsCommitter {
     /// - Parameters:
     ///   - file: The saved file. One outside `sourceDirectory` isn't part of the site, and is left alone.
     ///   - sourceDirectory: The site's `Source/` directory.
+    ///   - suddenTermination: What keeps macOS from ending the app before the commit is made.
+    ///     Injectable for tests.
     ///   - commit: Injectable for tests, as in ``init(sourceDirectory:commit:logCenter:)``.
     /// - Returns: The work.
     @discardableResult
     nonisolated public static func commitEditedFile(
-        _ file: URL, in sourceDirectory: URL, commit: Commit? = nil
+        _ file: URL, in sourceDirectory: URL, suddenTermination: SuddenTerminationController = .shared,
+        commit: Commit? = nil
     ) -> Task<Void, Never> {
         let root = sourceDirectory.standardizedFileURL.pathComponents
         let path = file.standardizedFileURL.pathComponents
         guard path.count > root.count, path.starts(with: root) else { return Task {} }
         let relPath = path.dropFirst(root.count).joined(separator: "/")
         return enqueue(
-            [relPath], in: sourceDirectory, message: "anglesite: edit \(relPath)", commit: commit, logCenter: .shared)
+            [relPath], in: sourceDirectory, message: "anglesite: edit \(relPath)", commit: commit, logCenter: .shared,
+            suddenTermination: suddenTermination)
     }
 
     /// Commits the files a design change wrote, if it wrote any. A change that failed commits
@@ -133,13 +145,16 @@ public final class SettingsCommitter {
     ///   them there is nothing to record, so a commit that isn't made is normal and isn't logged.
     nonisolated private static func enqueue(
         _ relPaths: [String], in sourceDirectory: URL, message: String, commit: Commit?, logCenter: LogCenter,
-        removed: Bool = false
+        removed: Bool = false, suddenTermination: SuddenTerminationController = .shared
     ) -> Task<Void, Never> {
         // Resolved here, not as a default argument (#1990).
         let commit = commit ?? NativeContentOperations.processGitCommitPaths
+        // Taken before this returns: the caller drops its own as soon as its file is saved.
+        let lease = suddenTermination.acquire()
         return last.withLock { last in
             let previous = last[SiteHistoryQueue.key(sourceDirectory)]
             let task = Task {
+                defer { lease.release() }
                 await previous?.value
                 var hasWork = !removed
                 for path in relPaths where !hasWork {

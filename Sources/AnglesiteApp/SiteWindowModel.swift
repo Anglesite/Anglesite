@@ -1416,7 +1416,7 @@ final class SiteWindowModel {
             _ = await inspectorSaveTask?.value
             _ = await websiteInspectorSaveTask?.value
             // A save made just before closing may still be on its way into the site's history, which
-            // needs the access released below.
+            // needs the access released below. Its commit keeps the app alive itself.
             if let closingSource { await SettingsCommitter.settled(in: closingSource) }
             #if ANGLESITE_MAS
             closingScopedURL?.stopAccessingSecurityScopedResource()
