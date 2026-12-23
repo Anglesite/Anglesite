@@ -937,7 +937,7 @@
     "Anglesite couldn't confirm this publish went through — it may have already succeeded. Check again in a few minutes before trying once more." : {
 
     },
-    "Anglesite couldn't connect %@. Try again in a moment. The Debug pane has details." : {
+    "Anglesite couldn't connect %@. Try again in a moment." : {
 
     },
     "Anglesite couldn't connect the site to your EmDash install. Nothing was added to your list of sites. Try again." : {
@@ -2645,9 +2645,6 @@
     "Cloudflare's Onion Routing lets Tor Browser users reach your site over the Tor network without exiting through a third-party relay. No changes to your site or URLs." : {
 
     },
-    "Cloudflare's sign-in never finished. If no sign-in window appeared, macOS hasn't verified this build's Associated Domains — the Debug pane has the fix — or paste a legacy Cloudflare API token in Settings ▸ Advanced ▸ Credentials." : {
-
-    },
     "Code" : {
 
     },
@@ -3053,9 +3050,6 @@
     "Couldn't clear the stored credential." : {
 
     },
-    "Couldn't complete that action" : {
-
-    },
     "Couldn't confirm %@/%@'s visibility or private-reporting status on the last check." : {
       "localizations" : {
         "en" : {
@@ -3065,9 +3059,6 @@
           }
         }
       }
-    },
-    "Couldn't enable Markdown for Agents for %@ — often a Cloudflare plan limit (Pro plan or higher). See the debug log for details." : {
-
     },
     "Couldn't fetch the page's info — you can still add your own title." : {
 
@@ -3126,9 +3117,6 @@
     "Couldn't read your site's redirects, so the QR code wasn't saved. Check them in Website Settings." : {
 
     },
-    "Couldn't record the syndication URLs: %@" : {
-
-    },
     "Couldn't remove %@. Make sure this site isn't being edited elsewhere, then try again." : {
 
     },
@@ -3148,9 +3136,6 @@
 
     },
     "Couldn't save your changes" : {
-
-    },
-    "Couldn't update this file — see the debug log for details." : {
 
     },
     "Couldn't update your site's redirects. Check them in Website Settings, then try again." : {
@@ -3906,7 +3891,7 @@
     "GitHub" : {
 
     },
-    "GitHub didn't accept the sign-in. Try again in a moment. The Debug pane has the details." : {
+    "GitHub didn't accept the sign-in. Try again in a moment." : {
 
     },
     "GitHub didn't accept your GitHub token." : {
@@ -7114,9 +7099,6 @@
         }
       }
     },
-    "Still waiting for Cloudflare. If no sign-in window appeared, click Cancel and try again — the Debug pane has details." : {
-
-    },
     "Still waiting for Cloudflare. If no sign-in window appeared, click Cancel and try again." : {
 
     },
@@ -7742,9 +7724,6 @@
 
     },
     "This site will stop receiving posts from " : {
-
-    },
-    "This site's Info.plist couldn't be found." : {
 
     },
     "This site's history is in an unexpected state, so iCloud sync is paused. Your site on this Mac is unchanged." : {
@@ -8621,6 +8600,12 @@
     "Your site is live. Connect a domain?" : {
 
     },
+    "Your site is published, but Anglesite couldn't turn on Markdown for Agents for %@. It needs a Cloudflare Pro plan or higher. If your plan has it, publish again." : {
+
+    },
+    "Your site is published, but Anglesite couldn't turn off Markdown for Agents for %@. It may still be on. Publish again to retry." : {
+
+    },
     "Your site is showing the version from %@. New changes won't be published until you resume." : {
 
     },
@@ -8839,9 +8824,6 @@
 
     },
     "mac-studio.local" : {
-
-    },
-    "macOS wouldn't open the Cloudflare sign-in window: this build's Associated Domains aren't verified on this Mac. The Debug pane has the fix, or paste a legacy Cloudflare API token in Settings ▸ Advanced ▸ Credentials." : {
 
     },
     "name" : {
