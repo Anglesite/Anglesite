@@ -1871,25 +1871,6 @@ struct DeployModelTests {
             logCenter: LogCenter(), tokenAvailabilityOverride: { true }, workerCatalog: { [worker] })
     }
 
-    @Test("a publish from Siri that needs the paid-plan answer sends the owner to Publish Site")
-    func deployOnRequestNeedsPaidPlanAnswer() async throws {
-        let control = ScriptedContainerControl()
-        await control.finishBuild()
-        let model = modelWithWorker(WorkerComposition.webmentionWorkerID)
-        let dir = try temporaryDirectory()
-        try await SiteConfigStore(configDirectory: dir)
-            .save(SiteSettings(activeWorkerIDs: [WorkerComposition.webmentionWorkerID]))
-
-        let result = await model.deployOnRequest(
-            siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [],
-            containerControlProvider: { (siteID: "s", control: control) })
-
-        #expect(result == .failed(reason: DeployModel.paidPlanQuestionReason, exitCode: nil))
-        let presented = model.webmentionPaidPlanConfirmationPresented
-        #expect(!presented)
-        #expect(await control.uploads == 0)
-    }
-
     @Test("a publish from Siri after a Fediverse handle change sends the owner to Publish Site")
     func deployOnRequestNeedsHandleAnswer() async throws {
         let control = ScriptedContainerControl()

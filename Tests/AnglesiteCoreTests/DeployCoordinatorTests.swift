@@ -300,6 +300,15 @@ struct DeployCoordinatorTests {
         #expect(DeployCoordinator.resolveSiteURL(siteDirectory: dir) == "https://my-site.workers.dev")
     }
 
+    @Test("resolveSiteURL uses the custom domain once it's confirmed, whatever SITE_URL still says (#2602)")
+    func resolveSiteURLPrefersConfirmedDomain() throws {
+        let dir = try temporaryDirectory()
+        try "DOMAIN=example.com\nCF_DOMAIN_ATTACHED=example.com\nSITE_URL=https://my-site.workers.dev\n".write(
+            to: dir.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
+
+        #expect(DeployCoordinator.resolveSiteURL(siteDirectory: dir) == "https://example.com")
+    }
+
     @Test("resolveSiteURL falls back to DOMAIN before any deploy has ever persisted SITE_URL")
     func resolveSiteURLFallsBackToDomain() throws {
         let dir = try temporaryDirectory()

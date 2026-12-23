@@ -104,6 +104,8 @@ struct SiteWindow: View {
     /// The window's undo manager, published into the model so structural content operations and
     /// block-canvas edits register with Edit ▸ Undo (⌘Z) — see `SiteWindowModel.windowUndoManager`.
     @Environment(\.undoManager) private var undoManager
+    /// Where a site without a copy yet would keep one (Settings ▸ Advanced, #1266).
+    @AppStorage(AppSettings.Key.siteCopyHost) private var siteCopyHost: RepoHost = .cloudflareArtifacts
     /// `AnglesiteApp.debugPaneMenuVisible`, which also gates the 3D DOM exploder's page channel.
     @Environment(\.debugPaneEnabled) private var debugPaneEnabled
 
@@ -793,21 +795,26 @@ struct SiteWindow: View {
 
         case .github:
             if let remote = model.publish.existingRemote {
+                let onGitHub = remote.host == .github
                 Button {
                     NSWorkspace.shared.open(remote.url)
                 } label: {
-                    Label("View on GitHub", systemImage: "arrow.up.forward.square")
+                    Label(onGitHub ? "View on GitHub" : "View on Cloudflare", systemImage: "arrow.up.forward.square")
                 }
-                .help("Open this site's GitHub repository")
+                .help(onGitHub ? "Open this site's GitHub repository" : "Open the Cloudflare account that has this site's copy")
                 .accessibilityIdentifier(AXID.toolbar(.github))
             } else {
+                let toGitHub = siteCopyHost == .github
+                let help: LocalizedStringKey = toGitHub
+                    ? "Publish a private copy of this site to your GitHub account"
+                    : "Keep a private copy of this site in your Cloudflare account"
                 Button {
-                    model.publish.publish(siteID: site.id, source: site.sourceDirectory, repoName: site.name)
+                    model.publish.publish(siteID: site.id, source: site.sourceDirectory, repoName: site.name, to: siteCopyHost)
                 } label: {
-                    Label("Publish to GitHub", systemImage: "square.and.arrow.up.on.square")
+                    Label(toGitHub ? "Publish to GitHub" : "Keep a Copy on Cloudflare", systemImage: "square.and.arrow.up.on.square")
                 }
-                .disabled(!model.canPublishToGitHub)
-                .help(site.isValid ? "Publish a private copy of this site to your GitHub account" : "Site is missing required files")
+                .disabled(!model.canKeepCopy)
+                .help(site.isValid ? help : "Site is missing required files")
                 .accessibilityIdentifier(AXID.toolbar(.github))
             }
 
@@ -1452,11 +1459,6 @@ struct SiteWindow: View {
                 }
             }
         }
-        .sheet(isPresented: $bindableModel.deploy.webmentionPaidPlanConfirmationPresented) {
-            WebmentionPaidPlanConfirmationSheetView(model: model.deploy) {
-                model.deploy.cancelWebmentionPaidPlanConfirmation()
-            }
-        }
         .sheet(isPresented: $bindableModel.deploy.activityPubHandleRenameConfirmationPresented) {
             if let change = model.deploy.activityPubHandleRenameChange {
                 ActivityPubHandleRenameSheetView(model: model.deploy, change: change) {
@@ -1603,6 +1605,17 @@ struct SiteWindow: View {
             GitHubTokenPromptView(model: model.publish) {
                 model.publish.cancelTokenPrompt()
             }
+        }
+        .sheet(isPresented: $bindableModel.publish.cloudflareSignInPresented, onDismiss: {
+            model.publish.cloudflareSignInSheetClosed()
+        }) {
+            CloudflareOAuthSignInView(
+                reason: model.publish.cloudflareSignInReason,
+                tokenVerification: model.publish.cloudflareVerification,
+                signInHint: model.publish.cloudflareSignInHint,
+                onSignIn: { model.publish.beginCloudflareSignIn() },
+                onCancel: { model.publish.cancelCloudflareSignIn() },
+                onUseGitHub: { model.publish.useGitHubInstead() })
         }
         // Every way the sheet closes (Cancel, Escape, the window closing) clears the parked
         // publish and stops the sign-in together.

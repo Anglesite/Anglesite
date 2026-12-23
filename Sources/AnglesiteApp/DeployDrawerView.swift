@@ -14,9 +14,9 @@ import AnglesiteCore
 /// The raw log is technical detail, so it sits behind Show Details (#2296; Meridian: "Technical
 /// detail lives behind Show Details") rather than always on screen.
 ///
-/// The `.blocked`, `.workerNameConflict`, and `.webmentionPaidPlanConfirmationNeeded` phases are
-/// each rendered by their own modal sheet, not here — by the time this drawer is on screen, the
-/// deploy has either reached wrangler or failed in a way the user might want to read about.
+/// The `.blocked` and `.workerNameConflict` phases are each rendered by their own modal sheet, not
+/// here — by the time this drawer is on screen, the deploy has either reached wrangler or failed in
+/// a way the user might want to read about.
 struct DeployDrawerView: View {
     @Bindable var model: DeployModel
     let siteName: String
@@ -129,11 +129,19 @@ struct DeployDrawerView: View {
                 }
                 // Markdown for Agents (#1247) requires a Cloudflare Pro plan or higher — surfaced
                 // so a Free-plan owner who turned the toggle on learns it isn't actually taking
-                // effect, instead of only finding out by reading the debug log.
-                if case .succeeded = model.phase, case .failed(let hostname) = model.markdownForAgentsStatus {
-                    Text("Couldn't enable Markdown for Agents for \(hostname) — often a Cloudflare plan limit (Pro plan or higher). See the debug log for details.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                // effect. The result doesn't carry the cause, so the copy names the plan
+                // requirement without claiming it is the reason (#2292). A failed opt-out gets its
+                // own sentence: the feature may still be on, and the plan has nothing to do with it.
+                if case .succeeded = model.phase, case .failed(let hostname, let enabling) = model.markdownForAgentsStatus {
+                    Group {
+                        if enabling {
+                            Text("Your site is published, but Anglesite couldn't turn on Markdown for Agents for \(hostname). It needs a Cloudflare Pro plan or higher. If your plan has it, publish again.")
+                        } else {
+                            Text("Your site is published, but Anglesite couldn't turn off Markdown for Agents for \(hostname). It may still be on. Publish again to retry.")
+                        }
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 }
                 if case .succeeded = model.phase, model.skippedBluesky {
                     HStack(spacing: 4) {
@@ -212,7 +220,7 @@ struct DeployDrawerView: View {
             Image(systemName: "stop.circle")
                 .foregroundStyle(.secondary).font(.title3)
                 .accessibilityHidden(true)
-        case .idle, .blocked, .workerNameConflict, .webmentionPaidPlanConfirmationNeeded, .domainConfigDrift:
+        case .idle, .blocked, .workerNameConflict, .domainConfigDrift:
             Image(systemName: "shippingbox").font(.title3)
                 .accessibilityHidden(true)
         }
@@ -224,7 +232,7 @@ struct DeployDrawerView: View {
         case .succeeded: return "Published"
         case .failed: return "Couldn't publish"
         case .canceled: return String(localized: "Publishing stopped")
-        case .idle, .blocked, .workerNameConflict, .webmentionPaidPlanConfirmationNeeded, .domainConfigDrift: return siteName
+        case .idle, .blocked, .workerNameConflict, .domainConfigDrift: return siteName
         }
     }
 
@@ -345,8 +353,8 @@ struct DeployDrawerView: View {
     }
 
     /// Collapses the app-target `DeployModel.Phase` onto the announceable substrate the decider
-    /// understands. `idle`, `blocked`, `workerNameConflict`, `webmentionPaidPlanConfirmationNeeded`,
-    /// and `domainConfigDrift` are all pre-output states → `.inactive`.
+    /// understands. `idle`, `blocked`, `workerNameConflict`, and `domainConfigDrift` are all
+    /// pre-output states → `.inactive`.
     private func activity(for phase: DeployModel.Phase) -> LiveRegionAnnouncer.DeployActivity {
         switch phase {
         case .running: return .running(site: siteName)
@@ -354,7 +362,7 @@ struct DeployDrawerView: View {
         case .failed(let reason, let exit):
             return .failed(reason: OwnerFacingCopy.operation(reason: reason, exitCode: exit).summary)
         case .canceled: return .canceled
-        case .idle, .blocked, .workerNameConflict, .webmentionPaidPlanConfirmationNeeded, .domainConfigDrift: return .inactive
+        case .idle, .blocked, .workerNameConflict, .domainConfigDrift: return .inactive
         }
     }
 
@@ -364,7 +372,7 @@ struct DeployDrawerView: View {
     private var canCopyLog: Bool {
         switch model.phase {
         case .succeeded, .failed, .canceled: return true
-        case .idle, .running, .blocked, .workerNameConflict, .webmentionPaidPlanConfirmationNeeded, .domainConfigDrift: return false
+        case .idle, .running, .blocked, .workerNameConflict, .domainConfigDrift: return false
         }
     }
 
