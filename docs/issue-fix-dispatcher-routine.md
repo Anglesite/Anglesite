@@ -556,11 +556,12 @@ current by hand: the app checkout on `main`, and its `anglesite-skills` sibling 
 minimum in `scripts/lib/stage-dev-image-context.sh`. If the routine is
 recreated, copy the paths from the prompt above, not from the 2026-09-04 entry.
 
-**Not yet applied to the live task.** When this entry was written, only this doc had changed.
-The live `anglesite-fix-dispatcher` task on the owner's Mac still starts fix sessions in the
-`/Volumes/Files` copy until its prompt is updated from this doc. Per the 2026-08-31 lesson,
-update it in the same step as this merge, and then replace this paragraph with the date it
-was applied.
+**Applied to the live task on 2026-12-23.** The prompt of the live `anglesite-fix-dispatcher`
+task on the owner's Mac (`~/.claude/scheduled-tasks/anglesite-fix-dispatcher/SKILL.md`) was
+updated from this doc on the same day: the fix-session prompt, the launch command and the
+runtime note now name the `/Users/dwk/Developer` copy, and the sidecar default reads
+`../anglesite-skills` (the live prompt still said `../anglesite`). A copy of the old prompt
+is at `~/.claude/scheduled-tasks/anglesite-fix-dispatcher-SKILL.md.bak-2026-12-23`.
 
 ## Creating the routine (retired Cloud instance)
 
