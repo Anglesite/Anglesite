@@ -17,12 +17,13 @@ public enum AnglesiteTokenTemplate {
     /// Dashboard permission-group keys with their access level. Order is display order.
     ///
     /// Every key was checked against the live token-creation form on Dec 18, 2026 (#2547), and
-    /// `artifacts` on Dec 22, 2026 (#1266): all 21 fill in. The dashboard matches a key to a permission group's label minus its access suffix
-    /// (`email_routing_rule_write` → `email_routing_rule` + `edit`), and drops any other key
-    /// quietly, so check a new key on the live form. Harden's Zstandard write targets the
-    /// `http_response_compression` ruleset phase, which is governed by the Response Compression
-    /// permission group, not `zone_waf`; and Page Shield needs write access because Harden enables
-    /// the script monitor via a `PUT`, not just reads its state.
+    /// `artifacts` on Dec 22, 2026 (#1266): all 21 fill in. The dashboard matches a key to a
+    /// permission group's label minus its access suffix (`email_routing_rule_write` →
+    /// `email_routing_rule` + `edit`), and drops any other key quietly, so check a new key on the
+    /// live form. Harden's Zstandard write targets the `http_response_compression` ruleset phase,
+    /// which is governed by the Response Compression permission group, not `zone_waf`; and Page
+    /// Shield needs write access because Harden enables the script monitor via a `PUT`, not just
+    /// reads its state.
     public static let permissionGroups: [(key: String, type: String)] = [
         // Deploy (the original "Edit Cloudflare Workers" set), plus Account Settings: Read
         // (#1853) — `wrangler deploy` (and this app's own account-id lookups, e.g.

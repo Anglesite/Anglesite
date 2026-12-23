@@ -59,12 +59,12 @@ public struct ArtifactsGitAccess: Sendable {
             return failed("couldn't read the Cloudflare sign-in: \(error)")
         }
         guard let token, !token.isEmpty else {
-            return failed("\(remote.remoteURL) needs a Cloudflare sign-in — sign in to Cloudflare in Settings, then try again.")
+            return failed("\(remote.remoteURL) needs a Cloudflare sign-in — sign in to Cloudflare at the next Publish Site, then try again.")
         }
         do {
             return .init(remote: remote, result: .success(try await client.createToken(for: remote, scope: scope, token: token)))
         } catch ArtifactsAPIError.unauthorized {
-            return failed("Cloudflare refused access to \(remote.remoteURL) — sign in to Cloudflare again in Settings, then try again.")
+            return failed("Cloudflare refused access to \(remote.remoteURL) — sign out of Cloudflare in Settings, sign in again at the next Publish Site, then try again.")
         } catch ArtifactsAPIError.network {
             return failed("couldn't reach Cloudflare — check your internet connection, then try again.")
         } catch {

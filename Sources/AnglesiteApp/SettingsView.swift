@@ -514,7 +514,7 @@ private struct AdvancedSettingsView: View {
                 CloudflareOAuthStatusRow(
                     legacyTokenChanges: cloudflareLegacyTokenChanges,
                     onRemoved: { cloudflareAccessRemovals += 1 })
-                Text("Signing in to Cloudflare from a Publish sheet stores this credential; it's what every Cloudflare-backed feature (publishing, Harden, Domain Config Audit, Onion Routing, Analytics, domain buy/transfer, and inbound Webmention/Micropub sync) uses first. Refreshed automatically when it expires. Sign Out also removes the older API token below, so Anglesite keeps no Cloudflare access on this Mac.")
+                Text("Signing in to Cloudflare from a Publish sheet stores this credential; it's what every Cloudflare-backed feature (publishing, Harden, Domain Config Audit, Onion Routing, Analytics, domain buy/transfer, inbound Webmention/Micropub sync, and copies of sites kept on Cloudflare) uses first. Refreshed automatically when it expires. Sign Out also removes the older API token below, so Anglesite keeps no Cloudflare access on this Mac.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
@@ -746,7 +746,7 @@ private struct CloudflareOAuthStatusRow: View {
                 // Sign Out doesn't end access. Say so instead of claiming it does (#2340 review).
                 Text("Anglesite will remove the Cloudflare sign-in saved on this Mac. Publishing still works while CLOUDFLARE_API_TOKEN is set in the environment Anglesite was opened from.")
             } else {
-                Text("Anglesite will no longer be able to publish your sites or manage their addresses and email until you sign in to Cloudflare again.")
+                Text("Anglesite will no longer be able to publish your sites, manage their addresses and email, or back up a site kept on Cloudflare until you sign in to Cloudflare again.")
             }
         }
     }

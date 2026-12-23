@@ -140,7 +140,7 @@ public struct ArtifactsRepoProvider: RepoProvider {
             throw RepoBootstrapError(reason: "Couldn't read the Cloudflare sign-in: \(error)", kind: .noToken)
         }
         guard let token, !token.isEmpty else {
-            throw RepoBootstrapError(reason: "Sign in to Cloudflare in Settings first.", kind: .noToken)
+            throw RepoBootstrapError(reason: "Sign in to Cloudflare at the next Publish Site first.", kind: .noToken)
         }
         return token
     }
