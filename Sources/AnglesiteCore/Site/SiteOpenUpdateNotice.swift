@@ -62,7 +62,7 @@ public struct SiteOpenUpdateNotice: Sendable, Equatable {
     /// - Parameters:
     ///   - migration: What `ExistingSiteMigration.run` wrote.
     ///   - dependencyOffers: The `DependencySyncChecker` offers that were applied this open
-    ///     (bumps and additions land; held-back bumps are reported as kept, #1440), or `nil`
+    ///     (bumps, additions and overrides land; held-back bumps are reported as kept, #1440), or `nil`
     ///     when no check ran.
     public static func build(
         migration: ExistingSiteMigration.Report,
@@ -94,8 +94,12 @@ public struct SiteOpenUpdateNotice: Sendable, Equatable {
         }
 
         let dependenciesApplied = (dependencyOffers?.updates.count ?? 0) + (dependencyOffers?.additions.count ?? 0)
+            + (dependencyOffers?.overrides.count ?? 0)
         if let offers = dependencyOffers {
-            let updatedNames = (offers.updates.map(\.name) + offers.additions.map(\.name)).sorted()
+            // An override often comes with the package it is for; name that package once.
+            let updatedNames = Set(
+                offers.updates.map(\.name) + offers.additions.map(\.name) + offers.overrides.map(\.packageName)
+            ).sorted()
             if !updatedNames.isEmpty {
                 details.append("Updated the site's building blocks: " + updatedNames.joined(separator: ", ") + ".")
             }

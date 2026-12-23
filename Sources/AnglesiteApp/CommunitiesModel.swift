@@ -272,7 +272,7 @@ final class CommunitiesModel {
     }
 
     /// One-tap join from a search result — routes through the exact same `join()` (and therefore
-    /// `CommunityActorResolver`/`CommunityMembershipClient.follow(target:)`) path #368 already
+    /// `CommunityActorResolver`/`CommunityMembershipClient.follow(target:isListed:)`) path #368 already
     /// ships for a typed handle, just pre-filled from the result's `actorID` instead. Re-resolving
     /// through `join()` (rather than constructing a `JoinedCommunity` straight from the search
     /// result) keeps this on the one code path that enforces HTTPS and re-fetches the actor

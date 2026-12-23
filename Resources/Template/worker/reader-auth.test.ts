@@ -18,6 +18,11 @@ describe("handleReaderSignin", () => {
     expect(body).toContain('value="/notes/hello"');
   });
 
+  it("lets the form's redirect reach the visitor's own site in browsers that check it", async () => {
+    const form = await handleReaderSignin(new Request("https://site.example/contacts/signin"), { TOKEN_SIGNING_KEY: SIGNING_KEY });
+    expect(form.headers.get("content-security-policy")).toContain("form-action 'self' https:;");
+  });
+
   it("falls back to / for an unsafe redirect target", async () => {
     const request = new Request("https://site.example/contacts/signin?redirect=https://evil.example/");
     const response = await handleReaderSignin(request, { TOKEN_SIGNING_KEY: SIGNING_KEY });

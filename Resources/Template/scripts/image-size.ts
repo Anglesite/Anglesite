@@ -12,6 +12,14 @@ export interface ImageSize {
   height: number;
 }
 
+/** The size social networks ask for before they show a share image as a large card. */
+export const MIN_SHARE_IMAGE: ImageSize = { width: 1200, height: 630 };
+
+/** Whether `size` is enough for a large card, on both sides. */
+export function fillsShareCard(size: ImageSize): boolean {
+  return size.width >= MIN_SHARE_IMAGE.width && size.height >= MIN_SHARE_IMAGE.height;
+}
+
 /** The size, or `null` when `bytes` isn't one of the four formats or its header is damaged. */
 export function imageSize(bytes: Uint8Array): ImageSize | null {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);

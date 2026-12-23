@@ -42,6 +42,14 @@ public enum AssistantBackendResolver {
         )
     }
 
+    /// Builds the ``WorkersAI`` assistant, or `nil` when it isn't the selected model. It needs no
+    /// setup, so a missing Cloudflare sign-in shows as a failed message, not as a silent change of
+    /// model.
+    public static func resolveActiveWorkersAIAssistant(appSettings: AppSettings = .shared) -> ExternalLLMBackend? {
+        guard appSettings.activeAssistantBackend == WorkersAI.backendID else { return nil }
+        return WorkersAI.makeAssistant()
+    }
+
     /// Builds an ``ExternalLLMBackend`` for the single configured endpoint, or `nil` when
     /// Foundation Models (or an ACP agent) should handle the session instead. Every failure mode
     /// — backend not selected, no base URL configured, blank model — collapses to `nil`

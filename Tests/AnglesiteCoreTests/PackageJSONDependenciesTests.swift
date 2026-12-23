@@ -230,4 +230,110 @@ import Testing
         #expect(updated.components(separatedBy: "\"astro\"").count - 1 == 1)
         #expect(!updated.contains("^99.0.0"))
     }
+
+    // MARK: - #2673: overrides
+
+    private static let templateOverrides = [
+        DependencyOverrideOffer(key: "@astroanimate/core", value: .nested(["astro": .range("$astro")])),
+        DependencyOverrideOffer(key: "ws@8", value: .range("^8.23.1")),
+    ]
+
+    @Test func extractOverridesReadsRangesAndNestedOverrides() throws {
+        let overrides = try PackageJSONDependencies.extractOverrides(from: """
+        { "overrides": { "@astroanimate/core": { "astro": "$astro" }, "zod": "^4.6.6", "broken": 4 } }
+        """)
+        #expect(overrides == [
+            "@astroanimate/core": .nested(["astro": .range("$astro")]),
+            "zod": .range("^4.6.6"),
+        ])
+        #expect(try PackageJSONDependencies.extractOverrides(from: Self.fixture).isEmpty)
+    }
+
+    @Test func extractDeclaredRangesReadsEverySectionNpmInstallsFrom() throws {
+        let ranges = try PackageJSONDependencies.extractDeclaredRanges(from: """
+        {
+          "dependencies": { "a": "1" }, "devDependencies": { "b": "2" },
+          "optionalDependencies": { "c": "3" }, "peerDependencies": { "d": "4" }
+        }
+        """)
+        #expect(ranges == ["a": "1", "b": "2", "c": "3", "d": "4"])
+    }
+
+    /// Golden: every existing line stays as it was, but for the comma after the last entry.
+    @Test func applyOverridesAppendsToAnExistingSectionAndChangesNothingElse() {
+        let text = """
+        {
+          "name": "site",
+          "overrides": {
+            "svgo": {
+              "css-select": "^7.0.0"
+            }
+          },
+          "dependencies": {
+            "astro": "^7.5.1"
+          }
+        }
+
+        """
+        #expect(PackageJSONDependencies.applyOverrides(Self.templateOverrides, to: text) == """
+        {
+          "name": "site",
+          "overrides": {
+            "svgo": {
+              "css-select": "^7.0.0"
+            },
+            "@astroanimate/core": {
+              "astro": "$astro"
+            },
+            "ws@8": "^8.23.1"
+          },
+          "dependencies": {
+            "astro": "^7.5.1"
+          }
+        }
+
+        """)
+    }
+
+    @Test func applyOverridesMakesTheSectionAtTheEndWhenThereIsNone() {
+        #expect(PackageJSONDependencies.applyOverrides(Self.templateOverrides, to: Self.fixture) == """
+        {
+          "name": "anglesite-site",
+          "type": "module",
+          "version": "0.0.1",
+          "dependencies": {
+            "@astrojs/rss": "^4.0.0",
+            "astro": "^5.0.0"
+          },
+          "devDependencies": {
+            "typescript": "^5.9.3"
+          },
+          "overrides": {
+            "@astroanimate/core": {
+              "astro": "$astro"
+            },
+            "ws@8": "^8.23.1"
+          }
+        }
+        """)
+    }
+
+    @Test(arguments: [
+        "{ \"overrides\": {} }", "{}", "{\n\t\"overrides\": {\n\t}\n}",
+        "{\r\n  \"name\": \"x\"\r\n}\r\n", "{\"dependencies\":{\"overrides\":\"^1.0.0\"}}",
+    ])
+    func applyOverridesLeavesValidJSONWhateverTheLayout(text: String) throws {
+        let updated = PackageJSONDependencies.applyOverrides(Self.templateOverrides, to: text)
+        let landed = try PackageJSONDependencies.extractOverrides(from: updated)
+        #expect(landed == Dictionary(uniqueKeysWithValues: Self.templateOverrides.map { ($0.key, $0.value) }))
+        // A second pass finds both there.
+        #expect(PackageJSONDependencies.applyOverrides(Self.templateOverrides, to: updated) == updated)
+    }
+
+    @Test func applyOverridesNeverReplacesAValueOrANonObjectSection() {
+        let own = "{ \"overrides\": { \"ws@8\": \"8.0.0\" } }"
+        #expect(PackageJSONDependencies.applyOverrides([Self.templateOverrides[1]], to: own) == own)
+        let notAnObject = "{ \"overrides\": null }"
+        #expect(PackageJSONDependencies.applyOverrides(Self.templateOverrides, to: notAnObject) == notAnObject)
+    }
 }

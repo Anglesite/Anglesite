@@ -172,6 +172,18 @@ import Testing
         #expect(email?.visibleWhen == .providerIs("mailto"))
     }
 
+    /// The free Cloudflare service comes first, and a provider that it can replace is behind the
+    /// wizard's "Other Services" group (#2658).
+    @Test func cloudflareComesFirstAndReplaceableProvidersAreAdvanced() {
+        let contact = IntegrationCatalog.descriptor(for: .contact)
+        #expect(contact.providers.map(\.id) == ["cloudflare", "mailto", "formspree"])
+        #expect(contact.providers.filter(\.isAdvanced).map(\.id) == ["formspree"])
+        #expect(contact.operations.contains(.enableInboxCapture(when: .providerIs("cloudflare"))))
+        #expect(IntegrationCatalog.all.filter(\.isAdvanced).map(\.id) == [.giscus, .tracking])
+        let indieweb = IntegrationCatalog.descriptor(for: .indieweb)
+        #expect(indieweb.fields.filter(\.isAdvanced).map(\.key) == ["webmentionUsername"])
+    }
+
     /// A deployed Formspree contact form needs its endpoint domain in the browser's own
     /// `form-action` CSP directive, or the submission is blocked — see #469 review.
     @Test func contactFormspreeProviderDeclaresCSPDomainAndDescriptorAddsIt() {

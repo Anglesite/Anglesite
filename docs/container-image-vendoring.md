@@ -16,8 +16,8 @@ different runtime to pick up the result.
 | Script | Source context | Tool | Runtime it feeds |
 |---|---|---|---|
 | [`scripts/vendor-container-image.sh`](../scripts/vendor-container-image.sh) | `Containers/anglesite-dev/` | Apple `container` CLI | **Apple Containerization** (local macOS app, arm64-only) — exports an OCI layout into `Resources/container-image/`, bundled into the app |
-| [`scripts/build-podman-image.sh`](../scripts/build-podman-image.sh) | `Containers/anglesite-dev/` | podman | **Linux** `SiteRuntime` substrate (`PodmanContainerControl`) — tags into the local podman store natively for the host's own arch, nothing exported |
-| [`scripts/build-container-image.sh`](../scripts/build-container-image.sh) | `container/` (lowercase) | Docker buildx | **Cloudflare Sandbox** / remote runtime (#62) — pushed to a registry by digest; also usable for a local amd64/arm64 dev image outside the app |
+| [`scripts/build-podman-image.sh`](../scripts/build-podman-image.sh) | `Containers/anglesite-dev/` | podman | **Linux** `SiteRuntime` substrate (`PodmanContainerControl`), developer builds — tags into the local podman store natively for the host's own arch, nothing exported |
+| [`scripts/build-container-image.sh`](../scripts/build-container-image.sh) | `container/` (lowercase) | Docker buildx | **Cloudflare Sandbox** / remote runtime (#62) and the packaged **Linux** app, which pins one digest per release (#1291) — pushed to a registry by digest; also usable for a local amd64/arm64 dev image outside the app |
 
 `Containers/anglesite-dev/` and `container/` are two different build contexts
 that happen to live near each other in the tree — see
@@ -235,10 +235,11 @@ explicitly:
 export ANGLESITE_SIDECAR_SRC=/path/to/github.com/Anglesite/anglesite-skills
 ```
 
-Staging also enforces a minimum sidecar version (currently 1.15.0) — a
+Staging also enforces a minimum sidecar version (`MIN_SIDECAR_VERSION` in
+`scripts/lib/stage-dev-image-context.sh`) — a
 too-old checkout still builds and boots but silently breaks part of the app:
 before 1.9.0 the whole MCP path (`tools/call` 400s), before 1.15.0 the block
-editor's Duplicate and in-canvas text editing. So `stage_dev_image_context` fails loudly
+editor's Duplicate and in-canvas text editing. So all three scripts fail loudly
 instead of baking that mismatch into the image. This minimum is the oldest
 sidecar the app fully works with. It is not the CI sidecar pin in
 `.github/workflows/ci.yml`, which can be newer. Raise the minimum only when an

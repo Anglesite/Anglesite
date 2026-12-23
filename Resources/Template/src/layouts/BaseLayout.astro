@@ -9,6 +9,7 @@ import { licensingPolicy, siteLicense } from "../lib/licensing-data.ts";
 import { headLicense, type LicenseRef } from "../lib/licensing.ts";
 import { rslPublished } from "../lib/rsl.ts";
 import { readRobotsConfig, isNoindexed } from "../lib/robots-config.ts";
+import { pageShareImage } from "../lib/share-image.ts";
 import { standardSiteDocumentURI, standardSitePublicationURI } from "../../scripts/standard-site.ts";
 import { typeset } from "../../scripts/typography.ts";
 // anglesite:imports — integration component imports are injected here on setup
@@ -40,8 +41,9 @@ interface Props {
    * Omit for pages with no document — the index, tag pages, admin-ish routes, etc.
    */
   documentPath?: string;
-  /** Root-relative path to this page's social preview image (e.g. `/images/photo.jpg`), when it
-   * has one — renders `og:image`. Omit for pages with no image. */
+  /** Root-relative path to this page's social preview image (e.g. `/images/photo.jpg`) — renders
+   * `og:image`. Omit it to share the first large picture written in the page's own file (#1995);
+   * a page with neither has no `og:image`. */
   image?: string;
   /** The `og:type` this page advertises. Defaults to "website"; blog posts and articles
    * pass "article". */
@@ -127,7 +129,8 @@ const { canonicalPath } = Astro.props;
 const canonical = canonicalPath
   ? new URL(canonicalPath, Astro.site ?? Astro.url).href
   : new URL(Astro.url.pathname, Astro.site ?? Astro.url).href;
-const ogImage = image ? new URL(image, Astro.site ?? Astro.url).href : undefined;
+const shareImage = image ?? pageShareImage(Astro.url.pathname);
+const ogImage = shareImage ? new URL(shareImage, Astro.site ?? Astro.url).href : undefined;
 // PWA_THEME_COLOR is only written to .site-config by the PWA integration (derived from the
 // site's own --color-primary) — a site without it simply renders no theme-color meta.
 const themeColor = readConfig("PWA_THEME_COLOR");

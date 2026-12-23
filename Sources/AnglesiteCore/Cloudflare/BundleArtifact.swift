@@ -394,10 +394,11 @@ public struct BundleArtifact: SyncArtifact {
         var options = git_indexer_options()
         try checkOK(git_indexer_options_init(&options, UInt32(GIT_INDEXER_OPTIONS_VERSION)), "git_indexer_options_init")
         options.verify = 1
+        options.odb = odb
 
         var indexer: OpaquePointer?
         let newResult = packDirectory.withUnsafeFileSystemRepresentation { path in
-            git_indexer_new(&indexer, path, 0, odb, &options)
+            git_indexer_new(&indexer, path, &options)
         }
         try checkOK(newResult, "git_indexer_new")
         guard let indexer else { throw SyncArtifactError.libgit2("git_indexer_new returned no indexer") }

@@ -167,7 +167,9 @@ public actor SiteScaffolder {
                 contentsOf: EmDashScaffold.packageTemplateDirectory(templateURL: templateURL, kind: draft.siteKind)
                     .appendingPathComponent("package.json"), encoding: .utf8)
             let templateDeps = try PackageJSONDependencies.extract(from: templatePackageText)
-            try DependencyBaseline.save(templateDeps, to: configDir)
+            let templateOverrides = try PackageJSONDependencies.extractOverrides(from: templatePackageText)
+            try DependencyBaseline.save(
+                DependencyBaseline.recording(templateOverrides, in: templateDeps), to: configDir)
         } catch {
             emit(.warning(step: "copyingTemplate", problem: .updateTrackingOff, detail: "Dependency baseline not saved: \(humanize(error))"))
         }

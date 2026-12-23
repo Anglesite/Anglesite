@@ -80,7 +80,7 @@ public actor IntegrationScaffolder {
                 do {
                     if fileManager.fileExists(atPath: url.path) {
                         let existing = try String(contentsOf: url, encoding: .utf8)
-                        if existing != contents {
+                        if existing != contents, !Self.isUneditedEarlierVersion(existing, of: rel) {
                             emit(.warning(step: "writingFiles", message: "Left your edited \(rel) untouched."))
                             continue
                         }
@@ -111,8 +111,9 @@ public actor IntegrationScaffolder {
                     try current.write(to: url, atomically: true, encoding: .utf8)
                 } catch { return emit(.failed(step: "writingFiles", problem: .couldNotWriteFiles, detail: "\(rel): \(humanize(error))")) }
 
-            case .upsertConfig, .addCSP:
-                // Config mutations are batched below; nothing to do per-step here.
+            case .upsertConfig, .addCSP, .enableInboxCapture:
+                // Config mutations are batched below, and `IntegrationOperations` turns on
+                // Inbox Capture; nothing to do per-step here.
                 continue
             }
         }
@@ -161,11 +162,25 @@ public actor IntegrationScaffolder {
                 case .success(let updated): files[rel] = updated
                 case .failure(let failure): return (rel, failure)
                 }
-            case .appendLine, .upsertConfig, .addCSP:
+            case .appendLine, .upsertConfig, .addCSP, .enableInboxCapture:
                 continue
             }
         }
         return nil
+    }
+
+    /// SHA-256 of the versions of a staged file that earlier releases shipped, for the files whose
+    /// new version a setup needs: with the old contact form, a site that moves from Formspree to its
+    /// own Worker would show a form that goes nowhere.
+    private static let earlierVersions: [String: Set<String>] = [
+        "src/components/ContactForm.astro": ["d6fb17cafaa5e0a92c6764840c3193171890b366859b9fa5a887ab7fd355ad83"],
+    ]
+
+    /// Whether `contents` is byte for byte a file that Anglesite shipped before, so replacing it loses
+    /// no edit of the owner's.
+    static func isUneditedEarlierVersion(_ contents: String, of relativePath: String) -> Bool {
+        guard let known = earlierVersions[relativePath] else { return false }
+        return known.contains(PortableSHA256.hexDigest(of: Array(contents.utf8)))
     }
 
     private func humanize(_ error: Error) -> String { OwnerPhrasing.technicalDetail(for: error) }

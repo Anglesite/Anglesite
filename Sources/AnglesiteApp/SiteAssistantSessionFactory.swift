@@ -199,7 +199,8 @@ enum SiteAssistantSessionFactory {
                 }
             }
         }
-        let resolvedAssistant: any ConversationalAssistant = AssistantBackendResolver.resolveActiveExternalLLMAssistant()
+        let resolvedAssistant: any ConversationalAssistant = AssistantBackendResolver.resolveActiveWorkersAIAssistant()
+            ?? AssistantBackendResolver.resolveActiveExternalLLMAssistant()
             ?? AssistantBackendResolver.resolveActiveACPAssistant(
                 siteID: siteID,
                 sourceDirectory: sourceDirectory,

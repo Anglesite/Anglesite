@@ -418,6 +418,10 @@ final class ChatModel {
         } catch {
             transcript.endTurn()
             isStreaming = false
+            if let failure = error as? WorkersAI.Failure {
+                recordFailure(WorkersAICopy.failure(failure))
+                return
+            }
             recordFailure(OwnerFacingCopy.failure(
                 String(localized: "The assistant couldn't start."),
                 safe: String(localized: "Your site is unchanged."),

@@ -26,6 +26,7 @@ test("asDonationsProvider: rejects unrecognized or empty values", () => {
 });
 
 test("asContactProvider: passes through recognized providers", () => {
+  assert.equal(asContactProvider("cloudflare"), "cloudflare");
   assert.equal(asContactProvider("formspree"), "formspree");
   assert.equal(asContactProvider("mailto"), "mailto");
 });

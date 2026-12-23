@@ -2,10 +2,10 @@ import Foundation
 
 /// Applies an accepted dependency-sync decision (spec §6, #1108): rewrites
 /// `package.json`'s version ranges and inserts any accepted new-dependency
-/// entries, deletes the now-stale `package-lock.json` (so the next preview
+/// entries and the `overrides` they need (#2673), deletes the now-stale `package-lock.json` (so the next preview
 /// boot's existing `hydrate.sh` regenerates one via its normal `npm install`
-/// path — no new container-exec machinery), refreshes the baseline for both
-/// updates and additions, and bumps the `ANGLESITE_VERSION` stamp. The
+/// path — no new container-exec machinery), refreshes the baseline for
+/// updates, additions and overrides, and bumps the `ANGLESITE_VERSION` stamp. The
 /// lockfile delete, baseline save, and version bump are best-effort (`try?`)
 /// once the package.json rewrite itself has succeeded — none of them are
 /// things the user's file-open flow should hard-fail on.
@@ -40,6 +40,7 @@ public enum DependencySyncApplier {
         }
         var updatedText = PackageJSONDependencies.apply(offers.updates, to: originalText)
         updatedText = PackageJSONDependencies.applyAdditions(offers.additions, to: updatedText)
+        updatedText = PackageJSONDependencies.applyOverrides(offers.overrides, to: updatedText)
 
         // Re-parse once and reuse the result for everything below. This both
         // gates the write against ever landing corrupted JSON on disk (`applyAdditions`
@@ -92,6 +93,10 @@ public enum DependencySyncApplier {
         for offer in offers.additions where landed[offer.name] == offer.offeredRange {
             newBaseline[offer.name] = offer.offeredRange
         }
+        // Every override in the file, not only the ones just added: the baseline answers "did this
+        // site ever have it", so that an override the owner removes isn't added again.
+        let landedOverrides = (try? PackageJSONDependencies.extractOverrides(from: updatedText)) ?? [:]
+        newBaseline = DependencyBaseline.recording(landedOverrides, in: newBaseline)
         try? DependencyBaseline.save(newBaseline, to: configDirectory)
 
         let siteConfigURL = sourceDirectory.appendingPathComponent(".site-config")

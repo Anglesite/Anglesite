@@ -1,8 +1,9 @@
 import Foundation
 
 /// `AuditRunner` for the basic signals behind search results and link cards (#2004, #1995): a
-/// `<title>`, a `<meta name="description">` of a sensible length, a `<link rel="canonical">`, and
-/// a share image (`og:image`) big enough for a large card.
+/// `<title>`, a `<meta name="description">` of a sensible length, a `<link rel="canonical">`, a
+/// share image (`og:image`) big enough for a large card, and a share image at all on a page with
+/// a large picture of its own.
 ///
 /// Runs the template's `scripts/seo-audit.ts` with `--json` through the shared `AuditExecutor`
 /// and maps its structured output into `[AuditReport.Finding]`, as `PageWeightAuditRunner` does
@@ -101,6 +102,9 @@ public struct SEOAuditRunner: AuditRunner {
         case longDescription(page: String, length: Int)
         /// The page at this route has no `<link rel="canonical">`, or an empty one.
         case missingCanonical(page: String)
+        /// The page has no `og:image`, but shows the picture at `asset`, which is big enough to be
+        /// one. Only for a page whose owner can name it (see `unsharedPictureIn` in the script).
+        case unsharedPicture(page: String, asset: String)
         /// The image at `asset` is `width` × `height` pixels, under 1200 × 630. One problem per
         /// image: `pages` are all the pages that share it.
         case smallShareImage(asset: String, width: Int, height: Int, pages: [String])
@@ -125,6 +129,9 @@ public struct SEOAuditRunner: AuditRunner {
                 case "long-description":
                     guard let page, let length else { return nil }
                     return .longDescription(page: page, length: length)
+                case "unshared-picture":
+                    guard let page, let asset else { return nil }
+                    return .unsharedPicture(page: page, asset: asset)
                 case "small-share-image":
                     guard let asset, let width, let height else { return nil }
                     return .smallShareImage(asset: asset, width: width, height: height, pages: pages ?? [])
@@ -187,6 +194,14 @@ public struct SEOAuditRunner: AuditRunner {
                     title: "Missing canonical link",
                     detail: "\(page) has no <link rel=\"canonical\">.",
                     remediation: "Verify this page's canonical URL is configured correctly.",
+                    location: page)
+            case .unsharedPicture(let page, let asset):
+                return AuditReport.Finding(
+                    category: .seo,
+                    severity: .warning,
+                    title: "Shared without its picture",
+                    detail: "When someone shares \(page), no picture shows, although the page has one that is big enough.",
+                    remediation: "Add image=\"\(asset)\" to the <BaseLayout> tag in this page's file.",
                     location: page)
             case .smallShareImage(let asset, let width, let height, let pages):
                 return AuditReport.Finding(

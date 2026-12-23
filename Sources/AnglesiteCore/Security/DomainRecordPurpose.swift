@@ -13,6 +13,8 @@ public enum DomainRecordPurpose {
 
     public enum Email {
         public static let mtaSTS = "email:mta-sts"
+        /// The SPF record `EmailForwardingSetup` updates.
+        public static let forwarding = "email:\(EmailForwardingSetup.providerID)"
 
         /// `"email:<provider.rawValue>"` for a completed `EmailSetupPlanner` provider choice.
         public static func provider(_ provider: EmailSetupPlanner.Provider) -> String {

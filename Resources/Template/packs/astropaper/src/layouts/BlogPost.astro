@@ -30,6 +30,8 @@ interface Props {
   pubDate?: Date;
   /** When the post was last updated, if the owner says so (#1995). */
   updated?: Date;
+  /** The post's share image, as `BaseLayout`'s `image` (#1995). */
+  image?: string;
   draft?: boolean;
   syndication?: string[];
   lang?: string;
@@ -37,7 +39,7 @@ interface Props {
   typography?: boolean;
 }
 
-const { pubDate, updated, draft, syndication, lang, typography } = Astro.props;
+const { pubDate, updated, image, draft, syndication, lang, typography } = Astro.props;
 // #2557: typeset by the post's language; the post's source keeps what the owner typed.
 const title = typeset(Astro.props.title, { lang, typography });
 const description = typeset(Astro.props.description, { lang, typography });
@@ -55,7 +57,7 @@ const jsonLd = blogPostingSchema(
 // anglesite:imports — integration component imports are injected here on setup
 ---
 
-<BaseLayout title={title} description={description} license={license} lang={lang} typography={typography} documentPath={Astro.url.pathname} ogType="article" publishedTime={pubDate} modifiedTime={updated}>
+<BaseLayout title={title} description={description} license={license} lang={lang} typography={typography} documentPath={Astro.url.pathname} image={image} ogType="article" publishedTime={pubDate} modifiedTime={updated}>
   <Schema slot="head" item={jsonLd} />
   <p class="ap-backlink"><a href="/blog/">← Back to Posts</a></p>
   <article class="h-entry ap-post">

@@ -4,7 +4,7 @@ import Foundation
 
 /// Keeps the app's atproto OAuth client in step with the client-metadata document the callback
 /// Worker serves. The authorization server checks every request against that document, so a
-/// drift fails every sign-in, and only once #1485 wires the flow. Covers the granular scope
+/// drift fails every sign-in. Covers the granular scope
 /// (#2347): its exact string, that it never widens back to a transitional scope, that the Worker
 /// declares the same string, and that every collection the code writes is covered by a grant (and
 /// no grant is stale). Covers the redirect URI and client ID too (#2360).

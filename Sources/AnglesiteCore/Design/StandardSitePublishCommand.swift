@@ -252,7 +252,7 @@ public actor StandardSitePublishCommand {
             let ledgered = ledger.entries.first { $0.path == entry.path }
             let documentRkey = "anglesite-\(POSSEStableKey.make("\(siteID)\n\(entry.path)"))"
             let bskyPostRef = await resolveBskyPostRef(
-                entry: entry, siteID: siteID, siteURL: siteURL, posseLedger: posseLedger,
+                entry: entry, siteID: siteID, posseLedger: posseLedger,
                 bluesky: bluesky, session: session
             )
             let coverImage = await resolveCoverImage(
@@ -390,7 +390,7 @@ public actor StandardSitePublishCommand {
     /// Resolves the strong reference to link `entry`'s document to the Bluesky post it was
     /// cross-posted as (v1.1, #1234), or `nil` when there is none yet. Independent of
     /// `POSSESyndicationCommand`/`BlueskyPOSSEClient` by design: both this pass and POSSE derive
-    /// the same deterministic Bluesky rkey from the same site + canonical URL inputs (see
+    /// the same deterministic Bluesky rkey from the same site + ledgered URL inputs (see
     /// ``POSSEStableKey``), and both authenticate the same Bluesky account, so the post's at-URI
     /// is computable without any coordination — only its `cid` needs a lookup. Because
     /// `publishStandardSite` runs *before* `syndicate` in `runPostDeploySequencing`, the earliest
@@ -399,16 +399,14 @@ public actor StandardSitePublishCommand {
     private func resolveBskyPostRef(
         entry: StandardSiteDocumentPlan.Entry,
         siteID: String,
-        siteURL: URL,
         posseLedger: POSSESyndicationLog?,
         bluesky: POSSECredentials.Bluesky,
         session: AtprotoPutRecordClient.Session
     ) async -> AtprotoPutRecordClient.StrongRef? {
-        guard let posseLedger,
-              let canonicalURL = URL(string: entry.path, relativeTo: siteURL)?.absoluteURL,
-              posseLedger.contains(canonicalURL: canonicalURL, platform: "bluesky")
-        else { return nil }
-        let rkey = "anglesite-\(POSSEStableKey.make("\(siteID)\n\(canonicalURL.absoluteString)\nbluesky"))"
+        // The key was made from the address the post was sent with, so it comes from the ledger and
+        // not from the site's address today (#2602).
+        guard let posted = posseLedger?.entry(path: entry.path, platform: "bluesky") else { return nil }
+        let rkey = "anglesite-\(POSSEStableKey.make("\(siteID)\n\(posted.canonicalURL.absoluteString)\nbluesky"))"
         // Best-effort: a lookup failure (network hiccup, the post since deleted) just means no
         // linkage this pass, not a publish failure — the next pass tries again.
         guard let ref = try? await AtprotoPutRecordClient.getRecord(

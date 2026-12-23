@@ -16,7 +16,7 @@ struct PlistEditorModelRedirectsTests {
     /// `Info.plist` at `file.url` — `PlistEditorModel.load()` reads both the plist and (via this
     /// task) `redirects.json` from that same directory.
     private func makeModel(
-        gitCommit: @escaping NativeContentOperations.GitCommit = NativeContentOperations.processGitCommit
+        commitSettings: SettingsCommitter.Commit? = nil
     ) throws -> PlistEditorModel {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("PlistEditorModelRedirectsTests-\(UUID().uuidString)", isDirectory: true)
@@ -24,7 +24,7 @@ struct PlistEditorModelRedirectsTests {
         let plistURL = dir.appendingPathComponent("Info.plist")
         try Self.emptyPlist.write(to: plistURL, atomically: true, encoding: .utf8)
         let file = FileRef(url: plistURL, group: .metadata, name: "Info.plist")
-        return PlistEditorModel(file: file, websiteTitle: "Test Site", sourceDirectory: dir, gitCommit: gitCommit)
+        return PlistEditorModel(file: file, websiteTitle: "Test Site", sourceDirectory: dir, commitSettings: commitSettings)
     }
 
     @Test("load() populates redirectEntries from redirects.json, empty when absent")
@@ -81,7 +81,7 @@ struct PlistEditorModelRedirectsTests {
     @Test("saveRedirects on success commits redirects.json to git")
     func saveCommitsToGit() async throws {
         let spy = PlistEditorRedirectsCommitSpy()
-        let model = try makeModel(gitCommit: { _, rel, msg in spy.record(rel, msg); return "deadbeef" })
+        let model = try makeModel(commitSettings: { _, rels, msg in for rel in rels { spy.record(rel, msg) }; return "deadbeef" })
         await model.load()
         model.redirectEntries.append(RedirectsStore.RedirectEntry(source: "/old", destination: "/new", code: .permanent))
 
@@ -96,7 +96,7 @@ struct PlistEditorModelRedirectsTests {
     @Test("saveRedirects on validation failure does not commit")
     func saveFailureSkipsCommit() async throws {
         let spy = PlistEditorRedirectsCommitSpy()
-        let model = try makeModel(gitCommit: { _, rel, msg in spy.record(rel, msg); return "deadbeef" })
+        let model = try makeModel(commitSettings: { _, rels, msg in for rel in rels { spy.record(rel, msg) }; return "deadbeef" })
         await model.load()
         model.redirectEntries.append(RedirectsStore.RedirectEntry(source: "/a", destination: "/a", code: .permanent))
 
@@ -106,7 +106,7 @@ struct PlistEditorModelRedirectsTests {
     }
 }
 
-/// Records the `(relPath, message)` pairs a model hands its injected `gitCommit`, matching the
+/// Records the `(relPath, message)` pairs a model hands its injected `commitSettings`, matching the
 /// spy-closure pattern `PageMetadataModelRobotsSettingsTests`/`SiteNavigatorModelTests` use for
 /// this seam.
 final class PlistEditorRedirectsCommitSpy: @unchecked Sendable {

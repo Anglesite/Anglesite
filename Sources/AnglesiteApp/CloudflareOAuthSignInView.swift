@@ -17,17 +17,23 @@ struct CloudflareOAuthSignInView: View {
     let signInHint: String?
     let onSignIn: () -> Void
     let onCancel: () -> Void
+    /// "Use GitHub Instead", under Other Options, for the one flow that has another place to go
+    /// (#1266). `nil` shows no disclosure.
+    var onUseGitHub: (() -> Void)?
 
     /// What Anglesite does with the Cloudflare access it asks for. Meridian rule: before sending
     /// the owner to another company's sign-in, say why *and* what the app will do with access.
     /// Kept in step with `AnglesiteTokenTemplate.oauthScope` — publishing (Workers, storage),
     /// the address (DNS, Registrar), email (Email Routing), protection (zone settings, WAF,
-    /// Turnstile), visitor numbers (Analytics) and error reports (Observability). Registrar purchases only ever happen after the
-    /// owner confirms a price in Buy a Domain.
+    /// Turnstile), visitor numbers (Analytics), error reports (Observability), the copy of the
+    /// site's files (Artifacts) and the assistant (Workers AI). Registrar purchases only ever
+    /// happen after the owner confirms a price in Buy a Domain.
     static let accessExplanation = String(localized: """
         Anglesite uses this access to put your website online, connect its address and email, \
-        protect it, show its visitor numbers, and report its errors. Anglesite buys nothing unless \
-        you approve the price first. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ \
+        protect it, show its visitor numbers, report its errors, keep a copy of its files in \
+        your Cloudflare account when you ask for one, and run the assistant on Cloudflare if you \
+        choose that model. Anglesite buys nothing unless you approve the price first. The \
+        sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ \
         Advanced ▸ Credentials.
         """)
 
@@ -63,6 +69,8 @@ struct CloudflareOAuthSignInView: View {
 
             status
                 .frame(minHeight: 16, alignment: .leading)
+
+            if let onUseGitHub { GitHubInsteadView(action: onUseGitHub).disabled(isHandingOff) }
 
             HStack {
                 Spacer()

@@ -29,4 +29,6 @@ if ! command -v xcodegen >/dev/null 2>&1; then
 fi
 
 echo "[git-hook] Regenerating Anglesite.xcodeproj via xcodegen…"
-xcodegen generate --quiet
+# Not `xcodegen generate`: that deletes the project directory, which breaks a build running in
+# this checkout (#2627).
+scripts/refresh-xcodeproj.sh

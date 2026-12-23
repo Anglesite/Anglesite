@@ -13,7 +13,7 @@ struct PlistEditorModelUTMCodesTests {
         """
 
     private func makeModel(
-        gitCommit: @escaping NativeContentOperations.GitCommit = NativeContentOperations.processGitCommit
+        commitSettings: SettingsCommitter.Commit? = nil
     ) throws -> PlistEditorModel {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("PlistEditorModelUTMCodesTests-\(UUID().uuidString)", isDirectory: true)
@@ -21,7 +21,7 @@ struct PlistEditorModelUTMCodesTests {
         let plistURL = dir.appendingPathComponent("Info.plist")
         try Self.emptyPlist.write(to: plistURL, atomically: true, encoding: .utf8)
         let file = FileRef(url: plistURL, group: .metadata, name: "Info.plist")
-        return PlistEditorModel(file: file, websiteTitle: "Test Site", sourceDirectory: dir, gitCommit: gitCommit)
+        return PlistEditorModel(file: file, websiteTitle: "Test Site", sourceDirectory: dir, commitSettings: commitSettings)
     }
 
     @Test("load() populates utmCampaigns from utm-codes.json, empty when absent")
@@ -101,7 +101,7 @@ struct PlistEditorModelUTMCodesTests {
     @Test("saveUTMCodes on success commits utm-codes.json to git")
     func saveCommitsToGit() async throws {
         let spy = PlistEditorUTMCodesCommitSpy()
-        let model = try makeModel(gitCommit: { _, rel, msg in spy.record(rel, msg); return "deadbeef" })
+        let model = try makeModel(commitSettings: { _, rels, msg in for rel in rels { spy.record(rel, msg) }; return "deadbeef" })
         await model.load()
         model.utmCampaigns.append(
             UTMCodesStore.Campaign(source: "rss", medium: "feed", campaign: "a", appliesTo: [.blog]))
@@ -117,7 +117,7 @@ struct PlistEditorModelUTMCodesTests {
     @Test("saveUTMCodes on validation failure does not commit")
     func saveFailureSkipsCommit() async throws {
         let spy = PlistEditorUTMCodesCommitSpy()
-        let model = try makeModel(gitCommit: { _, rel, msg in spy.record(rel, msg); return "deadbeef" })
+        let model = try makeModel(commitSettings: { _, rels, msg in for rel in rels { spy.record(rel, msg) }; return "deadbeef" })
         await model.load()
         model.utmCampaigns = [
             UTMCodesStore.Campaign(source: "rss", medium: "feed", campaign: "a", appliesTo: [.blog]),
@@ -130,7 +130,7 @@ struct PlistEditorModelUTMCodesTests {
     }
 }
 
-/// Records the `(relPath, message)` pairs a model hands its injected `gitCommit`, matching the
+/// Records the `(relPath, message)` pairs a model hands its injected `commitSettings`, matching the
 /// spy-closure pattern `PageMetadataModelRobotsSettingsTests`/`SiteNavigatorModelTests` use for
 /// this seam.
 final class PlistEditorUTMCodesCommitSpy: @unchecked Sendable {

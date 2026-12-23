@@ -1,7 +1,7 @@
 import Foundation
 
 /// Reads and surgically rewrites the `dependencies`/`devDependencies` version
-/// ranges in a package.json's raw text. `apply` never re-serializes the whole
+/// ranges and the `overrides` in a package.json's raw text. `apply` never re-serializes the whole
 /// file — it only replaces the specific `"name": "range"` substrings for accepted
 /// offers, leaving formatting, key order, comments-adjacent content, and any
 /// dependency the site added on its own completely untouched.
@@ -17,10 +17,7 @@ public enum PackageJSONDependencies {
     /// which merges them). Used where the caller needs to know which section a
     /// package belongs to, not just its version range.
     public static func extractSections(from text: String) throws -> (dependencies: [String: String], devDependencies: [String: String]) {
-        guard let data = text.data(using: .utf8),
-              let json = try? JSONSerialization.jsonObject(with: data),
-              let object = json as? [String: Any]
-        else { throw ExtractionError.invalidJSON }
+        let object = try rootObject(of: text)
         let deps = object["dependencies"] as? [String: String] ?? [:]
         let devDeps = object["devDependencies"] as? [String: String] ?? [:]
         return (dependencies: deps, devDependencies: devDeps)
@@ -33,6 +30,38 @@ public enum PackageJSONDependencies {
         var result = sections.dependencies
         result.merge(sections.devDependencies) { _, new in new }
         return result
+    }
+
+    /// The root-level `overrides` (#2673). An entry that is neither a string nor an object
+    /// is left out.
+    ///
+    /// - Parameter text: The raw `package.json`.
+    /// - Returns: `overrides` key → value; empty when the file has none.
+    /// - Throws: ``ExtractionError/invalidJSON`` when the text has no object root.
+    public static func extractOverrides(from text: String) throws -> [String: DependencyOverride] {
+        let overrides = try rootObject(of: text)["overrides"] as? [String: Any] ?? [:]
+        return overrides.compactMapValues(DependencyOverride.init(json:))
+    }
+
+    /// Every package the project declares, in any section npm installs from, with its range. npm
+    /// checks `overrides` against all of these, not only the two sections ``extract(from:)`` reads.
+    ///
+    /// - Parameter text: The raw `package.json`.
+    /// - Returns: Package name → version range.
+    /// - Throws: ``ExtractionError/invalidJSON`` when the text has no object root.
+    public static func extractDeclaredRanges(from text: String) throws -> [String: String] {
+        let object = try rootObject(of: text)
+        return ["peerDependencies", "optionalDependencies", "dependencies", "devDependencies"].reduce(into: [:]) {
+            $0.merge(object[$1] as? [String: String] ?? [:]) { _, new in new }
+        }
+    }
+
+    private static func rootObject(of text: String) throws -> [String: Any] {
+        guard let data = text.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data),
+              let object = json as? [String: Any]
+        else { throw ExtractionError.invalidJSON }
+        return object
     }
 
     /// Rewrites `text`, replacing the version-range string for each offer's
@@ -110,6 +139,98 @@ public enum PackageJSONDependencies {
             }
         }
         return result
+    }
+
+    /// Adds each offer to the end of the root-level `overrides`, making that object at the end of
+    /// the file when there is none (#2673). Unlike ``applyAdditions(_:to:)``, this has to be able
+    /// to make its section: most projects that weren't scaffolded by Anglesite have no `overrides`,
+    /// and the packages just added to them may not install without it. New lines copy the file's
+    /// own indentation, and nothing else in the file changes but the comma before them.
+    ///
+    /// - Parameters:
+    ///   - offers: The overrides to add. One whose key is already there is skipped.
+    ///   - text: The raw `package.json`.
+    /// - Returns: The new text, or `text` unchanged when there is nothing to add or `overrides`
+    ///   isn't an object.
+    public static func applyOverrides(_ offers: [DependencyOverrideOffer], to text: String) -> String {
+        guard let root = try? rootObject(of: text),
+              let rootOpen = text.firstIndex(of: "{"), let rootClose = text.lastIndex(of: "}")
+        else { return text }
+        let present = root["overrides"] as? [String: Any]
+        guard present != nil || root["overrides"] == nil else { return text }
+        let missing = offers.filter { present?[$0.key] == nil }
+        guard !missing.isEmpty else { return text }
+
+        let layout = Layout(leading: text[text.index(after: rootOpen)...].prefix(while: \.isWhitespace))
+        let entries = missing
+            .map { layout.lineStart(2) + "\(quoted($0.key)): \(rendered($0.value, depth: 2, layout: layout))" }
+            .joined(separator: ",")
+        if present == nil {
+            let section = layout.lineStart(1) + "\"overrides\": {" + entries + layout.lineStart(1) + "}"
+            return appending(section, toObject: rootOpen...rootClose, closingWith: layout.lineStart(0), in: text)
+        }
+        guard let span = objectSpan(forKey: "overrides", in: text) else { return text }
+        return appending(
+            entries, toObject: span.lowerBound...text.index(before: span.upperBound),
+            closingWith: layout.lineStart(1), in: text)
+    }
+
+    /// How the file breaks and indents its lines, read from the whitespace after its first brace.
+    private struct Layout {
+        /// The file's own line break, or `nil` for a file written on one line.
+        let lineBreak: String?
+        let unit: String
+
+        init(leading: Substring) {
+            guard let last = leading.lastIndex(where: \.isNewline) else {
+                lineBreak = nil
+                unit = ""
+                return
+            }
+            lineBreak = String(leading[last])
+            unit = String(leading[leading.index(after: last)...])
+        }
+
+        /// What goes before something `depth` levels deep.
+        func lineStart(_ depth: Int) -> String {
+            lineBreak.map { $0 + String(repeating: unit, count: depth) } ?? " "
+        }
+    }
+
+    /// Inserts `entries` after the last thing in the object whose braces are at `span`'s bounds.
+    /// `closing` goes before the closing brace of an object that was empty; any other keeps its own.
+    private static func appending(
+        _ entries: String, toObject span: ClosedRange<String.Index>, closingWith closing: String, in text: String
+    ) -> String {
+        let inside = text.index(after: span.lowerBound)..<span.upperBound
+        var result = text
+        if let last = text[inside].lastIndex(where: { !$0.isWhitespace }) {
+            result.insert(contentsOf: ",\(entries)", at: text.index(after: last))
+        } else {
+            result.replaceSubrange(inside, with: entries + closing)
+        }
+        return result
+    }
+
+    private static func rendered(_ value: DependencyOverride, depth: Int, layout: Layout) -> String {
+        switch value {
+        case .range(let range):
+            return quoted(range)
+        case .nested(let entries):
+            guard !entries.isEmpty else { return "{}" }
+            let lines = entries.sorted { $0.key < $1.key }.map {
+                layout.lineStart(depth + 1) + "\(quoted($0.key)): \(rendered($0.value, depth: depth + 1, layout: layout))"
+            }
+            return "{" + lines.joined(separator: ",") + layout.lineStart(depth) + "}"
+        }
+    }
+
+    /// `string` as a JSON string literal.
+    private static func quoted(_ string: String) -> String {
+        let escaped = string
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+        return "\"\(escaped)\""
     }
 
     /// Finds the `{ ... }` span (braces inclusive) of the object value for a

@@ -117,4 +117,4 @@ enum WYSIWYGBlockContextMenu {
     }
 }
 
-private nonisolated(unsafe) var targetAssociationKey: UInt8 = 0
+@MainActor private var targetAssociationKey: UInt8 = 0

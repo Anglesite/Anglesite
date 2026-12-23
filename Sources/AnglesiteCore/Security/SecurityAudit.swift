@@ -53,10 +53,19 @@ public enum SecurityAudit {
                 "An HSTS max-age under one year weakens downgrade protection.",
                 "Raise HSTS max-age to at least 31536000 (one year).")
         }
-        if !state.botFightMode {
+        switch state.botFightMode {
+        case true?:
+            break
+        case false?:
             add(.info, "Bot Fight Mode is off",
                 "Without Bot Fight Mode, automated threats are not challenged at the edge.",
                 "Enable Bot Fight Mode to challenge bots before they reach the site.")
+        case nil:
+            add(.info, "Bot Fight Mode couldn't be checked",
+                "Cloudflare didn't say whether Bot Fight Mode is on for this site.",
+                "An older Cloudflare sign-in doesn't allow this check. Sign out of Cloudflare in Settings, "
+                    + "then sign in again at the next Publish Site. You can also see the setting in the "
+                    + "Cloudflare dashboard, under Security ▸ Settings.")
         }
         if state.caaRecords.isEmpty {
             add(.info, "No CAA records",

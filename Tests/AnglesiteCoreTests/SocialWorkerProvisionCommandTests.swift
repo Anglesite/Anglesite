@@ -257,8 +257,7 @@ struct SocialWorkerProvisionCommandTests {
         let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor)
 
         let result = await command.provision(
-            siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: v2Workers,
-            acknowledgesPaidPlan: true
+            siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: v2Workers
         )
 
         guard case .succeeded(let url, let resources, _) = result else {
@@ -375,7 +374,7 @@ struct SocialWorkerProvisionCommandTests {
         #expect(executor.wranglerSubcommandArguments.isEmpty)
     }
 
-    @Test("threads activityPubActorType, moderators and alsoKnownAs into the deployed wrangler.toml")
+    @Test("threads activityPubActorType, moderators, alsoKnownAs and apProfile into the deployed wrangler.toml")
     func provisionsGroupActorWithModerators() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
@@ -394,7 +393,7 @@ struct SocialWorkerProvisionCommandTests {
 
         let result = await command.provision(
             siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: [activitypub],
-            alsoKnownAs: ["https://mastodon.social/users/alice"],
+            alsoKnownAs: ["https://mastodon.social/users/alice"], apProfile: #"{"summary":"Hi"}"#,
             activityPubActorType: "Group", moderators: ["https://mod.example/actor"]
         )
 
@@ -406,6 +405,7 @@ struct SocialWorkerProvisionCommandTests {
         #expect(toml.contains("AP_ACTOR_TYPE = \"Group\""))
         #expect(toml.contains("AP_MODERATORS = \"https://mod.example/actor\""))
         #expect(toml.contains("AP_ALSO_KNOWN_AS = \"https://mastodon.social/users/alice\""))
+        #expect(toml.contains(##"AP_PROFILE = "{\"summary\":\"Hi\"}""##))
     }
 
     @Test("omitting activityPubActorType leaves an ordinary Person actor, unaffected")
@@ -447,8 +447,7 @@ struct SocialWorkerProvisionCommandTests {
         )
 
         let result = await command.provision(
-            siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: v2Workers,
-            acknowledgesPaidPlan: true, wellKnownDynamicClaims: [claim]
+            siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: v2Workers, wellKnownDynamicClaims: [claim]
         )
 
         guard case .blocked(let failures, _, _) = result else {
@@ -476,8 +475,7 @@ struct SocialWorkerProvisionCommandTests {
             siteDirectory: site,
             configDirectory: TestSiteLayout.configDirectory(for: site),
             siteName: "my-site",
-            workers: v3Workers,
-            acknowledgesPaidPlan: true
+            workers: v3Workers
         )
 
         guard case .succeeded(_, let resources, _) = result else {
@@ -724,7 +722,7 @@ struct SocialWorkerProvisionCommandTests {
 
         let result = await command.provision(
             siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site",
-            workers: [indieauth, micropub], acknowledgesPaidPlan: true
+            workers: [indieauth, micropub]
         )
 
         guard case .succeeded(_, let resources, _) = result else {
@@ -984,7 +982,7 @@ struct SocialWorkerProvisionCommandTests {
             workers: v3Workers,
             // Every resource v3Workers could need is already known (as it would be from
             // `SiteSettings.provisionedWorkerResources`, #1015/#1821) — including the webmention
-            // and websub queues, so the paid-plan confirmation gate never triggers.
+            // and websub queues, so none is created again.
             knownResources: .init(
                 d1DatabaseID: "d1-existing",
                 kvNamespaceID: "kv-existing",
@@ -1044,8 +1042,7 @@ struct SocialWorkerProvisionCommandTests {
         let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor)
 
         let result = await command.provision(
-            siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: v2Workers,
-            acknowledgesPaidPlan: true
+            siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: v2Workers
         )
 
         guard case .failed(let reason, nil, let resources) = result else {
@@ -1080,8 +1077,7 @@ struct SocialWorkerProvisionCommandTests {
         )
 
         let result = await command.provision(
-            siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: v2Workers,
-            acknowledgesPaidPlan: true
+            siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: v2Workers
         )
 
         guard case .workerNameConflict(let name, let resources) = result else {
@@ -1103,8 +1099,7 @@ struct SocialWorkerProvisionCommandTests {
         let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor)
 
         let result = await command.provision(
-            siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: v2Workers,
-            acknowledgesPaidPlan: true
+            siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: v2Workers
         )
 
         guard case .failed(let reason, let exitCode, let resources) = result else {
@@ -1154,14 +1149,6 @@ struct SocialWorkerProvisionCommandTests {
         #expect(result.asDeployCommandResult == .workerNameConflict(name: "taken-name"))
     }
 
-    @Test("asDeployCommandResult passes webmentionPaidPlanConfirmationNeeded through directly, dropping the resources payload")
-    func asDeployCommandResultMapsWebmentionPaidPlanConfirmationNeeded() {
-        let result = SocialWorkerProvisionCommand.Result.webmentionPaidPlanConfirmationNeeded(
-            resources: .init(kvNamespaceID: "kv-id")
-        )
-        #expect(result.asDeployCommandResult == .webmentionPaidPlanConfirmationNeeded)
-    }
-
     @Test("asDeployCommandResult maps failed, dropping the resources payload")
     func asDeployCommandResultMapsFailed() {
         let result = SocialWorkerProvisionCommand.Result.failed(
@@ -1170,29 +1157,8 @@ struct SocialWorkerProvisionCommandTests {
         #expect(result.asDeployCommandResult == .failed(reason: "KV failed", exitCode: 1))
     }
 
-    @Test("webmention worker without paid-plan acknowledgment returns webmentionPaidPlanConfirmationNeeded, no wrangler call")
-    func webmentionWithoutAcknowledgmentBlocksBeforeAnyCall() async throws {
-        let site = try temporaryDirectory()
-        let executor = successExecutor(url: "https://example.com")
-        let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor)
-        let webmention = WorkerDescriptor(
-            id: "webmention", displayName: "Webmentions", description: "test", group: "social",
-            binding: .settingsActivated, resources: .init(needsD1: false, needsKV: false, needsR2: false))
-
-        let result = await command.provision(
-            siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site",
-            workers: [webmention], acknowledgesPaidPlan: false)
-
-        guard case .webmentionPaidPlanConfirmationNeeded = result else {
-            Issue.record("expected .webmentionPaidPlanConfirmationNeeded, got \(result)")
-            return
-        }
-        #expect(executor.wranglerSubcommandArguments.isEmpty, "must not call wrangler before the user acknowledges the paid-plan requirement")
-        #expect(!executor.ran(.wrangler))
-    }
-
-    @Test("webmention worker with acknowledgment creates the queue")
-    func webmentionWithAcknowledgmentCreatesQueue() async throws {
+    @Test("webmention worker creates its queue without asking about a paid plan")
+    func webmentionCreatesQueue() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor(url: "https://example.com")
             .set(.wranglerSubcommand(args: ["queues", "create", "my-site-webmention"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-webmention"}}"#)
@@ -1203,7 +1169,7 @@ struct SocialWorkerProvisionCommandTests {
 
         let result = await command.provision(
             siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site",
-            workers: [webmention], acknowledgesPaidPlan: true)
+            workers: [webmention])
 
         guard case .succeeded(_, let resources, _) = result else {
             Issue.record("expected .succeeded, got \(result)")
@@ -1224,8 +1190,7 @@ struct SocialWorkerProvisionCommandTests {
 
         let result = await command.provision(
             siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site",
-            workers: [webmention], knownResources: .init(queueName: "my-site-webmention"),
-            acknowledgesPaidPlan: true)
+            workers: [webmention], knownResources: .init(queueName: "my-site-webmention"))
 
         guard case .succeeded = result else {
             Issue.record("expected .succeeded, got \(result)")
@@ -1246,7 +1211,7 @@ struct SocialWorkerProvisionCommandTests {
 
         _ = await command.provision(
             siteID: "site-1", siteDirectory: siteDirectory, configDirectory: TestSiteLayout.configDirectory(for: siteDirectory), siteName: "my-site",
-            workers: [webmention], acknowledgesPaidPlan: true)
+            workers: [webmention])
 
         let config = try String(contentsOf: siteDirectory.appendingPathComponent(".site-config"), encoding: .utf8)
         #expect(SiteConfigFile.value(forKey: "WEBMENTION_RECEIVE_ENABLED", in: config) == "true")
@@ -1264,43 +1229,17 @@ struct SocialWorkerProvisionCommandTests {
 
         _ = await command.provision(
             siteID: "site-1", siteDirectory: siteDirectory, configDirectory: TestSiteLayout.configDirectory(for: siteDirectory), siteName: "my-site",
-            workers: [webmention], acknowledgesPaidPlan: true)
+            workers: [webmention])
 
         let enabledConfig = try String(contentsOf: siteDirectory.appendingPathComponent(".site-config"), encoding: .utf8)
         #expect(SiteConfigFile.value(forKey: "WEBMENTION_RECEIVE_ENABLED", in: enabledConfig) == "true")
 
         _ = await command.provision(
             siteID: "site-1", siteDirectory: siteDirectory, configDirectory: TestSiteLayout.configDirectory(for: siteDirectory), siteName: "my-site",
-            workers: [], acknowledgesPaidPlan: true)
+            workers: [])
 
         let disabledConfig = try String(contentsOf: siteDirectory.appendingPathComponent(".site-config"), encoding: .utf8)
         #expect(SiteConfigFile.value(forKey: "WEBMENTION_RECEIVE_ENABLED", in: disabledConfig) == "false")
-    }
-
-    @Test("cancelling the paid-plan gate never lets WEBMENTION_RECEIVE_ENABLED reach true")
-    func webmentionPaidPlanGateCancelKeepsFlagFalse() async throws {
-        let siteDirectory = try temporaryDirectory()
-        let executor = successExecutor(url: "https://example.com")
-            .set(.wranglerSubcommand(args: ["d1", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"uuid":"d1-id"}}"#)
-        let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor)
-        // needsD1: true so the D1 block's persistConfig call runs (and reconciles the flag to
-        // "false") before the code reaches the paid-plan gate below it — mirrors production,
-        // where webmention's real WorkerComposition resources need D1 for the inbox table.
-        let webmention = WorkerDescriptor(
-            id: "webmention", displayName: "Webmentions", description: "test", group: "social",
-            binding: .settingsActivated, resources: .init(needsD1: true, needsKV: false, needsR2: false))
-
-        let result = await command.provision(
-            siteID: "site-1", siteDirectory: siteDirectory, configDirectory: TestSiteLayout.configDirectory(for: siteDirectory), siteName: "my-site",
-            workers: [webmention], acknowledgesPaidPlan: false)
-
-        guard case .webmentionPaidPlanConfirmationNeeded = result else {
-            Issue.record("expected .webmentionPaidPlanConfirmationNeeded, got \(result)")
-            return
-        }
-        #expect(!executor.wranglerSubcommandArguments.contains(where: { $0.first == "queues" }), "must not create the Queue before the paid-plan gate is acknowledged")
-        let config = try String(contentsOf: siteDirectory.appendingPathComponent(".site-config"), encoding: .utf8)
-        #expect(SiteConfigFile.value(forKey: "WEBMENTION_RECEIVE_ENABLED", in: config) == "false")
     }
 
     @Test("Micropub writes MICROPUB_ENABLED into .site-config, gating BaseLayout.astro's rel=micropub discovery tag")
@@ -1316,7 +1255,7 @@ struct SocialWorkerProvisionCommandTests {
 
         _ = await command.provision(
             siteID: "site-1", siteDirectory: siteDirectory, configDirectory: TestSiteLayout.configDirectory(for: siteDirectory), siteName: "my-site",
-            workers: [indieauth, micropub], acknowledgesPaidPlan: true)
+            workers: [indieauth, micropub])
 
         let config = try String(contentsOf: siteDirectory.appendingPathComponent(".site-config"), encoding: .utf8)
         #expect(SiteConfigFile.value(forKey: "MICROPUB_ENABLED", in: config) == "true")
@@ -1335,41 +1274,21 @@ struct SocialWorkerProvisionCommandTests {
 
         _ = await command.provision(
             siteID: "site-1", siteDirectory: siteDirectory, configDirectory: TestSiteLayout.configDirectory(for: siteDirectory), siteName: "my-site",
-            workers: [indieauth, micropub], acknowledgesPaidPlan: true)
+            workers: [indieauth, micropub])
 
         let enabledConfig = try String(contentsOf: siteDirectory.appendingPathComponent(".site-config"), encoding: .utf8)
         #expect(SiteConfigFile.value(forKey: "MICROPUB_ENABLED", in: enabledConfig) == "true")
 
         _ = await command.provision(
             siteID: "site-1", siteDirectory: siteDirectory, configDirectory: TestSiteLayout.configDirectory(for: siteDirectory), siteName: "my-site",
-            workers: [indieauth], acknowledgesPaidPlan: true)
+            workers: [indieauth])
 
         let disabledConfig = try String(contentsOf: siteDirectory.appendingPathComponent(".site-config"), encoding: .utf8)
         #expect(SiteConfigFile.value(forKey: "MICROPUB_ENABLED", in: disabledConfig) == "false")
     }
 
-    @Test("websub worker without paid-plan acknowledgment returns the confirmation-needed gate, no wrangler call")
-    func websubWithoutAcknowledgmentBlocksBeforeAnyCall() async throws {
-        let site = try temporaryDirectory()
-        let executor = successExecutor(url: "https://example.com")
-        let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor)
-        let websub = WorkerDescriptor(
-            id: "websub", displayName: "WebSub", description: "test", group: "social",
-            binding: .settingsActivated, resources: .init(needsD1: false, needsKV: false, needsR2: false))
-
-        let result = await command.provision(
-            siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site",
-            workers: [websub], acknowledgesPaidPlan: false)
-
-        guard case .webmentionPaidPlanConfirmationNeeded = result else {
-            Issue.record("expected .webmentionPaidPlanConfirmationNeeded, got \(result)")
-            return
-        }
-        #expect(executor.wranglerSubcommandArguments.isEmpty, "must not call wrangler before the user acknowledges the paid-plan requirement")
-    }
-
-    @Test("websub worker with acknowledgment creates its own queue")
-    func websubWithAcknowledgmentCreatesQueue() async throws {
+    @Test("websub worker creates its own queue")
+    func websubCreatesQueue() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor(url: "https://example.com")
             .set(.wranglerSubcommand(args: ["queues", "create", "my-site-websub"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-websub"}}"#)
@@ -1380,7 +1299,7 @@ struct SocialWorkerProvisionCommandTests {
 
         let result = await command.provision(
             siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site",
-            workers: [websub], acknowledgesPaidPlan: true)
+            workers: [websub])
 
         guard case .succeeded(_, let resources, _) = result else {
             Issue.record("expected .succeeded, got \(result)")
@@ -1403,8 +1322,7 @@ struct SocialWorkerProvisionCommandTests {
 
         let result = await command.provision(
             siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site",
-            workers: [websub], knownResources: .init(websubQueueName: "my-site-websub"),
-            acknowledgesPaidPlan: true)
+            workers: [websub], knownResources: .init(websubQueueName: "my-site-websub"))
 
         guard case .succeeded = result else {
             Issue.record("expected .succeeded, got \(result)")
@@ -1429,7 +1347,7 @@ struct SocialWorkerProvisionCommandTests {
 
         let result = await command.provision(
             siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site",
-            workers: [webmention, websub], acknowledgesPaidPlan: true)
+            workers: [webmention, websub])
 
         guard case .succeeded(_, let resources, _) = result else {
             Issue.record("expected .succeeded, got \(result)")
@@ -1451,41 +1369,21 @@ struct SocialWorkerProvisionCommandTests {
 
         _ = await command.provision(
             siteID: "site-1", siteDirectory: siteDirectory, configDirectory: TestSiteLayout.configDirectory(for: siteDirectory), siteName: "my-site",
-            workers: [websub], acknowledgesPaidPlan: true)
+            workers: [websub])
 
         let enabledConfig = try String(contentsOf: siteDirectory.appendingPathComponent(".site-config"), encoding: .utf8)
         #expect(SiteConfigFile.value(forKey: "WEBSUB_ENABLED", in: enabledConfig) == "true")
 
         _ = await command.provision(
             siteID: "site-1", siteDirectory: siteDirectory, configDirectory: TestSiteLayout.configDirectory(for: siteDirectory), siteName: "my-site",
-            workers: [], acknowledgesPaidPlan: true)
+            workers: [])
 
         let disabledConfig = try String(contentsOf: siteDirectory.appendingPathComponent(".site-config"), encoding: .utf8)
         #expect(SiteConfigFile.value(forKey: "WEBSUB_ENABLED", in: disabledConfig) == "false")
     }
 
-    @Test("microsub worker without paid-plan acknowledgment returns the confirmation-needed gate, no wrangler call")
-    func microsubWithoutAcknowledgmentBlocksBeforeAnyCall() async throws {
-        let site = try temporaryDirectory()
-        let executor = successExecutor(url: "https://example.com")
-        let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor)
-        let microsub = WorkerDescriptor(
-            id: "microsub", displayName: "Microsub", description: "test", group: "publishing",
-            binding: .settingsActivated, resources: .init(needsD1: false, needsKV: false, needsR2: false))
-
-        let result = await command.provision(
-            siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site",
-            workers: [microsub], acknowledgesPaidPlan: false)
-
-        guard case .webmentionPaidPlanConfirmationNeeded = result else {
-            Issue.record("expected .webmentionPaidPlanConfirmationNeeded, got \(result)")
-            return
-        }
-        #expect(executor.wranglerSubcommandArguments.isEmpty, "must not call wrangler before the user acknowledges the paid-plan requirement")
-    }
-
-    @Test("microsub worker with acknowledgment creates its own queue")
-    func microsubWithAcknowledgmentCreatesQueue() async throws {
+    @Test("microsub worker creates its own queue")
+    func microsubCreatesQueue() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor(url: "https://example.com")
             .set(.wranglerSubcommand(args: ["queues", "create", "my-site-microsub"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-microsub"}}"#)
@@ -1496,7 +1394,7 @@ struct SocialWorkerProvisionCommandTests {
 
         let result = await command.provision(
             siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site",
-            workers: [microsub], acknowledgesPaidPlan: true)
+            workers: [microsub])
 
         guard case .succeeded(_, let resources, _) = result else {
             Issue.record("expected .succeeded, got \(result)")
@@ -1517,8 +1415,7 @@ struct SocialWorkerProvisionCommandTests {
 
         let result = await command.provision(
             siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site",
-            workers: [microsub], knownResources: .init(microsubQueueName: "my-site-microsub"),
-            acknowledgesPaidPlan: true)
+            workers: [microsub], knownResources: .init(microsubQueueName: "my-site-microsub"))
 
         guard case .succeeded = result else {
             Issue.record("expected .succeeded, got \(result)")
@@ -1543,8 +1440,7 @@ struct SocialWorkerProvisionCommandTests {
 
         let result = await command.provision(
             siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site",
-            workers: [indieauthWorker, webmentionWorker, micropubWorker, solidPodWorker],
-            acknowledgesPaidPlan: true
+            workers: [indieauthWorker, webmentionWorker, micropubWorker, solidPodWorker]
         )
 
         guard case .succeeded(_, let resources, _) = result else {

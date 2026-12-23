@@ -6,7 +6,7 @@
 // empty `content=""` tag for a value the page doesn't have.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, cp, writeFile, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, cp, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -50,6 +50,36 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 <BaseLayout title="With Image" description="A page with a picture." image="/images/share.jpg"><p>Picture.</p></BaseLayout>
 `;
 
+/** The start of a GIF of the given size — all the share image check reads. */
+function gif(width: number, height: number): Uint8Array {
+  const bytes = Buffer.alloc(10);
+  bytes.write("GIF89a", "latin1");
+  bytes.writeUInt16LE(width, 6);
+  bytes.writeUInt16LE(height, 8);
+  return bytes;
+}
+// Pages that name no share image but show a picture of their own (#1995).
+const OWN_PICTURE_PAGE = `---
+layout: ../layouts/BaseLayout.astro
+title: Own Picture
+---
+![Too small to share](/images/small.gif)
+
+![Our shop](/images/shop.gif)
+`;
+const PICTURE_POST = `---
+title: Picture Post
+pubDate: 2026-01-04
+---
+![Our shop](/images/shop.gif)
+`;
+const PICTURE_ARTICLE = `---
+title: Picture Article
+publishDate: 2026-01-05
+---
+![Our shop](/images/shop.gif)
+`;
+
 const UPDATED_POST = `---
 title: Updated Post
 pubDate: 2026-01-02
@@ -84,6 +114,12 @@ test("BaseLayout emits Open Graph and Twitter Card tags", async (t) => {
     await writeFile(join(fixtureDir, "src/pages/social-with-image.astro"), WITH_IMAGE_PAGE, "utf8");
     await writeFile(join(fixtureDir, "src/content/blog/updated-post.md"), UPDATED_POST, "utf8");
     await writeFile(join(fixtureDir, "src/content/articles/updated-article.md"), UPDATED_ARTICLE, "utf8");
+    await writeFile(join(fixtureDir, "src/pages/own-picture.md"), OWN_PICTURE_PAGE, "utf8");
+    await writeFile(join(fixtureDir, "src/content/blog/picture-post.md"), PICTURE_POST, "utf8");
+    await writeFile(join(fixtureDir, "src/content/articles/picture-article.md"), PICTURE_ARTICLE, "utf8");
+    await mkdir(join(fixtureDir, "public/images"), { recursive: true });
+    await writeFile(join(fixtureDir, "public/images/small.gif"), gif(800, 600));
+    await writeFile(join(fixtureDir, "public/images/shop.gif"), gif(1600, 900));
     await writeFile(join(fixtureDir, ".site-config"), "SITE_NAME=Fixture Bakery\nLANG=en-US\n", "utf8");
 
     execFileSync("npm", ["install", "--no-audit", "--no-fund", "--prefer-offline"], {
@@ -118,6 +154,15 @@ test("BaseLayout emits Open Graph and Twitter Card tags", async (t) => {
       const html = await page(fixtureDir, "social-with-image");
       assert.match(meta(html, "og:image") ?? "", /\/images\/share\.jpg$/);
       assert.equal(meta(html, "twitter:card"), "summary_large_image");
+    });
+
+    await t.test("a page, post or article shares its own large picture when it names none (#1995)", async () => {
+      for (const path of ["own-picture", "blog/picture-post", "articles/picture-article"]) {
+        const html = await page(fixtureDir, path);
+        assert.match(meta(html, "og:image") ?? "", /\/images\/shop\.gif$/, path);
+        assert.equal(meta(html, "twitter:card"), "summary_large_image", path);
+      }
+      assert.equal(meta(await page(fixtureDir, ""), "og:image"), undefined);
     });
 
     await t.test("a blog post carries article:published_time; other pages carry no article: tag", async () => {

@@ -376,6 +376,9 @@ public enum WorkerComposition {
     ///     ``MovedFromAccounts``) — emitted as a comma-joined `AP_ALSO_KNOWN_AS` var, filtered like
     ///     `moderators`. Empty omits the var, so the actor document of a site that doesn't use it
     ///     stays unchanged.
+    ///   - apProfile: The bio, banner and links of the Fediverse profile (#2671,
+    ///     ``FediverseProfile/variable(for:)``) as one JSON string, emitted as `AP_PROFILE`. `nil`
+    ///     omits the var, and the actor keeps the Worker's own one-line bio.
     ///   - experiments: The site's declared experiments (`DomainConfig.Experiments.active`,
     ///     #1270 slice 3) — only entries with `status == "running"` contribute anything. A
     ///     running experiment is Worker composition's third enabler (alongside
@@ -439,6 +442,7 @@ public enum WorkerComposition {
         apUsername: String? = nil,
         apIcon: String? = nil,
         alsoKnownAs: [String] = [],
+        apProfile: String? = nil,
         experiments: [DomainConfig.Experiments.Experiment] = [],
         mcpEnabled: Bool = false,
         issuesEnabled: Bool = false,
@@ -682,7 +686,10 @@ public enum WorkerComposition {
         // dispatches on `controller.cron` to tell them apart, mirroring how `queue()` dispatches
         // on the queue-name suffix.
         var cronSchedules: [String] = []
-        if hasMicrosub { cronSchedules.append("*/15 * * * *") }
+        // Hourly, because each run sends one message for each followed feed, and a message takes
+        // about 3 of the 10,000 Queue operations a day that a Workers Free account has: about 138
+        // feeds. Webmention and WebSub share that amount, across all the account's sites.
+        if hasMicrosub { cronSchedules.append("0 * * * *") }
         if hasSolidPod { cronSchedules.append("*/5 * * * *") }
         if !cronSchedules.isEmpty, host == .staticAssets {
             lines.append("")
@@ -827,6 +834,11 @@ public enum WorkerComposition {
             varsLines.append("AP_ALSO_KNOWN_AS = \"\(oldAccounts.joined(separator: ","))\"")
             bindingSet.add("AP_ALSO_KNOWN_AS", .text(oldAccounts.joined(separator: ",")))
         }
+        // AP_PROFILE (#2671): JSON, so unlike the vars above it always has quotes to escape.
+        if hasActivityPub, let apProfile, !apProfile.isEmpty, let literal = tomlBasicString(apProfile) {
+            varsLines.append("AP_PROFILE = \(literal)")
+            bindingSet.add("AP_PROFILE", .text(apProfile))
+        }
         // Group actor config (V-5.1b, #907, design doc §4.1 D3): only "Group" ever emits a var —
         // an ordinary Person actor (the overwhelming common case) leaves both vars out entirely,
         // matching AP_DISPLAY_NAME's "only emit when there's something to say" convention.
@@ -955,6 +967,14 @@ public enum WorkerComposition {
     static func isSafeTomlStringValue(_ value: String) -> Bool {
         !value.contains("\"") && !value.contains("\\")
             && !value.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F })
+    }
+
+    /// `value` as a quoted TOML basic string, or `nil` if it holds a control character, which TOML
+    /// forbids there. JSON writes its own line breaks as `\n`, so it holds none.
+    static func tomlBasicString(_ value: String) -> String? {
+        guard !value.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F }) else { return nil }
+        return "\"" + value.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"") + "\""
     }
 
     /// The entries of `iris` that can go into a comma-joined var (Wrangler vars have no native list

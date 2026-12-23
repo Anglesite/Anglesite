@@ -17,6 +17,8 @@ public enum PreviewFailureKind: String, Equatable, Sendable, CaseIterable {
     case runtimeUnavailable
     /// The bundled preview image is missing or unreadable.
     case imageMissing
+    /// The published preview image couldn't be downloaded. Only the Linux app downloads one.
+    case imageDownloadFailed
     /// The site couldn't be copied into the preview.
     case couldNotLoadSite
     /// The preview's editing service didn't accept the app's connection (an out-of-date image).
@@ -44,6 +46,7 @@ public enum PreviewFailureText {
     public static let virtualizationUnavailable = "This Mac can't run a local preview"
     public static let runtimeUnavailable = "Local container runtime is required"
     public static let imageUnavailable = "The preview image isn't available"
+    public static let imageDownloadFailed = "Couldn't download the preview image"
     public static let cloneFailed = "Couldn't load this site into the preview"
     public static let handshakeFailed = "The local preview sidecar rejected the connection"
     public static let dependencyConflict = "The site's pieces stopped fitting together"
@@ -81,6 +84,7 @@ extension OwnerPhrasing {
             (PreviewFailureText.virtualizationUnavailable, .virtualizationUnavailable),
             (PreviewFailureText.runtimeUnavailable, .runtimeUnavailable),
             (PreviewFailureText.imageUnavailable, .imageMissing),
+            (PreviewFailureText.imageDownloadFailed, .imageDownloadFailed),
             (PreviewFailureText.cloneFailed, .couldNotLoadSite),
             (PreviewFailureText.handshakeFailed, .previewOutOfDate),
             (PreviewFailureText.dependencyConflict, .partsDontFit),

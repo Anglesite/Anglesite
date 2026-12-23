@@ -128,8 +128,10 @@ struct PublishGoBackTests {
         let (dir, chosen) = try await site()
         defer { try? FileManager.default.removeItem(at: dir) }
         let fake = FakeCloudflare()
+        try PublishedHeaders.record("/*\n  X-Frame-Options: DENY\n", in: dir)
         let entry = try await goBack(fake, dir, chosen).get()
 
+        #expect(PublishedHeaders.load(from: dir) == nil, "the kept headers are the last publish's, not this version's")
         #expect(fake.paths() == [
             "GET /client/v4/accounts/acct/workers/scripts/my-site/versions/v1",
             "GET /client/v4/accounts/acct/workers/scripts/my-site/content/v2",

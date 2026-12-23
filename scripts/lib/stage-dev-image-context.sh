@@ -30,6 +30,28 @@ _version_ge() {
     return 0
 }
 
+# The oldest sidecar the app works with. Shared with scripts/build-container-image.sh.
+#
+# MCPClient/HTTPTransport dropped the initialize/Mcp-Session-Id handshake for the MCP
+# 2026-07-28 stateless spec (#1277, PR #1377) and now send every request session-free. A
+# sidecar older than v1.9.0 (sidecar #432) still runs the sessionful StreamableHTTPServerTransport,
+# which 400s a client that never sends `initialize` — the container boots and previews fine,
+# only the MCP path silently breaks. Since this staged image is a gitignored local build
+# artifact (never rebuilt automatically), a checkout that predates this requirement would
+# otherwise bake that mismatch into the image with no signal until a `tools/call` fails at
+# runtime. v1.15.0 is the first release with the `duplicateBlock` op (sidecar #476) that the
+# canvas's Duplicate sends for a block with child blocks (#2351), and with the editText fixes
+# and editable text runs (sidecar #477-#480) that the block editor's in-canvas text editing
+# (#2393) needs. v1.15.2 (sidecar #484) raises the floor again: it is the first to accept the
+# `audio`/`video`/`captions` prop editors the template's blocks.manifest.json declares (#2366).
+# An older sidecar rejects the whole manifest, so the block editor would offer no blocks.
+# v1.16.0 (sidecar #487) adds the `get_node_source` read tool that block and outline Copy use
+# (#2316); with an older sidecar, Copy can't give block Paste anything.
+# This is the oldest sidecar the app fully works with, not the CI sidecar pin in
+# .github/workflows/ci.yml: CI can pin a newer release without a change here. Raise it
+# only when an app feature stops working with an older sidecar.
+MIN_SIDECAR_VERSION="1.16.0"
+
 # Fails loud if the sidecar checkout at $1's package.json declares a version older than $2
 # ("x.y.z"). Without this, a too-old sidecar checkout bakes a broken MCP path into the staged
 # image — the container still boots and serves the preview, so nothing else here would catch
@@ -109,25 +131,7 @@ stage_dev_image_context() {
         exit 1
     fi
 
-    # MCPClient/HTTPTransport dropped the initialize/Mcp-Session-Id handshake for the MCP
-    # 2026-07-28 stateless spec (#1277, PR #1377) and now send every request session-free. A
-    # sidecar older than v1.9.0 (sidecar #432) still runs the sessionful StreamableHTTPServerTransport,
-    # which 400s a client that never sends `initialize` — the container boots and previews fine,
-    # only the MCP path silently breaks. Since this staged image is a gitignored local build
-    # artifact (never rebuilt automatically), a checkout that predates this requirement would
-    # otherwise bake that mismatch into the image with no signal until a `tools/call` fails at
-    # runtime. v1.15.0 is the first release with the `duplicateBlock` op (sidecar #476) that the
-    # canvas's Duplicate sends for a block with child blocks (#2351), and with the editText fixes
-    # and editable text runs (sidecar #477-#480) that the block editor's in-canvas text editing
-    # (#2393) needs. v1.15.2 (sidecar #484) raises the floor again: it is the first to accept the
-    # `audio`/`video`/`captions` prop editors the template's blocks.manifest.json declares (#2366).
-    # An older sidecar rejects the whole manifest, so the block editor would offer no blocks.
-    # v1.16.0 (sidecar #487) adds the `get_node_source` read tool that block and outline Copy use
-    # (#2316); with an older sidecar, Copy can't give block Paste anything.
-    # This is the oldest sidecar the app fully works with, not the CI sidecar pin in
-    # .github/workflows/ci.yml: CI can pin a newer release without a change here. Raise it
-    # only when an app feature stops working with an older sidecar.
-    require_min_sidecar_version "$sidecar_src" "1.16.0"
+    require_min_sidecar_version "$sidecar_src" "$MIN_SIDECAR_VERSION"
 
     local sidecar_stage="$ctx/mcp-sidecar"
     local template_stage="$ctx/template"

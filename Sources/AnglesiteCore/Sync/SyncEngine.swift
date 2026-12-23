@@ -838,8 +838,8 @@ public actor SyncEngine {
     }
 
     /// Initializes a split-layout repository directly: `gitDir` (`Config/repo.nosync`) as the
-    /// real git directory with no `.git` appended (`NO_DOTGIT_DIR`), `workDir` (`Source/`) as its
-    /// working tree with a *relative* gitlink written back into it (`RELATIVE_GITLINK`) — the same
+    /// real git directory with no `.git` appended (setting `workdir_path` implies that), `workDir`
+    /// (`Source/`) as its working tree with a *relative* gitlink written back into it (`RELATIVE_GITLINK`) — the same
     /// shape `RepoRelocator`'s migration produces, per the design doc's external fact that
     /// `git_repository_init_ext` can create exactly this layout in one call.
     private static func initSplitRepository(gitDir: URL, workDir: URL) -> Result<Repository, EngineError> {
@@ -848,8 +848,7 @@ public actor SyncEngine {
         guard initOptionsResult == GIT_OK.rawValue else {
             return .failure("git_repository_init_options_init failed (\(initOptionsResult))")
         }
-        options.flags = GIT_REPOSITORY_INIT_NO_DOTGIT_DIR.rawValue
-            | GIT_REPOSITORY_INIT_MKDIR.rawValue
+        options.flags = GIT_REPOSITORY_INIT_MKDIR.rawValue
             | GIT_REPOSITORY_INIT_MKPATH.rawValue
             | GIT_REPOSITORY_INIT_RELATIVE_GITLINK.rawValue
 
