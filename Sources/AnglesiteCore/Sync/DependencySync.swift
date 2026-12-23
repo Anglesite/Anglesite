@@ -75,10 +75,17 @@ public struct DependencySyncOffers: Sendable, Equatable {
     }
 
     /// The `updates` that leave the release line the site declares: a new major version, or a new
-    /// `0.x` minor. Those can break the site's own code (#2690); the rest are versions that its
-    /// range already lets npm install.
+    /// `0.x` minor. Those can break the site's own code (#2690); the rest stay in the same line.
+    ///
+    /// A range that the peer check can't read counts as one of them. The diff finds a version even
+    /// in `npm:@me/astro@5.0.0` or `github:me/astro#v5.0.0`, and replaces the owner's own fork with
+    /// the published package. ``DependencyPeerCheck`` takes "can't read" as accepted, which is
+    /// right for holding an update back and wrong for deciding whether to ask about it.
     public var majorUpdates: [DependencyUpdateOffer] {
-        updates.filter { !DependencyPeerCheck.acceptsReleaseLine(of: $0.offeredRange, range: $0.currentRange) }
+        updates.filter {
+            DependencyPeerCheck.offeredRangeSatisfies($0.offeredRange, peerRange: $0.currentRange) == nil
+                || !DependencyPeerCheck.acceptsReleaseLine(of: $0.offeredRange, range: $0.currentRange)
+        }
     }
 
     /// Held updates count as non-empty: the sheet still shows so the owner learns why a

@@ -104,7 +104,7 @@ public enum PackageTransfer {
     ///   - sourceDir: The folder the owner chose.
     ///   - templateDirectory: The app's template.
     ///   - runningAppVersion: The app's version, as the site-open sync gets it.
-    /// - Returns: The updates that leave the range the site declares, sorted by name. Empty when
+    /// - Returns: The updates in ``DependencySyncOffers/majorUpdates``, sorted by name. Empty when
     ///   there are none, or when the folder's `package.json` can't be read.
     public static func majorUpdatesAtFirstOpen(
         of sourceDir: URL, templateDirectory: URL, runningAppVersion: String
