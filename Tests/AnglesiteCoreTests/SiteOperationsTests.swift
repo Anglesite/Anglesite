@@ -582,10 +582,7 @@ struct SiteOperationsTests {
         let site = makeSite(name: "Blue Bottle Cafe", packageURL: package)
         try await SiteConfigStore(configDirectory: site.configDirectory).save(SiteSettings(
             activeWorkerIDs: ["activitypub"], lastDeployedAPUsername: "alice", lastDeployedAPActorSlug: "alice"))
-        // A synced post settles it, with no network lookup.
-        try ActivityPubOutboxLedger(entries: [
-            .init(canonicalURL: "https://cafe.example/hello/", activityID: "a1", syncedAt: Date(timeIntervalSince1970: 0)),
-        ]).save(to: site.configDirectory)
+        // With no known site address the followers can't be looked up, so it stops without a network.
         try "AP_USERNAME=alice\n".write(
             to: site.sourceDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath),
             atomically: true, encoding: .utf8)

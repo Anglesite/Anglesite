@@ -159,7 +159,8 @@ had an actor when it came to Anglesite keeps that actor's IRI.* Such a site name
 
 There is no control for these in the app, because a change loses every follower and nothing can
 confirm that away. The app records the address at each publish. It stops a publish that would change
-it, unless the live site says that the actor has no followers. An unusable slug also stops the
+it, unless the live site says that the actor has no followers. In that case, the site's posts go in
+the new actor's outbox also. An unusable slug also stops the
 publish, and the Worker then serves no actor instead of one at the default address.
 
 ### Migration for already-federated sites

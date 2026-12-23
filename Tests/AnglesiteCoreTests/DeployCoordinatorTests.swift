@@ -566,22 +566,17 @@ struct DeployCoordinatorTests {
     /// Runs the check on a site whose live actor has `followers`; `nil` means that it doesn't
     /// answer. Returns the problem and the addresses that were asked.
     private func actorAddressProblem(
-        siteConfig: String, settings: SiteSettings, followers: Int?, hasPosted: Bool = false
+        siteConfig: String, settings: SiteSettings, followers: Int?
     ) async throws -> (problem: String?, asked: [String]) {
         let dir = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
         try ("SITE_URL=https://example.com\n" + siteConfig).write(
             to: dir.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
-        if hasPosted {
-            var ledger = ActivityPubOutboxLedger()
-            ledger.record(.init(canonicalURL: "https://example.com/a/", activityID: "a", syncedAt: .now))
-            try ledger.save(to: dir)
-        }
         let live = FakeTransport(
             status: followers == nil ? 503 : 200,
             body: #"{"type":"OrderedCollection","totalItems":\#(followers ?? 0)}"#)
         let problem = await DeployCoordinator.activityPubActorAddressProblem(
-            settings: settings, siteDirectory: dir, configDirectory: dir, followersTransport: live.transport)
+            settings: settings, siteDirectory: dir, followersTransport: live.transport)
         return (problem, await live.requestedURLs.map(\.absoluteString))
     }
 
@@ -600,7 +595,7 @@ struct DeployCoordinatorTests {
         }
     }
 
-    @Test("a changed address stops the publish when the actor has followers, has posted, or doesn't answer")
+    @Test("a changed address stops the publish when the actor has followers or doesn't answer")
     func actorAddressChanged() async throws {
         let settings = SiteSettings(lastDeployedAPUsername: "dwk", lastDeployedAPActorSlug: "dwk")
         // Losing the line altogether is a change too.
@@ -610,9 +605,7 @@ struct DeployCoordinatorTests {
         #expect(followed.asked == ["https://example.com/users/dwk/followers"])
 
         let silent = try await actorAddressProblem(siteConfig: "AP_ACTOR_SLUG=other\n", settings: settings, followers: nil)
-        #expect(silent.problem != nil)
-        let posted = try await actorAddressProblem(siteConfig: "", settings: settings, followers: 0, hasPosted: true)
-        #expect(posted.problem != nil)
+        #expect(silent.problem?.contains("couldn't check whether anyone follows") == true)
 
         let olderSite = try await actorAddressProblem(
             siteConfig: "AP_ACTOR_SLUG=dwk\n", settings: SiteSettings(lastDeployedAPUsername: "example.com"), followers: 1)
@@ -631,6 +624,7 @@ struct DeployCoordinatorTests {
         let result = try await actorAddressProblem(
             siteConfig: "AP_ACTOR_SLUG=\(slug)\n", settings: SiteSettings(), followers: 0)
         #expect(result.problem?.contains(slug) == true)
+        #expect(result.problem?.contains("must start and end with") == true)
     }
 
     @Test("persistProvisionedResources advances the actor address baseline only when one is supplied (#2684)")

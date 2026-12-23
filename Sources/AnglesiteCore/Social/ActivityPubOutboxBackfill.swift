@@ -66,7 +66,10 @@ public struct ActivityPubOutboxBackfill: Sendable {
             return []
         }
 
-        var ledger = ActivityPubOutboxLedger.load(from: configDirectory) ?? ActivityPubOutboxLedger()
+        let actorSlug = ActivityPubActor.slug(siteDirectory: siteDirectory)
+        var ledger = ActivityPubOutboxLedger.load(from: configDirectory) ?? ActivityPubOutboxLedger(actorSlug: actorSlug)
+        // The site's actor has a new address (#2684), so its outbox is empty.
+        if ledger.actorSlug != actorSlug { ledger = ActivityPubOutboxLedger(actorSlug: actorSlug) }
         let pending = plan.entries
             .filter { !ledger.contains(canonicalURL: $0.canonicalURL.absoluteString) }
             .sorted { $0.publishedAt < $1.publishedAt }
@@ -77,8 +80,7 @@ public struct ActivityPubOutboxBackfill: Sendable {
         // to today's followers.
         guard
             var outboxComponents = URLComponents(
-                url: ActivityPubActor.actorURL(siteURL: siteBase, siteDirectory: siteDirectory)
-                    .appendingPathComponent("outbox"),
+                url: ActivityPubActor.actorURL(siteURL: siteBase, slug: actorSlug).appendingPathComponent("outbox"),
                 resolvingAgainstBaseURL: false
             )
         else { return [] }

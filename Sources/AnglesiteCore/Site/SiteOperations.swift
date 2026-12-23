@@ -193,7 +193,7 @@ public struct SiteOperations: Sendable {
         let details = SitePublishDetails(settings: settings, siteDirectory: siteDirectory)
         let activitypubProvisioned = workers.contains(where: { $0.id == WorkerComposition.activitypubWorkerID })
         if activitypubProvisioned, let problem = await DeployCoordinator.activityPubActorAddressProblem(
-            settings: settings, siteDirectory: siteDirectory, configDirectory: site.configDirectory
+            settings: settings, siteDirectory: siteDirectory
         ) {
             return .failed(reason: problem, exitCode: nil)
         }

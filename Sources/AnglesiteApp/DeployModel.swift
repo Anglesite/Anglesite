@@ -1409,7 +1409,7 @@ final class DeployModel {
         // A changed actor address loses every follower (#2684), so there is nothing to confirm: the
         // publish stops, like the routeClaims-invalid early return above.
         if hasActivityPub, let reason = await DeployCoordinator.activityPubActorAddressProblem(
-            settings: settings, siteDirectory: siteDirectory, configDirectory: configDirectory
+            settings: settings, siteDirectory: siteDirectory
         ) {
             await logCenter.append(source: "deploy:\(siteID)", stream: .stderr, text: reason)
             subscription.cancel()

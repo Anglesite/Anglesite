@@ -469,17 +469,18 @@ public enum DeployCoordinator {
     /// Worker stores the followers under it, so a new address is a new account with no followers.
     ///
     /// Stops for an address the Worker can't serve, and for one that differs from the last publish,
-    /// unless the live site says that nobody follows it and nothing was posted. No answer counts as
-    /// followers. The lookup runs only when the address did change. Call it only when the
-    /// ActivityPub worker is active.
+    /// unless the live site says that nobody follows it. So a first publish at the wrong address can
+    /// be corrected, also when that publish put the site's posts in the outbox:
+    /// `ActivityPubOutboxBackfill` puts them in the new actor's outbox again. The lookup runs only
+    /// when the address did change. Call it only when the ActivityPub worker is active.
     public static func activityPubActorAddressProblem(
-        settings: SiteSettings, siteDirectory: URL, configDirectory: URL,
+        settings: SiteSettings, siteDirectory: URL,
         followersTransport: @escaping ActivityPubFollowersClient.Transport = ActivityPubFollowersClient.defaultTransport
     ) async -> String? {
         let key = ActivityPubActor.slugKey
         let configured = ActivityPubActor.configuredSlug(siteDirectory: siteDirectory)
         if let configured, !isValidActivityPubUsername(configured) {
-            return "\(key) in .site-config is “\(configured)”, which can't be part of your Fediverse account's address. It can contain only letters, numbers, underscores, periods, and hyphens. Correct it, then publish again."
+            return "\(key) in .site-config is “\(configured)”, which can't be part of your Fediverse account's address. It can contain only letters, numbers, underscores, periods, and hyphens, and it must start and end with a letter, number, or underscore. Correct it, then publish again."
         }
         let slug = configured ?? ActivityPubActor.defaultSlug
         // A site last published before the address could change was at the default one.
@@ -487,16 +488,16 @@ public enum DeployCoordinator {
             ?? (settings.lastDeployedAPUsername == nil ? nil : ActivityPubActor.defaultSlug),
             last != slug
         else { return nil }
-        let ledger = ActivityPubOutboxLedger.load(from: configDirectory) ?? ActivityPubOutboxLedger()
-        if ledger.entries.isEmpty,
-            let siteURL = resolveSiteURL(siteDirectory: siteDirectory).flatMap(URL.init(string:)),
+        let change = "Your Fediverse account's address would change from /users/\(last) to /users/\(slug)"
+        guard let siteURL = resolveSiteURL(siteDirectory: siteDirectory).flatMap(URL.init(string:)),
             let followers = try? await ActivityPubFollowersClient(
                 actorURL: ActivityPubActor.actorURL(siteURL: siteURL, slug: last), transport: followersTransport
-            ).collection(),
-            followers.totalItems == 0 {
-            return nil
+            ).collection()
+        else {
+            return "\(change). Anglesite couldn't check whether anyone follows the account at the old address, and they would be lost. Make sure that you and your site are online, then publish again. To keep the old address, set \(key) in .site-config to \(last)."
         }
-        return "Your Fediverse account's address would change from /users/\(last) to /users/\(slug), and you would lose the people who follow you. Set \(key) in .site-config to \(last), then publish again."
+        guard followers.totalItems > 0 else { return nil }
+        return "\(change), and you would lose the people who follow you. Set \(key) in .site-config to \(last), then publish again."
     }
 
     /// Persists the newly-provisioned Cloudflare resources and advances the `lastDeployedWorkerIDs`
