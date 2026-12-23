@@ -18,6 +18,9 @@ struct MastodonRefollow: Sendable {
     static let pause: Duration = .seconds(1)
     /// How long an account has to accept before the follow is sent a second time.
     static let patience: TimeInterval = 24 * 60 * 60
+    /// The runs in which an account's server may fail to answer before the account counts as not
+    /// found. Without an end, one dead server would hold the move open for ever.
+    static let maximumLookups = 20
 
     let siteURL: URL
     let publishToken: String
@@ -57,11 +60,23 @@ struct MastodonRefollow: Sendable {
             ownActorURL: ActivityPubActor.actorURL(siteURL: siteURL), publishToken: publishToken, transport: transport)
         for index in follows.indices where isDue(follows[index]) {
             try Task.checkCancellation()
-            guard let target = await actor(of: follows[index]) else {
+            let target: URL
+            switch await lookUp(follows[index]) {
+            case .found(let actor):
+                target = actor
+            case .notFound:
                 follows[index].state = .notFound
                 try await save(follows)
                 continue
+            case .noAnswer:
+                try Task.checkCancellation()
+                let failed = (follows[index].failedLookups ?? 0) + 1
+                follows[index].failedLookups = failed
+                if failed >= Self.maximumLookups { follows[index].state = .notFound }
+                try await save(follows)
+                continue
             }
+            follows[index].failedLookups = nil
             follows[index].actor = target.absoluteString
             // An account from a file has no address until now, so it wasn't checked above.
             guard !known.contains(target.absoluteString), !ownActors.contains(target.absoluteString) else {
@@ -110,18 +125,47 @@ struct MastodonRefollow: Sendable {
         now.timeIntervalSince(follow.sentAt ?? .distantPast) >= patience
     }
 
+    private enum Lookup {
+        case found(URL), notFound
+        /// Nobody could be asked. The connection may be down.
+        case noAnswer
+    }
+
     /// The account's address: as the old server gave it, else from its own server, else from the
     /// old server's record of it.
-    private func actor(of follow: MastodonFollow) async -> URL? {
-        var address = follow.actor
-        if address == nil {
-            address = try? await CommunityActorResolver(transport: transport).resolveActorID("@\(follow.handle)")
+    private func lookUp(_ follow: MastodonFollow) async -> Lookup {
+        if let actor = follow.actor { return Self.usable(actor) }
+        var isDefinite = true
+        do {
+            return Self.usable(try await CommunityActorResolver(transport: transport)
+                .resolveActorID("@\(follow.handle)"))
+        } catch {
+            isDefinite = Self.isDefinite(error)
         }
-        if address == nil {
-            address = try? await oldServer.actorID(ofAccount: follow.handle)
+        do {
+            if let actor = try await oldServer.actorID(ofAccount: follow.handle) { return Self.usable(actor) }
+        } catch {
+            isDefinite = isDefinite && Self.isDefinite(error)
         }
-        guard let url = address.flatMap(URL.init(string:)), url.scheme?.lowercased() == "https", url.host != nil
-        else { return nil }
-        return url
+        return isDefinite ? .notFound : .noAnswer
+    }
+
+    private static func usable(_ actor: String) -> Lookup {
+        guard let url = URL(string: actor), url.scheme?.lowercased() == "https", url.host != nil else {
+            return .notFound
+        }
+        return .found(url)
+    }
+
+    /// Whether `error` is an answer about the account, and not a failure to get one.
+    private static func isDefinite(_ error: any Error) -> Bool {
+        switch error {
+        case CommunityActorResolverError.webfingerFailed(let status, _),
+            CommunityActorResolverError.requestFailed(let status, _),
+            MastodonAccountError.requestFailed(let status, _):
+            (400..<500).contains(status) && status != 408 && status != 429
+        default:
+            true
+        }
     }
 }

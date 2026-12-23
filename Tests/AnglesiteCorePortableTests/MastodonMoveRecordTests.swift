@@ -63,6 +63,19 @@ struct MastodonMoveRecordTests {
         #expect(MastodonMovePreparation.fileExtension(of: Data("<svg onload='x'/>".utf8)) == nil)
         #expect(MastodonMovePreparation.fileExtension(of: Data()) == nil)
     }
+
+    @Test("reads the files that no commit has from a real repository")
+    func uncommittedPaths() async throws {
+        let site = try PublishCheckoutTests.Fixture().host
+        #expect(await MastodonMovePreparation.uncommittedPaths(site) == [])
+        try PublishCheckoutTests.Fixture.write("new", site, "src/pages/new.md")
+        try PublishCheckoutTests.Fixture.write("# Changed\n", site, "src/pages/about.md")
+        #expect(await MastodonMovePreparation.uncommittedPaths(site).map(Set.init)
+            == ["src/pages/about.md", "src/pages/new.md"])
+        let notASite = site.deletingLastPathComponent().appendingPathComponent("empty")
+        try FileManager.default.createDirectory(at: notASite, withIntermediateDirectories: true)
+        #expect(await MastodonMovePreparation.uncommittedPaths(notASite) == nil)
+    }
 }
 
 @Suite("Fediverse profile variable (#2671)")

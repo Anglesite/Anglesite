@@ -116,6 +116,7 @@ public final class MastodonMoveModel {
         var actorTransport: MastodonAccountClient.Transport = CommunityActorResolver.defaultTransport
         var pictureTransport: MastodonAccountClient.Transport = MastodonMovePreparation.pictureTransport
         var commit: MastodonMovePreparation.Commit = NativeContentOperations.processGitCommitPaths
+        var uncommitted: MastodonMovePreparation.Uncommitted = MastodonMovePreparation.uncommittedPaths
         var sleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
         var now: @Sendable () -> Date = { Date() }
     }
@@ -164,7 +165,6 @@ public final class MastodonMoveModel {
     @ObservationIgnored private var work: Task<Void, Never>?
     private let secretStore: any SecretStore
     private let environment: Environment
-    private let logCenter: LogCenter
 
     /// - Parameter secretStore: Where the site's own publish key is. Nothing about the old account
     ///   is ever written there.
@@ -172,10 +172,9 @@ public final class MastodonMoveModel {
         self.init(secretStore: secretStore, environment: Environment())
     }
 
-    init(secretStore: any SecretStore, environment: Environment, logCenter: LogCenter = .shared) {
+    init(secretStore: any SecretStore, environment: Environment) {
         self.secretStore = secretStore
         self.environment = environment
-        self.logCenter = logCenter
     }
 
     // MARK: - Opening and closing
@@ -256,7 +255,7 @@ public final class MastodonMoveModel {
     private func resume() {
         switch record?.stage {
         case nil: step = .start
-        case .review: step = .review
+        case .review: if let record { showReview(record) }
         case .ready:
             step = .ready
             run { await $0.watchForMove() }
@@ -265,6 +264,13 @@ public final class MastodonMoveModel {
             run { await $0.keepFollowing() }
         case .finished: step = .finished
         }
+    }
+
+    /// Shows the review step with the choices in `record`, so that a "no" survives a quit.
+    private func showReview(_ record: MastodonMoveRecord) {
+        copiesProfile = record.copiesProfile
+        followsAgain = record.followsAgain
+        step = .review
     }
 
     /// Starts `body` in place of the running step.
@@ -330,9 +336,7 @@ public final class MastodonMoveModel {
                 step = .start
                 return
             }
-            copiesProfile = read.profile != nil
-            followsAgain = !read.follows.isEmpty
-            step = .review
+            showReview(read)
         case .failure(let error):
             step = .start
             failure = Self.readFailure(error, handle: handle)
@@ -462,6 +466,7 @@ public final class MastodonMoveModel {
         guard let site, var record else { return }
         failure = nil
         step = .preparing(.saving)
+        record.copiesProfile = copyingProfile
         record.followsAgain = followingAgain
         guard await save(record) else {
             step = .review
@@ -470,7 +475,8 @@ public final class MastodonMoveModel {
         do {
             try await MastodonMovePreparation(
                 sourceDirectory: site.sourceDirectory, configDirectory: site.configDirectory,
-                transport: environment.pictureTransport, commit: environment.commit, logCenter: logCenter
+                transport: environment.pictureTransport, commit: environment.commit,
+                uncommitted: environment.uncommitted
             ).run(oldActor: record.oldActor, profile: copyingProfile ? record.profile : nil)
         } catch {
             guard !Task.isCancelled else { return }
@@ -528,12 +534,11 @@ public final class MastodonMoveModel {
     }
 
     private func makeChecker() -> MastodonMoveChecker? {
-        guard let site, let siteURL, let siteHandle, let record, let client = oldServer(record),
-              let token = publishToken(site)
+        guard let site, let siteURL, let siteHandle, let record, let client = oldServer(record)
         else { return nil }
         return MastodonMoveChecker(
             siteHandle: siteHandle, siteActor: ActivityPubActor.actorURL(siteURL: siteURL),
-            oldActor: record.oldActor, username: record.username, publishToken: token,
+            oldActor: record.oldActor, username: record.username, publishToken: publishToken(site),
             client: client, transport: environment.actorTransport)
     }
 
@@ -642,6 +647,7 @@ public final class MastodonMoveModel {
         guard step == .following || step == .finished, var record else { return }
         for index in record.follows.indices where record.follows[index].state == .notFound {
             record.follows[index].state = .waiting
+            record.follows[index].failedLookups = nil
         }
         run { await $0.beginFollowing(with: record) }
     }

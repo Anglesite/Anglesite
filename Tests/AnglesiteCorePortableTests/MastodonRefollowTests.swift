@@ -221,6 +221,35 @@ struct MastodonRefollowTests {
         #expect(world.follows.isEmpty)
     }
 
+    @Test("accounts that couldn't be looked up in a dropped connection wait for the next run")
+    func droppedConnectionDuringLookups() async throws {
+        world.state.webfinger = ["acct:bo@social.example": Self.bo, "acct:di@other.example": Self.di]
+        world.state.lookupsBeforeDrop = 1
+        let saved = Saved(["bo@social.example", "di@other.example", "gone@closed.example"].map {
+            MastodonFollow(handle: $0, actor: nil)
+        })
+        try await refollow().run(saved.follows) { await saved.save($0) }
+        #expect(world.follows == [Self.bo])
+        #expect(await saved.follows.map(\.state) == [.sent, .waiting, .waiting])
+
+        world.state.lookupsBeforeDrop = nil
+        try await refollow().run(saved.follows) { await saved.save($0) }
+        #expect(world.follows == [Self.bo, Self.di])
+        #expect(await saved.follows.map(\.state) == [.sent, .sent, .notFound])
+    }
+
+    @Test("a server that never answers doesn't hold the move open for ever")
+    func deadServerEnds() async throws {
+        world.state.lookupsBeforeDrop = 0
+        let saved = Saved([MastodonFollow(handle: "ed@dead.example", actor: nil)])
+        for _ in 1..<MastodonRefollow.maximumLookups {
+            try await refollow().run(saved.follows) { await saved.save($0) }
+        }
+        #expect(await saved.follows.map(\.state) == [.waiting])
+        try await refollow().run(saved.follows) { await saved.save($0) }
+        #expect(await saved.follows.map(\.state) == [.notFound])
+    }
+
     @Test("a list from a file is looked up one account at a time, and own accounts are left out")
     func looksUpHandles() async throws {
         world.state.webfinger = [

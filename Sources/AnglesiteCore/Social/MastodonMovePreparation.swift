@@ -18,6 +18,10 @@ struct MastodonMovePreparation: Sendable {
     /// Stages and commits files in one commit. Publishing builds only what is committed.
     typealias Commit = @Sendable (_ projectRoot: URL, _ relativePaths: [String], _ message: String) async -> String?
 
+    /// The files with changes that no commit has, or `nil` when that can't be read. An entry that ends
+    /// with a slash is a whole new folder.
+    typealias Uncommitted = @Sendable (_ projectRoot: URL) async -> [String]?
+
     /// Mastodon refuses a picture over 8 MB, so a copy of one can't be larger.
     static let maximumPictureBytes = 8 * 1024 * 1024
     static let workerIDs = [WorkerComposition.activitypubWorkerID, "webfinger"]
@@ -28,7 +32,7 @@ struct MastodonMovePreparation: Sendable {
     let configDirectory: URL
     let transport: MastodonAccountClient.Transport
     let commit: Commit
-    let logCenter: LogCenter
+    let uncommitted: Uncommitted
 
     /// - Parameter profile: The old profile, or `nil` to leave the site's own as it is.
     func run(oldActor: String, profile: MastodonProfile?) async throws {
@@ -75,11 +79,27 @@ struct MastodonMovePreparation: Sendable {
         let paths = changed.sorted().filter {
             FileManager.default.fileExists(atPath: sourceDirectory.appendingPathComponent($0).path)
         }
-        if await commit(sourceDirectory, paths, "anglesite: prepare the move from Mastodon") == nil {
-            await logCenter.append(
-                source: "fediverse", stream: .stderr,
-                text: "\(paths.joined(separator: ", ")): no new commit. Either nothing changed, or the next publish may leave a change out.")
+        guard await commit(sourceDirectory, paths, "anglesite: prepare the move from Mastodon") == nil else { return }
+        // No commit is fine when nothing changed. Otherwise the publish would leave the files out,
+        // while the actor, whose text comes from the working files, names pictures that aren't there.
+        guard let left = await uncommitted(sourceDirectory) else {
+            throw Problem.notSaved("the site's history can't be read")
         }
+        let missing = paths.filter { path in
+            left.contains { $0 == path || ($0.hasSuffix("/") && path.hasPrefix($0)) }
+        }
+        guard missing.isEmpty else {
+            throw Problem.notSaved("not in the site's history: \(missing.joined(separator: ", "))")
+        }
+    }
+
+    /// Reads ``Uncommitted`` from the site's repository.
+    static let uncommittedPaths: Uncommitted = { projectRoot in
+        guard let result = try? await BackupCommand.defaultRunner(projectRoot, ["status", "--porcelain"]),
+              result.exitCode == 0
+        else { return nil }
+        // Two letters and a space, then the path.
+        return result.stdout.split(separator: "\n").map { String($0.dropFirst(3)) }
     }
 
     /// Switches on the Fediverse and the lookup that finds the site's handle. Returns whether

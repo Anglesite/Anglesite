@@ -49,7 +49,9 @@ struct MastodonMoveChecker: Sendable {
     let siteActor: URL
     let oldActor: String
     let username: String
-    let publishToken: String
+    /// The site's publish key. `nil` on a Mac that has never published the site: ``moveState()``
+    /// works without it, and ``siteProblem()`` reports it.
+    let publishToken: String?
     let client: MastodonAccountClient
     let transport: Transport
 
@@ -83,6 +85,7 @@ struct MastodonMoveChecker: Sendable {
         } catch {
             return .siteCannotAcceptFollows("\(error)")
         }
+        guard let publishToken else { return .keyRefused }
         do {
             // Reads the owner-only list of requests. It changes nothing, and answers only when the
             // site holds the same key as the app.

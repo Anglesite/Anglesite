@@ -42,6 +42,8 @@ final class MastodonMoveWorld: @unchecked Sendable {
         var revokeStatus = 200
         /// Accounts found by handle, for a list from a file.
         var webfinger: [String: String] = [:]
+        /// The number of lookups by handle before the connection drops. The site itself still answers.
+        var lookupsBeforeDrop: Int?
     }
 
     private let lock = NSLock()
@@ -73,8 +75,12 @@ final class MastodonMoveWorld: @unchecked Sendable {
 
     var transport: MastodonAccountClient.Transport {
         { request in
-            let (status, body, headers) = self.lock.withLock {
+            let (status, body, headers) = self.lock.withLock { () -> (Int, Data, [String: String]) in
                 self.recorded.append(request)
+                if let left = self.current.lookupsBeforeDrop, request.url?.host != "site.example" {
+                    guard left > 0 else { return (0, Data(), [:]) }
+                    self.current.lookupsBeforeDrop = left - 1
+                }
                 return Self.answer(request, self.current)
             }
             guard status != 0 else { throw URLError(.networkConnectionLost) }

@@ -24,6 +24,10 @@ final class MastodonMoveModelTests {
     private final class Commits: @unchecked Sendable {
         private let lock = NSLock()
         private var recorded: [[String]] = []
+        private var outcome: (succeed: Bool, uncommitted: [String]?) = (true, [])
+        var succeed: Bool { lock.withLock { outcome.succeed } }
+        var uncommitted: [String]? { lock.withLock { outcome.uncommitted } }
+        func fail(leaving paths: [String]?) { lock.withLock { outcome = (false, paths) } }
         var paths: [[String]] { lock.withLock { recorded } }
         func add(_ paths: [String]) { lock.withLock { recorded.append(paths) } }
     }
@@ -63,11 +67,12 @@ final class MastodonMoveModelTests {
         environment.pictureTransport = world.transport
         environment.commit = { [commits] _, paths, _ in
             commits.add(paths)
-            return "abc123"
+            return commits.succeed ? "abc123" : nil
         }
+        environment.uncommitted = { [commits] _ in commits.uncommitted }
         environment.sleep = { if $0 >= MastodonMoveModel.watchPause { throw CancellationError() } }
         environment.now = { [clock] in clock.now }
-        let model = MastodonMoveModel(secretStore: secrets, environment: environment, logCenter: LogCenter())
+        let model = MastodonMoveModel(secretStore: secrets, environment: environment)
         model.configure(site: site, actions: .init(
             signIn: { [around] page in
                 around.signInPages.append(page)
@@ -214,6 +219,62 @@ final class MastodonMoveModelTests {
         model.confirm()
         await model.settled()
         #expect(model.step == .ready)
+    }
+
+    @Test("files that didn't get into the site's history stop the move before the publish", arguments: [
+        ["public/"], ["public/fediverse-picture.png", "src/other.md"], nil,
+    ])
+    func commitFails(leaving uncommitted: [String]?) async {
+        commits.fail(leaving: uncommitted)
+        let model = await ready()
+        #expect(model.step == .review)
+        guard case .notSaved = model.failure else {
+            Issue.record("unexpected failure: \(String(describing: model.failure))")
+            return
+        }
+        #expect(around.publishes == 0)
+    }
+
+    @Test("no commit is fine when there was nothing to commit")
+    func nothingToCommit() async {
+        commits.fail(leaving: ["src/other.md"])
+        let model = await ready()
+        #expect(model.step == .ready)
+        #expect(around.publishes == 1)
+    }
+
+    @Test("on a Mac without the site's key, the move is still seen, and the move page stays closed")
+    func noPublishKey() async throws {
+        _ = await ready()
+        try secrets.delete(account: SecretAccounts.activityPubPublishToken(siteID: "site"))
+        let elsewhere = openSite()
+        await elsewhere.settled()
+        elsewhere.openMovePage()
+        await elsewhere.settled()
+        #expect(elsewhere.failure == .keyRefused)
+        #expect(elsewhere.canPublishAgain)
+        #expect(around.openedPages.isEmpty)
+
+        world.state.movedTo = MastodonMoveWorld.siteActor
+        let afterMove = openSite()
+        await afterMove.settled()
+        #expect(afterMove.step == .following)
+        #expect(afterMove.failure == .keyRefused)
+        #expect(world.follows.isEmpty)
+    }
+
+    @Test("the owner's choices at the review step survive a failed publish and a quit")
+    func choicesSurviveQuit() async {
+        around.publishOutcome = .failed(summary: "Offline.", detail: nil)
+        let model = await connected()
+        model.followsAgain = false
+        model.copiesProfile = false
+        model.confirm()
+        await model.settled()
+        let later = openSite()
+        #expect(later.step == .review)
+        #expect(!later.followsAgain)
+        #expect(!later.copiesProfile)
     }
 
     @Test("someone else's account is refused before its list is read, and the app signs out")

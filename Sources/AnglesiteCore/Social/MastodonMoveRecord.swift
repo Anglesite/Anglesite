@@ -25,6 +25,8 @@ public struct MastodonFollow: Codable, Sendable, Equatable, Identifiable {
     public internal(set) var state: State
     /// When the last follow was sent.
     public internal(set) var sentAt: Date?
+    /// How many times in a row the account's address couldn't be asked for.
+    var failedLookups: Int?
 
     /// The handle, which is unique in one server's list.
     public var id: String { handle }
@@ -106,7 +108,9 @@ public struct MastodonMoveRecord: Codable, Sendable, Equatable {
     /// The old account's name on its own server.
     let username: String
     public internal(set) var profile: MastodonProfile?
-    /// Whether the owner said yes to following the accounts again.
+    /// The owner's two choices at the review step. Until ``stage`` is past ``Stage/review`` they are
+    /// what the step shows, and nobody has said yes to them.
+    public internal(set) var copiesProfile: Bool
     public internal(set) var followsAgain: Bool
     public internal(set) var follows: [MastodonFollow]
     /// The site's followers just before the move, to count the ones it brought.
@@ -116,7 +120,7 @@ public struct MastodonMoveRecord: Codable, Sendable, Equatable {
 
     init(
         stage: Stage = .review, oldHandle: String, oldActor: String, username: String,
-        profile: MastodonProfile? = nil, followsAgain: Bool = false, follows: [MastodonFollow] = [],
+        profile: MastodonProfile? = nil, follows: [MastodonFollow] = [],
         followersBefore: Int? = nil, signOutFailed: Bool = false
     ) {
         self.stage = stage
@@ -124,7 +128,8 @@ public struct MastodonMoveRecord: Codable, Sendable, Equatable {
         self.oldActor = oldActor
         self.username = username
         self.profile = profile
-        self.followsAgain = followsAgain
+        copiesProfile = profile != nil
+        followsAgain = !follows.isEmpty
         self.follows = follows
         self.followersBefore = followersBefore
         self.signOutFailed = signOutFailed
