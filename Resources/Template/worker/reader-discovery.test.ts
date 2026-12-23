@@ -65,6 +65,61 @@ describe("discoverAuthorizationEndpoint", () => {
     );
   });
 
+  describe("from server metadata", () => {
+    /** Serves `pages` by URL; anything else is a 404. */
+    function siteFetch(pages: Record<string, { body: string; type: string; link?: string }>): typeof fetch {
+      return (async (input: RequestInfo | URL) => {
+        const page = pages[input instanceof Request ? input.url : String(input)];
+        if (page === undefined) return new Response("Not Found", { status: 404 });
+        return new Response(page.body, {
+          headers: { "content-type": page.type, ...(page.link ? { link: page.link } : {}) },
+        });
+      }) as unknown as typeof fetch;
+    }
+    const metadataUrl = "https://alice.example/.well-known/oauth-authorization-server";
+    const home = (extra = "") => ({
+      // What BaseLayout.astro renders on every Anglesite site.
+      body: `<html><head><link rel="indieauth-metadata" href="/.well-known/oauth-authorization-server" />${extra}</head></html>`,
+      type: "text/html",
+    });
+    const metadata = (issuer: string) => ({
+      body: JSON.stringify({ issuer, authorization_endpoint: "https://alice.example/authorize" }),
+      type: "application/json",
+    });
+
+    it("finds an Anglesite site's endpoint through its indieauth-metadata link", async () => {
+      const doFetch = siteFetch({ "https://alice.example/": home(), [metadataUrl]: metadata("https://alice.example") });
+      expect(await discoverAuthorizationEndpoint("https://alice.example/", { fetch: doFetch })).toBe(
+        "https://alice.example/authorize",
+      );
+    });
+
+    it("prefers metadata over an authorization_endpoint link", async () => {
+      const doFetch = siteFetch({
+        "https://alice.example/": home('<link rel="authorization_endpoint" href="/old-auth">'),
+        [metadataUrl]: metadata("https://alice.example"),
+      });
+      expect(await discoverAuthorizationEndpoint("https://alice.example/", { fetch: doFetch })).toBe(
+        "https://alice.example/authorize",
+      );
+    });
+
+    it.each(["https://mallory.example", "https://alice.exam"])("ignores metadata issued by %s, and uses the plain link instead", async (issuer) => {
+      const doFetch = siteFetch({
+        "https://alice.example/": home('<link rel="authorization_endpoint" href="/old-auth">'),
+        [metadataUrl]: metadata(issuer),
+      });
+      expect(await discoverAuthorizationEndpoint("https://alice.example/", { fetch: doFetch })).toBe(
+        "https://alice.example/old-auth",
+      );
+    });
+
+    it("returns null when the metadata can't be read and there is no plain link", async () => {
+      const doFetch = siteFetch({ "https://alice.example/": home() });
+      expect(await discoverAuthorizationEndpoint("https://alice.example/", { fetch: doFetch })).toBeNull();
+    });
+  });
+
   it("returns null when no endpoint is declared anywhere", async () => {
     const doFetch = htmlFetch("<html><head></head><body>hello</body></html>");
     expect(await discoverAuthorizationEndpoint("https://alice.example/", { fetch: doFetch })).toBeNull();

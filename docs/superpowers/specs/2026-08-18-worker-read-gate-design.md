@@ -129,6 +129,10 @@ to a subscribed URL. A contact's browser session works immediately; getting
 their feed reader onto the private h-feed (§7) may need a follow-up (e.g. a
 per-contact bearer token/URL) if that turns out to matter in practice.
 
+> **Amended 2026-12-22:** #1571 adds that token. See
+> [`2026-12-22-private-feed-sign-in-design.md`](2026-12-22-private-feed-sign-in-design.md), which
+> also adds the metadata-based discovery that §3 left out.
+
 ## 5. Identity normalization: match `ContactStore.knownMeURLs()` exactly
 
 Per `docs/superpowers/specs/2026-08-18-contacts-allowlist-push-design.md`,
