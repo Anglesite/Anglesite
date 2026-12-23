@@ -93,12 +93,12 @@ struct SocialAddressChangeTests {
             .send(siteID: "s", siteDirectory: site.source, configDirectory: site.config, siteBase: base)
     }
 
-    private func syndicate(_ site: Site, from base: URL) async {
+    private func syndicate(_ site: Site, from base: URL, keyBase: URL? = nil) async {
         let credentials = POSSECredentials(
             mastodon: .init(baseURL: URL(string: "https://mastodon.example")!, accessToken: "token"), bluesky: nil)
         await POSSESyndicationCommand(
             credentials: { _, _ in credentials }, transport: { try site.network.respond($0) }, logCenter: LogCenter()
-        ).syndicate(siteID: "s", siteDirectory: site.source, configDirectory: site.config, siteBase: base)
+        ).syndicate(siteID: "s", siteDirectory: site.source, configDirectory: site.config, siteBase: base, keyBase: keyBase)
     }
 
     @Test("a webmention sent from the old address isn't sent again, and a new post uses the domain")
@@ -134,6 +134,18 @@ struct SocialAddressChangeTests {
         #expect(!post.contains("workers.dev"))
     }
 
+    @Test("a post that the platform accepted but the ledger lost keeps its key at the domain")
+    func syndicationKey() async throws {
+        let site = try makeSite()
+        defer { site.remove() }
+        await syndicate(site, from: oldBase)
+        try FileManager.default.removeItem(at: site.config.appendingPathComponent(POSSESyndicationLog.filename))
+        await syndicate(site, from: newBase, keyBase: oldBase)
+        let keys = site.network.requests.compactMap { $0.value(forHTTPHeaderField: "Idempotency-Key") }
+        #expect(keys.count == 2)
+        #expect(Set(keys).count == 1)
+    }
+
     @Test("a syndicated copy hears from the domain about a post that was syndicated from the old address")
     func backfeed() async throws {
         let site = try makeSite()
@@ -166,6 +178,73 @@ struct SocialAddressChangeTests {
         #expect(site.network.requests.map { $0.url?.absoluteString } == [
             "\(Self.old)/users/site/outbox?skipDelivery=1", "\(Self.domain)/users/site/outbox?skipDelivery=1",
         ])
+    }
+
+    /// Answers for an outbox that already has the post at `page`, on its second page.
+    private func outbox(with page: String, sent: Network) -> ActivityPubOutboxBackfill {
+        ActivityPubOutboxBackfill { request in
+            let url = try #require(request.url)
+            guard request.httpMethod != "POST" else { return try sent.respond(request) }
+            let outbox = "\(Self.domain)/users/site/outbox"
+            let body = switch url.query {
+            case nil: #"{"totalItems":2,"first":"\#(outbox)?page=1"}"#
+            case "page=1": #"{"orderedItems":[{"id":"like","type":"Like","object":"https://friend.example/1"}],"next":"\#(outbox)?page=2"}"#
+            default: #"{"orderedItems":[{"id":"made","type":"Create","object":{"type":"Note","url":"\#(page)"}}],"next":"\#(outbox)?page=2"}"#
+            }
+            return (Data(body.utf8), try #require(
+                HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)))
+        }
+    }
+
+    @Test("a post made through Micropub isn't added again to the outbox that the Worker put it in")
+    func outboxHasMicropubPost() async throws {
+        let site = try makeSite()
+        defer { site.remove() }
+        try site.write("written-by-hand", body: "Hello.")
+        try MicropubContentCommitter.writeSyncState(
+            ["\(Self.domain)/blog/old-post": "src/content/blog/old-post.md"], to: site.config)
+        let command = outbox(with: "\(Self.domain)/blog/old-post?utm_source=fediverse", sent: site.network)
+        let outcomes = await backfill(site, at: newBase, with: command)
+        #expect(outcomes.map(\.canonicalURL) == ["\(Self.domain)/blog/written-by-hand/"])
+        #expect(ActivityPubOutboxLedger.load(from: site.config)?.entries.map(\.activityID).contains("made") == true)
+    }
+
+    @Test("a Micropub post that only the old address's outbox has is added at the domain")
+    func outboxLacksMicropubPost() async throws {
+        let site = try makeSite()
+        defer { site.remove() }
+        try MicropubContentCommitter.writeSyncState(
+            ["\(Self.old)/blog/old-post": "src/content/blog/old-post.md"], to: site.config)
+        let outcomes = await backfill(site, at: newBase, with: outbox(with: "\(Self.domain)/blog/other", sent: site.network))
+        #expect(outcomes.map(\.canonicalURL) == ["\(Self.domain)/blog/old-post/"])
+    }
+
+    @Test("a Micropub post waits for the next publish when the outbox can't be read, and the others don't")
+    func outboxUnreadable() async throws {
+        let site = try makeSite()
+        defer { site.remove() }
+        try site.write("written-by-hand", body: "Hello.")
+        try MicropubContentCommitter.writeSyncState(
+            ["\(Self.domain)/blog/old-post": "src/content/blog/old-post.md"], to: site.config)
+        let unreadable = ActivityPubOutboxBackfill { request in
+            guard request.httpMethod == "POST" else { throw URLError(.timedOut) }
+            return try site.network.respond(request)
+        }
+        let outcomes = await backfill(site, at: newBase, with: unreadable)
+        #expect(outcomes.map(\.canonicalURL) == ["\(Self.domain)/blog/written-by-hand/"])
+    }
+
+    @Test("a domain written with a capital letter isn't taken for a redirect")
+    func outboxHostCase() async throws {
+        let site = try makeSite()
+        defer { site.remove() }
+        let lowercased = ActivityPubOutboxBackfill { request in
+            let url = try #require(request.url.flatMap { URL(string: $0.absoluteString.lowercased()) })
+            return (Data("{}".utf8), try #require(
+                HTTPURLResponse(url: url, statusCode: 201, httpVersion: nil, headerFields: nil)))
+        }
+        let outcomes = await backfill(site, at: try #require(URL(string: "https://Example.com")), with: lowercased)
+        #expect(outcomes.map(\.accepted) == [true])
     }
 
     @Test("a post isn't recorded as in the outbox when the address sent the request to another one")

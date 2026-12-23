@@ -1713,7 +1713,7 @@ final class DeployModel {
                     guard let self else { return }
                     await self.posseCommand.syndicate(
                         siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory,
-                        siteBase: socialAddress
+                        siteBase: socialAddress, keyBase: url
                     )
                 },
                 notifySubscribers: { [weak self] in

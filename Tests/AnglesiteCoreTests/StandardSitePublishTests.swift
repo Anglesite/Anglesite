@@ -453,11 +453,10 @@ struct StandardSitePublishCommandTests {
         #expect(bskyPostRef["uri"] as? String == "at://did:plc:owner/app.bsky.feed.post/anglesite-x")
         #expect(bskyPostRef["cid"] as? String == "bafypostcid")
 
-        // The lookup targets the same rkey POSSE itself derives for this canonical URL/platform.
+        // The lookup targets the post that the ledger names.
         let getRecordRequest = try #require(await stub.requests(path: "/xrpc/com.atproto.repo.getRecord").last)
         let queryItems = URLComponents(url: getRecordRequest.url!, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        let expectedRkey = "anglesite-\(POSSEStableKey.make("site-1\n\(canonicalURL.absoluteURL.absoluteString)\nbluesky"))"
-        #expect(queryItems.contains(URLQueryItem(name: "rkey", value: expectedRkey)))
+        #expect(queryItems.contains(URLQueryItem(name: "rkey", value: "anglesite-x")))
         #expect(queryItems.contains(URLQueryItem(name: "collection", value: "app.bsky.feed.post")))
     }
 

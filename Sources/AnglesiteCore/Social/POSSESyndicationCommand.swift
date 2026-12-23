@@ -43,13 +43,24 @@ public actor POSSESyndicationCommand {
     ///
     /// Never throws: every per-entry failure is logged and skipped, because one broken social
     /// account must not block the rest of the deploy pipeline — the pass is best-effort by design.
-    public func syndicate(siteID: String, siteDirectory: URL, configDirectory: URL, siteBase: URL) async {
+    ///
+    /// - Parameters:
+    ///   - siteID: The site, for its accounts, the log and the serialization.
+    ///   - siteDirectory: The site's `Source/`.
+    ///   - configDirectory: The site's `Config/`, which holds the ledger.
+    ///   - siteBase: The site's address, which each post links to.
+    ///   - keyBase: The address that each post's ``POSSEStableKey`` is made from, `nil` for
+    ///     `siteBase`. Pass one that stays the same when the site gets its own domain (#2680): a
+    ///     platform recognizes a post that it accepted, but that the ledger lost, only by that key.
+    public func syndicate(
+        siteID: String, siteDirectory: URL, configDirectory: URL, siteBase: URL, keyBase: URL? = nil
+    ) async {
         let previous = inFlight[siteID]?.task
         let id = UUID()
         let task = Task<Void, Never> { [weak self] in
             _ = await previous?.value
             await self?.perform(siteID: siteID, siteDirectory: siteDirectory,
-                                configDirectory: configDirectory, siteBase: siteBase)
+                                configDirectory: configDirectory, siteBase: siteBase, keyBase: keyBase ?? siteBase)
         }
         inFlight[siteID] = InFlight(id: id, task: task)
         await task.value
@@ -60,7 +71,9 @@ public actor POSSESyndicationCommand {
         }
     }
 
-    private func perform(siteID: String, siteDirectory: URL, configDirectory: URL, siteBase: URL) async {
+    private func perform(
+        siteID: String, siteDirectory: URL, configDirectory: URL, siteBase: URL, keyBase: URL
+    ) async {
         let source = "posse:\(siteID)"
         let plan: SocialPublishPlan.Plan
         do {
@@ -114,7 +127,8 @@ public actor POSSESyndicationCommand {
                 guard !ledger.contains(canonicalURL: entry.canonicalURL, platform: platform) else { continue }
 
                 let syndicationURL: URL
-                let stableKey = POSSEStableKey.make("\(siteID)\n\(entry.canonicalURL.absoluteString)\n\(platform)")
+                let keyURL = SiteAddress.page(entry.canonicalURL, on: keyBase)
+                let stableKey = POSSEStableKey.make("\(siteID)\n\(keyURL.absoluteString)\n\(platform)")
                 do {
                     switch platform {
                     case "mastodon":
