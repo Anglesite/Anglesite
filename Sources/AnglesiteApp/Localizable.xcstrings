@@ -1588,7 +1588,7 @@
     "Anglesite uses this access to keep your website's files on GitHub: it creates a private repository for the site, saves each change there, publishes it with GitHub Pages when you choose that, and shows GitHub's security reports for it. GitHub asks for access to all your repositories so Anglesite can create new ones for your sites; Anglesite only changes the repositories it creates. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ Advanced ▸ Credentials." : {
 
     },
-    "Anglesite uses this access to put your website online, connect its address and email, protect it, show its visitor numbers, report its errors, and keep a copy of its files in your Cloudflare account when you ask for one. Anglesite buys nothing unless you approve the price first. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ Advanced ▸ Credentials." : {
+    "Anglesite uses this access to put your website online, connect its address and email, protect it, show its visitor numbers, report its errors, keep a copy of its files in your Cloudflare account when you ask for one, and run the assistant on Cloudflare if you choose that model. Anglesite buys nothing unless you approve the price first. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ Advanced ▸ Credentials." : {
 
     },
     "Anglesite will no longer be able to publish your sites, manage their addresses and email, or back up a site kept on Cloudflare until you sign in to Cloudflare again." : {
@@ -2083,6 +2083,12 @@
 
     },
     "CMS Mode Not Available" : {
+
+    },
+    "Cloudflare Workers AI" : {
+
+    },
+    "Cloudflare's assistant is busy." : {
 
     },
     "Campaign" : {
@@ -4389,6 +4395,9 @@
     "It shows something meant only for your contacts." : {
 
     },
+    "It starts again at midnight UTC. Until then, you can choose another model in Settings." : {
+
+    },
     "It stays where it is. Show Details has the address." : {
 
     },
@@ -5562,6 +5571,9 @@
     "Other Mac" : {
 
     },
+    "Other Models" : {
+
+    },
     "Other Options" : {
 
     },
@@ -6439,6 +6451,9 @@
 
     },
     "Runs one read-only check of the live preview in Safari — console errors, failed network requests, a page-content summary, and a screenshot. It never changes your site." : {
+
+    },
+    "See Workers AI Prices" : {
 
     },
     "Runtime host" : {
@@ -8071,6 +8086,9 @@
     "Use a design file" : {
 
     },
+    "Use a model from another company, one you run yourself, or an agent." : {
+
+    },
     "Use GitHub Instead…" : {
 
     },
@@ -8455,6 +8473,9 @@
     "While Custom Endpoint is the active model, your chat messages, the recent conversation, and the text of the page you're editing are sent to this server with every request — they leave this Mac unless the server is one you run here. Choose a provider you trust with your site's content." : {
 
     },
+    "While Workers AI is the active model, your chat messages, the recent conversation, and the text of the page you're editing leave this Mac and go to Cloudflare with every request." : {
+
+    },
     "While you're signed in, Anglesite uses the sign-in, not the personal access token below." : {
 
     },
@@ -8477,6 +8498,9 @@
 
     },
     "Words or phrases to avoid" : {
+
+    },
+    "Workers AI uses your Cloudflare sign-in and includes a free amount each day. On Cloudflare's free plan, the assistant stops when that is used up and starts again the next day. On the Workers Paid plan, Cloudflare then charges $0.011 for each 1,000 neurons, its unit of use." : {
 
     },
     "Workers Paid" : {
@@ -8555,6 +8579,9 @@
 
     },
     "You signed in to another account than “%@”." : {
+
+    },
+    "You've used today's free Workers AI amount." : {
 
     },
     "Your account's own sign-in page opens. Anglesite can then create posts, manage your site's Standard.site records, and upload their images. It can't read your messages, or change your profile, your follows, or posts you already made. The sign-in stays on this Mac, and Bluesky asks you to sign in again about every two weeks." : {
