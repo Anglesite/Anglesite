@@ -96,12 +96,12 @@ struct PodmanContainerControlTests {
         /// A `slowPull` takes 20 seconds, and records it when it is told to stop before that. It
         /// waits in short steps because `Process` sees a child's exit only once the child's own
         /// children are gone too.
-        init(exists: Int, pull: Int = 0, pullError: String = "", slowPull: Bool = false) throws {
+        init(exists: Int, pull: Int = 0, pullError: String = "", slowPull: Bool = false) async throws {
             directory = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
                 .appendingPathComponent("fake-podman-\(UUID().uuidString)", isDirectory: true)
             try FileManager.default.createDirectory(
                 at: directory.appendingPathComponent("Source/.git", isDirectory: true), withIntermediateDirectories: true)
-            try """
+            let script = """
                 #!/bin/sh
                 echo "$*" >> '\(directory.path)/calls'
                 case "$1" in
@@ -113,8 +113,15 @@ struct PodmanContainerControlTests {
                         exit \(pull) ;;
                     *) echo 'Error: test stop' >&2; exit 125 ;;
                 esac
-                """.write(to: executable, atomically: true, encoding: .utf8)
-            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
+                """
+            // `sh` writes the file, not this process: a child that another test starts meanwhile
+            // would inherit the open file, and Linux refuses to run a file that is open for
+            // writing ("Text file busy").
+            let written = try await ProcessSupervisor().run(
+                source: "test", executable: URL(fileURLWithPath: "/bin/sh"),
+                arguments: ["-c", #"printf '%s\n' "$2" > "$1" && chmod 755 "$1""#, "sh", executable.path, script],
+                logCenter: LogCenter())
+            try #require(written.exitCode == 0, "\(written.stderr)")
         }
 
         /// The first two words of each recorded call.
@@ -147,7 +154,7 @@ struct PodmanContainerControlTests {
 
     @Test("the first start downloads the pinned image, says so, and then boots")
     func firstStartDownloads() async throws {
-        let podman = try FakePodman(exists: 1)
+        let podman = try await FakePodman(exists: 1)
         defer { podman.remove() }
         let result = await Self.start(podman)
         #expect(try podman.calls() == ["image exists", "pull \(Self.pinned)", "run -d"])
@@ -156,7 +163,7 @@ struct PodmanContainerControlTests {
 
     @Test("later starts don't download again")
     func laterStartsDoNotDownload() async throws {
-        let podman = try FakePodman(exists: 0)
+        let podman = try await FakePodman(exists: 0)
         defer { podman.remove() }
         let result = await Self.start(podman)
         #expect(try podman.calls() == ["image exists", "run -d"])
@@ -165,15 +172,16 @@ struct PodmanContainerControlTests {
 
     @Test("a developer's local image is never looked for on a registry")
     func localImageIsNeverDownloaded() async throws {
-        let podman = try FakePodman(exists: 1)
+        let podman = try await FakePodman(exists: 1)
         defer { podman.remove() }
-        _ = await Self.start(podman, image: PodmanContainerControl.localImage)
+        let result = await Self.start(podman, image: PodmanContainerControl.localImage)
+        #expect(result.error == .bootFailed("podman run failed (exit 125): Error: test stop\n"))
         #expect(try podman.calls() == ["run -d"])
     }
 
     @Test("a failed download stops the start with its own error, and ends the download signal")
     func failedDownload() async throws {
-        let podman = try FakePodman(exists: 1, pull: 125, pullError: "dial tcp: lookup ghcr.io: no such host")
+        let podman = try await FakePodman(exists: 1, pull: 125, pullError: "dial tcp: lookup ghcr.io: no such host")
         defer { podman.remove() }
         let result = await Self.start(podman)
         #expect(try podman.calls() == ["image exists", "pull \(Self.pinned)"])
@@ -187,7 +195,7 @@ struct PodmanContainerControlTests {
 
     @Test("cancelling the start stops podman's download and boots nothing")
     func cancelStopsTheDownload() async throws {
-        let podman = try FakePodman(exists: 1, slowPull: true)
+        let podman = try await FakePodman(exists: 1, slowPull: true)
         defer { podman.remove() }
         let (downloads, continuation) = AsyncStream<Bool>.makeStream()
         let control = PodmanContainerControl(
@@ -205,7 +213,7 @@ struct PodmanContainerControlTests {
 
     @Test("podman failing to look for the image isn't read as \"not downloaded yet\"")
     func brokenPodman() async throws {
-        let podman = try FakePodman(exists: 125)
+        let podman = try await FakePodman(exists: 125)
         defer { podman.remove() }
         let result = await Self.start(podman)
         #expect(try podman.calls() == ["image exists"])
@@ -214,7 +222,7 @@ struct PodmanContainerControlTests {
 
     @Test("a missing podman is reported before any download")
     func missingPodman() async throws {
-        let podman = try FakePodman(exists: 0)
+        let podman = try await FakePodman(exists: 0)
         defer { podman.remove() }
         try FileManager.default.removeItem(at: podman.executable)
         let result = await Self.start(podman)
