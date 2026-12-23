@@ -20,9 +20,6 @@ public struct SitePublishDetails: Sendable, Equatable {
     public let apIcon: String?
     /// The site's "Moved From" list. See ``MovedFromAccounts``.
     public let alsoKnownAs: [String]
-    /// Whether the owner already confirmed that inbound Webmention and WebSub need the Workers
-    /// Paid plan (`SiteSettings.webmentionReceivePaidPlanAcknowledged`).
-    public let acknowledgesPaidPlan: Bool
     /// `SiteSettings.inboxCaptureEnabled`.
     public let inboxCaptureEnabled: Bool
     /// See ``DeployCoordinator/resolveInboxForwardEmail(sourceDirectory:)``.
@@ -44,7 +41,6 @@ public struct SitePublishDetails: Sendable, Equatable {
         apUsername = DeployCoordinator.resolveActivityPubUsername(siteDirectory: siteDirectory)
         apIcon = DeployCoordinator.resolveActivityPubIcon(siteDirectory: siteDirectory)
         alsoKnownAs = MovedFromAccounts.load(siteDirectory: siteDirectory)
-        acknowledgesPaidPlan = settings.webmentionReceivePaidPlanAcknowledged ?? false
         inboxCaptureEnabled = settings.inboxCaptureEnabled ?? false
         inboxForwardEmail = DeployCoordinator.resolveInboxForwardEmail(sourceDirectory: siteDirectory)
         isHostedCommunity = DeployCoordinator.resolveIsHostedCommunity(siteDirectory: siteDirectory)
@@ -90,7 +86,6 @@ extension SocialWorkerProvisionCommand {
             apUsername: details.apUsername,
             apIcon: details.apIcon,
             alsoKnownAs: details.alsoKnownAs,
-            acknowledgesPaidPlan: details.acknowledgesPaidPlan,
             wellKnownDynamicClaims: wellKnownDynamicClaims,
             inboxCaptureEnabled: details.inboxCaptureEnabled,
             inboxForwardEmail: details.inboxForwardEmail,

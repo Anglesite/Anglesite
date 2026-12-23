@@ -43,6 +43,11 @@ struct PlistEditorView: View {
     @State private var selectedTab: SettingsTab = .website
     @State private var showingCustomAnalyticsHelp = false
     @State private var showingUTMCodesSheet = false
+    /// Whether the owner opened or closed Other Hosts. `nil` until they do: the group is then open
+    /// only for a site that already publishes somewhere other than Cloudflare.
+    @State private var showsOtherHosts: Bool?
+    /// The same for Other Analytics: open by itself only for a site that already has custom code.
+    @State private var showsOtherAnalytics: Bool?
     @State private var isConfirmingEnablePVR = false
     @State private var isConfirmingEnablePVRForConfiguredRepo = false
     @FocusState private var titleFocused: Bool
@@ -446,31 +451,68 @@ struct PlistEditorView: View {
                     Text("Publishes To")
                         .frame(minWidth: 160, alignment: .leading)
                         .padding(.top, 3)
-                    VStack(alignment: .leading, spacing: 2) {
-                        // `labelsHidden` hides the title visually (the grid's own leading cell is
-                        // the visible label) while keeping it as the control's accessibility
-                        // label, same as the analytics toggle above.
-                        Picker("Publishes To", selection: deployTargetBinding) {
-                            ForEach(DeployTargetSelection.selectableIDs, id: \.self) { id in
-                                Text(Self.deployTargetName(id)).tag(id)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(Self.deployTargetName(model.deployTargetID))
+                            .padding(.top, 3)
+                        // Cloudflare is the host Anglesite offers first; any other is behind a
+                        // disclosure (#2658, "Cloudflare first").
+                        DisclosureGroup("Other Hosts", isExpanded: otherHostsExpanded) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                // `labelsHidden` hides the title visually (the grid's own leading
+                                // cell is the visible label) while keeping it as the control's
+                                // accessibility label, same as the analytics toggle below.
+                                Picker("Publishes To", selection: deployTargetBinding) {
+                                    ForEach(DeployTargetSelection.selectableIDs, id: \.self) { id in
+                                        Text(Self.deployTargetName(id)).tag(id)
+                                    }
+                                }
+                                .labelsHidden()
+                                .frame(minWidth: 220, alignment: .leading)
+                                Text("The host your next publish goes to. Whatever you published before stays online until you publish again. GitHub Pages publishes with the GitHub token in Settings → Advanced → Credentials.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
+                            .padding(.top, 4)
                         }
-                        .labelsHidden()
-                        .frame(minWidth: 220, alignment: .leading)
-                        Text("The host your next publish goes to. Whatever you published before stays online until you publish again. GitHub Pages publishes with the GitHub token in Settings → Advanced → Credentials.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
         }
     }
 
+    private var otherHostsExpanded: Binding<Bool> {
+        Binding(
+            get: { showsOtherHosts ?? (model.deployTargetID != CloudflareDeployTarget.id) },
+            set: { showsOtherHosts = $0 })
+    }
+
+    private var otherAnalyticsExpanded: Binding<Bool> {
+        Binding(
+            get: { showsOtherAnalytics ?? !model.analyticsSettings.customHeadTag.isEmpty },
+            set: { showsOtherAnalytics = $0 })
+    }
+
+    private var customHeadTagBinding: Binding<String> {
+        Binding(
+            get: { model.analyticsSettings.customHeadTag },
+            set: {
+                // Deleting the code to paste new code must not close the box being typed in.
+                showsOtherAnalytics = true
+                model.analyticsSettings.customHeadTag = $0
+            })
+    }
+
     /// The picker's selection — reads the normalized identifier the model loaded, writes through
     /// `setDeployTarget` so the choice persists to `anglesite.json` the moment it's made.
     private var deployTargetBinding: Binding<String> {
-        Binding(get: { model.deployTargetID }, set: { model.setDeployTarget($0) })
+        Binding(
+            get: { model.deployTargetID },
+            set: {
+                // Going back to Cloudflare must not close the group under the pointer.
+                showsOtherHosts = true
+                model.setDeployTarget($0)
+            })
     }
 
     /// The owner-facing name of a deploy target. Product names, so they read the same in every
@@ -507,30 +549,35 @@ struct PlistEditorView: View {
                             }
                         }
                     }
-                    GridRow(alignment: .top) {
-                        HStack(spacing: 6) {
-                            Text("Custom")
-                            Button {
-                                showingCustomAnalyticsHelp = true
-                            } label: {
-                                Label("About custom analytics", systemImage: "questionmark.circle")
-                                    .labelStyle(.iconOnly)
-                                    .minimumHitRegion()
+                }
+                DisclosureGroup("Other Analytics", isExpanded: otherAnalyticsExpanded) {
+                    Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
+                        GridRow(alignment: .top) {
+                            HStack(spacing: 6) {
+                                Text("Custom")
+                                Button {
+                                    showingCustomAnalyticsHelp = true
+                                } label: {
+                                    Label("About custom analytics", systemImage: "questionmark.circle")
+                                        .labelStyle(.iconOnly)
+                                        .minimumHitRegion()
+                                }
+                                .buttonStyle(.plain)
+                                .help("About custom analytics")
                             }
-                            .buttonStyle(.plain)
-                            .help("About custom analytics")
-                        }
-                        .frame(minWidth: 160, alignment: .leading)
-                        .padding(.top, 4)
-                        HTMLSnippetEditor(text: $model.analyticsSettings.customHeadTag) {
-                            Task { await model.saveAnalytics() }
-                        }
-                            .frame(minWidth: 360, minHeight: 90)
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 6)
-                                    .stroke(customAnalyticsMessage == nil ? Color.secondary.opacity(0.25) : Color.orange)
+                            .frame(minWidth: 160, alignment: .leading)
+                            .padding(.top, 4)
+                            HTMLSnippetEditor(text: customHeadTagBinding) {
+                                Task { await model.saveAnalytics() }
                             }
+                                .frame(minWidth: 360, minHeight: 90)
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 6)
+                                        .stroke(customAnalyticsMessage == nil ? Color.secondary.opacity(0.25) : Color.orange)
+                                }
+                        }
                     }
+                    .padding(.top, 4)
                 }
                 .textFieldStyle(.roundedBorder)
             }

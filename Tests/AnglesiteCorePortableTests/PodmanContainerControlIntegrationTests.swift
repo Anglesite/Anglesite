@@ -16,6 +16,7 @@
 #if canImport(Glibc)
 import Testing
 import Foundation
+import Synchronization
 // URLSession/HTTPURLResponse live in FoundationNetworking on non-Darwin platforms
 // (swift-corelibs-foundation); this file only ever builds on Glibc (see the gate above), but
 // matches the rest of the codebase's canImport-gated form rather than an unconditional import.
@@ -116,6 +117,64 @@ struct PodmanContainerControlIntegrationTests {
         await #expect(throws: LocalContainerError.self) {
             _ = try await control.start(siteID: "integration-nongit", sourceRepo: dir, ref: "HEAD") { _, _ in }
         }
+    }
+
+    /// The one test that uses the real image: run it before a Linux release, after pinning a new
+    /// digest (`container/README.md` ▸ "One digest per app release"), with
+    /// `ANGLESITE_PODMAN_PINNED_IMAGE_TEST=1`. It proves the pinned image downloads and holds
+    /// everything at the paths `defaultAstroCommand`/`defaultMCPCommand` expect. Set
+    /// `ANGLESITE_DEV_IMAGE` as well to try an image before pinning it.
+    @Test(
+        "the image this build pins downloads, and serves a template site and its edit service",
+        .enabled(if: ProcessInfo.processInfo.environment["ANGLESITE_PODMAN_PINNED_IMAGE_TEST"] == "1",
+                 "downloads the real image — set ANGLESITE_PODMAN_PINNED_IMAGE_TEST=1 to opt in")
+    )
+    func pinnedImageServesATemplateSite() async throws {
+        let image = PodmanContainerControl.defaultImage()
+        let supervisor = ProcessSupervisor()
+        // Forget an earlier download, so this covers the first start.
+        _ = try await supervisor.run(
+            source: "test", executable: URL(fileURLWithPath: "/usr/bin/podman"), arguments: ["rmi", image])
+
+        let site = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("anglesite-pinned-image-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: site) }
+        let template = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Resources/Template", isDirectory: true)
+        try FileManager.default.copyItem(at: template, to: site)
+        for args in [
+            ["init", "-q"], ["add", "-A"],
+            ["-c", "user.email=test@example.com", "-c", "user.name=Test", "commit", "-q", "-m", "initial"],
+        ] {
+            let result = try await supervisor.run(
+                source: "test", executable: URL(fileURLWithPath: "/usr/bin/git"), arguments: args,
+                currentDirectoryURL: site)
+            try #require(result.exitCode == 0, "git \(args) failed: \(result.stderr)")
+        }
+
+        let downloads = Mutex<[Bool]>([])
+        let control = PodmanContainerControl(
+            onImageDownload: { downloading in downloads.withLock { $0.append(downloading) } })
+        let siteID = "pinned-\(UUID().uuidString)"
+        let output = Mutex<[String]>([])
+        let session = try await control.start(siteID: siteID, sourceRepo: site, ref: "HEAD") { line, _ in
+            output.withLock { $0.append(line) }
+        }
+        #expect(downloads.withLock { $0 } == [true, false])
+
+        let (page, response) = try await URLSession.shared.data(from: session.previewURL)
+        #expect((response as? HTTPURLResponse)?.statusCode == 200)
+        #expect(String(decoding: page, as: UTF8.self).contains("<html"))
+
+        // The template's own lockfile matches the image's baked one, so nothing is installed.
+        // A miss here means the image is older than the template: still works, but starts slowly.
+        #expect(output.withLock { $0.contains { $0.contains("zero install") } })
+
+        let mcp = MCPClient(supervisor: supervisor)
+        try await mcp.connect(httpEndpoint: session.mcpURL)
+        await mcp.stop()
+        try await control.stop(siteID: siteID)
     }
 }
 #endif

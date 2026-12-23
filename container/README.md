@@ -13,11 +13,11 @@ For the full build → vendor → verify loop (including the kernel/initfs lock
 bump and which builder script applies to which runtime), see
 [`docs/container-image-vendoring.md`](../docs/container-image-vendoring.md).
 
-This directory is retained for the Cloudflare Sandbox / remote-runtime image
-pipeline from issue [#62](https://github.com/Anglesite/Anglesite/issues/62):
-a canonical dev-server image plus the Cloudflare-specific wrapper
-[`Dockerfile.cloudflare`](Dockerfile.cloudflare). It is future-facing for
-`RemoteSandboxSiteRuntime` / iOS and spike work, not the source of
+This directory builds the one image Anglesite publishes. Two things run it: the
+Cloudflare Sandbox / remote runtime (issue [#62](https://github.com/Anglesite/Anglesite/issues/62),
+through the wrapper [`Dockerfile.cloudflare`](Dockerfile.cloudflare)) and the packaged
+Linux app, which downloads it the first time it starts a preview
+([#1291](https://github.com/Anglesite/Anglesite/issues/1291)). It is not the source of
 `Resources/container-image/`.
 
 Original design intent: one behavior-defining OCI image, with substrate-specific
@@ -28,6 +28,8 @@ inside the Linux container so the dev server behaves consistently:
 |---|---|
 | **Apple Containerization** (local macOS) | `../Containers/anglesite-dev/`, vendored into the app bundle |
 | **Cloudflare Sandbox** (remote / iOS) | this directory, extended via [`Dockerfile.cloudflare`](Dockerfile.cloudflare) |
+| **Podman** (packaged Linux app) | this directory, downloaded by digest (`LinuxDevImagePin.swift`) |
+| **Podman** (Linux developer build) | `../Containers/anglesite-dev/`, built by `../scripts/build-podman-image.sh` |
 
 This realizes the [design doc](../docs/specs/2026-05-30-cloudflare-sandbox-dev-server-design.md) §0 ("platform-split, one container image") and answers follow-up **Q-D** (image distribution).
 
@@ -39,9 +41,9 @@ This realizes the [design doc](../docs/specs/2026-05-30-cloudflare-sandbox-dev-s
 - **The MCP sidecar runtime** — `server/*.mjs` plus its production deps, baked at `/opt/anglesite/mcp-sidecar` (`ANGLESITE_MCP_ENTRY`).
 - **`tini`** as PID 1 for signal/zombie reaping.
 
-Defaults to **`linux/arm64`** for historical/local builds. Cloudflare Sandbox is
-currently **`linux/amd64`**, so build with `PLATFORM=linux/amd64` or push a
-multi-arch manifest when exercising this remote path.
+A local build defaults to **`linux/arm64`**. `--push` defaults to **both
+`linux/amd64` and `linux/arm64`**, because Cloudflare Sandbox is amd64-only and
+Linux desktops are either.
 
 ## Pre-baked dependencies (skip `npm ci` on cold start)
 
@@ -97,18 +99,41 @@ This keeps the *behavior-defining* layers (Node, git, Astro toolchain, MCP sidec
 ### Pinning the digest
 
 `Dockerfile.cloudflare`'s `ARG CANONICAL_IMAGE` default starts out on a floating
-tag (`ghcr.io/anglesite/anglesite-devserver:dev`). To pin it by digest (#1644):
+tag (`ghcr.io/anglesite/anglesite-devserver:dev`), and the Linux app starts out with
+no pin at all. To pin both by digest (#1644, #1291):
 
 ```sh
 # 1. Build and push the canonical image; this also writes the resulting
 #    "repo@sha256:..." reference to container/CANONICAL_IMAGE_DIGEST.
 scripts/build-container-image.sh --push
 
-# 2. Rewrite Dockerfile.cloudflare's ARG CANONICAL_IMAGE from that file.
+# 2. Rewrite Dockerfile.cloudflare's ARG CANONICAL_IMAGE and LinuxDevImagePin.swift
+#    from that file.
 scripts/pin-cloudflare-canonical-image.sh
 ```
 
-Review the diff to both files and commit them together. This is a manual,
+Review the diff to all three files and commit them together. This is a manual,
 two-step flow on purpose — it isn't run automatically in CI or on every
 canonical-image rebuild (see #1644's non-goals); re-run it when the pin
 drifts enough to matter.
+
+### One digest per app release
+
+Each release of the Linux app runs exactly one image: the digest compiled into it
+from `LinuxDevImagePin.swift` (owner decision, 2026-12-22, #1291). There is no
+"latest" for the app to follow, so an image can't change under a released app, and
+a new image reaches people only with a new release. To prepare a Linux release:
+
+1. Run the two steps above, with `ANGLESITE_SIDECAR_SRC` at the sidecar release this
+   app version ships with, and commit the result.
+2. Run `scripts/pin-cloudflare-canonical-image.sh --verify-public`. It fails unless
+   anyone can download the pinned image, for both amd64 and arm64. A new GitHub
+   package starts out **private**: after the very first push, make it public in the
+   package's settings.
+3. On a Linux computer with podman, run the real image once:
+   `ANGLESITE_PODMAN_PINNED_IMAGE_TEST=1 swift test --filter pinnedImageServesATemplateSite`.
+
+Never delete a pushed version that a release pins, because that release's new users
+could no longer start a preview. Each push gets its own `app-<commit>-<time>` tag, so a
+clean-up of untagged versions leaves them alone. An update downloads the new image
+and leaves the old one in the owner's podman storage.

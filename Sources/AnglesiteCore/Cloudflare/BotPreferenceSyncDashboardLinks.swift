@@ -6,17 +6,16 @@ import Foundation
 /// `WorkerDashboardLinks` — so the app never needs to know the account or zone name, only that a
 /// zone exists.
 ///
-/// **Provisional path.** Cloudflare's Bot Preference Sync blog post doesn't name the exact
-/// dashboard settings location — the feature isn't GA yet ("keep an eye on our changelog for
-/// availability"). `security/settings` is a best guess. A wrong path degrades to the zone
-/// overview (one more click), never a dead end — same resilience `WorkerDashboardLinks` documents
-/// for its own paths. Fix here, in one place, once Cloudflare documents the real path — tracked
-/// in #1627.
+/// Cloudflare documents this exact link for the setting (#1627, read 2026-12-22):
+/// <https://developers.cloudflare.com/bots/additional-configurations/managed-robots-txt/>.
+/// The link opens Security ▸ Settings, not the setting itself. From there the owner filters by
+/// "Bot traffic", opens "AI Crawler and Agent access policies" (named "Configure AI bot policies"
+/// before 2026-11-04) and turns on "Enable Bot Preference Sync". `ContentLicensingTab` spells out
+/// those steps, so update its text when Cloudflare renames them again.
 public enum BotPreferenceSyncDashboardLinks {
     /// `zoneID` isn't interpolated today (the `:zone` placeholder is filled in by the dashboard
     /// itself from account context), but is part of the signature so a future path that does need
-    /// it — a per-zone deep link Cloudflare hasn't documented yet — doesn't require a call-site
-    /// change.
+    /// it (a deep link straight to the policies, say) doesn't require a call-site change.
     public static func settingsURL(zoneID: String) -> URL {
         URL(string: "https://dash.cloudflare.com/?to=/:account/:zone/security/settings")!
     }

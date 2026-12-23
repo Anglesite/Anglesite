@@ -19,8 +19,10 @@ public actor MarkdownForAgentsCommand {
         /// next deploy, same as `CustomDomainAttachCommand.Result.notConnected`.
         case zoneNotFound(hostname: String)
         /// The Cloudflare API call failed (network, auth, or a plan that doesn't carry this
-        /// feature) — logged, not fatal.
-        case failed(hostname: String)
+        /// feature) — logged, not fatal. `enabling` says which way the call went: `false` means
+        /// the owner opted out and turning the setting off failed, so it may still be on. The
+        /// marker is only written on success, so the next deploy retries either way.
+        case failed(hostname: String, enabling: Bool)
     }
 
     /// `.site-config` key recording the last hostname:state this command successfully wrote to
@@ -80,7 +82,7 @@ public actor MarkdownForAgentsCommand {
             await LogCenter.shared.append(
                 source: source, stream: .stderr,
                 text: "couldn't set Markdown for Agents (\(enabled ? "on" : "off")) for \(hostname): \(error)")
-            return .failed(hostname: hostname)
+            return .failed(hostname: hostname, enabling: enabled)
         }
     }
 

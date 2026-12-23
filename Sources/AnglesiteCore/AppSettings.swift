@@ -80,6 +80,8 @@ public final class AppSettings: @unchecked Sendable {
         public static let activeAssistantBackend = "anglesite.activeAssistantBackend"
         /// Backs ``AppSettings/communitySearchInstance``.
         public static let communitySearchInstance = "anglesite.communitySearchInstance"
+        /// Backs ``AppSettings/siteCopyHost`` (#1266).
+        public static let siteCopyHost = "anglesite.siteCopyHost"
         /// Backs ``AppSettings/externalLLMBaseURL`` (#1482).
         public static let externalLLMBaseURL = "anglesite.externalLLM.baseURL"
         /// Backs ``AppSettings/externalLLMModel`` (#1482).
@@ -302,9 +304,10 @@ public final class AppSettings: @unchecked Sendable {
     }
 
     /// Opt-in toggle (Settings → Advanced) that reveals the "Bot blocklist managed by" control in
-    /// Content Licensing. Off by default: Cloudflare's Bot Preference Sync isn't GA yet and its
-    /// dashboard settings path isn't documented (docs/superpowers/specs/2026-08-23-bot-preference-sync-design.md).
-    /// See #1627 for flipping this default once Cloudflare ships.
+    /// Content Licensing. Off by default: Cloudflare now documents Bot Preference Sync and its
+    /// dashboard path, but its changelog has not announced general availability, and nobody has
+    /// checked the flow on a live site yet (docs/superpowers/specs/2026-08-23-bot-preference-sync-design.md).
+    /// See #1627 for flipping this default.
     public var botPreferenceSyncUIEnabled: Bool {
         get { defaults.bool(forKey: Key.botPreferenceSyncUIEnabled) }
         set { defaults.set(newValue, forKey: Key.botPreferenceSyncUIEnabled) }
@@ -342,6 +345,14 @@ public final class AppSettings: @unchecked Sendable {
             return (stored?.isEmpty == false ? stored : nil) ?? CommunitySearchClient.defaultInstance
         }
         set { defaults.set(newValue, forKey: Key.communitySearchInstance) }
+    }
+
+    /// Where a site's private copy goes when the owner first keeps one: Cloudflare unless they
+    /// chose GitHub in Settings ▸ Advanced (owner decision, Dec 22, 2026, #1266). Never moves a
+    /// site that already has a copy; its `origin` decides.
+    public var siteCopyHost: RepoHost {
+        get { defaults.string(forKey: Key.siteCopyHost).flatMap(RepoHost.init(rawValue:)) ?? .cloudflareArtifacts }
+        set { defaults.set(newValue.rawValue, forKey: Key.siteCopyHost) }
     }
 
     /// Base URL of the user-configured OpenAI-compatible endpoint (#1482) — `nil` until set.

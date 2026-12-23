@@ -229,11 +229,10 @@ final class PlistEditorModel {
     private let repoSecurity: any RepoSecurityReading & RepoSecurityWriting
     private let gitRunner: BackupCommand.GitRunner
     private let githubToken: @Sendable () throws -> String?
-    /// Commits `redirects.json`/`utm-codes.json`/`licensing.json` after `saveRedirects`/
-    /// `saveUTMCodes`/`saveLicensing` write them (#1874) — the same stage-and-commit seam
-    /// `PageMetadataModel`/`TypedEntryEditorModel` use, injectable so tests observe (or fail) the
-    /// commit without a real repo.
-    private let gitCommit: NativeContentOperations.GitCommit
+    /// Commits each setting the build reads right after its files are written (#1874, #2630),
+    /// because a publish leaves out what isn't committed. Injectable through `init`'s
+    /// `commitSettings` so tests observe (or fail) the commit without a real repo.
+    private let commitSettings: SettingsCommitter
 
     // MARK: - Workers tab (#710)
 
@@ -400,7 +399,7 @@ final class PlistEditorModel {
          onTypographyChanged: @escaping () -> Void = {},
          accountResolverTransport: @escaping CommunityActorResolver.Transport
              = CommunityActorResolver.defaultTransport,
-         gitCommit: @escaping NativeContentOperations.GitCommit = NativeContentOperations.processGitCommit) {
+         commitSettings: SettingsCommitter.Commit? = nil) {
         self.file = file
         self.initialWebsiteTitle = websiteTitle
         self.sourceDirectory = sourceDirectory
@@ -438,7 +437,7 @@ final class PlistEditorModel {
         self.onOpenDependencyFix = onOpenDependencyFix
         self.onTypographyChanged = onTypographyChanged
         self.accountResolverTransport = accountResolverTransport
-        self.gitCommit = gitCommit
+        self.commitSettings = SettingsCommitter(sourceDirectory: sourceDirectory, commit: commitSettings)
         self.hasWebsiteIcons = WebsiteIconInstaller.hasInstalledIcons(in: sourceDirectory)
     }
 
@@ -578,6 +577,7 @@ final class PlistEditorModel {
     }
 
     func flushBeforeLeaving() async -> Bool {
+        await commitSettings.settled()
         if isDirty {
             let url = file.url
             let known = lastModified
@@ -653,6 +653,7 @@ final class PlistEditorModel {
                 try WebsiteIconInstaller.install(from: imageURL, siteName: siteName, siteDirectory: sourceDirectory)
             }.value
             hasWebsiteIcons = true
+            await commitSettings(WebsiteIconAsset.installedRelativePaths, "anglesite: update website icons").value
         } catch {
             iconFailure = OwnerFacingCopy.failure(
                 String(localized: "Anglesite couldn't make website icons from that image."),
@@ -715,6 +716,9 @@ final class PlistEditorModel {
                 try WebsiteAnalyticsAsset.install(settings, siteDirectory: sourceDirectory)
             }.value
             savedAnalyticsSettings = settings
+            await commitSettings(
+                [WebsiteAnalyticsAsset.layoutRelativePath, WebsiteAnalyticsAsset.configRelativePath],
+                "anglesite: update analytics").value
             return true
         } catch {
             analyticsFailure = OwnerFacingCopy.failure(
@@ -754,7 +758,7 @@ final class PlistEditorModel {
                 try RedirectsStore(sourceDirectory: sourceDirectory).save(entries)
             }.value
             savedRedirectEntries = entries
-            _ = await gitCommit(sourceDirectory, "redirects.json", "anglesite: update redirects.json")
+            await commitSettings(["redirects.json"], "anglesite: update redirects.json").value
             return true
         } catch let error as RedirectsStore.ValidationError {
             // The owner can fix this one, so "Try again" would be the wrong step (#2321 review).
@@ -795,7 +799,7 @@ final class PlistEditorModel {
                 try UTMCodesStore(sourceDirectory: sourceDirectory).save(campaigns)
             }.value
             savedUTMCampaigns = campaigns
-            _ = await gitCommit(sourceDirectory, "utm-codes.json", "anglesite: update utm-codes.json")
+            await commitSettings(["utm-codes.json"], "anglesite: update utm-codes.json").value
             return true
         } catch let error as UTMCodesStore.ValidationError {
             utmCodesFailure = OwnerFacingCopy.failure(
@@ -844,7 +848,7 @@ final class PlistEditorModel {
             }.value
             licensingPolicy = policy
             savedLicensingPolicy = policy
-            _ = await gitCommit(sourceDirectory, LicensingStore.relativePath, "anglesite: update licensing.json")
+            await commitSettings([LicensingStore.relativePath], "anglesite: update licensing.json").value
             return true
         } catch LicensingStore.ValidationError.unsafeLicenseURL(let url) {
             licensingFailure = OwnerFacingCopy.failure(String(localized: "\"\(url)\" isn't a usable license address. Use an https:// URL or a path on this site starting with /."))
@@ -874,6 +878,7 @@ final class PlistEditorModel {
             }.value
             langSettings = settings
             savedLangSettings = settings
+            await commitSettings([WebsiteAnalyticsAsset.configRelativePath], "anglesite: update website language").value
             return true
         } catch {
             langFailure = OwnerFacingCopy.failure(
@@ -906,6 +911,7 @@ final class PlistEditorModel {
             )
             mtaStsSettings = canonical
             savedMtaStsSettings = canonical
+            await commitSettings([WebsiteAnalyticsAsset.configRelativePath], "anglesite: update email protection").value
             return true
         } catch {
             mtaStsFailure = OwnerFacingCopy.failure(
@@ -935,6 +941,7 @@ final class PlistEditorModel {
                 mode: settings.mode)
             securityReportingSettings = canonical
             savedSecurityReportingSettings = canonical
+            await commitSettings([WebsiteAnalyticsAsset.configRelativePath], "anglesite: update security contact").value
             return true
         } catch {
             securityReportingFailure = OwnerFacingCopy.failure(
@@ -1136,7 +1143,11 @@ final class PlistEditorModel {
             return await pending.value
         }
         let task = Task<RemoteRepo?, Never> { [gitRunner, sourceDirectory] in
-            await GitRemoteResolver.origin(in: sourceDirectory, runner: gitRunner)
+            // Everything here is about GitHub's reporting settings, so a site kept on Cloudflare
+            // reads as having no repository (#1266): its account ID must not go to GitHub, and
+            // there is no advisory form to show.
+            let repo = await GitRemoteResolver.origin(in: sourceDirectory, runner: gitRunner)
+            return repo?.host == .github ? repo : nil
         }
         pendingRemoteRepoResolution = task
         let repo = await task.value
@@ -1281,7 +1292,7 @@ final class PlistEditorModel {
         case .noToken:
             return (CloudflareTokenMessage.notFoundWithHint, "exclamationmark.triangle.fill", true)
         case .failed(let host):
-            return (String(localized: "Anglesite couldn't connect \(host). Try again in a moment. The Debug pane has details."), "exclamationmark.triangle.fill", true)
+            return (String(localized: "Anglesite couldn't connect \(host). Try again in a moment."), "exclamationmark.triangle.fill", true)
         }
     }
 
@@ -1904,6 +1915,7 @@ final class PlistEditorModel {
         case .saved:
             typography = written
             typographyFailure = nil
+            commitSettings([DomainConfigStore.relativePath], "anglesite: update typography")
             onTypographyChanged()
         case .unreadable:
             markTypographyUnreadable(nil)
@@ -2146,6 +2158,7 @@ final class PlistEditorModel {
     /// existing validation and error reporting (e.g. a validation failure just leaves that facet
     /// dirty with its own error string set) — one facet failing to save does not block the others.
     func saveAllDirty() async {
+        await commitSettings.settled()
         for facet in dirtyFacets where facet.isDirty {
             await facet.save()
         }

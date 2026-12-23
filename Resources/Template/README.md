@@ -45,9 +45,12 @@ derives both of its crawler signals from this block:
 - `"botBlocklistManagedBy"` is `"anglesite"` (the default; an absent key behaves the same) or
   `"cloudflare"`. `"cloudflare"` suppresses the 17-bot `Disallow` block entirely, regardless of
   `blockAICrawlers`, on the assumption that Cloudflare's own dashboard-driven Bot Preference Sync
-  handles named-bot blocking for the zone instead. Anglesite has no way to verify that setting is
-  actually turned on in Cloudflare's dashboard — this field only tells the build who's responsible,
-  it doesn't check.
+  handles named-bot blocking for the zone instead. Anglesite does not check that the setting is
+  turned on in Cloudflare's dashboard — this field only tells the build who's responsible. When it
+  is on, [Cloudflare prepends its own rules](https://developers.cloudflare.com/bots/additional-configurations/managed-robots-txt/)
+  to this file, and they can include a `Content-Signal` line of their own. Its actions go further
+  than this file: Block, and Disallow for Training, also refuse matching crawlers at Cloudflare's
+  edge.
 
 The resolved license is emitted three ways: `license` in the page's schema.org JSON-LD,
 `u-license` in the entry's Microformats2 markup, and `<link rel="license">` in `<head>`.
