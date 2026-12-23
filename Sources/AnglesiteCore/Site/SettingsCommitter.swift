@@ -8,9 +8,10 @@ import Synchronization
 /// (#2630, #2679). Each writer of settings, design, copy or media files commits its own files
 /// here, right after it saves them.
 ///
-/// Commits to one site run one at a time, in the order they were asked for, whichever part of the
-/// app asks: a switch flipped twice makes two quick changes to one file, and two commits at once
-/// can fail on the repository's lock or take in each other's files.
+/// Commits asked for here run one at a time in each site, in the order they were asked for: a switch
+/// flipped twice makes two quick changes to one file. The commits themselves take turns with the
+/// app's other ones that stage certain files, in ``SiteHistoryQueue``. A backup and a sync between
+/// Macs don't: they commit every change in the site, so they can't leave one of its files out.
 ///
 /// Like every in-app commit this is best effort. The change is already saved, so a commit that
 /// fails is logged and reported nowhere else; the next one that includes the file picks it up.
@@ -51,7 +52,7 @@ public final class SettingsCommitter {
     ///
     /// - Parameter sourceDirectory: The site's `Source/` directory.
     nonisolated public static func settled(in sourceDirectory: URL) async {
-        let task = last.withLock { $0[key(sourceDirectory)] }
+        let task = last.withLock { $0[SiteHistoryQueue.key(sourceDirectory)] }
         await task?.value
     }
 
@@ -87,10 +88,12 @@ public final class SettingsCommitter {
     ///   - sourceDirectory: The site's `Source/` directory.
     ///   - message: The message of each commit.
     ///   - commit: Injectable for tests, as in ``init(sourceDirectory:commit:logCenter:)``.
+    ///   - logCenter: Where a commit that fails is logged.
     /// - Returns: The work.
     @discardableResult
     nonisolated public static func commitChanged(
-        _ relPaths: [String], in sourceDirectory: URL, message: String, commit: Commit? = nil
+        _ relPaths: [String], in sourceDirectory: URL, message: String, commit: Commit? = nil,
+        logCenter: LogCenter = .shared
     ) -> Task<Void, Never> {
         let written = relPaths.filter {
             FileManager.default.fileExists(atPath: sourceDirectory.appendingPathComponent($0).path)
@@ -98,33 +101,38 @@ public final class SettingsCommitter {
         let removed = relPaths.filter { !written.contains($0) }
         var task = Task<Void, Never> {}
         if !written.isEmpty {
-            task = enqueue(written, in: sourceDirectory, message: message, commit: commit, logCenter: .shared)
+            task = enqueue(written, in: sourceDirectory, message: message, commit: commit, logCenter: logCenter)
         }
         if !removed.isEmpty {
-            task = enqueue(removed, in: sourceDirectory, message: message, commit: commit, logCenter: nil)
+            task = enqueue(
+                removed, in: sourceDirectory, message: message, commit: commit, logCenter: logCenter, removed: true)
         }
         return task
     }
 
-    /// - Parameter logCenter: Where a commit that fails is logged; `nil` when that can be normal.
+    /// - Parameter removed: Whether the files are gone from disk. When the site's history has none of
+    ///   them there is nothing to record, so a commit that isn't made is normal and isn't logged.
     nonisolated private static func enqueue(
-        _ relPaths: [String], in sourceDirectory: URL, message: String, commit: Commit?, logCenter: LogCenter?
+        _ relPaths: [String], in sourceDirectory: URL, message: String, commit: Commit?, logCenter: LogCenter,
+        removed: Bool = false
     ) -> Task<Void, Never> {
         // Resolved here, not as a default argument (#1990).
         let commit = commit ?? NativeContentOperations.processGitCommitPaths
         return last.withLock { last in
-            let previous = last[key(sourceDirectory)]
+            let previous = last[SiteHistoryQueue.key(sourceDirectory)]
             let task = Task {
                 await previous?.value
-                guard await commit(sourceDirectory, relPaths, message) == nil else { return }
-                await logCenter?.append(
+                var hasWork = !removed
+                for path in relPaths where !hasWork {
+                    hasWork = await InboxSubmissionCommitter.isTracked(sourceDirectory, path)
+                }
+                guard await commit(sourceDirectory, relPaths, message) == nil, hasWork else { return }
+                await logCenter.append(
                     source: "settings", stream: .stderr,
                     text: "\(relPaths.joined(separator: ", ")) wasn't added to the site's history, so the next publish may leave this change out (\(message))")
             }
-            last[key(sourceDirectory)] = task
+            last[SiteHistoryQueue.key(sourceDirectory)] = task
             return task
         }
     }
-
-    nonisolated private static func key(_ sourceDirectory: URL) -> String { sourceDirectory.standardizedFileURL.path }
 }

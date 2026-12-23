@@ -130,6 +130,26 @@ struct SettingsCommitterTests {
         #expect(try Repo.git(["status", "--porcelain"], in: repo.host) == "")
     }
 
+    @Test("a removed file that can't be committed is logged, but not one the site's history never had (#2679)")
+    func failedRemovalIsLogged() async throws {
+        let repo = try repo()
+        let log = LogCenter()
+        let path = "public/images/shop.png"
+        try Repo.write("picture", repo.host, path)
+        await SettingsCommitter.commitChanged([path], in: repo.host, message: "add", logCenter: log).value
+        try FileManager.default.removeItem(at: repo.host.appendingPathComponent(path))
+
+        await SettingsCommitter.commitChanged(
+            ["public/images/never.png"], in: repo.host, message: "remove", commit: { _, _, _ in nil }, logCenter: log
+        ).value
+        #expect(await log.snapshot().isEmpty)
+
+        await SettingsCommitter.commitChanged(
+            [path], in: repo.host, message: "remove", commit: { _, _, _ in nil }, logCenter: log
+        ).value
+        #expect(await log.snapshot().map(\.text).count { $0.contains(path) } == 1)
+    }
+
     @Test("a commit that fails is logged, and the next one still runs")
     func failureIsLogged() async {
         let log = LogCenter()

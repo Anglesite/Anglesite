@@ -36,14 +36,16 @@ public enum InProcessEditPersistence {
     ///   ``SiteRuntimePersistenceError/syncFailed(_:)`` with a human-readable reason.
     public static func importBundle(_ bundleURL: URL, commit: String, into sourceDirectory: URL) async throws {
         try await Task.detached(priority: .userInitiated) {
-            try await performImport(bundleURL, commit: commit, into: sourceDirectory)
+            // A change the app has saved and not committed yet would look like another app's work, and
+            // set this edit aside; so would a file staged while the import runs.
+            await SettingsCommitter.settled(in: sourceDirectory)
+            try await SiteHistoryQueue.run(in: sourceDirectory) {
+                try await performImport(bundleURL, commit: commit, into: sourceDirectory)
+            }
         }.value
     }
 
     private static func performImport(_ bundleURL: URL, commit: String, into sourceDirectory: URL) async throws {
-        // The app's own commit in progress would look like another app's staged change, and set this
-        // edit aside.
-        await SettingsCommitter.settled(in: sourceDirectory)
         SwiftGit2Bootstrap.ensureInitialized
         let canonical = try result(Repository.at(sourceDirectory))
         let head = try result(canonical.HEAD())
