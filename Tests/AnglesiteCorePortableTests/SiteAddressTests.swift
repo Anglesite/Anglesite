@@ -26,6 +26,37 @@ struct SiteAddressTests {
         #expect(SiteAddress.published(in: config) == address)
     }
 
+    @Test("a publish records the domain, and keeps the old one while a new one isn't attached yet", arguments: [
+        ("", "https://news.workers.dev"),
+        ("SITE_URL=https://old.workers.dev\nDOMAIN=example.com\n", "https://news.workers.dev"),
+        ("SITE_URL=https://news.workers.dev\nDOMAIN=example.com\nCF_DOMAIN_ATTACHED=example.com\n", "https://example.com"),
+        // From old.example to example.com: old.example still serves the site.
+        ("SITE_URL=https://old.example\nDOMAIN=example.com\nCF_DOMAIN_ATTACHED=old.example\n", "https://old.example"),
+        ("SITE_URL=https://www.old.example\nDOMAIN=example.com\nCF_DOMAIN_ATTACHED=old.example\n", "https://www.old.example"),
+        // The recorded address was never on the old domain.
+        ("SITE_URL=https://old.workers.dev\nDOMAIN=example.com\nCF_DOMAIN_ATTACHED=old.example\n", "https://news.workers.dev"),
+        // The owner went back to having no domain.
+        ("SITE_URL=https://old.example\nCF_DOMAIN_ATTACHED=old.example\n", "https://news.workers.dev"),
+    ])
+    func recorded(config: String, address: String) throws {
+        let site = try writeSiteTree(prefix: "site-address-record", [".site-config": config])
+        defer { try? FileManager.default.removeItem(at: site) }
+        CloudflareDeployTarget.persistSiteURL(try #require(URL(string: "https://news.workers.dev")), siteDirectory: site)
+        #expect(try value("SITE_URL", site) == address)
+    }
+
+    @Test("a post syndicated before the site got its domain is still found by its page")
+    func ledgerAcrossAddresses() throws {
+        let posted = POSSESyndicationLog.Entry(
+            sourceFile: "src/content/posts/hello.md",
+            canonicalURL: try #require(URL(string: "https://news.workers.dev/posts/hello/")), platform: "bluesky",
+            syndicationURL: try #require(URL(string: "https://bsky.app/profile/x/post/1")), postedAt: Date())
+        let ledger = POSSESyndicationLog(entries: [posted])
+        #expect(ledger.entry(path: "/posts/hello/", platform: "bluesky") == posted)
+        #expect(ledger.entry(path: "/posts/hello/", platform: "mastodon") == nil)
+        #expect(ledger.entry(path: "/posts/other/", platform: "bluesky") == nil)
+    }
+
     private func value(_ key: String, _ site: URL) throws -> String? {
         SiteConfigFile.value(
             forKey: key, in: try String(contentsOf: site.appendingPathComponent(".site-config"), encoding: .utf8))
