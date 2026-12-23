@@ -79,6 +79,14 @@ import Testing
         #expect(SiteSetupTasks.status(of: .email, facts: facts) == .done)
     }
 
+    @Test func forwardingThatWaitsForTheMailboxIsInProgress() throws {
+        let request = try EmailForwardingSetup.request(
+            name: "hello", domain: "example.com", destination: "me@icloud.com").get()
+        let config = DomainConfig(domain: .init(hostname: "example.com"))
+        let waiting = Facts(settings: SiteSettings(pendingEmailForwarding: request), config: config, isPublishing: false)
+        #expect(SiteSetupTasks.status(of: .email, facts: waiting) == .inProgress(.emailMailboxNotConfirmed))
+    }
+
     @Test func forwardingIsDoneWithNoRecordsOfAnglesites() {
         // Cloudflare adds the mail servers itself, so none are in `managedRecords`.
         let facts = Facts(hostname: "example.com", emailProvider: EmailForwardingSetup.providerID)

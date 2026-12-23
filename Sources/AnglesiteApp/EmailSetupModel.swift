@@ -93,7 +93,8 @@ final class EmailSetupModel: Identifiable {
     /// the owner can still edit it before building a plan. `currentProvider` is the declared
     /// `email.provider`: a site that already uses a mailbox service opens on the provider steps.
     init(
-        siteID: String, sourceDirectory: URL, domain: String, currentProvider: String? = nil,
+        siteID: String, sourceDirectory: URL, configDirectory: URL? = nil, domain: String,
+        currentProvider: String? = nil,
         forwarding: EmailForwardingModel? = nil,
         ops: any DomainOperationsService = DomainOperations(),
         dkimLookup: DKIMLookup = DKIMLookup(),
@@ -102,7 +103,8 @@ final class EmailSetupModel: Identifiable {
         self.siteID = siteID
         self.sourceDirectory = sourceDirectory
         self.domain = domain
-        self.forwarding = forwarding ?? EmailForwardingModel(sourceDirectory: sourceDirectory, domain: domain)
+        self.forwarding = forwarding ?? EmailForwardingModel(
+            sourceDirectory: sourceDirectory, configDirectory: configDirectory, domain: domain)
         let hasMailbox = currentProvider.flatMap(EmailSetupPlanner.Provider.init(rawValue:)) != nil
         self.step = hasMailbox ? .ecosystem : .forwarding
         self.ops = ops
@@ -310,7 +312,6 @@ final class EmailSetupModel: Identifiable {
         inFlight?.cancel()
         signatureTask?.cancel()
         zohoTask?.cancel()
-        forwarding.cancel()
     }
 
     private static func unique(_ selectors: [String]) -> [String] {

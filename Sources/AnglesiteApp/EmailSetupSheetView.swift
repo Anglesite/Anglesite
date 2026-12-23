@@ -622,9 +622,10 @@ struct EmailSetupSheetView: View {
                 .buttonStyle(.borderedProminent)
                 .disabled(!model.forwarding.canStart)
         case .working:
-            Button("Cancel") { onDone() }
+            // As in `.applying`: a stop between two changes could break the domain's mail.
+            EmptyView()
         case .waitingForConfirmation:
-            // Cloudflare keeps the request, so the owner can close the sheet and come back later.
+            // The site's settings keep the request, so the next open starts at this step.
             Button("Finish Later") { onDone() }
             Button("Check Again") { model.forwarding.start() }
                 .buttonStyle(.borderedProminent)

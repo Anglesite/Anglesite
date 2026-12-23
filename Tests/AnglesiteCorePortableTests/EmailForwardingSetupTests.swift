@@ -57,6 +57,7 @@ import FoundationNetworking
                     return reply(["success": false, "errors": [["code": 2008, "message": "Non-Cloudflare MX records exist"]]], 400)
                 }
                 isEnabled = true
+                if records.contains(where: { $0.type == "MX" }) { return ok(["enabled": true]) }
                 records.append(.init(id: "mx1", type: "MX", name: "example.com", content: "route1.mx.cloudflare.net"))
                 if !records.contains(where: { $0.type == "TXT" && $0.content.contains("v=spf1") }) {
                     records.append(.init(
@@ -182,6 +183,26 @@ import FoundationNetworking
         let writes = fake.writes
         #expect(await setup(fake).run(try request("Me@iCloud.com"), sourceDirectory: nil) == .forwarding(needsSPFFix: false))
         #expect(fake.writes == writes)
+    }
+
+    @Test func turnsEmailRoutingOnAgainWhenItsMailServersAreMissing() async throws {
+        let fake = FakeCloudflare()
+        fake.isEnabled = true
+        fake.destinations = [("me@icloud.com", true)]
+        #expect(await setup(fake).run(try request(), sourceDirectory: nil) == .forwarding(needsSPFFix: false))
+        #expect(fake.records.filter { $0.type == "MX" }.map(\.content) == ["route1.mx.cloudflare.net"])
+
+        // On, with a null MX: no mail arrives until that goes.
+        fake.records = [.init(id: "null", type: "MX", name: "example.com", content: ".")]
+        #expect(await setup(fake).run(try request(), sourceDirectory: nil) == .forwarding(needsSPFFix: false))
+        #expect(fake.records.filter { $0.type == "MX" }.map(\.content) == ["route1.mx.cloudflare.net"])
+    }
+
+    @Test func sendsCloudflaresSpellingOfTheMailbox() async throws {
+        let fake = FakeCloudflare()
+        fake.destinations = [("me@icloud.com", true)]
+        #expect(await setup(fake).run(try request("Me@iCloud.com"), sourceDirectory: nil) == .forwarding(needsSPFFix: false))
+        #expect(fake.rules.map(\.1) == ["me@icloud.com"])
     }
 
     @Test func leavesAnotherMailServiceAlone() async throws {

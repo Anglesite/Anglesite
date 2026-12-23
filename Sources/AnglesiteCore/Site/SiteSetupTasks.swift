@@ -36,6 +36,8 @@ public enum SiteSetupTasks {
         case publishing
         /// The address is chosen, but the site isn't live there yet.
         case addressNotLiveYet
+        /// Forwarding waits for the owner to open Cloudflare's link in the mailbox.
+        case emailMailboxNotConfirmed
         /// Email is set up, but Anglesite couldn't add some of its records.
         case emailRecordsMissing
         /// Email works, but the provider's signature record (DKIM) isn't added yet, so mail is
@@ -62,6 +64,8 @@ public enum SiteSetupTasks {
         public var hostname: String?
         /// The email provider the owner set up (`anglesite.json` `email.provider`).
         public var emailProvider: String?
+        /// Forwarding is started and waits for the mailbox (`SiteSettings.pendingEmailForwarding`).
+        public var emailWaitsForMailbox: Bool
         /// The DNS records Anglesite added (`anglesite.json` `dns.managedRecords`).
         public var managedRecords: [DomainConfig.DNSRecord]
 
@@ -71,6 +75,7 @@ public enum SiteSetupTasks {
             isPublishing: Bool = false,
             hostname: String? = nil,
             emailProvider: String? = nil,
+            emailWaitsForMailbox: Bool = false,
             managedRecords: [DomainConfig.DNSRecord] = []
         ) {
             self.lastPublished = lastPublished
@@ -78,6 +83,7 @@ public enum SiteSetupTasks {
             self.isPublishing = isPublishing
             self.hostname = hostname
             self.emailProvider = emailProvider
+            self.emailWaitsForMailbox = emailWaitsForMailbox
             self.managedRecords = managedRecords
         }
 
@@ -90,6 +96,7 @@ public enum SiteSetupTasks {
                 isPublishing: isPublishing,
                 hostname: config?.domain?.hostname,
                 emailProvider: config?.email?.provider,
+                emailWaitsForMailbox: settings?.pendingEmailForwarding != nil,
                 managedRecords: config?.dns?.managedRecords ?? [])
         }
     }
@@ -137,7 +144,9 @@ public enum SiteSetupTasks {
 
     private static func emailStatus(_ facts: Facts) -> Status {
         guard normalized(facts.hostname) != nil else { return .cannotStart(.needsAddress) }
-        guard let rawProvider = facts.emailProvider, !rawProvider.isEmpty else { return .notStarted }
+        guard let rawProvider = facts.emailProvider, !rawProvider.isEmpty else {
+            return facts.emailWaitsForMailbox ? .inProgress(.emailMailboxNotConfirmed) : .notStarted
+        }
         // Written only after the forwarding rule is in. Cloudflare adds the mail servers itself,
         // so they aren't among the records Anglesite added.
         if rawProvider == EmailForwardingSetup.providerID { return .done }

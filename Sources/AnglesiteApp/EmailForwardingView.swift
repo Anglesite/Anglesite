@@ -9,6 +9,11 @@ struct EmailForwardingView: View {
     var onChooseMailbox: () -> Void
 
     var body: some View {
+        content.task { await model.restore() }
+    }
+
+    @ViewBuilder
+    private var content: some View {
         switch model.phase {
         case .form:
             form
@@ -91,6 +96,7 @@ struct EmailForwardingView: View {
                     systemImage: "exclamationmark.triangle.fill"
                 )
                 .font(.callout)
+                failureRow
                 Button("Try Again") { model.start() }
             }
             Spacer()

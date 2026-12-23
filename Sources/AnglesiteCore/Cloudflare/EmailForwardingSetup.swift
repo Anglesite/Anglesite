@@ -11,7 +11,7 @@ public struct EmailForwardingSetup: Sendable {
     public static let providerID = "cloudflare-email-routing"
 
     /// What the owner typed, checked. `address` is the whole address at the domain.
-    public struct Request: Sendable, Equatable {
+    public struct Request: Sendable, Equatable, Codable {
         public let domain: String
         public let address: String
         public let destination: String
@@ -117,17 +117,19 @@ public struct EmailForwardingSetup: Sendable {
             let alreadyForwards = rules.contains { $0.isEnabled && Self.contains($0.destinations, request.destination) }
             guard rules.isEmpty || alreadyForwards else { return .addressHasOtherRule }
 
-            let known = try await routing.emailDestinations(zoneID: zoneID, apiToken: token)
+            var mailbox = try await routing.emailDestinations(zoneID: zoneID, apiToken: token)
                 .first { Self.same($0.email, request.destination) }
-            if known?.isVerified != true {
-                guard known == nil else { return .waitingForConfirmation }
+            if mailbox == nil {
                 isWrite = true
-                let added = try await routing.addEmailDestination(request.destination, zoneID: zoneID, apiToken: token)
+                mailbox = try await routing.addEmailDestination(request.destination, zoneID: zoneID, apiToken: token)
                 isWrite = false
-                guard added.isVerified else { return .waitingForConfirmation }
             }
+            guard let mailbox, mailbox.isVerified else { return .waitingForConfirmation }
 
-            if try await !routing.emailRoutingState(zoneID: zoneID, apiToken: token).isEnabled {
+            // "On" isn't enough: Email Routing can be on while its mail servers are missing or
+            // while a null MX is there, and then no mail arrives. Turning it on again adds them.
+            let isOn = try await routing.emailRoutingState(zoneID: zoneID, apiToken: token).isEnabled
+            if !isOn || !servers.hasEmailRouting || !servers.nullRecords.isEmpty {
                 // A "this domain gets no mail" record (null MX) blocks Email Routing like any
                 // other mail server, and the owner has just said that the domain gets mail.
                 for record in servers.nullRecords {
@@ -143,7 +145,8 @@ public struct EmailForwardingSetup: Sendable {
             if !alreadyForwards {
                 isWrite = true
                 try await routing.addEmailForwardingRule(
-                    zoneID: zoneID, address: request.address, destination: request.destination, apiToken: token)
+                    // Cloudflare's own spelling, which can differ in case from what the owner typed.
+                    zoneID: zoneID, address: request.address, destination: mailbox.email, apiToken: token)
                 isWrite = false
             }
         } catch EmailRoutingError.otherMailServers {
@@ -187,21 +190,25 @@ public struct EmailForwardingSetup: Sendable {
 
     /// The domain's own mail servers that aren't Email Routing's: the services they belong to,
     /// each once, and the null MX records ([RFC 7505](https://www.rfc-editor.org/rfc/rfc7505)).
+    /// `hasEmailRouting` says whether Email Routing's own servers are there.
     static func mailServers(in records: [DNSRecord], domain: String)
-        -> (otherServices: [String?], nullRecords: [DNSRecord])
+        -> (otherServices: [String?], nullRecords: [DNSRecord], hasEmailRouting: Bool)
     {
         var services: [String?] = []
         var nullRecords: [DNSRecord] = []
+        var hasEmailRouting = false
         for record in records where record.type.uppercased() == "MX" && same(hostName(record.name), domain) {
             let host = record.content.trimmingCharacters(in: .whitespaces)
             if host.isEmpty || host == "." {
                 nullRecords.append(record)
-            } else if !EmailSetupPlanner.isEmailRouting(host) {
+            } else if EmailSetupPlanner.isEmailRouting(host) {
+                hasEmailRouting = true
+            } else {
                 let service = EmailSetupPlanner.mailServiceName(forMailServer: host)
                 if !services.contains(service) { services.append(service) }
             }
         }
-        return (services, nullRecords)
+        return (services, nullRecords, hasEmailRouting)
     }
 
     private static func hostName(_ name: String) -> String { name.hasSuffix(".") ? String(name.dropLast()) : name }

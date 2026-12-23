@@ -23,11 +23,16 @@ final class EmailForwardingModel {
     private(set) var failure: OwnerFacingCopy.Failure?
 
     private let sourceDirectory: URL
+    /// Holds setup that waits for the mailbox; `nil` keeps nothing.
+    private let settings: SiteConfigStore?
     private let setup: EmailForwardingSetup
-    private var task: Task<Void, Never>?
 
-    init(sourceDirectory: URL, domain: String, setup: EmailForwardingSetup = EmailForwardingSetup()) {
+    init(
+        sourceDirectory: URL, configDirectory: URL? = nil, domain: String,
+        setup: EmailForwardingSetup = EmailForwardingSetup()
+    ) {
         self.sourceDirectory = sourceDirectory
+        self.settings = configDirectory.map { SiteConfigStore(configDirectory: $0) }
         self.domain = domain
         self.setup = setup
     }
@@ -38,6 +43,18 @@ final class EmailForwardingModel {
         !isRunning && ![name, domain, destination].contains {
             $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
+    }
+
+    /// Goes back to the confirmation step when an earlier setup still waits for the mailbox.
+    func restore() async {
+        guard phase == .form, destination.isEmpty,
+              let pending = try? await settings?.load().pendingEmailForwarding,
+              phase == .form, destination.isEmpty
+        else { return }
+        name = String(pending.address.prefix { $0 != "@" })
+        domain = pending.domain
+        destination = pending.destination
+        phase = .waitingForConfirmation(pending)
     }
 
     /// Starts from the form, or goes on once the owner has opened Cloudflare's link.
@@ -62,9 +79,18 @@ final class EmailForwardingModel {
         failure = nil
         phase = .working
         let sourceDirectory = self.sourceDirectory
-        task = Task { @MainActor [weak self, setup] in
+        // Not cancelled when the sheet closes: stopping between two writes could leave the domain
+        // with two SPF records, or with Email Routing on and no rule.
+        Task { @MainActor [weak self, setup, settings] in
             let outcome = await setup.run(request, sourceDirectory: sourceDirectory)
-            guard !Task.isCancelled else { return }
+            switch outcome {
+            case .waitingForConfirmation:
+                _ = try? await settings?.update { $0.pendingEmailForwarding = request }
+            case .forwarding:
+                _ = try? await settings?.update { $0.pendingEmailForwarding = nil }
+            case .otherMailService, .addressHasOtherRule, .failed:
+                break
+            }
             self?.finish(outcome, request: request, previous: previous)
         }
     }
@@ -75,8 +101,6 @@ final class EmailForwardingModel {
         failure = nil
         phase = .form
     }
-
-    func cancel() { task?.cancel() }
 
     private func finish(_ outcome: EmailForwardingSetup.Outcome, request: EmailForwardingSetup.Request, previous: Phase) {
         switch outcome {

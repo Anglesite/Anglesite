@@ -178,6 +178,8 @@ struct SetupTasksPanel: View {
             return String(localized: "Publishing now…")
         case .inProgress(.addressNotLiveYet):
             return String(localized: "Your address is chosen, but your website isn't live there yet.")
+        case .inProgress(.emailMailboxNotConfirmed):
+            return String(localized: "Open the link in Cloudflare's email, then open Email Setup to finish.")
         case .inProgress(.emailRecordsMissing):
             return String(localized: "Some email settings weren't added. Open Email Setup to add them again.")
         case .inProgress(.emailSignatureMissing):

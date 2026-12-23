@@ -200,6 +200,11 @@ public struct SiteSettings: Sendable, Codable, Equatable {
     /// automation beside it. `nil` when there's nothing left to remove.
     public var workerIssuesCloudflareCleanup: WorkerIssuesCloudflareAutomation?
 
+    /// Email forwarding that waits for the owner to confirm the mailbox, so Set Up Business Email
+    /// can go on with it later. App-owned and never in `Source/`: it names the owner's private
+    /// mailbox. `nil` when nothing waits.
+    public var pendingEmailForwarding: EmailForwardingSetup.Request?
+
     /// Where and when the site last went live (#2212), from any successful publish, foreground or
     /// background. The site window's publish status shows it. `nil` until the first publish
     /// after this field existed.
@@ -275,6 +280,7 @@ public struct SiteSettings: Sendable, Codable, Equatable {
         imageOptimisationDisabled: Bool? = nil,
         workerIssuesRelay: WorkerIssuesRelayState? = nil,
         workerIssuesCloudflareCleanup: WorkerIssuesCloudflareAutomation? = nil,
+        pendingEmailForwarding: EmailForwardingSetup.Request? = nil,
         lastPublished: LastPublished? = nil,
         lastBlockedPublish: LastBlockedPublish? = nil
     ) {
@@ -308,6 +314,7 @@ public struct SiteSettings: Sendable, Codable, Equatable {
         self.imageOptimisationDisabled = imageOptimisationDisabled
         self.workerIssuesRelay = workerIssuesRelay
         self.workerIssuesCloudflareCleanup = workerIssuesCloudflareCleanup
+        self.pendingEmailForwarding = pendingEmailForwarding
         self.lastPublished = lastPublished
         self.lastBlockedPublish = lastBlockedPublish
     }

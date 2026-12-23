@@ -130,23 +130,32 @@ import AnglesiteTestSupport
         let routing = FakeRouting()
         let site = try tempDirectory()
         defer { try? FileManager.default.removeItem(at: site) }
-        let model = EmailForwardingModel(
-            sourceDirectory: site, domain: "example.com",
-            setup: EmailForwardingSetup(
-                routing: routing, reader: Self.emptyZone, ops: FakeOps(), tokenProvider: { "tok" }))
+        let config = try tempDirectory()
+        defer { try? FileManager.default.removeItem(at: config) }
+        let setup = EmailForwardingSetup(
+            routing: routing, reader: Self.emptyZone, ops: FakeOps(), tokenProvider: { "tok" })
+        let first = EmailForwardingModel(
+            sourceDirectory: site, configDirectory: config, domain: "example.com", setup: setup)
 
-        model.destination = "not an address"
-        model.start()
-        #expect(model.phase == .form)
-        #expect(model.failure != nil)
+        await first.restore()
+        first.destination = "not an address"
+        first.start()
+        #expect(first.phase == .form)
+        #expect(first.failure != nil)
 
-        model.destination = "me@icloud.com"
-        model.start()
-        repeat { await Task.yield() } while model.isRunning
+        first.destination = "me@icloud.com"
+        first.start()
+        repeat { await Task.yield() } while first.isRunning
         let request = try EmailForwardingSetup.request(
             name: "hello", domain: "example.com", destination: "me@icloud.com").get()
+        #expect(first.phase == .waitingForConfirmation(request))
+        #expect(first.failure == nil)
+
+        // The owner closes the sheet. The next one opens at the same step.
+        let model = EmailForwardingModel(
+            sourceDirectory: site, configDirectory: config, domain: "", setup: setup)
+        await model.restore()
         #expect(model.phase == .waitingForConfirmation(request))
-        #expect(model.failure == nil)
 
         // Check Again before the owner opens the link says so.
         model.start()
@@ -159,6 +168,7 @@ import AnglesiteTestSupport
         repeat { await Task.yield() } while model.isRunning
         #expect(model.phase == .done(request, needsSPFFix: false))
         #expect(await routing.rules.map(\.address) == ["hello@example.com"])
+        #expect(try await SiteConfigStore(configDirectory: config).load().pendingEmailForwarding == nil)
     }
 
     // MARK: - A separate mailbox

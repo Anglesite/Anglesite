@@ -1207,8 +1207,8 @@ final class SiteWindowModel {
         guard emailSetupModel == nil, let site else { return }
         let config = try? DomainConfigStore(sourceDirectory: site.sourceDirectory).load()
         emailSetupModel = EmailSetupModel(
-            siteID: site.id, sourceDirectory: site.sourceDirectory, domain: config?.domain?.hostname ?? "",
-            currentProvider: config?.email?.provider)
+            siteID: site.id, sourceDirectory: site.sourceDirectory, configDirectory: site.configDirectory,
+            domain: config?.domain?.hostname ?? "", currentProvider: config?.email?.provider)
     }
 
     var canOpenExperimentStats: Bool { site != nil }
