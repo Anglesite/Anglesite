@@ -180,11 +180,21 @@ public enum DomainConfigAudit {
                         .enableHSTS(maxAge: maxAge, includeSubdomains: includeSubdomains, preload: preload)))))
             }
         }
-        if edge.cloudflare?.botFightMode == true, !live.botFightMode {
-            findings.append(.init(
-                category: .edge, title: "Bot Fight Mode is off",
-                detail: "Declared but not applied on the live zone.",
-                remediation: .autoApply(.hardenEdge(.enableBotFightMode))))
+        if edge.cloudflare?.botFightMode == true {
+            switch live.botFightMode {
+            case true?:
+                break
+            case false?:
+                findings.append(.init(
+                    category: .edge, title: "Bot Fight Mode is off",
+                    detail: "Declared but not applied on the live zone.",
+                    remediation: .autoApply(.hardenEdge(.enableBotFightMode))))
+            case nil:
+                findings.append(.init(
+                    category: .edge, title: "Bot Fight Mode couldn't be checked",
+                    detail: "Declared, but Cloudflare didn't say whether it is on.",
+                    remediation: .informational))
+            }
         }
         for rule in edge.cloudflare?.wafRules ?? [] {
             let isLive = live.wafCustomRules.contains {

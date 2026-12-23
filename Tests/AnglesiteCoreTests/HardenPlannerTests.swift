@@ -52,6 +52,13 @@ struct HardenPlannerTests {
         #expect(wafItems.count == HardenPlanner.curatedWAFRules.count)
     }
 
+    @Test("an unknown Bot Fight Mode is not planned")
+    func unknownBotFightModeIsNotPlanned() {
+        var s = hardened()
+        s.botFightMode = nil
+        #expect(HardenPlanner.plan(from: s, domain: "example.com").isEmpty)
+    }
+
     @Test("only missing CAA CAs are added")
     func partialCAAOnlyAddsMissing() {
         var s = hardened()

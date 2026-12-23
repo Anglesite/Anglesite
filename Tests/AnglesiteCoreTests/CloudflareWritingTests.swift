@@ -57,17 +57,18 @@ struct CloudflareWritingTests {
         #expect(body["content"] as? String == "v=spf1 -all")
     }
 
-    @Test("setBotFightMode sends PATCH to /bot_management with fight_mode")
+    @Test("setBotFightMode sends PUT to /bot_management with fight_mode alone")
     func setBotFightMode() async throws {
         let spy = TransportSpy()
         let client = HTTPCloudflareClient(transport: spyTransport([:], spy: spy))
         try await client.setBotFightMode(zoneID: zoneID, enabled: true, apiToken: token)
         let req = try #require(spy.requests.first)
-        #expect(req.httpMethod == "PATCH")
-        #expect(req.url?.path.contains("/bot_management") == true)
-        #expect(req.url?.path.contains("/settings/") == false)
+        #expect(req.httpMethod == "PUT")
+        #expect(req.url?.path.hasSuffix("/zones/\(zoneID)/bot_management") == true)
         let body = try #require(req.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
         #expect(body["fight_mode"] as? Bool == true)
+        // The same object holds the AI crawler policies; naming only this field leaves them alone.
+        #expect(Array(body.keys) == ["fight_mode"])
     }
 
     @Test("createWAFCustomRule sends POST to rulesets endpoint")
@@ -93,13 +94,13 @@ struct CloudflareWritingTests {
         let client = HTTPCloudflareClient(transport: spyTransport(["/rulesets": (200, rulesetJSON)], spy: spy))
         let rule = WAFRulePayload(
             description: "Allow AI Search crawler", expression: "(x)", action: "skip",
-            actionParameters: .init(products: ["botFight"]))
+            actionParameters: .init(products: ["uaBlock"]))
         try await client.createWAFCustomRule(zoneID: zoneID, rule: rule, apiToken: token)
         let postReqs = spy.requests.filter { $0.httpMethod == "POST" }
         let body = try #require(postReqs.last?.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
         let rules = try #require(body["rules"] as? [[String: Any]])
         let actionParams = try #require(rules.first?["action_parameters"] as? [String: Any])
-        #expect(actionParams["products"] as? [String] == ["botFight"])
+        #expect(actionParams["products"] as? [String] == ["uaBlock"])
     }
 
     @Test("WAFRulePayload omits action_parameters from encoded JSON when nil")

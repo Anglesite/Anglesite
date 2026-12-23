@@ -82,7 +82,15 @@ struct SecurityAuditTests {
     func botFightModeInfo() {
         var s = clean(); s.botFightMode = false
         let f = SecurityAudit.evaluate(s, expectsMail: false)
-        #expect(f.contains { $0.severity == .info && $0.title.contains("Bot Fight Mode") })
+        #expect(f.contains { $0.severity == .info && $0.title == "Bot Fight Mode is off" })
+    }
+
+    @Test("an unknown Bot Fight Mode is reported as unchecked, never as off")
+    func botFightModeUnknown() {
+        var s = clean(); s.botFightMode = nil
+        let f = SecurityAudit.evaluate(s, expectsMail: false)
+        #expect(f.contains { $0.severity == .info && $0.title == "Bot Fight Mode couldn't be checked" })
+        #expect(!f.contains { $0.title == "Bot Fight Mode is off" })
     }
 
     @Test("every finding is in the security category")

@@ -79,7 +79,8 @@ public enum HardenPlanner {
             items.append(.enableHSTS(maxAge: 31_536_000, includeSubdomains: true, preload: false))
         }
 
-        if !state.botFightMode {
+        // Unknown (`nil`) is not "off": don't offer to turn on what may already be on.
+        if state.botFightMode == false {
             items.append(.enableBotFightMode)
         }
 

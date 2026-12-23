@@ -87,10 +87,7 @@ struct AISearchSheetView: View {
         case .succeeded(let result):
             VStack(alignment: .leading, spacing: 8) {
                 Text("Instance \"\(result.instance.name)\" is provisioned.")
-                if result.wafSkipRuleAdded {
-                    Text("A WAF rule was added so Bot Fight Mode doesn't block the AI Search crawler.")
-                        .font(.callout).foregroundStyle(.secondary)
-                } else if let warning = result.wafSkipRuleWarning {
+                if let warning = result.crawlerWarning {
                     StatusLabel(warning, tone: .warning)
                         .font(.callout)
                 }
