@@ -25,6 +25,7 @@ public final class SettingsCommitter {
     /// - Parameters:
     ///   - sourceDirectory: The site's `Source/` directory.
     ///   - commit: Injectable for tests; the default is `NativeContentOperations.processGitCommitPaths`.
+    ///   - logCenter: Where a commit that fails is logged.
     public init(sourceDirectory: URL, commit: Commit? = nil, logCenter: LogCenter = .shared) {
         self.sourceDirectory = sourceDirectory
         self.commit = commit
