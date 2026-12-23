@@ -18,7 +18,7 @@ struct PlistEditorModelLicensingTests {
     /// `Info.plist` and, when given, a `src/data/licensing.json`.
     private func makeModel(
         licensingJSON: String? = nil,
-        gitCommit: @escaping NativeContentOperations.GitCommit = NativeContentOperations.processGitCommit
+        commitSettings: SettingsCommitter.Commit? = nil
     ) throws -> PlistEditorModel {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("PlistEditorModelLicensingTests-\(UUID().uuidString)", isDirectory: true)
@@ -32,7 +32,7 @@ struct PlistEditorModelLicensingTests {
                 to: dataDir.appendingPathComponent("licensing.json"), atomically: true, encoding: .utf8)
         }
         let file = FileRef(url: plistURL, group: .metadata, name: "Info.plist")
-        return PlistEditorModel(file: file, websiteTitle: "Test Site", sourceDirectory: dir, gitCommit: gitCommit)
+        return PlistEditorModel(file: file, websiteTitle: "Test Site", sourceDirectory: dir, commitSettings: commitSettings)
     }
 
     @Test("load() yields an empty policy when licensing.json is absent")
@@ -452,7 +452,7 @@ struct PlistEditorModelLicensingTests {
     @Test("saveLicensing on success commits licensing.json to git")
     func saveCommitsToGit() async throws {
         let spy = PlistEditorLicensingCommitSpy()
-        let model = try makeModel(gitCommit: { _, rel, msg in spy.record(rel, msg); return "deadbeef" })
+        let model = try makeModel(commitSettings: { _, rels, msg in for rel in rels { spy.record(rel, msg) }; return "deadbeef" })
         await model.load()
         model.licensingPolicy.defaultLicense = ccBY
 
@@ -468,7 +468,7 @@ struct PlistEditorModelLicensingTests {
     @Test("saveLicensing on validation failure does not commit")
     func saveFailureSkipsCommit() async throws {
         let spy = PlistEditorLicensingCommitSpy()
-        let model = try makeModel(gitCommit: { _, rel, msg in spy.record(rel, msg); return "deadbeef" })
+        let model = try makeModel(commitSettings: { _, rels, msg in for rel in rels { spy.record(rel, msg) }; return "deadbeef" })
         await model.load()
         model.licensingPolicy.defaultLicense = LicenseRef(url: "javascript:alert(1)", name: "Evil")
 
@@ -478,7 +478,7 @@ struct PlistEditorModelLicensingTests {
     }
 }
 
-/// Records the `(relPath, message)` pairs a model hands its injected `gitCommit`, matching the
+/// Records the `(relPath, message)` pairs a model hands its injected `commitSettings`, matching the
 /// spy-closure pattern `PageMetadataModelRobotsSettingsTests`/`SiteNavigatorModelTests` use for
 /// this seam.
 final class PlistEditorLicensingCommitSpy: @unchecked Sendable {

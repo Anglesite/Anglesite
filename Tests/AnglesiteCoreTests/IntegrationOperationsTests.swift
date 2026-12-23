@@ -214,6 +214,26 @@ import Foundation
         #expect(siteConfig.contains("CONTACT_PROVIDER=cloudflare"))
     }
 
+    @Test func contactOnTheSitesOwnWorkerIsCommitted() async throws {
+        let (source, _) = try makeContactPackage()
+        defer { try? FileManager.default.removeItem(at: source.deletingLastPathComponent()) }
+        let ops = IntegrationOperations(
+            sourceDirectory: { _ in source }, templateDirectory: { self.makeContactTemplate() },
+            inboxAccess: { .allowed },
+            commit: { _, paths, message in
+                #expect(message == "anglesite: set up contact")
+                #expect(paths.contains(".site-config") && paths.contains("src/pages/contact.astro"))
+                try? "yes".write(
+                    to: source.deletingLastPathComponent().appendingPathComponent("committed"),
+                    atomically: true, encoding: .utf8)
+                return "abc"
+            })
+        let plan = try await ops.plan(integrationID: .contact, answers: ["provider": "cloudflare"], siteID: "s1").get()
+        #expect(await ops.apply(plan, siteID: "s1") == .done(integrationID: "contact"))
+        #expect(FileManager.default.fileExists(
+            atPath: source.deletingLastPathComponent().appendingPathComponent("committed").path))
+    }
+
     @Test func contactByMailtoLeavesInboxCaptureAlone() async throws {
         let (source, config) = try makeContactPackage()
         defer { try? FileManager.default.removeItem(at: source.deletingLastPathComponent()) }

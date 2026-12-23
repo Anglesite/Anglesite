@@ -1,3 +1,5 @@
+import Foundation
+
 /// The wizard's collected inputs: field key → value, with the chosen provider under the
 /// reserved `"provider"` key. Deliberately stringly-typed — answers flow into ``Template``
 /// token resolution and `.site-config` values, both strings end-to-end, so a richer type would
@@ -80,6 +82,25 @@ public struct OperationPlan: Sendable, Equatable {
             }
         }
         return paths
+    }
+
+    /// The files under `source` that applying this plan wrote: ``writtenRelativePaths`` without
+    /// the ones the owner had edited, which ``IntegrationScaffolder`` leaves as they are.
+    func changedRelativePaths(in source: URL) -> [String] {
+        let leftAlone = Set(steps.compactMap { step -> String? in
+            guard case .createFile(let path, let contents) = step,
+                  (try? String(contentsOf: source.appendingPathComponent(path), encoding: .utf8)) != contents
+            else { return nil }
+            return path
+        })
+        let changedByOtherSteps = Set(steps.compactMap { step -> String? in
+            switch step {
+            case .injectAnchor(let file, _, _, _, _): file
+            case .appendLine(let path, _): path
+            case .createFile, .upsertConfig, .addCSP, .enableInboxCapture: nil
+            }
+        })
+        return writtenRelativePaths.filter { !leftAlone.contains($0) || changedByOtherSteps.contains($0) }
     }
 
     /// One plain-language line per step (plus one per warning) for the wizard's review screen —

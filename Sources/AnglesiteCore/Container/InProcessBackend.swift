@@ -69,22 +69,29 @@ public actor InProcessBackend: SupervisorBackend {
             throw SupervisorBackendError.spawnFailed(String(describing: error))
         }
 
-        let out: Data
-        let err: Data
-        if let logCenter {
-            async let stdoutData = Self.streamToEnd(
-                stdoutPipe, source: spec.logSource, stream: .stdout, logCenter: logCenter)
-            async let stderrData = Self.streamToEnd(
-                stderrPipe, source: spec.logSource, stream: .stderr, logCenter: logCenter)
-            (out, err) = await (stdoutData, stderrData)
-        } else {
-            async let stdoutData = Self.readToEnd(stdoutPipe)
-            async let stderrData = Self.readToEnd(stderrPipe)
-            (out, err) = await (stdoutData, stderrData)
+        // `terminate()` is a `kill` that does nothing once the child has exited, so it is safe from
+        // the cancelling task's thread, and also when the cancel came before this point.
+        nonisolated(unsafe) let child = process
+        let terminatesOnCancel = spec.terminatesOnCancel
+        return await withTaskCancellationHandler {
+            let out: Data
+            let err: Data
+            if let logCenter {
+                async let stdoutData = Self.streamToEnd(
+                    stdoutPipe, source: spec.logSource, stream: .stdout, logCenter: logCenter)
+                async let stderrData = Self.streamToEnd(
+                    stderrPipe, source: spec.logSource, stream: .stderr, logCenter: logCenter)
+                (out, err) = await (stdoutData, stderrData)
+            } else {
+                async let stdoutData = Self.readToEnd(stdoutPipe)
+                async let stderrData = Self.readToEnd(stderrPipe)
+                (out, err) = await (stdoutData, stderrData)
+            }
+            let exitCode = await exitLatch.value()
+            return ProcessResult(stdout: out, stderr: err, exitCode: exitCode)
+        } onCancel: {
+            if terminatesOnCancel { child.terminate() }
         }
-        let exitCode = await exitLatch.value()
-
-        return ProcessResult(stdout: out, stderr: err, exitCode: exitCode)
     }
 
     private static func readToEnd(_ pipe: Pipe) async -> Data {
