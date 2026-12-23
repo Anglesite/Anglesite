@@ -200,10 +200,11 @@ final class FollowersModel {
             membershipClient = nil
             return
         }
-        client = ActivityPubFollowersClient(siteURL: siteURL, transport: followersTransport)
-        actorURL = ActivityPubActor.actorURL(siteURL: siteURL)
+        let actorURL = ActivityPubActor.actorURL(siteURL: siteURL, siteDirectory: sourceDirectory)
+        self.actorURL = actorURL
+        client = ActivityPubFollowersClient(actorURL: actorURL, transport: followersTransport)
         membershipClient = publishToken.map { token in
-            CommunityMembershipClient(ownActorURL: actorURL!, publishToken: token, transport: membershipTransport)
+            CommunityMembershipClient(ownActorURL: actorURL, publishToken: token, transport: membershipTransport)
         }
     }
 

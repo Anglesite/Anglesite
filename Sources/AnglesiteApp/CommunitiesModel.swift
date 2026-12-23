@@ -165,7 +165,7 @@ final class CommunitiesModel {
             state = .noSiteURL
             return
         }
-        ownActorURL = ActivityPubActor.actorURL(siteURL: siteURL)
+        ownActorURL = ActivityPubActor.actorURL(siteURL: siteURL, siteDirectory: sourceDirectory)
         state = joined.isEmpty ? .idle : .loaded
     }
 

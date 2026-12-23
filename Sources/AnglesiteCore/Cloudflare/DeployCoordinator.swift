@@ -403,8 +403,8 @@ public enum DeployCoordinator {
     /// ``DeployCoordinator/activityPubHandleRenameNeedsConfirmation(lastDeployedUsername:resolvedUsername:isLocked:acknowledgedUsername:)``
     /// is the consumer, not an enforcement gate.
     ///
-    /// `siteURL` is optional so the local, always-available outbox-ledger check still runs (and
-    /// can still report `true`) even when the caller has no resolvable site URL yet — a caller
+    /// `actorURL` is the site's actor. It is optional so the local, always-available outbox-ledger
+    /// check still runs (and can still report `true`) even when the caller has no resolvable site URL yet — a caller
     /// with `lastDeployedAPUsername` set (the only way this function's result reaches the rename
     /// check at all) has necessarily deployed successfully before, so a `nil`/unparseable URL at
     /// *this* moment is a transient config gap, not evidence the actor never federated; treating
@@ -412,10 +412,10 @@ public enum DeployCoordinator {
     /// that doesn't need a network round trip to answer. The network-only followers check is
     /// still best-effort: skipped entirely without a URL, and a transport failure reads as "not
     /// locked" rather than blocking the deploy flow on it.
-    public static func isActivityPubHandleLocked(siteURL: URL?, configDirectory: URL) async -> Bool {
+    public static func isActivityPubHandleLocked(actorURL: URL?, configDirectory: URL) async -> Bool {
         let ledger = ActivityPubOutboxLedger.load(from: configDirectory) ?? ActivityPubOutboxLedger()
         if !ledger.entries.isEmpty { return true }
-        guard let siteURL, let followers = try? await ActivityPubFollowersClient(siteURL: siteURL).collection() else {
+        guard let actorURL, let followers = try? await ActivityPubFollowersClient(actorURL: actorURL).collection() else {
             return false
         }
         return followers.totalItems > 0
@@ -423,14 +423,14 @@ public enum DeployCoordinator {
 
     /// Whether this deploy's resolved ActivityPub handle differs from the last-deployed baseline
     /// AND the actor has already federated (#1239, design doc §"Owner-chosen username" — the
-    /// lock signal from ``DeployCoordinator/isActivityPubHandleLocked(siteURL:configDirectory:)``).
+    /// lock signal from ``DeployCoordinator/isActivityPubHandleLocked(actorURL:configDirectory:)``).
     /// A pre-federation handle change, or a first-ever deploy (`lastDeployedUsername` still
     /// `nil`), never triggers this — only a change that would actually strand existing followers
     /// does. `acknowledgedUsername` is the specific handle the owner already confirmed switching
     /// to (`DeployModel`'s "switch to `@new@…`" retry) — once set to exactly `resolvedUsername`,
     /// that one handle stops re-prompting, but a *different* subsequent change still does. Pure
     /// so it unit-tests without the network/disk calls
-    /// ``DeployCoordinator/isActivityPubHandleLocked(siteURL:configDirectory:)`` needs; the caller
+    /// ``DeployCoordinator/isActivityPubHandleLocked(actorURL:configDirectory:)`` needs; the caller
     /// (`DeployModel`) decides how to surface a `true` result — presenting the
     /// consequence-phrased confirmation sheet before proceeding, per the house rule on advisory
     /// questions.
@@ -458,9 +458,45 @@ public enum DeployCoordinator {
                 acknowledgedUsername: settings.activityPubHandleRenameAcknowledged)
         else { return nil }
         // An unresolvable site URL doesn't skip the check — see `isActivityPubHandleLocked`.
-        let siteURL = resolveSiteURL(siteDirectory: siteDirectory).flatMap(URL.init(string:))
-        guard await isActivityPubHandleLocked(siteURL: siteURL, configDirectory: configDirectory) else { return nil }
+        let actorURL = resolveSiteURL(siteDirectory: siteDirectory).flatMap(URL.init(string:))
+            .map { ActivityPubActor.actorURL(siteURL: $0, siteDirectory: siteDirectory) }
+        guard await isActivityPubHandleLocked(actorURL: actorURL, configDirectory: configDirectory) else { return nil }
         return (from: from, to: to)
+    }
+
+    /// Why this publish must not go ahead because of the actor's address, or `nil` when it can
+    /// (#2684). Unlike a handle, an address can't be confirmed away: other servers save it, and the
+    /// Worker stores the followers under it, so a new address is a new account with no followers.
+    ///
+    /// Stops for an address the Worker can't serve, and for one that differs from the last publish,
+    /// unless the live site says that nobody follows it and nothing was posted. No answer counts as
+    /// followers. The lookup runs only when the address did change. Call it only when the
+    /// ActivityPub worker is active.
+    public static func activityPubActorAddressProblem(
+        settings: SiteSettings, siteDirectory: URL, configDirectory: URL,
+        followersTransport: @escaping ActivityPubFollowersClient.Transport = ActivityPubFollowersClient.defaultTransport
+    ) async -> String? {
+        let key = ActivityPubActor.slugKey
+        let configured = ActivityPubActor.configuredSlug(siteDirectory: siteDirectory)
+        if let configured, !isValidActivityPubUsername(configured) {
+            return "\(key) in .site-config is “\(configured)”, which can't be part of your Fediverse account's address. It can contain only letters, numbers, underscores, periods, and hyphens. Correct it, then publish again."
+        }
+        let slug = configured ?? ActivityPubActor.defaultSlug
+        // A site last published before the address could change was at the default one.
+        guard let last = settings.lastDeployedAPActorSlug
+            ?? (settings.lastDeployedAPUsername == nil ? nil : ActivityPubActor.defaultSlug),
+            last != slug
+        else { return nil }
+        let ledger = ActivityPubOutboxLedger.load(from: configDirectory) ?? ActivityPubOutboxLedger()
+        if ledger.entries.isEmpty,
+            let siteURL = resolveSiteURL(siteDirectory: siteDirectory).flatMap(URL.init(string:)),
+            let followers = try? await ActivityPubFollowersClient(
+                actorURL: ActivityPubActor.actorURL(siteURL: siteURL, slug: last), transport: followersTransport
+            ).collection(),
+            followers.totalItems == 0 {
+            return nil
+        }
+        return "Your Fediverse account's address would change from /users/\(last) to /users/\(slug), and you would lose the people who follow you. Set \(key) in .site-config to \(last), then publish again."
     }
 
     /// Persists the newly-provisioned Cloudflare resources and advances the `lastDeployedWorkerIDs`
@@ -482,7 +518,11 @@ public enum DeployCoordinator {
         /// deactivated-then-reactivated actor is still compared against its real last-served
         /// handle rather than losing the baseline.
         apUsername: String? = nil,
-        /// This deploy's resolved ActivityPub actor IRI (`ActivityPubActor.actorURL(siteURL:)`),
+        /// The last part of the actor's address in this deploy (`ActivityPubActor.slug`, #2684) —
+        /// advances `settings.lastDeployedAPActorSlug`. `nil` when ActivityPub isn't active this
+        /// deploy, which leaves the baseline unchanged like `apUsername`'s.
+        apActorSlug: String? = nil,
+        /// This deploy's resolved ActivityPub actor IRI (`ActivityPubActor.actorURL`),
         /// passed only when this site is a hosted community (V-5.1b, #907) whose Worker was just
         /// composed with a Group actor. Advances `settings.communityActorURL` — the field
         /// `CommunityMembersSync`/the Moderation section gate on — from inert to live. `nil` for
@@ -500,6 +540,9 @@ public enum DeployCoordinator {
                 current.provisionedWorkerResources = resources
                 if let apUsername {
                     current.lastDeployedAPUsername = apUsername
+                }
+                if let apActorSlug {
+                    current.lastDeployedAPActorSlug = apActorSlug
                 }
                 if let communityActorURL {
                     current.communityActorURL = communityActorURL

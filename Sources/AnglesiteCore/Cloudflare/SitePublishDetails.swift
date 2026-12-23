@@ -22,6 +22,11 @@ public struct SitePublishDetails: Sendable, Equatable {
     public let alsoKnownAs: [String]
     /// The bio, banner and links of the Fediverse profile. See ``FediverseProfile``.
     public let apProfile: String?
+    /// The last part of the address of an actor that is older than the site's Anglesite Worker, as
+    /// written. See ``ActivityPubActor/configuredSlug(siteDirectory:)``.
+    public let apActorSlug: String?
+    /// See ``ActivityPubActor/keepsSharedInbox(siteDirectory:)``.
+    public let apSharedInbox: Bool
     /// `SiteSettings.inboxCaptureEnabled`.
     public let inboxCaptureEnabled: Bool
     /// See ``DeployCoordinator/resolveInboxForwardEmail(sourceDirectory:)``.
@@ -44,6 +49,8 @@ public struct SitePublishDetails: Sendable, Equatable {
         apIcon = DeployCoordinator.resolveActivityPubIcon(siteDirectory: siteDirectory)
         alsoKnownAs = MovedFromAccounts.load(siteDirectory: siteDirectory)
         apProfile = FediverseProfile.variable(siteDirectory: siteDirectory)
+        apActorSlug = ActivityPubActor.configuredSlug(siteDirectory: siteDirectory)
+        apSharedInbox = ActivityPubActor.keepsSharedInbox(siteDirectory: siteDirectory)
         inboxCaptureEnabled = settings.inboxCaptureEnabled ?? false
         inboxForwardEmail = DeployCoordinator.resolveInboxForwardEmail(sourceDirectory: siteDirectory)
         isHostedCommunity = DeployCoordinator.resolveIsHostedCommunity(siteDirectory: siteDirectory)
@@ -90,6 +97,8 @@ extension SocialWorkerProvisionCommand {
             apIcon: details.apIcon,
             alsoKnownAs: details.alsoKnownAs,
             apProfile: details.apProfile,
+            apActorSlug: details.apActorSlug,
+            apSharedInbox: details.apSharedInbox,
             wellKnownDynamicClaims: wellKnownDynamicClaims,
             inboxCaptureEnabled: details.inboxCaptureEnabled,
             inboxForwardEmail: details.inboxForwardEmail,

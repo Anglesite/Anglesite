@@ -125,7 +125,9 @@ synced. A hand edit to `active` takes effect on the next deploy once the app's o
 
 The text and banner of the site's Fediverse profile (#2671). The Move from Mastodon assistant writes
 this section when the owner copies the old profile. The name, the handle and the picture are not
-here: they come from the site's title and from `.site-config`'s `AP_USERNAME` and `AP_ICON`.
+here: they come from the site's title and from `.site-config`'s `AP_USERNAME` and `AP_ICON`. An
+account that is older than the site's Anglesite Worker keeps its address with `AP_ACTOR_SLUG` there
+([design](superpowers/specs/2026-08-04-fediverse-handle-design.md)).
 
 | Field | Type | Meaning |
 |---|---|---|

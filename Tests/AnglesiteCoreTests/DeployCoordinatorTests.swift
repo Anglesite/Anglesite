@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import AnglesiteCore
+import AnglesiteTestSupport
 
 /// Tests the deploy-orchestration business logic extracted from `DeployModel.runDeploy` (#825):
 /// worker-activation planning, worker-name resolution precedence, provisioned-resource
@@ -546,7 +547,7 @@ struct DeployCoordinatorTests {
         ledger.record(.init(canonicalURL: "https://example.com/posts/1", activityID: "https://example.com/activity/1", syncedAt: .now))
         try ledger.save(to: dir)
 
-        let locked = await DeployCoordinator.isActivityPubHandleLocked(siteURL: nil, configDirectory: dir)
+        let locked = await DeployCoordinator.isActivityPubHandleLocked(actorURL: nil, configDirectory: dir)
 
         #expect(locked)
     }
@@ -555,9 +556,92 @@ struct DeployCoordinatorTests {
     func isActivityPubHandleLockedFalseWithNoLedgerAndNoSiteURL() async throws {
         let dir = try temporaryDirectory()
 
-        let locked = await DeployCoordinator.isActivityPubHandleLocked(siteURL: nil, configDirectory: dir)
+        let locked = await DeployCoordinator.isActivityPubHandleLocked(actorURL: nil, configDirectory: dir)
 
         #expect(!locked)
+    }
+
+    // MARK: - activityPubActorAddressProblem (#2684)
+
+    /// Runs the check on a site whose live actor has `followers`; `nil` means that it doesn't
+    /// answer. Returns the problem and the addresses that were asked.
+    private func actorAddressProblem(
+        siteConfig: String, settings: SiteSettings, followers: Int?, hasPosted: Bool = false
+    ) async throws -> (problem: String?, asked: [String]) {
+        let dir = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try ("SITE_URL=https://example.com\n" + siteConfig).write(
+            to: dir.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
+        if hasPosted {
+            var ledger = ActivityPubOutboxLedger()
+            ledger.record(.init(canonicalURL: "https://example.com/a/", activityID: "a", syncedAt: .now))
+            try ledger.save(to: dir)
+        }
+        let live = FakeTransport(
+            status: followers == nil ? 503 : 200,
+            body: #"{"type":"OrderedCollection","totalItems":\#(followers ?? 0)}"#)
+        let problem = await DeployCoordinator.activityPubActorAddressProblem(
+            settings: settings, siteDirectory: dir, configDirectory: dir, followersTransport: live.transport)
+        return (problem, await live.requestedURLs.map(\.absoluteString))
+    }
+
+    @Test("a first publish can use any address, and the same address needs no lookup")
+    func actorAddressUnchanged() async throws {
+        for (config, settings) in [
+            ("", SiteSettings()),
+            ("AP_ACTOR_SLUG=dwk\n", SiteSettings()),
+            ("AP_ACTOR_SLUG=dwk\n", SiteSettings(lastDeployedAPUsername: "dwk", lastDeployedAPActorSlug: "dwk")),
+            // Last published before the address could change.
+            ("", SiteSettings(lastDeployedAPUsername: "example.com")),
+        ] {
+            let result = try await actorAddressProblem(siteConfig: config, settings: settings, followers: 5)
+            #expect(result.problem == nil)
+            #expect(result.asked.isEmpty)
+        }
+    }
+
+    @Test("a changed address stops the publish when the actor has followers, has posted, or doesn't answer")
+    func actorAddressChanged() async throws {
+        let settings = SiteSettings(lastDeployedAPUsername: "dwk", lastDeployedAPActorSlug: "dwk")
+        // Losing the line altogether is a change too.
+        let followed = try await actorAddressProblem(siteConfig: "", settings: settings, followers: 5)
+        #expect(followed.problem?.contains("from /users/dwk to /users/site") == true)
+        #expect(followed.problem?.contains("Set AP_ACTOR_SLUG in .site-config to dwk") == true)
+        #expect(followed.asked == ["https://example.com/users/dwk/followers"])
+
+        let silent = try await actorAddressProblem(siteConfig: "AP_ACTOR_SLUG=other\n", settings: settings, followers: nil)
+        #expect(silent.problem != nil)
+        let posted = try await actorAddressProblem(siteConfig: "", settings: settings, followers: 0, hasPosted: true)
+        #expect(posted.problem != nil)
+
+        let olderSite = try await actorAddressProblem(
+            siteConfig: "AP_ACTOR_SLUG=dwk\n", settings: SiteSettings(lastDeployedAPUsername: "example.com"), followers: 1)
+        #expect(olderSite.problem?.contains("from /users/site to /users/dwk") == true)
+    }
+
+    @Test("a changed address can be published while nobody follows the actor")
+    func actorAddressChangedWithoutFollowers() async throws {
+        let settings = SiteSettings(lastDeployedAPUsername: "example.com", lastDeployedAPActorSlug: "site")
+        let result = try await actorAddressProblem(siteConfig: "AP_ACTOR_SLUG=dwk\n", settings: settings, followers: 0)
+        #expect(result.problem == nil)
+    }
+
+    @Test("an address the Worker can't serve stops the publish", arguments: ["users/dwk", "d wk", "-dwk"])
+    func actorAddressUnusable(slug: String) async throws {
+        let result = try await actorAddressProblem(
+            siteConfig: "AP_ACTOR_SLUG=\(slug)\n", settings: SiteSettings(), followers: 0)
+        #expect(result.problem?.contains(slug) == true)
+    }
+
+    @Test("persistProvisionedResources advances the actor address baseline only when one is supplied (#2684)")
+    func persistProvisionedResourcesAdvancesActorSlugBaseline() async throws {
+        let configStore = SiteConfigStore(configDirectory: try temporaryDirectory())
+        await DeployCoordinator.persistProvisionedResources(
+            configStore: configStore, effectiveActiveIDs: [], resources: .init(), apActorSlug: "dwk")
+        #expect(try await configStore.load().lastDeployedAPActorSlug == "dwk")
+        await DeployCoordinator.persistProvisionedResources(
+            configStore: configStore, effectiveActiveIDs: [], resources: .init())
+        #expect(try await configStore.load().lastDeployedAPActorSlug == "dwk")
     }
 
     @Test("persistProvisionedResources advances the ActivityPub handle baseline when a handle is supplied")

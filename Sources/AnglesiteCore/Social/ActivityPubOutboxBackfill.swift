@@ -6,8 +6,8 @@ import FoundationNetworking
 
 /// Backfills a site's existing content into its ActivityPub actor's outbox at deploy time
 /// (#926) — reads `OutboxBackfillPlan`, skips anything already in `ActivityPubOutboxLedger`,
-/// and POSTs the rest, oldest-`publishedAt`-first, to the deployed site's own `/users/site/outbox`
-/// route. Shaped like `WebSubPublishPing`: `Sendable`, injectable transport, best-effort — never
+/// and POSTs the rest, oldest-`publishedAt`-first, to the outbox of the deployed site's
+/// own actor. Shaped like `WebSubPublishPing`: `Sendable`, injectable transport, best-effort — never
 /// throws out of `backfill(...)`, one failed entry never blocks the rest.
 ///
 /// **Wire format:** confirmed against the merged `davidwkeith/workers#451`/`#452` implementation
@@ -77,7 +77,8 @@ public struct ActivityPubOutboxBackfill: Sendable {
         // to today's followers.
         guard
             var outboxComponents = URLComponents(
-                url: ActivityPubActor.actorURL(siteURL: siteBase).appendingPathComponent("outbox"),
+                url: ActivityPubActor.actorURL(siteURL: siteBase, siteDirectory: siteDirectory)
+                    .appendingPathComponent("outbox"),
                 resolvingAgainstBaseURL: false
             )
         else { return [] }
