@@ -93,6 +93,30 @@ public enum PackageTransfer {
         }
     }
 
+    /// The packages that the first open of an imported site would move to a new major version
+    /// (#2690). That open runs the dependency sync, which raises the site's ranges to the
+    /// template's without asking; for a site with its own code, a new major version can break it.
+    ///
+    /// Runs the sync's own check on the folder as it is, so the answer includes what the sync holds
+    /// back (#1440). It takes the baseline from a legacy `.anglesite/`, where import does.
+    ///
+    /// - Parameters:
+    ///   - sourceDir: The folder the owner chose.
+    ///   - templateDirectory: The app's template.
+    ///   - runningAppVersion: The app's version, as the site-open sync gets it.
+    /// - Returns: The updates in ``DependencySyncOffers/majorUpdates``, sorted by name. Empty when
+    ///   there are none, or when the folder's `package.json` can't be read.
+    public static func majorUpdatesAtFirstOpen(
+        of sourceDir: URL, templateDirectory: URL, runningAppVersion: String
+    ) -> [DependencyUpdateOffer] {
+        DependencySyncChecker.check(
+            sourceDirectory: sourceDir,
+            configDirectory: sourceDir.appendingPathComponent(".anglesite", isDirectory: true),
+            templateDirectory: templateDirectory,
+            runningAppVersion: runningAppVersion
+        ).majorUpdates
+    }
+
     /// Copy `sourceDir`'s tree into a new package's `Source/`, preserving an existing `.git`,
     /// migrating any `<sourceDir>/.anglesite/` into the package's `Config/`, and stamping a fresh
     /// `Info.plist` marker. An Astro site that Anglesite didn't make has no `.site-config`, so the
