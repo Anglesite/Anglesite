@@ -202,6 +202,11 @@ public actor SocialWorkerProvisionCommand {
         /// The bio, banner and links of the Fediverse profile (``FediverseProfile``, #2671),
         /// threaded into `AP_PROFILE` via `WorkerComposition.generateWranglerToml`.
         apProfile: String? = nil,
+        /// The last part of an older actor's address and whether it keeps its shared inbox
+        /// (``ActivityPubActor``, #2684), threaded into `AP_ACTOR_SLUG` and `AP_SHARED_INBOX` via
+        /// `WorkerComposition.generateWranglerToml`.
+        apActorSlug: String? = nil,
+        apSharedInbox: Bool = false,
         /// Effective active dynamic `/.well-known/` route claims (#746), with owner attribution —
         /// forwarded verbatim to `DeployCommand.deploy`'s pre-build #744 collision check, the same
         /// way `DeployModel.runDeploy` threads `WorkerRouteClaims.wellKnownClaims(routeClaims)`
@@ -331,6 +336,7 @@ public actor SocialWorkerProvisionCommand {
                         siteName: siteName, workers: composable, routeClaims: routeClaims, knownResources: resources,
                         siteURL: siteURL, displayName: displayName, apUsername: apUsername, apIcon: apIcon,
                         alsoKnownAs: alsoKnownAs, apProfile: apProfile,
+                        apActorSlug: apActorSlug, apSharedInbox: apSharedInbox,
                         activityPubActorType: activityPubActorType, moderators: moderators,
                         keyPairSource: keyPairSource, solidOidcSigningKeySource: solidOidcSigningKeySource,
                         webdavPepperSource: webdavPepperSource, secretRunner: secretRunner,
@@ -357,7 +363,8 @@ public actor SocialWorkerProvisionCommand {
             cloudflareTarget: cloudflareTarget,
             siteName: siteName, workers: workers, routeClaims: routeClaims, knownResources: resources,
             siteURL: siteURL, displayName: displayName, apUsername: apUsername, apIcon: apIcon,
-            alsoKnownAs: alsoKnownAs, apProfile: apProfile, inboxCaptureEnabled: inboxCaptureEnabled,
+            alsoKnownAs: alsoKnownAs, apProfile: apProfile,
+            apActorSlug: apActorSlug, apSharedInbox: apSharedInbox, inboxCaptureEnabled: inboxCaptureEnabled,
             inboxForwardEmail: inboxForwardEmail, activityPubActorType: activityPubActorType,
             moderators: moderators, experiments: experiments, mcpEnabled: mcpEnabled,
             issuesEnabled: issuesEnabled, issuesProof: issuesProof,

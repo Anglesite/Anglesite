@@ -112,6 +112,39 @@ struct ActivityPubOutboxBackfillTests {
         #expect(recorder.requests.isEmpty)
     }
 
+    @Test("an actor at a new address gets the posts that the old one had, one time (#2684)")
+    func postsAgainForAnotherActor() async throws {
+        let siteDirectory = try makeTempDir()
+        let configDirectory = try makeTempDir()
+        defer {
+            try? FileManager.default.removeItem(at: siteDirectory)
+            try? FileManager.default.removeItem(at: configDirectory)
+        }
+        try writeBlogPost(in: siteDirectory, slug: "hello", title: "Hello", pubDate: "2026-01-01", body: "Hi.")
+        try ActivityPubOutboxLedger(entries: [
+            .init(canonicalURL: "https://owner.example/blog/hello/", activityID: "old", syncedAt: Date()),
+        ]).save(to: configDirectory)
+        try "AP_ACTOR_SLUG=dwk\n".write(
+            to: siteDirectory.appendingPathComponent(".site-config"), atomically: true, encoding: .utf8)
+
+        let recorder = RequestRecorder()
+        let backfill = ActivityPubOutboxBackfill { request in
+            recorder.record(request)
+            let response = HTTPURLResponse(url: request.url!, statusCode: 201, httpVersion: nil, headerFields: nil)!
+            return (Data(#"{"id":"new"}"#.utf8), response)
+        }
+        for _ in 1...2 {
+            _ = await backfill.backfill(
+                siteID: "site-1", siteDirectory: siteDirectory, configDirectory: configDirectory,
+                siteBase: URL(string: "https://owner.example")!, secretStore: secretStore(token: "test-token"))
+        }
+
+        #expect(recorder.requests.map(\.url?.absoluteString) == ["https://owner.example/users/dwk/outbox?skipDelivery=1"])
+        let ledger = try #require(ActivityPubOutboxLedger.load(from: configDirectory))
+        #expect(ledger.actorSlug == "dwk")
+        #expect(ledger.entries.map(\.activityID) == ["new"])
+    }
+
     @Test("no token provisioned yields no outcomes and no requests")
     func noTokenSkipsEntirely() async throws {
         let siteDirectory = try makeTempDir()

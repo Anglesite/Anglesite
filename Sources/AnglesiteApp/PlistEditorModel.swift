@@ -1558,12 +1558,13 @@ final class PlistEditorModel {
         activityPubUsernameError = nil
         movedFromAccounts = MovedFromAccounts.load(siteDirectory: sourceDirectory)
         movedFromFailure = nil
-        // `siteURL` is nilable here (an unresolvable/malformed site URL doesn't skip the check,
+        // `actorURL` is nilable here (an unresolvable/malformed site URL doesn't skip the check,
         // it just narrows it to the local outbox ledger) — see `isActivityPubHandleLocked`'s own
         // doc comment for why that matters.
-        let siteURL = DeployCoordinator.resolveSiteURL(siteDirectory: sourceDirectory).flatMap(URL.init(string:))
+        let actorURL = DeployCoordinator.resolveSiteURL(siteDirectory: sourceDirectory).flatMap(URL.init(string:))
+            .map { ActivityPubActor.actorURL(siteURL: $0, siteDirectory: sourceDirectory) }
         activityPubUsernameLocked = await DeployCoordinator.isActivityPubHandleLocked(
-            siteURL: siteURL, configDirectory: configDirectory
+            actorURL: actorURL, configDirectory: configDirectory
         )
     }
 

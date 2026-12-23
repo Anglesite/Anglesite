@@ -5,32 +5,66 @@ import Foundation
 /// One actor per site, at a permanently fixed IRI path. The WebFinger-visible *handle*
 /// (`preferredUsername`) is owner-configurable (#1239, design doc
 /// `2026-08-04-fediverse-handle-design.md`) via `.site-config`'s `AP_USERNAME` — see
-/// `DeployCoordinator.resolveActivityPubUsername` — but the IRI path below never changes:
-/// follows, signatures, and caches all bind to it.
+/// `DeployCoordinator.resolveActivityPubUsername` — but the IRI path never changes: follows,
+/// signatures, and caches all bind to it. It is `/users/site`, except for a site that already had
+/// an actor when it came to Anglesite, which names that actor's address in ``slugKey`` (#2684).
+/// `DeployCoordinator.activityPubActorAddressProblem` stops a publish that would change it.
 public enum ActivityPubActor {
-    /// The fixed actor IRI path segment. Must stay in step with `ACTIVITYPUB_USERNAME` in
-    /// `Resources/Template/worker/worker.ts`, which owns the value; `ActivityPubActorTests`
+    /// The last part of the actor's address when `.site-config` names none. Must stay in step with
+    /// `DEFAULT_ACTOR_SLUG` in `Resources/Template/worker/worker.ts`; `ActivityPubActorTests`
     /// locks the pair together, since nothing else would catch a rename. Independent of the
     /// owner-configurable handle (`AP_USERNAME`) — see this type's doc comment.
-    public static let username = "site"
+    public static let defaultSlug = "site"
 
-    /// `https://<site>/users/site` — the actor document, and the URL a Mastodon user pastes into
+    /// The `.site-config` key for the last part of an older actor's address, and the name of the
+    /// Worker var it becomes.
+    public static let slugKey = "AP_ACTOR_SLUG"
+
+    /// The `.site-config` key that keeps an older actor's shared inbox at `/inbox`, and the name of
+    /// the Worker var it becomes.
+    public static let sharedInboxKey = "AP_SHARED_INBOX"
+
+    /// ``slugKey``'s value as written, `nil` when unset or blank. Not validated: the Worker serves
+    /// no actor for an unusable value, which is safer than one at the wrong address.
+    public static func configuredSlug(siteDirectory: URL) -> String? {
+        value(of: slugKey, siteDirectory: siteDirectory)
+    }
+
+    /// The last part of the site's actor address.
+    public static func slug(siteDirectory: URL) -> String {
+        guard let slug = configuredSlug(siteDirectory: siteDirectory),
+            DeployCoordinator.isValidActivityPubUsername(slug)
+        else { return defaultSlug }
+        return slug
+    }
+
+    /// Whether other servers can still deliver to the site's `/inbox`.
+    public static func keepsSharedInbox(siteDirectory: URL) -> Bool {
+        value(of: sharedInboxKey, siteDirectory: siteDirectory)?.lowercased() == "true"
+    }
+
+    /// `https://<site>/users/<slug>` — the actor document, and the URL a Mastodon user pastes into
     /// search to find this site (until WebFinger ships, #366).
-    public static func actorURL(siteURL: URL) -> URL {
+    ///
+    /// - Parameters:
+    ///   - siteURL: The site's public origin.
+    ///   - siteDirectory: The site's `Source/`, whose `.site-config` can name an older address.
+    public static func actorURL(siteURL: URL, siteDirectory: URL) -> URL {
+        actorURL(siteURL: siteURL, slug: slug(siteDirectory: siteDirectory))
+    }
+
+    /// The actor's address for a known `slug`.
+    static func actorURL(siteURL: URL, slug: String) -> URL {
         siteURL
             .appendingPathComponent("users")
-            .appendingPathComponent(username)
+            .appendingPathComponent(slug)
     }
 
-    /// `https://<site>/users/site/followers` — the public, unauthenticated AS2 collection.
-    public static func followersURL(siteURL: URL) -> URL {
-        actorURL(siteURL: siteURL).appendingPathComponent("followers")
-    }
-
-    /// `https://<site>/users/site/following`: the accounts that accepted this site's follow. One
-    /// that hasn't answered yet isn't on it.
-    public static func followingURL(siteURL: URL) -> URL {
-        actorURL(siteURL: siteURL).appendingPathComponent("following")
+    private static func value(of key: String, siteDirectory: URL) -> String? {
+        let config = (try? WebsiteAnalyticsAsset.loadConfig(siteDirectory: siteDirectory)) ?? ""
+        let value = WebsiteAnalyticsAsset.configValue(key, in: config)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return value?.isEmpty == false ? value : nil
     }
 }
 
@@ -112,22 +146,22 @@ public struct ActivityPubFollowersClient: Sendable {
     /// Creates a client for one site's collection.
     ///
     /// - Parameters:
-    ///   - siteURL: the site's public origin. The followers URL is derived through
-    ///     `ActivityPubActor`, so callers never construct (and can never mistype) collection URLs
-    ///     themselves.
+    ///   - actorURL: the site's actor, from `ActivityPubActor`. The followers URL is derived from
+    ///     it, so callers never construct (and can never mistype) collection URLs themselves.
     ///   - transport: injectable for tests; defaults to ``defaultTransport``, the capped
     ///     HTTPS-enforcing production path.
     public init(
-        siteURL: URL,
+        actorURL: URL,
         transport: @escaping Transport = ActivityPubFollowersClient.defaultTransport
     ) {
-        self.init(collectionURL: ActivityPubActor.followersURL(siteURL: siteURL), transport: transport)
+        self.init(collectionURL: actorURL.appendingPathComponent("followers"), transport: transport)
     }
 
-    /// Reads the site's `following` collection, which has the same shape (#2671).
-    static func following(siteURL: URL, transport: @escaping Transport) -> ActivityPubFollowersClient {
+    /// Reads the site's `following` collection, which has the same shape (#2671): the accounts that
+    /// accepted this site's follow. One that hasn't answered yet isn't on it.
+    static func following(actorURL: URL, transport: @escaping Transport) -> ActivityPubFollowersClient {
         ActivityPubFollowersClient(
-            collectionURL: ActivityPubActor.followingURL(siteURL: siteURL), transport: transport)
+            collectionURL: actorURL.appendingPathComponent("following"), transport: transport)
     }
 
     private init(collectionURL: URL, transport: @escaping Transport) {

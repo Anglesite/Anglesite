@@ -98,6 +98,13 @@ public struct SiteSettings: Sendable, Codable, Equatable {
     /// the first successful deploy with ActivityPub active.
     public var lastDeployedAPUsername: String?
 
+    /// The last part of the ActivityPub actor's address (`ActivityPubActor.slug`) as of the last
+    /// successful deploy (#2684). `DeployCoordinator.activityPubActorAddressProblem` stops a publish
+    /// that would change it while the actor has followers. `nil` until the first successful deploy
+    /// with ActivityPub active, and on a site last deployed before the address could be anything
+    /// but the default.
+    public var lastDeployedAPActorSlug: String?
+
     /// The specific ActivityPub handle the owner has explicitly confirmed switching to (#1239,
     /// `DeployModel.useNewActivityPubHandleAndRetry`'s "switch to `@new@…`" choice on the
     /// consequence-phrased rename-confirmation sheet). Compared by `DeployCoordinator
@@ -259,6 +266,7 @@ public struct SiteSettings: Sendable, Codable, Equatable {
         moderators: [String]? = nil,
         inboxCaptureEnabled: Bool? = nil,
         lastDeployedAPUsername: String? = nil,
+        lastDeployedAPActorSlug: String? = nil,
         activityPubHandleRenameAcknowledged: String? = nil,
         markdownForAgentsDisabled: Bool? = nil,
         contentImportCompleted: Bool? = nil,
@@ -292,6 +300,7 @@ public struct SiteSettings: Sendable, Codable, Equatable {
         self.moderators = moderators
         self.inboxCaptureEnabled = inboxCaptureEnabled
         self.lastDeployedAPUsername = lastDeployedAPUsername
+        self.lastDeployedAPActorSlug = lastDeployedAPActorSlug
         self.activityPubHandleRenameAcknowledged = activityPubHandleRenameAcknowledged
         self.markdownForAgentsDisabled = markdownForAgentsDisabled
         self.contentImportCompleted = contentImportCompleted

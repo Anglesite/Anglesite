@@ -187,7 +187,10 @@ export interface WorkerEnv extends IndieAuthEnv {
    * the Swift side (`WorkerComposition.generateWranglerToml`) rather than corrupting the join.
    * `AP_USERNAME` overrides the WebFinger-visible handle (#1239, design doc
    * `2026-08-04-fediverse-handle-design.md`) — see `resolvePreferredUsername` below; it never
-   * changes the actor **IRI**, which stays `ACTIVITYPUB_USERNAME` (`/users/site`) permanently.
+   * changes the actor **IRI**, which is `/users/site`, or `/users/<AP_ACTOR_SLUG>` for a site that
+   * came with an actor at that address (#2684) — see `resolveActorSlug` below. `AP_SHARED_INBOX`
+   * set to `"true"` also serves that site's old shared inbox at `/inbox` (`isSharedInboxDelivery`),
+   * and `AP_INTEGRITY_KEY` is its optional second key (`resolveIntegrityKey`).
    * `AP_ICON` is the actor's avatar (#1771) — an absolute `http(s)` URL or a root-relative path
    * resolved against the serving origin at request time (`resolveApIcon` below), surfaced as
    * the actor document's `icon`; the app defaults it to the site's `apple-touch-icon.png`.
@@ -202,6 +205,9 @@ export interface WorkerEnv extends IndieAuthEnv {
   AP_PRIVATE_KEY?: string;
   AP_PUBLIC_KEY?: string;
   AP_PUBLISH_TOKEN?: string;
+  AP_INTEGRITY_KEY?: string;
+  AP_ACTOR_SLUG?: string;
+  AP_SHARED_INBOX?: string;
   AP_DISPLAY_NAME?: string;
   AP_ACTOR_TYPE?: string;
   AP_MODERATORS?: string;
@@ -1234,7 +1240,7 @@ async function fanOutMicropubCreateToActivityPub(
   const location = micropubResponse.headers.get("location");
   if (!location) return;
 
-  const actorIRI = `${baseUrl}/users/${ACTIVITYPUB_USERNAME}`;
+  const actorIRI = `${baseUrl}${actorPath(env)}`;
   const note = {
     "@context": "https://www.w3.org/ns/activitystreams",
     type: "Note",
@@ -1311,8 +1317,8 @@ export type Federation = { kind: "create"; objectId: string } | { kind: "update"
  * A new IRI for a post's object, in the actor's outbox like the ones the outbox makes itself
  * (`<outbox>/<uuid>/object`), so the outbox serves it, its `Update`s and its `Tombstone`.
  */
-export function newPostObjectIri(origin: string): string {
-  return `${origin}/users/${ACTIVITYPUB_USERNAME}/outbox/${crypto.randomUUID()}/object`;
+export function newPostObjectIri(origin: string, env: Pick<WorkerEnv, "AP_ACTOR_SLUG">): string {
+  return `${origin}${actorPath(env)}/outbox/${crypto.randomUUID()}/object`;
 }
 
 /** What `syndicatePublishedPost` did, step by step, for the caller's log. */
@@ -1377,7 +1383,7 @@ export async function retractFromFollowers(
   origin: string,
 ): Promise<"retracted" | "unavailable" | "failed"> {
   if (!env.AP_PUBLISH_TOKEN || !env.ACTOR) return "unavailable";
-  const actorIRI = `${origin}/users/${ACTIVITYPUB_USERNAME}`;
+  const actorIRI = `${origin}${actorPath(env)}`;
   try {
     const response = await postToOutbox(actorIRI, env, ctx, {
       "@context": "https://www.w3.org/ns/activitystreams",
@@ -1460,7 +1466,7 @@ async function publishToFollowers(
   federation: NonNullable<Federation>,
 ): Promise<Pick<SyndicationOutcome, "activityPub">> {
   if (!env.AP_PUBLISH_TOKEN || !env.ACTOR) return { activityPub: "unavailable" };
-  const actorIRI = `${origin}/users/${ACTIVITYPUB_USERNAME}`;
+  const actorIRI = `${origin}${actorPath(env)}`;
   const mediaType = post.image ? imageMediaTypeForUrl(post.image.url) : undefined;
   const object = {
     "@context": "https://www.w3.org/ns/activitystreams",
@@ -1546,19 +1552,20 @@ async function notifyFeedSubscribers(env: WorkerEnv): Promise<SyndicationOutcome
 }
 
 /**
- * The actor **IRI** (`/users/site`) for this app's single-actor-per-site model (V-4.1, #363).
+ * The last part of the actor **IRI** (`/users/site`) for this app's single-actor-per-site model
+ * (V-4.1, #363), unless the site came with an actor of its own ({@link resolveActorSlug}).
  * Fixed forever, independent of the WebFinger-visible handle (#1239, design doc
  * `2026-08-04-fediverse-handle-design.md` §"Actor IRI stays /users/site — permanently"):
  * follows, signatures, and caches bind to the IRI, so it must never change even as the owner
  * renames their handle. `@dwk/activitypub` ties one `actor.username` to *both* the IRI and the
  * displayed `preferredUsername` (`resolveConfig`/`deriveIris`), so `activityPubConfig` below
- * always passes this fixed constant and `resolvePreferredUsername`'s (possibly different) value
+ * always passes this fixed value and `resolvePreferredUsername`'s (possibly different) value
  * is patched onto the served actor document and WebFinger map separately, rather than handed to
  * the package at all. WebFinger (`.well-known/webfinger`, so `@<handle>@domain` search resolves)
  * is composed by `handleWebFinger` below (V-4.4, #366); Mastodon can still follow this actor by
  * pasting its URL directly into search even where WebFinger isn't active.
  */
-const ACTIVITYPUB_USERNAME = "site";
+const DEFAULT_ACTOR_SLUG = "site";
 
 /**
  * RFC 7565 `acct:` userpart ∩ Mastodon remote-username grammar (#1239, design doc §"Owner-chosen
@@ -1570,6 +1577,47 @@ const AP_USERNAME_PATTERN = /^[a-z0-9_](?:[a-z0-9_.-]*[a-z0-9_])?$/i;
 /** Whether `value` is a syntactically valid WebFinger local-part per {@link AP_USERNAME_PATTERN}. */
 export function isValidApUsername(value: string): boolean {
   return AP_USERNAME_PATTERN.test(value);
+}
+
+/**
+ * The last part of the actor's address: `env.AP_ACTOR_SLUG` for a site that already had an actor
+ * when it came to Anglesite (#2684), else {@link DEFAULT_ACTOR_SLUG}. Other servers save the
+ * address, and `@dwk/activitypub` keeps the followers in a Durable Object named after it, so a
+ * wrong address is a new account with no followers. An unusable value is therefore `null`, and
+ * {@link activityPubConfig} then serves no actor (`503`, which peers retry) instead of falling
+ * back to the default. Never lowercased: a path is case-sensitive.
+ */
+export function resolveActorSlug(env: Pick<WorkerEnv, "AP_ACTOR_SLUG">): string | null {
+  const slug = env.AP_ACTOR_SLUG?.trim();
+  if (!slug) return DEFAULT_ACTOR_SLUG;
+  return isValidApUsername(slug) ? slug : null;
+}
+
+/**
+ * The path of the actor's address. With an unusable slug nothing is served or sent from it, since
+ * every caller goes through {@link activityPubConfig}.
+ */
+function actorPath(env: Pick<WorkerEnv, "AP_ACTOR_SLUG">): string {
+  return `/users/${resolveActorSlug(env) ?? DEFAULT_ACTOR_SLUG}`;
+}
+
+/**
+ * The optional Ed25519 key from `env.AP_INTEGRITY_KEY` (#2684), a private JWK as JSON, for proofs
+ * on what the actor sends (FEP-8b32). Anglesite doesn't make one; a site that came with one keeps
+ * it. Followers don't depend on it, and `@dwk/activitypub` throws on a bad key, which would take
+ * the whole actor down, so an unusable value only means no proofs.
+ */
+export function resolveIntegrityKey(env: Pick<WorkerEnv, "AP_INTEGRITY_KEY">): JsonWebKey | undefined {
+  if (!env.AP_INTEGRITY_KEY) return undefined;
+  try {
+    const key = JSON.parse(env.AP_INTEGRITY_KEY) as JsonWebKey | null;
+    const isKeyPart = (value: unknown) => typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value);
+    if (key?.kty === "OKP" && key.crv === "Ed25519" && isKeyPart(key.x) && isKeyPart(key.d)) return key;
+  } catch {
+    // Not JSON: the same as any other unusable key.
+  }
+  console.error("activitypub: AP_INTEGRITY_KEY is not an Ed25519 private JWK, so posts carry no proof");
+  return undefined;
 }
 
 /**
@@ -1586,7 +1634,7 @@ export function defaultApUsername(host: string): string {
  * time — because `.site-config` is hand-editable, a stray edit must degrade to the default handle
  * rather than produce a malformed `acct:` resource or actor document (design doc §"Validation") —
  * falling back to {@link defaultApUsername} when unset, blank, or invalid. Never affects the actor
- * IRI; see {@link ACTIVITYPUB_USERNAME}.
+ * IRI; see {@link DEFAULT_ACTOR_SLUG}.
  *
  * Lowercased before returning: the grammar is explicitly case-insensitive (design doc
  * §"Validation"), but the WebFinger resource map below is a plain object keyed by the exact
@@ -1707,13 +1755,14 @@ function bioHtml(bio: string): string {
  * banner (#2671) are testable without standing up a real Durable Object.
  */
 export function activityPubConfig(request: Request, env: WorkerEnv): ActivityPubConfig | null {
-  if (!env.ACTOR || !env.AP_PRIVATE_KEY || !env.AP_PUBLIC_KEY) return null;
+  const slug = resolveActorSlug(env);
+  if (!env.ACTOR || !env.AP_PRIVATE_KEY || !env.AP_PUBLIC_KEY || !slug) return null;
   const baseUrl = new URL(request.url).origin;
   const isGroup = env.AP_ACTOR_TYPE === "Group";
   return {
     baseUrl,
     actor: {
-      username: ACTIVITYPUB_USERNAME,
+      username: slug,
       name: env.AP_DISPLAY_NAME ?? new URL(baseUrl).hostname,
       summary: `Posts from ${new URL(baseUrl).hostname}`,
       type: isGroup ? "Group" : undefined,
@@ -1731,21 +1780,40 @@ export function activityPubConfig(request: Request, env: WorkerEnv): ActivityPub
     publicKeyPem: env.AP_PUBLIC_KEY,
     privateKeyPem: env.AP_PRIVATE_KEY,
     publishToken: env.AP_PUBLISH_TOKEN,
+    integrityKey: resolveIntegrityKey(env),
     // The package's shared-inbox route (POST /inbox at the origin root) collides with this
     // app's existing inbox-capture feature (#587, a public "visitor sends a message" form —
     // an unrelated concept already serving that exact path). Disabling it means inbound
     // federated deliveries go to the actor-specific /users/site/inbox instead, which is
     // equally valid ActivityPub — just without an optional batching optimization for
-    // high-volume peers, irrelevant for a single-actor personal site.
-    sharedInbox: false,
+    // high-volume peers, irrelevant for a single-actor personal site. Only a site whose actor
+    // already named a shared inbox keeps it (#2684): peers that follow it still send there, and
+    // `isSharedInboxDelivery` tells the two kinds of request apart.
+    sharedInbox: hasSharedInbox(env),
   };
+}
+
+/** Whether this site keeps the shared inbox at `/inbox` that its actor had (#2684). */
+function hasSharedInbox(env: Pick<WorkerEnv, "AP_SHARED_INBOX">): boolean {
+  return env.AP_SHARED_INBOX?.trim() === "true";
+}
+
+/**
+ * Whether a `POST /inbox` is another server's delivery and not a visitor's message (#2684). The
+ * ActivityPub media types settle it: the visitor form sends none of them, and ActivityPub requires
+ * one of them on a delivery.
+ */
+export function isSharedInboxDelivery(request: Request, env: Pick<WorkerEnv, "AP_SHARED_INBOX">): boolean {
+  if (!hasSharedInbox(env)) return false;
+  const mediaType = (request.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  return mediaType === "application/activity+json" || mediaType === "application/ld+json";
 }
 
 /**
  * Rewrites the served actor document's `preferredUsername` (and FEP-2c59 `webfinger` back-link)
- * from `ACTIVITYPUB_USERNAME` to the resolved, possibly-overridden handle (#1239). Necessary
+ * from the actor's slug to the resolved, possibly-overridden handle (#1239). Necessary
  * because `@dwk/activitypub` derives both the actor IRI and these two fields from one
- * `actor.username` (see {@link ACTIVITYPUB_USERNAME}'s doc comment) — this package has no seam to
+ * `actor.username` (see {@link DEFAULT_ACTOR_SLUG}'s doc comment) — this package has no seam to
  * decouple them, so the one JSON field pair is patched on the response rather than the package's
  * routing forked. A no-op for every other route (inbox, outbox, collections, NodeInfo, …), for a
  * non-`GET`/`HEAD` request, and for a non-2xx response.
@@ -1798,10 +1866,9 @@ function handleActivityPub(
   const baseUrl = new URL(request.url).origin;
   const host = new URL(baseUrl).hostname;
   const preferredUsername = resolvePreferredUsername(env, host);
-  const actorPath = `/users/${ACTIVITYPUB_USERNAME}`;
   const activitypub = createActivityPub(config);
   return activitypub(request, env as unknown as ActivityPubEnv, ctx).then((response) =>
-    withPreferredUsername(request, response, actorPath, preferredUsername, host),
+    withPreferredUsername(request, response, actorPath(env), preferredUsername, host),
   );
 }
 
@@ -1815,7 +1882,7 @@ function handleActivityPub(
  * endpoint.
  *
  * Serves the canonical `acct:<preferredUsername>@<host>` plus aliases (#1239, design doc
- * §"Migration for already-federated sites"): the legacy fixed `acct:site@<host>` handle (so an
+ * §"Migration for already-federated sites"): `acct:<slug>@<host>`, `acct:site@<host>` by default (so an
  * already-federated actor's old handle keeps resolving after this site adopts the new default)
  * and, when an override is active, the hostname-derived default (so a stale reference to the
  * pre-override handle also resolves). Each alias's JRD `subject` is the canonical handle, not the
@@ -1833,7 +1900,7 @@ function handleWebFinger(
   const baseUrl = new URL(request.url).origin;
   const host = new URL(baseUrl).hostname;
   const preferredUsername = resolvePreferredUsername(env, host);
-  const actorHref = `${baseUrl}/users/${ACTIVITYPUB_USERNAME}`;
+  const actorHref = `${baseUrl}${actorPath(env)}`;
   const canonicalAcct = `acct:${preferredUsername}@${host}`;
   const selfLink = {
     rel: "self",
@@ -1844,7 +1911,8 @@ function handleWebFinger(
     [canonicalAcct]: { links: [selfLink] },
   };
   const aliasLocals = new Set<string>();
-  if (ACTIVITYPUB_USERNAME !== preferredUsername) aliasLocals.add(ACTIVITYPUB_USERNAME);
+  const slug = config.actor.username;
+  if (slug !== preferredUsername) aliasLocals.add(slug);
   const hostDefault = defaultApUsername(host);
   if (hostDefault !== preferredUsername) aliasLocals.add(hostDefault);
   for (const local of aliasLocals) {
@@ -2302,7 +2370,7 @@ function liveAPIs(baseUrl: string, request: Request, env: WorkerEnv): LiveAPI[] 
       description: `Lets people on Mastodon and other fediverse services follow ${host}.`,
       representativeQueries: [`follow ${host} from Mastodon`, `find the fediverse account of ${host}`],
       links: [
-        link(`/users/${ACTIVITYPUB_USERNAME}`, "https://www.w3.org/TR/activitypub/"),
+        link(actorPath(env), "https://www.w3.org/TR/activitypub/"),
         link("/.well-known/webfinger", "https://www.rfc-editor.org/rfc/rfc7033"),
         link("/.well-known/nodeinfo", "https://nodeinfo.diaspora.software/"),
       ],
@@ -2486,7 +2554,8 @@ export const ROUTES: readonly WorkerRoute[] = [
     path: "/inbox",
     match: "exact",
     methods: ["POST"],
-    handler: (request, env) => handleInbox(request, env),
+    handler: (request, env, ctx) =>
+      isSharedInboxDelivery(request, env) ? handleActivityPub(request, env, ctx) : handleInbox(request, env),
   },
   {
     // Inbound Webmention receiver (V-3.1, #359): POST source+target, validate, enqueue, 202.

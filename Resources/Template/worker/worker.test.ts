@@ -23,6 +23,7 @@ import {
   handleWebdavCredentials,
   activityPubConfig,
   resolveFanOutAddressing,
+  resolveIntegrityKey,
   syndicatePublishedPost,
   webmentionTargets,
   type InboxKV,
@@ -1801,6 +1802,127 @@ test("activitypub: /inbox still serves inbox-capture, not the ActivityPub shared
   expect(response.status).toBe(202);
 });
 
+// --- An actor that is older than the site's Anglesite Worker (#2684) ------------------------
+// Other servers save the actor's address, and the followers are stored in a Durable Object named
+// after it. So a site that comes with one keeps it, with the shared inbox that its peers know.
+
+const keptActorEnv = {
+  ...testEnv,
+  AP_ACTOR_SLUG: "Alice.B",
+  AP_USERNAME: "alice",
+  AP_SHARED_INBOX: "true",
+} as WorkerEnv;
+const keptActor = "https://owner.example/users/Alice.B";
+
+function fetchKept(path: string, init?: RequestInit): Promise<Response> {
+  return worker.fetch(new Request(`https://owner.example${path}`, init), keptActorEnv, createExecutionContext());
+}
+
+test("kept actor: AP_ACTOR_SLUG is the actor's address, as written, and nothing answers at the default one (#2684)", async () => {
+  const response = await fetchKept("/users/Alice.B");
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({
+    id: keptActor,
+    inbox: `${keptActor}/inbox`,
+    followers: `${keptActor}/followers`,
+    preferredUsername: "alice",
+    publicKey: { id: `${keptActor}#main-key`, owner: keptActor },
+    endpoints: { sharedInbox: "https://owner.example/inbox" },
+  });
+  expect((await fetchKept("/users/site")).status).toBe(404);
+
+  const jrd = await (await fetchKept("/.well-known/webfinger?resource=acct:alice@owner.example")).json() as {
+    links: Array<{ rel: string; href?: string }>;
+  };
+  expect(jrd.links.find((link) => link.rel === "self")?.href).toBe(keptActor);
+
+  const catalog = await (await fetchKept("/.well-known/api-catalog")).json() as { linkset: { anchor: string }[] };
+  expect(catalog.linkset.map((entry) => entry.anchor)).toContain(keptActor);
+});
+
+test("kept actor: posts go out from its address (#2684)", async () => {
+  const objectId = newPostObjectIri("https://owner.example", keptActorEnv);
+  expect(objectId.startsWith(`${keptActor}/outbox/`)).toBe(true);
+  const ctx = createExecutionContext();
+  const outcome = await syndicatePublishedPost(
+    { ...emdashArticle, name: "From the kept actor" }, keptActorEnv, ctx,
+    { origin: "https://owner.example", federation: { kind: "create", objectId } },
+  );
+  await waitOnExecutionContext(ctx);
+  expect(outcome.activityPub).toBe("published");
+  const page = await (await fetchKept("/users/Alice.B/outbox?page=1")).json() as {
+    orderedItems?: Array<{ actor?: string; object?: { id?: string; attributedTo?: string } }>;
+  };
+  expect(page.orderedItems?.find((item) => item.object?.id === objectId)).toMatchObject({
+    actor: keptActor,
+    object: { attributedTo: keptActor },
+  });
+});
+
+test("kept actor: /inbox takes both deliveries and visitors' messages (#2684)", async () => {
+  // Unsigned, so the actor refuses it. A visitor's message never needs a signature.
+  for (const type of ["application/activity+json", 'application/ld+json; profile="https://www.w3.org/ns/activitystreams"']) {
+    const delivery = await fetchKept("/inbox", {
+      method: "POST",
+      headers: { "content-type": type },
+      body: JSON.stringify({ type: "Like", actor: "https://peer.example/users/bo", object: keptActor }),
+    });
+    expect(delivery.status).toBe(401);
+  }
+  const message = await fetchKept("/inbox", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ subject: "Hi", from: "a@example.com", message: "hello" }),
+  });
+  expect(message.status).toBe(202);
+});
+
+test("kept actor: a site without AP_SHARED_INBOX names no shared inbox and serves none (#2684)", async () => {
+  const document = await (await fetchWorker(new Request("https://owner.example/users/site"))).json();
+  expect(document).not.toHaveProperty("endpoints");
+  const delivery = await fetchWorker(new Request("https://owner.example/inbox", {
+    method: "POST",
+    headers: { "content-type": "application/activity+json" },
+    body: "{}",
+  }));
+  expect(delivery.status).toBe(400);
+});
+
+test("kept actor: an unusable AP_ACTOR_SLUG serves no actor, never the default one (#2684)", async () => {
+  const badEnv = { ...testEnv, AP_ACTOR_SLUG: "alice/../site" } as WorkerEnv;
+  for (const path of ["/users/site", "/.well-known/webfinger?resource=acct:site@owner.example"]) {
+    const response = await worker.fetch(new Request(`https://owner.example${path}`), badEnv, createExecutionContext());
+    expect(response.status).toBe(503);
+  }
+});
+
+test("kept actor: AP_INTEGRITY_KEY is published on the actor, and a bad one is left out (#2684)", async () => {
+  // The Ed25519 test key of RFC 8037, appendix A.
+  const key = {
+    kty: "OKP", crv: "Ed25519",
+    d: "nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A",
+    x: "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+  };
+  const fetchWithKey = (value: string) => worker.fetch(
+    new Request("https://owner.example/users/site"),
+    { ...testEnv, AP_INTEGRITY_KEY: value } as WorkerEnv,
+    createExecutionContext(),
+  );
+  const withKey = await fetchWithKey(JSON.stringify(key));
+  expect(withKey.status).toBe(200);
+  const body = await withKey.text();
+  expect(body).toContain("https://owner.example/users/site#ed25519-key");
+  expect(body).not.toContain(key.d);
+
+  const { d: _private, ...publicHalf } = key;
+  for (const bad of ["not json", "null", JSON.stringify(publicHalf), JSON.stringify({ ...key, crv: "X25519" })]) {
+    expect(resolveIntegrityKey({ AP_INTEGRITY_KEY: bad })).toBeUndefined();
+    const response = await fetchWithKey(bad);
+    expect(response.status).toBe(200);
+    expect(await response.text()).not.toContain("#ed25519-key");
+  }
+});
+
 test("micropub-to-activitypub fan-out: a successful create lands a Note in the outbox", async () => {
   const { token, keyPair } = await mintAccessToken("create");
   const url = "https://owner.example/micropub";
@@ -3448,7 +3570,7 @@ const emdashArticle: PublishedPost = {
 
 test("syndication: a published article reaches followers through the outbox, and the hub is told", async () => {
   const ctx = createExecutionContext();
-  const outcome = await syndicatePublishedPost(emdashArticle, testEnv, ctx, { origin: "https://owner.example", federation: { kind: "create", objectId: newPostObjectIri("https://owner.example") } });
+  const outcome = await syndicatePublishedPost(emdashArticle, testEnv, ctx, { origin: "https://owner.example", federation: { kind: "create", objectId: newPostObjectIri("https://owner.example", testEnv) } });
   await waitOnExecutionContext(ctx);
   expect(outcome).toMatchObject({ activityPub: "published", webmentions: { targets: 0, delivered: 0 }, websub: "notified" });
 
@@ -3466,7 +3588,7 @@ test("syndication: an article already federated isn't posted again; a site witho
   expect(skipped.activityPub).toBe("skipped");
 
   const { AP_PUBLISH_TOKEN: _token, ...withoutActivityPub } = testEnv;
-  const unavailable = await syndicatePublishedPost(emdashArticle, withoutActivityPub as WorkerEnv, createExecutionContext(), { origin: "https://owner.example", federation: { kind: "create", objectId: newPostObjectIri("https://owner.example") } });
+  const unavailable = await syndicatePublishedPost(emdashArticle, withoutActivityPub as WorkerEnv, createExecutionContext(), { origin: "https://owner.example", federation: { kind: "create", objectId: newPostObjectIri("https://owner.example", testEnv) } });
   expect(unavailable.activityPub).toBe("unavailable");
   const { WEBSUB_QUEUE: _queue, ...withoutWebSub } = testEnv;
   expect((await syndicatePublishedPost(emdashArticle, withoutWebSub as WorkerEnv, createExecutionContext(), { origin: "https://owner.example", federation: null })).websub).toBe("unavailable");
@@ -3533,7 +3655,7 @@ test("syndication: a removed post's linked sites are re-sent its Webmentions fro
 
 test("syndication: an edit reaches followers as an Update of the same object, and an unpublish as a Delete (#2174)", async () => {
   const post = { ...emdashArticle, name: "Council vote, draft", url: "https://owner.example/articles/council-vote-2174/" };
-  const objectId = newPostObjectIri("https://owner.example");
+  const objectId = newPostObjectIri("https://owner.example", testEnv);
   expect(objectId).toMatch(/^https:\/\/owner\.example\/users\/site\/outbox\/[0-9a-f-]{36}\/object$/);
   const created = await syndicatePublishedPost(post, testEnv, createExecutionContext(), { origin: "https://owner.example", federation: { kind: "create", objectId } });
   expect(created.activityPub).toBe("published");
@@ -3565,7 +3687,7 @@ test("syndication: an edit reaches followers as an Update of the same object, an
 });
 
 test("syndication: an Update always says when, so servers refresh the post (#2174)", async () => {
-  const objectId = newPostObjectIri("https://owner.example");
+  const objectId = newPostObjectIri("https://owner.example", testEnv);
   await syndicatePublishedPost(emdashArticle, testEnv, createExecutionContext(), { origin: "https://owner.example", federation: { kind: "create", objectId } });
   const before = Date.now();
   await syndicatePublishedPost({ ...emdashArticle, name: "Retitled" }, testEnv, createExecutionContext(), { origin: "https://owner.example", federation: { kind: "update", objectId } });

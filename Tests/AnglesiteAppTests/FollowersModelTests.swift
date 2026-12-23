@@ -673,8 +673,8 @@ struct FollowersModelTests {
         let secretStore = InMemorySecretStore()
         secretStore.values[SecretAccounts.activityPubPublishToken(siteID: "site-a")] = "token-a"
         secretStore.values[SecretAccounts.activityPubPublishToken(siteID: "site-b")] = "token-b"
-        // Both sites' actor IRIs share the same fixed `/users/site` path (only the host differs —
-        // see `ActivityPubActor.username`), so this one scripted route serves both in turn.
+        // Both sites' actor IRIs share the default `/users/site` path (only the host differs — see
+        // `ActivityPubActor.defaultSlug`), so this one scripted route serves both in turn.
         let membershipServer = MembershipServer(routes: [
             "/users/site/follow_requests": (
                 200,

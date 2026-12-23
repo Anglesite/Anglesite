@@ -145,6 +145,24 @@ Mastodon's reverse-discovery check then works as: fetch actor at `/users/site` �
 `preferredUsername: "example.com"` → WebFinger `acct:example.com@example.com` → subject
 matches, `rel=self` points back at `/users/site`. Displayed handle: `@example.com@example.com`.
 
+*Amended 2026-12-23 (#2684): the rule is that an actor's IRI never changes, so a site that already
+had an actor when it came to Anglesite keeps that actor's IRI.* Such a site names it in
+`.site-config`:
+
+- `AP_ACTOR_SLUG` is the last part of the address (`/users/<slug>`). It is used as written, because
+  a path is case-sensitive. The default stays `site`.
+- `AP_SHARED_INBOX=true` keeps the shared inbox at `/inbox`, which servers that know the actor still
+  use. The Worker gives a request with an ActivityPub content type to the actor, and all others to
+  the visitor form.
+- The optional `AP_INTEGRITY_KEY` secret keeps the actor's second key, for
+  [FEP-8b32](https://codeberg.org/fediverse/fep/src/branch/main/fep/8b32/fep-8b32.md) proofs.
+
+There is no control for these in the app, because a change loses every follower and nothing can
+confirm that away. The app records the address at each publish. It stops a publish that would change
+it, unless the live site says that the actor has no followers. In that case, the site's posts go in
+the new actor's outbox also. An unusable slug also stops the
+publish, and the Worker then serves no actor instead of one at the default address.
+
 ### Migration for already-federated sites
 
 Pre-1.0 there is no fleet to migrate, but the rule is cheap to state: a site whose actor
