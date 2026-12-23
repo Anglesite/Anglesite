@@ -150,9 +150,12 @@ struct AnglesiteLinuxApp: App {
             let site: ShellModel.OpenedSite
             do {
                 site = try await model.open(packageURL: packageURL) { downloading in
-                    Idle {
-                        guard openGeneration == generation else { return }
-                        downloadingImage = downloading
+                    // Called from the runtime's own task, and `Idle` belongs to the main actor.
+                    Task { @MainActor in
+                        Idle {
+                            guard openGeneration == generation else { return }
+                            downloadingImage = downloading
+                        }
                     }
                 }
             } catch {
