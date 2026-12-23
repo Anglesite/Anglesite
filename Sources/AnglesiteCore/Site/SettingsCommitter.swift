@@ -5,7 +5,7 @@ import Synchronization
 ///
 /// Publish builds only committed work (#2255). A change the app wrote to `Source/` without a
 /// commit showed in the preview and was missing from the live site, with nothing to say so
-/// (#2630, #2679). Each writer of settings, design, copy or media files commits its own files
+/// (#2630, #2679). Each writer of settings, design, copy, code or media files commits its own files
 /// here, right after it saves them.
 ///
 /// Commits asked for here run one at a time in each site, in the order they were asked for: a switch
@@ -62,6 +62,25 @@ public final class SettingsCommitter {
         logCenter: LogCenter = .shared
     ) async {
         await enqueue(relPaths, in: sourceDirectory, message: message, commit: commit, logCenter: logCenter).value
+    }
+
+    /// Commits a file that an editor saved, on its own.
+    ///
+    /// - Parameters:
+    ///   - file: The saved file. One outside `sourceDirectory` isn't part of the site, and is left alone.
+    ///   - sourceDirectory: The site's `Source/` directory.
+    ///   - commit: Injectable for tests, as in ``init(sourceDirectory:commit:logCenter:)``.
+    /// - Returns: The work.
+    @discardableResult
+    nonisolated public static func commitEditedFile(
+        _ file: URL, in sourceDirectory: URL, commit: Commit? = nil
+    ) -> Task<Void, Never> {
+        let root = sourceDirectory.standardizedFileURL.pathComponents
+        let path = file.standardizedFileURL.pathComponents
+        guard path.count > root.count, path.starts(with: root) else { return Task {} }
+        let relPath = path.dropFirst(root.count).joined(separator: "/")
+        return enqueue(
+            [relPath], in: sourceDirectory, message: "anglesite: edit \(relPath)", commit: commit, logCenter: .shared)
     }
 
     /// Commits the files a design change wrote, if it wrote any. A change that failed commits
