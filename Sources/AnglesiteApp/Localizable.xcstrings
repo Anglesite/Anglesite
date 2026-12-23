@@ -796,9 +796,6 @@
     "Anglesite can't find %@ in your Cloudflare account." : {
 
     },
-    "Anglesite can't find %@ in your Cloudflare account. Check the spelling. If the address is new, add it to Cloudflare first, or sign in again in Settings." : {
-
-    },
     "Anglesite can't keep this site's add-ons up to date automatically." : {
 
     },

@@ -250,6 +250,15 @@ struct OwnerFacingCopyTests {
         #expect(failure.detail?.contains("zone") == true)
     }
 
+    @Test("a step's 'what is safe' goes between what happened and the next step; the detail is unchanged")
+    func addressNotOnAccountWithSafe() {
+        let plain = OwnerFacingCopy.addressNotOnAccount("example.com")
+        let withSafe = OwnerFacingCopy.addressNotOnAccount("example.com", safe: "Nothing was changed.")
+        #expect(plain.summary == "Anglesite can't find example.com in your Cloudflare account. Check the spelling. If the address is new, add it to Cloudflare first, or sign in again in Settings.")
+        #expect(withSafe.summary == "Anglesite can't find example.com in your Cloudflare account. Nothing was changed. Check the spelling. If the address is new, add it to Cloudflare first, or sign in again in Settings.")
+        #expect(withSafe.detail == plain.detail)
+    }
+
     @Test("Cloudflare errors read in owner terms, with the technical reason kept as detail (#2291)",
           arguments: [CloudflareError.unauthorized, .http(status: 503), .api(message: "Invalid zone identifier"), .malformedResponse])
     func cloudflareErrors(_ error: CloudflareError) {
