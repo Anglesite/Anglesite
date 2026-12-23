@@ -24,8 +24,9 @@ replaces the parts of this text that it names.
   accept the Cloudflare token: each push or fetch makes its own token for that
   one repository, which lasts 15 minutes (`ArtifactsGitAccess`).
 - **The probe (§6) also stands for permission.** The registered OAuth client
-  must allow `artifacts.write` before the app may ask for it. Until then the
-  probe fails and nothing is offered.
+  has allowed `artifacts.write` since 2026-12-22, and the app asks for it. A
+  sign-in made before that fails the probe, so nothing is offered until the
+  owner signs in to Cloudflare again.
 
 ## 1. Problem and goal
 

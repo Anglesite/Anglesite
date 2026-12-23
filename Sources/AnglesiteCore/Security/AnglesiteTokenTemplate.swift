@@ -16,8 +16,8 @@ public enum AnglesiteTokenTemplate {
 
     /// Dashboard permission-group keys with their access level. Order is display order.
     ///
-    /// Every key was checked against the live token-creation form on Dec 18, 2026 (#2547): all 20
-    /// fill in. The dashboard matches a key to a permission group's label minus its access suffix
+    /// Every key was checked against the live token-creation form on Dec 18, 2026 (#2547), and
+    /// `artifacts` on Dec 22, 2026 (#1266): all 21 fill in. The dashboard matches a key to a permission group's label minus its access suffix
     /// (`email_routing_rule_write` → `email_routing_rule` + `edit`), and drops any other key
     /// quietly, so check a new key on the live form. Harden's Zstandard write targets the
     /// `http_response_compression` ruleset phase, which is governed by the Response Compression
@@ -59,6 +59,8 @@ public enum AnglesiteTokenTemplate {
         // Worker error reports (#2095): the Notifications webhook, alert policy and Workers Issues
         // automation. Verified Dec 17, 2026: the key fills in Observability: Edit on the live form.
         observabilityPermissionGroup,
+        // Keep a Copy on Cloudflare (#1266).
+        artifactsPermissionGroup,
     ]
 
     /// The OAuth scope ID for each ``permissionGroups`` key. Cloudflare's OAuth scopes are a
@@ -95,16 +97,15 @@ public enum AnglesiteTokenTemplate {
         "registrar_domains": "registrar-domains.admin",
         "ai_search": "ai-search.write",
         "observability": "observability.write",
+        "artifacts": "artifacts.write",
     ]
 
-    /// The Artifacts permission group (#1266) — deliberately **not** in ``permissionGroups`` yet.
-    /// Its OAuth scope ID is `artifacts.write` (Cloudflare's List OAuth scopes endpoint, Dec 22,
-    /// 2026), but the registered OAuth client must allow that scope first: until it does, asking
-    /// for it fails every sign-in. After that, append this to ``permissionGroups`` and the ID to
-    /// `oauthScopeIDs` together. A sign-in without it reads as "Artifacts not available"
-    /// (``ArtifactsGitAccess/isAvailable()``), so the app doesn't offer Cloudflare as a place for
-    /// the site. The key itself is still unchecked on the live token form, which skips a key it
-    /// doesn't know.
+    /// The Artifacts permission group (#1266), for keeping a copy of a site in the owner's
+    /// Cloudflare account. The registered OAuth client has allowed its scope, `artifacts.write`,
+    /// since Dec 22, 2026, and the key was checked against the live token-creation form the same
+    /// day. A sign-in made before this was requested reads as "Artifacts not available"
+    /// (``ArtifactsGitAccess/isAvailable()``) until the owner signs in again: a refresh keeps the
+    /// scopes of the first sign-in.
     public static let artifactsPermissionGroup: (key: String, type: String) = ("artifacts", "edit")
 
     /// The Observability permission group (#2095). "Observability Write" alone covers all three

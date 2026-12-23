@@ -22,12 +22,14 @@ struct CloudflareOAuthSignInView: View {
     /// the owner to another company's sign-in, say why *and* what the app will do with access.
     /// Kept in step with `AnglesiteTokenTemplate.oauthScope` — publishing (Workers, storage),
     /// the address (DNS, Registrar), email (Email Routing), protection (zone settings, WAF,
-    /// Turnstile), visitor numbers (Analytics) and error reports (Observability). Registrar purchases only ever happen after the
-    /// owner confirms a price in Buy a Domain.
+    /// Turnstile), visitor numbers (Analytics), error reports (Observability) and the copy of the
+    /// site's files (Artifacts). Registrar purchases only ever happen after the owner confirms a
+    /// price in Buy a Domain.
     static let accessExplanation = String(localized: """
         Anglesite uses this access to put your website online, connect its address and email, \
-        protect it, show its visitor numbers, and report its errors. Anglesite buys nothing unless \
-        you approve the price first. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ \
+        protect it, show its visitor numbers, report its errors, and keep a copy of its files in \
+        your Cloudflare account when you ask for one. Anglesite buys nothing unless you approve \
+        the price first. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ \
         Advanced ▸ Credentials.
         """)
 
