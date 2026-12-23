@@ -1136,7 +1136,11 @@ final class PlistEditorModel {
             return await pending.value
         }
         let task = Task<RemoteRepo?, Never> { [gitRunner, sourceDirectory] in
-            await GitRemoteResolver.origin(in: sourceDirectory, runner: gitRunner)
+            // Everything here is about GitHub's reporting settings, so a site kept on Cloudflare
+            // reads as having no repository (#1266): its account ID must not go to GitHub, and
+            // there is no advisory form to show.
+            let repo = await GitRemoteResolver.origin(in: sourceDirectory, runner: gitRunner)
+            return repo?.host == .github ? repo : nil
         }
         pendingRemoteRepoResolution = task
         let repo = await task.value

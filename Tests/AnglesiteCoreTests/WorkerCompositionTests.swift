@@ -529,7 +529,7 @@ struct WorkerCompositionTests {
     func microsubAddsCronTrigger() throws {
         let toml = try WorkerComposition.generateWranglerToml(siteName: "my-site", workers: [microsubWorker]).toml
         #expect(toml.contains("[triggers]"))
-        #expect(toml.contains("crons = [\"*/15 * * * *\"]"))
+        #expect(toml.contains("crons = [\"0 * * * *\"]"))
     }
 
     @Test("no microsub worker means no Cron Trigger")

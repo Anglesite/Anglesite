@@ -189,7 +189,7 @@ import AnglesiteTestSupport
             refreshSignIn: { refreshes += 1 })
         let source = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
 
-        publish.publish(siteID: "site", source: source, repoName: "site")
+        publish.publish(siteID: "site", source: source, repoName: "site", to: .github)
         await publish.awaitCompletion()
         #expect(publish.signInPresented)
         #expect(!publish.tokenPromptPresented)
@@ -210,7 +210,7 @@ import AnglesiteTestSupport
             bootstrap: RepoBootstrap(provider: SignedOutProvider(), run: { _, _, _ in throw URLError(.cancelled) }),
             gitHubApp: nil,
             refreshSignIn: {})
-        publish.publish(siteID: "site", source: FileManager.default.temporaryDirectory, repoName: "site")
+        publish.publish(siteID: "site", source: FileManager.default.temporaryDirectory, repoName: "site", to: .github)
         await publish.awaitCompletion()
         #expect(publish.tokenPromptPresented)
         #expect(!publish.signInPresented)

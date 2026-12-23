@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { base64url, decodeBase64url, deriveKey, signPayload, verifyPayload } from "./token-signing.ts";
+import { base64url, decodeBase64url, deriveKey, deriveSecret, signPayload, verifyPayload } from "./token-signing.ts";
 
 describe("base64url / decodeBase64url", () => {
   it("round-trips arbitrary bytes without padding or unsafe characters", () => {
@@ -21,6 +21,16 @@ describe("deriveKey", () => {
     const payload = new TextEncoder().encode("hello");
     const sigA = await crypto.subtle.sign("HMAC", a, payload);
     expect(await crypto.subtle.verify("HMAC", b, sigA, payload)).toBe(false);
+  });
+});
+
+describe("deriveSecret", () => {
+  it("is stable per purpose and differs between purposes, secrets and the input itself", async () => {
+    const derived = await deriveSecret("secret", "purpose-a");
+    expect(await deriveSecret("secret", "purpose-a")).toBe(derived);
+    expect(await deriveSecret("secret", "purpose-b")).not.toBe(derived);
+    expect(await deriveSecret("other", "purpose-a")).not.toBe(derived);
+    expect(derived).toHaveLength(43);
   });
 });
 

@@ -8,8 +8,8 @@ struct SecurityReportingReadinessTests {
         url: URL(string: "https://github.com/acme/site")!, owner: "acme", name: "site")
     private static let form = "https://github.com/acme/site/security/advisories/new"
     private static let artifactsRepo = RemoteRepo(
-        url: URL(string: "https://\(RepoHost.artifactsHostName)/acct123/site")!,
-        owner: "acct123", name: "site", host: .cloudflareArtifacts)
+        url: URL(string: "https://dash.cloudflare.com/0123456789abcdef0123456789abcdef")!,
+        owner: "0123456789abcdef0123456789abcdef", name: "site", host: .cloudflareArtifacts)
 
     @Test("no repo means nothing to offer")
     func notGitHub() {

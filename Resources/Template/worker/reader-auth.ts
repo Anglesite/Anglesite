@@ -38,13 +38,13 @@ function safeRedirectPath(candidate: string | null): string {
   return "/";
 }
 
-function pageResponse(body: string, status = 200): Response {
+function pageResponse(body: string, status = 200, formAction = "'none'"): Response {
   return new Response(body, {
     status,
     headers: {
       "content-type": "text/html; charset=utf-8",
       "cache-control": "no-store",
-      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+      "content-security-policy": `default-src 'none'; style-src 'unsafe-inline'; form-action ${formAction}; base-uri 'none'; frame-ancestors 'none'`,
       "referrer-policy": "no-referrer",
       "x-content-type-options": "nosniff",
     },
@@ -62,7 +62,9 @@ ${error ? `<p role="alert">${escapeHTML(error)}</p>` : ""}
 <label>Your website <input name="me" type="url" placeholder="https://you.example/" required autofocus></label>
 <button type="submit">Sign in</button>
 </form></main></body></html>`;
-  return pageResponse(body);
+  // Chrome applies `form-action` to the redirect after the submit too, and that goes to the
+  // visitor's own site, which isn't known yet. The form itself still submits only to this site.
+  return pageResponse(body, 200, "'self' https:");
 }
 
 function errorPage(message: string): Response {

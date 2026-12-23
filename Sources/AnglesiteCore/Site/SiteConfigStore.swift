@@ -62,12 +62,6 @@ public struct SiteSettings: Sendable, Codable, Equatable {
     /// re-scraping the file (#709).
     public var provisionedWorkerResources: WorkerComposition.ProvisionedResources?
 
-    /// Explicit opt-in: the user has acknowledged that enabling inbound Webmention requires the
-    /// Cloudflare Workers **Paid** plan (Cloudflare Queues aren't available on Free). `nil`/`false`
-    /// means `SocialWorkerProvisionCommand.provision` must not attempt to create the Queue —
-    /// see `DeployModel.webmentionPaidPlanConfirmationPresented`.
-    public var webmentionReceivePaidPlanAcknowledged: Bool?
-
     /// This site's own hosted-community outbox URL (V-5.2b, #908) — set once #907's provisioning
     /// flow creates a "Community" site kind and its Group actor Worker. `nil` on every other
     /// site: `AnnouncedPostSync` no-ops without it, so this field is inert until #907 ships.
@@ -260,7 +254,6 @@ public struct SiteSettings: Sendable, Codable, Equatable {
         activeWorkerIDsMigratedToAnglesiteJSON: [String]? = nil,
         lastDeployedWorkerIDs: [String]? = nil,
         provisionedWorkerResources: WorkerComposition.ProvisionedResources? = nil,
-        webmentionReceivePaidPlanAcknowledged: Bool? = nil,
         communityOutboxURL: URL? = nil,
         communityActorURL: URL? = nil,
         moderators: [String]? = nil,
@@ -294,7 +287,6 @@ public struct SiteSettings: Sendable, Codable, Equatable {
         self.activeWorkerIDsMigratedToAnglesiteJSON = activeWorkerIDsMigratedToAnglesiteJSON
         self.lastDeployedWorkerIDs = lastDeployedWorkerIDs
         self.provisionedWorkerResources = provisionedWorkerResources
-        self.webmentionReceivePaidPlanAcknowledged = webmentionReceivePaidPlanAcknowledged
         self.communityOutboxURL = communityOutboxURL
         self.communityActorURL = communityActorURL
         self.moderators = moderators
