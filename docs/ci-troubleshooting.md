@@ -683,12 +683,17 @@ One Apple-silicon Mac, registered to this repository with the label
   from branches in this repository, Dependabot's included. `gh variable set SELFHOSTED_MAC_JOBS --body "ios-build"` moves
   one job; the value is a comma-separated list of job ids (`build-test`,
   `concurrency-tsan`, `xcode27-compile`, `ios-build`). Fork PRs and manual
-  runs always use hosted runners. So does the run that
-  `dependabot-attributions.yml` starts after it pushes new manifests to a
-  Dependabot branch, because that is a manual run. `main` moved here because
+  runs always use hosted runners. `main` moved here because
   GitHub gives up on a hosted Mac job after 15 minutes in the queue, which left
   `main` red with nothing wrong in the code. Dependabot PRs moved for the same
   reason (owner decision, 2026-12-23).
+
+  When `dependabot-attributions.yml` pushes new manifests to a Dependabot
+  branch, the new commit gets two CI runs. The one it starts itself is a manual
+  run, so it stays on hosted runners. The other is a `pull_request` run that
+  waits until someone approves it. Approve that run to use the Mac when GitHub
+  has none free. The approval is not a security gate: Dependabot's own first run
+  of the PR needs none, so the packages already run on the Mac then.
 
 **If macOS jobs sit "Queued" with no runner picking them up,** the Mac is
 off, asleep or the runner is stopped, and the variable still points jobs at
@@ -728,8 +733,9 @@ job would close that; until then, treat push access to this repository as
 access to that account. Dependabot PRs add to this risk: their package code
 runs there before anyone has reviewed it. `build-test` installs the npm
 packages with `--ignore-scripts`, so no install script runs, but the tests that
-build the template still run the packages, and a Swift package bump is
-compiled there. To send Dependabot PRs back to hosted runners, add
+build the template still run the packages. The option does nothing for a Swift
+package bump: its manifest is evaluated, and its code is compiled and run in the
+test jobs there. To send Dependabot PRs back to hosted runners, add
 `&& github.event.pull_request.user.login != 'dependabot[bot]'` to the four
 `runs-on` conditions again. Do not put
 secrets in that account, and do not relax the fork-approval setting while

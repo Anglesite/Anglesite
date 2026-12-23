@@ -10,8 +10,8 @@ on:
   pull_request:
     branches: [main]
   # Dispatched by dependabot-attributions.yml after it pushes regenerated manifests to a
-  # Dependabot branch: a GITHUB_TOKEN push starts no `pull_request` run, so without this the
-  # required checks would never report on the new head.
+  # Dependabot branch: the `pull_request` run of a GITHUB_TOKEN push waits until someone approves
+  # it, so without this the required checks would not report on the new head by themselves.
   workflow_dispatch:
 
 permissions:
@@ -769,12 +769,14 @@ jobs:
   #   * the PR's branch is in this repository, never a fork.
   # That includes Dependabot's PRs (owner decision, 2026-12-23): hosted runs of #2647 and #2579
   # got no Mac twice in a row. It means that dependency code nobody here has reviewed yet runs on
-  # a machine that is never wiped, in the tests that build the template and in Swift package
-  # builds. To limit it, build-test installs the npm packages with --ignore-scripts. See
-  # docs/ci-troubleshooting.md ▸ "Self-hosted Mac runner" ▸ Security.
+  # a machine that is never wiped: npm packages in the tests that build the template, and Swift
+  # packages in every job that builds and tests. To limit it, build-test installs the npm
+  # packages with --ignore-scripts. See docs/ci-troubleshooting.md ▸ "Self-hosted Mac runner" ▸
+  # Security.
   # Manual runs (`workflow_dispatch`) always use hosted runners: they are how to check a branch
   # on GitHub's own images, and how dependabot-attributions.yml tests a Dependabot branch after
-  # it pushes new manifests to it.
+  # it pushes new manifests to it. The `pull_request` run of that push goes to the Mac, once
+  # someone approves it.
   # The variable is the off switch: a job sent to a runner that is offline waits up to 24 h,
   # so empty it (`gh variable delete SELFHOSTED_MAC_JOBS`) before the Mac goes away. Unset, as
   # it is by default, nothing here changes anything. Each runner on the Mac takes one job at a
