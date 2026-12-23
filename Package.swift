@@ -540,7 +540,7 @@ packageDependencies.append(
 // unborn-HEAD and GIT_THREADS fixes — the two that are correctness/safety fixes rather than added
 // convenience API. See #1804 for the full commit-by-commit accounting.
 packageDependencies.append(
-    .package(url: "https://github.com/Anglesite/SwiftGit2.git", revision: "ea8849a20741ecc2f9e0c3336d4ec76d7f0df42c")
+    .package(url: "https://github.com/Anglesite/SwiftGit2.git", revision: "4d531d420db7a53771d8716880436a02801b23d2")
 )
 
 // Anywhere runtime (#1208): prebuilt libwebrtc for the P2P transport core.

@@ -351,7 +351,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Anglesite/SwiftGit2.git",
       "state" : {
-        "revision" : "ea8849a20741ecc2f9e0c3336d4ec76d7f0df42c"
+        "revision" : "4d531d420db7a53771d8716880436a02801b23d2"
       }
     },
     {
