@@ -86,7 +86,7 @@ public actor POSSESyndicationCommand {
             }
             guard entry.backfeedSentAt == nil else { continue }
             let outcome = await WebmentionSender.send(
-                source: entry.canonicalURL,
+                source: SiteAddress.page(entry.canonicalURL, on: siteBase),
                 target: entry.syndicationURL,
                 transport: transport
             )

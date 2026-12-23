@@ -44,6 +44,10 @@ public struct ActivityPubOutboxBackfill: Sendable {
     /// Best-effort — always returns normally, one entry's failure never blocks the rest or
     /// throws out of this call. Returns `[]` (no requests made) when there's nothing pending or
     /// no publish token is provisioned yet.
+    ///
+    /// The actor's address contains `siteBase`, and the Worker keeps an outbox for each actor. So a
+    /// site that gets its own domain has a new actor with an empty outbox (#2680), and the whole
+    /// site goes in it one time. No follower gets those posts: see `skipDelivery` below.
     public func backfill(
         siteID: String,
         siteDirectory: URL,
@@ -99,7 +103,13 @@ public struct ActivityPubOutboxBackfill: Sendable {
             let outcome: Outcome
             do {
                 let (data, http) = try await transport(request)
-                if (200..<300).contains(http.statusCode) {
+                // A redirect arrives as a GET of the outbox, which answers 200 and stores nothing.
+                let wasRedirected = http.url.map { $0.host != outboxURL.host } ?? false
+                if wasRedirected {
+                    outcome = Outcome(
+                        canonicalURL: canonical, accepted: false,
+                        detail: "\(outboxURL.host ?? "the site") sent the request to \(http.url?.host ?? "another address")")
+                } else if (200..<300).contains(http.statusCode) {
                     let activityID = Self.activityID(from: data) ?? canonical
                     ledger.record(.init(canonicalURL: canonical, activityID: activityID, syncedAt: referenceDate))
                     do {

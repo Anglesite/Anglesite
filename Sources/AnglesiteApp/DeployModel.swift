@@ -1678,6 +1678,11 @@ final class DeployModel {
         }
         switch result {
         case .succeeded(let url, let duration):
+            // What goes out about the site's posts names its own domain, not the workers.dev
+            // address that the upload printed (#2680).
+            let socialAddress = details.socialAddress(deployedAt: url)
+            let otherAddresses = [url] + [DeployCoordinator.resolveSiteURL(siteDirectory: siteDirectory)]
+                .compactMap { $0.flatMap(URL.init(string:)) }
             // Astro's build above regenerates RSS/Atom/JSON feeds. Social delivery is ordered
             // after the deployed canonical pages exist, and completion is notified only after
             // both best-effort passes finish. The ordering itself is
@@ -1688,7 +1693,8 @@ final class DeployModel {
                 sendWebmentions: { [weak self] in
                     guard let self else { return }
                     await self.webmentionCommand.send(
-                        siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory, siteBase: url
+                        siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory,
+                        siteBase: socialAddress, otherAddresses: otherAddresses
                     )
                 },
                 publishStandardSite: { [weak self] in
@@ -1706,7 +1712,8 @@ final class DeployModel {
                 syndicate: { [weak self] in
                     guard let self else { return }
                     await self.posseCommand.syndicate(
-                        siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory, siteBase: url
+                        siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory,
+                        siteBase: socialAddress
                     )
                 },
                 notifySubscribers: { [weak self] in
@@ -1726,7 +1733,7 @@ final class DeployModel {
                         siteID: siteID,
                         siteDirectory: siteDirectory,
                         configDirectory: configDirectory,
-                        siteBase: url,
+                        siteBase: socialAddress,
                         secretStore: self.keychain
                     )
                 },

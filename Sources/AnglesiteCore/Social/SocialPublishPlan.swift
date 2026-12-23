@@ -88,14 +88,26 @@ public enum SocialPublishPlan {
     private static let trailingPunctuation = CharacterSet(charactersIn: ".,;:!?")
 
     /// Builds the outbound-social plan for a site's Astro project root (`Source/`).
+    ///
+    /// - Parameters:
+    ///   - projectRoot: The site's `Source/`.
+    ///   - siteBase: The site's address, which each entry's canonical URL is on.
+    ///   - otherAddresses: The addresses that also show the site, such as its workers.dev one. A
+    ///     link to one of them is a link to the site itself, so it gets no webmention (#2680).
+    ///   - referenceDate: Entries dated after this are left out.
+    /// - Returns: The plan, with only the entries that have something to send.
+    /// - Throws: ``PlanningError/invalidSiteBase(_:)`` when `siteBase` isn't an http(s) address.
     public static func build(
         projectRoot: URL,
         siteBase: URL,
+        otherAddresses: [URL] = [],
         referenceDate: Date = Date()
     ) throws -> Plan {
         guard let baseHost = siteBase.host, siteBase.scheme == "http" || siteBase.scheme == "https" else {
             throw PlanningError.invalidSiteBase(siteBase.absoluteString)
         }
+
+        let siteHosts = Set(([baseHost] + otherAddresses.compactMap(\.host)).map { $0.lowercased() })
 
         let contentRoot = projectRoot.appendingPathComponent("src/content", isDirectory: true)
         let files = walk(contentRoot).filter { entryExtensions.contains($0.pathExtension.lowercased()) }
@@ -109,7 +121,7 @@ public enum SocialPublishPlan {
                 return nil
             }
 
-            let targets = webmentionTargets(in: source, frontmatter: frontmatter, excludingHost: baseHost)
+            let targets = webmentionTargets(in: source, frontmatter: frontmatter, excludingHosts: siteHosts)
             let posseTargets = posseTargets(in: frontmatter)
             guard !targets.isEmpty || !posseTargets.isEmpty else { return nil }
 
@@ -143,7 +155,7 @@ public enum SocialPublishPlan {
     private static func webmentionTargets(
         in source: String,
         frontmatter: [String: FrontmatterValue],
-        excludingHost siteHost: String
+        excludingHosts siteHosts: Set<String>
     ) -> [URL] {
         var candidates: [URL] = []
 
@@ -165,7 +177,7 @@ public enum SocialPublishPlan {
 
         return unique(candidates.compactMap { url -> URL? in
             guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return nil }
-            guard let host = url.host, host.caseInsensitiveCompare(siteHost) != .orderedSame else { return nil }
+            guard let host = url.host?.lowercased(), !siteHosts.contains(host) else { return nil }
             return url
         })
     }
