@@ -302,9 +302,10 @@ public final class AppSettings: @unchecked Sendable {
     }
 
     /// Opt-in toggle (Settings → Advanced) that reveals the "Bot blocklist managed by" control in
-    /// Content Licensing. Off by default: Cloudflare's Bot Preference Sync isn't GA yet and its
-    /// dashboard settings path isn't documented (docs/superpowers/specs/2026-08-23-bot-preference-sync-design.md).
-    /// See #1627 for flipping this default once Cloudflare ships.
+    /// Content Licensing. Off by default: Cloudflare now documents Bot Preference Sync and its
+    /// dashboard path, but its changelog has not announced general availability, and nobody has
+    /// checked the flow on a live site yet (docs/superpowers/specs/2026-08-23-bot-preference-sync-design.md).
+    /// See #1627 for flipping this default.
     public var botPreferenceSyncUIEnabled: Bool {
         get { defaults.bool(forKey: Key.botPreferenceSyncUIEnabled) }
         set { defaults.set(newValue, forKey: Key.botPreferenceSyncUIEnabled) }
