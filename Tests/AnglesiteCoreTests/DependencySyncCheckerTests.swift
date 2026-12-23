@@ -216,4 +216,82 @@ import Foundation
         #expect(offers.updates.count == 2)
         #expect(offers.heldUpdates.isEmpty)
     }
+
+    // MARK: - #2673: the template's overrides come with its packages
+
+    /// An imported Astro 7 site without the template's packages. `@astroanimate/core` accepts no
+    /// Astro newer than 6, so adding it without its override makes `npm install` fail (ERESOLVE).
+    @Test func addsTheOverrideThatAnAddedPackageNeedsToInstall() throws {
+        let (source, config) = try makeSite(
+            siteConfig: "SITE_NAME=Imported\n",
+            packageJSON: """
+            { "dependencies": {}, "devDependencies": { "astro": "^7.4.7" }, "overrides": { "svgo": { "css-what": "^8.1.0" } } }
+            """,
+            baseline: nil
+        )
+        let template = try makeTemplate(packageJSON: """
+        {
+          "dependencies": { "astro": "^7.5.1", "@astroanimate/core": "0.1.2" },
+          "overrides": { "@astroanimate/core": { "astro": "$astro" } }
+        }
+        """)
+        let offers = DependencySyncChecker.check(
+            sourceDirectory: source, configDirectory: config, templateDirectory: template, runningAppVersion: "1.4.0")
+        #expect(offers.overrides == [
+            DependencyOverrideOffer(key: "@astroanimate/core", value: .nested(["astro": .range("$astro")]))
+        ])
+
+        try DependencySyncApplier.apply(offers, sourceDirectory: source, configDirectory: config, runningAppVersion: "1.4.0")
+        let updated = try String(contentsOf: source.appendingPathComponent("package.json"), encoding: .utf8)
+        #expect(try PackageJSONDependencies.extract(from: updated) == ["astro": "^7.5.1", "@astroanimate/core": "0.1.2"])
+        #expect(try PackageJSONDependencies.extractOverrides(from: updated) == [
+            "svgo": .nested(["css-what": .range("^8.1.0")]),
+            "@astroanimate/core": .nested(["astro": .range("$astro")]),
+        ])
+    }
+
+    /// A site that an earlier version of the app already gave the package, but not the override.
+    @Test func repairsASiteThatAlreadyHasThePackages() throws {
+        let packageJSON = """
+        { "dependencies": { "astro": "^7.5.1", "@astroanimate/core": "0.1.2" } }
+        """
+        let (source, config) = try makeSite(
+            siteConfig: "ANGLESITE_VERSION=1.2.0\n", packageJSON: packageJSON,
+            baseline: ["astro": "^7.5.1", "@astroanimate/core": "0.1.2"])
+        let template = try makeTemplate(packageJSON: """
+        {
+          "dependencies": { "astro": "^7.5.1", "@astroanimate/core": "0.1.2" },
+          "overrides": { "@astroanimate/core": { "astro": "$astro" } }
+        }
+        """)
+        let offers = DependencySyncChecker.check(
+            sourceDirectory: source, configDirectory: config, templateDirectory: template, runningAppVersion: "1.4.0")
+        #expect(offers.updates.isEmpty && offers.additions.isEmpty)
+        #expect(offers.overrides.map(\.key) == ["@astroanimate/core"])
+        #expect(!offers.isEmpty)
+    }
+
+    @Test func keepsOutAnOverrideThatWouldBreakAnInstalledPackage() throws {
+        let (source, config) = try makeSite(
+            siteConfig: nil,
+            packageJSON: """
+            { "dependencies": { "astro": "^7.5.1", "old-plugin": "^1.0.0" } }
+            """,
+            baseline: nil)
+        try writeFile("""
+        {
+          "lockfileVersion": 3,
+          "packages": {
+            "": { "dependencies": { "astro": "^7.5.1", "old-plugin": "^1.0.0" } },
+            "node_modules/old-plugin": { "version": "1.0.0", "dependencies": { "zod": "^3.25.0" } }
+          }
+        }
+        """, to: source.appendingPathComponent("package-lock.json"))
+        let template = try makeTemplate(packageJSON: """
+        { "dependencies": { "astro": "^7.5.1" }, "overrides": { "zod": "^4.6.6", "ws@8": "^8.23.1" } }
+        """)
+        let offers = DependencySyncChecker.check(
+            sourceDirectory: source, configDirectory: config, templateDirectory: template, runningAppVersion: "1.4.0")
+        #expect(offers.overrides.map(\.key) == ["ws@8"])
+    }
 }

@@ -128,19 +128,39 @@ public enum DependencyPeerCheck {
         return result
     }
 
+    /// Every range the packages in the site's `package-lock.json` ask for, by the package they ask
+    /// for. The project's own entry is left out: its ranges are in `package.json`.
+    ///
+    /// - Parameter sourceDirectory: The site's `Source/` directory.
+    /// - Returns: Package name → the ranges required of it; empty without a readable lockfile.
+    public static func lockedRequirements(sourceDirectory: URL) -> [String: [String]] {
+        guard let packages = lockfilePackages(sourceDirectory: sourceDirectory) else { return [:] }
+        var result: [String: [String]] = [:]
+        for (path, value) in packages where !path.isEmpty {
+            let requirements = (value as? [String: Any])?["dependencies"] as? [String: String] ?? [:]
+            for (name, range) in requirements { result[name, default: []].append(range) }
+        }
+        return result
+    }
+
     // MARK: - Peer-requirement sources
+
+    /// The lockfile's `packages` object (v2/v3), or `nil` when there is no readable lockfile.
+    private static func lockfilePackages(sourceDirectory: URL) -> [String: Any]? {
+        let lockURL = sourceDirectory.appendingPathComponent("package-lock.json")
+        guard let data = try? Data(contentsOf: lockURL),
+              let json = try? JSONSerialization.jsonObject(with: data),
+              let root = json as? [String: Any]
+        else { return nil }
+        return root["packages"] as? [String: Any]
+    }
 
     /// Every `packages` entry in the lockfile, keyed as written (`node_modules/<name>`),
     /// mapped to its `peerDependencies` (empty when the entry declares none). `nil` when
     /// there is no readable lockfile at all — distinct from "entry absent", so the caller
     /// can fall back per package.
     private static func lockfilePeerEntries(sourceDirectory: URL) -> [String: [String: String]]? {
-        let lockURL = sourceDirectory.appendingPathComponent("package-lock.json")
-        guard let data = try? Data(contentsOf: lockURL),
-              let json = try? JSONSerialization.jsonObject(with: data),
-              let root = json as? [String: Any],
-              let packages = root["packages"] as? [String: Any]
-        else { return nil }
+        guard let packages = lockfilePackages(sourceDirectory: sourceDirectory) else { return nil }
         var entries: [String: [String: String]] = [:]
         for (key, value) in packages {
             guard let entry = value as? [String: Any] else { continue }
