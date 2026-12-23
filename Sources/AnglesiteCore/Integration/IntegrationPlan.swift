@@ -22,6 +22,9 @@ public enum PlannedStep: Sendable, Equatable {
     /// already happened at plan time (``IntegrationError/duplicateLine(file:)``), so applying
     /// is a plain append.
     case appendLine(relativePath: String, line: String)
+    /// Turn on Inbox Capture in the site's `Config/settings.plist`. Outside `Source/`, so
+    /// ``IntegrationOperations`` applies it, not ``IntegrationScaffolder``.
+    case enableInboxCapture
 }
 
 /// A fully resolved `.site-config` key/value pair — ``ConfigEntry`` after its value
@@ -73,6 +76,7 @@ public struct OperationPlan: Sendable, Equatable {
             case .injectAnchor(let file, _, _, _, _): add(file)
             case .appendLine(let path, _): add(path)
             case .upsertConfig, .addCSP: add(".site-config")
+            case .enableInboxCapture: break
             }
         }
         return paths
@@ -89,6 +93,7 @@ public struct OperationPlan: Sendable, Equatable {
             case .injectAnchor(let file, _, _, _, _): lines.append("Add a component to \(file)")
             case .addCSP(let domains): lines.append("Allow \(domains.count) domain\(domains.count == 1 ? "" : "s") in the site's security policy")
             case .appendLine(let path, _): lines.append("Append a line to \(path)")
+            case .enableInboxCapture: lines.append("Turn on Inbox Capture, so your site can receive messages after the next publish")
             }
         }
         for w in warnings { lines.append("Warning: \(w.message)") }
@@ -130,4 +135,7 @@ public enum IntegrationError: Error, Equatable, Sendable {
     /// lookup) failed — network failure or a non-2xx/unparseable response. The message is
     /// already user-facing, classified by the caller (e.g. `GreenHostChecker`).
     case externalCheckFailed(String)
+    /// The integration needs the site's own Cloudflare Worker, and this site publishes to a host
+    /// without one (GitHub Pages) or has a Worker that belongs to EmDash.
+    case needsCloudflareWorker
 }

@@ -126,6 +126,52 @@ import Foundation
         #expect(FileManager.default.fileExists(atPath: src.appendingPathComponent("src/components/ContactForm.astro").path))
     }
 
+    /// A package with `Source/` and `Config/` side by side, as on disk.
+    private func makeContactPackage(anglesiteJSON: String? = nil) throws -> (source: URL, config: URL) {
+        let package = FileManager.default.temporaryDirectory.appendingPathComponent("pkg-contact-\(UUID().uuidString)")
+        let source = package.appendingPathComponent("Source"), config = package.appendingPathComponent("Config")
+        for dir in [source, config] { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
+        if let anglesiteJSON {
+            try anglesiteJSON.write(to: source.appendingPathComponent("anglesite.json"), atomically: true, encoding: .utf8)
+        }
+        return (source, config)
+    }
+
+    @Test func contactOnTheSitesOwnWorkerTurnsOnInboxCapture() async throws {
+        let (source, config) = try makeContactPackage()
+        defer { try? FileManager.default.removeItem(at: source.deletingLastPathComponent()) }
+        let ops = IntegrationOperations(sourceDirectory: { _ in source }, templateDirectory: { self.makeContactTemplate() })
+        let plan = try await ops.plan(integrationID: .contact, answers: ["provider": "cloudflare"], siteID: "s1").get()
+        #expect(plan.steps.last == .enableInboxCapture)
+        #expect(try SiteConfigStore.read(from: config).inboxCaptureEnabled == nil, "planning writes nothing")
+
+        #expect(await ops.apply(plan, siteID: "s1") == .done(integrationID: "contact"))
+        #expect(try SiteConfigStore.read(from: config).inboxCaptureEnabled == true)
+        let siteConfig = try String(contentsOf: source.appendingPathComponent(".site-config"), encoding: .utf8)
+        #expect(siteConfig.contains("CONTACT_PROVIDER=cloudflare"))
+    }
+
+    @Test func contactByMailtoLeavesInboxCaptureAlone() async throws {
+        let (source, config) = try makeContactPackage()
+        defer { try? FileManager.default.removeItem(at: source.deletingLastPathComponent()) }
+        let ops = IntegrationOperations(sourceDirectory: { _ in source }, templateDirectory: { self.makeContactTemplate() })
+        let plan = try await ops.plan(
+            integrationID: .contact, answers: ["provider": "mailto", "email": "me@example.com"], siteID: "s1").get()
+        #expect(await ops.apply(plan, siteID: "s1") == .done(integrationID: "contact"))
+        #expect(try SiteConfigStore.read(from: config).inboxCaptureEnabled == nil)
+    }
+
+    @Test func contactOnTheSitesOwnWorkerNeedsAHostWithOne() async throws {
+        let (source, _) = try makeContactPackage(anglesiteJSON: #"{"deployTarget":"githubPages"}"#)
+        defer { try? FileManager.default.removeItem(at: source.deletingLastPathComponent()) }
+        let ops = IntegrationOperations(sourceDirectory: { _ in source }, templateDirectory: { self.makeContactTemplate() })
+        let onWorker = await ops.plan(integrationID: .contact, answers: ["provider": "cloudflare"], siteID: "s1")
+        #expect(onWorker == .failure(.needsCloudflareWorker))
+        let byMail = await ops.plan(
+            integrationID: .contact, answers: ["provider": "mailto", "email": "me@example.com"], siteID: "s1")
+        #expect((try? byMail.get()) != nil)
+    }
+
     @Test func planThenApplySucceedsForContactMailto() async {
         let src = makeBookingSource()
         let tmpl = makeContactTemplate()

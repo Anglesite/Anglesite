@@ -114,6 +114,15 @@ public struct IntegrationOperations: IntegrationOperationsService {
             if case .done = s { terminal = s }
             if case .failed = s { terminal = s }
         }
+        if case .done = terminal, plan.steps.contains(.enableInboxCapture) {
+            // `Config/` is beside `Source/` in the site's package.
+            let config = source.deletingLastPathComponent().appendingPathComponent("Config", isDirectory: true)
+            do {
+                _ = try await SiteConfigStore(configDirectory: config).update { $0.inboxCaptureEnabled = true }
+            } catch {
+                return .failed(step: "configuring", problem: .couldNotSaveSettings, detail: OwnerPhrasing.technicalDetail(for: error))
+            }
+        }
         return terminal ?? .failed(step: "apply", problem: .noResult, detail: "The setup stream ended with no done or failed step.")
     }
 }

@@ -188,6 +188,18 @@ import Foundation
         #expect(rFail == .failure(.missingRequiredField(key: "username")))
     }
 
+    @Test func aFieldWithNoAnswerIsWrittenEmpty() throws {
+        let plan = try IntegrationPlanner.plan(descriptor: IntegrationCatalog.descriptor(for: .booking),
+            answers: ["provider": "cal", "username": "jane", "style": "inline"],
+            sourceDirectory: makeSource(), templateDirectory: makeTemplate()).get()
+        let written = plan.steps.flatMap { step -> [ConfigKV] in
+            if case .upsertConfig(let entries) = step { return entries }
+            return []
+        }
+        #expect(written.contains(ConfigKV(key: "BOOKING_EVENT_SLUG", value: "")))
+        #expect(!written.contains { $0.value.contains("{{") })
+    }
+
     @Test func carbonTxtRendersOptionalDisclosureAndStaticAsset() throws {
         let template = makeTemplate()
         let asset = template.appendingPathComponent("integrations/public/carbon.txt")

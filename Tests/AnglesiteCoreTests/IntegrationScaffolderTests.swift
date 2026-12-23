@@ -34,6 +34,55 @@ import Foundation
         #expect(cfg.contains("SCRIPT_ALLOW=js.stripe.com"))
     }
 
+    /// The form shipped before the site's own Worker was a choice. With it left in place, a site that
+    /// moves from Formspree would show a form that goes nowhere.
+    @Test func replacesTheOldContactFormUnlessTheOwnerEditedIt() async throws {
+        let old = #"""
+            ---
+            interface Props {
+              provider?: "formspree" | "mailto";
+              formEndpoint?: string;
+              email?: string;
+              buttonText?: string;
+            }
+            const {
+              provider = "formspree",
+              formEndpoint = "",
+              email = "",
+              buttonText = "Send Message",
+            } = Astro.props;
+            ---
+            {provider === "mailto" ? (
+              <a href={`mailto:${email}`} class="contact-form contact-form--mailto">
+                {buttonText}
+              </a>
+            ) : (
+              <form action={formEndpoint} method="POST" class="contact-form contact-form--formspree">
+                <label for="contact-name">Name</label>
+                <input id="contact-name" type="text" name="name" required />
+                <label for="contact-email">Email</label>
+                <input id="contact-email" type="email" name="email" required />
+                <label for="contact-message">Message</label>
+                <textarea id="contact-message" name="message" required></textarea>
+                <button type="submit">{buttonText}</button>
+              </form>
+            )}
+
+            """#
+        let path = "src/components/ContactForm.astro"
+        let plan = OperationPlan(
+            integrationID: .contact, steps: [.createFile(relativePath: path, contents: "NEW")], warnings: [])
+        for (existing, expected) in [(old, "NEW"), (old + "<!-- mine -->", old + "<!-- mine -->")] {
+            let src = makeSource()
+            defer { try? FileManager.default.removeItem(at: src) }
+            let url = src.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try existing.write(to: url, atomically: true, encoding: .utf8)
+            _ = await collect(IntegrationScaffolder().apply(plan, in: src))
+            #expect(try String(contentsOf: url, encoding: .utf8) == expected)
+        }
+    }
+
     @Test func injectAnchorIsIdempotent() async {
         let src = makeSource(withLayout: true)
         let plan = OperationPlan(integrationID: .booking, steps: [

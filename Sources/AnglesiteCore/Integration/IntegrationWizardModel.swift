@@ -69,7 +69,10 @@ public final class IntegrationWizardModel: Identifiable {
     }
 
     /// The catalog entries the picker step offers, in the service's order.
-    public var descriptorsForPicker: [IntegrationDescriptor] { service.descriptors() }
+    public var descriptorsForPicker: [IntegrationDescriptor] { service.descriptors().filter { !$0.isAdvanced } }
+
+    /// The entries the picker puts in its closed "Other Services" group.
+    public var advancedDescriptorsForPicker: [IntegrationDescriptor] { service.descriptors().filter(\.isAdvanced) }
 
     /// The descriptor's fields filtered by their `visibleWhen` conditions against the current
     /// answers — the same visibility rule ``IntegrationPlanner`` applies, so the wizard never
@@ -100,8 +103,9 @@ public final class IntegrationWizardModel: Identifiable {
     /// Any stale plan is cleared synchronously *before* the async planning call, so the UI
     /// never shows a previous attempt's result while a new one is in flight.
     public func advance() async {
-        if step == .pickIntegration, descriptor?.providers.isEmpty == true {
-            step = .fields; return
+        if step == .pickIntegration, let descriptor {
+            chooseDefaultProvider(for: descriptor)
+            if descriptor.providers.isEmpty { step = .fields; return }
         }
         guard let next = Step(rawValue: step.rawValue + 1) else { return }
         step = next
@@ -119,6 +123,18 @@ public final class IntegrationWizardModel: Identifiable {
                     ?? IntegrationCatalog.descriptor(for: id)
                 planError = SetupIntegrationArguments.reply(for: .failure(error), descriptor: descriptor)
             }
+        }
+    }
+
+    /// Drops a provider chosen for another integration earlier in this session. Then, where the
+    /// descriptor puts some providers behind "Other Services", chooses the first of the rest: that
+    /// is the free Cloudflare one when there is one.
+    private func chooseDefaultProvider(for descriptor: IntegrationDescriptor) {
+        if let chosen = answers["provider"], !descriptor.providers.contains(where: { $0.id == chosen }) {
+            answers["provider"] = nil
+        }
+        if answers["provider"] == nil, descriptor.providers.contains(where: \.isAdvanced) {
+            answers["provider"] = descriptor.providers.first { !$0.isAdvanced }?.id
         }
     }
 

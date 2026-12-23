@@ -138,6 +138,26 @@ test("handleInbox: silently drops a honeypot-tripped submission", async () => {
   expect(kv.store.size).toBe(1);
 });
 
+test("handleInbox: a plain form post goes back to the page with the form", async () => {
+  const post = (referer: string, website = "") =>
+    handleInbox(
+      new Request("https://example.com/inbox", {
+        method: "POST",
+        headers: { "Sec-Fetch-Mode": "navigate", Referer: referer },
+        body: new URLSearchParams({ subject: "Hello", from: "a@example.com", message: "Hi", website }),
+      }),
+      { INBOX_KV: makeFakeKV() },
+    );
+  const response = await post("https://example.com/contact/?ref=home#form");
+  expect(response.status).toBe(303);
+  expect(response.headers.get("Location")).toBe("https://example.com/contact/?ref=home#contact-sent");
+  // The honeypot gives the same answer, so a bot can't tell.
+  expect((await post("https://example.com/contact/", "http://spam.example")).status).toBe(303);
+  // Never to another site.
+  expect((await post("https://other.example/contact/")).status).toBe(202);
+  expect((await post("not a url")).status).toBe(202);
+});
+
 test("handleInbox: rejects a non-POST method", async () => {
   const kv = makeFakeKV();
   const request = new Request("https://example.com/inbox", { method: "GET" });

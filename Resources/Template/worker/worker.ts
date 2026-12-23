@@ -2081,6 +2081,22 @@ async function forwardInboxSubmissionByEmail(
   await sendEmail.send(new EmailMessage(fromAddress, toAddress, raw));
 }
 
+/** The answer to an accepted submission. A script gets 202. A plain form post (no JavaScript) would
+ *  leave the visitor on an empty page, so the browser goes back to the page with the form, at the
+ *  `#contact-sent` note (`integrations/components/ContactForm.astro`). Only a page of this site
+ *  counts, so the endpoint can't send anyone elsewhere. */
+function inboxAccepted(request: Request): Response {
+  const referer = request.headers.get("Referer");
+  if (request.headers.get("Sec-Fetch-Mode") === "navigate" && referer && URL.canParse(referer)) {
+    const page = new URL(referer);
+    if (page.origin === new URL(request.url).origin) {
+      page.hash = "contact-sent";
+      return new Response(null, { status: 303, headers: { Location: page.href } });
+    }
+  }
+  return new Response(null, { status: 202 });
+}
+
 export async function handleInbox(
   request: Request,
   env: Pick<WorkerEnv, "INBOX_KV" | "SEND_EMAIL" | "INBOX_FORWARD_EMAIL">,
@@ -2099,7 +2115,7 @@ export async function handleInbox(
   // Honeypot: a hidden form field real visitors never fill in. Silently accept-and-drop so bots
   // get no signal they were caught, rather than a 4xx they could learn from.
   if ((fields.website ?? "").trim() !== "") {
-    return new Response(null, { status: 202 });
+    return inboxAccepted(request);
   }
 
   const validated = validateInboxFields(fields);
@@ -2126,7 +2142,7 @@ export async function handleInbox(
     }
   }
 
-  return new Response(null, { status: 202 });
+  return inboxAccepted(request);
 }
 
 /** One endpoint of a live API, as an RFC 9727 linkset member. */

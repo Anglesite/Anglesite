@@ -63,6 +63,8 @@ public enum IntegrationPlanner {
 
         // 4. Tokens = effective answers + derived inputs.
         var tokens = effective
+        // A field with no answer is empty, not the literal text "{{key}}" in the site's settings.
+        for field in descriptor.fields where tokens[field.key] == nil { tokens[field.key] = "" }
         if let brand = brandColor(sourceDirectory: sourceDirectory, fileManager: fileManager) {
             tokens["brandColor"] = brand
         } else {
@@ -134,6 +136,10 @@ public enum IntegrationPlanner {
                     return .failure(.duplicateLine(file: resolvedFile))
                 }
                 steps.append(.appendLine(relativePath: resolvedFile, line: resolvedLine))
+            case .enableInboxCapture(let when):
+                guard isVisible(when, answers: effective, providerID: providerID) else { continue }
+                guard hasOwnWorker(sourceDirectory: sourceDirectory) else { return .failure(.needsCloudflareWorker) }
+                steps.append(.enableInboxCapture)
             }
         }
 
@@ -157,8 +163,15 @@ public enum IntegrationPlanner {
         case .writeConfig(let entries, _): return entries.contains { $0.value.raw.contains(needle) }
         case .injectAtAnchor(let file, _, let snippet, _, _): return file.raw.contains(needle) || snippet.raw.contains(needle)
         case .appendLine(let file, let line, _): return file.raw.contains(needle) || line.raw.contains(needle)
-        case .addCSPDomains: return false
+        case .addCSPDomains, .enableInboxCapture: return false
         }
+    }
+
+    /// Whether the site publishes with the template's own Worker, the one with the `/inbox` endpoint.
+    private static func hasOwnWorker(sourceDirectory: URL) -> Bool {
+        let declared = try? DomainConfigStore(sourceDirectory: sourceDirectory).load().deployTarget
+        return DeployTargetCapabilities.supportsWorkers(for: DeployTargetKind(identifier: declared))
+            && !SiteEditingSurfaces.forSourceDirectory(sourceDirectory).serverRenderedDeploy
     }
 
     private static func brandColor(sourceDirectory: URL, fileManager: FileManager) -> String? {
