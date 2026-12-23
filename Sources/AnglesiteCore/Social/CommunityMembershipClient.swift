@@ -11,7 +11,7 @@ public enum CommunityMembershipError: Error, Equatable, Sendable {
     /// arbitrary payload into logs/UI.
     case requestFailed(status: Int, body: String)
     /// Reserved for a response body that can't be interpreted; currently unused because
-    /// ``CommunityMembershipClient/follow(target:)`` degrades gracefully when the outbox reply
+    /// ``CommunityMembershipClient/follow(target:isListed:)`` degrades gracefully when the outbox reply
     /// carries no activity id instead of failing.
     case decodingFailed(String)
 }
@@ -73,7 +73,7 @@ public struct CommunityMembershipClient: Sendable {
         return Self.activityID(from: data) ?? target.absoluteString
     }
 
-    /// `followActivityID` is the id `follow(target:)` returned, if this membership was joined
+    /// `followActivityID` is the id `follow(target:isListed:)` returned, if this membership was joined
     /// through this client (the common case). When it's `nil` — e.g. membership predates this
     /// feature — a synthetic nested `Follow` object stands in, a shape most AP implementations
     /// accept for `Undo` since the concrete activity id was never recorded client-side.

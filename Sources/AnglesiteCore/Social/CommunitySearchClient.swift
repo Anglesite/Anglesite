@@ -5,7 +5,7 @@ import FoundationNetworking
 
 /// One community returned by a keyword search — the Discovery step's result row (V-5.4, #371).
 /// `actorID` is ready to feed straight into `CommunityActorResolver.resolve(_:)` (as a pasted-URL
-/// input, skipping webfinger) and from there into `CommunityMembershipClient.follow(target:)` —
+/// input, skipping webfinger) and from there into `CommunityMembershipClient.follow(target:isListed:)` —
 /// the same join path #368 already ships, just fed from a search result instead of a typed handle.
 public struct CommunitySearchResult: Sendable, Equatable, Identifiable {
     /// `Identifiable` conformance for the result list — the actor IRI string, which is the only
