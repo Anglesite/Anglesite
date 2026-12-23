@@ -79,6 +79,12 @@ import Testing
         #expect(SiteSetupTasks.status(of: .email, facts: facts) == .done)
     }
 
+    @Test func forwardingIsDoneWithNoRecordsOfAnglesites() {
+        // Cloudflare adds the mail servers itself, so none are in `managedRecords`.
+        let facts = Facts(hostname: "example.com", emailProvider: EmailForwardingSetup.providerID)
+        #expect(SiteSetupTasks.status(of: .email, facts: facts) == .done)
+    }
+
     @Test func fastmailIsDoneWithTheRecordsAnglesiteAdds() {
         let plan = EmailSetupPlanner.dnsPlan(for: .fastmail, domain: "example.com", dmarcReportEmail: "a@example.com")
         let records = plan.records.map {

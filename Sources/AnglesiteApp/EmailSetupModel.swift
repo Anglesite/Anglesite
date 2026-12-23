@@ -2,7 +2,8 @@ import Foundation
 import Observation
 import AnglesiteCore
 
-/// Drives the Email Setup wizard (#769): walks the owner through
+/// Drives the Email Setup wizard (#769). It opens on free forwarding (`EmailForwardingModel`); an
+/// owner who wants a separate mailbox goes on to the provider steps. Those steps walk the owner through
 /// `EmailSetupPlanner`'s Apple-first decision tree, reconciles the resulting DNS plan against
 /// any SPF record the zone already has, and applies it via `EmailSetupExecutor`. Fresh-per-open,
 /// same lifecycle as `CopyEditReportModel`/`SocialPlanModel` — not a persistent zone-editing
@@ -14,6 +15,8 @@ final class EmailSetupModel: Identifiable {
     let sourceDirectory: URL
 
     enum Step {
+        /// Forward to a mailbox the owner already has, with Cloudflare.
+        case forwarding
         case ecosystem
         case appleTier
         /// Recommendation shown, owner fills in domain + DMARC report address and can switch to
@@ -25,7 +28,8 @@ final class EmailSetupModel: Identifiable {
         case result(EmailSetupExecutor.Result)
     }
 
-    private(set) var step: Step = .ecosystem
+    private(set) var step: Step
+    let forwarding: EmailForwardingModel
     private var ecosystem: EmailSetupPlanner.Ecosystem?
     var appleTier: EmailSetupPlanner.AppleTier = .personal
     var domain: String
@@ -86,9 +90,11 @@ final class EmailSetupModel: Identifiable {
     private var existingSelectors: [String] = []
 
     /// `domain` prefills from the site's declared `anglesite.json` hostname (empty if none yet);
-    /// the owner can still edit it before building a plan.
+    /// the owner can still edit it before building a plan. `currentProvider` is the declared
+    /// `email.provider`: a site that already uses a mailbox service opens on the provider steps.
     init(
-        siteID: String, sourceDirectory: URL, domain: String,
+        siteID: String, sourceDirectory: URL, domain: String, currentProvider: String? = nil,
+        forwarding: EmailForwardingModel? = nil,
         ops: any DomainOperationsService = DomainOperations(),
         dkimLookup: DKIMLookup = DKIMLookup(),
         zoho: ZohoEmailSetup? = ZohoEmailSetup.live()
@@ -96,6 +102,9 @@ final class EmailSetupModel: Identifiable {
         self.siteID = siteID
         self.sourceDirectory = sourceDirectory
         self.domain = domain
+        self.forwarding = forwarding ?? EmailForwardingModel(sourceDirectory: sourceDirectory, domain: domain)
+        let hasMailbox = currentProvider.flatMap(EmailSetupPlanner.Provider.init(rawValue:)) != nil
+        self.step = hasMailbox ? .ecosystem : .forwarding
         self.ops = ops
         self.dkimLookup = dkimLookup
         self.zoho = zoho
@@ -111,6 +120,13 @@ final class EmailSetupModel: Identifiable {
     var availableProviders: [EmailSetupPlanner.Provider] {
         guard let recommendation else { return [] }
         return [recommendation.provider] + recommendation.alternatives
+    }
+
+    /// The owner wants a mailbox of its own for the address, from a provider.
+    func chooseMailbox() {
+        let typed = forwarding.domain.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !typed.isEmpty { domain = typed }
+        step = .ecosystem
     }
 
     func choose(ecosystem: EmailSetupPlanner.Ecosystem) {
@@ -136,10 +152,12 @@ final class EmailSetupModel: Identifiable {
         selectedProvider = provider
     }
 
-    /// Backs up one step from `.details`/`.appleTier` — mirrors a wizard's Back button rather
+    /// Backs up one step from `.details`/`.appleTier`/`.ecosystem` — mirrors a wizard's Back button rather
     /// than dismissing outright.
     func back() {
         switch step {
+        case .ecosystem:
+            step = .forwarding
         case .appleTier:
             step = .ecosystem
         case .details:
@@ -292,6 +310,7 @@ final class EmailSetupModel: Identifiable {
         inFlight?.cancel()
         signatureTask?.cancel()
         zohoTask?.cancel()
+        forwarding.cancel()
     }
 
     private static func unique(_ selectors: [String]) -> [String] {
