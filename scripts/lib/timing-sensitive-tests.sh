@@ -100,4 +100,9 @@
 # `URLSession` behind a `URLProtocol` stub). The two e2e suites cold-start a real `node` MCP
 # sidecar under a fixed ready/connect budget. The isolated step sets ANGLESITE_PLUGIN_PATH so
 # those two still run there; no other suite in this list is gated on it.
-export TIMING_SENSITIVE_TEST_FILTER='VsockTCPProxyTests|E2EServerReadinessTests|AuditCommandTests|MCPClientTests|LoopbackMCPBridgeTests|LocalContainerSiteRuntimeReindexTests|ProcessSupervisorShutdownTests|HMRRelayTests|ProcessSupervisorRunLoggingTests|ProcessSupervisorRunLoggingPortableTests|DeployCommandTests|\.HTTPTransportTests/|SafariMCPBridgeDetectorTests|SafariMCPBridgeClientTests|MCPClientHTTPEndToEndTests|AppliesEditEndToEndTests'
+#
+# GitHTTPSTransportTests (#2624): it skips its GitHub fetch when a `URLSession` request to
+# github.com gets no answer in 30 s. In the full-parallel run a starved request takes that long
+# with a working network (see SafariMCPBridgeDetectorTests above), so the test would skip without
+# a reason and hide a libgit2 build that has no HTTPS. Listed for that risk, not after a failure.
+export TIMING_SENSITIVE_TEST_FILTER='VsockTCPProxyTests|E2EServerReadinessTests|AuditCommandTests|MCPClientTests|LoopbackMCPBridgeTests|LocalContainerSiteRuntimeReindexTests|ProcessSupervisorShutdownTests|HMRRelayTests|ProcessSupervisorRunLoggingTests|ProcessSupervisorRunLoggingPortableTests|DeployCommandTests|\.HTTPTransportTests/|SafariMCPBridgeDetectorTests|SafariMCPBridgeClientTests|MCPClientHTTPEndToEndTests|AppliesEditEndToEndTests|GitHTTPSTransportTests'
