@@ -144,13 +144,8 @@ extension HTTPCloudflareClient: CloudflareWriting {
             return .zoneNotFound
         }
         let accountID = try await core.resolveAccountID(apiToken: apiToken)
-        let escapedHostname = hostname.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? hostname
-        let existing = try await core.get(
-            "/accounts/\(accountID)/workers/domains?hostname=\(escapedHostname)",
-            apiToken: apiToken, as: [CFWorkerDomain].self
-        )
-        if let match = existing.first(where: { $0.hostname.lowercased() == hostname.lowercased() }) {
-            return match.service == workerScriptName ? .alreadyAttached : .conflict(ownedBy: match.service)
+        if let owner = try await workerService(for: hostname, accountID: accountID, apiToken: apiToken) {
+            return owner == workerScriptName ? .alreadyAttached : .conflict(ownedBy: owner)
         }
         struct AttachBody: Encodable, Sendable {
             let zone_id: String
@@ -164,6 +159,25 @@ extension HTTPCloudflareClient: CloudflareWriting {
             apiToken: apiToken
         )
         return .attached
+    }
+
+    /// Looks for the zone first: Cloudflare keeps the attachment of a domain that moved away, but
+    /// its zone is then no longer active.
+    public func workerAttached(to hostname: String, apiToken: String) async throws -> String? {
+        let hostname = Self.normalizedHostname(hostname)
+        guard try await resolveZoneID(containing: hostname, apiToken: apiToken) != nil else { return nil }
+        let accountID = try await core.resolveAccountID(apiToken: apiToken)
+        return try await workerService(for: hostname, accountID: accountID, apiToken: apiToken)
+    }
+
+    /// The Worker script that the account's list of custom domains names for `hostname`.
+    private func workerService(for hostname: String, accountID: String, apiToken: String) async throws -> String? {
+        let escapedHostname = hostname.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? hostname
+        let existing = try await core.get(
+            "/accounts/\(accountID)/workers/domains?hostname=\(escapedHostname)",
+            apiToken: apiToken, as: [CFWorkerDomain].self
+        )
+        return existing.first { $0.hostname.lowercased() == hostname.lowercased() }?.service
     }
 
     /// The id of the active zone that holds `hostname`: the hostname itself when it is a zone,

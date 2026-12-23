@@ -261,13 +261,63 @@ struct SocialAddressChangeTests {
         #expect(ActivityPubOutboxLedger.load(from: site.config) == nil)
     }
 
+    @Test("the outbox's token isn't sent to an address that isn't confirmed")
+    func outboxAtAnUnconfirmedAddress() async throws {
+        let site = try makeSite()
+        defer { site.remove() }
+        await backfill(site, at: newBase, confirmed: false)
+        #expect(site.network.requests.isEmpty)
+        #expect(ActivityPubOutboxLedger.load(from: site.config) == nil)
+        await backfill(site, at: newBase)
+        #expect(site.network.requests.count == 1)
+    }
+
+    /// What Cloudflare lists for the account: `zones` that are active, and the Worker of each domain.
+    private struct Account: Sendable {
+        var zones = ["example.com"]
+        var workers = ["example.com": "news"]
+
+        func respond(_ request: URLRequest) throws -> (Data, HTTPURLResponse) {
+            let url = try #require(request.url)
+            #expect(request.httpMethod == "GET")
+            let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            let result: [[String: String]] = switch url.lastPathComponent {
+            case "zones": zones.map { ["id": "zone-\($0)", "name": $0, "status": "active"] }
+            case "domains":
+                workers.filter { domain in query.contains { $0.value == domain.key } }
+                    .map { ["hostname": $0.key, "service": $0.value] }
+            default: [["id": "account", "name": "dwk"]]
+            }
+            let body = try JSONSerialization.data(withJSONObject: ["success": true, "errors": [], "result": result])
+            return (body, try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)))
+        }
+    }
+
+    @Test("an address is confirmed only while Cloudflare has the domain on this site's Worker", arguments: [
+        (domain, Account(), true),
+        ("https://www.example.com", Account(), true),
+        // Attached to another Worker, or to none.
+        (domain, Account(workers: ["example.com": "other"]), false),
+        (domain, Account(workers: [:]), false),
+        // The domain moved away: Cloudflare still lists the attachment, but the zone isn't active.
+        (domain, Account(zones: []), false),
+    ] as [(String, Account, Bool)])
+    private func confirmed(address: String, account: Account, leadsToSite: Bool) async throws {
+        let site = try writeSiteTree(prefix: "social-address", [".site-config": "CF_PROJECT_NAME=news\n"])
+        defer { try? FileManager.default.removeItem(at: site) }
+        let command = CustomDomainAttachCommand(client: HTTPCloudflareClient(transport: { try account.respond($0) }))
+        let answer = await command.leadsToSite(try #require(URL(string: address)), siteDirectory: site, apiToken: "token")
+        #expect(answer == leadsToSite)
+    }
+
     @discardableResult
     private func backfill(
-        _ site: Site, at base: URL, with command: ActivityPubOutboxBackfill? = nil
+        _ site: Site, at base: URL, with command: ActivityPubOutboxBackfill? = nil, confirmed: Bool = true
     ) async -> [ActivityPubOutboxBackfill.Outcome] {
         await (command ?? ActivityPubOutboxBackfill { try site.network.respond($0) }).backfill(
             siteID: "s", siteDirectory: site.source, configDirectory: site.config, siteBase: base,
-            secretStore: InMemorySecretStore(token: "token", account: SecretAccounts.activityPubPublishToken(siteID: "s")))
+            secretStore: InMemorySecretStore(token: "token", account: SecretAccounts.activityPubPublishToken(siteID: "s")),
+            confirmAddress: { confirmed })
     }
 
     @Test("a publish uses the domain once an earlier publish attached it, else the address it printed", arguments: [

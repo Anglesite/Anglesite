@@ -48,13 +48,26 @@ public struct ActivityPubOutboxBackfill: Sendable {
     /// The actor's address contains `siteBase`, and the Worker keeps an outbox for each actor. So a
     /// site that gets its own domain has a new actor with an empty outbox (#2680), and the whole
     /// site goes in it one time. No follower gets those posts: see `skipDelivery` below.
+    ///
+    /// - Parameters:
+    ///   - siteID: The site, for its publish token and the log.
+    ///   - siteDirectory: The site's `Source/`.
+    ///   - configDirectory: The site's `Config/`, which holds the ledger.
+    ///   - siteBase: The site's address, which the actor and each entry are on.
+    ///   - secretStore: Holds the publish token.
+    ///   - referenceDate: The time of this run. Entries dated after it are left out.
+    ///   - confirmAddress: Asked once, before the first request, when there is something to send.
+    ///     Each request carries the publish token, and whoever has that can post as the site. So
+    ///     return `false` when `siteBase` can belong to someone else; then nothing is sent.
+    /// - Returns: One outcome for each entry that was sent.
     public func backfill(
         siteID: String,
         siteDirectory: URL,
         configDirectory: URL,
         siteBase: URL,
         secretStore: any SecretStore,
-        referenceDate: Date = Date()
+        referenceDate: Date = Date(),
+        confirmAddress: @Sendable () async -> Bool = { true }
     ) async -> [Outcome] {
         let plan = OutboxBackfillPlan.build(projectRoot: siteDirectory, siteBase: siteBase, referenceDate: referenceDate)
         guard !plan.entries.isEmpty else { return [] }
@@ -78,6 +91,13 @@ public struct ActivityPubOutboxBackfill: Sendable {
             .filter { !ledger.contains(canonicalURL: $0.canonicalURL.absoluteString) }
             .sorted { $0.publishedAt < $1.publishedAt }
         guard !pending.isEmpty else { return [] }
+        guard await confirmAddress() else {
+            await LogCenter.shared.append(
+                source: "activitypub-backfill:\(siteID)", stream: .stderr,
+                text: "skipped outbox backfill: couldn't confirm that \(siteBase.absoluteString) still leads to this site — the next publish tries again"
+            )
+            return []
+        }
 
         // `?skipDelivery=1` (not a body field — see the wire-format note above) is the worker's
         // owner-authorized quiet-insert mode: the entry lands in the outbox without fanning out

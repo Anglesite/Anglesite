@@ -1734,7 +1734,17 @@ final class DeployModel {
                         siteDirectory: siteDirectory,
                         configDirectory: configDirectory,
                         siteBase: socialAddress,
-                        secretStore: self.keychain
+                        secretStore: self.keychain,
+                        confirmAddress: {
+                            // wrangler has just printed the other address. The domain comes from a
+                            // file, and the owner may have lost it since.
+                            guard socialAddress != url else { return true }
+                            guard let cloudflareTarget, let token = try? await cloudflareTarget.tokenSource()
+                            else { return false }
+                            return await cloudflareTarget.customDomainAttachCommand.leadsToSite(
+                                socialAddress, siteDirectory: siteDirectory, apiToken: token,
+                                source: "activitypub-backfill:\(siteID)")
+                        }
                     )
                 },
                 pushContactsAllowlist: { [weak self] in
