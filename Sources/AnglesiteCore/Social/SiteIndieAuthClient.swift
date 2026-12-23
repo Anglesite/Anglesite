@@ -89,11 +89,15 @@ struct IndieAuthMetadata: Decodable, Sendable {
     let issuer: String
     let authorizationEndpoint: URL
     let tokenEndpoint: URL
+    /// Whether every callback from this server carries `iss` (RFC 9207), so a callback without it
+    /// came from somewhere else.
+    let sendsIssuerInCallback: Bool?
 
     enum CodingKeys: String, CodingKey {
         case issuer
         case authorizationEndpoint = "authorization_endpoint"
         case tokenEndpoint = "token_endpoint"
+        case sendsIssuerInCallback = "authorization_response_iss_parameter_supported"
     }
 }
 
@@ -117,6 +121,10 @@ public enum SiteIndieAuthError: Error, Equatable, Sendable {
     /// The pasted-back URL's scheme/host/port/path don't match `request.redirectURI` — not the
     /// callback URL for this sign-in attempt (e.g. pasted from a stale browser tab).
     case redirectURIMismatch
+    /// The callback's `iss` isn't the server this request was sent to (RFC 9207): another server
+    /// answered it. Checked only by ``PrivateFeedSignIn``, the one flow that talks to servers the
+    /// owner doesn't run.
+    case issuerMismatch
 }
 
 /// One authorize attempt: the URL to present plus what's needed to complete it once a callback
@@ -214,20 +222,37 @@ public struct SiteIndieAuthClient: Sendable {
         redirectURI: URL
     ) async throws -> SiteIndieAuthRequest {
         let metadata = try await discoverMetadata(metadataURL: metadataURL)
+        return try Self.makeAuthorizationRequest(
+            metadata: metadata, scope: scope, clientID: clientID, redirectURI: redirectURI)
+    }
+
+    /// Builds the authorize URL for a server whose metadata is already in hand. `me` is IndieAuth's
+    /// optional hint naming who will sign in; a site that signs in visitors from other sites needs
+    /// it to know where to send them.
+    static func makeAuthorizationRequest(
+        metadata: IndieAuthMetadata,
+        scope: String,
+        clientID: URL,
+        redirectURI: URL,
+        me: URL? = nil
+    ) throws -> SiteIndieAuthRequest {
         let verifier = Self.makeCodeVerifier()
         let state = Self.makeState()
         guard var components = URLComponents(url: metadata.authorizationEndpoint, resolvingAgainstBaseURL: false) else {
             throw SiteIndieAuthError.discoveryUnavailable("malformed authorization_endpoint")
         }
-        components.queryItems = [
-            URLQueryItem(name: "response_type", value: "code"),
-            URLQueryItem(name: "client_id", value: clientID.absoluteString),
-            URLQueryItem(name: "redirect_uri", value: redirectURI.absoluteString),
-            URLQueryItem(name: "scope", value: scope),
-            URLQueryItem(name: "state", value: state),
-            URLQueryItem(name: "code_challenge", value: try Self.codeChallenge(for: verifier)),
-            URLQueryItem(name: "code_challenge_method", value: "S256"),
-        ]
+        let query = Self.formEncoded([
+            ("response_type", "code"),
+            ("client_id", clientID.absoluteString),
+            ("redirect_uri", redirectURI.absoluteString),
+            ("scope", scope),
+            ("state", state),
+            ("code_challenge", try Self.codeChallenge(for: verifier)),
+            ("code_challenge_method", "S256"),
+        ] + (me.map { [("me", $0.absoluteString)] } ?? []))
+        // An endpoint may already carry a query, and it must be kept (RFC 6749 §3.1).
+        let existing = components.percentEncodedQuery.flatMap { $0.isEmpty ? nil : $0 + "&" } ?? ""
+        components.percentEncodedQuery = existing + query
         guard let url = components.url else {
             throw SiteIndieAuthError.discoveryUnavailable("couldn't build the authorize URL")
         }
@@ -296,21 +321,8 @@ public struct SiteIndieAuthClient: Sendable {
         for request: SiteIndieAuthRequest,
         dpopKeyPair: DPoPKeyPair
     ) async throws -> SiteIndieAuthToken {
-        var form = URLComponents()
-        form.queryItems = [
-            URLQueryItem(name: "grant_type", value: "authorization_code"),
-            URLQueryItem(name: "code", value: code),
-            URLQueryItem(name: "client_id", value: request.clientID.absoluteString),
-            URLQueryItem(name: "redirect_uri", value: request.redirectURI.absoluteString),
-            URLQueryItem(name: "code_verifier", value: request.codeVerifier),
-        ]
-        let bodyData = Data((form.percentEncodedQuery ?? "").utf8)
-
         func makeRequest(nonce: String?) throws -> URLRequest {
-            var urlRequest = URLRequest(url: request.tokenEndpoint)
-            urlRequest.httpMethod = "POST"
-            urlRequest.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-            urlRequest.httpBody = bodyData
+            var urlRequest = Self.tokenRequest(code: code, for: request)
             do {
                 urlRequest.setValue(
                     try dpopKeyPair.proof(htm: "POST", htu: request.tokenEndpoint.absoluteString, nonce: nonce),
@@ -334,6 +346,45 @@ public struct SiteIndieAuthClient: Sendable {
         } catch {
             throw SiteIndieAuthError.tokenExchangeFailed("bad response: \(error)")
         }
+    }
+
+    /// Exchanges `code` for a plain Bearer token, with no DPoP proof. Only for a token that another
+    /// machine will present — a proof key would have to be copied there with it.
+    ///
+    /// The server may be someone else's, so a failure carries its status and never its body, which
+    /// could echo the code.
+    func exchangeForBearerToken(code: String, for request: SiteIndieAuthRequest) async throws -> SiteIndieAuthToken {
+        let (data, http) = try await send(Self.tokenRequest(code: code, for: request))
+        guard (200..<300).contains(http.statusCode) else {
+            throw SiteIndieAuthError.tokenExchangeFailed("HTTP \(http.statusCode)")
+        }
+        guard let token = try? JSONDecoder().decode(SiteIndieAuthToken.self, from: data) else {
+            throw SiteIndieAuthError.tokenExchangeFailed("bad response")
+        }
+        return token
+    }
+
+    /// The token-endpoint POST that redeems `code`, before any proof header.
+    private static func tokenRequest(code: String, for request: SiteIndieAuthRequest) -> URLRequest {
+        var urlRequest = URLRequest(url: request.tokenEndpoint)
+        urlRequest.httpMethod = "POST"
+        urlRequest.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        urlRequest.httpBody = Data(formEncoded([
+            ("grant_type", "authorization_code"),
+            ("code", code),
+            ("client_id", request.clientID.absoluteString),
+            ("redirect_uri", request.redirectURI.absoluteString),
+            ("code_verifier", request.codeVerifier),
+        ]).utf8)
+        return urlRequest
+    }
+
+    /// `application/x-www-form-urlencoded` pairs. `URLComponents` leaves `+` as it is, and a form
+    /// decoder reads that as a space.
+    private static func formEncoded(_ fields: [(name: String, value: String)]) -> String {
+        var form = URLComponents()
+        form.queryItems = fields.map { URLQueryItem(name: $0.name, value: $0.value) }
+        return (form.percentEncodedQuery ?? "").replacing("+", with: "%2B")
     }
 
     private func send(_ urlRequest: URLRequest) async throws -> (Data, HTTPURLResponse) {
@@ -384,16 +435,16 @@ public struct SiteIndieAuthClient: Sendable {
         return base64URLEncode(Data(bytes))
     }
 
-    #if canImport(CryptoKit)
+    /// RFC 7636 `S256`. Only DPoP needs CryptoKit; a plain hash is available everywhere.
     static func codeChallenge(for verifier: String) throws -> String {
-        let digest = SHA256.hash(data: Data(verifier.utf8))
-        return base64URLEncode(Data(digest))
+        #if canImport(CryptoKit)
+        return base64URLEncode(Data(SHA256.hash(data: Data(verifier.utf8))))
+        #else
+        let hex = Array(PortableSHA256.hexDigest(of: Array(verifier.utf8)))
+        let bytes = stride(from: 0, to: hex.count, by: 2).compactMap { UInt8(String(hex[$0...($0 + 1)]), radix: 16) }
+        return base64URLEncode(Data(bytes))
+        #endif
     }
-    #else
-    static func codeChallenge(for verifier: String) throws -> String {
-        throw SiteIndieAuthError.dpopUnavailable
-    }
-    #endif
 
     private static func base64URLEncode(_ data: Data) -> String {
         data.base64EncodedString()
