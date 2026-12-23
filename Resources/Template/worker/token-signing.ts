@@ -49,6 +49,22 @@ export async function deriveKey(secret: string, purpose: string): Promise<Crypto
   );
 }
 
+/**
+ * Derives a purpose-specific secret *string* from `secret` via HKDF, for a library that takes its
+ * signing secret as a string and so can't use {@link deriveKey}'s `CryptoKey`. A token signed with
+ * one purpose's secret never verifies under another's, or under `secret` itself.
+ */
+export async function deriveSecret(secret: string, purpose: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const baseKey = await crypto.subtle.importKey("raw", encoder.encode(secret), "HKDF", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: encoder.encode(purpose) },
+    baseKey,
+    256,
+  );
+  return base64url(new Uint8Array(bits));
+}
+
 /** Sign `payload` (already-serialized JSON bytes) with the purpose-derived key. */
 export async function signPayload(payload: Uint8Array, signingKey: string, purpose: string): Promise<string> {
   const signature = await crypto.subtle.sign("HMAC", await deriveKey(signingKey, purpose), payload);
