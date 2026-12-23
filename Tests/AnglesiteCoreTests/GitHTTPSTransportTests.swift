@@ -86,7 +86,7 @@ import SwiftGit2
         var outcome = try await fetch(from: url)
         // The server needs a moment before it accepts connections.
         for _ in 0..<100 where outcome.message.contains("failed to connect") {
-            try await Task.sleep(for: .milliseconds(100))
+            try await Task.sleep(for: .milliseconds(100)) // sleep-is-subject: retry against a real subprocess server that signals no ready event
             outcome = try await fetch(from: url)
         }
         #expect(outcome.errorCode == -17 /* GIT_ECERTIFICATE */, "\(outcome.message)")
