@@ -53,6 +53,12 @@
         }
       }
     },
+    "%@ already has its own rule in your Cloudflare account. Choose another address, or change that rule in Cloudflare." : {
+
+    },
+    "%@ isn't confirmed yet. Open the link in Cloudflare's email, then choose Check Again." : {
+
+    },
     "%@ Replaces “%@”." : {
 
     },
@@ -334,6 +340,9 @@
 
     },
     "A BCP 47 language tag, e.g. \"en\", \"fr-CA\", \"es\". Screen readers and search engines use this to pronounce and index your content correctly." : {
+
+    },
+    "A mailbox service, such as iCloud+ or Fastmail, keeps this mail apart and lets you reply from your new address. Most of them cost money each month." : {
 
     },
     "A Social Security number" : {
@@ -749,6 +758,12 @@
 
     },
     "Anglesite can't read this sign-in" : {
+
+    },
+    "Anglesite couldn't finish forwarding for %@." : {
+
+    },
+    "Anglesite couldn't update your SPF record, so some forwarded mail may go to spam." : {
 
     },
     "Anglesite Debug" : {
@@ -2055,7 +2070,16 @@
     "Check your internet connection, then try again. If it stops again, your site may be too big: a free Cloudflare account has room for 32 MB for each site and 100 MB in total. GitHub, under Other Options, has more room." : {
 
     },
+    "Choose a mailbox at another address. Mail can't be forwarded to the same domain." : {
+
+    },
+    "Choose a Mailbox Service…" : {
+
+    },
     "Click Save again to finish." : {
+
+    },
+    "Cloudflare sent an email to %@." : {
 
     },
     "CMS Mode Not Available" : {
@@ -3780,6 +3804,9 @@
     "Finish Email Setup…" : {
 
     },
+    "Finish Later" : {
+
+    },
     "Finish setting up billing for %@ in the Cloudflare dashboard, then come back and try again." : {
 
     },
@@ -3858,10 +3885,19 @@
     "Forward" : {
 
     },
+    "Forward its mail to" : {
+
+    },
+    "Forward My Mail" : {
+
+    },
     "Forward to Anglesite" : {
 
     },
     "Forward to email" : {
+
+    },
+    "Forwarding is free with your Cloudflare account. Cloudflare emails this mailbox once, to confirm that it's yours." : {
 
     },
     "Found something worth sharing? Press ⇧⌘L to save it as a link post." : {
@@ -4116,6 +4152,9 @@
     "I already own a domain" : {
 
     },
+    "I want a separate mailbox" : {
+
+    },
     "Icons" : {
 
     },
@@ -4123,6 +4162,9 @@
 
     },
     "If the community still shows after you restart Anglesite, leave it again." : {
+
+    },
+    "If you don't see the email, look in your spam folder." : {
 
     },
     "If you leave, the changes that couldn't be saved are lost. %@" : {
@@ -4306,6 +4348,9 @@
 
     },
     "It also runs JavaScript in the visitor's browser, which can take longer on an older phone." : {
+
+    },
+    "It can take a few minutes to start. Send a message from another mailbox to test it." : {
 
     },
     "It contains something that looks like a password or access key." : {
@@ -4661,6 +4706,29 @@
 
     },
     "Lower numbers are preferred mail servers, e.g. 10." : {
+
+    },
+    "Mail to %@ goes to %@ now, so Anglesite changed nothing. To forward it instead, first remove that service's mail servers (MX records) in Manage Domain." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Mail to %1$@ goes to %2$@ now, so Anglesite changed nothing. To forward it instead, first remove that service's mail servers (MX records) in Manage Domain."
+          }
+        }
+      }
+    },
+    "Mail to %@ now goes to %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Mail to %1$@ now goes to %2$@."
+          }
+        }
+      }
+    },
+    "Mailbox" : {
 
     },
     "MCP port" : {
@@ -5384,6 +5452,12 @@
 
     },
     "Open System Settings" : {
+
+    },
+    "Open the link in Cloudflare's email, then open Email Setup to finish." : {
+
+    },
+    "Open the link in that email, then choose Check Again. Forwarding starts after that." : {
 
     },
     "Open Website Anyway" : {
@@ -6374,6 +6448,9 @@
 
     },
     "SEO" : {
+
+    },
+    "Setting up forwarding…" : {
 
     },
     "Shadows" : {
@@ -7976,6 +8053,12 @@
     "Type the name your provider shows for this record, for example zmail or sig1._domainkey." : {
 
     },
+    "Type the whole address of the mailbox that gets the mail, for example you@icloud.com." : {
+
+    },
+    "Type your site's own address after the @, for example example.com." : {
+
+    },
     "Typography" : {
 
     },
@@ -7989,6 +8072,9 @@
 
     },
     "Use GitHub Instead…" : {
+
+    },
+    "Use only letters, numbers, dots and dashes before the @, for example hello." : {
 
     },
     "UTM Codes" : {
@@ -8348,6 +8434,9 @@
     "When you have these values, open Set Up Business Email again. Anglesite adds only what is new." : {
 
     },
+    "When you reply, people see this mailbox's address, not your new one." : {
+
+    },
     "When your Bluesky account is connected, Anglesite also publishes each post as a Standard.site record in your own account. That gives your posts richer preview cards on Bluesky and makes them discoverable by independent Atmosphere search tools, without changing where your site is hosted." : {
 
     },
@@ -8589,6 +8678,9 @@
 
     },
     "Your list of moderators is unchanged." : {
+
+    },
+    "Your new address" : {
 
     },
     "Your old SPF record couldn't be removed, so mail from your domain may go to spam. Open Set Up Business Email again to finish." : {
