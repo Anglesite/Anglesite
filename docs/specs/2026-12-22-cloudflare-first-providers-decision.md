@@ -64,44 +64,47 @@ Checked on `main` at `389d6d51` on 2026-12-22. Cloudflare facts are from the pag
 | 12 | Contact form | Add Integration ▸ Contact Form | Formspree, or an email link | The site's own Worker at `/inbox` (free, see 5) | Add a form that posts to `/inbox`, as the default. |
 | 13 | Receiving webmentions | Add Integration ▸ IndieWeb | A field for a `webmention.io` account | The site's own Worker (free, see 4) | Make the field an advanced option. |
 | 14 | A copy of the site's files | Publish to GitHub, Back Up | GitHub | Artifacts (free up to 100 MB) | In work in #1266 (#2649, #2652). Not part of this record's PRs. |
-| 15 | Email at the site's domain | Set Up Business Email | iCloud+, Apple Business or Fastmail, then Google, Proton, Zoho | Email Routing (free): forwards to a mailbox that the owner has. **Cloudflare sells no mailbox.** | Open choice A. |
-| 16 | Newsletter | Add Integration ▸ Newsletter | Buttondown, Mailchimp, beehiiv, Kit | Email Sending: **in beta**, and needs Workers Paid to write to subscribers | Open choice B. |
-| 17 | AI model that is not on the Mac | Settings ▸ Assistant ▸ External LLM Endpoint | Empty fields with OpenAI as the example | Workers AI (free up to 10,000 neurons a day) | Open choice C. |
+| 15 | Email at the site's domain | Set Up Business Email | iCloud+, Apple Business or Fastmail, then Google, Proton, Zoho | Email Routing (free): forwards to a mailbox that the owner has. **Cloudflare sells no mailbox.** | Offer forwarding first. See choice A. |
+| 16 | Newsletter | Add Integration ▸ Newsletter | Buttondown, Mailchimp, beehiiv, Kit | Email Sending: **in beta**, and needs Workers Paid to write to subscribers | None for now. See choice B. |
+| 17 | AI model that is not on the Mac | Settings ▸ Assistant ▸ External LLM Endpoint | Empty fields with OpenAI as the example | Workers AI (free up to 10,000 neurons a day) | Offer Workers AI first. See choice C. |
 
 ### Cloudflare has no such service
 
 | # | Service | Where | Today | Gap |
 |---|---|---|---|---|
-| 18 | Comments | Add Integration ▸ Comments | giscus, which keeps comments on GitHub | Open choice D. |
-| 19 | Booking | Add Integration ▸ Booking | Cal.com, Calendly | Open choice E. |
-| 20 | Donations | Add Integration ▸ Donations | Stripe, Liberapay, GitHub Sponsors | Open choice E. |
-| 21 | Selling | Add a Store, and five integrations | Stripe, Polar, Lemon Squeezy, Paddle, Snipcart, Shopify | Open choice E. #1249 follows Cloudflare's Monetization Gateway. |
-| 22 | Podcast player | Add Integration ▸ Podcast | Spotify, Transistor.fm | Open choice E. |
+| 18 | Comments | Add Integration ▸ Comments | giscus, which keeps comments on GitHub | Offer webmentions first. See choice D. |
+| 19 | Booking | Add Integration ▸ Booking | Cal.com, Calendly | None for now. See choice E. |
+| 20 | Donations | Add Integration ▸ Donations | Stripe, Liberapay, GitHub Sponsors | None for now. See choice E. |
+| 21 | Selling | Add a Store, and five integrations | Stripe, Polar, Lemon Squeezy, Paddle, Snipcart, Shopify | None for now. See choice E. #1249 follows Cloudflare's Monetization Gateway. |
+| 22 | Podcast player | Add Integration ▸ Podcast | Spotify, Transistor.fm | None for now. See choice E. |
 
 The chat assistant and Siri use the same integration list, so they follow it.
 
-## Open choices
+## The five choices
 
-The owner has not decided these. Each one has a proposal.
+These places had more than one good answer. The owner decided them on 2026-12-22 with "Use all five",
+in answer to the five proposals below.
 
-- **A. Business email.** Email Routing gives an address such as `hello@example.com` for free, but it
-  only forwards. A reply goes out from the owner's own address, for example at Gmail. To answer from
-  the domain, the owner needs a mailbox at another provider, or Email Sending on Workers Paid, which is
-  in beta. *Proposal:* offer free forwarding first, say in one line what it cannot do, and put the
-  mailbox providers under "I want a separate mailbox".
-- **B. Newsletter.** Email Sending can write to subscribers only on Workers Paid: $5 a month, with
-  3,000 emails a month, then $0.35 for each 1,000. Anglesite must then keep the list of subscribers,
-  the double opt-in and the unsubscribe link itself. *Proposal:* keep today's providers until Email
-  Sending is out of beta, then build it as the default.
-- **C. AI model that is not on the Mac.** *Proposal:* keep on-device Apple Intelligence as the default,
-  offer Workers AI as the first model that is not on the Mac, and put other endpoints under a
-  disclosure. It needs one more permission in the Cloudflare sign-in.
-- **D. Comments.** Cloudflare has the parts (Workers, D1, Turnstile) but no product. *Proposal:* use
-  webmentions, which run on the site's own Worker, as the default way to get replies. Make giscus an
-  advanced option. Do not build a comment system now.
-- **E. Services that Cloudflare does not have.** *Proposal:* show them as they are now, not under a
-  disclosure, because there is nothing to put in front of them. Look again when Cloudflare starts a
-  service that does the job.
+- **A. Business email: free forwarding first.** Email Routing gives an address such as
+  `hello@example.com` for free, but it only forwards. A reply goes out from the owner's own address, for
+  example at Gmail. Set Up Business Email offers forwarding first, says in one line what it cannot do,
+  and puts the mailbox providers under "I want a separate mailbox".
+- **B. Newsletter: keep today's providers for now.** Email Sending is in beta, and it can write to
+  subscribers only on Workers Paid: $5 a month, with 3,000 emails a month, then $0.35 for each 1,000.
+  Cloudflare also [describes it](https://developers.cloudflare.com/email-service/) as a service for
+  *transactional* email: "account emails, order confirmations, and alerts". Before anyone builds a
+  newsletter on it, check that Cloudflare allows newsletters there. Anglesite would also have to keep
+  the list of subscribers, the double opt-in and the unsubscribe link itself.
+- **C. AI model that is not on the Mac: Workers AI first.** On-device Apple Intelligence stays the
+  default. Workers AI is the first model that is not on the Mac, and other endpoints go under a
+  disclosure. It needs one more permission in Anglesite's Cloudflare sign-in. The owner has chosen the
+  product, not yet that permission: the PR that needs it names the scope and asks.
+- **D. Comments: webmentions first.** Cloudflare has the parts (Workers, D1, Turnstile) but no product.
+  Webmentions, which run on the site's own Worker, are the default way to get replies. giscus is an
+  advanced option. Anglesite does not build a comment system now.
+- **E. Booking, donations, selling, podcasts: no change.** Cloudflare has nothing that fits yet, so
+  these providers stay as they are, not under a disclosure. Look again when Cloudflare starts a service
+  that does the job.
 
 ## Facts
 
@@ -122,6 +125,7 @@ From Cloudflare's documentation, read on 2026-12-22.
 
 - One PR each, in this order: free Queues (4), the AI Search price (6), the two disclosures in Site
   Settings (9, 10), and the integration list with the contact form (11, 12, 13).
-- The open choices start when the owner decides them.
+- Then the choices, one PR each: comments (D) with the integration list, business email (A), and
+  Workers AI (C). The newsletter (B) waits until Email Sending is out of beta and allows newsletters.
 - A new integration or setting that names a provider says in its PR which Cloudflare service was
   considered, and why it is or is not the default.
