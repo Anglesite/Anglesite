@@ -392,18 +392,11 @@ async function dpopProof(
 let mintAccessTokenIPCounter = 150;
 
 /**
- * Runs the full PKCE + owner-consent + token-exchange flow (mirroring the inline steps in
- * "IndieAuth owner consent completes PKCE sign-in and issues a DPoP token" above) and returns
- * the issued access token plus the key pair its DPoP binding was minted with — callers that need
- * to make an authorized resource request (Task 9's Micropub tests) must reuse this same key pair
- * to prove possession, not generate a fresh one.
+ * An app's sign-in up to the owner's approval: the code it receives, and the form that trades it for
+ * a token at `/token`.
  */
-async function mintAccessToken(scope: string): Promise<{ token: string; keyPair: CryptoKeyPair }> {
-  const keyPair = await crypto.subtle.generateKey(
-    { name: "ECDSA", namedCurve: "P-256" },
-    true,
-    ["sign", "verify"],
-  ) as CryptoKeyPair;
+async function approvedTokenRequest(scope: string, appEnv: WorkerEnv = testEnv): Promise<{ page: string; form: URLSearchParams }> {
+  const send = (request: Request) => worker.fetch(request, appEnv, createExecutionContext());
   const verifier = `anglesite-mint-verifier-${crypto.randomUUID()}-with-more-than-forty-three-characters`;
   const challenge = await pkceChallenge(verifier);
   const authorize = new URL("https://owner.example/authorize");
@@ -417,11 +410,11 @@ async function mintAccessToken(scope: string): Promise<{ token: string; keyPair:
     scope,
   }).toString();
 
-  await fetchWorker(new Request(authorize));
+  const page = await (await send(new Request(authorize))).text();
 
   const consentForm = new URLSearchParams(authorize.search);
   consentForm.set("password", "correct horse battery staple");
-  const consent = await fetchWorker(new Request("https://owner.example/indieauth/consent", {
+  const consent = await send(new Request("https://owner.example/indieauth/consent", {
     method: "POST",
     headers: {
       "content-type": "application/x-www-form-urlencoded",
@@ -430,9 +423,34 @@ async function mintAccessToken(scope: string): Promise<{ token: string; keyPair:
     body: consentForm,
   }));
   const approvedURL = new URL(consent.headers.get("location")!);
-  const approval = await fetchWorker(new Request(approvedURL));
+  const approval = await send(new Request(approvedURL));
   const clientCallback = new URL(approval.headers.get("location")!);
-  const code = clientCallback.searchParams.get("code")!;
+  return {
+    page,
+    form: new URLSearchParams({
+      grant_type: "authorization_code",
+      code: clientCallback.searchParams.get("code")!,
+      client_id: "https://client.example/app",
+      redirect_uri: "https://client.example/callback",
+      code_verifier: verifier,
+    }),
+  };
+}
+
+/**
+ * Runs the full PKCE + owner-consent + token-exchange flow (mirroring the inline steps in
+ * "IndieAuth owner consent completes PKCE sign-in and issues a DPoP token" above) and returns
+ * the issued access token plus the key pair its DPoP binding was minted with — callers that need
+ * to make an authorized resource request (Task 9's Micropub tests) must reuse this same key pair
+ * to prove possession, not generate a fresh one.
+ */
+async function mintAccessToken(scope: string): Promise<{ token: string; keyPair: CryptoKeyPair }> {
+  const keyPair = await crypto.subtle.generateKey(
+    { name: "ECDSA", namedCurve: "P-256" },
+    true,
+    ["sign", "verify"],
+  ) as CryptoKeyPair;
+  const { form } = await approvedTokenRequest(scope);
 
   const tokenURL = "https://owner.example/token";
   const tokenResponse = await fetchWorker(new Request(tokenURL, {
@@ -441,13 +459,7 @@ async function mintAccessToken(scope: string): Promise<{ token: string; keyPair:
       "content-type": "application/x-www-form-urlencoded",
       DPoP: await dpopProof(tokenURL, "POST", keyPair),
     },
-    body: new URLSearchParams({
-      grant_type: "authorization_code",
-      code,
-      client_id: "https://client.example/app",
-      redirect_uri: "https://client.example/callback",
-      code_verifier: verifier,
-    }),
+    body: form,
   }));
   const body = await tokenResponse.json() as { access_token: string };
   return { token: body.access_token, keyPair };
@@ -2755,6 +2767,130 @@ test("microsub: an unknown channel is rejected (404)", async () => {
     },
   }));
   expect(response.status).toBe(404);
+});
+
+// --- Apps without DPoP (#2686) --------------------------------------------------------------
+
+const bearerEnv = { ...testEnv, INDIEAUTH_BEARER_TOKENS: "true" } as WorkerEnv;
+const tokenHeaders = { "content-type": "application/x-www-form-urlencoded" };
+
+/** Trades an approved sign-in for a token without a DPoP proof, as Quill does. */
+async function tokenWithoutProof(scope: string, appEnv: WorkerEnv): Promise<Response> {
+  const { form } = await approvedTokenRequest(scope, appEnv);
+  return worker.fetch(
+    new Request("https://owner.example/token", { method: "POST", headers: tokenHeaders, body: form }),
+    appEnv,
+    createExecutionContext(),
+  );
+}
+
+function postNote(token: string, appEnv: WorkerEnv, scheme = "Bearer"): Promise<Response> {
+  return worker.fetch(new Request("https://owner.example/micropub", {
+    method: "POST",
+    headers: { ...tokenHeaders, authorization: `${scheme} ${token}` },
+    body: new URLSearchParams({ h: "entry", content: `From an app without DPoP ${crypto.randomUUID()}` }),
+  }), appEnv, createExecutionContext());
+}
+
+test("apps without DPoP: refused unless the owner lets them in (#2686)", async () => {
+  for (const setting of [undefined, "", "false", "1"]) {
+    const response = await tokenWithoutProof("create", { ...testEnv, INDIEAUTH_BEARER_TOKENS: setting } as WorkerEnv);
+    expect(response.status, String(setting)).toBe(400);
+    expect(await response.json()).toMatchObject({ error: "invalid_dpop_proof" });
+  }
+});
+
+test("apps without DPoP: with the setting on, one can post and read for 30 days (#2686)", async () => {
+  const response = await tokenWithoutProof("create read", bearerEnv);
+  expect(response.status).toBe(200);
+  const issued = await response.json() as { access_token: string };
+  expect(issued).toMatchObject({
+    token_type: "Bearer", scope: "create read", me: "https://owner.example/", expires_in: 2_592_000,
+  });
+
+  const posted = await postNote(issued.access_token, bearerEnv);
+  expect(posted.status).toBe(201);
+  expect(posted.headers.get("location")).toMatch(/^https:\/\/owner\.example\//);
+  const channels = await worker.fetch(
+    new Request("https://owner.example/microsub?action=channels", {
+      headers: { authorization: `Bearer ${issued.access_token}` },
+    }),
+    bearerEnv,
+    createExecutionContext(),
+  );
+  expect(channels.status).toBe(200);
+});
+
+test("apps without DPoP: the token opens only Micropub and Microsub, and only while the setting is on (#2686)", async () => {
+  const { access_token: token } = await (await tokenWithoutProof("create read", bearerEnv)).json() as { access_token: string };
+
+  // The owner turned the setting off again: the tokens that are out stop too.
+  expect((await postNote(token, testEnv)).status).toBe(401);
+  // Under the name of the bound scheme, it is refused.
+  expect((await postNote(token, bearerEnv, "DPoP")).status).toBe(401);
+
+  const mcp = await createHandleMcp({ enabled: true, feedPaths: [] })(new Request("https://owner.example/mcp", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+      authorization: `Bearer ${token}`,
+      "CF-Connecting-IP": "203.0.113.86",
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+  }), bearerEnv, createExecutionContext());
+  expect(mcp.status).toBe(401);
+
+  const revoked = await worker.fetch(
+    new Request("https://owner.example/revocation", {
+      method: "POST", headers: tokenHeaders, body: new URLSearchParams({ token }),
+    }),
+    bearerEnv,
+    createExecutionContext(),
+  );
+  expect(revoked.status).toBe(200);
+  expect((await postNote(token, bearerEnv)).status).toBe(401);
+});
+
+test("apps without DPoP: an app that sends a proof still gets a bound token for an hour (#2686)", async () => {
+  const keyPair = await crypto.subtle.generateKey(
+    { name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"],
+  ) as CryptoKeyPair;
+  const tokenURL = "https://owner.example/token";
+  const redeem = async (proof: string) => worker.fetch(new Request(tokenURL, {
+    method: "POST",
+    headers: { ...tokenHeaders, DPoP: proof },
+    body: (await approvedTokenRequest("create", bearerEnv)).form,
+  }), bearerEnv, createExecutionContext());
+
+  const issued = await (await redeem(await dpopProof(tokenURL, "POST", keyPair))).json() as { access_token: string };
+  expect(issued).toMatchObject({ token_type: "DPoP", expires_in: 3_600 });
+  expect((await postNote(issued.access_token, bearerEnv)).status).toBe(401);
+  // A bad proof is an error, never a reason for a weaker token.
+  const bad = await redeem("not a proof");
+  expect(bad.status).toBe(400);
+  expect(await bad.json()).toMatchObject({ error: "invalid_dpop_proof" });
+});
+
+test("apps without DPoP: the approval page, the metadata and the challenges say so (#2686)", async () => {
+  const keeps = "The app can keep this access for 30 days.";
+  expect((await approvedTokenRequest("create", bearerEnv)).page).toContain(keeps);
+  expect((await approvedTokenRequest("create")).page).not.toContain(keeps);
+
+  const get = (path: string) => worker.fetch(
+    new Request(`https://owner.example${path}`), bearerEnv, createExecutionContext());
+  const metadata = await (await get("/.well-known/oauth-protected-resource")).json();
+  expect(metadata).toMatchObject({ bearer_methods_supported: ["header"] });
+  expect(metadata).not.toHaveProperty("dpop_bound_access_tokens_required");
+
+  const resource = 'resource_metadata="https://owner.example/.well-known/oauth-protected-resource"';
+  for (const path of ["/micropub?q=config", "/microsub?action=channels"]) {
+    const response = await get(path);
+    expect(response.status, path).toBe(401);
+    const challenge = response.headers.get("www-authenticate") ?? "";
+    expect(challenge.startsWith("DPoP "), path).toBe(true);
+    expect(challenge.endsWith(`Bearer ${resource}`), `${path}: ${challenge}`).toBe(true);
+  }
 });
 
 test("microsub: 503 when MICROSUB_DB isn't bound", async () => {

@@ -155,6 +155,11 @@ export interface WorkerEnv extends IndieAuthEnv {
   WEBMENTION_INBOX?: D1Database;
   SITE_URL?: string;
   /**
+   * `"true"` lets in apps that can't make a DPoP proof (#2686) — see `acceptsBearerTokens`. The
+   * owner's own setting, from `.site-config` through `WorkerComposition.generateWranglerToml`.
+   */
+  INDIEAUTH_BEARER_TOKENS?: string;
+  /**
    * Domain proof for Anglesite's Workers Issues relay (#2095 slice 5): a one-way hash the relay
    * fetches from `/.well-known/anglesite-issues-proof` to confirm this site's owner registered
    * it. Set only while the owner has error reports turned on; the route 404s otherwise.
@@ -489,7 +494,7 @@ async function secretsMatch(provided: string, expected: string, comparisonSecret
   return crypto.subtle.verify("HMAC", key, expectedMAC, encoder.encode(provided));
 }
 
-function consentPage(request: AuthorizationRequest): Response {
+function consentPage(request: AuthorizationRequest, keepsAccess: boolean): Response {
   const hidden = [
     ["client_id", request.clientId],
     ["redirect_uri", request.redirectUri],
@@ -508,7 +513,7 @@ function consentPage(request: AuthorizationRequest): Response {
 <h1>Approve sign-in</h1>
 <p><strong>${escapeHTML(request.clientId)}</strong> wants to sign in as this site.</p>
 <p>Requested access: ${scopes}</p>
-<form method="post" action="/indieauth/consent">
+${keepsAccess && request.scopes.length > 0 ? "<p>The app can keep this access for 30 days.</p>\n" : ""}<form method="post" action="/indieauth/consent">
 ${hidden}
 <label>Site owner password <input name="password" type="password" required autocomplete="current-password" maxlength="512"></label>
 <button type="submit">Approve</button>
@@ -910,11 +915,36 @@ function handleSolidPodGcScheduled(
  */
 const INDIEAUTH_SCOPES_SUPPORTED = ["create", "update", "delete", "media", "follow", "channels", "read"] as const;
 
+/**
+ * How long a Bearer token works. Apps such as Quill never ask for a new one, so a short life would
+ * sign the owner out again and again.
+ */
+const BEARER_TOKEN_LIFETIME_SECONDS = 30 * 24 * 60 * 60;
+
+/**
+ * Whether the owner lets in apps that can't make a DPoP proof (#2686). Such an app gets a plain
+ * Bearer token, which works for whoever holds it, for Micropub and Microsub only: `/mcp` and
+ * everything else still need a bound token. With the setting off again, Micropub and Microsub
+ * refuse the Bearer tokens that are already out.
+ */
+function acceptsBearerTokens(env: Pick<WorkerEnv, "INDIEAUTH_BEARER_TOKENS">): boolean {
+  return env.INDIEAUTH_BEARER_TOKENS?.trim() === "true";
+}
+
 function indieAuthHandler(request: Request, env: WorkerEnv) {
   const baseUrl = new URL(request.url).origin;
+  const bearerTokens = acceptsBearerTokens(env);
   return createIndieAuth({
     baseUrl,
     scopesSupported: INDIEAUTH_SCOPES_SUPPORTED,
+    // The library ties a Bearer token's life to that of every token. An app that sends a proof
+    // keeps the short life it always had.
+    ...(bearerTokens && !request.headers.has("DPoP")
+      ? {
+          accessTokenLifetimeSeconds: BEARER_TOKEN_LIFETIME_SECONDS,
+          bearerTokens: { scopes: INDIEAUTH_SCOPES_SUPPORTED },
+        }
+      : {}),
     resourceIndicatorPolicy(resource) {
       try {
         return new URL(resource).origin === baseUrl;
@@ -931,7 +961,7 @@ function indieAuthHandler(request: Request, env: WorkerEnv) {
           profile: { url: `${baseUrl}/` },
         };
       }
-      return consentPage(authorization);
+      return consentPage(authorization, bearerTokens);
     },
   });
 }
@@ -947,16 +977,18 @@ function indieAuthHandler(request: Request, env: WorkerEnv) {
  * required, not optional, on `WorkerEnv`), so — like that document — this one is unconditional and
  * needs no binding checks.
  */
-function handleOAuthProtectedResourceMetadata(request: Request): Response {
+function handleOAuthProtectedResourceMetadata(request: Request, env: WorkerEnv): Response {
   const baseUrl = new URL(request.url).origin;
   const metadata = {
     resource: baseUrl,
     authorization_servers: [baseUrl],
     scopes_supported: INDIEAUTH_SCOPES_SUPPORTED,
-    // `@dwk/indieauth` always issues DPoP-bound tokens (`token_type: "DPoP"`, never plain
-    // Bearer — see its metadata.ts), so bearer_methods_supported is omitted and these two fields
-    // mirror the algorithm list the authorization-server metadata document advertises.
-    dpop_bound_access_tokens_required: true,
+    // `@dwk/indieauth` issues DPoP-bound tokens (`token_type: "DPoP"`), and plain Bearer ones only
+    // when the owner lets them in (#2686). The algorithms mirror the list that the
+    // authorization-server metadata document advertises.
+    ...(acceptsBearerTokens(env)
+      ? { bearer_methods_supported: ["header"] }
+      : { dpop_bound_access_tokens_required: true }),
     dpop_signing_alg_values_supported: ["ES256", "ES384", "RS256", "PS256"],
   };
   return new Response(JSON.stringify(metadata), {
@@ -971,20 +1003,22 @@ function handleOAuthProtectedResourceMetadata(request: Request): Response {
  * request, without already knowing the URL. `@dwk/micropub`/`@dwk/microsub`'s own 401s don't
  * name it (micropub sets a `DPoP algs="…"` challenge without it; microsub sets no header), so
  * `handleMicropub`/`handleMicrosub` wrap their responses through this instead of patching the
- * upstream library. Scheme is `DPoP`, not `Bearer` — matching
- * `handleOAuthProtectedResourceMetadata`'s `dpop_bound_access_tokens_required`, since
- * `@dwk/indieauth` never issues plain Bearer tokens. A non-401 response, or one whose challenge
- * already names `resource_metadata`, passes through unchanged.
+ * upstream library. The scheme is `DPoP`, and also `Bearer` when the owner lets in Bearer tokens
+ * (#2686), matching `handleOAuthProtectedResourceMetadata`. A non-401 response, or one whose
+ * challenge already names `resource_metadata`, passes through unchanged.
  */
-function withResourceMetadataChallenge(response: Response, baseUrl: string): Response {
+function withResourceMetadataChallenge(response: Response, baseUrl: string, env: WorkerEnv): Response {
   if (response.status !== 401) return response;
   const resourceMetadata = `resource_metadata="${baseUrl}/.well-known/oauth-protected-resource"`;
   const existing = response.headers.get("www-authenticate");
   if (existing?.includes("resource_metadata=")) return response;
   const headers = new Headers(response.headers);
   // `@dwk/micropub` 1.0.0-beta.9 sets its own challenge (`DPoP algs="…", error="…"`), so add
-  // the parameter to that challenge instead of replacing it.
-  headers.set("www-authenticate", existing ? `${existing}, ${resourceMetadata}` : `DPoP ${resourceMetadata}`);
+  // the parameter to that challenge instead of replacing it. With Bearer tokens on, the challenge
+  // can end in a bare `Bearer`, whose first parameter takes a space and no comma.
+  const added = existing && `${existing}${/(?:^|\s)Bearer$/.test(existing) ? "" : ","} ${resourceMetadata}`;
+  const schemes = acceptsBearerTokens(env) ? ["DPoP", "Bearer"] : ["DPoP"];
+  headers.set("www-authenticate", added || schemes.map((scheme) => `${scheme} ${resourceMetadata}`).join(", "));
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
@@ -1073,6 +1107,7 @@ function handleMicropub(
   const micropub = createMicropub({
     baseUrl,
     me: `${baseUrl}/`,
+    acceptBearerTokens: acceptsBearerTokens(env),
     // #912: assign a type-aware URL at create time so a synced git file (written under
     // src/content/{collection}/, per MicropubContentSync) renders at the same URL this
     // response's Location header already promised — see post-type-discovery.ts and
@@ -1154,7 +1189,7 @@ function handleMicropub(
         fanOutMicropubCreateToActivityPub(content, photos, visibility, btoTargets, baseUrl, response, env, ctx),
       );
     }
-    return withResourceMetadataChallenge(response, baseUrl);
+    return withResourceMetadataChallenge(response, baseUrl, env);
   });
 }
 
@@ -1957,14 +1992,15 @@ function handleMicrosub(
     return Promise.resolve(new Response("Microsub is not configured", { status: 503 }));
   }
   const baseUrl = new URL(request.url).origin;
-  const microsub = createMicrosub({ baseUrl, me: `${baseUrl}/` });
+  const microsub = createMicrosub({ baseUrl, me: `${baseUrl}/`, acceptBearerTokens: acceptsBearerTokens(env) });
   const microsubEnv: MicrosubEnv = {
     MICROSUB_DB: env.MICROSUB_DB,
     MICROSUB_QUEUE: env.MICROSUB_QUEUE,
     AUTH_DB: env.AUTH_DB,
     TOKEN_SIGNING_KEY: env.TOKEN_SIGNING_KEY,
   };
-  return microsub(request, microsubEnv, ctx).then((response) => withResourceMetadataChallenge(response, baseUrl));
+  return microsub(request, microsubEnv, ctx)
+    .then((response) => withResourceMetadataChallenge(response, baseUrl, env));
 }
 
 /**
@@ -2524,7 +2560,7 @@ export const ROUTES: readonly WorkerRoute[] = [
     path: "/.well-known/oauth-protected-resource",
     match: "exact",
     methods: ["GET", "HEAD"],
-    handler: (request) => handleOAuthProtectedResourceMetadata(request),
+    handler: (request, env) => handleOAuthProtectedResourceMetadata(request, env),
   },
   {
     // RFC 9727 API Catalog (#1659) — see handleApiCatalog.
