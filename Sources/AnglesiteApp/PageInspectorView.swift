@@ -148,13 +148,21 @@ struct RobotsSettingsSection: View {
 /// unavailable — the last covers both "no dev-server URL yet" and "the fetch failed," collapsed
 /// into one plain sentence about the owner's site rather than distinguishing causes the owner
 /// can't act on differently.
+///
+/// The picker changes the card to one network's own arrangement (#1995); `SharePreviewLayout` in
+/// AnglesiteCore holds the rules. The choice is kept per window, so it stays as the owner goes
+/// from page to page.
 struct SharePreviewSection: View {
     /// This page's live-preview URL, or nil when the dev server isn't ready yet — in which case
     /// this section renders the unavailable state and issues no network request.
     let pageURL: URL?
     var fetchMetadata: @Sendable (URL) async throws -> LinkMetadata = { try await LinkMetadataFetcher().fetch(url: $0) }
 
+    @SceneStorage("inspector.sharePreviewNetwork") private var network: SharePreviewNetwork = .general
     @State private var card: SharePreviewCard?
+    /// The card's picture, once loaded. Held as an image and not left to `AsyncImage`, because a
+    /// network's arrangement depends on the picture's size.
+    @State private var picture: NSImage?
     // Seeded from `pageURL` at init, not `false`, so a page with a known URL renders the loading
     // state on its very first frame instead of a one-frame flash of "unavailable" before `.task`
     // below gets to flip it (code review finding).
@@ -183,7 +191,12 @@ struct SharePreviewSection: View {
                 Text("Loading preview…").foregroundStyle(.secondary)
             }
         } else if let card {
-            SharePreviewCardBody(card: card)
+            Picker("Show as", selection: $network) {
+                ForEach(SharePreviewNetwork.allCases, id: \.self) { network in
+                    Text(network.label).tag(network)
+                }
+            }
+            SharePreviewCardBody(layout: card.layout(for: network, pictureSize: picture?.pixelSize), picture: picture)
         } else {
             Text("Anglesite can't preview this page's share card until the site preview is running.")
                 .font(.callout)
@@ -195,12 +208,12 @@ struct SharePreviewSection: View {
         // Clears synchronously, before the first suspension point, so a selection change never
         // leaves the previous page's card showing while the new one loads.
         card = nil
+        picture = nil
         guard let pageURL else {
             isFetching = false
             return
         }
         isFetching = true
-        defer { if !Task.isCancelled { isFetching = false } }
         do {
             let metadata = try await fetchMetadata(pageURL)
             guard !Task.isCancelled else { return }
@@ -209,39 +222,121 @@ struct SharePreviewSection: View {
             // Folded into the same unavailable sentence as "no dev-server URL" — see the type doc.
             guard !Task.isCancelled else { return }
         }
+        // The texts show now; the picture joins them when it arrives, and its place stays grey if
+        // it never does.
+        isFetching = false
+        guard let imageURL = card?.imageURL,
+              let (data, _) = try? await URLSession.shared.data(from: imageURL),
+              !Task.isCancelled
+        else { return }
+        picture = NSImage(data: data)
     }
 }
 
-/// The card body itself: image (when present), title, description, and domain — each field
-/// individually accessible to VoiceOver as text, with the image marked decorative since the text
-/// fields already carry everything the image would (spec default 5's VoiceOver criterion).
+extension SharePreviewNetwork {
+    /// The name in the "Show as" picker.
+    fileprivate var label: String {
+        switch self {
+        case .general: String(localized: "General")
+        case .mastodon: "Mastodon"
+        case .bluesky: "Bluesky"
+        case .messages: String(localized: "Messages")
+        }
+    }
+}
+
+extension NSImage {
+    /// The size in pixels, which `size` (in points) isn't for a picture with its own resolution.
+    fileprivate var pixelSize: SharePreviewLayout.PictureSize? {
+        representations.first.map { .init(width: $0.pixelsWide, height: $0.pixelsHigh) }
+    }
+}
+
+/// The card body itself, drawn as its `SharePreviewLayout` says — each text individually
+/// accessible to VoiceOver, with the picture marked decorative since the texts already carry
+/// everything it would (spec default 5's VoiceOver criterion).
 private struct SharePreviewCardBody: View {
-    let card: SharePreviewCard
+    let layout: SharePreviewLayout
+    let picture: NSImage?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if let imageURL = card.imageURL {
-                AsyncImage(url: imageURL) { image in
-                    image.resizable().aspectRatio(1.91, contentMode: .fill)
-                } placeholder: {
-                    Color.secondary.opacity(0.1).aspectRatio(1.91, contentMode: .fit)
+        Group {
+            switch layout.picture {
+            case .none:
+                texts
+            case .banner(let aspectRatio):
+                VStack(alignment: .leading, spacing: 6) {
+                    banner(aspectRatio: aspectRatio)
+                    texts
                 }
-                .frame(maxHeight: 140)
-                .clipped()
-                .accessibilityHidden(true)
+            case .thumbnail:
+                HStack(spacing: 8) {
+                    croppedPicture.frame(width: 64, height: 64).clipped().accessibilityHidden(true)
+                    texts
+                }
+            case .icon:
+                HStack(spacing: 8) {
+                    Image(systemName: "doc.text")
+                        .foregroundStyle(.secondary)
+                        .frame(width: 32, height: 32)
+                        .accessibilityHidden(true)
+                    texts
+                }
             }
-            Text(card.title ?? "No title")
+        }
+        .padding(.vertical, 2)
+    }
+
+    private var texts: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(layout.lines, id: \.role) { line in
+                text(for: line).lineLimit(line.lineLimit)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func text(for line: SharePreviewLayout.Line) -> some View {
+        switch line.role {
+        case .title:
+            Text(line.text ?? String(localized: "No title"))
                 .font(.headline)
-                .foregroundStyle(card.title == nil ? .secondary : .primary)
-            Text(card.description ?? "No description")
+                .foregroundStyle(line.text == nil ? .secondary : .primary)
+        case .description:
+            Text(line.text ?? String(localized: "No description"))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-                .lineLimit(3)
-            Text(card.domain)
+        case .site:
+            Text(line.text ?? "")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
-        .padding(.vertical, 2)
+    }
+
+    /// The picture across the card, cropped to `aspectRatio`, or whole in its own shape.
+    @ViewBuilder
+    private func banner(aspectRatio: Double?) -> some View {
+        if let aspectRatio {
+            Color.clear
+                .aspectRatio(aspectRatio, contentMode: .fit)
+                .overlay { croppedPicture }
+                .clipped()
+                .accessibilityHidden(true)
+        } else if let picture {
+            Image(nsImage: picture).resizable().scaledToFit().frame(maxHeight: 240).accessibilityHidden(true)
+        } else {
+            croppedPicture.aspectRatio(SharePreviewCard.largeCardRatio, contentMode: .fit).accessibilityHidden(true)
+        }
+    }
+
+    /// The picture filling whatever frame it is given, or grey until it has loaded.
+    @ViewBuilder
+    private var croppedPicture: some View {
+        if let picture {
+            Image(nsImage: picture).resizable().scaledToFill()
+        } else {
+            Color.secondary.opacity(0.1)
+        }
     }
 }
 
