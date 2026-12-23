@@ -82,11 +82,12 @@ struct GitHubSignInView: View {
         case .connected(let account):
             Label("Connected to \(account.login)", systemImage: "checkmark.circle.fill")
                 .foregroundStyle(.green)
-        case .failed(let message):
+        case .failed(let message, let detail):
             VStack(alignment: .leading, spacing: 10) {
                 Text(Self.accessExplanation)
                 Text(message)
                     .foregroundStyle(.red)
+                if let detail { FailureDetailsView(detail: detail) }
             }
         }
     }
