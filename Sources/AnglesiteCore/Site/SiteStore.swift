@@ -370,8 +370,7 @@ public actor SiteStore {
     /// updated site, or `nil` if `id` is unknown.
     @discardableResult
     public func setDisplayName(_ name: String?, for id: String) async throws -> Site? {
-        guard let index = sites.firstIndex(where: { $0.id == id }) else { return nil }
-        let existing = sites[index]
+        guard let existing = sites.first(where: { $0.id == id }) else { return nil }
         let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines)
         let override = (trimmed?.isEmpty == false) ? trimmed : nil
 
@@ -379,13 +378,16 @@ public actor SiteStore {
 
         // Best-effort, and run before the no-op guard below so a retry always re-attempts it —
         // propagateIfUntitled is itself cheap and idempotent (#1182).
-        if let override {
-            UntitledSitePropagation.propagateIfUntitled(
-                newDisplayName: override,
-                siteDirectory: package.sourceURL,
-                configDirectory: package.configURL,
-                fileManager: fileManager
-            )
+        if let override, UntitledSitePropagation.propagateIfUntitled(
+            newDisplayName: override,
+            siteDirectory: package.sourceURL,
+            configDirectory: package.configURL,
+            fileManager: fileManager
+        ) {
+            // The build reads SITE_NAME, and publish builds only committed work (#2630).
+            await SettingsCommitter.run(
+                [WebsiteAnalyticsAsset.configRelativePath], in: package.sourceURL,
+                message: "anglesite: update website name")
         }
 
         let config = SiteConfigStore(configDirectory: package.configURL, fileManager: fileManager)
@@ -396,9 +398,11 @@ public actor SiteStore {
         settings.displayName = override
         try await config.save(settings)
 
+        // Looked up after the awaits above, during which the list can change.
+        guard let index = sites.firstIndex(where: { $0.id == id }) else { return nil }
         var updated = try Site.make(package: package, fileManager: fileManager)
-        updated.lastSeen = existing.lastSeen
-        updated.bookmarkData = existing.bookmarkData
+        updated.lastSeen = sites[index].lastSeen
+        updated.bookmarkData = sites[index].bookmarkData
         sites[index] = updated
         try persist()
         await emitChange()

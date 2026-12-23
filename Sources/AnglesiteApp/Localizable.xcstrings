@@ -339,9 +339,6 @@
     "A Social Security number" : {
 
     },
-    "A WAF rule was added so Bot Fight Mode doesn't block the AI Search crawler." : {
-
-    },
     "A component with that name already exists, so Anglesite didn't make the change." : {
 
     },
@@ -436,13 +433,13 @@
     "ACP Agents" : {
 
     },
+    "After that, Cloudflare bills your account: $0.75 for each 1,000 questions, $2 a month for each GB stored, and $0.75 for each million tokens. The AI models that write the answers are billed separately, after a free amount each day." : {
+
+    },
     "AI Answers" : {
 
     },
     "AI Search" : {
-
-    },
-    "AI Search billing scales with reader traffic, unlike other Cloudflare features in this app." : {
 
     },
     "AI Search reads your published site, and Anglesite couldn't find your site's sitemap online yet." : {
@@ -727,6 +724,9 @@
     "Alt text" : {
       "comment" : "Block editor, page-quality check category: an image with no description for people who can't see it."
     },
+    "An app password gives access to nearly your whole Bluesky account. Sign in here instead to limit what Anglesite can do." : {
+
+    },
     "An article isn't showing to readers because it needs a fix." : {
 
     },
@@ -746,6 +746,9 @@
 
     },
     "Anglesite" : {
+
+    },
+    "Anglesite can't read this sign-in" : {
 
     },
     "Anglesite Debug" : {
@@ -937,7 +940,7 @@
     "Anglesite couldn't confirm this publish went through — it may have already succeeded. Check again in a few minutes before trying once more." : {
 
     },
-    "Anglesite couldn't connect %@. Try again in a moment. The Debug pane has details." : {
+    "Anglesite couldn't connect %@. Try again in a moment." : {
 
     },
     "Anglesite couldn't connect the site to your EmDash install. Nothing was added to your list of sites. Try again." : {
@@ -979,6 +982,9 @@
     "Anglesite couldn't delete “%@”." : {
 
     },
+    "Anglesite couldn't disconnect the Bluesky account." : {
+
+    },
     "Anglesite couldn't dismiss this report." : {
 
     },
@@ -998,6 +1004,9 @@
 
     },
     "Anglesite couldn't find the account %@." : {
+
+    },
+    "Anglesite couldn't find the Bluesky account “%@”." : {
 
     },
     "Anglesite couldn't find the place for this integration in your site, so it didn't change anything. This can happen after a page was edited by hand. Undo that edit, then try again." : {
@@ -1181,6 +1190,9 @@
 
     },
     "Anglesite couldn't reach GitHub. Check your internet connection, then try again." : {
+
+    },
+    "Anglesite couldn't reach the server that hosts “%@”." : {
 
     },
     "Anglesite couldn't reach this site. Your site is unchanged. Check your internet connection and that your site is published, then try again." : {
@@ -1445,6 +1457,9 @@
 
     },
     "Anglesite couldn't set up the site for EmDash. Nothing was added to your list of sites. Try again." : {
+
+    },
+    "Anglesite couldn't sign in to Bluesky." : {
 
     },
     "Anglesite couldn't sign in to Cloudflare. Nothing was published, and your edits are saved. Try again in a moment." : {
@@ -1913,10 +1928,13 @@
     "Bluesky" : {
 
     },
-    "Bluesky account connected" : {
+    "Bluesky ended this sign-in, so publishing skips it for now. Sign in again: your next publish sends the posts that were skipped." : {
 
     },
-    "Bluesky account not connected" : {
+    "Bluesky handle" : {
+
+    },
+    "Bluesky was skipped. Sign in there again, and your next publish sends what was skipped." : {
 
     },
     "Body" : {
@@ -2221,6 +2239,9 @@
 
     },
     "Check the community's address, then try again." : {
+
+    },
+    "Check the handle, then try again." : {
 
     },
     "Check the post, then try again." : {
@@ -2651,9 +2672,6 @@
     "Cloudflare's Onion Routing lets Tor Browser users reach your site over the Tor network without exiting through a third-party relay. No changes to your site or URLs." : {
 
     },
-    "Cloudflare's sign-in never finished. If no sign-in window appeared, macOS hasn't verified this build's Associated Domains — the Debug pane has the fix — or paste a legacy Cloudflare API token in Settings ▸ Advanced ▸ Credentials." : {
-
-    },
     "Code" : {
 
     },
@@ -2762,9 +2780,6 @@
     "Connect This Site" : {
 
     },
-    "Connect a Bluesky account for POSSE syndication to turn this on." : {
-
-    },
     "Connect a Cloudflare account to preview this site." : {
 
     },
@@ -2811,6 +2826,9 @@
 
     },
     "Connected to %@" : {
+
+    },
+    "Connected to %@ with an app password" : {
 
     },
     "Connected with an older API token" : {
@@ -3059,9 +3077,6 @@
     "Couldn't clear the stored credential." : {
 
     },
-    "Couldn't complete that action" : {
-
-    },
     "Couldn't confirm %@/%@'s visibility or private-reporting status on the last check." : {
       "localizations" : {
         "en" : {
@@ -3071,9 +3086,6 @@
           }
         }
       }
-    },
-    "Couldn't enable Markdown for Agents for %@ — often a Cloudflare plan limit (Pro plan or higher). See the debug log for details." : {
-
     },
     "Couldn't fetch the page's info — you can still add your own title." : {
 
@@ -3132,9 +3144,6 @@
     "Couldn't read your site's redirects, so the QR code wasn't saved. Check them in Website Settings." : {
 
     },
-    "Couldn't record the syndication URLs: %@" : {
-
-    },
     "Couldn't remove %@. Make sure this site isn't being edited elsewhere, then try again." : {
 
     },
@@ -3154,9 +3163,6 @@
 
     },
     "Couldn't save your changes" : {
-
-    },
-    "Couldn't update this file — see the debug log for details." : {
 
     },
     "Couldn't update your site's redirects. Check them in Website Settings, then try again." : {
@@ -3367,6 +3373,9 @@
 
     },
     "Discard Changes" : {
+
+    },
+    "Disconnect" : {
 
     },
     "Dismiss" : {
@@ -3589,6 +3598,9 @@
 
     },
     "Enter it like @you@mastodon.social, then try again." : {
+
+    },
+    "Enter one like you.bsky.social or example.com." : {
 
     },
     "Enter the address to manage" : {
@@ -3861,10 +3873,10 @@
     "Found something worth sharing? Press ⇧⌘L to save it as a link post." : {
 
     },
-    "Free Plan" : {
+    "Free each month for your Cloudflare account: 1,000 questions from readers, 10 GB of storage, and 5 million tokens (small pieces of text) to read your pages." : {
 
     },
-    "Free during open beta: 100 instances, 20,000 queries/month, 500 crawled pages/day. Reader queries run on Cloudflare's AI models — beyond free limits, usage is billed by Cloudflare." : {
+    "Free Plan" : {
 
     },
     "Free up some space, then click Try Again." : {
@@ -3912,7 +3924,7 @@
     "GitHub" : {
 
     },
-    "GitHub didn't accept the sign-in. Try again in a moment. The Debug pane has the details." : {
+    "GitHub didn't accept the sign-in. Try again in a moment." : {
 
     },
     "GitHub didn't accept your GitHub token." : {
@@ -3976,6 +3988,9 @@
 
     },
     "Hand-authored" : {
+
+    },
+    "Handle" : {
 
     },
     "Handles can only contain letters, numbers, underscores, periods, and hyphens." : {
@@ -4306,6 +4321,9 @@
 
     },
     "It is no longer in your site." : {
+
+    },
+    "It is still connected." : {
 
     },
     "It is still in the list." : {
@@ -5368,6 +5386,9 @@
     "Open Site…" : {
 
     },
+    "Open Social Settings" : {
+
+    },
     "Open Source Acknowledgments…" : {
 
     },
@@ -5912,6 +5933,9 @@
     "Publishing resumed" : {
 
     },
+    "Publishing skips Bluesky for now. Sign in again to replace the sign-in stored on this Mac." : {
+
+    },
     "Publishing stopped" : {
 
     },
@@ -6099,6 +6123,9 @@
 
     },
     "Remove prop" : {
+
+    },
+    "Remove the Bluesky app password" : {
 
     },
     "Remove the Cloudflare sign-in or saved token in Settings ▸ Advanced ▸ Credentials, then search again." : {
@@ -6353,6 +6380,9 @@
 
     },
     "Runtime host" : {
+
+    },
+    "See Cloudflare's current prices" : {
 
     },
     "SEO" : {
@@ -6823,6 +6853,9 @@
     "Sign In" : {
 
     },
+    "Sign in to Bluesky above to turn this on." : {
+
+    },
     "Sign In to Cloudflare…" : {
 
     },
@@ -6899,6 +6932,9 @@
 
     },
     "Signed in as %@. One more step: let Anglesite reach the repositories in your GitHub account. On GitHub's page, choose your account and All repositories, then choose Install." : {
+
+    },
+    "Signed out of %@" : {
 
     },
     "Signing in to Cloudflare from a Publish sheet stores this credential; it's what every Cloudflare-backed feature (publishing, Harden, Domain Config Audit, Onion Routing, Analytics, domain buy/transfer, and inbound Webmention/Micropub sync) uses first. Refreshed automatically when it expires." : {
@@ -7129,7 +7165,7 @@
         }
       }
     },
-    "Still waiting for Cloudflare. If no sign-in window appeared, click Cancel and try again — the Debug pane has details." : {
+    "Still waiting for Bluesky. If no sign-in window appeared, click Cancel and try again." : {
 
     },
     "Still waiting for Cloudflare. If no sign-in window appeared, click Cancel and try again." : {
@@ -7234,6 +7270,9 @@
     "Text size" : {
 
     },
+    "The cost of AI Search depends on how many questions readers ask and how much content your site has." : {
+
+    },
     "These rules aren't a simple list, so you can change them only in DESIGN.md." : {
 
     },
@@ -7300,6 +7339,9 @@
     "That doesn't look like a web address. Copy the whole address from your browser's address bar, then paste it again." : {
 
     },
+    "That isn't a Bluesky handle." : {
+
+    },
     "That item isn't a file. Choose a file." : {
 
     },
@@ -7313,6 +7355,9 @@
 
     },
     "That's a different site — choose the original package folder instead." : {
+
+    },
+    "The Bluesky sign-in window didn't open." : {
 
     },
     "The Fediverse isn't turned on for this site" : {
@@ -7484,6 +7529,9 @@
 
     },
     "The safety check stopped before it finished." : {
+
+    },
+    "The server that hosts “%@” doesn't offer this kind of sign-in." : {
 
     },
     "The setting is unchanged." : {
@@ -7759,9 +7807,6 @@
     "This site will stop receiving posts from " : {
 
     },
-    "This site's Info.plist couldn't be found." : {
-
-    },
     "This site's history is in an unexpected state, so iCloud sync is paused. Your site on this Mac is unchanged." : {
 
     },
@@ -7880,6 +7925,9 @@
 
     },
     "Try again later." : {
+
+    },
+    "Try again with that account, or enter the other one's handle." : {
 
     },
     "Try again, or click Copy Rewrite and paste it in yourself." : {
@@ -8201,6 +8249,9 @@
     "Wait until the preview shows your site. Then check the change, and try again if it isn't there." : {
 
     },
+    "Waiting for Bluesky" : {
+
+    },
     "Waiting for GitHub…" : {
 
     },
@@ -8435,7 +8486,13 @@
     "You left %@, but Anglesite couldn't remove it from its list on this Mac." : {
 
     },
+    "You signed in to another account than “%@”." : {
+
+    },
     "You've used today's free Workers AI amount." : {
+
+    },
+    "Your account's own sign-in page opens. Anglesite can then create posts, manage your site's Standard.site records, and upload their images. It can't read your messages, or change your profile, your follows, or posts you already made. The sign-in stays on this Mac, and Bluesky asks you to sign in again about every two weeks." : {
 
     },
     "Your changes are still in the form. Click Save to try again." : {
@@ -8646,6 +8703,12 @@
 
     },
     "Your site is live. Connect a domain?" : {
+
+    },
+    "Your site is published, but Anglesite couldn't turn on Markdown for Agents for %@. It needs a Cloudflare Pro plan or higher. If your plan has it, publish again." : {
+
+    },
+    "Your site is published, but Anglesite couldn't turn off Markdown for Agents for %@. It may still be on. Publish again to retry." : {
 
     },
     "Your site is showing the version from %@. New changes won't be published until you resume." : {
@@ -8866,9 +8929,6 @@
 
     },
     "mac-studio.local" : {
-
-    },
-    "macOS wouldn't open the Cloudflare sign-in window: this build's Associated Domains aren't verified on this Mac. The Debug pane has the fix, or paste a legacy Cloudflare API token in Settings ▸ Advanced ▸ Credentials." : {
 
     },
     "name" : {

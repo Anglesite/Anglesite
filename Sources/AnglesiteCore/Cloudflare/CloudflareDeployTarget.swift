@@ -479,7 +479,9 @@ public struct CloudflareDeployTarget: DeployTarget {
     /// doesn't apply (no `anglesite.json`, or no declared `domain.hostname` — nothing to compare
     /// against live state) or can't be confirmed. A read/decode error and a thrown/failed
     /// `domainConfigDriftSource` both fail open — same posture as `checkWorkerNameConflict`, since
-    /// a transient Cloudflare API hiccup here must never block an otherwise-good deploy.
+    /// a transient Cloudflare API hiccup here must never block an otherwise-good deploy. For the
+    /// same reason, a finding that only says a check couldn't be made (`isDrift == false`) doesn't
+    /// count.
     static func checkDomainConfigDrift(
         siteDirectory: URL,
         apiToken: String,
@@ -488,9 +490,9 @@ public struct CloudflareDeployTarget: DeployTarget {
         guard let declared = try? DomainConfigStore(sourceDirectory: siteDirectory).load(),
               let hostname = declared.domain?.hostname, !hostname.isEmpty
         else { return nil }
-        guard let findings = try? await domainConfigDriftSource(declared, hostname, apiToken), !findings.isEmpty
-        else { return nil }
-        return .domainConfigDrift(findings: findings)
+        guard let findings = try? await domainConfigDriftSource(declared, hostname, apiToken) else { return nil }
+        let drift = findings.filter(\.isDrift)
+        return drift.isEmpty ? nil : .domainConfigDrift(findings: drift)
     }
 
     // MARK: Default seams

@@ -24,6 +24,8 @@ struct DeployDrawerView: View {
     /// by `SiteWindow`. Threaded as a closure (matching `AuditSheetView`'s `onRunAgain`) rather than
     /// reaching into `SiteWindowModel` directly, since this view is only ever handed `DeployModel`.
     let onConnectDomain: () -> Void
+    /// Opens Site Settings on the Social tab, where the owner signs in to Bluesky again (#1485).
+    let onOpenSocialSettings: () -> Void
     /// Whether the raw log is on screen. Off by default; the owner opens it with Show Details.
     @State private var showsDetails = false
 
@@ -127,11 +129,29 @@ struct DeployDrawerView: View {
                 }
                 // Markdown for Agents (#1247) requires a Cloudflare Pro plan or higher — surfaced
                 // so a Free-plan owner who turned the toggle on learns it isn't actually taking
-                // effect, instead of only finding out by reading the debug log.
-                if case .succeeded = model.phase, case .failed(let hostname) = model.markdownForAgentsStatus {
-                    Text("Couldn't enable Markdown for Agents for \(hostname) — often a Cloudflare plan limit (Pro plan or higher). See the debug log for details.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                // effect. The result doesn't carry the cause, so the copy names the plan
+                // requirement without claiming it is the reason (#2292). A failed opt-out gets its
+                // own sentence: the feature may still be on, and the plan has nothing to do with it.
+                if case .succeeded = model.phase, case .failed(let hostname, let enabling) = model.markdownForAgentsStatus {
+                    Group {
+                        if enabling {
+                            Text("Your site is published, but Anglesite couldn't turn on Markdown for Agents for \(hostname). It needs a Cloudflare Pro plan or higher. If your plan has it, publish again.")
+                        } else {
+                            Text("Your site is published, but Anglesite couldn't turn off Markdown for Agents for \(hostname). It may still be on. Publish again to retry.")
+                        }
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                }
+                if case .succeeded = model.phase, model.skippedBluesky {
+                    HStack(spacing: 4) {
+                        Text("Bluesky was skipped. Sign in there again, and your next publish sends what was skipped.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Button("Open Social Settings") { onOpenSocialSettings() }
+                            .buttonStyle(.link)
+                            .font(.caption)
+                    }
                 }
                 // First-publish nudge (#1180): shown exactly once, on the deploy that flips
                 // `SiteSettings.workerDeployed` from unset to set (#1960). `wasFirstDeploy`
