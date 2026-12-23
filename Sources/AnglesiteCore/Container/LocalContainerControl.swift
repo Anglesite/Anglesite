@@ -31,6 +31,9 @@ public enum LocalContainerError: Error, Equatable {
     case virtualizationUnavailable
     /// Bundled OCI layout missing or failed to import.
     case imageUnavailable(String)
+    /// The published image couldn't be downloaded (Linux only: the Mac's image ships inside the
+    /// app). Unlike ``imageUnavailable(_:)``, trying again can help.
+    case imageDownloadFailed(String)
     /// The container tool itself is missing or can't be run (Linux: `podman` not installed).
     /// Retrying can't help, unlike ``bootFailed(_:)``.
     case runtimeMissing(String)

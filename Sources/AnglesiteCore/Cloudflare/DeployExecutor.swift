@@ -106,6 +106,9 @@ public protocol DeployExecutor: Sendable {
     /// Defaults to `nil`.
     func assetManifest(siteDirectory: URL, source: String) async -> AssetManifest?
 
+    /// The built site's `dist/_headers`, or `nil` when it couldn't be read (#2601). Defaults to `nil`.
+    func builtHeaders(source: String) async -> String?
+
     /// The commit this executor publishes, once its steps have run, or `nil` when it doesn't know
     /// (#2213 records it in the publish history). Defaults to `nil`.
     func publishedCommit() async -> String?
@@ -131,6 +134,9 @@ public extension DeployExecutor {
 
     /// Default: no manifest, so a publish through this executor is recorded without one.
     func assetManifest(siteDirectory: URL, source: String) async -> AssetManifest? { nil }
+
+    /// Default: unread.
+    func builtHeaders(source: String) async -> String? { nil }
 
     /// Default: unknown.
     func publishedCommit() async -> String? { nil }
@@ -290,7 +296,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
         if Self.stepReadsWranglerConfig(step), let failure = await stageWranglerConfig(source: source, step: step) {
             return failure
         }
-        if case .build = step { await stageAtmosphereIdentity(siteDirectory: siteDirectory, source: source) }
+        if case .build = step { await stageAppWrittenValues(siteDirectory: siteDirectory, source: source) }
         // Stream guest output to LogCenter LIVE (matching the host path) and drain fully on every
         // exit path (success or thrown error) — `WranglerInvocation.exec` (#1821) owns that
         // AsyncStream/detached-task mechanics now, so there's no local `continuation`/`drain` to
@@ -409,6 +415,26 @@ public struct ContainerDeployExecutor: DeployExecutor {
             logCenter: logCenter, source: source)
     }
 
+    /// Reads `dist/_headers` where this executor built the site. The file's contents don't go to
+    /// the deploy log; a failure to read it does.
+    public func builtHeaders(source: String) async -> String? {
+        if await ensureWorkTree(source: source) != nil { return nil }
+        let reason: String
+        do {
+            let result = try await control.exec(
+                siteID: siteID, argv: ["cat", "dist/_headers"], environment: [:],
+                workingDirectory: guestDirectory, onOutput: { _, _ in })
+            if result.exitCode == 0 { return result.stdout }
+            reason = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+        } catch {
+            reason = "\(error)"
+        }
+        await logCenter.append(
+            source: source, stream: .stderr,
+            text: "couldn't read the published security headers, so the domain check can't compare them: \(reason)")
+        return nil
+    }
+
     public func publishedCommit() async -> String? {
         guard workTree == .committed else { return nil }
         return await checkoutPin.preparedCommit
@@ -476,48 +502,64 @@ public struct ContainerDeployExecutor: DeployExecutor {
         }
     }
 
-    /// Puts the site's current Atmosphere identity into the committed checkout's `.site-config`
-    /// before the build. Publish builds committed work (#2255), but the app writes these two
-    /// values itself, in the same publish, and nothing has committed them yet, so without this
-    /// the build would leave out the Standard.site verification links. Only the throwaway
-    /// checkout is changed, never the site's repository.
+    /// Puts the `.site-config` values the app writes itself while publishing into the committed
+    /// checkout before the build (``appWrittenValues(siteDirectory:)``). Publish builds committed
+    /// work (#2255) and nothing commits these, so without this the build would use old ones, or
+    /// none: `https://example.com` as the site's address, no webmention link (#2630), and no
+    /// Standard.site verification links. Only the throwaway checkout is changed, never the site's
+    /// repository.
     ///
-    /// Best effort: a failure leaves the links out of this version and stops nothing. No-op for
-    /// ``WorkTree/preview`` and for a site with no connected account.
-    private func stageAtmosphereIdentity(siteDirectory: URL, source: String) async {
+    /// Best effort: a failure builds with the committed values and stops nothing. No-op for
+    /// ``WorkTree/preview`` and for a site with none of the values yet.
+    private func stageAppWrittenValues(siteDirectory: URL, source: String) async {
         guard workTree == .committed,
-              let argv = Self.atmosphereIdentityStagingArgv(siteDirectory: siteDirectory) else { return }
+              let argv = Self.appWrittenValuesStagingArgv(siteDirectory: siteDirectory) else { return }
+        let failure = "couldn't bring the site's address and publishing settings into this build"
         do {
             let result = try await WranglerInvocation.exec(
                 control: control, siteID: siteID, argv: argv, environment: [:],
                 workingDirectory: guestDirectory, logCenter: logCenter, source: source)
             guard result.exitCode != 0 else { return }
-            await logCenter.append(
-                source: source, stream: .stderr,
-                text: "couldn't add the site's Atmosphere identity to this build (exit \(result.exitCode))")
+            await logCenter.append(source: source, stream: .stderr, text: "\(failure) (exit \(result.exitCode))")
         } catch {
-            await logCenter.append(
-                source: source, stream: .stderr,
-                text: "couldn't add the site's Atmosphere identity to this build: \(error)")
+            await logCenter.append(source: source, stream: .stderr, text: "\(failure): \(error)")
         }
     }
 
-    /// The guest command that sets `ATPROTO_DID` and `ATPROTO_SITE_ID` in the working directory's
-    /// `.site-config` to the host's values, or `nil` when the host's file doesn't have both. The
-    /// values travel as positional parameters, never spliced into the script.
-    static func atmosphereIdentityStagingArgv(siteDirectory: URL) -> [String]? {
-        guard let config = try? WebsiteAnalyticsAsset.loadConfig(siteDirectory: siteDirectory) else { return nil }
-        let keys = [StandardSitePublishCommand.didConfigKey, StandardSitePublishCommand.siteIDConfigKey]
-        let lines = keys.compactMap { key in
-            SiteConfigFile.value(forKey: key, in: config).flatMap { $0.isEmpty ? nil : "\(key)=\($0)" }
+    /// The values a publish writes to the host's `.site-config` that the template's build reads:
+    /// - `SITE_URL`, as ``SiteAddress/published(in:)`` gives it, so a domain confirmed since the
+    ///   last publish is used at once (#2602);
+    /// - the flags `SocialWorkerProvisionTarget.prepare` sets, before the build, for the endpoints
+    ///   this version's Worker serves;
+    /// - the Atmosphere identity, only when both of its values are there.
+    ///
+    /// A key the host's file doesn't have is left out, so a committed value stays.
+    static func appWrittenValues(siteDirectory: URL) -> [(key: String, value: String)] {
+        guard let config = try? WebsiteAnalyticsAsset.loadConfig(siteDirectory: siteDirectory) else { return [] }
+        func present(_ keys: [String]) -> [(key: String, value: String)] {
+            keys.compactMap { key in
+                SiteConfigFile.value(forKey: key, in: config).flatMap { $0.isEmpty ? nil : (key, $0) }
+            }
         }
-        guard lines.count == keys.count else { return nil }
-        let patterns = keys.map { "-e '^\($0)='" }.joined(separator: " ")
+        let address = SiteAddress.published(in: config).map { [(key: "SITE_URL", value: $0)] } ?? []
+        let identityKeys = [StandardSitePublishCommand.didConfigKey, StandardSitePublishCommand.siteIDConfigKey]
+        let identity = present(identityKeys)
+        return address + present(SocialWorkerProvisionTarget.liveEndpointFlags)
+            + (identity.count == identityKeys.count ? identity : [])
+    }
+
+    /// The guest command that sets ``appWrittenValues(siteDirectory:)`` in the working directory's
+    /// `.site-config`, or `nil` when there are none. The values travel as positional parameters,
+    /// never spliced into the script.
+    static func appWrittenValuesStagingArgv(siteDirectory: URL) -> [String]? {
+        let values = appWrittenValues(siteDirectory: siteDirectory)
+        guard !values.isEmpty else { return nil }
+        let patterns = values.map { "-e '^\($0.key)='" }.joined(separator: " ")
         let script = """
             f=.site-config; t=.site-config.anglesite; \
             { if [ -f "$f" ]; then grep -v \(patterns) "$f"; fi; printf '%s\\n' "$@"; } > "$t" && mv -f "$t" "$f"
             """
-        return ["sh", "-c", script, "sh"] + lines
+        return ["sh", "-c", script, "sh"] + values.map { "\($0.key)=\($0.value)" }
     }
 
     /// Runs the `.build` step with the #748 claim manifest delivered through `/tmp` scratch
@@ -544,7 +586,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
         if Self.stepReadsWranglerConfig(.build), let failure = await stageWranglerConfig(source: source, step: .build) {
             return .completed(failure, WellKnownBuildSeamResult())
         }
-        await stageAtmosphereIdentity(siteDirectory: siteDirectory, source: source)
+        await stageAppWrittenValues(siteDirectory: siteDirectory, source: source)
 
         // `WranglerInvocation.exec` (#1821) owns the stream-to-LogCenter/drain mechanics now — it
         // drains fully on both the success and throw paths, so there's no local

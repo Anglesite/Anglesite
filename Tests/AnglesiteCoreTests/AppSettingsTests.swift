@@ -177,6 +177,16 @@ final class AppSettingsTests {
         #expect(!settings.debugPaneEnabled)
     }
 
+    @Test("Site copies go to Cloudflare unless the owner chose GitHub (#1266)")
+    func siteCopyHost() {
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.siteCopyHost == .cloudflareArtifacts)
+        settings.siteCopyHost = .github
+        #expect(settings.siteCopyHost == .github)
+        defaults.set("elsewhere", forKey: AppSettings.Key.siteCopyHost)
+        #expect(settings.siteCopyHost == .cloudflareArtifacts)
+    }
+
     @Test("Bot Preference Sync UI defaults to false") func botPreferenceSyncUIEnabledDefaultsToFalse() {
         let settings = AppSettings(defaults: defaults)
         #expect(!settings.botPreferenceSyncUIEnabled)

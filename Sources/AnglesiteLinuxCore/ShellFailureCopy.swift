@@ -57,6 +57,11 @@ public enum ShellFailureCopy {
                 happened: "Anglesite couldn't start the preview, because part of Anglesite is missing.",
                 safe: safe,
                 next: "Reinstall Anglesite, then open the site again.")
+        case .imageDownloadFailed:
+            summary = OwnerPhrasing.compose(
+                happened: "Anglesite couldn't download the tools it needs to show the preview.",
+                safe: safe,
+                next: "Check your internet connection and your free disk space, then open the site again.")
         case .couldNotLoadSite:
             summary = OwnerPhrasing.compose(
                 happened: "Anglesite couldn't load this site into the preview.",

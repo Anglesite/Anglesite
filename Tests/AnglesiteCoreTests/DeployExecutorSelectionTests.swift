@@ -48,12 +48,14 @@ struct DeployExecutorSelectionTests {
             executor: executor
         )
         // The fake returns exit-0 + valid scan JSON for every step, so the full
-        // build→preflight→wrangler flow reaches all three exec() calls (wrangler then fails on the
-        // missing URL, but only AFTER routing). Asserting `== 3` proves every step routes through
-        // the container; step-argv ordering is covered by `allStepsRouteViaContainer`.
+        // build→preflight→wrangler flow reaches all three exec() calls, and the read of the
+        // published headers after them (#2601): wrangler exited 0, so the site is live even though
+        // its output has no URL. Asserting `== 4` proves every step routes through the container;
+        // step-argv ordering is covered by `allStepsRouteViaContainer`.
         _ = await cmd.deploy(siteID: "site-1", siteDirectory: tmpDir, configDirectory: TestSiteLayout.configDirectory(for: tmpDir))
         let calls = await fake.execCalls
-        #expect(calls.count == 3, "all three deploy steps must route through container control.exec()")
+        #expect(calls.count == 4, "all three deploy steps, then the headers read, must route through container control.exec()")
+        #expect(calls.last?.argv == ["cat", "dist/_headers"])
         #expect(calls.allSatisfy { $0.siteID == "site-1" })
     }
 
@@ -97,8 +99,8 @@ struct DeployExecutorSelectionTests {
 
     // MARK: - Step routing for full container deploy
 
-    @Test("all three steps route through the container executor in order")
-    func allStepsRouteViaContainer() async {
+    @Test("all three steps route through the container executor in order, then the published headers are read")
+    func allStepsRouteViaContainer() async throws {
         // Use a step-aware fake: intercept exec calls in order and return the right payload.
         let stepAware = StepAwareFakeContainerControl()
         let executor = ContainerDeployExecutor(control: stepAware, siteID: "s", configDirectory: TestSiteLayout.configDirectory(for: tmpDir), logCenter: LogCenter())
@@ -106,7 +108,7 @@ struct DeployExecutorSelectionTests {
         _ = await cmd.deploy(siteID: "s", siteDirectory: tmpDir, configDirectory: TestSiteLayout.configDirectory(for: tmpDir))
         let calls = await stepAware.calls
         let argvs = calls.map(\.argv)
-        #expect(argvs.count == 3)
+        try #require(argvs.count == 4)
         // The build step goes through the #744/#748 well-known claim-manifest seam, which
         // `ContainerDeployExecutor` implements — so it's a wrapper shell around `npm run build`
         // rather than the bare argv. The manifest itself is a positional parameter, never spliced
@@ -115,6 +117,8 @@ struct DeployExecutorSelectionTests {
         #expect(argvs[0].contains { $0.contains("npm run build") })
         #expect(argvs[1] == ["npx", "tsx", "scripts/pre-deploy-check.ts", "--json"])
         #expect(argvs[2] == ["sh", "-c", WranglerInvocation.deployScript, "sh"])
+        // After the deploy, for the domain check (#2601).
+        #expect(argvs[3] == ["cat", "dist/_headers"])
     }
 }
 

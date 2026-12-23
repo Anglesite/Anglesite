@@ -83,6 +83,7 @@ Notes:
 ## Code guidelines
 
 - **Swift/SwiftUI with Apple frameworks only** — plain SwiftUI + actors, no TCA or third-party state libraries. New dependencies need explicit approval in an issue first.
+- **Cloudflare first** — a feature that needs a provider offers Cloudflare's free service first, then its paid one with the price shown. Other providers go in Settings or under a closed disclosure. Say in the PR which Cloudflare service you considered ([decision](docs/specs/2026-12-22-cloudflare-first-providers-decision.md)).
 - **Process spawning is centralized** in `AnglesiteCore/Container/ProcessSupervisor` — never call `Process()` from a view.
 - **Logs are sacred** — every spawned subprocess streams stdout+stderr to the debug pane. Don't silently discard output.
 - **Git is the source of truth for sites** — the app must never become the only way to edit a site. A site's `Source/` repo stays clonable and editable outside the app. (EmDash sites keep content in EmDash; git holds their code/theme — [ADR](docs/specs/2026-09-28-external-cms-content-source-decision.md).)

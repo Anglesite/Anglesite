@@ -7,8 +7,8 @@ struct SecurityReportingAssetTests {
     private static let repo = RemoteRepo(
         url: URL(string: "https://github.com/acme/site")!, owner: "acme", name: "site")
     private static let artifactsRepo = RemoteRepo(
-        url: URL(string: "https://\(RepoHost.artifactsHostName)/acct123/site")!,
-        owner: "acct123", name: "site", host: .cloudflareArtifacts)
+        url: URL(string: "https://dash.cloudflare.com/0123456789abcdef0123456789abcdef")!,
+        owner: "0123456789abcdef0123456789abcdef", name: "site", host: .cloudflareArtifacts)
 
     @Test("parses a comma-separated contact list into newline-separated UI text")
     func parseSettings() {
@@ -74,7 +74,7 @@ struct SecurityReportingAssetTests {
     func usesAdvisoryFormFalseForArtifactsRepo() {
         // Even the GitHub-shaped URL a caller might already have on file must not read as a match.
         #expect(!SecurityReportingAsset.usesAdvisoryForm(
-            "https://\(RepoHost.artifactsHostName)/acct123/site/security/advisories/new",
+            "https://dash.cloudflare.com/0123456789abcdef0123456789abcdef/security/advisories/new",
             repo: Self.artifactsRepo))
         #expect(!SecurityReportingAsset.usesAdvisoryForm("s@example.com", repo: Self.artifactsRepo))
     }
