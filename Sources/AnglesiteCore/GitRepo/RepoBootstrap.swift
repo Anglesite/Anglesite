@@ -366,9 +366,9 @@ public actor RepoBootstrap {
     /// streams their output into `logCenter` under `repo-bootstrap` itself (#1966) — per
     /// CLAUDE.md "logs are sacred", every spawned subprocess must reach the debug pane.
     ///
-    /// `host` picks where a new repository goes. GitHub is the default; Cloudflare (#1266) is a
-    /// choice the UI offers only when `ArtifactsGitAccess.isAvailable()` says it will work, and only
-    /// on Darwin — elsewhere the provider reports that it isn't signed in.
+    /// `host` picks where a new repository goes; the app passes `AppSettings.siteCopyHost`, which is
+    /// Cloudflare unless the owner chose GitHub (#1266). Cloudflare works only on Darwin: elsewhere
+    /// the provider reports that it isn't signed in.
     public static func live(
         host: RepoHost = .github, supervisor: ProcessSupervisor = .shared, logCenter: LogCenter = .shared
     ) -> RepoBootstrap {
