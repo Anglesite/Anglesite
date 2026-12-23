@@ -30,10 +30,7 @@ public struct NativeContentOperations: ContentOperationsService {
     private let gitHasCommit: GitHasCommit
     private let now: @Sendable () -> Date
     private let copyGenerator: any PageCopyGenerating
-    // FileManager is a thread-safe singleton but not Sendable; nonisolated(unsafe) preserves the
-    // test-injection seam (the plan's intended seam for write-failure paths) without breaking the
-    // struct's Sendable conformance.
-    private nonisolated(unsafe) let fileManager: FileManager
+    private let fileManager: FileManager
 
     /// Creates the service with every side effect injected. The defaults are production wiring
     /// (real git closures, wall-clock `now`, `NoopPageCopyGenerator`, `FileManager.default`);

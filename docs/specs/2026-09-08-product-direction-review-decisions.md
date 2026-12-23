@@ -105,6 +105,10 @@ _Amended 2026-12-16:_ for EmDash sites the app-owned file in `Config/` is
 `cloudflare.config.ts`, not `wrangler.toml`, and deploys use `cf`. See
 [`2026-12-16-emdash-cloudflare-config-decision.md`](2026-12-16-emdash-cloudflare-config-decision.md) (#2081).
 
+_Amended 2026-12-22:_ all sites move to `cloudflare.config.ts` and `cf`, and Anglesite drops
+Wrangler. Plain sites use `wrangler.toml` until that work is on `main`. See
+[`2026-12-22-plain-site-cf-migration-decision.md`](2026-12-22-plain-site-cf-migration-decision.md) (#2081).
+
 **D7 — Anglesite infrastructure.** `auth.anglesite.dwk.io` and the catalog are
 documented first-party dependencies. `WorkerCatalogFetcher` and
 `WorkersConformanceFetcher` pin a commit (or a signed release asset) instead
