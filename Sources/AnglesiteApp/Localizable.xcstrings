@@ -1660,6 +1660,9 @@
     "Anglesite will remove the Cloudflare sign-in saved on this Mac. Publishing still works while CLOUDFLARE_API_TOKEN is set in the environment Anglesite was opened from." : {
 
     },
+    "Anglesite Will Update “%@”" : {
+
+    },
     "Anglesite's safety check couldn't run, so nothing was published." : {
 
     },
@@ -7537,6 +7540,9 @@
 
     },
     "This site isn't connected to an online backup yet. Set one up in the Website menu." : {
+
+    },
+    "This site's building blocks are older than Anglesite supports. If you continue, Anglesite updates its copy of the site to the current version that it supports. Some pages may need changes after that. The folder you chose stays as it is." : {
 
     },
     "TLS report mailbox" : {

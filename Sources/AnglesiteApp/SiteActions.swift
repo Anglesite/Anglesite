@@ -311,7 +311,8 @@ enum SiteActions {
     }
 
     /// Pick a plain Anglesite directory, choose where to save the new package, copy it in, and
-    /// register the package. Returns the new site, or nil if either panel was cancelled.
+    /// register the package. Returns the new site, or nil if the owner cancelled a panel or the
+    /// update alert.
     static func importPackage() async throws -> SiteStore.Site? {
         let picker = NSOpenPanel()
         picker.canChooseDirectories = true
@@ -327,6 +328,9 @@ enum SiteActions {
         } catch {
             throw ImportError(folderName: sourceDir.lastPathComponent, underlying: error, action: .importFolder)
         }
+
+        // Ask before the save panel, so that Cancel leaves nothing behind (#2690).
+        guard confirmUpdates(toSiteIn: sourceDir) else { return nil }
 
         // NSSavePanel silently ignores a directoryURL that doesn't exist yet and reverts to its
         // last-used location, so create the sites root first — otherwise Import as a fresh
@@ -358,6 +362,31 @@ enum SiteActions {
             return try await importDirectory(sourceDir, toPackageAt: dest, displayName: name)
         } catch {
             throw ImportError(folderName: sourceDir.lastPathComponent, underlying: error, action: .importFolder)
+        }
+    }
+
+    /// Asks the owner whether to go on when the first open would move the site in `sourceDir` to a
+    /// new major version of something it uses (#2690). `true` when they continue, or when there is
+    /// nothing to ask. Reads the same template and app version as the site-open sync
+    /// (`SiteWindowModel`), so the alert and the update can't disagree.
+    private static func confirmUpdates(toSiteIn sourceDir: URL) -> Bool {
+        guard let templateURL = TemplateRuntime.bundledURL(), let runningVersion = AppVersion.current() else { return true }
+        let updates = PackageTransfer.majorUpdatesAtFirstOpen(
+            of: sourceDir, templateDirectory: templateURL, runningAppVersion: runningVersion)
+        guard let copy = ImportUpdateCopy.alert(folderName: sourceDir.lastPathComponent, updates: updates) else { return true }
+        while true {
+            let alert = NSAlert()
+            alert.messageText = copy.title
+            alert.informativeText = copy.text
+            alert.addButton(withTitle: String(localized: "Continue"))
+            // Set by hand: AppKit gives Escape only to a button titled "Cancel" in English.
+            alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\u{1b}"
+            alert.addButton(withTitle: String(localized: "Show Details"))
+            switch alert.runModal() {
+            case .alertFirstButtonReturn: return true
+            case .alertThirdButtonReturn: FailureAlert.presentDetails(copy.detail)  // then ask again
+            default: return false
+            }
         }
     }
 

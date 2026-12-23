@@ -74,6 +74,13 @@ public struct DependencySyncOffers: Sendable, Equatable {
         self.overrides = overrides
     }
 
+    /// The `updates` that leave the release line the site declares: a new major version, or a new
+    /// `0.x` minor. Those can break the site's own code (#2690); the rest are versions that its
+    /// range already lets npm install.
+    public var majorUpdates: [DependencyUpdateOffer] {
+        updates.filter { !DependencyPeerCheck.acceptsReleaseLine(of: $0.offeredRange, range: $0.currentRange) }
+    }
+
     /// Held updates count as non-empty: the sheet still shows so the owner learns why a
     /// bump isn't being applied.
     public var isEmpty: Bool {
