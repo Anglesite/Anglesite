@@ -63,9 +63,13 @@ extension HTTPCloudflareClient: CloudflareWriting {
                          body: CFEmptyBody(), apiToken: apiToken)
     }
 
-    /// `PATCH /zones/{id}/bot_management` toggling `fight_mode`.
+    /// `PUT /zones/{id}/bot_management` toggling `fight_mode`; the endpoint has no `PATCH`.
+    ///
+    /// The body holds `fight_mode` alone. The same object holds the zone's AI crawler policies and
+    /// Bot Preference Sync, and Cloudflare's own examples for this endpoint send only the fields
+    /// to change (`{"fight_mode": false}`), so the other settings are left alone.
     public func setBotFightMode(zoneID: String, enabled: Bool, apiToken: String) async throws {
-        try await core.mutate(method: "PATCH", "/zones/\(zoneID)/bot_management",
+        try await core.mutate(method: "PUT", "/zones/\(zoneID)/bot_management",
                          body: ["fight_mode": enabled], apiToken: apiToken)
     }
 

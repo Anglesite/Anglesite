@@ -41,9 +41,9 @@ private struct CFFullDNSRecord: Decodable, Sendable {
 }
 private struct CFWorkerScript: Decodable, Sendable { let id: String }
 
+/// `fight_mode` is absent on plans that have Super Bot Fight Mode or Bot Management instead.
 private struct CFBotManagement: Decodable, Sendable {
     let fight_mode: Bool?
-    let enable_js: Bool?
 }
 /// Shared with the `CloudflareWriting` conformance's `createWAFCustomRule`/`enableZstandardCompression`
 /// (in `HTTPCloudflareClient+Writing.swift`), so these two types stay `internal` (no access modifier)
@@ -108,10 +108,10 @@ public struct HTTPCloudflareClient: CloudflareReading {
 
     /// Assembles the zone's security posture from a dozen endpoints. The five core reads
     /// (DNSSEC, SSL mode, Always-Use-HTTPS, security header, DNS records) fan out concurrently
-    /// and *must* all succeed; the extended settings (Bot Fight Mode, WAF rules, Speed Brain,
-    /// ECH, zstd, Page Shield, Onion Routing) individually degrade to their "off"/absent value
-    /// on error instead — many tokens simply can't see those endpoints, and one 403 there
-    /// shouldn't sink the whole audit.
+    /// and *must* all succeed; the extended settings (WAF rules, Speed Brain, ECH, zstd, Onion
+    /// Routing) individually degrade to their "off"/absent value on error instead — many tokens
+    /// simply can't see those endpoints, and one 403 there shouldn't sink the whole audit. Bot
+    /// Fight Mode and Page Shield degrade to `nil`, meaning unknown.
     public func zoneState(zoneID: String, domain: String, apiToken: String) async throws -> CloudflareZoneState {
         // Independent reads — fan out concurrently rather than paying 5× round-trip latency.
         async let dnssecCall = core.get("/zones/\(zoneID)/dnssec", apiToken: apiToken, as: CFDNSSEC.self)
@@ -127,13 +127,9 @@ public struct HTTPCloudflareClient: CloudflareReading {
         let records = try await recordsCall
         let apex = domain.lowercased()
 
-        let botFight: Bool
-        do {
-            let bot = try await core.get("/zones/\(zoneID)/settings/bot_management", apiToken: apiToken, as: CFBotManagement.self)
-            botFight = bot.fight_mode ?? false
-        } catch {
-            botFight = false
-        }
+        // Not under `/settings/`: Cloudflare answers 400 "Undefined zone setting" there.
+        let botFight = (try? await core.get(
+            "/zones/\(zoneID)/bot_management", apiToken: apiToken, as: CFBotManagement.self))?.fight_mode
 
         let wafRules = (try? await fetchWAFCustomRules(zoneID: zoneID, apiToken: apiToken)) ?? []
 
