@@ -1,16 +1,30 @@
-# Plain sites: keep Wrangler, or move to `cf`
+# Plain sites move to `cloudflare.config.ts` and `cf`
 
 **Date:** 2026-12-22
-**Status:** draft
-**Issue:** #2081 (proposes an amendment to D6 in [`2026-09-08-product-direction-review-decisions.md`](2026-09-08-product-direction-review-decisions.md))
-
-**Proposed. The owner has not chosen yet.** When the owner chooses, set the status to `current` and
-write the choice under "Decision".
+**Status:** current
+**Issue:** #2081 (amends D6 in [`2026-09-08-product-direction-review-decisions.md`](2026-09-08-product-direction-review-decisions.md))
 
 A *plain site* is a static Astro site, with or without the composed social Worker. EmDash sites are
 not in this record. They moved to `cloudflare.config.ts` and `cf` in December 2026
 ([`2026-12-16-emdash-cloudflare-config-decision.md`](2026-12-16-emdash-cloudflare-config-decision.md)).
 Item 6 of that record left plain sites on Wrangler. This record is about that item.
+
+## Decision
+
+**Option A.** The owner chose it on 2026-12-22.
+
+1. **The app-owned Worker config is `Config/cloudflare.config.ts` for all sites.** For plain sites it
+   replaces `Config/wrangler.toml`. The rest of D6 holds: the file is app-owned, it is not in the
+   site's repository, and the app stages a copy into the guest. The file holds data only, as in the
+   EmDash record.
+2. **Plain sites deploy and provision with `cf`.** This replaces item 6 of the EmDash record.
+3. **Wrangler stays as the bundler at first**, because it is the bundler that these sites use now. A
+   later PR can change to the Vite plugin.
+4. **The work starts after the open deploy PRs** (#2632, #2646, #2649) are on `main`, and ends before
+   June 2028.
+
+This record changes no code. Until the slices below are on `main`, plain sites use `wrangler.toml` and
+Wrangler.
 
 ## Facts
 
@@ -45,7 +59,7 @@ passed. Nothing was deployed, and the template's real Worker was not tried.
 
 ## Options
 
-### A. Move plain sites to `cloudflare.config.ts` and `cf` (recommended)
+### A. Move plain sites to `cloudflare.config.ts` and `cf` (chosen)
 
 The app writes `Config/cloudflare.config.ts` for plain sites, as it does for EmDash sites: app-owned,
 data only, staged into the guest. The app stages it into a small directory of its own beside the
@@ -60,7 +74,7 @@ What it gives:
 
 What it costs:
 
-- About five PRs (see "Work for option A").
+- About five PRs (see "Consequences").
 - **"Go back to an earlier version" can lose reach on sites with a Durable Object** (ActivityPub,
   Solid pod, WebDAV). `cf` uses `exports` in place of `[[migrations]]`. The change
   [moves no data](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/#migrate-from-the-legacy-migrations-flow),
@@ -73,7 +87,7 @@ What it costs:
   template keeps the `wrangler` package. The Vite plugin removes both, but it changes how the Worker is
   bundled.
 
-### B. Keep `wrangler.toml` and Wrangler for plain sites for now
+### B. Keep `wrangler.toml` and Wrangler for plain sites for now (not chosen)
 
 What it gives: no work now, and no change for published sites.
 
@@ -83,11 +97,9 @@ What it costs:
 - The move does not go away. It must be done before about June 2028, with more sites to move.
 - Cloudflare promises only maintenance for Wrangler. New features can come to `cf` alone.
 
-If the owner chooses B, set a date in #2081 to decide again. We suggest 1 July 2027.
+### C. Keep `wrangler.toml` and convert it in the guest with `cf migrate` (not chosen)
 
-### C. Keep `wrangler.toml` and convert it in the guest with `cf migrate`
-
-Not recommended. `cf migrate` is made for one run by a person, not for each publish:
+`cf migrate` is made for one run by a person, not for each publish:
 
 - It [does not convert D1 migration directories](https://developers.cloudflare.com/cf/wrangler/migrate/#d1-migrations).
   It puts a `throw` in the new file instead, so the build stops until a person edits the file. A site
@@ -101,28 +113,11 @@ Not recommended. `cf migrate` is made for one run by a person, not for each publ
 This was option (b) in #2081. The EmDash record did not choose it, because it adds a second generator
 in another language that the D5 gate must also pin. The same reason holds here.
 
-## Recommendation
-
-**Choose A. Start after the open deploy PRs (#2632, #2646, #2649) are on `main`, and finish before
-June 2028.** The hard parts exist already for EmDash sites, and each month with two paths costs more
-than it saves. Use Wrangler as the bundler first, because it is the bundler that these sites use now.
-Change to the Vite plugin later, in its own PR.
-
-## Decision
-
-_Not made. The owner chooses A, B or C._
-
-If the owner chooses A, the same PR also changes:
-
-- D6: the app-owned file in `Config/` is `cloudflare.config.ts` for all sites.
-- Item 6 of the EmDash record.
-- The product direction note in `CLAUDE.md`, which names `wrangler.toml`.
-
-## Work for option A
+## Consequences
 
 Each slice is one PR that leaves `main` deployable.
 
-1. **Test pool.** Move the template to `@cloudflare/vitest-plugin`. This is useful with option B too.
+1. **Test pool.** Move the template to `@cloudflare/vitest-plugin`.
 2. **Record.** Keep the resource IDs in a JSON file in `Config/`, and read them from there.
    `wrangler.toml` becomes output only.
 3. **Writer.** Let `CloudflareConfigScript` write a Worker with no entry file, and the assets settings
@@ -136,7 +131,7 @@ Each slice is one PR that leaves `main` deployable.
    that have `cf`.
 
 The four Workers in `Workers/` use `wrangler.jsonc` and are deployed by hand. They can move one at a
-time with `cf migrate`, with either option.
+time with `cf migrate`.
 
 ## Subcommand table
 
