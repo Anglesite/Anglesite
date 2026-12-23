@@ -4,13 +4,11 @@
 #
 # Stages the MCP sidecar (from the sibling Anglesite plugin repo) and the website template's dependency
 # manifests into the build context, and registers a cleanup trap so the staged, gitignored
-# copies don't linger after the build. Source this file, then call stage_dev_image_context "$CTX".
+# copies don't linger after the build. It also holds a per-checkout lock until the caller exits, so
+# a second build in the same checkout stops with an error. Source this file, then call stage_dev_image_context "$CTX".
 #
 # The EXIT trap it registers runs in the *caller's* shell (this function is sourced, not
-# subshelled) and overwrites any EXIT trap already set there. The same cleanup command is also
-# left in STAGE_DEV_IMAGE_CLEANUP, so a caller that needs its own EXIT cleanup sets its trap
-# *after* this call and includes "$STAGE_DEV_IMAGE_CLEANUP" in it (vendor-container-image.sh
-# does, for its /tmp copy of the context).
+# subshelled) and overwrites any EXIT trap already set there.
 
 # shellcheck source=SCRIPTDIR/sidecar-manifests.sh
 source "$(dirname "${BASH_SOURCE[0]}")/sidecar-manifests.sh"
@@ -79,6 +77,29 @@ require_min_sidecar_version() {
     fi
 }
 
+# Takes the staging lock $1 for this script, or exits 75 (EX_TEMPFAIL) if it is held. Two runs in
+# one checkout share the staged files and the vendored output, so each would delete the other's.
+# The lock is a symlink whose target is the holder's pid: `ln -s` creates it and records the holder
+# in one atomic step. A lock left by a killed run is reported, not reclaimed: two runs reclaiming
+# at once could each remove the other's fresh lock.
+_acquire_staging_lock() {
+    local lock="$1" holder
+    ln -s "$$" "$lock" 2>/dev/null && return 0
+    holder="$(readlink "$lock" || true)"
+    if [[ -z "$holder" ]]; then
+        echo "ERROR: could not create the staging lock $lock" >&2
+        echo "       If another image build just finished, re-run." >&2
+    elif kill -0 "$holder" 2>/dev/null; then
+        echo "ERROR: another image build (pid $holder) is running in this checkout." >&2
+        echo "       Wait for it to finish, then re-run." >&2
+    else
+        echo "ERROR: an image build in this checkout (pid $holder) ended without removing its lock." >&2
+        echo "       If no image build is running, remove the lock and re-run:" >&2
+        echo "         rm '$lock'" >&2
+    fi
+    exit 75
+}
+
 stage_dev_image_context() {
     local ctx="$1"
     local root
@@ -113,6 +134,19 @@ stage_dev_image_context() {
     require_min_sidecar_version "$sidecar_src" "$MIN_SIDECAR_VERSION"
 
     local sidecar_stage="$ctx/mcp-sidecar"
+    local template_stage="$ctx/template"
+    # Next to the context, not in it, so it is never sent to the builder.
+    local lock="$(dirname "$ctx")/.$(basename "$ctx").lock"
+    _acquire_staging_lock "$lock"
+
+    # Clean up the staged sidecar + template + hydrate script on exit (success or failure) so
+    # they don't accumulate in the build context, then release the lock. These are gitignored.
+    # Set before staging starts, so a failure part-way is cleaned up too. The trap body is built
+    # as a string with the paths substituted now — `local`s go out of scope with this function's
+    # stack frame, so a trap naming them by variable (rather than value) would see them unbound
+    # by the time EXIT actually fires.
+    trap "rm -rf '$sidecar_stage' '$template_stage' '$ctx/hydrate.sh' '$ctx/install-sidecar-deps.sh'; rm -f '$lock'" EXIT
+
     echo "Staging MCP sidecar from $sidecar_src → $sidecar_stage"
     rm -rf "$sidecar_stage"
     mkdir -p "$sidecar_stage"
@@ -131,7 +165,6 @@ stage_dev_image_context() {
     # context, so the image can bake the template's full node_modules (design §5b, same pattern
     # as container/Dockerfile). hydrate.sh is shared with the Cloudflare image —
     # container/hydrate.sh is the single source.
-    local template_stage="$ctx/template"
     echo "Staging template manifests from $root/Resources/Template → $template_stage"
     rm -rf "$template_stage"
     mkdir -p "$template_stage"
@@ -139,12 +172,4 @@ stage_dev_image_context() {
     cp "$root/Resources/Template/package-lock.json" "$template_stage/"
     cp "$root/container/hydrate.sh" "$ctx/hydrate.sh"
     cp "$root/container/install-sidecar-deps.sh" "$ctx/install-sidecar-deps.sh"
-
-    # Clean up the staged sidecar + template + hydrate script on exit (success or failure) so
-    # they don't accumulate in the build context. These are gitignored. The trap body is built
-    # as a string with the paths substituted now — `local`s go out of scope with this function's
-    # stack frame, so a trap naming them by variable (rather than value) would see them unbound
-    # by the time EXIT actually fires.
-    STAGE_DEV_IMAGE_CLEANUP="rm -rf '$sidecar_stage' '$template_stage' '$ctx/hydrate.sh' '$ctx/install-sidecar-deps.sh'"
-    trap "$STAGE_DEV_IMAGE_CLEANUP" EXIT
 }
