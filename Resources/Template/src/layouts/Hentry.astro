@@ -5,6 +5,7 @@ import type { HentryCollection } from "../lib/collections.ts";
 import { entrySchema, type HentryData } from "../lib/schema.ts";
 import { ownerName } from "../lib/profile.ts";
 import { licenseFor } from "../lib/licensing-data.ts";
+import { shareImageIn } from "../lib/share-image.ts";
 import { tagSlug } from "../lib/tags.ts";
 import BaseLayout from "./BaseLayout.astro";
 import SyndicationLinks from "../components/SyndicationLinks.astro";
@@ -91,7 +92,7 @@ const repostCite = cited(d.repostOf);
   lang={d.lang || undefined}
   typography={d.typography}
   documentPath={Astro.url.pathname}
-  image={d.image ?? images[0]}
+  image={d.image ?? images[0] ?? shareImageIn(entry.body)}
   ogType={isArticle ? "article" : undefined}
   publishedTime={isArticle ? d.publishDate : undefined}
   modifiedTime={isArticle ? d.updated : undefined}

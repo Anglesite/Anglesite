@@ -82,6 +82,7 @@ struct SEOAuditRunnerTests {
         (#"{"kind":"missing-title"}"#, "missing-title"),
         (#"{"kind":"long-description","page":"/"}"#, "long-description"),
         (#"{"kind":"small-share-image","asset":"/a.png","width":1}"#, "small-share-image"),
+        (#"{"kind":"unshared-picture","page":"/a/"}"#, "unshared-picture"),
     ])
     func unrecognizedProblem(problem: String, kind: String) async {
         await #expect(throws: SEOAuditRunner.Error.unrecognizedProblem(kind)) {
@@ -98,10 +99,11 @@ struct SEOAuditRunnerTests {
             #"{"kind":"missing-description","page":"/a/"}"#,
             #"{"kind":"missing-canonical","page":"/a/"}"#,
             #"{"kind":"long-description","page":"/b/","length":161}"#,
+            #"{"kind":"unshared-picture","page":"/c/","asset":"/images/hero.png"}"#,
             #"{"kind":"small-share-image","asset":"/images/a.png","width":800,"height":600,"pages":["/a/"]}"#,
         ]))
-        #expect(findings.map(\.severity) == [.critical, .warning, .warning, .info, .warning])
-        #expect(findings.map(\.location) == ["/a/", "/a/", "/a/", "/b/", "/images/a.png"])
+        #expect(findings.map(\.severity) == [.critical, .warning, .warning, .info, .warning, .warning])
+        #expect(findings.map(\.location) == ["/a/", "/a/", "/a/", "/b/", "/c/", "/images/a.png"])
         #expect(findings.allSatisfy { $0.category == .seo })
     }
 
@@ -118,6 +120,15 @@ struct SEOAuditRunnerTests {
         #expect(finding.title == "Share image is small")
         #expect(finding.detail.hasPrefix("“/a.png” is 800 × 600 pixels. " + expected))
         #expect(finding.remediation == "Use an image at least 1200 pixels wide and 630 pixels high.")
+    }
+
+    @Test("a page shared without its picture is told which picture to name")
+    func unsharedPictureWording() throws {
+        let report = SEOAuditRunner.Report(pagesScanned: 1, problems: [.unsharedPicture(page: "/team/", asset: "/images/team.jpg")])
+        let finding = try #require(SEOAuditRunner.findings(from: report).first)
+        #expect(finding.title == "Shared without its picture")
+        #expect(finding.detail == "When someone shares /team/, no picture shows, although the page has one that is big enough.")
+        #expect(finding.remediation == #"Add image="/images/team.jpg" to the <BaseLayout> tag in this page's file."#)
     }
 
     @Test("the default runner set includes the SEO runner")

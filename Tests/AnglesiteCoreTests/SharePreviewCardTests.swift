@@ -59,4 +59,24 @@ struct SharePreviewCardTests {
         #expect(SharePreviewCard.displayDomain(for: URL(string: "https://example.com/about")!) == "example.com")
         #expect(SharePreviewCard.displayDomain(for: URL(string: "https://example.com:8443/about")!) == "example.com:8443")
     }
+
+    // MARK: - The site's own picture, in the preview
+
+    @Test("a picture on the published site's address is loaded from the preview server instead")
+    func ownPictureComesFromPreview() {
+        let metadata = LinkMetadata(
+            title: "About Us", siteName: "Example",
+            imageURL: "https://example.com/images/my%20shop.jpg?v=2", pageAddress: "https://example.com/about/")
+        let card = SharePreviewCard.make(from: metadata, pageURL: pageURL)
+        #expect(card.imageURL?.absoluteString == "http://localhost:4321/images/my%20shop.jpg?v=2")
+        #expect(card.siteName == "Example")
+    }
+
+    @Test("a picture on any other address stays where it is", arguments: [
+        "https://cdn.example.com/a.jpg", "http://example.com/a.jpg", "https://example.com:8443/a.jpg",
+    ])
+    func otherPictureStays(image: String) {
+        let metadata = LinkMetadata(imageURL: image, pageAddress: "https://example.com/about/")
+        #expect(SharePreviewCard.make(from: metadata, pageURL: pageURL).imageURL?.absoluteString == image)
+    }
 }

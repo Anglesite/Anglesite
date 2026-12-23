@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { NoBuiltPagesError } from "./broken-links";
-import { exitCodeFor, formatReport, scan, type ScanOptions } from "./seo-audit";
+import { exitCodeFor, formatReport, scan, unsharedPictureIn, type ScanOptions } from "./seo-audit";
 
 function scanFiles(files: Record<string, string | Uint8Array>, options: ScanOptions = {}) {
   const root = mkdtempSync(join(tmpdir(), "anglesite-seo-audit-"));
@@ -181,4 +181,43 @@ test("nothing is said about an image that can't be measured", () => {
   assert.deepEqual(problems("/gone.gif"), [], "not in dist/");
   assert.deepEqual(problems("/art.svg", { "art.svg": "<svg/>" }), [], "no pixel size");
   assert.deepEqual(problems("data:image/gif;base64,R0lGODlh"), [], "not a file");
+});
+
+test("a page with no share image is told of its own large picture, unless it is out of search", () => {
+  const options: ScanOptions = { unsharedPicture: (route) => (route === "/list/" ? undefined : "/images/hero.gif") };
+  const plain = page(TITLE, DESCRIPTION, CANONICAL);
+  const report = scanFiles(
+    {
+      "about/index.html": plain,
+      "list/index.html": plain,
+      "shared/index.html": sharing("https://cdn.other.test/s.gif"),
+      "thanks/index.html": page(TITLE, '<meta name="robots" content="noindex">'),
+    },
+    options,
+  );
+  assert.deepEqual(report.problems, [{ kind: "unshared-picture", page: "/about/", asset: "/images/hero.gif" }]);
+  assert.equal(exitCodeFor(report), 1);
+  assert.match(formatReport(report), /\/about\/: has no og:image, but its picture \/images\/hero\.gif/);
+  assert.deepEqual(scanFiles({ "index.html": plain }).problems, [], "nothing without the option");
+});
+
+test("a picture is offered only for an .astro page, on a site whose layout takes a share image", () => {
+  const root = mkdtempSync(join(tmpdir(), "anglesite-seo-audit-site-"));
+  const write = (path: string, contents: string | Uint8Array) => {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), contents);
+  };
+  try {
+    write("public/hero.gif", gif(1600, 900));
+    write("src/pages/team.astro", '<Base><img src="/hero.gif" alt=""></Base>');
+    write("src/pages/about.md", "![](/hero.gif)");
+    assert.equal(unsharedPictureIn(root)("/team/"), undefined, "no layout");
+    write("src/layouts/BaseLayout.astro", "---\ninterface Props {\n  title: string;\n}\n---\n");
+    assert.equal(unsharedPictureIn(root)("/team/"), undefined, "a layout with no share image");
+    write("src/layouts/BaseLayout.astro", "---\ninterface Props {\n  image?: string;\n}\n---\n");
+    assert.equal(unsharedPictureIn(root)("/team/"), "/hero.gif");
+    assert.equal(unsharedPictureIn(root)("/about/"), undefined);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
