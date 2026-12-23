@@ -44,6 +44,7 @@ final class DomainConfigAuditModel {
     private let resolutionProbe: any DomainResolutionProbing
     private let servedHeadersProbe: any ServedHeadersProbing
     private let certificateProbe: any TLSCertificateProbing
+    private let landingProbe: any LandingAddressProbing
     private var inFlight: Task<Void, Never>?
 
     private var currentSite: CurrentSite?
@@ -54,7 +55,8 @@ final class DomainConfigAuditModel {
         keychain: any SecretStore = KeychainStore(),
         resolutionProbe: any DomainResolutionProbing = SystemDomainResolutionProbe(),
         servedHeadersProbe: any ServedHeadersProbing = HTTPServedHeadersProbe(),
-        certificateProbe: any TLSCertificateProbing = SystemTLSCertificateProbe()
+        certificateProbe: any TLSCertificateProbing = SystemTLSCertificateProbe(),
+        landingProbe: any LandingAddressProbing = HTTPLandingAddressProbe()
     ) {
         self.reader = reader
         self.writer = writer
@@ -62,6 +64,7 @@ final class DomainConfigAuditModel {
         self.resolutionProbe = resolutionProbe
         self.servedHeadersProbe = servedHeadersProbe
         self.certificateProbe = certificateProbe
+        self.landingProbe = landingProbe
     }
 
     /// Threaded from `SiteWindowModel.loadAndStart`, mirroring `HardenModel.configure(site:)`.
@@ -192,14 +195,19 @@ final class DomainConfigAuditModel {
 
             let state = try await reader.zoneState(zoneID: zoneID, domain: domain, apiToken: token)
             let records = try await reader.listDNSRecords(zoneID: zoneID, apiToken: token)
+            let www = await wwwResolution
+            async let mainAddress = MainAddressAudit.findings(
+                declared: declared, live: state, domain: domain, www: www,
+                sourceDirectory: site.sourceDirectory, landingProbe: landingProbe, certificateProbe: certificateProbe)
             let findings = DomainConfigAudit.evaluate(
                 declared: declared, live: state, liveDNSRecords: records, domain: domain)
-                + DomainResolutionAudit.evaluate(domain: domain, apex: await apexResolution, www: await wwwResolution)
+                + DomainResolutionAudit.evaluate(domain: domain, apex: await apexResolution, www: www)
                 + TLSCertificateAudit.evaluate(domain: domain, result: await certificate)
                 + (await PublishedHeaders.findings(
                     deployTarget: declared.deployTarget, domain: domain,
                     sourceDirectory: site.sourceDirectory, configDirectory: site.configDirectory,
                     probe: servedHeadersProbe))
+                + (await mainAddress)
             let planItems = findings.compactMap { finding -> DomainConfigReconcileItem? in
                 guard case .autoApply(let item) = finding.remediation else { return nil }
                 return item
