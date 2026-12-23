@@ -187,6 +187,8 @@ public struct CloudflareDeployTarget: DeployTarget {
         guard code == 0 else {
             return .failed(reason: "wrangler exited with code \(code)", exitCode: code)
         }
+        // The new version is live from here on, also when its URL can't be read below.
+        if !serverRendered { await Self.recordPublishedHeaders(context: context) }
         guard let url = Self.extractDeployedURL(from: wranglerResult.output) else {
             return .failed(
                 reason: "wrangler exited successfully (code 0), but no deployed URL could be found in its output — the deploy likely succeeded; check the deploy log for the URL",
@@ -211,7 +213,6 @@ public struct CloudflareDeployTarget: DeployTarget {
             context.onMarkdownForAgents?(markdownOutcome)
         }
         Self.persistSiteURL(url, siteDirectory: context.siteDirectory)
-        if !serverRendered { await Self.recordPublishedHeaders(context: context) }
         await Self.persistWorkerDeployed(configDirectory: configDirectory)
         await Self.uploadSourceBundleIfConfigured(
             siteDirectory: context.siteDirectory, configDirectory: configDirectory,

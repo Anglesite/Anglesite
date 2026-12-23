@@ -62,6 +62,15 @@ struct SiteAddressTests {
             baseEnvironment: [:], executor: unread, onDomainAttach: nil, onMarkdownForAgents: nil, onProgress: nil))
         #expect(PublishedHeaders.load(from: config) == nil)
         #expect(try value("SITE_URL", site) == "https://example.com")
+
+        // wrangler finished, so the version is live, but its output has no URL.
+        let noURL = EmDashDeployTargetTests.FakeExecutor(
+            ["wrangler": .init(exitCode: 0, output: "Deployed news")], headers: "/*\n  X-Frame-Options: SAMEORIGIN\n")
+        guard case .failed = await target.publish(context: DeployTargetContext(
+            siteID: "s", siteDirectory: site, configDirectory: config, currentRoutes: [], credential: "token",
+            baseEnvironment: [:], executor: noURL, onDomainAttach: nil, onMarkdownForAgents: nil, onProgress: nil))
+        else { Issue.record("expected a failure"); return }
+        #expect(PublishedHeaders.load(from: config) == "/*\n  X-Frame-Options: SAMEORIGIN\n")
     }
 
     @Test("the values a publish wrote reach the next publish's checkout, uncommitted; the owner's edits don't")

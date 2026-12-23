@@ -572,6 +572,17 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
         ]
     }
 
+    /// Turns every flag off, for a site whose Worker has no social endpoints at all. Changes only
+    /// flags that are on, so a site that never had an endpoint isn't touched.
+    static func clearEndpointFlags(siteDirectory: URL) throws {
+        let configURL = siteDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
+        guard let existing = try? String(contentsOf: configURL, encoding: .utf8) else { return }
+        let on = liveEndpointFlags.filter { SiteConfigFile.value(forKey: $0, in: existing) == "true" }
+        guard !on.isEmpty else { return }
+        try SiteConfigFile.upsert(on.map { ($0, "false") }, into: existing)
+            .write(to: configURL, atomically: true, encoding: .utf8)
+    }
+
     /// Writes every flag, also the ones that are off, so a publish always reconciles them: a site
     /// that turns webmention off must stop advertising an endpoint its Worker no longer serves.
     private func writeEndpointFlags(siteDirectory: URL, afterProvisioning: Bool) throws {
