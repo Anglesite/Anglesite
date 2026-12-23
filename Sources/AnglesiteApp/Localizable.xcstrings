@@ -913,6 +913,9 @@
     "Anglesite couldn't confirm that Cloudflare deleted the record from %@." : {
 
     },
+    "Anglesite couldn't confirm that Cloudflare made a place for your site." : {
+
+    },
     "Anglesite couldn't confirm that Cloudflare saved your email protection records. Try again: Anglesite skips any record that is already there." : {
 
     },
@@ -1049,6 +1052,9 @@
 
     },
     "Anglesite couldn't join %@." : {
+
+    },
+    "Anglesite couldn't keep a copy of your site on Cloudflare." : {
 
     },
     "Anglesite couldn't leave %@." : {
@@ -1405,6 +1411,9 @@
     "Anglesite couldn't save your site's history before publishing." : {
 
     },
+    "Anglesite couldn't save your site's history first." : {
+
+    },
     "Anglesite couldn't save your site's history, because this Mac has no name and email set for it." : {
 
     },
@@ -1423,7 +1432,13 @@
     "Anglesite couldn't search your Contacts." : {
 
     },
-    "Anglesite couldn't send this site's changes to its online backup. Your site on this Mac is unchanged. Check your connection and GitHub sign-in, then try again." : {
+    "Anglesite couldn't send this site's changes to its online backup. Your site on this Mac is unchanged. Check your connection and your GitHub or Cloudflare sign-in, then try again." : {
+
+    },
+    "Anglesite couldn't send your site to Cloudflare, and an empty copy may still be there." : {
+
+    },
+    "Anglesite couldn't send your site to Cloudflare." : {
 
     },
     "Anglesite couldn't set up AI Search." : {
@@ -1535,6 +1550,9 @@
 
     },
     "Anglesite stopped this publish, because your site has a private settings file that would go to GitHub." : {
+
+    },
+    "Anglesite stopped, because your site has a private settings file that would go to Cloudflare." : {
 
     },
     "Anglesite uses this access to keep your website's files on GitHub: it creates a private repository for the site, saves each change there, publishes it with GitHub Pages when you choose that, and shows GitHub's security reports for it. GitHub asks for access to all your repositories so Anglesite can create new ones for your sites; Anglesite only changes the repositories it creates. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ Advanced ▸ Credentials." : {
@@ -2229,6 +2247,9 @@
     "Check your internet connection, then try again." : {
 
     },
+    "Check your internet connection, then try again. If it stops again, your site may be too big: a free Cloudflare account has room for 32 MB for each site and 100 MB in total. Publish to GitHub has more room." : {
+
+    },
     "Check your internet connection. Anglesite checks again in a few minutes." : {
 
     },
@@ -2583,6 +2604,9 @@
 
     },
     "Cloudflare didn't finish the scan in time." : {
+
+    },
+    "Cloudflare didn't make a place for your site." : {
 
     },
     "Cloudflare didn't make this change." : {
@@ -3046,6 +3070,9 @@
 
     },
     "Couldn't finish setup" : {
+
+    },
+    "Couldn't keep a copy" : {
 
     },
     "Couldn't keep that version" : {
@@ -4164,6 +4191,9 @@
     "In Apple Business, set up email for your domain. Copy the SPF value, which starts with v=spf1." : {
 
     },
+    "In Cloudflare, look in Storage & databases, then Artifacts." : {
+
+    },
     "In Cloudflare, open this site's Issues page, choose Automations ▸ Add automation, set it to run after 1 occurrence, and pick Generic Webhook as the destination. Paste the address and secret below, then turn it on." : {
 
     },
@@ -4321,6 +4351,12 @@
 
     },
     "Keep @%@" : {
+
+    },
+    "Keep a copy of “%@” on Cloudflare" : {
+
+    },
+    "Keep a Copy on Cloudflare…" : {
 
     },
     "Keep Editing" : {
@@ -5143,6 +5179,9 @@
     "Nothing was published." : {
 
     },
+    "Nothing was sent to Cloudflare." : {
+
+    },
     "Nothing was sent to GitHub." : {
 
     },
@@ -5318,6 +5357,9 @@
 
     },
     "Open the Anglesite app on your iPhone or iPad and scan this code to pair it with this Mac. The code carries this Mac's device ID and public key — nothing leaves your iCloud account." : {
+
+    },
+    "Open the Cloudflare account that has this site's copy" : {
 
     },
     "Open the Cloudflare dashboard" : {
@@ -6045,6 +6087,9 @@
 
     },
     "Rename the repository on GitHub, or rename this site, then try again." : {
+
+    },
+    "Rename this site, then try again." : {
 
     },
     "Rename…" : {
@@ -6776,6 +6821,9 @@
 
     },
     "Sign in with this site's own IndieAuth server to enable editing it as a CMS from other devices." : {
+
+    },
+    "Sign out of Cloudflare in Settings, sign in again the next time you use Publish Site, then try again." : {
 
     },
     "Sign out of Cloudflare?" : {
@@ -7774,6 +7822,9 @@
     "Try a different image." : {
 
     },
+    "Try again in a few minutes, or use Publish to GitHub. Show Details has Cloudflare's reason." : {
+
+    },
     "Try again in a few minutes." : {
 
     },
@@ -8046,6 +8097,9 @@
 
     },
     "View homepage" : {
+
+    },
+    "View on Cloudflare" : {
 
     },
     "View on GitHub" : {
@@ -8327,6 +8381,15 @@
     "Your Cloudflare account already has an AI Search setup for another site under the name Anglesite uses for %@." : {
 
     },
+    "Your Cloudflare account already has several copies with this site's name." : {
+
+    },
+    "Your Cloudflare account has a private copy of this site" : {
+
+    },
+    "Your Cloudflare sign-in can't store this site." : {
+
+    },
     "Your Cloudflare sign-in doesn't allow Anglesite to store messages. Sign in again in Settings, then try again." : {
 
     },
@@ -8510,6 +8573,9 @@
     "Your site doesn't have a followers list online yet." : {
 
     },
+    "Your site has no files to copy yet." : {
+
+    },
     "Your site has no files to publish yet." : {
 
     },
@@ -8529,6 +8595,9 @@
 
     },
     "Your site isn't on the web yet. Choose Publish Site to put it there." : {
+
+    },
+    "Your site on this Mac is unchanged, and nothing was left on Cloudflare." : {
 
     },
     "Your site on this Mac is unchanged." : {

@@ -36,7 +36,7 @@ struct GitHubPublishFailureTests {
     func nothingSent() {
         let kinds: [RepoPublishFailureKind] = [
             .secretFiles, .emptySite, .noIdentity, .historyFailed, .safetyCheckUnavailable, .siteNotRunning,
-            .noToken, .tokenRejected, .nameTaken, .githubRefused,
+            .noToken, .tokenRejected, .nameTaken, .hostRefused,
         ]
         for kind in kinds {
             let summary = GitHubPublishFailure.failure(reason: "r", kind: kind).summary

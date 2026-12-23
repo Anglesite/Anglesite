@@ -64,8 +64,8 @@ struct SecurityReportsModelTests {
     @Test("a non-GitHub repo clears state without an error, same as no repo")
     func nonGitHubRepoClears() async {
         let artifacts = RemoteRepo(
-            url: URL(string: "https://artifacts.cloudflare.com/acct123/site")!,
-            owner: "acct123", name: "site", host: .cloudflareArtifacts)
+            url: URL(string: "https://dash.cloudflare.com/0123456789abcdef0123456789abcdef")!,
+            owner: "0123456789abcdef0123456789abcdef", name: "site", host: .cloudflareArtifacts)
         let model = SecurityReportsModel(reader: FakeReader(advisories: [Self.highAdvisory]))
         await model.recheck(repo: artifacts, token: "tok").value
         #expect(model.totalCount == 0)

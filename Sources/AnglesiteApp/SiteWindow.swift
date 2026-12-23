@@ -104,6 +104,7 @@ struct SiteWindow: View {
     /// The window's undo manager, published into the model so structural content operations and
     /// block-canvas edits register with Edit ▸ Undo (⌘Z) — see `SiteWindowModel.windowUndoManager`.
     @Environment(\.undoManager) private var undoManager
+    @Environment(\.controlActiveState) private var controlActiveState
     /// `AnglesiteApp.debugPaneMenuVisible`, which also gates the 3D DOM exploder's page channel.
     @Environment(\.debugPaneEnabled) private var debugPaneEnabled
 
@@ -194,6 +195,12 @@ struct SiteWindow: View {
             )
         }
         .task(id: model.site?.id) { await model.observeStoreChanges() }
+        // Again after each Publish Site, which is where most owners first sign in to Cloudflare.
+        .task(id: model.deploy.isRunning) { await model.refreshCloudflareOffer() }
+        // And when the window comes to the front, for a sign-in made in another window or sheet.
+        .onChange(of: controlActiveState) { _, new in
+            if new == .key { Task { await model.refreshCloudflareOfferIfMissing() } }
+        }
         // Warm path: an already-open window reacts to a new `PreviewSiteIntent` request (the
         // cold path is `applyPendingNavigation` in `SiteWindowModel.loadAndStart`).
         .onChange(of: model.router.pendingNavigation) { _, _ in
@@ -793,12 +800,13 @@ struct SiteWindow: View {
 
         case .github:
             if let remote = model.publish.existingRemote {
+                let onGitHub = remote.host == .github
                 Button {
                     NSWorkspace.shared.open(remote.url)
                 } label: {
-                    Label("View on GitHub", systemImage: "arrow.up.forward.square")
+                    Label(onGitHub ? "View on GitHub" : "View on Cloudflare", systemImage: "arrow.up.forward.square")
                 }
-                .help("Open this site's GitHub repository")
+                .help(onGitHub ? "Open this site's GitHub repository" : "Open the Cloudflare account that has this site's copy")
                 .accessibilityIdentifier(AXID.toolbar(.github))
             } else {
                 Button {
