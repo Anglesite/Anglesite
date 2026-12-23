@@ -241,15 +241,18 @@ public struct SiteIndieAuthClient: Sendable {
         guard var components = URLComponents(url: metadata.authorizationEndpoint, resolvingAgainstBaseURL: false) else {
             throw SiteIndieAuthError.discoveryUnavailable("malformed authorization_endpoint")
         }
-        components.queryItems = [
-            URLQueryItem(name: "response_type", value: "code"),
-            URLQueryItem(name: "client_id", value: clientID.absoluteString),
-            URLQueryItem(name: "redirect_uri", value: redirectURI.absoluteString),
-            URLQueryItem(name: "scope", value: scope),
-            URLQueryItem(name: "state", value: state),
-            URLQueryItem(name: "code_challenge", value: try Self.codeChallenge(for: verifier)),
-            URLQueryItem(name: "code_challenge_method", value: "S256"),
-        ] + (me.map { [URLQueryItem(name: "me", value: $0.absoluteString)] } ?? [])
+        let query = Self.formEncoded([
+            ("response_type", "code"),
+            ("client_id", clientID.absoluteString),
+            ("redirect_uri", redirectURI.absoluteString),
+            ("scope", scope),
+            ("state", state),
+            ("code_challenge", try Self.codeChallenge(for: verifier)),
+            ("code_challenge_method", "S256"),
+        ] + (me.map { [("me", $0.absoluteString)] } ?? []))
+        // An endpoint may already carry a query, and it must be kept (RFC 6749 §3.1).
+        let existing = components.percentEncodedQuery.flatMap { $0.isEmpty ? nil : $0 + "&" } ?? ""
+        components.percentEncodedQuery = existing + query
         guard let url = components.url else {
             throw SiteIndieAuthError.discoveryUnavailable("couldn't build the authorize URL")
         }
@@ -335,34 +338,6 @@ public struct SiteIndieAuthClient: Sendable {
         if let nonce = DPoPNonceChallenge.nonce(in: data, response: http) {
             (data, http) = try await send(makeRequest(nonce: nonce))
         }
-        return try Self.token(from: data, response: http)
-    }
-
-    /// Exchanges `code` for a plain Bearer token, with no DPoP proof. Only for a token that another
-    /// machine will present — a proof key would have to be copied there with it.
-    func exchangeForBearerToken(code: String, for request: SiteIndieAuthRequest) async throws -> SiteIndieAuthToken {
-        let (data, http) = try await send(Self.tokenRequest(code: code, for: request))
-        return try Self.token(from: data, response: http)
-    }
-
-    /// The token-endpoint POST that redeems `code`, before any proof header.
-    private static func tokenRequest(code: String, for request: SiteIndieAuthRequest) -> URLRequest {
-        var form = URLComponents()
-        form.queryItems = [
-            URLQueryItem(name: "grant_type", value: "authorization_code"),
-            URLQueryItem(name: "code", value: code),
-            URLQueryItem(name: "client_id", value: request.clientID.absoluteString),
-            URLQueryItem(name: "redirect_uri", value: request.redirectURI.absoluteString),
-            URLQueryItem(name: "code_verifier", value: request.codeVerifier),
-        ]
-        var urlRequest = URLRequest(url: request.tokenEndpoint)
-        urlRequest.httpMethod = "POST"
-        urlRequest.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        urlRequest.httpBody = Data((form.percentEncodedQuery ?? "").utf8)
-        return urlRequest
-    }
-
-    private static func token(from data: Data, response http: HTTPURLResponse) throws -> SiteIndieAuthToken {
         guard (200..<300).contains(http.statusCode) else {
             throw SiteIndieAuthError.tokenExchangeFailed("HTTP \(http.statusCode): \(String(data: data, encoding: .utf8) ?? "")")
         }
@@ -371,6 +346,45 @@ public struct SiteIndieAuthClient: Sendable {
         } catch {
             throw SiteIndieAuthError.tokenExchangeFailed("bad response: \(error)")
         }
+    }
+
+    /// Exchanges `code` for a plain Bearer token, with no DPoP proof. Only for a token that another
+    /// machine will present — a proof key would have to be copied there with it.
+    ///
+    /// The server may be someone else's, so a failure carries its status and never its body, which
+    /// could echo the code.
+    func exchangeForBearerToken(code: String, for request: SiteIndieAuthRequest) async throws -> SiteIndieAuthToken {
+        let (data, http) = try await send(Self.tokenRequest(code: code, for: request))
+        guard (200..<300).contains(http.statusCode) else {
+            throw SiteIndieAuthError.tokenExchangeFailed("HTTP \(http.statusCode)")
+        }
+        guard let token = try? JSONDecoder().decode(SiteIndieAuthToken.self, from: data) else {
+            throw SiteIndieAuthError.tokenExchangeFailed("bad response")
+        }
+        return token
+    }
+
+    /// The token-endpoint POST that redeems `code`, before any proof header.
+    private static func tokenRequest(code: String, for request: SiteIndieAuthRequest) -> URLRequest {
+        var urlRequest = URLRequest(url: request.tokenEndpoint)
+        urlRequest.httpMethod = "POST"
+        urlRequest.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        urlRequest.httpBody = Data(formEncoded([
+            ("grant_type", "authorization_code"),
+            ("code", code),
+            ("client_id", request.clientID.absoluteString),
+            ("redirect_uri", request.redirectURI.absoluteString),
+            ("code_verifier", request.codeVerifier),
+        ]).utf8)
+        return urlRequest
+    }
+
+    /// `application/x-www-form-urlencoded` pairs. `URLComponents` leaves `+` as it is, and a form
+    /// decoder reads that as a space.
+    private static func formEncoded(_ fields: [(name: String, value: String)]) -> String {
+        var form = URLComponents()
+        form.queryItems = fields.map { URLQueryItem(name: $0.name, value: $0.value) }
+        return (form.percentEncodedQuery ?? "").replacing("+", with: "%2B")
     }
 
     private func send(_ urlRequest: URLRequest) async throws -> (Data, HTTPURLResponse) {

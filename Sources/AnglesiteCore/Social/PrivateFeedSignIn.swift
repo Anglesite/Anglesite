@@ -101,7 +101,8 @@ public struct PrivateFeedSignIn: Sendable {
         }
 
         let (_, response) = try await fetchFeed(feedURL, accessToken: token.accessToken)
-        guard (200..<300).contains(response.statusCode) else {
+        // A partly public feed answers 200 to everyone; its challenge is what says "not signed in".
+        guard (200..<300).contains(response.statusCode), !Self.challengesForToken(response) else {
             throw PrivateFeedSignInError.stillRefused(status: response.statusCode)
         }
         try secretStore.writeMicrosubFeedAutoAuthToken(token.accessToken, siteID: siteID, feedURL: feedURL.absoluteString)
@@ -117,15 +118,11 @@ public struct PrivateFeedSignIn: Sendable {
     func discoverSignIn(feedURL: URL) async throws -> IndieAuthMetadata {
         guard Self.isSecure(feedURL) else { throw PrivateFeedSignInError.insecureAddress }
         let (data, response) = try await fetchFeed(feedURL, accessToken: nil)
-        if let finalURL = response.url, !Self.sameOrigin(finalURL, feedURL) {
-            throw PrivateFeedSignInError.feedMoved(to: finalURL)
-        }
-        let challenge = response.value(forHTTPHeaderField: "WWW-Authenticate") ?? ""
         switch response.statusCode {
         case 401, 403: break
         // A feed can show public posts to everyone and more to a signed-in reader. It says so with
         // a challenge on a successful response.
-        case 200..<300 where challenge.range(of: "Bearer", options: .caseInsensitive) != nil: break
+        case 200..<300 where Self.challengesForToken(response): break
         case 200..<300: throw PrivateFeedSignInError.notPrivate
         default: throw PrivateFeedSignInError.unreachable("HTTP \(response.statusCode)")
         }
@@ -152,9 +149,11 @@ public struct PrivateFeedSignIn: Sendable {
         for url in [finalURL, metadata.authorizationEndpoint, metadata.tokenEndpoint] {
             try Self.requireTrusted(url, feedURL: feedURL)
         }
-        guard !metadata.issuer.isEmpty, finalURL.absoluteString.hasPrefix(metadata.issuer) else {
-            throw PrivateFeedSignInError.untrustedSignIn
-        }
+        guard let issuer = URL(string: metadata.issuer),
+              Self.isSecure(issuer), Self.sameOrigin(issuer, feedURL),
+              issuer.query == nil, issuer.fragment == nil,
+              Self.isPathPrefix(issuer.path, of: finalURL.path)
+        else { throw PrivateFeedSignInError.untrustedSignIn }
         return metadata
     }
 
@@ -165,7 +164,11 @@ public struct PrivateFeedSignIn: Sendable {
         request.setValue("text/html, application/feed+json, application/atom+xml, application/rss+xml, */*;q=0.1",
                          forHTTPHeaderField: "Accept")
         if let accessToken { request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization") }
-        return try await send(request)
+        let (data, response) = try await send(request)
+        if let finalURL = response.url, !Self.sameOrigin(finalURL, feedURL) {
+            throw PrivateFeedSignInError.feedMoved(to: finalURL)
+        }
+        return (data, response)
     }
 
     private func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
@@ -202,6 +205,16 @@ public struct PrivateFeedSignIn: Sendable {
         a.scheme?.lowercased() == b.scheme?.lowercased()
             && a.host?.lowercased() == b.host?.lowercased()
             && (a.port ?? 443) == (b.port ?? 443)
+    }
+
+    /// Whether `path` is `prefix` or below it: `/contacts` covers `/contacts/x`, not `/contacts-x`.
+    private static func isPathPrefix(_ prefix: String, of path: String) -> Bool {
+        let base = prefix.hasSuffix("/") ? String(prefix.dropLast()) : prefix
+        return path == base || path.hasPrefix(base + "/")
+    }
+
+    private static func challengesForToken(_ response: HTTPURLResponse) -> Bool {
+        response.value(forHTTPHeaderField: "WWW-Authenticate")?.range(of: "Bearer", options: .caseInsensitive) != nil
     }
 
     /// RFC 6750's token characters, so a token from the network can't add a header line.

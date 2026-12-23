@@ -15,13 +15,13 @@ import AnglesiteTestSupport
     private let siteURL = URL(string: "https://me.example")!
     private let secretStore = InMemorySecretStore()
 
-    private func signIn(_ friend: FriendSite, siteID: String = "site-1") async throws {
+    private func signIn(_ friend: FriendSite, siteID: String = "site-1", feedURL: URL? = nil) async throws {
         let signIn = PrivateFeedSignIn(
             secretStore: secretStore,
             transport: { try friend.respond(to: $0) },
             present: { try friend.approve($0) }
         )
-        try await signIn.signIn(feedURL: feedURL, siteID: siteID, siteURL: siteURL)
+        try await signIn.signIn(feedURL: feedURL ?? self.feedURL, siteID: siteID, siteURL: siteURL)
     }
 
     private func storedToken(siteID: String = "site-1") throws -> String? {
@@ -86,6 +86,43 @@ import AnglesiteTestSupport
         behavior.challenge = #"Bearer scope="read""#
         try await signIn(FriendSite(behavior))
         #expect(try storedToken() == "friend-token")
+    }
+
+    @Test("a partly public feed that ignores the token is not taken for signed in")
+    func partlyPublicFeedIgnoresToken() async throws {
+        _ = try await expectFailure(PrivateFeedSignInError.stillRefused(status: 200)) {
+            $0.refusalStatus = 200
+            $0.acceptsToken = false
+        }
+    }
+
+    @Test("a feed that redirects to another site only once it has the token is not signed in to")
+    func redirectedWithToken() async throws {
+        let other = URL(string: "https://other.example/contacts/feed")!
+        _ = try await expectFailure(PrivateFeedSignInError.feedMoved(to: other)) { $0.authorizedFinalURL = other }
+    }
+
+    @Test("a code with reserved characters reaches the token endpoint unchanged")
+    func reservedCharactersInCode() async throws {
+        var behavior = FriendSite.Behavior()
+        behavior.code = "ab+cd/ef=&g h"
+        try await signIn(FriendSite(behavior))
+        #expect(try storedToken() == "friend-token")
+    }
+
+    @Test("a query already on the authorization endpoint is kept")
+    func endpointQueryKept() async throws {
+        var behavior = FriendSite.Behavior()
+        behavior.metadataOverrides["authorization_endpoint"] = "https://friend.example/?rest_route=/indieauth/1.0/auth"
+        let friend = FriendSite(behavior)
+        try await signIn(friend)
+        #expect(friend.authorizeQuery?["rest_route"] == "/indieauth/1.0/auth")
+        #expect(friend.authorizeQuery?["response_type"] == "code")
+    }
+
+    @Test("a refused exchange reports the status, not the server's body, which could echo the code")
+    func exchangeErrorHasNoBody() async throws {
+        _ = try await expectFailure(SiteIndieAuthError.tokenExchangeFailed("HTTP 400")) { $0.refusesCode = true }
     }
 
     @Test("a failed attempt keeps the token that was already stored")
@@ -171,6 +208,44 @@ import AnglesiteTestSupport
         #expect(friend.authorizeQuery == nil)
     }
 
+    @Test("a look-alike host can't claim the issuer of the owner's own site")
+    func lookAlikeIssuer() async throws {
+        // `https://me.example` is a string prefix of this host's addresses, and is exactly the issuer
+        // of the owner's own site, so the callback's `iss` would match after a relay to it.
+        let evil = "https://me.example.evil.example"
+        var behavior = FriendSite.Behavior()
+        behavior.linkHeader = "<\(evil)/contacts/oauth-authorization-server>; rel=\"indieauth-metadata\""
+        behavior.metadataOverrides = [
+            "issuer": "https://me.example",
+            "authorization_endpoint": "\(evil)/contacts/authorize",
+            "token_endpoint": "\(evil)/contacts/token",
+        ]
+        behavior.callbackIssuer = "https://me.example"
+        let friend = FriendSite(behavior)
+        await #expect(throws: PrivateFeedSignInError.untrustedSignIn) {
+            try await signIn(friend, feedURL: URL(string: "\(evil)/contacts/feed")!)
+        }
+        #expect(friend.authorizeQuery == nil)
+    }
+
+    @Test("an issuer on the feed's own site must still contain the metadata's path", arguments: [
+        "https://friend.example/cont", "https://friend.example/other", "https://friend.example/contacts?x=1", "",
+    ])
+    func issuerPath(issuer: String) async throws {
+        _ = try await expectFailure(PrivateFeedSignInError.untrustedSignIn) { $0.metadataOverrides["issuer"] = issuer }
+    }
+
+    @Test("a bare-origin issuer, with or without its slash, is accepted", arguments: [
+        "https://friend.example", "https://friend.example/",
+    ])
+    func originIssuer(issuer: String) async throws {
+        var behavior = FriendSite.Behavior()
+        behavior.metadataOverrides["issuer"] = issuer
+        behavior.callbackIssuer = issuer
+        try await signIn(FriendSite(behavior))
+        #expect(try storedToken() == "friend-token")
+    }
+
     @Test("a callback from another server is refused before the code is sent anywhere")
     func wrongIssuer() async throws {
         let relayed = try await expectFailure(SiteIndieAuthError.issuerMismatch) { $0.callbackIssuer = "https://other.example/contacts" }
@@ -234,6 +309,9 @@ private final class FriendSite: @unchecked Sendable {
         var tokenScope = "read"
         var tokenMe = "https://me.example/"
         var acceptsToken = true
+        var authorizedFinalURL: URL?
+        var code = "friend-code"
+        var refusesCode = false
     }
 
     private let behavior: Behavior
@@ -259,10 +337,12 @@ private final class FriendSite: @unchecked Sendable {
         let query = Self.fields(URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedQuery)
         lock.withLock { _authorizeQuery = query }
         var callback = URLComponents(string: "io.dwk.anglesite://indieauth-callback")!
+        // As a server's own encoder writes it: `+` escaped, so that it isn't read as a space.
         callback.queryItems = [
-            URLQueryItem(name: "code", value: "friend-code"),
+            URLQueryItem(name: "code", value: behavior.code),
             URLQueryItem(name: "state", value: behavior.callbackState ?? query["state"]),
         ] + (behavior.callbackIssuer.map { [URLQueryItem(name: "iss", value: $0)] } ?? [])
+        callback.percentEncodedQuery = callback.percentEncodedQuery?.replacing("+", with: "%2B")
         return callback.url!
     }
 
@@ -282,7 +362,9 @@ private final class FriendSite: @unchecked Sendable {
     private func feed(_ request: URLRequest, _ url: URL) -> (Data, HTTPURLResponse) {
         let authorization = request.value(forHTTPHeaderField: "Authorization")
         _feedAuthorizations.append(authorization)
-        if behavior.acceptsToken, authorization == "Bearer \(behavior.token)" { return reply(url, 200, "posts") }
+        if behavior.acceptsToken, authorization == "Bearer \(behavior.token)" {
+            return reply(behavior.authorizedFinalURL ?? url, 200, "posts")
+        }
         var headers: [String: String] = [:]
         headers["WWW-Authenticate"] = behavior.challenge
         headers["Link"] = behavior.linkHeader
@@ -307,10 +389,10 @@ private final class FriendSite: @unchecked Sendable {
         let form = Self.fields(request.httpBody.flatMap { String(data: $0, encoding: .utf8) })
         let challenge = try SiteIndieAuthClient.codeChallenge(for: form["code_verifier"] ?? "")
         guard codeIsUnused, request.httpMethod == "POST", form["grant_type"] == "authorization_code",
-              form["code"] == "friend-code", challenge == _authorizeQuery?["code_challenge"],
+              form["code"] == behavior.code, !behavior.refusesCode, challenge == _authorizeQuery?["code_challenge"],
               form["client_id"] == _authorizeQuery?["client_id"],
               form["redirect_uri"] == _authorizeQuery?["redirect_uri"]
-        else { return reply(url, 400, #"{"error":"invalid_grant"}"#) }
+        else { return reply(url, 400, #"{"error":"invalid_grant","code":"\#(form["code"] ?? "")"}"#) }
         codeIsUnused = false
         let body = try JSONSerialization.data(withJSONObject: [
             "access_token": behavior.token, "token_type": behavior.tokenType, "scope": behavior.tokenScope,
@@ -325,7 +407,8 @@ private final class FriendSite: @unchecked Sendable {
 
     private static func fields(_ encoded: String?) -> [String: String] {
         var components = URLComponents()
-        components.percentEncodedQuery = encoded
+        // A form decoder reads `+` as a space, which `URLComponents` doesn't.
+        components.percentEncodedQuery = encoded?.replacing("+", with: "%20")
         return Dictionary((components.queryItems ?? []).map { ($0.name, $0.value ?? "") }, uniquingKeysWith: { first, _ in first })
     }
 }
