@@ -2786,12 +2786,21 @@ test("contacts/feed: 403 without a session, 200 listing only contacts-visibility
     properties: { name: ["Gate Feed Restricted"], visibility: ["contacts"] },
     now: 1_000,
   });
+  await testEnv.SOCIAL_KV!.put("contacts:allowlist", JSON.stringify(["alice.example"]));
   const cookie = await sessionCookieFor("https://alice.example/");
   const authorized = await fetchWorker(
     new Request("https://owner.example/contacts/feed", { headers: { Cookie: cookie } }),
   );
   expect(authorized.status).toBe(200);
   expect(await authorized.text()).toContain("Gate Feed Restricted");
+
+  // The same cookie stops working as soon as the contact is off the list (#2637).
+  await testEnv.SOCIAL_KV!.put("contacts:allowlist", JSON.stringify(["bob.example"]));
+  const removed = await fetchWorker(
+    new Request("https://owner.example/contacts/feed", { headers: { Cookie: cookie } }),
+  );
+  expect(removed.status).toBe(403);
+  expect(await removed.text()).not.toContain("Gate Feed Restricted");
 });
 
 test("a contact's reader code redeemed at the owner's /token opens none of the owner's endpoints", async () => {
@@ -2877,6 +2886,7 @@ test("gated permalink fallback: unrelated 404s are untouched, plausible post URL
 
   // Authorized session, but no such post — falls back to the plain 404 (safe: only a verified,
   // allowlisted contact ever reaches this branch).
+  await testEnv.SOCIAL_KV!.put("contacts:allowlist", JSON.stringify(["alice.example"]));
   const cookie = await sessionCookieFor("https://alice.example/");
   const authorizedNoPost = await worker.fetch(
     new Request("https://owner.example/notes/does-not-exist-either", { headers: { Cookie: cookie } }),
@@ -2900,6 +2910,17 @@ test("gated permalink fallback: unrelated 404s are untouched, plausible post URL
   );
   expect(rendered.status).toBe(200);
   expect(await rendered.text()).toContain("Gate Permalink Restricted");
+
+  // Removed contact, same cookie — the uniform 403, for a real post and a missing one alike (#2637).
+  await testEnv.SOCIAL_KV!.put("contacts:allowlist", JSON.stringify([]));
+  for (const slug of ["gate-permalink-restricted", "does-not-exist-either"]) {
+    const removed = await worker.fetch(
+      new Request(`https://owner.example/notes/${slug}`, { headers: { Cookie: cookie } }),
+      assetsEnv,
+      createExecutionContext(),
+    );
+    expect(removed.status, slug).toBe(403);
+  }
 });
 
 // --- MCP server endpoint (#1576) ----------------------------------------------------------

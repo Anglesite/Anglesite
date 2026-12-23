@@ -123,6 +123,10 @@ The `__Host-` prefix requires exactly this shape (`Secure`, `Path=/`, no
 `Domain`) and is a meaningful hardening: the browser refuses to honor the
 cookie from anywhere but this exact origin over HTTPS.
 
+> **Amended 2026-12-22 (#2637):** the cookie proves who the reader is, not that they are still a
+> contact. The gate (§6) therefore checks `contacts:allowlist` on every request, not only in the
+> callback. A removed contact loses access at the next list push, not when the cookie expires.
+
 **Known v1 limitation** (documented, not fixed here): a cookie is a fine
 credential for a browser but most feed readers cannot attach a custom cookie
 to a subscribed URL. A contact's browser session works immediately; getting

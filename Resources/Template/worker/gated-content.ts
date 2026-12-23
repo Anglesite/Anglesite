@@ -8,6 +8,7 @@
 
 import { createMicropubStore, type PostRecord } from "@dwk/micropub";
 import { escapeHTML, extractMf2ContentString, extractMf2Photos } from "./render-utils.ts";
+import { isAllowedReader } from "./reader-identity.ts";
 import { readReaderSessionCookie, verifyReaderSessionToken } from "./reader-session.ts";
 import { READER_METADATA_PATH, verifyReaderBearer, type ReaderTokenEnv } from "./reader-token.ts";
 
@@ -37,15 +38,22 @@ export function looksLikePostPermalink(pathname: string): boolean {
   return false;
 }
 
-/** The verified, allowlisted reader's normalized identity, or `null` if there is no valid session. */
+/**
+ * The verified, allowlisted reader's normalized identity, or `null` if there is no valid session.
+ * The contact list is checked on every request, not only at sign-in, so removing a contact ends
+ * their browser's access as soon as the list is pushed, without waiting 30 days for the cookie to
+ * expire (#2637).
+ */
 export async function requireReaderSession(
   request: Request,
-  env: Pick<GatedContentEnv, "TOKEN_SIGNING_KEY">,
+  env: Pick<GatedContentEnv, "TOKEN_SIGNING_KEY" | "SOCIAL_KV">,
 ): Promise<string | null> {
   const cookie = readReaderSessionCookie(request);
   if (cookie === null) return null;
   const session = await verifyReaderSessionToken(cookie, env.TOKEN_SIGNING_KEY);
-  return session === null ? null : session.me;
+  if (session === null) return null;
+  // The session holds the contact-list form of the identity, which has no scheme.
+  return (await isAllowedReader(env, `https://${session.me}`)) ? session.me : null;
 }
 
 /**
