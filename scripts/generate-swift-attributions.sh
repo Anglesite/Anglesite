@@ -87,6 +87,9 @@ def find_license_text(directory):
 # ("file"), both relative to the component's directory. LibXDiff is LGPL-2.1-or-later (#2231);
 # xhistogram.c, from JGit, is under the Eclipse Distribution License 1.0, which is BSD-3-Clause.
 # The LGPL 2.1 text itself is the copy libgit2 ships for winhttp (deps/winhttp/COPYING.LGPL).
+#
+# deps/reftable (compiled since libgit2 2.0, #2624) has its own license file, which COPYING does
+# not repeat.
 LIBGIT2_VERSION = {
     "versionPattern": r'#define\s+LIBGIT2_VERSION\s+"([^"]+)"',
 }
@@ -113,6 +116,15 @@ NESTED_COMPONENTS = {
             ],
             "licenseSPDXId": "LGPL-2.1-or-later AND BSD-3-Clause",
             "homepage": "https://github.com/libgit2/libgit2/tree/main/deps/xdiff",
+        },
+        {
+            "name": "reftable (bundled in libgit2)",
+            "path": os.path.join("libgit2", "deps", "reftable"),
+            # Like xdiff: no version of its own.
+            "versionFile": os.path.join("..", "..", "include", "git2", "version.h"),
+            **LIBGIT2_VERSION,
+            "licenseSPDXId": "BSD-3-Clause",
+            "homepage": "https://github.com/libgit2/libgit2/tree/main/deps/reftable",
         },
     ],
 }
