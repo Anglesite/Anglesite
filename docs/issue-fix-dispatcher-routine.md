@@ -190,14 +190,16 @@ Your job this run:
    the `🏭 Ready` queue, so the next run examines fresh ones instead of re-checking these.
 
 5. **Attempt cap check** for the chosen issue #<N>:
-   `gh pr list --repo Anglesite/Anglesite --state closed --search '"Opened by the software factory (Phase C) — epic #1256."' --json number,url,state,closingIssuesReferences,comments --jq '[.[] | select(.state != "MERGED") | select(.closingIssuesReferences[]?.number == <N>) | select(any(.comments[]; .author.login == "davidwkeith" and (.body | startswith("CI outage — not a fix attempt (#1934)."))) | not) | {number,url}]'`
+   `gh pr list --repo Anglesite/Anglesite --state closed --limit 200 --search 'is:unmerged "Opened by the software factory (Phase C) — epic #1256."' --json number,url,state,closingIssuesReferences,comments --jq '[.[] | select(.state != "MERGED") | select(.closingIssuesReferences[]?.number == <N>) | select(any(.comments[]; .author.login == "davidwkeith" and (.body | startswith("CI outage — not a fix attempt (#1934)."))) | not) | {number,url}]'`
    (as in step 2, `--search` must be the full marker sentence quoted as an exact phrase, and
    `state` must be requested so the `.state != "MERGED"` filter has a real field to check —
    `gh pr list --state closed` alone includes merged PRs, so both the phrase-quoting and the
-   `state` filtering are required for a correct count, not optional refinements). This returns
+   `state` filtering are required for a correct count, not optional refinements. `is:unmerged`
+   and `--limit 200` are required too: the default limit is 30 results, applied before the
+   `--jq` filter, so without them old attempts drop out of the count). This returns
    the closed, not-merged prior-attempt PRs (with `number`/`url`) that reference this issue via
    a closing keyword. The last `select` drops a PR that a fix session stopped for a CI outage
-   (owner decision on #1934: an outage is not a failed attempt). It accepts the marker comment
+   (owner decision for #1934: an outage is not a failed attempt). It accepts the marker comment
    only from `davidwkeith`, the account the factory posts as, because anyone can comment on a
    public PR. No other text on a PR, such as a closing comment that blames CI, removes it from
    the count. Count the results.
@@ -387,27 +389,34 @@ Your job this run:
    >   possible outage.
    > - **A run exists, but a job did not pass:** list those jobs with `gh api
    >   "repos/Anglesite/Anglesite/actions/runs/<run-id>/jobs?per_page=100" --jq '.jobs[] |
-   >   select(.conclusion != "success" and .conclusion != "skipped") |
-   >   {name,status,conclusion,runner_name,steps:(.steps|length)}'`. Ignore `CI required
-   >   checks`, which only repeats the result of the others. A job that **never started** has
-   >   an empty or null `runner_name` and 0 `steps`, and is `queued` or `cancelled`: no
-   >   runner took it. If every job in the list never started, this is a possible outage.
-   >   Once the run is complete, run `gh run rerun <run-id> --repo Anglesite/Anglesite
-   >   --failed` once. A job that got a runner and then failed, timed out or was cancelled is
-   >   a result about your change: read its log and fix it.
+   >   select(.conclusion != "success" and .conclusion != "skipped") | select(.name |
+   >   test("CI required checks|non-required|Flatpak") | not) |
+   >   {name,status,conclusion,runner_name,steps:(.steps|length)}'`. These are the required
+   >   jobs that have not passed. The names left out are the two lanes that do not block a
+   >   merge, and `CI required checks`, which repeats the result of the others and is the one
+   >   check that decides whether CI is green. A job that **never started** has an empty or
+   >   null `runner_name` and 0 `steps`, and is `queued` or `cancelled`: no runner took it. If
+   >   the list has at least one job and every job in it never started, this is a possible
+   >   outage. Once the run is complete, run `gh run rerun <run-id> --repo Anglesite/Anglesite
+   >   --failed` once. If the list is empty, this is not an outage. A job that got a runner
+   >   and then failed, timed out or was cancelled is a result about your change: read its log
+   >   and fix it.
    >
    > A quiet `ci.yml` is not proof of an outage. The workflow runs only on a push to `main`, a
    > PR event or a manual dispatch, so hours with no runs can mean only that nobody pushed.
    >
    > Track elapsed time since you first opened the PR. If you're past a 24-hour budget and
-   > still not green, do those checks again on the current head commit, then take one of these
-   > two exits:
+   > still not green, push no more fixes. If the last push, reopen or re-run is less than 6
+   > hours old and its required jobs are only waiting, wait for a result until those 6 hours
+   > are over: a Mac job here often waits 2 hours for a runner, so a short wait shows nothing.
+   > Then do those checks again on the current head commit, and take one of these two exits:
    >
    > - **CI outage — not a failed attempt.** Use this exit only if all of these are true:
    >   `mergeable` is `MERGEABLE`; you did the one reopen or re-run above (a run that is
-   >   still queued cannot be re-run, so it needs none); the head commit still has no
-   >   `ci.yml` run, or every job that did not pass never started; your local checks pass;
-   >   and no review comment is unresolved. Leave the PR **open**, so that the
+   >   still queued cannot be re-run, so it needs none); the last push, reopen or re-run is at
+   >   least 6 hours old; the head commit still has no `ci.yml` run, or at least one required
+   >   job did not pass and every such job never started; your local checks pass; and no
+   >   review comment is unresolved. Leave the PR **open**, so that the
    >   finished work is kept. Post a comment on the PR whose first line is exactly
    >   `CI outage — not a fix attempt (#1934).`
    >   and whose next lines give the head commit, the `mergeable` value, the run id or "no
@@ -592,7 +601,8 @@ history and can be deleted at leisure.
 
 ## Operational update (2026-12-22) — a CI outage is not a failed attempt
 
-Owner decision on #1934 (2026-12-21): a CI outage does not count as a failed fix attempt.
+Owner decision for #1934: a CI outage does not count as a failed fix attempt. The owner gave
+it in chat on 2026-12-21, and this entry is its record.
 
 **The live task does not have this change yet.** The owner must copy the new Prompt block into
 the live `anglesite-fix-dispatcher` task after this change merges, then replace this paragraph
@@ -610,14 +620,22 @@ What changed in the Prompt above:
 An outage PR stays open for two reasons. The work is kept, and the PR holds one of the three
 concurrency slots, so a long outage pauses the factory instead of feeding it.
 
+No session watches the PR after that exit. The next steps are the owner's:
+
+1. Get CI to run on the PR. For example, start the Mac runner, then re-run the failed jobs.
+2. If CI passes, merge the PR.
+3. If CI fails for a real reason, delete the marker comment, so that the attempt counts. Then
+   close the PR, remove `🏭 Blocked: human` from the issue and add `🏭 Ready`. Step 1 of the
+   Prompt then releases the leftover `🛠️ In Progress` label.
+
 How to tell an outage from a real failure, from the repository's own CI history:
 
 | What GitHub shows for the PR's head commit | Verdict | Example |
 |---|---|---|
 | No `ci.yml` run, `mergeable` is `CONFLICTING` | Merge conflict: counts if not resolved | #1929, #1932, #1933 |
-| No `ci.yml` run, `mergeable` is `MERGEABLE`, also after one reopen | Outage | none yet |
-| Jobs `queued` or `cancelled` with no runner and 0 steps, also after one re-run | Outage | run 50150541055 on #2535, first try only: its re-run got a Mac and passed |
-| A job got a runner, then failed, timed out or was cancelled | Real result: counts | run 50983247246, `build-test` |
+| No `ci.yml` run, `mergeable` is `MERGEABLE`, 6 hours after one reopen | Outage | none yet |
+| Required jobs `queued` or `cancelled` with no runner and 0 steps, 6 hours after the last push or re-run | Outage | run 50150541055 on #2535, first try, shows the job fields; its re-run got a Mac and passed, so it was not one in the end |
+| A required job got a runner, then failed, timed out or was cancelled | Real result: counts | run 50983247246, `build-test` |
 
 **Correction to #1934.** The three PRs in that issue did not meet an outage. All three had a
 merge conflict with `main` in `scripts/lib/sleep-lint-baseline.txt`. The conflict came from
@@ -632,6 +650,10 @@ conflict first. GitHub documents the behavior:
 The issue also proposed that the dispatcher stop when the newest `ci.yml` run is more than 3
 hours old. That check is not in the prompt, because it would have reported a stall in both of
 those quiet periods.
+
+The 6-hour wait comes from the last 80 completed PR runs as of 2026-12-22, where Mac jobs that
+passed had waited up to 125 minutes for a runner. If a lane becomes blocking or non-blocking,
+update the names in the prompt's `test("…")` filter. They must match the `ci` job in `ci.yml`.
 
 ## Creating the routine (retired Cloud instance)
 
