@@ -16,32 +16,35 @@ public enum UntitledSitePropagation {
     /// derive. Silently does nothing otherwise, or if any file is missing/unreadable/unwritable,
     /// or if `newDisplayName` is blank once sanitized — a display-name rename must never fail or
     /// throw because of this.
+    ///
+    /// - Returns: Whether `.site-config` changed, so the caller can commit it (#2630).
+    @discardableResult
     public static func propagateIfUntitled(
         newDisplayName: String,
         siteDirectory: URL,
         configDirectory: URL,
         fileManager: FileManager = .default
-    ) {
+    ) -> Bool {
         let configURL = siteDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
         guard fileManager.fileExists(atPath: configURL.path),
-              let config = try? String(contentsOf: configURL, encoding: .utf8) else { return }
+              let config = try? String(contentsOf: configURL, encoding: .utf8) else { return false }
 
         let settings = (try? SiteConfigStore.read(from: configDirectory, fileManager: fileManager)) ?? SiteSettings()
-        guard settings.workerDeployed != true, settings.workerProvisioned != true else { return }
+        guard settings.workerDeployed != true, settings.workerProvisioned != true else { return false }
 
         guard let currentSiteName = SiteConfigFile.value(forKey: "SITE_NAME", in: config),
               let currentProjectName = SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config),
-              currentProjectName == WorkerSiteName.derive(from: currentSiteName) else { return }
+              currentProjectName == WorkerSiteName.derive(from: currentSiteName) else { return false }
 
         // .site-config only stores single-line `KEY=value` entries — take the first line only, so
         // an embedded newline in newDisplayName (e.g. from a hand-edited plist string) can't
         // inject extra lines into this git-tracked file.
         let sanitizedName = (newDisplayName.components(separatedBy: .newlines).first ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !sanitizedName.isEmpty else { return }
+        guard !sanitizedName.isEmpty else { return false }
 
         let newSlug = WorkerSiteName.derive(from: sanitizedName)
-        guard WorkerComposition.isValidSiteName(newSlug) else { return }
+        guard WorkerComposition.isValidSiteName(newSlug) else { return false }
 
         // .site-config first: it's what DeployCoordinator.resolveWorkerSiteName actually reads at
         // publish time, so if the wrangler.toml write below fails, the site still deploys under
@@ -50,10 +53,12 @@ public enum UntitledSitePropagation {
             [("SITE_NAME", sanitizedName), ("CF_PROJECT_NAME", newSlug)],
             into: config
         )
-        try? updatedConfig.write(to: configURL, atomically: true, encoding: .utf8)
+        let changed = updatedConfig != config
+            && (try? updatedConfig.write(to: configURL, atomically: true, encoding: .utf8)) != nil
 
         guard let toml = WranglerConfigFile.read(configDirectory: configDirectory),
-              let renamed = WranglerConfigFile.rewritingName(newSlug, in: toml) else { return }
+              let renamed = WranglerConfigFile.rewritingName(newSlug, in: toml) else { return changed }
         try? WranglerConfigFile.write(renamed, configDirectory: configDirectory, fileManager: fileManager)
+        return changed
     }
 }

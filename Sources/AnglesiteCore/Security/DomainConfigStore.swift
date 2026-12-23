@@ -22,6 +22,9 @@ public struct DomainConfigStore: Sendable {
     /// reconsidered if contention becomes a concern (#1189).
     private static let fileLocks = SharedInstanceCache<NSLock>()
 
+    /// The file's path under `Source/`.
+    public static let relativePath = "anglesite.json"
+
     private let fileURL: URL
     private let sourceDirectory: URL
     private let fileManager: FileManager
@@ -29,7 +32,7 @@ public struct DomainConfigStore: Sendable {
 
     /// `fileManager` is injectable for tests.
     public init(sourceDirectory: URL, fileManager: FileManager = .default) {
-        let fileURL = sourceDirectory.appendingPathComponent("anglesite.json")
+        let fileURL = sourceDirectory.appendingPathComponent(Self.relativePath)
         self.fileURL = fileURL
         self.sourceDirectory = sourceDirectory
         self.fileManager = fileManager
