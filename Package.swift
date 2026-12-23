@@ -521,16 +521,17 @@ packageDependencies.append(
 // pinning to anglesite/main's tip would silently pick up unreviewed future commits. Bump
 // deliberately.
 //
-// Fork-tracking plan (#1804): `anglesite/main` carries 11 substantive commits beyond upstream's
+// Fork-tracking plan (#1804): `anglesite/main` carries 12 substantive commits beyond upstream's
 // `develop` — the unborn-HEAD commit fix, defaultSignature(), remove/headHasEntry/
 // restorePathFromHEAD (delete+undo), push/addAll/aheadBehind/addRemote (backup/publish),
 // sandboxed remote/credential/error hardening, the #994 GIT_THREADS threading fix, git-bundle
 // read support (#988), the libgit2 1.9.7 security bump (Anglesite/SwiftGit2#5), the
-// server-timeout wrapper for the variadic `git_libgit2_opts` (#2406, Anglesite/SwiftGit2#6), and
-// the libgit2 1.9.8 security bump (#2514, Anglesite/SwiftGit2#7) — none
+// server-timeout wrapper for the variadic `git_libgit2_opts` (#2406, Anglesite/SwiftGit2#6),
+// the libgit2 1.9.8 security bump (#2514, Anglesite/SwiftGit2#7), and the move to libgit2 2.0
+// (#2624, Anglesite/SwiftGit2#8) — none
 // offered upstream yet, though mbernson/SwiftGit2 is actively maintained (pushed as recently as
-// 2026-08), not dead. libgit2 itself is a vendored submodule inside the fork, pinned at v1.9.8
-// (moved from v1.9.7 for that release's security fixes, #2514). Dependabot's swift-ecosystem
+// 2026-08), not dead. libgit2 itself is a vendored submodule inside the fork, pinned at v2.0.0
+// (moved from v1.9.8, #2624). Dependabot's swift-ecosystem
 // entry only sees this revision pin, not the submodule two hops down; the weekly
 // upstream-versions workflow watches libgit2 instead and opens an issue for each new release
 // (docs/specs/2026-12-08-native-dependency-update-lag-decision.md), so a libgit2 CVE still
@@ -539,7 +540,7 @@ packageDependencies.append(
 // unborn-HEAD and GIT_THREADS fixes — the two that are correctness/safety fixes rather than added
 // convenience API. See #1804 for the full commit-by-commit accounting.
 packageDependencies.append(
-    .package(url: "https://github.com/Anglesite/SwiftGit2.git", revision: "a5377ab2db6be509df99a9f28b2042c455d86905")
+    .package(url: "https://github.com/Anglesite/SwiftGit2.git", revision: "4d531d420db7a53771d8716880436a02801b23d2")
 )
 
 // Anywhere runtime (#1208): prebuilt libwebrtc for the P2P transport core.

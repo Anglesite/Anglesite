@@ -28,7 +28,6 @@ final class AISearchModel {
     var domainInput: String = ""
 
     private let reader: any CloudflareReading
-    private let writer: any CloudflareWriting
     private let provisioner: any AISearchProvisioning
     private let preflight: any SitemapPreflighting
     private let keychain: any SecretStore
@@ -51,13 +50,11 @@ final class AISearchModel {
 
     init(
         reader: any CloudflareReading = HTTPCloudflareClient(),
-        writer: any CloudflareWriting = HTTPCloudflareClient(),
         provisioner: any AISearchProvisioning = HTTPCloudflareClient(),
         preflight: any SitemapPreflighting = HTTPSitemapPreflight(),
         keychain: any SecretStore = KeychainStore()
     ) {
         self.reader = reader
-        self.writer = writer
         self.provisioner = provisioner
         self.preflight = preflight
         self.keychain = keychain
@@ -194,7 +191,7 @@ final class AISearchModel {
             return
         }
 
-        let executor = AISearchExecutor(reader: reader, writer: writer, provisioner: provisioner)
+        let executor = AISearchExecutor(reader: reader, provisioner: provisioner)
         do {
             let result = try await executor.provision(zoneID: zoneID, domain: domain, apiToken: token)
             setPhase(.succeeded(result))

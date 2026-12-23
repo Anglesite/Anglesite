@@ -32,8 +32,8 @@ struct HardenSheetView: View {
         case .resolvingZone, .applying:
             ProgressView().controlSize(.small)
         case .preview(let plan, _, _):
-            Image(systemName: plan.isEmpty ? "checkmark.shield.fill" : "shield.lefthalf.filled")
-                .foregroundStyle(plan.isEmpty ? .green : .blue)
+            Image(systemName: plan.isAllClear ? "checkmark.shield.fill" : "shield.lefthalf.filled")
+                .foregroundStyle(plan.isAllClear ? .green : .blue)
                 .font(.title3)
         case .succeeded(let result):
             Image(systemName: result.failedItems.isEmpty ? "checkmark.shield.fill" : "exclamationmark.triangle.fill")
@@ -52,7 +52,9 @@ struct HardenSheetView: View {
         case .resolvingZone(let domain):
             return String(localized: "Reading the current protection for \(domain)…")
         case .preview(let plan, let domain, _):
-            if plan.isEmpty { return "\(domain) is fully hardened" }
+            if plan.isEmpty {
+                return plan.isAllClear ? "\(domain) is fully hardened" : "No changes needed for \(domain)"
+            }
             return "\(plan.items.count) change\(plan.items.count == 1 ? "" : "s") for \(domain)"
         case .applying(_, let domain):
             return "Applying changes to \(domain)…"
@@ -149,11 +151,17 @@ struct HardenSheetView: View {
     private func planPreview(_ plan: HardenPlan) -> some View {
         if plan.isEmpty {
             VStack(spacing: 8) {
-                Image(systemName: "checkmark.shield.fill")
-                    .foregroundStyle(.green).font(.largeTitle)
+                // A setting that couldn't be read rules out the all-clear.
+                Image(systemName: plan.isAllClear ? "checkmark.shield.fill" : "exclamationmark.shield.fill")
+                    .foregroundStyle(plan.isAllClear ? .green : .yellow).font(.largeTitle)
                 Text("No changes needed.").font(.headline)
-                Text("This address already has all the recommended protection.")
-                    .font(.callout).foregroundStyle(.secondary)
+                if let uncheckedNote = plan.uncheckedNote {
+                    Text(uncheckedNote)
+                        .font(.callout).foregroundStyle(.secondary)
+                } else {
+                    Text("This address already has all the recommended protection.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {

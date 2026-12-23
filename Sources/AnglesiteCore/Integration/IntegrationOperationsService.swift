@@ -32,19 +32,23 @@ public struct IntegrationOperations: IntegrationOperationsService {
     private let scaffolder: IntegrationScaffolder
     private let fm: SendableFileManager
     private let greenHostChecker: any GreenHostChecking
+    private let commit: SettingsCommitter.Commit?
 
     /// Creates a service with fully injectable seams: site and template resolution are closures
     /// (rather than `SiteStore`/`TemplateRuntime` directly) so tests can run against temp
     /// directories, and the `GreenHostChecking` dependency is injectable so the greenHostCheck
-    /// flow never hits the real API in tests. Production callers should use ``live()``.
+    /// flow never hits the real API in tests. `commit` is injectable the same way; `nil` commits
+    /// to the site's repository. Production callers should use ``live()``.
     public init(sourceDirectory: @escaping @Sendable (String) async -> URL?,
                 templateDirectory: @escaping @Sendable () -> URL?,
                 fileManager: FileManager = .default,
-                greenHostChecker: any GreenHostChecking = GreenHostChecker()) {
+                greenHostChecker: any GreenHostChecking = GreenHostChecker(),
+                commit: SettingsCommitter.Commit? = nil) {
         self.sourceDirectory = sourceDirectory
         self.templateDirectory = templateDirectory
         self.fm = SendableFileManager(value: fileManager)
         self.greenHostChecker = greenHostChecker
+        self.commit = commit
         // Wrap in SendableFileManager to cross the actor-init isolation boundary cleanly.
         let sfm = SendableFileManager(value: fileManager)
         self.scaffolder = IntegrationScaffolder(fileManager: sfm.value)
@@ -105,6 +109,9 @@ public struct IntegrationOperations: IntegrationOperationsService {
     /// Applies the plan via ``IntegrationScaffolder``, consuming its progress stream and
     /// returning only the terminal step — intermediate progress is the scaffolder stream's
     /// concern; front-doors that call through this seam just need the outcome.
+    ///
+    /// A finished setup is committed in one commit, so the next publish includes it (#2630). One
+    /// that stopped partway isn't: running it again completes the files, and commits them then.
     public func apply(_ plan: OperationPlan, siteID: String) async -> IntegrationScaffolder.SetupStep {
         guard let source = await sourceDirectory(siteID) else {
             return .failed(step: "resolve", problem: .siteNotFound, detail: "No source directory for site \(siteID).")
@@ -113,6 +120,13 @@ public struct IntegrationOperations: IntegrationOperationsService {
         for await s in scaffolder.apply(plan, in: source) {
             if case .done = s { terminal = s }
             if case .failed = s { terminal = s }
+        }
+        if case .done = terminal {
+            let written = plan.changedRelativePaths(in: source)
+            if !written.isEmpty {
+                await SettingsCommitter.run(
+                    written, in: source, message: "anglesite: set up \(plan.integrationID.rawValue)", commit: commit)
+            }
         }
         return terminal ?? .failed(step: "apply", problem: .noResult, detail: "The setup stream ended with no done or failed step.")
     }
