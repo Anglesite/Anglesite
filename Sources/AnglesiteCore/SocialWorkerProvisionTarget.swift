@@ -553,11 +553,10 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
     /// - `WEBSUB_ENABLED` gates the feeds' rel="hub" (src/lib/feeds.ts); the hub needs its Queue.
     ///
     /// - Parameter afterProvisioning: Also counts a resource that ``provision(context:tool:)`` is
-    ///   about to create, for the build of the version that will use it. A Queue counts only when
-    ///   the owner has accepted the paid plan it needs, because provisioning stops there otherwise.
+    ///   about to create, for the build of the version that will use it.
     private func endpointFlags(afterProvisioning: Bool) -> [(key: String, live: Bool)] {
         func active(_ id: String) -> Bool { workers.contains { $0.id == id } }
-        func queue(_ name: String?) -> Bool { name != nil || (afterProvisioning && acknowledgesPaidPlan) }
+        func queue(_ name: String?) -> Bool { name != nil || afterProvisioning }
         let hasMicropubStorage = resources.d1DatabaseID != nil && resources.r2BucketName != nil
         return [
             ("WEBMENTION_RECEIVE_ENABLED", active(WorkerComposition.webmentionWorkerID) && queue(resources.queueName)),
