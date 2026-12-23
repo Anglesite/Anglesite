@@ -26,6 +26,9 @@ public struct SpawnSpec: Sendable, Codable, Equatable {
     public let stdinPipe: Bool
     /// Tag used by `LogCenter` when streaming stdout/stderr — e.g. `"container:<siteID>"`.
     public let logSource: String
+    /// When `true`, cancelling the task that awaits a one-shot run sends the child SIGTERM.
+    /// Otherwise the child runs to its end, which short commands and cleanup rely on.
+    public let terminatesOnCancel: Bool
 
     /// Memberwise creation. `logSource` is deliberately non-defaulted — every spawn must name a
     /// log tag, because subprocess output silently vanishing is the failure mode the "logs are
@@ -36,7 +39,8 @@ public struct SpawnSpec: Sendable, Codable, Equatable {
         environment: [String: String]? = nil,
         workingDirectory: URL? = nil,
         stdinPipe: Bool = false,
-        logSource: String
+        logSource: String,
+        terminatesOnCancel: Bool = false
     ) {
         self.executable = executable
         self.arguments = arguments
@@ -44,6 +48,7 @@ public struct SpawnSpec: Sendable, Codable, Equatable {
         self.workingDirectory = workingDirectory
         self.stdinPipe = stdinPipe
         self.logSource = logSource
+        self.terminatesOnCancel = terminatesOnCancel
     }
 }
 

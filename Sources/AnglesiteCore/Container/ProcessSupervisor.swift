@@ -211,6 +211,37 @@ public actor ProcessSupervisor {
     }
 
     /// Like ``run(source:executable:arguments:environment:currentDirectoryURL:logging:logCenter:)``,
+    /// for a command that can take minutes: cancelling the awaiting task sends the child SIGTERM,
+    /// and this still returns only after the child is gone and its output is logged. It returns
+    /// normally then, so check `Task.isCancelled` before reading anything into the exit code.
+    ///
+    /// - Parameters:
+    ///   - source: The `LogCenter` tag for this run's output.
+    ///   - executable: Absolute path to the binary.
+    ///   - arguments: Passed verbatim (no shell).
+    ///   - logCenter: Where the output (and the supervisor's marker lines) go.
+    /// - Returns: The captured output and exit code.
+    /// - Throws: ``SupervisorError/spawnFailed(underlying:)`` when the process can't be started.
+    public func runUntilCancelled(
+        source: String,
+        executable: URL,
+        arguments: [String] = [],
+        logCenter: LogCenter = .shared
+    ) async throws -> RunResult {
+        let spec = SpawnSpec(
+            executable: executable,
+            arguments: arguments,
+            environment: defaultEnvironment(),
+            logSource: source,
+            terminatesOnCancel: true
+        )
+        let backend = self.backend
+        return try await oneShot(spec, logging: .streamed, logCenter: logCenter) { spec, streamTarget in
+            try await backend.runOneShot(spec, logCenter: streamTarget)
+        }
+    }
+
+    /// Like ``run(source:executable:arguments:environment:currentDirectoryURL:logging:logCenter:)``,
     /// for a command that forks a daemon which outlives it — `podman run -d` leaves `conmon`
     /// behind, and `Foundation.Process`'s exit detection then hangs indefinitely on Linux (see
     /// `PodmanContainerControl.start`). The backend spawns with `posix_spawn`/`waitpid` and
