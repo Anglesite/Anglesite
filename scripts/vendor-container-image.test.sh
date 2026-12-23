@@ -49,7 +49,8 @@ log="$WORK/container.log"
 cat > "$stubs/container" <<STUB
 #!/usr/bin/env bash
 case "\$1" in
-    --version) echo "container CLI version \${STUB_CLI_VERSION:-1.7.1} (build: release, commit: 0000000)"; exit 0 ;;
+    --version) [[ -z "\${STUB_VERSION_FAILS:-}" ]] || exit 3
+        echo "container CLI version \${STUB_CLI_VERSION:-1.7.1} (build: release, commit: 0000000)"; exit 0 ;;
     system) exit 0 ;;
     build)
         ctx="\${!#}"
@@ -121,6 +122,15 @@ elif grep -q 'needs >= 1.7.1' "$out" && [[ ! -s "$log" ]] && ! grep -q Staging "
     pass "refuses container CLI 1.1.0 before staging or building"
 else
     fail "container CLI 1.1.0 failed for another reason:"; sed 's/^/  | /' "$out"
+fi
+
+if PATH="$stubs:$PATH" STUB_VERSION_FAILS=1 ANGLESITE_SIDECAR_SRC="$sidecar" \
+    bash "$root/scripts/vendor-container-image.sh" > "$out" 2>&1; then
+    fail "accepted a container CLI whose --version fails"
+elif grep -q 'an unknown version' "$out"; then
+    pass "explains a container CLI whose --version fails"
+else
+    fail "no explanation when container --version fails:"; sed 's/^/  | /' "$out"
 fi
 
 # --- One build at a time per checkout -----------------------------------------------------------

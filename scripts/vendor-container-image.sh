@@ -19,7 +19,7 @@ ensure_container_cli
 # of a staged file failed with "not found" (#2444). 1.7.1 is the oldest version verified to build
 # from the checkout; versions in between are untested.
 MIN_CONTAINER_CLI="1.7.1"
-CLI_VERSION="$(container --version | sed -nE 's/.*version ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p')"
+CLI_VERSION="$(container --version | sed -nE 's/.*version ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' || true)" # || true: report a failing CLI below
 if ! _version_ge "$CLI_VERSION" "$MIN_CONTAINER_CLI"; then
     echo "ERROR: 'container' CLI is ${CLI_VERSION:-an unknown version}, but this script needs >= $MIN_CONTAINER_CLI." >&2
     echo "       Update it from https://github.com/apple/container/releases and re-run." >&2

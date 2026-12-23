@@ -48,7 +48,8 @@ These apply to this section's two scripts only — `build-podman-image.sh` and
 `build-container-image.sh` (below) are not arm64/Apple-Silicon-only.
 
 - An Apple-Silicon Mac.
-- The Apple [`container`](https://github.com/apple/container) CLI, ≥ 1.7.1, on `PATH`.
+- The Apple [`container`](https://github.com/apple/container) CLI on `PATH`: ≥ 1.7.1
+  for the image script, ≥ 1.1 for the kernel + initfs script.
 - `ANGLESITE_SIDECAR_SRC` pointing at a checkout of the sibling
   [`Anglesite/anglesite-skills`](https://github.com/Anglesite/anglesite-skills) repo
   with a `server/index.mjs` and `package.json` — see [Worktrees and `ANGLESITE_SIDECAR_SRC`](#worktrees-and-anglesite_sidecar_src) below. `ANGLESITE_PLUGIN_SRC` is a legacy alias.
