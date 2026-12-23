@@ -86,7 +86,7 @@ struct AnglesiteTokenTemplateTests {
     /// Running a model needs no more than Read.
     @Test("Workers AI is requested with read access")
     func workersAIIsRequested() {
-        #expect(AnglesiteTokenTemplate.permissionGroups.contains { $0.key == "workers_ai" && $0.type == "read" })
+        #expect(AnglesiteTokenTemplate.permissionGroups.contains { $0.key == "ai" && $0.type == "read" })
         #expect(AnglesiteTokenTemplate.oauthScope.split(separator: " ").contains("ai.read"))
     }
 

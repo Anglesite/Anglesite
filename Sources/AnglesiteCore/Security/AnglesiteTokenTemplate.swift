@@ -59,9 +59,9 @@ public enum AnglesiteTokenTemplate {
         // Worker error reports (#2095): the Notifications webhook, alert policy and Workers Issues
         // automation. Verified Dec 17, 2026: the key fills in Observability: Edit on the live form.
         observabilityPermissionGroup,
-        // The assistant on Workers AI. Read is enough to run a model. The key follows the form's
-        // naming rule above but isn't checked on the live form yet.
-        ("workers_ai", "read"),
+        // The assistant on Workers AI. Read is enough to run a model. The key is `ai`, although the
+        // form shows "Workers AI": `workers_ai` fills in nothing. Checked on the live form Dec 22, 2026.
+        ("ai", "read"),
     ]
 
     /// The OAuth scope ID for each ``permissionGroups`` key. Cloudflare's OAuth scopes are a
@@ -98,7 +98,7 @@ public enum AnglesiteTokenTemplate {
         "registrar_domains": "registrar-domains.admin",
         "ai_search": "ai-search.write",
         "observability": "observability.write",
-        "workers_ai": "ai.read",
+        "ai": "ai.read",
     ]
 
     /// The Artifacts permission group (#1266) — deliberately **not** in ``permissionGroups`` yet.
