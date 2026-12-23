@@ -67,7 +67,9 @@ public struct ATProtoAuthServerMetadata: Equatable, Sendable {
 
     /// Finds the authorization server for the PDS at `pdsURL`.
     ///
-    /// - Parameter transport: `nil` means production, which never follows a redirect.
+    /// - Parameters:
+    ///   - pdsURL: The account's server, from its DID document.
+    ///   - transport: `nil` means production, which never follows a redirect.
     /// - Throws: ``ATProtoOAuthError/oauthUnsupported(_:)`` when the PDS or its authorization
     ///   server doesn't offer atproto OAuth, ``ATProtoOAuthError/network(_:)`` when either
     ///   couldn't be reached.

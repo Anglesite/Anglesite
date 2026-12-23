@@ -75,8 +75,12 @@ public enum CompletionNoticeBuilder {
     /// Builds the deploy notice. All three outcomes share one identifier (`deploy.<siteID>`) so
     /// a retry's result replaces the earlier banner instead of stacking next to it.
     ///
-    /// - Parameter skippedBluesky: Whether a successful publish left Bluesky out because the owner
-    ///   must sign in there again (#1485). The site itself is fine, so the notice stays a success.
+    /// - Parameters:
+    ///   - siteName: The site's display name, for the subtitle.
+    ///   - siteID: The site whose window a click on the notice opens.
+    ///   - outcome: How the publish ended.
+    ///   - skippedBluesky: Whether a successful publish left Bluesky out because the owner must
+    ///     sign in there again (#1485). The site itself is fine, so the notice stays a success.
     public static func deploy(
         siteName: String, siteID: String, outcome: DeployOutcome, skippedBluesky: Bool = false
     ) -> CompletionNotice {
