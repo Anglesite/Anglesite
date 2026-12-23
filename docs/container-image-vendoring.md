@@ -85,12 +85,14 @@ staged file failed with `not found` (#2444). If you see that error again, look a
 the size under `load build context`. `transferring context: 2B` under
 `load .dockerignore` is normal; it only means there is no `.dockerignore`.
 
-Don't run this script twice at once in the same checkout. Both runs stage into
-`Containers/anglesite-dev/` and write `Resources/container-image/image.tar`, so
-they delete each other's files and either can fail.
+Only one image build can run at a time in a checkout, because builds share the
+staged files and the output directory. A second run of this script or
+`build-podman-image.sh` stops with exit status 75 while the first holds
+`Containers/.anglesite-dev.lock`. If a killed run left the lock behind, the error
+prints the command that removes it. Separate worktrees don't block each other.
 
-`scripts/vendor-container-image.test.sh` checks the context, its cleanup and the
-version check with a stubbed `container` CLI.
+`scripts/vendor-container-image.test.sh` checks the context, its cleanup, the lock
+and the version check with a stubbed `container` CLI.
 
 ### 2. Vendor the kernel + initfs
 

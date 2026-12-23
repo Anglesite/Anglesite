@@ -3,8 +3,8 @@
 # Exercises vendor-container-image.sh's build-context handling without the Apple `container` CLI:
 # a stub `container` on PATH records the context `container build` gets and fakes `image save`.
 # Checks that the build runs from Containers/anglesite-dev itself, that it holds every staged file,
-# that the staged files are gone afterwards, and that a CLI too old to build from the checkout is
-# refused before anything is staged. Runs against a throwaway copy of the files the script needs,
+# that the staged files and the lock are gone afterwards, that a second run is refused while the
+# lock is held, and that a CLI too old to build from the checkout is refused before staging. Runs against a throwaway copy of the files the script needs,
 # never the real tree.
 #
 # It guards the mechanism only: it cannot show what the real builder reads or skips; only a real
@@ -54,6 +54,8 @@ case "\$1" in
     build)
         ctx="\${!#}"
         echo "context=\$ctx" >> "$log"
+        [[ -z "\${STUB_BUILD_FAILS:-}" ]] || exit 1
+        readlink "$root/Containers/.anglesite-dev.lock" > "$WORK/lock-during-build.txt"
         (cd "\$ctx" && find . -type f | sort) > "$WORK/all.txt"
         exit 0 ;;
     image)
@@ -119,6 +121,41 @@ elif grep -q 'needs >= 1.7.1' "$out" && [[ ! -s "$log" ]] && ! grep -q Staging "
     pass "refuses container CLI 1.1.0 before staging or building"
 else
     fail "container CLI 1.1.0 failed for another reason:"; sed 's/^/  | /' "$out"
+fi
+
+# --- One build at a time per checkout -----------------------------------------------------------
+lock="$root/Containers/.anglesite-dev.lock"
+if [[ -s "$WORK/lock-during-build.txt" && ! -L "$lock" ]]; then
+    pass "holds the lock during the build and releases it on exit"
+else
+    fail "lock not held during the build, or left behind"
+fi
+
+# run_locked <name> <holder pid> <message>: the lock is already taken, so the run must exit 75
+# without building, and leave the lock and the holder's staged files alone.
+run_locked() {
+    local status=0 staged="$root/Containers/anglesite-dev/hydrate.sh"
+    : > "$log"; ln -s "$2" "$lock"; echo holder > "$staged"
+    PATH="$stubs:$PATH" ANGLESITE_SIDECAR_SRC="$sidecar" \
+        bash "$root/scripts/vendor-container-image.sh" > "$out" 2>&1 || status=$?
+    if [[ $status -eq 75 && ! -s "$log" && "$(readlink "$lock")" == "$2" && "$(cat "$staged")" == holder ]] \
+        && grep -qF "$3" "$out"; then
+        pass "$1"
+    else
+        fail "$1: exit $status"; sed 's/^/  | /' "$out"
+    fi
+    rm -f "$lock" "$staged"
+}
+run_locked "refuses to run while another build holds the lock" "$$" "another image build (pid $$) is running"
+run_locked "explains how to remove a lock left by a dead run" "$(bash -c 'echo $$')" "rm '$lock'"
+
+if PATH="$stubs:$PATH" STUB_BUILD_FAILS=1 ANGLESITE_SIDECAR_SRC="$sidecar" \
+    bash "$root/scripts/vendor-container-image.sh" > "$out" 2>&1; then
+    fail "succeeded although the build failed"
+elif [[ -L "$lock" || -e "$root/Containers/anglesite-dev/hydrate.sh" ]]; then
+    fail "a failed build left the lock or staged files behind"
+else
+    pass "a failed build releases the lock and cleans up"
 fi
 
 [[ $failures -eq 0 ]] || { echo "$failures failure(s)"; exit 1; }

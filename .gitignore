@@ -83,6 +83,8 @@ Containers/anglesite-dev/mcp-sidecar/
 Containers/anglesite-dev/template/
 Containers/anglesite-dev/hydrate.sh
 Containers/anglesite-dev/install-sidecar-deps.sh
+# Lock held while an image build runs (scripts/lib/stage-dev-image-context.sh)
+Containers/.anglesite-dev.lock
 
 # Vendored Linux kernel binary (populated by scripts/vendor-container-kernel.sh)
 Resources/container-kernel/*

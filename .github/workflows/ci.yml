@@ -590,7 +590,7 @@ jobs:
         run: scripts/check-container-resources.test.sh
 
       # Stubs the Apple `container` CLI (and rsync), so vendor-container-image.sh's build
-      # context, its cleanup and its minimum CLI version are checked without a Mac.
+      # context, cleanup, lock and minimum CLI version are checked without a Mac.
       - name: Test vendor-container-image.sh build context
         run: scripts/vendor-container-image.test.sh
 
