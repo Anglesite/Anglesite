@@ -61,7 +61,8 @@ So to take v15, the format of the staged file must change from TOML to `cloudfla
    [cannot go back to `migrations`](https://developers.cloudflare.com/cf/wrangler/migrate/).
 6. **Plain sites stay on Wrangler.** The plain template is a static Astro build with no
    Cloudflare adapter, so v15 does not affect it. #2081 still tracks its move to `cf`.
-   _Amended 2026-12-22:_ plain sites move to `cf` too. See
+   _Amended 2026-12-22:_ plain sites move to `cf` too, and the Wrangler path for EmDash sites goes
+   away. See
    [`2026-12-22-plain-site-cf-migration-decision.md`](2026-12-22-plain-site-cf-migration-decision.md).
 
 ### Not chosen

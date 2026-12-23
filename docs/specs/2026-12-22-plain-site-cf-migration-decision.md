@@ -1,30 +1,50 @@
-# Plain sites move to `cloudflare.config.ts` and `cf`
+# All sites use `cf`: Anglesite drops Wrangler
 
 **Date:** 2026-12-22
 **Status:** current
 **Issue:** #2081 (amends D6 in [`2026-09-08-product-direction-review-decisions.md`](2026-09-08-product-direction-review-decisions.md))
 
-A *plain site* is a static Astro site, with or without the composed social Worker. EmDash sites are
-not in this record. They moved to `cloudflare.config.ts` and `cf` in December 2026
+A *plain site* is a static Astro site, with or without the composed social Worker. EmDash sites moved to `cloudflare.config.ts` and `cf` in December 2026
 ([`2026-12-16-emdash-cloudflare-config-decision.md`](2026-12-16-emdash-cloudflare-config-decision.md)).
-Item 6 of that record left plain sites on Wrangler. This record is about that item.
+Item 6 of that record left plain sites on Wrangler, and EmDash sites kept a Wrangler path for sites
+with older packages. This record ends both.
 
 ## Decision
 
-**Option A.** The owner chose it on 2026-12-22.
+The owner chose option A on 2026-12-22, and then: "We can drop support for wrangler altogether, no
+migration path needed."
 
-1. **The app-owned Worker config is `Config/cloudflare.config.ts` for all sites.** For plain sites it
-   replaces `Config/wrangler.toml`. The rest of D6 holds: the file is app-owned, it is not in the
-   site's repository, and the app stages a copy into the guest. The file holds data only, as in the
-   EmDash record.
-2. **Plain sites deploy and provision with `cf`.** This replaces item 6 of the EmDash record.
-3. **Wrangler stays as the bundler at first**, because it is the bundler that these sites use now. A
-   later PR can change to the Vite plugin.
-4. **The work starts after the open deploy PRs** (#2632, #2646, #2649) are on `main`, and ends before
-   June 2028.
+1. **The app-owned Worker config is `Config/cloudflare.config.ts` for all sites.** It replaces
+   `Config/wrangler.toml`. The rest of D6 holds: the file is app-owned, it is not in the site's
+   repository, and the app stages a copy into the guest. The file holds data only, as in the EmDash
+   record.
+2. **All sites build, deploy, provision and preview their Worker with `cf`.** This replaces item 6 of
+   the EmDash record.
+3. **Wrangler goes away completely.** The app and the templates do not run it, bundle with it or depend
+   on it. The Worker is bundled with `@cloudflare/vite-plugin` 2. This also removes the Wrangler path
+   that EmDash sites have.
+4. **There is no migration path.** The app does not convert old sites, does not pick a tool for each
+   site, and does not fall back to Wrangler. "What happens to sites that exist" gives the effect.
+5. **The work starts after the open deploy PRs** (#2632, #2646, #2649) are on `main`.
 
 This record changes no code. Until the slices below are on `main`, plain sites use `wrangler.toml` and
 Wrangler.
+
+### What happens to sites that exist
+
+- The app writes the config again at each publish, and it keeps the resource IDs in its settings
+  (`SiteSettings.provisionedWorkerResources`). So a site that was published before can usually publish
+  with `cf` with no conversion. We do not promise it or test for it.
+- A site with no `cf` package cannot publish. Dependency sync (#1108) adds the package when the site
+  opens. If it is still missing, the publish stops with the message that EmDash sites have now.
+- A site so old that only its `wrangler.toml` holds the resource IDs loses them. The app then tries to
+  make resources that exist, and the publish fails on the name.
+- A site with a Durable Object (ActivityPub, Solid pod, WebDAV) changes from `[[migrations]]` to
+  `exports` at its first publish with `cf`. The change
+  [moves no data](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/#migrate-from-the-legacy-migrations-flow),
+  but a rollback cannot cross a lifecycle change made with `exports`. Cloudflare does not say if the
+  first switch counts as one. So "go back to an earlier version" can be refused for a version from
+  before the switch.
 
 ## Facts
 
@@ -54,7 +74,7 @@ passed. Nothing was deployed, and the template's real Worker was not tried.
 | The same, with `@astrojs/cloudflare` 15 and `output: "static"` | **Fails at deploy.** The build leaves out the Worker code when every page is static. |
 | The same, with `output: "server"` | Works, but adds a KV binding (`SESSION`) and an Images binding that a plain site does not need. |
 | `cf build` in a small directory of its own that holds only the Worker's config and points to `../worker` and `../dist`, with Wrangler as the bundler | **Works.** `cf dev` works there too. |
-| The same directory, with `@cloudflare/vite-plugin` 2 as the bundler | **Works**, with no Wrangler package. |
+| The same directory, with `@cloudflare/vite-plugin` 2 as the bundler | **Works**, with no Wrangler package. `cf dev` works there too. **Chosen.** |
 | `cf deploy ./dist`, for a site with no Worker | **Works.** Cloudflare [refuses this form](https://developers.cloudflare.com/cf/projects/#deploy-a-static-assets-directory) when the config names a Worker entry file. |
 
 ## Options
@@ -75,17 +95,11 @@ What it gives:
 What it costs:
 
 - About five PRs (see "Consequences").
-- **"Go back to an earlier version" can lose reach on sites with a Durable Object** (ActivityPub,
-  Solid pod, WebDAV). `cf` uses `exports` in place of `[[migrations]]`. The change
-  [moves no data](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/#migrate-from-the-legacy-migrations-flow),
-  but a rollback cannot cross a lifecycle change made with `exports`. Cloudflare does not say if the
-  first switch counts as one. We must test this on a staging site first.
-- `wrangler.toml` is also the app's record of resource IDs. `SocialWorkerProvisionCommand` reads the
-  IDs back from its text. That record must move to JSON before the file can go.
-- With Wrangler as the bundler, `cf` needs a `wrangler.config.ts`, which Cloudflare calls
-  [experimental](https://developers.cloudflare.com/cf/projects/#how-cf-runs-your-project), and the
-  template keeps the `wrangler` package. The Vite plugin removes both, but it changes how the Worker is
-  bundled.
+- The Vite plugin bundles the Worker in another way than Wrangler does. The template's real Worker is
+  not tested with it yet. The template's `vitest.config.ts` already needs an alias for
+  `readable-stream`, which the Solid pod code uses and which Wrangler's bundler does not need. The
+  Vite build can need the same alias.
+- The effects on sites that exist, above.
 
 ### B. Keep `wrangler.toml` and Wrangler for plain sites for now (not chosen)
 
@@ -118,20 +132,16 @@ in another language that the D5 gate must also pin. The same reason holds here.
 Each slice is one PR that leaves `main` deployable.
 
 1. **Test pool.** Move the template to `@cloudflare/vitest-plugin`.
-2. **Record.** Keep the resource IDs in a JSON file in `Config/`, and read them from there.
-   `wrangler.toml` becomes output only.
-3. **Writer.** Let `CloudflareConfigScript` write a Worker with no entry file, and the assets settings
+2. **Writer.** Let `CloudflareConfigScript` write a Worker with no entry file, and the assets settings
    (`runWorkerFirst`). Write the file for plain sites, with snapshot tests. Nothing reads it yet.
-4. **Deploy and provisioning.** Add `cf` to the template. Stage the small directory. Use `cf` when the
-   site has it, and Wrangler when it does not, as EmDash sites do. Test the Durable Object switch and
-   "go back" on a staging site before any owner's site gets this slice. Check the pre-deploy gate, the
-   asset manifest and `DeployLogDigest` against `cf` output.
-5. **Local dev and the rest.** Replace the separate `wrangler dev` session with `cf dev` in the small
-   directory. Move the source upload and the newsletter guide. Then remove the Wrangler path for sites
-   that have `cf`.
-
-The four Workers in `Workers/` use `wrangler.jsonc` and are deployed by hand. They can move one at a
-time with `cf migrate`.
+3. **Deploy and provisioning.** Add `cf` and the Vite plugin to the template. Stage the small directory.
+   Deploy and provision with `cf`. Check the template's real Worker, the pre-deploy gate, the asset
+   manifest and `DeployLogDigest` against `cf` output, with one publish to a staging site.
+4. **Local dev and the last calls.** Replace the separate `wrangler dev` session with `cf dev` in the
+   small directory. Move the source upload and the newsletter guide.
+5. **Remove Wrangler.** Delete `wrangler.toml` and its readers and writers, the Wrangler branches for
+   EmDash sites, the adapter 14 path and the `wrangler` packages. Move the four Workers in `Workers/`,
+   which use `wrangler.jsonc`, to `cf`. #2081 closes with this slice.
 
 ## Subcommand table
 
@@ -161,4 +171,4 @@ is Cloudflare's [Wrangler to `cf` reference](https://developers.cloudflare.com/c
 
 Three calls build `npx wrangler …` outside `WranglerInvocation`, which #2081 says is the single place
 for it: the source upload (`DeployExecutor`), `secret put` (`ContainerCommandRunner`) and `wrangler dev`
-(`ContainerizationControl`). Move them there in slices 4 and 5.
+(`ContainerizationControl`). Slices 3 and 4 replace them.
