@@ -48,12 +48,14 @@ struct DeployExecutorSelectionTests {
             executor: executor
         )
         // The fake returns exit-0 + valid scan JSON for every step, so the full
-        // build→preflight→wrangler flow reaches all three exec() calls (wrangler then fails on the
-        // missing URL, but only AFTER routing). Asserting `== 3` proves every step routes through
-        // the container; step-argv ordering is covered by `allStepsRouteViaContainer`.
+        // build→preflight→wrangler flow reaches all three exec() calls, and the read of the
+        // published headers after them (#2601): wrangler exited 0, so the site is live even though
+        // its output has no URL. Asserting `== 4` proves every step routes through the container;
+        // step-argv ordering is covered by `allStepsRouteViaContainer`.
         _ = await cmd.deploy(siteID: "site-1", siteDirectory: tmpDir, configDirectory: TestSiteLayout.configDirectory(for: tmpDir))
         let calls = await fake.execCalls
-        #expect(calls.count == 3, "all three deploy steps must route through container control.exec()")
+        #expect(calls.count == 4, "all three deploy steps, then the headers read, must route through container control.exec()")
+        #expect(calls.last?.argv == ["cat", "dist/_headers"])
         #expect(calls.allSatisfy { $0.siteID == "site-1" })
     }
 
