@@ -28,7 +28,7 @@ final class DependencyUpdateModel: Identifiable {
     /// foreign dependency's peer range (#1440). The sheet then shows a single
     /// acknowledge button instead of Update/Skip.
     var isHeldBackOnly: Bool {
-        offers.updates.isEmpty && offers.additions.isEmpty && !offers.heldUpdates.isEmpty
+        offers.updates.isEmpty && offers.additions.isEmpty && offers.overrides.isEmpty && !offers.heldUpdates.isEmpty
     }
 }
 
