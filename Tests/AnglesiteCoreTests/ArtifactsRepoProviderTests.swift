@@ -163,22 +163,26 @@ import Testing
         #expect(error?.kind == kind)
     }
 
-    @Test("the snapshot publish undoes a repository it couldn't fill")
-    func snapshotFailureIsUndone() async throws {
+    @Test("the snapshot publish undoes a repository it couldn't fill, and says so when it can't", arguments: [
+        (202, RepoPublishFailureKind.notSent), (500, .createdNotPushed),
+    ])
+    func snapshotFailureIsUndone(deleteStatus: Int, kind: RepoPublishFailureKind) async throws {
         let source = try await makeRepo()
         let remote = try await makeBareRemote()
         let requests = Requests()
         let bootstrap = RepoBootstrap(
-            provider: SignedIn(provider(pushingTo: remote.absoluteString, requests: requests)), host: .cloudflareArtifacts,
+            provider: SignedIn(provider(pushingTo: remote.absoluteString, requests: requests, deleteStatus: deleteStatus)), host: .cloudflareArtifacts,
             run: { _, _, _ in .init(stdout: "", stderr: "", exitCode: 1) },
             gate: .passing,
             snapshots: .init(
                 detect: { _, _, _ in false }, prepare: { _, _, _ in .ready },
-                push: { _, _, _, _ in .failed(reason: "too big") }, currentBranch: { _ in "main" }))
+                push: { _, _, _, _ in .failed(reason: "too big") }, currentBranch: { _ in "draft" }))
         var events: [RepoBootstrap.Event] = []
         for await event in bootstrap.publish(siteID: "s", source: source, repoName: "Site", isPrivate: true, snapshot: true) { events.append(event) }
-        guard case .failed(let reason, .notSent)? = events.last else { Issue.record("got \(String(describing: events.last))"); return }
+        guard case .failed(let reason, let got)? = events.last else { Issue.record("got \(String(describing: events.last))"); return }
+        #expect(got == kind)
         #expect(reason.contains("too big"))
+        #expect(!reason.contains("Back Up"))
         #expect(requests.all.last == "DELETE repos/site")
         #expect(await bootstrap.remote(of: source) == nil)
     }
@@ -211,6 +215,18 @@ import Testing
         #expect(password(site.remoteURL, nil) == nil)
         #expect(password(other.remoteURL, secret) == nil)
         #expect(password("https://github.com/acme/site.git", secret) == "gh-token")
+        #expect(password("https://github.com/acme/artifacts.cloudflare.net.git", secret) == "gh-token")
+        // On Cloudflare's host but not a shape Anglesite made: neither token may go there.
+        let host = "\(Self.account).artifacts.cloudflare.net"
+        for url in [
+            "http://\(host)/git/anglesite/site.git", "https://\(host):8443/git/anglesite/site.git",
+            "https://\(host)/git/anglesite/more/site.git", "https://\(host.uppercased())./git/anglesite/site.git",
+            "https://x.\(host)/git/anglesite/site.git", "https://artifacts.cloudflare.net/git/anglesite/site.git",
+            "https://\(host)/git/anglesite/my site.git",
+        ] {
+            #expect(password(url, secret) == nil, "\(url)")
+            #expect(password(url, nil) == nil, "\(url)")
+        }
     }
 }
 #endif

@@ -6793,9 +6793,6 @@
     "Sign in again to save changes to this site's CMS." : {
 
     },
-    "Sign in to Cloudflare again in Settings, then try again." : {
-
-    },
     "Sign in to Cloudflare again, then try going back." : {
 
     },
@@ -6812,6 +6809,9 @@
 
     },
     "Sign in with this site's own IndieAuth server to enable editing it as a CMS from other devices." : {
+
+    },
+    "Sign out of Cloudflare in Settings, sign in again the next time you use Publish Site, then try again." : {
 
     },
     "Sign out of Cloudflare?" : {

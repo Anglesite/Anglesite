@@ -144,7 +144,7 @@ public struct SourcePublishGate: Sendable {
                 // #2389 (owner decision: fail closed) — what the backup copy already has decides
                 // which versions would be sent, so the check can't run without asking it.
                 await logCenter.append(source: source, stream: .stderr, text: "history check could not list origin: \(reason)")
-                return .error(reason: "Anglesite couldn't reach your backup copy to see what it already has. Check your internet connection and your GitHub sign-in, then try again.")
+                return .error(reason: "Anglesite couldn't reach your backup copy to see what it already has. Check your internet connection and your GitHub or Cloudflare sign-in, then try again.")
             }
         }
 

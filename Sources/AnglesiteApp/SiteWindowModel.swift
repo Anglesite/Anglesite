@@ -1460,6 +1460,12 @@ final class SiteWindowModel {
         await publish.refreshCloudflareOffer()
     }
 
+    /// The window came to the front: check again only if the offer isn't there yet.
+    func refreshCloudflareOfferIfMissing() async {
+        guard !deploy.isRunning else { return }
+        await publish.refreshCloudflareOfferIfMissing()
+    }
+
     /// Publish Site. While publishing is paused after going back to an earlier version, and the
     /// site's files hold newer work, it asks the same question as Resume Publishing first, so one
     /// click can't replace the version the owner went back to (#2486).

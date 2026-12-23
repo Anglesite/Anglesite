@@ -145,6 +145,13 @@ final class PublishModel {
         offersCloudflare = await cloudflareIsAvailable()
     }
 
+    /// The same check when the window comes to the front, so a Cloudflare sign-in made elsewhere (or
+    /// a connection that came back) brings the offer. Asks nothing once the offer is there.
+    func refreshCloudflareOfferIfMissing() async {
+        guard !offersCloudflare else { return }
+        await refreshCloudflareOffer()
+    }
+
     /// Toolbar and menu action. No-op if a publish is already running. `siteID` keys the source
     /// push gate's runtime lookup (#1959).
     func publish(siteID: String, source: URL, repoName: String, to destination: RepoHost = .github) {
@@ -276,8 +283,8 @@ final class PublishModel {
             switch event {
             case .progress(_, let message): phase = .running(milestone: message)
             case .needsAuth where request.destination == .cloudflareArtifacts:
-                // The GitHub sign-in below can't help here, and the offer was wrong: take it back.
-                offersCloudflare = false
+                // The GitHub sign-in below can't help here. The offer stays: the check also fails
+                // while Cloudflare can't be reached, and "try again" needs the menu item.
                 phase = .failed(CloudflareCopyFailure.failure(
                     reason: "Cloudflare didn't confirm that this sign-in can store a site.", kind: .noToken))
             case .needsAuth:

@@ -53,6 +53,18 @@ public struct ArtifactsRemote: Sendable, Equatable {
         return isAccountID(accountID) ? accountID : nil
     }
 
+    /// True when an http(s) `raw` points at Cloudflare Artifacts at all, in whatever shape. Wider
+    /// than `init(remoteURL:)` on purpose: it decides which hosts never get another host's token.
+    static func isArtifactsHost(ofRemoteURL raw: String) -> Bool {
+        let domain = String(hostSuffix.dropFirst())
+        guard var host = URLComponents(string: raw.trimmingCharacters(in: .whitespacesAndNewlines))?.host?.lowercased() else {
+            // Foundation can't read it but git might, so the safe answer is the wide one.
+            return raw.lowercased().contains(domain)
+        }
+        if host.hasSuffix(".") { host.removeLast() }
+        return host == domain || host.hasSuffix(hostSuffix)
+    }
+
     private static func isAccountID(_ value: String) -> Bool {
         value.utf8.count == 32 && value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
     }

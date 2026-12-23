@@ -271,7 +271,8 @@ public enum InProcessGit {
     /// libgit2 auth error. Shared by the push here and the snapshot backup (#2350).
     ///
     /// A Cloudflare Artifacts remote (#1266) uses only `artifacts`, the password made for that same
-    /// repository, and fails without one: the GitHub token never goes to Cloudflare.
+    /// repository, and fails without one: the GitHub token never goes to Cloudflare. That holds
+    /// for a URL on that host that `ArtifactsRemote` can't read, too.
     static func credentials(
         forRemoteURL remoteURL: String, tokenProvider: TokenProvider, artifacts: ArtifactsGitSecret? = nil
     ) -> Result<Credentials, CredentialFailure> {
@@ -284,6 +285,9 @@ public enum InProcessGit {
                 // Artifacts ignores the user name; git needs one.
                 .map { Credentials.plaintext(username: "x", password: $0) }
                 .mapError { CredentialFailure(text: $0.text) }
+        }
+        if ArtifactsRemote.isArtifactsHost(ofRemoteURL: remoteURL) {
+            return .failure(.init(text: "\(remoteURL) isn't a Cloudflare address Anglesite can use."))
         }
         let token: String?
         do {

@@ -338,10 +338,16 @@ public actor RepoBootstrap {
         // The repository now exists and `origin` points at it, so a second "Publish to GitHub"
         // reports it as published. Say how to send the site instead (#2384 review); Back Up
         // refuses `main`, so only suggest it elsewhere.
-        // A host whose empty repository can be taken back leaves nothing to finish (#1266).
+        // Cloudflare's empty repository is taken back, so nothing is left to finish; when that
+        // fails, `origin` is gone all the same and Back Up has nowhere to send it (#1266).
         func failure(_ reason: String) async -> RepoBootstrapError {
             if await provider.undoCreate(created, source: source) {
                 return RepoBootstrapError(reason: "Couldn't send the site: \(reason)", kind: .notSent)
+            }
+            if host == .cloudflareArtifacts {
+                return RepoBootstrapError(
+                    reason: "Created \(created.url.absoluteString), but couldn't send the site: \(reason)",
+                    kind: .createdNotPushed)
             }
             let next = branch == "main" ? "" : " Back Up sends it there."
             return RepoBootstrapError(

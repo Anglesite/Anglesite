@@ -44,7 +44,7 @@ enum CloudflareCopyFailure {
             summary = OwnerPhrasing.compose(
                 happened: String(localized: "Your Cloudflare sign-in can't store this site."),
                 safe: nothingSent,
-                next: String(localized: "Sign in to Cloudflare again in Settings, then try again."))
+                next: String(localized: "Sign out of Cloudflare in Settings, sign in again the next time you use Publish Site, then try again."))
         case .mayHaveCreated:
             // No "nothing was sent": an empty copy may exist. A retry picks another name, so
             // there is nothing for the owner to clean up first.
