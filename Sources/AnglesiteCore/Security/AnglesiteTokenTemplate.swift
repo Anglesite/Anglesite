@@ -62,6 +62,9 @@ public enum AnglesiteTokenTemplate {
         observabilityPermissionGroup,
         // Keep a Copy on Cloudflare (#1266).
         artifactsPermissionGroup,
+        // The assistant on Workers AI. Read is enough to run a model. The key is `ai`, although the
+        // form shows "Workers AI": `workers_ai` fills in nothing. Checked on the live form Dec 22, 2026.
+        ("ai", "read"),
     ]
 
     /// The OAuth scope ID for each ``permissionGroups`` key. Cloudflare's OAuth scopes are a
@@ -99,6 +102,7 @@ public enum AnglesiteTokenTemplate {
         "ai_search": "ai-search.write",
         "observability": "observability.write",
         "artifacts": "artifacts.write",
+        "ai": "ai.read",
     ]
 
     /// The Artifacts permission group (#1266), for keeping a copy of a site in the owner's

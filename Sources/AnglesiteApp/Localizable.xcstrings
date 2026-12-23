@@ -53,13 +53,19 @@
         }
       }
     },
+    "%@ already has its own rule in your Cloudflare account. Choose another address, or change that rule in Cloudflare." : {
+
+    },
+    "%@ already moved to another account." : {
+
+    },
+    "%@ isn't confirmed yet. Open the link in Cloudflare's email, then choose Check Again." : {
+
+    },
     "%@ Replaces “%@”." : {
 
     },
     "%@ already has a redirect." : {
-
-    },
-    "%@ already moved to another account." : {
 
     },
     "%@ already permits this use. Crawlers reading both your license and these signals will see them disagree." : {
@@ -351,6 +357,12 @@
     "A BCP 47 language tag, e.g. \"en\", \"fr-CA\", \"es\". Screen readers and search engines use this to pronounce and index your content correctly." : {
 
     },
+    "A mailbox service, such as iCloud+ or Fastmail, keeps this mail apart and lets you reply from your new address. Most of them cost money each month." : {
+
+    },
+    "A new handle can take a few minutes. Wait, then publish again." : {
+
+    },
     "A Social Security number" : {
 
     },
@@ -382,9 +394,6 @@
 
     },
     "A link that opens in a new tab could let the other site change your page." : {
-
-    },
-    "A new handle can take a few minutes. Wait, then publish again." : {
 
     },
     "A page for this variant is already in your site." : {
@@ -773,6 +782,12 @@
 
     },
     "Anglesite can't read this sign-in" : {
+
+    },
+    "Anglesite couldn't finish forwarding for %@." : {
+
+    },
+    "Anglesite couldn't update your SPF record, so some forwarded mail may go to spam." : {
 
     },
     "Anglesite Debug" : {
@@ -1624,7 +1639,7 @@
     "Anglesite uses this access to keep your website's files on GitHub: it creates a private repository for the site, saves each change there, publishes it with GitHub Pages when you choose that, and shows GitHub's security reports for it. GitHub asks for access to all your repositories so Anglesite can create new ones for your sites; Anglesite only changes the repositories it creates. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ Advanced ▸ Credentials." : {
 
     },
-    "Anglesite uses this access to put your website online, connect its address and email, protect it, show its visitor numbers, report its errors, and keep a copy of its files in your Cloudflare account when you ask for one. Anglesite buys nothing unless you approve the price first. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ Advanced ▸ Credentials." : {
+    "Anglesite uses this access to put your website online, connect its address and email, protect it, show its visitor numbers, report its errors, keep a copy of its files in your Cloudflare account when you ask for one, and run the assistant on Cloudflare if you choose that model. Anglesite buys nothing unless you approve the price first. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ Advanced ▸ Credentials." : {
 
     },
     "Anglesite will no longer be able to publish your sites, manage their addresses and email, or back up a site kept on Cloudflare until you sign in to Cloudflare again." : {
@@ -2106,10 +2121,25 @@
     "Check your internet connection, then try again. If it stops again, your site may be too big: a free Cloudflare account has room for 32 MB for each site and 100 MB in total. GitHub, under Other Options, has more room." : {
 
     },
+    "Choose a mailbox at another address. Mail can't be forwarded to the same domain." : {
+
+    },
+    "Choose a Mailbox Service…" : {
+
+    },
     "Click Save again to finish." : {
 
     },
+    "Cloudflare sent an email to %@." : {
+
+    },
     "CMS Mode Not Available" : {
+
+    },
+    "Cloudflare Workers AI" : {
+
+    },
+    "Cloudflare's assistant is busy." : {
 
     },
     "Campaign" : {
@@ -3849,6 +3879,9 @@
     "Finish Email Setup…" : {
 
     },
+    "Finish Later" : {
+
+    },
     "Finish setting up billing for %@ in the Cloudflare dashboard, then come back and try again." : {
 
     },
@@ -3927,10 +3960,19 @@
     "Forward" : {
 
     },
+    "Forward its mail to" : {
+
+    },
+    "Forward My Mail" : {
+
+    },
     "Forward to Anglesite" : {
 
     },
     "Forward to email" : {
+
+    },
+    "Forwarding is free with your Cloudflare account. Cloudflare emails this mailbox once, to confirm that it's yours." : {
 
     },
     "Found something worth sharing? Press ⇧⌘L to save it as a link post." : {
@@ -4185,6 +4227,9 @@
     "I already own a domain" : {
 
     },
+    "I want a separate mailbox" : {
+
+    },
     "Icons" : {
 
     },
@@ -4195,6 +4240,9 @@
 
     },
     "If you cancel it later, your followers don't come back to your old account." : {
+
+    },
+    "If you don't see the email, look in your spam folder." : {
 
     },
     "If you leave, the changes that couldn't be saved are lost. %@" : {
@@ -4383,6 +4431,9 @@
     "It also runs JavaScript in the visitor's browser, which can take longer on an older phone." : {
 
     },
+    "It can take a few minutes to start. Send a message from another mailbox to test it." : {
+
+    },
     "It contains something that looks like a password or access key." : {
 
     },
@@ -4417,6 +4468,9 @@
 
     },
     "It shows something meant only for your contacts." : {
+
+    },
+    "It starts again at midnight UTC. Until then, you can choose another model in Settings." : {
 
     },
     "It stays where it is. Show Details has the address." : {
@@ -4739,6 +4793,29 @@
 
     },
     "Lower numbers are preferred mail servers, e.g. 10." : {
+
+    },
+    "Mail to %@ goes to %@ now, so Anglesite changed nothing. To forward it instead, first remove that service's mail servers (MX records) in Manage Domain." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Mail to %1$@ goes to %2$@ now, so Anglesite changed nothing. To forward it instead, first remove that service's mail servers (MX records) in Manage Domain."
+          }
+        }
+      }
+    },
+    "Mail to %@ now goes to %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Mail to %1$@ now goes to %2$@."
+          }
+        }
+      }
+    },
+    "Mailbox" : {
 
     },
     "MCP port" : {
@@ -5497,6 +5574,12 @@
     "Open System Settings" : {
 
     },
+    "Open the link in Cloudflare's email, then open Email Setup to finish." : {
+
+    },
+    "Open the link in that email, then choose Check Again. Forwarding starts after that." : {
+
+    },
     "Open Website Anyway" : {
 
     },
@@ -5602,10 +5685,16 @@
     "Other Mac" : {
 
     },
+    "Other Models" : {
+
+    },
     "Other Options" : {
 
     },
     "Other servers can't find %@ yet." : {
+
+    },
+    "Other Services" : {
 
     },
     "Others will be able to join and post to it from any fediverse account." : {
@@ -6505,6 +6594,9 @@
     "Runs one read-only check of the live preview in Safari — console errors, failed network requests, a page-content summary, and a screenshot. It never changes your site." : {
 
     },
+    "See Workers AI Prices" : {
+
+    },
     "Runtime host" : {
 
     },
@@ -6512,6 +6604,9 @@
 
     },
     "SEO" : {
+
+    },
+    "Setting up forwarding…" : {
 
     },
     "Shadows" : {
@@ -8153,6 +8248,12 @@
     "Type the name your provider shows for this record, for example zmail or sig1._domainkey." : {
 
     },
+    "Type the whole address of the mailbox that gets the mail, for example you@icloud.com." : {
+
+    },
+    "Type your site's own address after the @, for example example.com." : {
+
+    },
     "Typography" : {
 
     },
@@ -8165,7 +8266,13 @@
     "Use a design file" : {
 
     },
+    "Use a model from another company, one you run yourself, or an agent." : {
+
+    },
     "Use GitHub Instead…" : {
+
+    },
+    "Use only letters, numbers, dots and dashes before the @, for example hello." : {
 
     },
     "UTM Codes" : {
@@ -8531,6 +8638,9 @@
     "When you have these values, open Set Up Business Email again. Anglesite adds only what is new." : {
 
     },
+    "When you reply, people see this mailbox's address, not your new one." : {
+
+    },
     "When your Bluesky account is connected, Anglesite also publishes each post as a Standard.site record in your own account. That gives your posts richer preview cards on Bluesky and makes them discoverable by independent Atmosphere search tools, without changing where your site is hosted." : {
 
     },
@@ -8547,6 +8657,9 @@
 
     },
     "While Custom Endpoint is the active model, your chat messages, the recent conversation, and the text of the page you're editing are sent to this server with every request — they leave this Mac unless the server is one you run here. Choose a provider you trust with your site's content." : {
+
+    },
+    "While Workers AI is the active model, your chat messages, the recent conversation, and the text of the page you're editing leave this Mac and go to Cloudflare with every request." : {
 
     },
     "While you're signed in, Anglesite uses the sign-in, not the personal access token below." : {
@@ -8571,6 +8684,9 @@
 
     },
     "Words or phrases to avoid" : {
+
+    },
+    "Workers AI uses your Cloudflare sign-in and includes a free amount each day. On Cloudflare's free plan, the assistant stops when that is used up and starts again the next day. On the Workers Paid plan, Cloudflare then charges $0.011 for each 1,000 neurons, its unit of use." : {
 
     },
     "Workers Paid" : {
@@ -8667,6 +8783,9 @@
 
     },
     "You signed in to another account than “%@”." : {
+
+    },
+    "You've used today's free Workers AI amount." : {
 
     },
     "Your account has moved." : {
@@ -8814,6 +8933,9 @@
     "Your live site doesn't recognize this Mac." : {
 
     },
+    "Your new address" : {
+
+    },
     "Your old SPF record couldn't be removed, so mail from your domain may go to spam. Open Set Up Business Email again to finish." : {
 
     },
@@ -8835,6 +8957,9 @@
     "Your old account" : {
 
     },
+    "your old account" : {
+
+    },
     "Your old account hasn't moved, and your followers are safe." : {
 
     },
@@ -8842,9 +8967,6 @@
 
     },
     "Your old server doesn't answer." : {
-
-    },
-    "your old account" : {
 
     },
     "Your other DNS records are unchanged." : {

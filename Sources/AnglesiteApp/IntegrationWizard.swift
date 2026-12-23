@@ -6,6 +6,8 @@ struct IntegrationWizard: View {
     @Bindable var model: IntegrationWizardModel
     let onClose: () -> Void
     @State private var showingAddStore = false
+    /// `nil` until the owner opens or closes the group: then it is open when it holds the choice.
+    @State private var showsOtherProviders: Bool?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -44,13 +46,13 @@ struct IntegrationWizard: View {
             }
             .buttonStyle(.plain)
             Divider()
-            List(model.descriptorsForPicker, id: \.id,
-                 selection: Binding(get: { model.selectedID }, set: { model.selectedID = $0 })) { d in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(d.displayName).font(.headline)
-                    Text(d.summary).font(.caption).foregroundStyle(.secondary)
+            List(selection: Binding(get: { model.selectedID }, set: { model.selectedID = $0 })) {
+                ForEach(model.descriptorsForPicker, id: \.id) { integrationRow($0) }
+                if !model.advancedDescriptorsForPicker.isEmpty {
+                    DisclosureGroup("Other Services") {
+                        ForEach(model.advancedDescriptorsForPicker, id: \.id) { integrationRow($0) }
+                    }
                 }
-                .padding(.vertical, 4)
             }
         }
         .sheet(isPresented: $showingAddStore) {
@@ -61,33 +63,74 @@ struct IntegrationWizard: View {
         }
     }
 
+    private func integrationRow(_ d: IntegrationDescriptor) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(d.displayName).font(.headline)
+            Text(d.summary).font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, 4)
+        .tag(Optional(d.id))
+    }
+
     private var pickProvider: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Choose a provider").font(.headline).padding(.horizontal)
-            Picker("Provider", selection: Binding(
-                get: { model.answers["provider"] ?? "" },
-                set: { model.answers["provider"] = $0 })) {
-                ForEach(model.descriptor?.providers ?? [], id: \.id) { provider in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(provider.displayName)
-                        if let note = provider.note {
-                            Text(note).font(.caption).foregroundStyle(.secondary)
-                        }
+        let providers = model.descriptor?.providers ?? []
+        let others = providers.filter(\.isAdvanced)
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Choose a provider").font(.headline)
+                providerPicker("Provider", providers.filter { !$0.isAdvanced })
+                if !others.isEmpty {
+                    DisclosureGroup("Other Services", isExpanded: Binding(
+                        get: { showsOtherProviders ?? others.contains { $0.id == model.answers["provider"] } },
+                        set: { showsOtherProviders = $0 }
+                    )) {
+                        providerPicker("Other Services", others)
+                            .labelsHidden()
+                            .padding(.top, 4)
                     }
-                    .tag(provider.id)
                 }
             }
-            .pickerStyle(.inline)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal)
-            Spacer()
+            .padding(.vertical, 16)
         }
-        .padding(.top, 16)
+    }
+
+    /// Radio buttons for `providers`. Two of these share one answer, so choosing in one clears the
+    /// other.
+    private func providerPicker(_ title: LocalizedStringKey, _ providers: [Provider]) -> some View {
+        Picker(title, selection: Binding(
+            get: { model.answers["provider"] ?? "" },
+            set: { model.answers["provider"] = $0 })) {
+            ForEach(providers, id: \.id) { provider in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(provider.displayName)
+                    if let note = provider.note {
+                        Text(note).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .tag(provider.id)
+            }
+        }
+        .pickerStyle(.inline)
     }
 
     private var fields: some View {
-        Form {
-            ForEach(model.visibleFields) { field in
+        let others = model.visibleFields.filter(\.isAdvanced)
+        return Form {
+            ForEach(model.visibleFields.filter { !$0.isAdvanced }) { field in
                 fieldRow(field)
+            }
+            if !others.isEmpty {
+                DisclosureGroup("Other Services") {
+                    ForEach(others) { field in
+                        fieldRow(field)
+                        if let help = field.help {
+                            Text(help).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
             }
         }
         .formStyle(.grouped)

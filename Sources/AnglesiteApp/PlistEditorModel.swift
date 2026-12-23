@@ -1769,12 +1769,13 @@ final class PlistEditorModel {
                 error: error)
             return
         }
-        guard let token, !token.isEmpty else {
+        switch await InboxCaptureAccess.check(token: token, prober: capabilityProber) {
+        case .allowed:
+            break
+        case .notSignedIn:
             inboxCaptureFailure = OwnerFacingCopy.failure(CloudflareTokenMessage.notFoundWithHint)
             return
-        }
-        let capabilities = await capabilityProber.probe(token: token, zoneID: nil)
-        guard capabilities.contains(.kv) else {
+        case .notAllowed, .unknown:
             inboxCaptureFailure = OwnerFacingCopy.failure(String(localized: "Your Cloudflare sign-in doesn't allow Anglesite to store messages. Sign in again in Settings, then try again."))
             return
         }

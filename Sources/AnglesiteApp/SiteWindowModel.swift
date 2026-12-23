@@ -1220,8 +1220,10 @@ final class SiteWindowModel {
     /// otherwise (the wizard itself doesn't require the site to be attached to a domain yet).
     func presentEmailSetup() {
         guard emailSetupModel == nil, let site else { return }
-        let hostname = try? DomainConfigStore(sourceDirectory: site.sourceDirectory).load().domain?.hostname
-        emailSetupModel = EmailSetupModel(siteID: site.id, sourceDirectory: site.sourceDirectory, domain: hostname ?? "")
+        let config = try? DomainConfigStore(sourceDirectory: site.sourceDirectory).load()
+        emailSetupModel = EmailSetupModel(
+            siteID: site.id, sourceDirectory: site.sourceDirectory, configDirectory: site.configDirectory,
+            domain: config?.domain?.hostname ?? "", currentProvider: config?.email?.provider)
     }
 
     var canOpenExperimentStats: Bool { site != nil }

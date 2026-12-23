@@ -82,6 +82,14 @@ struct AnglesiteTokenTemplateTests {
         #expect(Set(AnglesiteTokenTemplate.oauthScopeIDs.keys) == Set(keys).subtracting(["page_shield"]))
     }
 
+    /// The ID was copied from Cloudflare's scope list on Dec 22, 2026 (named Workers AI Read there).
+    /// Running a model needs no more than Read.
+    @Test("Workers AI is requested with read access")
+    func workersAIIsRequested() {
+        #expect(AnglesiteTokenTemplate.permissionGroups.contains { $0.key == "ai" && $0.type == "read" })
+        #expect(AnglesiteTokenTemplate.oauthScope.split(separator: " ").contains("ai.read"))
+    }
+
     /// #1266: the registered OAuth client allows `artifacts.write`, and the live token form fills in
     /// the key, so both the token and sign-in request it.
     @Test("artifactsPermissionGroup is in the token template and the OAuth scope")
