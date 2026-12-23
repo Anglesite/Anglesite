@@ -47,10 +47,10 @@ public enum DependencySyncChecker {
         // tracked by the template) may pin a peer range a template bump would violate —
         // e.g. an imported site's own @astrojs/cloudflare requiring the astro major the
         // template just moved past. Such a bump is held for the owner, not auto-offered.
+        let untrackedNames = Set(siteDeps.keys).subtracting(templateDeps.keys)
         var allowed: [DependencyUpdateOffer] = []
         var held: [DependencyHeldUpdate] = []
         if !offers.updates.isEmpty {
-            let untrackedNames = Set(siteDeps.keys).subtracting(templateDeps.keys)
             let foreignPeers = DependencyPeerCheck.foreignPeerRequirements(
                 sourceDirectory: sourceDirectory, untrackedDependencyNames: untrackedNames)
             (allowed, held) = DependencyPeerCheck.partition(
@@ -58,7 +58,10 @@ public enum DependencySyncChecker {
         }
         let overrides = overrideOffers(
             sitePackageText: sitePackageText, templatePackageText: templatePackageText, baseline: baseline,
-            updates: allowed, additions: offers.additions, sourceDirectory: sourceDirectory)
+            updates: allowed, additions: offers.additions,
+            foreignRequirements: DependencyPeerCheck.foreignRequirements(
+                sourceDirectory: sourceDirectory, untrackedDependencyNames: untrackedNames,
+                trackedDependencyNames: Set(templateDeps.keys)))
         return DependencySyncOffers(
             updates: allowed, additions: offers.additions, heldUpdates: held, overrides: overrides)
     }
@@ -71,7 +74,7 @@ public enum DependencySyncChecker {
         baseline: [String: String]?,
         updates: [DependencyUpdateOffer],
         additions: [DependencyAdditionOffer],
-        sourceDirectory: URL
+        foreignRequirements: [String: [String]]
     ) -> [DependencyOverrideOffer] {
         guard let template = try? PackageJSONDependencies.extractOverrides(from: templatePackageText), !template.isEmpty,
               let site = try? PackageJSONDependencies.extractOverrides(from: sitePackageText),
@@ -81,6 +84,6 @@ public enum DependencySyncChecker {
         for offer in updates { declaredRanges[offer.name] = offer.offeredRange }
         return DependencySync.overrideAdditions(
             site: site, baseline: baseline, template: template, declaredRanges: declaredRanges,
-            lockedRequirements: DependencyPeerCheck.lockedRequirements(sourceDirectory: sourceDirectory))
+            foreignRequirements: foreignRequirements)
     }
 }

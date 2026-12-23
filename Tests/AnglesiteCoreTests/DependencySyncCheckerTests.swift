@@ -271,27 +271,62 @@ import Foundation
         #expect(!offers.isEmpty)
     }
 
-    @Test func keepsOutAnOverrideThatWouldBreakAnInstalledPackage() throws {
-        let (source, config) = try makeSite(
-            siteConfig: nil,
+    private func overrideKeys(packageJSON: String, lockedPackages: String, template: String) throws -> [String] {
+        let (source, config) = try makeSite(siteConfig: nil, packageJSON: packageJSON, baseline: nil)
+        try writeFile(
+            "{ \"lockfileVersion\": 3, \"packages\": { \(lockedPackages) } }",
+            to: source.appendingPathComponent("package-lock.json"))
+        return DependencySyncChecker.check(
+            sourceDirectory: source, configDirectory: config,
+            templateDirectory: try makeTemplate(packageJSON: template), runningAppVersion: "1.4.0"
+        ).overrides.map(\.key)
+    }
+
+    private static let zodTemplate = """
+    { "dependencies": { "astro": "^7.5.1" }, "overrides": { "zod": "^4.6.6", "ws@8": "^8.23.1" } }
+    """
+
+    /// npm applies a root override to every kind of requirement, and reports no error when it
+    /// gives a peer the wrong major version.
+    @Test(arguments: ["dependencies", "peerDependencies", "optionalDependencies"])
+    func keepsOutAnOverrideThatWouldBreakTheSitesOwnDependency(section: String) throws {
+        #expect(try overrideKeys(
             packageJSON: """
             { "dependencies": { "astro": "^7.5.1", "old-plugin": "^1.0.0" } }
             """,
-            baseline: nil)
-        try writeFile("""
-        {
-          "lockfileVersion": 3,
-          "packages": {
-            "": { "dependencies": { "astro": "^7.5.1", "old-plugin": "^1.0.0" } },
-            "node_modules/old-plugin": { "version": "1.0.0", "dependencies": { "zod": "^3.25.0" } }
-          }
-        }
-        """, to: source.appendingPathComponent("package-lock.json"))
-        let template = try makeTemplate(packageJSON: """
-        { "dependencies": { "astro": "^7.5.1" }, "overrides": { "zod": "^4.6.6", "ws@8": "^8.23.1" } }
-        """)
-        let offers = DependencySyncChecker.check(
-            sourceDirectory: source, configDirectory: config, templateDirectory: template, runningAppVersion: "1.4.0")
-        #expect(offers.overrides.map(\.key) == ["ws@8"])
+            lockedPackages: """
+            "node_modules/old-plugin": { "\(section)": { "zod": "^3.25.0" } }
+            """,
+            template: Self.zodTemplate) == ["ws@8"])
+    }
+
+    /// `old-plugin` gets the `helper` nested in it, which needs `zod` 3, not the one at the top.
+    @Test func followsTheLockfileToWhatADependencyInstalls() throws {
+        #expect(try overrideKeys(
+            packageJSON: """
+            { "dependencies": { "astro": "^7.5.1", "old-plugin": "^1.0.0" } }
+            """,
+            lockedPackages: """
+            "node_modules/old-plugin": { "dependencies": { "@x/helper": "^1.0.0" } },
+            "node_modules/@x/helper": { "dependencies": { "zod": "^4.0.0" } },
+            "node_modules/old-plugin/node_modules/@x/helper": { "dependencies": { "leaf": "^1.0.0" } },
+            "node_modules/leaf": { "dependencies": { "zod": "^3.25.0", "old-plugin": "^1.0.0" } }
+            """,
+            template: Self.zodTemplate) == ["ws@8"])
+    }
+
+    /// The lockfile describes the site before this sync: Astro 5 needs `zod` 3, but the same
+    /// sync moves the site to Astro 7. A foreign package that has Astro as a peer changes nothing.
+    @Test func ignoresWhatThePackagesTheTemplateTracksNeededBefore() throws {
+        #expect(try overrideKeys(
+            packageJSON: """
+            { "dependencies": { "astro": "^5.18.2", "own-plugin": "^1.0.0" } }
+            """,
+            lockedPackages: """
+            "node_modules/astro": { "dependencies": { "zod": "^3.25.76", "zod-to-ts": "^1.2.0" } },
+            "node_modules/zod-to-ts": { "peerDependencies": { "zod": "^3" } },
+            "node_modules/own-plugin": { "peerDependencies": { "astro": ">=5" } }
+            """,
+            template: Self.zodTemplate) == ["ws@8", "zod"])
     }
 }

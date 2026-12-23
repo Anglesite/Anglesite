@@ -10,10 +10,10 @@ import Testing
         baseline: [String: String]? = nil,
         template: [String: DependencyOverride],
         declared: [String: String] = ["astro": "^7.5.1"],
-        locked: [String: [String]] = [:]
+        foreign: [String: [String]] = [:]
     ) -> [String] {
         DependencySync.overrideAdditions(
-            site: site, baseline: baseline, template: template, declaredRanges: declared, lockedRequirements: locked
+            site: site, baseline: baseline, template: template, declaredRanges: declared, foreignRequirements: foreign
         ).map(\.key)
     }
 
@@ -61,14 +61,25 @@ import Testing
         (["4.1.0"], true),
         (["^4.6.7"], true),
         ([">=3"], true),
+        (["^4.7.0"], true),
+        (["<4.5.0"], true),
+        (["<4.0.0"], false),
+        ([">=3 <4"], false),
         (["latest"], true),
         ([], true),
     ] as [([String], Bool)])
-    func neverMovesAnInstalledDependentToAnotherMajor(requirements: [String], offered: Bool) {
-        #expect(keys(template: ["zod": .range("^4.6.6")], locked: ["zod": requirements]) == (offered ? ["zod"] : []))
+    func neverMovesTheSitesOwnDependencyToAnotherMajor(requirements: [String], offered: Bool) {
+        #expect(keys(template: ["zod": .range("^4.6.6")], foreign: ["zod": requirements]) == (offered ? ["zod"] : []))
+    }
+
+    /// Below 1.0 each minor is a release line of its own, as it is for a caret range.
+    @Test func aZeroMinorCountsAsAMajor() {
+        let template: [String: DependencyOverride] = ["sharp": .range("^0.35.5")]
+        #expect(keys(template: template, foreign: ["sharp": ["^0.33.0"]]).isEmpty)
+        #expect(keys(template: template, foreign: ["sharp": ["0.35.1", ">=0.30.0", "0.x"]]) == ["sharp"])
     }
 
     @Test func aKeyWithASelectorOnlyConcernsTheVersionsItNames() {
-        #expect(keys(template: ["undici@7": .range("^7.30.1")], locked: ["undici": ["^8.0.0"]]) == ["undici@7"])
+        #expect(keys(template: ["undici@7": .range("^7.30.1")], foreign: ["undici": ["^8.0.0"]]) == ["undici@7"])
     }
 }

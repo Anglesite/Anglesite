@@ -54,7 +54,7 @@ public struct DependencyOverrideOffer: Sendable, Equatable {
     public let value: DependencyOverride
 
     /// Memberwise initializer — offers are normally produced by
-    /// ``DependencySync/overrideAdditions(site:baseline:template:declaredRanges:lockedRequirements:)``;
+    /// ``DependencySync/overrideAdditions(site:baseline:template:declaredRanges:foreignRequirements:)``;
     /// this exists so tests (and previews) can construct them directly.
     ///
     /// - Parameters:
@@ -87,7 +87,10 @@ extension DependencySync {
     /// - `baseline` shows the site had it before, so it was removed on purpose;
     /// - it refers (`$name`) to a package the site doesn't declare, or sets another range than the
     ///   site declares for the same package. npm refuses to install either (`EOVERRIDE`);
-    /// - it would move a package that something installed needs to another major version.
+    /// - it would move a package out of the release line that one of the site's own dependencies
+    ///   needs: `zod` 4 for a plugin that accepts only `zod` 3, or `sharp` 0.35 for one that needs
+    ///   0.33. The site keeps what it has now. Inside a line the override does apply: lifting an
+    ///   exact pin to a release with a security fix is what most of them are for.
     ///
     /// - Parameters:
     ///   - site: The site's current `overrides`.
@@ -95,15 +98,15 @@ extension DependencySync {
     ///   - template: The bundled template's `overrides`.
     ///   - declaredRanges: Every package the site declares itself, with its range, as it will be
     ///     *after* the offered bumps and additions.
-    ///   - lockedRequirements: Package name → the ranges the packages in the site's lockfile ask
-    ///     for, from ``DependencyPeerCheck/lockedRequirements(sourceDirectory:)``.
+    ///   - foreignRequirements: Package name → the ranges that the site's own dependencies ask for,
+    ///     from ``DependencyPeerCheck/foreignRequirements(sourceDirectory:untrackedDependencyNames:trackedDependencyNames:)``.
     /// - Returns: The overrides to add, sorted by key.
     public static func overrideAdditions(
         site: [String: DependencyOverride],
         baseline: [String: String]?,
         template: [String: DependencyOverride],
         declaredRanges: [String: String],
-        lockedRequirements: [String: [String]] = [:]
+        foreignRequirements: [String: [String]] = [:]
     ) -> [DependencyOverrideOffer] {
         // An entry that equals the template's own isn't a choice the owner made, so it doesn't
         // keep out a second template entry for the same package (`undici@7` beside `undici@6`).
@@ -120,24 +123,11 @@ extension DependencySync {
             if let range = value.ownRange, range != "$\(name)" {
                 if let declared = declaredRanges[name], declared != range { return nil }
                 // A key with a selector only ever matches the versions it names.
-                if key == name, movesToAnotherMajor(range, requirements: lockedRequirements[name] ?? []) { return nil }
+                if key == name, !(foreignRequirements[name] ?? []).allSatisfy({
+                    DependencyPeerCheck.acceptsReleaseLine(of: range, range: $0)
+                }) { return nil }
             }
             return offer
-        }
-    }
-
-    /// Whether forcing `range` gives at least one of `requirements` a major version it doesn't
-    /// accept. A difference inside the same major is what the template's overrides are for: they
-    /// lift an exact pin to a release with a security fix. Anything unparseable counts as
-    /// accepted, matching ``DependencyPeerCheck``'s "never guess".
-    private static func movesToAnotherMajor(_ range: String, requirements: [String]) -> Bool {
-        guard let major = DependencyVersionComparator.numericComponents(range)?.first else { return false }
-        return requirements.contains { requirement in
-            guard DependencyPeerCheck.offeredRangeSatisfies(range, peerRange: requirement) == false else { return false }
-            return requirement.components(separatedBy: "||").allSatisfy { alternative in
-                guard let required = DependencyVersionComparator.numericComponents(alternative)?.first else { return false }
-                return required != major
-            }
         }
     }
 }
