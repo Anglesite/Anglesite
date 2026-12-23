@@ -16,8 +16,8 @@ public enum AnglesiteTokenTemplate {
 
     /// Dashboard permission-group keys with their access level. Order is display order.
     ///
-    /// Every key was checked against the live token-creation form on Dec 18, 2026 (#2547), and
-    /// `artifacts` on Dec 22, 2026 (#1266): all 21 fill in. The dashboard matches a key to a
+    /// Every key was checked against the live token-creation form, and fills in: the first 20 on
+    /// Dec 18, 2026 (#2547), later ones on the date beside them. The dashboard matches a key to a
     /// permission group's label minus its access suffix (`email_routing_rule_write` →
     /// `email_routing_rule` + `edit`), and drops any other key quietly, so check a new key on the
     /// live form. Harden's Zstandard write targets the `http_response_compression` ruleset phase,
@@ -44,6 +44,11 @@ public enum AnglesiteTokenTemplate {
         ("zone_settings", "edit"),
         ("dns", "edit"),
         ("zone_waf", "edit"),
+        // Bot Fight Mode: `GET` and `PUT /zones/{id}/bot_management` accept no other permission.
+        // Checked on Dec 22, 2026: the key fills in Bot Management: Edit on the live form, and the
+        // registered OAuth client allows `bot-management.write`. A sign-in or token made before
+        // that doesn't have it until the owner connects Cloudflare again.
+        ("bot_management", "edit"),
         ("response_compression", "edit"),
         ("page_shield", "edit"),
         ("analytics", "read"),
@@ -60,7 +65,7 @@ public enum AnglesiteTokenTemplate {
         // Worker error reports (#2095): the Notifications webhook, alert policy and Workers Issues
         // automation. Verified Dec 17, 2026: the key fills in Observability: Edit on the live form.
         observabilityPermissionGroup,
-        // Keep a Copy on Cloudflare (#1266).
+        // Keep a Copy on Cloudflare (#1266). Checked on Dec 22, 2026.
         artifactsPermissionGroup,
         // The assistant on Workers AI. Read is enough to run a model. The key is `ai`, although the
         // form shows "Workers AI": `workers_ai` fills in nothing. Checked on the live form Dec 22, 2026.
@@ -92,6 +97,7 @@ public enum AnglesiteTokenTemplate {
         "zone_settings": "zone-settings.write",
         "dns": "dns.write",
         "zone_waf": "zone-waf.write",
+        "bot_management": "bot-management.write",
         "response_compression": "response-compression.write",
         "analytics": "analytics.read",
         "challenge_widgets": "challenge-widgets.write",
