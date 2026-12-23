@@ -139,6 +139,21 @@ struct MarkdownForAgentsCommandTests {
         writer.result = .failure(FakeError())
         let command = MarkdownForAgentsCommand(client: writer)
         let result = await command.apply(hostname: "example.com", siteDirectory: dir, configDirectory: dir, apiToken: "t")
-        #expect(result == .failed(hostname: "example.com"))
+        #expect(result == .failed(hostname: "example.com", enabling: true))
+    }
+
+    @Test("a failed opt-out reports which way the call went and writes no marker, so the next deploy retries")
+    func reportsFailedOptOut() async throws {
+        let dir = try makeSiteDir(config: "CF_MARKDOWN_FOR_AGENTS=example.com:on\n")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try await SiteConfigStore(configDirectory: dir).save(SiteSettings(markdownForAgentsDisabled: true))
+        let writer = FakeMarkdownWriter()
+        writer.result = .failure(FakeError())
+        let command = MarkdownForAgentsCommand(client: writer)
+        let result = await command.apply(hostname: "example.com", siteDirectory: dir, configDirectory: dir, apiToken: "t")
+        #expect(result == .failed(hostname: "example.com", enabling: false))
+        #expect(writer.calls.first?.enabled == false)
+        let config = try String(contentsOf: dir.appendingPathComponent(".site-config"), encoding: .utf8)
+        #expect(config.contains("CF_MARKDOWN_FOR_AGENTS=example.com:on"))
     }
 }

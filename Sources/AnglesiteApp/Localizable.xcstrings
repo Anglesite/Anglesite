@@ -8483,6 +8483,9 @@
     "Your site is published, but Anglesite couldn't turn on Markdown for Agents for %@. It needs a Cloudflare Pro plan or higher. If your plan has it, publish again." : {
 
     },
+    "Your site is published, but Anglesite couldn't turn off Markdown for Agents for %@. It may still be on. Publish again to retry." : {
+
+    },
     "Your site is showing the version from %@. New changes won't be published until you resume." : {
 
     },
