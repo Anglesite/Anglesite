@@ -8,11 +8,12 @@
 
 import { createMicropubStore, type PostRecord } from "@dwk/micropub";
 import { escapeHTML, extractMf2ContentString, extractMf2Photos } from "./render-utils.ts";
+import { isAllowedReader } from "./reader-identity.ts";
 import { readReaderSessionCookie, verifyReaderSessionToken } from "./reader-session.ts";
+import { READER_METADATA_PATH, verifyReaderBearer, type ReaderTokenEnv } from "./reader-token.ts";
 
 /** Bindings this module needs. */
-export interface GatedContentEnv {
-  readonly TOKEN_SIGNING_KEY: string;
+export interface GatedContentEnv extends ReaderTokenEnv {
   readonly MICROPUB_DB?: D1Database;
 }
 
@@ -37,15 +38,32 @@ export function looksLikePostPermalink(pathname: string): boolean {
   return false;
 }
 
-/** The verified, allowlisted reader's normalized identity, or `null` if there is no valid session. */
+/**
+ * The verified, allowlisted reader's normalized identity, or `null` if there is no valid session.
+ * The contact list is checked on every request, not only at sign-in, so removing a contact ends
+ * their browser's access as soon as the list is pushed, without waiting 30 days for the cookie to
+ * expire (#2637).
+ */
 export async function requireReaderSession(
   request: Request,
-  env: Pick<GatedContentEnv, "TOKEN_SIGNING_KEY">,
+  env: Pick<GatedContentEnv, "TOKEN_SIGNING_KEY" | "SOCIAL_KV">,
 ): Promise<string | null> {
   const cookie = readReaderSessionCookie(request);
   if (cookie === null) return null;
   const session = await verifyReaderSessionToken(cookie, env.TOKEN_SIGNING_KEY);
-  return session === null ? null : session.me;
+  if (session === null) return null;
+  // The session holds the contact-list form of the identity, which has no scheme.
+  return (await isAllowedReader(env, `https://${session.me}`)) ? session.me : null;
+}
+
+/**
+ * The reader's normalized identity from either credential: an app's Bearer token (#1571) or a
+ * browser's session cookie. A request that sends a token is judged on the token alone.
+ */
+export async function requireReader(request: Request, env: ReaderTokenEnv): Promise<string | null> {
+  return request.headers.has("Authorization")
+    ? verifyReaderBearer(request, env)
+    : requireReaderSession(request, env);
 }
 
 const GATED_HEADERS = {
@@ -64,6 +82,8 @@ const GATED_HEADERS = {
  * The one exception isn't a leak: the sign-in link echoes back the *requester's own* path (via
  * `?redirect=`) so a real person has a way to actually sign in and land back where they started —
  * that's the visitor's own input reflected to them, not new information about the site.
+ *
+ * The headers tell an app the same thing the link tells a person: where to sign in (#1571).
  */
 export function forbidden(request: Request): Response {
   const url = new URL(request.url);
@@ -75,7 +95,14 @@ export function forbidden(request: Request): Response {
 <p>This content is only available to the site owner's contacts.</p>
 <p><a href="/contacts/signin?redirect=${redirect}">Sign in with your site</a></p>
 </main></body></html>`;
-  return new Response(request.method === "HEAD" ? null : body, { status: 403, headers: GATED_HEADERS });
+  return new Response(request.method === "HEAD" ? null : body, {
+    status: 403,
+    headers: {
+      ...GATED_HEADERS,
+      "www-authenticate": 'Bearer scope="read"',
+      link: `<${url.origin}${READER_METADATA_PATH}>; rel="indieauth-metadata"`,
+    },
+  });
 }
 
 function mf2String(values: readonly unknown[] | undefined): string | undefined {
@@ -160,7 +187,7 @@ export async function handleGatedFallback(
   if (!looksLikePostPermalink(pathname)) return null;
   if (!env.MICROPUB_DB) return null;
 
-  const me = await requireReaderSession(request, env);
+  const me = await requireReader(request, env);
   if (me === null) return forbidden(request);
 
   const store = createMicropubStore({ MICROPUB_DB: env.MICROPUB_DB });
@@ -177,7 +204,7 @@ export async function handlePrivateFeed(request: Request, env: GatedContentEnv):
   if (!env.MICROPUB_DB) {
     return new Response("Private feed is not configured", { status: 503 });
   }
-  const me = await requireReaderSession(request, env);
+  const me = await requireReader(request, env);
   if (me === null) return forbidden(request);
 
   const store = createMicropubStore({ MICROPUB_DB: env.MICROPUB_DB });

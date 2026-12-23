@@ -156,7 +156,7 @@ public enum SecretAccounts {
 
     /// The AutoAuth token the Microsub reader presents when fetching a followed feed that gates
     /// its content behind IndieAuth (#1891 — storage slice 1 of #1571's outbound-authenticated-
-    /// fetch follow-up; no code path reads or writes this slot yet). Keyed by both the site doing
+    /// fetch follow-up). ``PrivateFeedSignIn`` writes it; nothing sends it to the reader yet. Keyed by both the site doing
     /// the following and the specific feed URL, so tokens for two different friends' feeds, or the
     /// same feed followed from two site packages, never collide. Distinct from
     /// ``indieAuthAccessToken(siteID:)``, which is the reader's own sign-in session with its

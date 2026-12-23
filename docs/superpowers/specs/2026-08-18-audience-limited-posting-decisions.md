@@ -1,6 +1,6 @@
 # Audience-limited posting — epic decision record (#963)
 
-**Status:** owner-approved decision set, 2026-08-18. Pre-implementation. §4 amended 2026-12-08 (#2349).
+**Status:** owner-approved decision set, 2026-08-18. Pre-implementation. §4 amended 2026-12-08 (#2349); §2.5 amended 2026-12-22 (#1571).
 **Issue:** [#963](https://github.com/Anglesite/Anglesite/issues/963).
 Related: #966 (contacts, shipped), #965 (follow approval, shipped), #72
 (git as source of truth), #369 (audience field), #365 (Microsub reader),
@@ -116,6 +116,10 @@ to its own follow-up issue**. This does not leave the reader blind in v1:
 because `bto` delivery ships (§2.4), a contact's restricted posts still reach
 us inbound via the fediverse inbox when they federate.
 
+> **Amended 2026-12-22 (owner decision of 2026-09-04 on #1571).** The deferral is lifted. #1571
+> does this in three slices. Slice 1 (token storage) is #1891, and slice 2 (the sign-in) is
+> [`2026-12-22-private-feed-sign-in-design.md`](2026-12-22-private-feed-sign-in-design.md).
+
 ### 2.6 `/inbox` submissions: email the owner, keep the git capture
 
 Reconciling #587 with the email-as-DM decision: the Worker **additionally
@@ -167,6 +171,6 @@ app/template-only and can land in parallel with the upstream work.
   > §2 are met (external audit, written spec with test vectors, namespace
   > governance). That design is the reference for its scope.
 - Groups/circles or per-post audiences (§2.2).
-- Authenticated outbound reader fetch (§2.5).
+- ~~Authenticated outbound reader fetch (§2.5).~~ In scope since 2026-09-04, see §2.5.
 - Any claim of W3C conformance for the restricted tier (2026-08-15
   decision).

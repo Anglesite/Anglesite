@@ -913,6 +913,9 @@
     "Anglesite couldn't confirm that Cloudflare deleted the record from %@." : {
 
     },
+    "Anglesite couldn't confirm that Cloudflare made a place for your site." : {
+
+    },
     "Anglesite couldn't confirm that Cloudflare saved your email protection records. Try again: Anglesite skips any record that is already there." : {
 
     },
@@ -1049,6 +1052,9 @@
 
     },
     "Anglesite couldn't join %@." : {
+
+    },
+    "Anglesite couldn't keep a copy of your site on Cloudflare." : {
 
     },
     "Anglesite couldn't leave %@." : {
@@ -1405,6 +1411,9 @@
     "Anglesite couldn't save your site's history before publishing." : {
 
     },
+    "Anglesite couldn't save your site's history first." : {
+
+    },
     "Anglesite couldn't save your site's history, because this Mac has no name and email set for it." : {
 
     },
@@ -1423,7 +1432,13 @@
     "Anglesite couldn't search your Contacts." : {
 
     },
-    "Anglesite couldn't send this site's changes to its online backup. Your site on this Mac is unchanged. Check your connection and GitHub sign-in, then try again." : {
+    "Anglesite couldn't send this site's changes to its online backup. Your site on this Mac is unchanged. Check your connection and your GitHub or Cloudflare sign-in, then try again." : {
+
+    },
+    "Anglesite couldn't send your site to Cloudflare, and an empty copy may still be there." : {
+
+    },
+    "Anglesite couldn't send your site to Cloudflare." : {
 
     },
     "Anglesite couldn't set up AI Search." : {
@@ -1537,13 +1552,16 @@
     "Anglesite stopped this publish, because your site has a private settings file that would go to GitHub." : {
 
     },
+    "Anglesite stopped, because your site has a private settings file that would go to Cloudflare." : {
+
+    },
     "Anglesite uses this access to keep your website's files on GitHub: it creates a private repository for the site, saves each change there, publishes it with GitHub Pages when you choose that, and shows GitHub's security reports for it. GitHub asks for access to all your repositories so Anglesite can create new ones for your sites; Anglesite only changes the repositories it creates. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ Advanced ▸ Credentials." : {
 
     },
-    "Anglesite uses this access to put your website online, connect its address and email, protect it, show its visitor numbers, report its errors, and run the assistant on Cloudflare if you choose that model. Anglesite buys nothing unless you approve the price first. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ Advanced ▸ Credentials." : {
+    "Anglesite uses this access to put your website online, connect its address and email, protect it, show its visitor numbers, report its errors, keep a copy of its files in your Cloudflare account when you ask for one, and run the assistant on Cloudflare if you choose that model. Anglesite buys nothing unless you approve the price first. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ Advanced ▸ Credentials." : {
 
     },
-    "Anglesite will no longer be able to publish your sites or manage their addresses and email until you sign in to Cloudflare again." : {
+    "Anglesite will no longer be able to publish your sites, manage their addresses and email, or back up a site kept on Cloudflare until you sign in to Cloudflare again." : {
 
     },
     "Anglesite will remove the Cloudflare sign-in saved on this Mac. Publishing still works while CLOUDFLARE_API_TOKEN is set in the environment Anglesite was opened from." : {
@@ -2013,16 +2031,22 @@
     "By default, Anglesite saves new and imported site packages to the Anglesite folder in iCloud Drive, falling back to `~/Sites/` when iCloud is unavailable. Override this for development or testing." : {
 
     },
+    "Check that the Cloudflare account allows Artifacts, or use GitHub under Other Options." : {
+
+    },
+    "Check your internet connection, then try again. If it stops again, your site may be too big: a free Cloudflare account has room for 32 MB for each site and 100 MB in total. GitHub, under Other Options, has more room." : {
+
+    },
     "Click Save again to finish." : {
+
+    },
+    "CMS Mode Not Available" : {
 
     },
     "Cloudflare Workers AI" : {
 
     },
     "Cloudflare's assistant is busy." : {
-
-    },
-    "CMS Mode Not Available" : {
 
     },
     "Campaign" : {
@@ -2561,6 +2585,9 @@
         }
       }
     },
+    "Cloudflare adds its rules above Anglesite's in robots.txt, and only when at least one of those actions blocks or disallows bots. If AI Training is set to Disallow above, choose Disallow for Training there too." : {
+
+    },
     "Cloudflare couldn't register %@." : {
 
     },
@@ -2588,10 +2615,10 @@
     "Cloudflare didn't finish the scan in time." : {
 
     },
-    "Cloudflare didn't make this change." : {
+    "Cloudflare didn't make a place for your site." : {
 
     },
-    "Cloudflare periodically updates this site's robots.txt with named-bot rules for the categories you choose there (Search, Agent, Training). Anglesite's own \"AI Answers\"/\"AI Training\" signals above still apply either way." : {
+    "Cloudflare didn't make this change." : {
 
     },
     "Cloudflare refused the request. Show Details has Cloudflare's reason." : {
@@ -2613,6 +2640,9 @@
 
     },
     "Cloudflare's Bot Preference Sync manages named-bot blocking for this site, but Anglesite can't find this site's address in your Cloudflare account. Check the address, or sign in to Cloudflare again in Settings." : {
+
+    },
+    "Cloudflare's Bot Preference Sync manages named-bot blocking for this site. It works only after you turn it on in the Cloudflare dashboard, and Anglesite doesn't check that for you." : {
 
     },
     "Cloudflare's Content Signals Policy states a usage preference per purpose in robots.txt. It's a signal that well-behaved crawlers honor, not an enforced block." : {
@@ -2846,6 +2876,9 @@
     "Copies %@ to the clipboard" : {
 
     },
+    "Copies of your sites" : {
+
+    },
     "Copy" : {
 
     },
@@ -3049,6 +3082,9 @@
 
     },
     "Couldn't finish setup" : {
+
+    },
+    "Couldn't keep a copy" : {
 
     },
     "Couldn't keep that version" : {
@@ -3514,9 +3550,6 @@
 
     },
     "Enable" : {
-
-    },
-    "Enable & Retry" : {
 
     },
     "Enable AI Search" : {
@@ -4170,6 +4203,9 @@
     "In Apple Business, set up email for your domain. Copy the SPF value, which starts with v=spf1." : {
 
     },
+    "In Cloudflare, look in Storage & databases, then Artifacts." : {
+
+    },
     "In Cloudflare, open this site's Issues page, choose Automations ▸ Add automation, set it to run after 1 occurrence, and pick Generic Webhook as the destination. Paste the address and secret below, then turn it on." : {
 
     },
@@ -4185,6 +4221,9 @@
     "In progress" : {
 
     },
+    "In the Cloudflare dashboard, go to Security ▸ Settings and filter by Bot traffic. Open AI Crawler and Agent access policies, choose an action for Search, Agents, and Training, turn on Enable Bot Preference Sync, and save." : {
+
+    },
     "In the Google Admin console, open Apps, then Google Workspace, then Gmail, then Authenticate email. Choose Generate new record, then copy the TXT record value. A new key can take up to 72 hours to appear." : {
 
     },
@@ -4198,9 +4237,6 @@
 
     },
     "Inactive — not used" : {
-
-    },
-    "Inbound Webmention and WebSub require the Workers Paid plan" : {
 
     },
     "Inbox Capture" : {
@@ -4299,6 +4335,9 @@
     "It starts again at midnight UTC. Until then, you can choose another model in Settings." : {
 
     },
+    "It stays where it is. Show Details has the address." : {
+
+    },
     "It would be visible to everyone, not just the people you chose." : {
 
     },
@@ -4332,6 +4371,18 @@
     "Keep @%@" : {
 
     },
+    "Keep a copy of “%@” on Cloudflare" : {
+
+    },
+    "Keep a Copy on Cloudflare" : {
+
+    },
+    "Keep a Copy on Cloudflare…" : {
+
+    },
+    "Keep a private copy of this site in your Cloudflare account" : {
+
+    },
     "Keep Editing" : {
 
     },
@@ -4353,6 +4404,9 @@
     "Keep it with the company you bought it from. You'll change one setting there so the address points to Cloudflare. Anglesite connects it to your site the next time you publish." : {
 
     },
+    "Keep new copies on" : {
+
+    },
     "Keep the Original" : {
 
     },
@@ -4362,10 +4416,16 @@
     "Keep the file on this Mac: Show Details names it and says how, then try again." : {
 
     },
+    "Keep this site's private copy on GitHub. You need a GitHub account." : {
+
+    },
     "Keep which version" : {
 
     },
     "Keep which version of %@" : {
+
+    },
+    "Keeping a copy needs a one-time sign-in to your Cloudflare account." : {
 
     },
     "Keeps this file on this Mac, and stops Anglesite from sending it anywhere." : {
@@ -4465,7 +4525,7 @@
     "Lets people find you at your own name" : {
 
     },
-    "Lets you choose, per site, whether Anglesite's own AI-bot blocklist or Cloudflare's Bot Preference Sync (a Cloudflare dashboard setting) manages named-bot blocking in robots.txt. Off by default — Cloudflare's feature isn't generally available yet." : {
+    "Lets you choose, per site, whether Anglesite's own AI-bot blocklist or Cloudflare's Bot Preference Sync (a Cloudflare dashboard setting) manages named-bot blocking in robots.txt. Off by default while this option is experimental." : {
 
     },
     "License" : {
@@ -5152,6 +5212,9 @@
     "Nothing was published." : {
 
     },
+    "Nothing was sent to Cloudflare." : {
+
+    },
     "Nothing was sent to GitHub." : {
 
     },
@@ -5228,6 +5291,9 @@
 
     },
     "Onion Routing…" : {
+
+    },
+    "Online Copy" : {
 
     },
     "Only you can moderate this community." : {
@@ -5329,6 +5395,9 @@
     "Open the Anglesite app on your iPhone or iPad and scan this code to pair it with this Mac. The code carries this Mac's device ID and public key — nothing leaves your iCloud account." : {
 
     },
+    "Open the Cloudflare account that has this site's copy" : {
+
+    },
     "Open the Cloudflare dashboard" : {
 
     },
@@ -5398,10 +5467,19 @@
     "Ordered" : {
 
     },
+    "Other Analytics" : {
+
+    },
+    "Other Hosts" : {
+
+    },
     "Other Mac" : {
 
     },
     "Other Models" : {
+
+    },
+    "Other Options" : {
 
     },
     "Others will be able to join and post to it from any fediverse account." : {
@@ -5906,12 +5984,6 @@
     "Ready" : {
 
     },
-    "Receiving webmentions and sending feed updates to subscribers both work asynchronously using Cloudflare Queues, which aren't available on the Workers Free plan. Continuing will create the Queues these features need on your connected Cloudflare account." : {
-
-    },
-    "Receiving webmentions verifies each one asynchronously using a Cloudflare Queue, which isn't available on the Workers Free plan. Continuing will create a Queue on your connected Cloudflare account." : {
-
-    },
     "Recent changes aren't in the copy used by CMS Mode yet." : {
 
     },
@@ -6057,6 +6129,9 @@
 
     },
     "Rename the repository on GitHub, or rename this site, then try again." : {
+
+    },
+    "Rename this site, then try again." : {
 
     },
     "Rename…" : {
@@ -6274,10 +6349,10 @@
     "Runs one read-only check of the live preview in Safari — console errors, failed network requests, a page-content summary, and a screenshot. It never changes your site." : {
 
     },
-    "Runtime host" : {
+    "See Workers AI Prices" : {
 
     },
-    "See Workers AI Prices" : {
+    "Runtime host" : {
 
     },
     "SEO" : {
@@ -6829,7 +6904,7 @@
     "Signing in to Cloudflare from a Publish sheet stores this credential; it's what every Cloudflare-backed feature (publishing, Harden, Domain Config Audit, Onion Routing, Analytics, domain buy/transfer, and inbound Webmention/Micropub sync) uses first. Refreshed automatically when it expires." : {
 
     },
-    "Signing in to Cloudflare from a Publish sheet stores this credential; it's what every Cloudflare-backed feature (publishing, Harden, Domain Config Audit, Onion Routing, Analytics, domain buy/transfer, and inbound Webmention/Micropub sync) uses first. Refreshed automatically when it expires. Sign Out also removes the older API token below, so Anglesite keeps no Cloudflare access on this Mac." : {
+    "Signing in to Cloudflare from a Publish sheet stores this credential; it's what every Cloudflare-backed feature (publishing, Harden, Domain Config Audit, Onion Routing, Analytics, domain buy/transfer, inbound Webmention/Micropub sync, and copies of sites kept on Cloudflare) uses first. Refreshed automatically when it expires. Sign Out also removes the older API token below, so Anglesite keeps no Cloudflare access on this Mac." : {
 
     },
     "Signing in…" : {
@@ -7162,7 +7237,16 @@
     "These rules aren't a simple list, so you can change them only in DESIGN.md." : {
 
     },
+    "This site already keeps its history somewhere Anglesite doesn't know." : {
+
+    },
+    "This site isn't connected to an online backup yet. Set one up in the Website menu." : {
+
+    },
     "TLS report mailbox" : {
+
+    },
+    "Try again in a few minutes, or use GitHub under Other Options. Show Details has Cloudflare's reason." : {
 
     },
     "TTL" : {
@@ -7660,9 +7744,6 @@
     "This site isn't connected for restricted posts. Connect it from Website ▸ Connect Site first." : {
 
     },
-    "This site isn't connected to an online backup yet. Use Publish to GitHub to set one up." : {
-
-    },
     "This site isn't connected to the Fediverse yet." : {
 
     },
@@ -7874,6 +7955,9 @@
     "Use a model from another company, one you run yourself, or an agent." : {
 
     },
+    "Use GitHub Instead…" : {
+
+    },
     "UTM Codes" : {
 
     },
@@ -7914,6 +7998,9 @@
 
     },
     "Ungroup" : {
+
+    },
+    "Unlike the preferences above, these actions can stop bots from reaching your site. Choosing Block for Training can also stop some crawlers that search engines use." : {
 
     },
     "Unlock" : {
@@ -8061,6 +8148,9 @@
 
     },
     "View homepage" : {
+
+    },
+    "View on Cloudflare" : {
 
     },
     "View on GitHub" : {
@@ -8225,6 +8315,9 @@
     "When your Bluesky account is connected, Anglesite also publishes each post as a Standard.site record in your own account. That gives your posts richer preview cards on Bluesky and makes them discoverable by independent Atmosphere search tools, without changing where your site is hosted." : {
 
     },
+    "Where Keep a Copy puts a site's private copy. Cloudflare uses the account that publishes your sites. GitHub needs its own account. A site that already has a copy stays where it is." : {
+
+    },
     "Where to post: %@" : {
 
     },
@@ -8351,10 +8444,22 @@
     "Your Cloudflare account already has an AI Search setup for another site under the name Anglesite uses for %@." : {
 
     },
+    "Your Cloudflare account already has several copies with this site's name." : {
+
+    },
+    "Your Cloudflare account has a private copy of this site" : {
+
+    },
+    "Your Cloudflare sign-in can't store this site." : {
+
+    },
     "Your Cloudflare sign-in doesn't allow Anglesite to store messages. Sign in again in Settings, then try again." : {
 
     },
     "Your Cloudflare sign-in doesn't allow this. Sign in again in Settings, then try again." : {
+
+    },
+    "Your Cloudflare sign-in doesn't let Anglesite keep copies of sites yet. Sign in again to allow it." : {
 
     },
     "Your Cloudflare sign-in has ended. Search again to sign in." : {
@@ -8534,6 +8639,9 @@
     "Your site doesn't have a followers list online yet." : {
 
     },
+    "Your site has no files to copy yet." : {
+
+    },
     "Your site has no files to publish yet." : {
 
     },
@@ -8553,6 +8661,9 @@
 
     },
     "Your site isn't on the web yet. Choose Publish Site to put it there." : {
+
+    },
+    "Your site on this Mac is unchanged, and nothing was left on Cloudflare." : {
 
     },
     "Your site on this Mac is unchanged." : {

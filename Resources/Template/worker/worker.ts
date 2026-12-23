@@ -79,6 +79,13 @@ import {
   type ExtractedPhoto,
 } from "./render-utils.ts";
 import { handleReaderCallback, handleReaderSignin } from "./reader-auth.ts";
+import {
+  handleReaderAuthorizationServer,
+  READER_AUTHORIZE_PATH,
+  READER_METADATA_PATH,
+  READER_REVOCATION_PATH,
+  READER_TOKEN_PATH,
+} from "./reader-token.ts";
 import { handleGatedFallback, handlePrivateFeed } from "./gated-content.ts";
 import { handleMcp } from "./mcp-server.ts";
 import { isTrustedVouchDomain } from "./vouch-trust.ts";
@@ -495,12 +502,16 @@ ${hidden}
 <label>Site owner password <input name="password" type="password" required autocomplete="current-password" maxlength="512"></label>
 <button type="submit">Approve</button>
 </form></main></body></html>`;
+  // Chrome applies `form-action` to every redirect after the submit, and approval ends at the
+  // client's `redirect_uri` — another site when the owner signs in at a friend's (#1571). The
+  // library has already checked that `redirect_uri` is on the client's own origin.
+  const formAction = `'self' ${new URL(request.redirectUri).origin}`;
   return new Response(body, {
     status: 200,
     headers: {
       "content-type": "text/html; charset=utf-8",
       "cache-control": "no-store",
-      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+      "content-security-policy": `default-src 'none'; style-src 'unsafe-inline'; form-action ${formAction}; base-uri 'none'; frame-ancestors 'none'`,
       "referrer-policy": "no-referrer",
       "x-content-type-options": "nosniff",
     },
@@ -2489,6 +2500,32 @@ export const ROUTES: readonly WorkerRoute[] = [
     methods: ["GET"],
     handler: (request, env) => handleReaderCallback(request, env),
   },
+  // Read tokens for contacts' feed readers (#1571) — a separate authorization server from the
+  // owner's `/authorize` + `/token`; see reader-token.ts.
+  {
+    path: READER_METADATA_PATH,
+    match: "exact",
+    methods: ["GET", "HEAD"],
+    handler: (request, env, ctx) => handleReaderAuthorizationServer(request, env, ctx),
+  },
+  {
+    path: READER_AUTHORIZE_PATH,
+    match: "exact",
+    methods: ["GET"],
+    handler: (request, env, ctx) => handleReaderAuthorizationServer(request, env, ctx),
+  },
+  {
+    path: READER_TOKEN_PATH,
+    match: "exact",
+    methods: ["POST"],
+    handler: (request, env, ctx) => handleReaderAuthorizationServer(request, env, ctx),
+  },
+  {
+    path: READER_REVOCATION_PATH,
+    match: "exact",
+    methods: ["POST"],
+    handler: (request, env, ctx) => handleReaderAuthorizationServer(request, env, ctx),
+  },
   {
     // Private h-feed of restricted (`visibility: contacts`) posts, gated the same way as a
     // restricted permalink (#1568).
@@ -2656,7 +2693,7 @@ export default {
 
   // Cron Trigger, present unconditionally; dispatched by `controller.cron`, mirroring how
   // `queue()` above dispatches on the queue-name suffix. Two schedules land here today:
-  // Microsub's feed poller (V-4.3, #365, "*/15 * * * *") and solid-pod's R2 garbage-collection
+  // Microsub's feed poller (V-4.3, #365, "0 * * * *") and solid-pod's R2 garbage-collection
   // cron ("*/5 * * * *"). Both no-op for a site without the matching feature provisioned.
   async scheduled(
     controller: ScheduledController,

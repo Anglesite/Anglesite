@@ -16,13 +16,14 @@ public enum AnglesiteTokenTemplate {
 
     /// Dashboard permission-group keys with their access level. Order is display order.
     ///
-    /// Every key was checked against the live token-creation form on Dec 18, 2026 (#2547): all 20
-    /// fill in. The dashboard matches a key to a permission group's label minus its access suffix
-    /// (`email_routing_rule_write` → `email_routing_rule` + `edit`), and drops any other key
-    /// quietly, so check a new key on the live form. Harden's Zstandard write targets the
-    /// `http_response_compression` ruleset phase, which is governed by the Response Compression
-    /// permission group, not `zone_waf`; and Page Shield needs write access because Harden enables
-    /// the script monitor via a `PUT`, not just reads its state.
+    /// Every key was checked against the live token-creation form on Dec 18, 2026 (#2547), and
+    /// `artifacts` on Dec 22, 2026 (#1266): all 21 fill in. The dashboard matches a key to a
+    /// permission group's label minus its access suffix (`email_routing_rule_write` →
+    /// `email_routing_rule` + `edit`), and drops any other key quietly, so check a new key on the
+    /// live form. Harden's Zstandard write targets the `http_response_compression` ruleset phase,
+    /// which is governed by the Response Compression permission group, not `zone_waf`; and Page
+    /// Shield needs write access because Harden enables the script monitor via a `PUT`, not just
+    /// reads its state.
     public static let permissionGroups: [(key: String, type: String)] = [
         // Deploy (the original "Edit Cloudflare Workers" set), plus Account Settings: Read
         // (#1853) — `wrangler deploy` (and this app's own account-id lookups, e.g.
@@ -59,6 +60,8 @@ public enum AnglesiteTokenTemplate {
         // Worker error reports (#2095): the Notifications webhook, alert policy and Workers Issues
         // automation. Verified Dec 17, 2026: the key fills in Observability: Edit on the live form.
         observabilityPermissionGroup,
+        // Keep a Copy on Cloudflare (#1266).
+        artifactsPermissionGroup,
         // The assistant on Workers AI. Read is enough to run a model. The key is `ai`, although the
         // form shows "Workers AI": `workers_ai` fills in nothing. Checked on the live form Dec 22, 2026.
         ("ai", "read"),
@@ -98,16 +101,16 @@ public enum AnglesiteTokenTemplate {
         "registrar_domains": "registrar-domains.admin",
         "ai_search": "ai-search.write",
         "observability": "observability.write",
+        "artifacts": "artifacts.write",
         "ai": "ai.read",
     ]
 
-    /// The Artifacts permission group (#1266) — deliberately **not** in ``permissionGroups`` yet.
-    /// The key is an unverified private-beta assumption. On the live token-creation form (checked
-    /// Dec 17, 2026), keys the form didn't fill in were skipped quietly and the rest still loaded,
-    /// so in the prefill an unknown key only leaves the token without that permission. But an
-    /// unknown OAuth scope fails the whole sign-in with `invalid_scope`. Slice 3 appends this
-    /// once verified, which extends ``createTokenURL`` automatically, and adds its OAuth scope ID
-    /// to `oauthScopeIDs` to extend ``oauthScope``.
+    /// The Artifacts permission group (#1266), for keeping a copy of a site in the owner's
+    /// Cloudflare account. The registered OAuth client has allowed its scope, `artifacts.write`,
+    /// since Dec 22, 2026, and the key was checked against the live token-creation form the same
+    /// day. A sign-in made before this was requested reads as "Artifacts not available"
+    /// (``ArtifactsGitAccess/isAvailable()``) until the owner signs in again: a refresh keeps the
+    /// scopes of the first sign-in.
     public static let artifactsPermissionGroup: (key: String, type: String) = ("artifacts", "edit")
 
     /// The Observability permission group (#2095). "Observability Write" alone covers all three

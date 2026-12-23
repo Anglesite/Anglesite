@@ -1,8 +1,8 @@
 /// Diffs a site's declared root-path headers (parsed from `dist/_headers` via
 /// ``HeadersFileParser``) against what a live probe actually received, turning drift into
 /// `DomainConfigAudit.Finding`s (#2007). Pure — no I/O; ``ServedHeadersProbing`` owns the network
-/// hop, and the caller decides when to skip the check entirely (no `dist/_headers`, GitHub Pages
-/// deploy target, an unanswerable probe).
+/// hop, and ``PublishedHeaders`` decides when to skip the check (GitHub Pages, no saved copy of the
+/// published file, an unanswerable probe).
 public enum ServedHeadersAudit {
     /// Compared by presence only: both are long, and a proxy legitimately reorders or extends a
     /// CSP, so a byte-diff would fire constantly and teach owners to ignore the check (#2007

@@ -682,7 +682,10 @@ public enum WorkerComposition {
         // dispatches on `controller.cron` to tell them apart, mirroring how `queue()` dispatches
         // on the queue-name suffix.
         var cronSchedules: [String] = []
-        if hasMicrosub { cronSchedules.append("*/15 * * * *") }
+        // Hourly, because each run sends one message for each followed feed, and a message takes
+        // about 3 of the 10,000 Queue operations a day that a Workers Free account has: about 138
+        // feeds. Webmention and WebSub share that amount, across all the account's sites.
+        if hasMicrosub { cronSchedules.append("0 * * * *") }
         if hasSolidPod { cronSchedules.append("*/5 * * * *") }
         if !cronSchedules.isEmpty, host == .staticAssets {
             lines.append("")

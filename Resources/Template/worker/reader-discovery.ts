@@ -1,5 +1,6 @@
 /**
- * IndieAuth `authorization_endpoint` discovery for a visitor-supplied `me` URL (#1568).
+ * IndieAuth `authorization_endpoint` discovery for a visitor-supplied `me` URL (#1568), from the
+ * site's server metadata (`rel="indieauth-metadata"`, #1571) or its `authorization_endpoint` link.
  *
  * Mirrors `@dwk/webmention`'s `discoverEndpoint`/`html.ts` shape (fetch through the SSRF-safe
  * wrapper, check the `Link` header, fall back to scanning `<link>`/`<a>` elements) but that
@@ -16,6 +17,7 @@ import { decodeEntities } from "@dwk/mf2";
 import { readBodyCapped, safeFetch, type FetchLike } from "@dwk/safe-fetch";
 
 const AUTHORIZATION_ENDPOINT_REL = "authorization_endpoint";
+const METADATA_REL = "indieauth-metadata";
 
 /** A parsed `Link` header entry: its target URI and `rel` tokens. */
 interface LinkHeaderEntry {
@@ -138,34 +140,63 @@ async function scanElements(
   return elements;
 }
 
-/** Find the declared `authorization_endpoint` in a fetched document's `Link` header + HTML. */
-async function findAuthorizationEndpoint(
-  linkHeader: string | null,
-  html: string,
-  documentUrl: string,
-): Promise<string | null> {
-  for (const entry of parseLinkHeader(linkHeader)) {
-    if (entry.rels.includes(AUTHORIZATION_ENDPOINT_REL)) {
-      return resolveUrl(entry.uri, documentUrl);
-    }
-  }
-  if (html === "") return null;
+/** The two IndieAuth links a document can declare, each absolute or `null`. */
+interface DeclaredEndpoints {
+  readonly metadata: string | null;
+  readonly authorization: string | null;
+}
+
+/** Find the IndieAuth links declared in a response's `Link` header. */
+function endpointsInLinkHeader(linkHeader: string | null, documentUrl: string): DeclaredEndpoints {
+  const entries = parseLinkHeader(linkHeader);
+  const find = (rel: string): string | null => {
+    const entry = entries.find((candidate) => candidate.rels.includes(rel));
+    return entry === undefined ? null : resolveUrl(entry.uri, documentUrl);
+  };
+  return { metadata: find(METADATA_REL), authorization: find(AUTHORIZATION_ENDPOINT_REL) };
+}
+
+/** Find the IndieAuth links declared by a document's `<link>`/`<a>` elements. */
+async function endpointsInHtml(html: string, documentUrl: string): Promise<DeclaredEndpoints> {
   const elements = await scanElements(html, "base, link, a", ["rel", "href"]);
-  let documentBase = documentUrl;
-  for (const el of elements) {
-    if (el.name === "base" && el.attrs.href) {
-      documentBase = resolveUrl(el.attrs.href, documentUrl) ?? documentUrl;
-      break;
-    }
+  const baseHref = elements.find((el) => el.name === "base" && el.attrs.href)?.attrs.href;
+  const documentBase = baseHref ? resolveUrl(baseHref, documentUrl) ?? documentUrl : documentUrl;
+  const find = (rel: string): string | null => {
+    const element = elements.find((el) =>
+      el.name !== "base" && splitTokens(el.attrs.rel ?? null).includes(rel) && typeof el.attrs.href === "string");
+    return element === undefined ? null : resolveUrl(element.attrs.href as string, documentBase);
+  };
+  return { metadata: find(METADATA_REL), authorization: find(AUTHORIZATION_ENDPOINT_REL) };
+}
+
+/**
+ * Read `authorization_endpoint` from an IndieAuth server metadata document (§4.1.1 of the spec).
+ * The document's `issuer` must be a prefix of its own URL, which is what stops one site from
+ * passing off another server's metadata as its own.
+ */
+async function authorizationEndpointFromMetadata(
+  metadataUrl: string,
+  doFetch: FetchLike,
+  allowedHosts: readonly string[] | undefined,
+): Promise<string | null> {
+  try {
+    const { response, url } = await safeFetch(
+      doFetch,
+      metadataUrl,
+      { method: "GET", headers: { accept: "application/json" } },
+      { allowedHosts },
+    );
+    if (!response.ok) return null;
+    const body = await readBodyCapped(response);
+    if (body === null) return null;
+    const metadata = JSON.parse(body) as { issuer?: unknown; authorization_endpoint?: unknown } | null;
+    if (typeof metadata?.issuer !== "string" || !url.startsWith(metadata.issuer)) return null;
+    if (new URL(metadata.issuer).origin !== new URL(url).origin) return null;
+    if (typeof metadata.authorization_endpoint !== "string") return null;
+    return new URL(metadata.authorization_endpoint).toString();
+  } catch {
+    return null;
   }
-  for (const el of elements) {
-    if (el.name === "base") continue;
-    if (!splitTokens(el.attrs.rel).includes(AUTHORIZATION_ENDPOINT_REL)) continue;
-    const href = el.attrs.href;
-    if (href === null || href === undefined) continue;
-    return resolveUrl(href, documentBase);
-  }
-  return null;
 }
 
 /** Options for {@link discoverAuthorizationEndpoint}. */
@@ -182,14 +213,19 @@ export interface DiscoverOptions {
 /**
  * Fetch `me` (through the SSRF-safe wrapper — the host and every redirect hop are validated
  * against private/loopback/link-local ranges, redirects capped, the whole call bounded by a
- * timeout) and discover its declared `authorization_endpoint`. Returns the absolute endpoint URL,
- * or `null` when discovery finds none, the fetch fails, or it's blocked on SSRF grounds.
+ * timeout) and discover its `authorization_endpoint`. Returns the absolute endpoint URL, or `null`
+ * when discovery finds none, the fetch fails, or it's blocked on SSRF grounds.
+ *
+ * Server metadata wins over a plain `authorization_endpoint` link, as the IndieAuth spec orders it.
+ * Every Anglesite site declares only the metadata link (`BaseLayout.astro`), so without it one
+ * Anglesite owner could not sign in at another's site.
  */
 export async function discoverAuthorizationEndpoint(
   me: string,
   options?: DiscoverOptions,
 ): Promise<string | null> {
   const doFetch: FetchLike = options?.fetch ?? ((input, init) => fetch(input, init));
+  const allowedHosts = options?.fetchAllowedHosts;
 
   let response: Response;
   let base: string;
@@ -198,7 +234,7 @@ export async function discoverAuthorizationEndpoint(
       doFetch,
       me,
       { method: "GET", headers: { accept: "text/html, */*" } },
-      { allowedHosts: options?.fetchAllowedHosts },
+      { allowedHosts },
     );
     response = result.response;
     base = result.url;
@@ -206,7 +242,15 @@ export async function discoverAuthorizationEndpoint(
     return null;
   }
 
-  const fromHeader = await findAuthorizationEndpoint(response.headers.get("link"), "", base);
+  const resolveDeclared = async (declared: DeclaredEndpoints): Promise<string | null> => {
+    if (declared.metadata !== null) {
+      const endpoint = await authorizationEndpointFromMetadata(declared.metadata, doFetch, allowedHosts);
+      if (endpoint !== null) return endpoint;
+    }
+    return declared.authorization;
+  };
+
+  const fromHeader = await resolveDeclared(endpointsInLinkHeader(response.headers.get("link"), base));
   if (fromHeader !== null) return fromHeader;
 
   const contentType = response.headers.get("content-type") ?? "";
@@ -214,5 +258,5 @@ export async function discoverAuthorizationEndpoint(
 
   const html = await readBodyCapped(response);
   if (html === null) return null;
-  return findAuthorizationEndpoint(null, html, base);
+  return resolveDeclared(await endpointsInHtml(html, base));
 }

@@ -399,8 +399,8 @@ final class ExperimentStatsModel: Identifiable {
             revertToConfigureAfterFailedStart(failure: OwnerFacingCopy.Failure(
                 summary: String(localized: "Your test didn't start. Anglesite's safety check found issues to fix first. Your test is saved as a draft."),
                 detail: nil))
-        case .workerNameConflict, .webmentionPaidPlanConfirmationNeeded, .domainConfigDrift:
-            // These three park the deploy on a confirmation sheet of `DeployModel`'s own — which
+        case .workerNameConflict, .domainConfigDrift:
+            // These two park the deploy on a confirmation sheet of `DeployModel`'s own — which
             // cannot present while this sheet occupies the window's modal slot. Treated as a failed
             // start (config rolled back to `"draft"`, so the parked deploy can't publish a test the
             // owner never confirmed) rather than ignored: ignoring them would strand `.starting`
