@@ -137,11 +137,74 @@ import Foundation
         return (source, config)
     }
 
+    /// Never asks the real Cloudflare. The template's form sends to `/inbox`, as the shipped one does.
+    private func contactOperations(_ source: URL, access: InboxCaptureAccess = .allowed) -> IntegrationOperations {
+        let template = makeContactTemplate()
+        try! #"<form action="/inbox"></form>"#.write(
+            to: template.appendingPathComponent("integrations/components/ContactForm.astro"), atomically: true, encoding: .utf8)
+        return IntegrationOperations(
+            sourceDirectory: { _ in source }, templateDirectory: { template }, inboxAccess: { access })
+    }
+
+    @Test func contactOnTheSitesOwnWorkerRefusesAnEditedFormThatCannotReachIt() async throws {
+        let (source, config) = try makeContactPackage()
+        defer { try? FileManager.default.removeItem(at: source.deletingLastPathComponent()) }
+        let ops = contactOperations(source)
+        let path = "src/components/ContactForm.astro"
+        let form = source.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: form.deletingLastPathComponent(), withIntermediateDirectories: true)
+
+        // An older form (mailto or Formspree) that the owner changed.
+        try #"<form action={endpoint}><label>Your name, please</label></form>"#.write(to: form, atomically: true, encoding: .utf8)
+        let refused = await ops.plan(integrationID: .contact, answers: ["provider": "cloudflare"], siteID: "s1")
+        #expect(refused == .failure(.editedContactForm(path: path)))
+        #expect(try SiteConfigStore.read(from: config).inboxCaptureEnabled == nil)
+        // The other providers still work with it.
+        let byMail = await ops.plan(
+            integrationID: .contact, answers: ["provider": "mailto", "email": "me@example.com"], siteID: "s1")
+        #expect((try? byMail.get()) != nil)
+
+        // The current form with a changed label still sends to the Worker.
+        try #"<form action="/inbox"><label>Your name, please</label></form>"#.write(to: form, atomically: true, encoding: .utf8)
+        let kept = await ops.plan(integrationID: .contact, answers: ["provider": "cloudflare"], siteID: "s1")
+        #expect((try? kept.get()) != nil)
+    }
+
+    @Test func contactOnTheSitesOwnWorkerChecksTheCloudflareSignIn() async throws {
+        let (source, _) = try makeContactPackage()
+        defer { try? FileManager.default.removeItem(at: source.deletingLastPathComponent()) }
+        let refused = await contactOperations(source, access: .notAllowed)
+            .plan(integrationID: .contact, answers: ["provider": "cloudflare"], siteID: "s1")
+        #expect(refused == .failure(.cloudflareAccessNeeded))
+        for access in [InboxCaptureAccess.notSignedIn, .unknown] {
+            let plan = try await contactOperations(source, access: access)
+                .plan(integrationID: .contact, answers: ["provider": "cloudflare"], siteID: "s1").get()
+            #expect(plan.warnings.contains { $0.message.contains("Cloudflare") })
+        }
+    }
+
+    @Test func inboxCaptureAccessReadsTheSignIn() async {
+        func prober(kv: Int) -> CloudflareCapabilityProber {
+            CloudflareCapabilityProber(transport: { request in
+                let path = request.url!.path
+                let status = path.hasSuffix("/namespaces") ? kv : 200
+                return (Data(#"{"success":true,"result":[{"id":"a1"}]}"#.utf8),
+                        HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
+            })
+        }
+        #expect(await InboxCaptureAccess.check(token: nil, prober: prober(kv: 200)) == .notSignedIn)
+        #expect(await InboxCaptureAccess.check(token: "t", prober: prober(kv: 200)) == .allowed)
+        #expect(await InboxCaptureAccess.check(token: "t", prober: prober(kv: 403)) == .notAllowed)
+        let offline = CloudflareCapabilityProber(transport: { _ in throw URLError(.notConnectedToInternet) })
+        #expect(await InboxCaptureAccess.check(token: "t", prober: offline) == .unknown)
+    }
+
     @Test func contactOnTheSitesOwnWorkerTurnsOnInboxCapture() async throws {
         let (source, config) = try makeContactPackage()
         defer { try? FileManager.default.removeItem(at: source.deletingLastPathComponent()) }
-        let ops = IntegrationOperations(sourceDirectory: { _ in source }, templateDirectory: { self.makeContactTemplate() })
+        let ops = contactOperations(source)
         let plan = try await ops.plan(integrationID: .contact, answers: ["provider": "cloudflare"], siteID: "s1").get()
+        #expect(plan.warnings.allSatisfy { !$0.message.contains("Cloudflare") })
         #expect(plan.steps.last == .enableInboxCapture)
         #expect(try SiteConfigStore.read(from: config).inboxCaptureEnabled == nil, "planning writes nothing")
 
@@ -164,7 +227,7 @@ import Foundation
     @Test func contactOnTheSitesOwnWorkerNeedsAHostWithOne() async throws {
         let (source, _) = try makeContactPackage(anglesiteJSON: #"{"deployTarget":"githubPages"}"#)
         defer { try? FileManager.default.removeItem(at: source.deletingLastPathComponent()) }
-        let ops = IntegrationOperations(sourceDirectory: { _ in source }, templateDirectory: { self.makeContactTemplate() })
+        let ops = contactOperations(source)
         let onWorker = await ops.plan(integrationID: .contact, answers: ["provider": "cloudflare"], siteID: "s1")
         #expect(onWorker == .failure(.needsCloudflareWorker))
         let byMail = await ops.plan(

@@ -138,4 +138,10 @@ public enum IntegrationError: Error, Equatable, Sendable {
     /// The integration needs the site's own Cloudflare Worker, and this site publishes to a host
     /// without one (GitHub Pages) or has a Worker that belongs to EmDash.
     case needsCloudflareWorker
+    /// The owner changed the site's contact form, so setup keeps it (the owner's copy always wins),
+    /// but that form can't send to the site's own Worker. Messages would be lost.
+    case editedContactForm(path: String)
+    /// The Cloudflare sign-in can't make the storage that messages need, so the next publish
+    /// would fail.
+    case cloudflareAccessNeeded
 }

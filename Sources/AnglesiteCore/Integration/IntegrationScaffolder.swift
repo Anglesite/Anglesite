@@ -178,7 +178,7 @@ public actor IntegrationScaffolder {
 
     /// Whether `contents` is byte for byte a file that Anglesite shipped before, so replacing it loses
     /// no edit of the owner's.
-    private static func isUneditedEarlierVersion(_ contents: String, of relativePath: String) -> Bool {
+    static func isUneditedEarlierVersion(_ contents: String, of relativePath: String) -> Bool {
         guard let known = earlierVersions[relativePath] else { return false }
         return known.contains(PortableSHA256.hexDigest(of: Array(contents.utf8)))
     }

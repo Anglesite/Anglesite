@@ -139,6 +139,9 @@ public enum IntegrationPlanner {
             case .enableInboxCapture(let when):
                 guard isVisible(when, answers: effective, providerID: providerID) else { continue }
                 guard hasOwnWorker(sourceDirectory: sourceDirectory) else { return .failure(.needsCloudflareWorker) }
+                if let path = keptFormWithoutInbox(steps, sourceDirectory: sourceDirectory) {
+                    return .failure(.editedContactForm(path: path))
+                }
                 steps.append(.enableInboxCapture)
             }
         }
@@ -172,6 +175,19 @@ public enum IntegrationPlanner {
         let declared = try? DomainConfigStore(sourceDirectory: sourceDirectory).load().deployTarget
         return DeployTargetCapabilities.supportsWorkers(for: DeployTargetKind(identifier: declared))
             && !SiteEditingSurfaces.forSourceDirectory(sourceDirectory).serverRenderedDeploy
+    }
+
+    /// The first file in `steps` that sends to `/inbox` while the site has a copy that doesn't and that
+    /// the scaffolder will keep, because the owner changed it.
+    private static func keptFormWithoutInbox(_ steps: [PlannedStep], sourceDirectory: URL) -> String? {
+        for case .createFile(let path, let contents) in steps where contents.contains("/inbox") {
+            let url = sourceDirectory.appendingPathComponent(path)
+            guard let existing = try? String(contentsOf: url, encoding: .utf8) else { continue }
+            if !existing.contains("/inbox"), !IntegrationScaffolder.isUneditedEarlierVersion(existing, of: path) {
+                return path
+            }
+        }
+        return nil
     }
 
     private static func brandColor(sourceDirectory: URL, fileManager: FileManager) -> String? {

@@ -72,6 +72,10 @@ public enum SetupIntegrationArguments {
             return message
         case .failure(.needsCloudflareWorker):
             return "This site can't receive messages itself, because it doesn't publish with its own Cloudflare Worker. Choose a plain email link or another service."
+        case .failure(.editedContactForm(let path)):
+            return "You changed this site's contact form (\(path)), so I left it alone. It can't send messages to your site's own Worker. Rename or remove that file, then set up the form again. Or keep the service it uses now."
+        case .failure(.cloudflareAccessNeeded):
+            return "Your Cloudflare sign-in doesn't allow Anglesite to store messages. Sign in again in Settings, then try again."
         }
     }
 

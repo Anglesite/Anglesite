@@ -32,19 +32,26 @@ public struct IntegrationOperations: IntegrationOperationsService {
     private let scaffolder: IntegrationScaffolder
     private let fm: SendableFileManager
     private let greenHostChecker: any GreenHostChecking
+    private let inboxAccess: @Sendable () async -> InboxCaptureAccess
 
     /// Creates a service with fully injectable seams: site and template resolution are closures
     /// (rather than `SiteStore`/`TemplateRuntime` directly) so tests can run against temp
     /// directories, and the `GreenHostChecking` dependency is injectable so the greenHostCheck
-    /// flow never hits the real API in tests. Production callers should use ``live()``.
+    /// flow never hits the real API in tests. `inboxAccess` is the same kind of seam for the
+    /// Cloudflare permission that a contact form on the site's own Worker needs. Production callers should use ``live()``.
     public init(sourceDirectory: @escaping @Sendable (String) async -> URL?,
                 templateDirectory: @escaping @Sendable () -> URL?,
                 fileManager: FileManager = .default,
-                greenHostChecker: any GreenHostChecking = GreenHostChecker()) {
+                greenHostChecker: any GreenHostChecking = GreenHostChecker(),
+                inboxAccess: (@Sendable () async -> InboxCaptureAccess)? = nil) {
         self.sourceDirectory = sourceDirectory
         self.templateDirectory = templateDirectory
         self.fm = SendableFileManager(value: fileManager)
         self.greenHostChecker = greenHostChecker
+        // #1990: no function defaults on async closure parameters.
+        self.inboxAccess = inboxAccess ?? {
+            await InboxCaptureAccess.check(token: try? await CloudflareAPICredentials.resolve())
+        }
         // Wrap in SendableFileManager to cross the actor-init isolation boundary cleanly.
         let sfm = SendableFileManager(value: fileManager)
         self.scaffolder = IntegrationScaffolder(fileManager: sfm.value)
@@ -85,6 +92,9 @@ public struct IntegrationOperations: IntegrationOperationsService {
         let result = IntegrationPlanner.plan(descriptor: IntegrationCatalog.descriptor(for: integrationID),
                                              answers: resolvedAnswers, sourceDirectory: source, templateDirectory: template,
                                              fileManager: fm.value)
+        if case .success(let plan) = result, plan.steps.contains(.enableInboxCapture) {
+            return await checkingInboxAccess(plan)
+        }
         guard integrationID == .greenHostCheck, resolvedAnswers["green"] == "false",
               case .success(let plan) = result else {
             return result
@@ -100,6 +110,25 @@ public struct IntegrationOperations: IntegrationOperationsService {
                 "directory, so no badge will show. If this is unexpected, check " +
                 "https://www.thegreenwebfoundation.org/directory/ or your host's own sustainability page — your host " +
                 "may need to register, or this may be a different domain than the one that's certified.")]))
+    }
+
+    /// Site Settings makes the same check before it turns on Inbox Capture. A sign-in that is known
+    /// to lack the permission stops setup, because the next publish would fail. No sign-in or no
+    /// answer only adds a warning: a new site may not be connected yet.
+    private func checkingInboxAccess(_ plan: OperationPlan) async -> Result<OperationPlan, IntegrationError> {
+        let warning: String
+        switch await inboxAccess() {
+        case .allowed:
+            return .success(plan)
+        case .notAllowed:
+            return .failure(.cloudflareAccessNeeded)
+        case .notSignedIn:
+            warning = "You aren't signed in to Cloudflare. The form starts to work after you sign in and publish."
+        case .unknown:
+            warning = "Anglesite couldn't check your Cloudflare sign-in. The form starts to work after the next publish."
+        }
+        return .success(OperationPlan(
+            integrationID: plan.integrationID, steps: plan.steps, warnings: plan.warnings + [PlanWarning(warning)]))
     }
 
     /// Applies the plan via ``IntegrationScaffolder``, consuming its progress stream and

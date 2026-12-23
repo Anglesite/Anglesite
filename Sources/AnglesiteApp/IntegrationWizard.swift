@@ -6,6 +6,8 @@ struct IntegrationWizard: View {
     @Bindable var model: IntegrationWizardModel
     let onClose: () -> Void
     @State private var showingAddStore = false
+    /// `nil` until the owner opens or closes the group: then it is open when it holds the choice.
+    @State private var showsOtherProviders: Bool?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -79,7 +81,10 @@ struct IntegrationWizard: View {
                 Text("Choose a provider").font(.headline)
                 providerPicker("Provider", providers.filter { !$0.isAdvanced })
                 if !others.isEmpty {
-                    DisclosureGroup("Other Services") {
+                    DisclosureGroup("Other Services", isExpanded: Binding(
+                        get: { showsOtherProviders ?? others.contains { $0.id == model.answers["provider"] } },
+                        set: { showsOtherProviders = $0 }
+                    )) {
                         providerPicker("Other Services", others)
                             .labelsHidden()
                             .padding(.top, 4)
