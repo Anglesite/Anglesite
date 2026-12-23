@@ -139,16 +139,13 @@ struct SiteAddressTests {
     /// endpoints this version will serve.
     @Test("the build advertises the endpoints of the version it is for, not of the last one", arguments: [
         // Turned off since the last publish: no longer advertised.
-        ([], true, "false", "false", "false"),
+        ([], "false", "false", "false"),
         // Turned on: advertised from this publish.
         ([WorkerComposition.webmentionWorkerID, WorkerComposition.micropubWorkerID, WorkerComposition.websubWorkerID],
-         true, "true", "true", "true"),
-        // Without the paid plan, provisioning stops before the Queues.
-        ([WorkerComposition.webmentionWorkerID, WorkerComposition.micropubWorkerID, WorkerComposition.websubWorkerID],
-         false, "false", "true", "false"),
-    ] as [([String], Bool, String, String, String)])
+         "true", "true", "true"),
+    ] as [([String], String, String, String)])
     func endpointFlagsBeforeTheBuild(
-        workers: [String], paidPlan: Bool, webmention: String, micropub: String, websub: String
+        workers: [String], webmention: String, micropub: String, websub: String
     ) async throws {
         let site = try writeSiteTree(prefix: "endpoint-flags", [
             ".site-config": "WEBMENTION_RECEIVE_ENABLED=true\nWEBSUB_ENABLED=true\nSITE_NAME=News\n",
@@ -161,7 +158,6 @@ struct SiteAddressTests {
                     id: $0, displayName: $0, description: $0, group: "social", binding: .settingsActivated,
                     resources: .init(needsD1: true, needsKV: false, needsR2: false))
             },
-            acknowledgesPaidPlan: paidPlan,
             keyPairSource: { _ in .init(privateKeyPem: "private", publicKeyPem: "public", publishToken: "publish") },
             solidOidcSigningKeySource: { _ in "jwk" }, webdavPepperSource: { _ in "pepper" },
             secretRunner: EmDashDeployTargetTests.Secrets().runner, accountIDSource: { _ in nil })
