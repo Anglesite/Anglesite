@@ -705,6 +705,19 @@ struct WorkerCompositionTests {
         #expect(toml.contains("INDIEAUTH_BEARER_TOKENS_SINCE") == emitted)
     }
 
+    @Test("the Mastodon API is on only while the owner has it on, and shares the sign-in database (#2687)", arguments: [true, false])
+    func mastodonApiVar(isOn: Bool) throws {
+        let workers = [WorkerComposition.activitypubWorkerID, WorkerComposition.indieauthWorkerID]
+            + (isOn ? [WorkerComposition.mastodonApiWorkerID] : [])
+        let toml = try WorkerComposition.generateWranglerToml(
+            siteName: "my-site", workers: workers.map { worker($0, d1: true, kv: false, r2: false) }).toml
+        #expect(toml.contains("MASTODON_API = \"true\"") == isOn)
+        #expect(toml.contains("binding = \"AUTH_DB\""))
+        // The sign-in page counts attempts here, and no catalog entry asks for it.
+        #expect(toml.contains("binding = \"SOCIAL_KV\""))
+        #expect(toml.contains("name = \"ACTOR\""))
+    }
+
     // AP_ICON (#1771): the actor's avatar, threaded the same way as AP_USERNAME.
 
     @Test("activitypub with a known icon emits an AP_ICON var")

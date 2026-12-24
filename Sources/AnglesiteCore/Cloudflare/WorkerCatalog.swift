@@ -2,7 +2,8 @@ import Foundation
 
 /// One `@dwk/workers` package as described by the monorepo's published catalog manifest
 /// (`catalog.json`). Intentionally generic — this app never hardcodes specific worker names
-/// (design doc §3): whatever the manifest lists is what the Workers tab shows and what deploy
+/// (design doc §3): whatever the manifest lists, of the workers that the template has code for
+/// (``WorkerComposition/templateWorkerIDs``), is what the Workers tab shows and what deploy
 /// composition can activate.
 public struct WorkerDescriptor: Sendable, Equatable, Codable, Identifiable {
     /// Stable worker id from the manifest (e.g. also referenced by `requires` and conformance

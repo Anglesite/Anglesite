@@ -134,6 +134,7 @@ struct SocialWorkerProvisionTargetPublishTests {
     func publishCreatesD1ThenDeploys() async throws {
         let tmpDir = try temporaryDirectory()
         let executor = FakeExecutor()
+            .set(.wranglerSubcommand(args: ["kv", "namespace", "create", "site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
             .set(.wranglerSubcommand(args: ["d1", "create", "site-social"]), exitCode: 0, output: #"{"database_id":"db-abc"}"#)
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
@@ -214,6 +215,7 @@ struct SocialWorkerProvisionTargetPublishTests {
     func indieauthTriggersAuthDBMigration() async throws {
         let tmpDir = try temporaryDirectory()
         let executor = FakeExecutor()
+            .set(.wranglerSubcommand(args: ["kv", "namespace", "create", "site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
             .set(.wranglerSubcommand(args: ["d1", "create", "site-social"]), exitCode: 0, output: #"{"database_id":"db-abc"}"#)
             .set(.wranglerSubcommand(args: ["d1", "migrations", "apply", "AUTH_DB", "--remote"]), exitCode: 0, output: "Migrations applied")
             .set(.build, exitCode: 0, output: "")

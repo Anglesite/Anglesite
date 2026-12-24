@@ -83,6 +83,11 @@ public enum WorkerComposition {
     /// not something the generic `resources` flags (`needsD1`/`needsKV`/`needsR2`) can express.
     public static let activitypubWorkerID = "activitypub"
 
+    /// `@dwk/mastodon-api`'s catalog id (#2687). It reads the actor's own Durable Object, and signs
+    /// the owner in with the site's IndieAuth database and secrets, so composition only adds the
+    /// `MASTODON_API` var that turns it on.
+    public static let mastodonApiWorkerID = "mastodon-api"
+
     /// `@dwk/websub`'s catalog id — like `webmentionWorkerID`, composition keys off this
     /// directly for the hub's bespoke bindings (`WEBSUB_DB`, its own Queue, `SITE_URL`), since
     /// those binding names are part of `@dwk/websub`'s public composition contract.
@@ -113,6 +118,34 @@ public enum WorkerComposition {
     /// `@dwk/webdav`'s catalog id — reuses `solid-pod`'s `POD`/`BLOBS` bindings (its catalog
     /// `requires: ["solid-pod"]`) and adds only its own `WEBDAV_PEPPER` secret.
     public static let webdavWorkerID = "webdav"
+
+    /// `@dwk/webfinger`'s catalog id. Its handler has no binding of its own.
+    public static let webfingerWorkerID = "webfinger"
+
+    /// The catalog workers that the template's Worker has code for (#2687). The catalog lists every
+    /// published package, and an owner could turn on one that then answered nothing, so
+    /// `WorkerCatalogFetcher` leaves the others out. Add an id here in the change that adds its
+    /// handler to `Resources/Template/worker/worker.ts`.
+    public static let templateWorkerIDs: Set<String> = [
+        indieauthWorkerID, webmentionWorkerID, micropubWorkerID, activitypubWorkerID, mastodonApiWorkerID,
+        websubWorkerID, microsubWorkerID, solidOidcWorkerID, solidPodWorkerID, webdavWorkerID, webfingerWorkerID,
+    ]
+
+    /// Workers that one needs because of how the template composes it, beyond the `requires` of its
+    /// catalog entry. `@dwk/mastodon-api` leaves the owner's sign-in to its host, and the template
+    /// uses IndieAuth's: the owner password, the signing key and `AUTH_DB`.
+    static let templateRequirements: [String: [String]] = [
+        mastodonApiWorkerID: [indieauthWorkerID],
+    ]
+
+    /// Whether the composed Worker needs `SOCIAL_KV`. Provisioning creates the namespace on this and
+    /// `generateWranglerToml` binds it on this, so one never happens without the other. No catalog
+    /// entry asks for a KV namespace, but two parts of the template count requests in it, and both
+    /// refuse every request without it: the MCP server (#1576), and the page where the owner
+    /// approves a sign-in with IndieAuth (#2687).
+    static func needsSocialKV(workers: [WorkerDescriptor], mcpEnabled: Bool) -> Bool {
+        mcpEnabled || workers.contains { $0.resources.needsKV || $0.id == indieauthWorkerID }
+    }
 
     /// The bespoke app-side inbox-capture route (#587) — not a `@dwk/workers` catalog worker, so
     /// its claim lives here rather than in `catalog.json`. Appended automatically when
@@ -709,12 +742,7 @@ public enum WorkerComposition {
             lines.append("crons = [\(list)]")
         }
 
-        // #1576: a plain-blog site with only `experimental.mcp` on has no `needsKV`-flagged
-        // worker active, but `worker/mcp-server.ts`'s rate limiter still needs SOCIAL_KV bound —
-        // `SocialWorkerProvisionCommand.provision` already gates *creating* the namespace on
-        // `mcpEnabled` too (its own `needsKV || mcpEnabled` check), so this TOML-emission gate
-        // must match or the namespace gets created but never bound into the deployed Worker.
-        if workers.contains(where: { $0.resources.needsKV }) || mcpEnabled {
+        if needsSocialKV(workers: workers, mcpEnabled: mcpEnabled) {
             lines.append("")
             lines.append("[[kv_namespaces]]")
             lines.append("binding = \"SOCIAL_KV\"")
@@ -859,6 +887,12 @@ public enum WorkerComposition {
         if hasActivityPub, apSharedInbox {
             varsLines.append("AP_SHARED_INBOX = \"true\"")
             bindingSet.add("AP_SHARED_INBOX", .text("true"))
+        }
+        // MASTODON_API (#2687): every binding of the API is there for another feature too, so only
+        // this tells the Worker that the owner turned it on.
+        if hasActivityPub, workers.contains(where: { $0.id == mastodonApiWorkerID }) {
+            varsLines.append("MASTODON_API = \"true\"")
+            bindingSet.add("MASTODON_API", .text("true"))
         }
         // INDIEAUTH_BEARER_TOKENS_SINCE (#2686): the owner lets in apps that can't make a bound token.
         if hasMicropub || hasMicrosub, let bearerTokensSince, isSafeTomlStringValue(bearerTokensSince) {

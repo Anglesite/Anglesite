@@ -110,7 +110,7 @@ public actor WorkerCatalogFetcher {
     private func fetchAndCache() async throws -> [WorkerDescriptor] {
         let data = try await PinnedManifestFetch.verifiedData(
             from: catalogURL, expectedSHA256: expectedSHA256, session: session)
-        let descriptors = try WorkerCatalogReader.parse(data)
+        let descriptors = try Self.templateWorkers(in: data)
         do {
             try Self.writeCache(data, to: cacheURL, fileManager: fileManager)
         } catch {
@@ -121,7 +121,14 @@ public actor WorkerCatalogFetcher {
 
     private static func readCache(_ url: URL) throws -> [WorkerDescriptor] {
         let data = try Data(contentsOf: url)
-        return try WorkerCatalogReader.parse(data)
+        return try templateWorkers(in: data)
+    }
+
+    /// The manifest's workers, less those the template's Worker has no code for (#2687) — see
+    /// ``WorkerComposition/templateWorkerIDs``. The cache keeps the whole manifest, so an app
+    /// update that adds a handler shows its worker with no new fetch.
+    private static func templateWorkers(in manifest: Data) throws -> [WorkerDescriptor] {
+        try WorkerCatalogReader.parse(manifest).filter { WorkerComposition.templateWorkerIDs.contains($0.id) }
     }
 
     private static func writeCache(_ data: Data, to url: URL, fileManager: FileManager) throws {

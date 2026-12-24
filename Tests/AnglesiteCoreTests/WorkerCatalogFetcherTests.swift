@@ -102,6 +102,35 @@ final class PinnedManifestLogCollector: @unchecked Sendable {
         #expect(FileManager.default.fileExists(atPath: cacheURL.path))
     }
 
+    @Test("leaves out a worker that the template has no code for, fetched or cached (#2687)")
+    func leavesOutWorkersWithoutTemplateCode() async throws {
+        func entry(_ id: String) -> String {
+            """
+            {
+              "id": "\(id)", "displayName": "\(id)", "description": "test fixture", "group": "social",
+              "binding": { "kind": "settingsActivated" }, "resources": []
+            }
+            """
+        }
+        let manifest = "{ \"workers\": [\(entry("mastodon-api")), \(entry("webauthn"))] }"
+        WorkerCatalogStubURLProtocol.shouldFailToLoad = false
+        WorkerCatalogStubURLProtocol.statusCode = 200
+        WorkerCatalogStubURLProtocol.body = manifest
+        let cacheURL = tempCacheURL()
+        defer { try? FileManager.default.removeItem(at: cacheURL.deletingLastPathComponent()) }
+        let fetcher = WorkerCatalogFetcher(
+            catalogURL: URL(string: "https://example.invalid/catalog.json")!,
+            expectedSHA256: PinnedManifestFetch.sha256Hex(Data(manifest.utf8)),
+            cacheURL: cacheURL,
+            session: WorkerCatalogStubURLProtocol.makeSession()
+        )
+
+        #expect(await fetcher.catalog().map(\.id) == ["mastodon-api"])
+        #expect(WorkerCatalogFetcher.cachedCatalog(cacheURL: cacheURL).map(\.id) == ["mastodon-api"])
+        // The cache keeps all of it, for an app version that has the code.
+        #expect(try String(contentsOf: cacheURL, encoding: .utf8) == manifest)
+    }
+
     @Test("falls back to the cached catalog when the fetch fails")
     func fallsBackToCacheOnFetchFailure() async throws {
         let cacheURL = tempCacheURL()
