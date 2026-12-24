@@ -19,6 +19,7 @@ import { readRobotsConfig, isNoindexed } from "../lib/robots-config.ts";
 import { pageShareImage } from "../lib/share-image.ts";
 import { standardSiteDocumentURI, standardSitePublicationURI } from "../../scripts/standard-site.ts";
 import { typeset } from "../../scripts/typography.ts";
+import { relMeLinks } from "../lib/profile-links.ts";
 // anglesite:imports — integration component imports are injected here on setup
 
 interface Props {
@@ -203,6 +204,7 @@ const siteName = readConfig("SITE_NAME");
         href={standardSiteDocumentURI(standardSiteIdentity.did, standardSiteIdentity.siteID, documentPath)}
       />
     )}
+    {relMeLinks(Astro.url.pathname).map((href) => <link rel="me" href={href} />)}
     <slot name="head" />
     <!-- anglesite:head-end -->
   </head>

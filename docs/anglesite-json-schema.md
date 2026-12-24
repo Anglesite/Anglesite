@@ -133,7 +133,7 @@ account that is older than the site's Anglesite Worker keeps its address with `A
 |---|---|---|
 | `bio` | string | The bio, as plain text. A blank line starts a new paragraph. |
 | `banner` | string | A path on the site such as `/fediverse-banner.jpg`, or an `https` address. |
-| `links` | array of object | Labelled values, each `{ "name": …, "value": … }`. |
+| `links` | array of object | Labelled values, each `{ "name": …, "value": … }`. A value that is a web address is also a `<link rel="me">` on the home page (#2695), as typed, so that services such as Gravatar can see that the profile is the owner's. |
 
 A publish sends the section to the Worker as one variable, `AP_PROFILE`, so a change takes effect at
 the next publish. Cloudflare limits a variable to 5 KB. A profile over that loses links from the

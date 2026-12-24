@@ -6,6 +6,7 @@ import Foundation
 /// `EnvSchemaMigration` (#2374: the names-only list of the site's secrets),
 /// `EmDashBuildMigration` (#2081: an EmDash site's build scripts and `.gitignore` for adapter 15),
 /// `MarkdownTypographyMigration` (#2605: a Markdown site's Astro config runs the typography plugin),
+/// `ProfileLinksLayoutMigration` (#2695: the home page links to the owner's profiles),
 /// and `SecurityTxtMigrationChecker`/`Applier` — for both the windowed site-open path
 /// (`SiteWindowModel.loadAndStart()`) and the headless App Intents/Shortcuts/Siri path
 /// (`SiteOperations`). One implementation, one set of decisions (#1962, owner decision D1,
@@ -59,6 +60,9 @@ public enum ExistingSiteMigration {
         /// `astro.config.ts` (#2605, `MarkdownTypographyMigration`). The path is in
         /// `otherTouchedPaths` too.
         public var typographyTurnedOn = false
+        /// `true` when this pass made the home page link to the owner's profiles (#2695,
+        /// `ProfileLinksLayoutMigration`). The layout's path is in `otherTouchedPaths` too.
+        public var profileLinksAdded = false
         /// `true` when the owner was asked about `security.txt` (or the headless default answered
         /// for them) and chose/was defaulted to Preserve — the one item left as theirs.
         public var securityTxtPreserved = false
@@ -249,6 +253,21 @@ public enum ExistingSiteMigration {
             case .alreadyDecided, .waiting, .noConfig:
                 break
             }
+        }
+
+        // #2695: after the template sync above, which brings the scripts that the new line loads.
+        do {
+            if try ProfileLinksLayoutMigration.apply(
+                sourceDirectory: sourceDirectory, configDirectory: configDirectory, templateDirectory: templateDirectory) {
+                report.otherTouchedPaths.append(ProfileLinksLayoutMigration.layoutPath)
+                report.profileLinksAdded = true
+            }
+        } catch {
+            report.failedPaths.append(ProfileLinksLayoutMigration.layoutPath)
+            await logCenter.append(
+                source: source, stream: .stderr,
+                text: "Existing-site migration couldn't add the profile links to \(ProfileLinksLayoutMigration.layoutPath) (\(error)) — it will be retried on the next open."
+            )
         }
 
         switch SecurityTxtMigrationChecker.check(sourceDirectory: sourceDirectory) {

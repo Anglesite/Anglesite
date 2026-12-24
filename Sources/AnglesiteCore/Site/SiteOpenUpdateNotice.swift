@@ -20,6 +20,7 @@ public enum AppOwnedFileDescription {
         case "src/pages/tags/index.astro", "src/pages/tags/[tag]/index.astro": return "Tag pages"
         case "src/lib/syndication-plugin.ts": return "Sharing new articles with followers"
         case "astro.config.ts", "tsconfig.json": return "Site build settings"
+        case ProfileLinksLayoutMigration.layoutPath: return "Page layout"
         default: return relativePath.hasPrefix("worker/") ? "Server code" : nil
         }
     }
@@ -152,6 +153,9 @@ public struct SiteOpenUpdateNotice: Sendable, Equatable {
         }
         if migration.typographyTurnedOn {
             details.append("Quotes, dashes and other punctuation in your pages now follow each page's language.")
+        }
+        if migration.profileLinksAdded {
+            details.append("Your home page now links to the profiles in your Fediverse profile. Publish your site to bring this online.")
         }
         if !migration.committed {
             details.append("The changes are on disk but couldn't be recorded in the site's history yet — Anglesite will retry the next time this site opens.")
