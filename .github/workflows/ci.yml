@@ -10,8 +10,8 @@ on:
   pull_request:
     branches: [main]
   # Dispatched by dependabot-attributions.yml after it pushes regenerated manifests to a
-  # Dependabot branch: a GITHUB_TOKEN push starts no `pull_request` run, so without this the
-  # required checks would never report on the new head.
+  # Dependabot branch: the `pull_request` run of a GITHUB_TOKEN push waits until someone approves
+  # it, so without this the required checks would not report on the new head by themselves.
   workflow_dispatch:
 
 permissions:
@@ -763,15 +763,20 @@ jobs:
   # when ALL of these hold; otherwise it runs exactly where it always did:
   #   * the repository variable SELFHOSTED_MAC_JOBS (Settings ▸ Secrets and variables ▸
   #     Actions ▸ Variables) lists the job's id, comma-separated, e.g. `ios-build,build-test`;
-  #   * the event is a push to `main`, or a pull request that meets both conditions below.
+  #   * the event is a push to `main`, or a pull request that meets the condition below.
   #     (`main` was hosted until 2026-12-22, when GitHub gave six pushes in one day no Mac
   #     within its 15-minute limit and left `main` red with nothing wrong in the code);
-  #   * the PR's branch is in this repository, never a fork;
-  #   * the PR was not opened by Dependabot. Its branches live in this repository too, but
-  #     their content is third-party dependency code (npm install scripts included) that
-  #     nobody here has reviewed yet, and that should not run on a machine that is never wiped.
+  #   * the PR's branch is in this repository, never a fork.
+  # That includes Dependabot's PRs (owner decision, 2026-12-23): hosted runs of #2647 and #2579
+  # got no Mac twice in a row. It means that dependency code nobody here has reviewed yet runs on
+  # a machine that is never wiped: npm packages in the tests that build the template, and Swift
+  # packages in every job that builds and tests. To limit it, build-test installs the npm
+  # packages with --ignore-scripts. See docs/ci-troubleshooting.md ▸ "Self-hosted Mac runner" ▸
+  # Security.
   # Manual runs (`workflow_dispatch`) always use hosted runners: they are how to check a branch
-  # on GitHub's own images, and how dependabot-attributions.yml tests Dependabot's branches.
+  # on GitHub's own images, and how dependabot-attributions.yml tests a Dependabot branch after
+  # it pushes new manifests to it. The `pull_request` run of that push goes to the Mac, once
+  # someone approves it.
   # The variable is the off switch: a job sent to a runner that is offline waits up to 24 h,
   # so empty it (`gh variable delete SELFHOSTED_MAC_JOBS`) before the Mac goes away. Unset, as
   # it is by default, nothing here changes anything. Each runner on the Mac takes one job at a
@@ -783,7 +788,7 @@ jobs:
   # by one breaks the other (the "missing required module 'SwiftShims'" failure described in
   # linux-build-test's cache step); and a cold build there takes about two minutes. So `main`
   # pushes refresh the macOS caches only while the variable is empty, and hosted runs (forks,
-  # Dependabot, manual) can start cold. Their `timeout-minutes` allow for that. A manual run on
+  # manual) can start cold. Their `timeout-minutes` allow for that. A manual run on
   # `main` is hosted, so it saves all three caches: that is how to warm them.
   build-test:
     # macos-26, not macos-15: the macos-15 image's OS libswift_Concurrency (Swift 6.2.3-era,
@@ -794,7 +799,7 @@ jobs:
     # green on macos-26 (PR #646) while it failed 5/5 on macos-15.
     needs: changes
     if: needs.changes.outputs.swiftMacTest == 'true'
-    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',build-test,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'macos-26' }}
+    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',build-test,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'macos-26' }}
     # Bumped from 15: the debug build + full test suite + release build now routinely runs
     # 13-14m on its own, leaving no margin for the post-job SwiftPM cache save — several PRs
     # (including an unrelated one on the same day as #966) hit "exceeded the maximum execution
@@ -877,9 +882,12 @@ jobs:
       # so this check must run on the same platform — hence build-test (macos-26), not
       # template-worker (ubuntu-latest), where npm ci would resolve linux-x64 packages instead
       # and the manifest could never match.
+      #
+      # --ignore-scripts here and for the overlay below, as in dependabot-attributions.yml: on a
+      # Dependabot PR these are packages nobody has reviewed, on a Mac that is never wiped.
       - name: Install website-template dependencies
         working-directory: Resources/Template
-        run: npm ci --no-audit --no-fund
+        run: npm ci --no-audit --no-fund --ignore-scripts
 
       - name: Check website-template attributions manifest
         run: |
@@ -892,7 +900,7 @@ jobs:
       # manifest (#2088) — same arm64-only reasoning as above, so it is checked here too.
       - name: Install EmDash overlay dependencies
         working-directory: Resources/Template/emdash
-        run: npm ci --no-audit --no-fund
+        run: npm ci --no-audit --no-fund --ignore-scripts
 
       - name: Check emdash-site attributions manifest
         run: |
@@ -1158,7 +1166,7 @@ jobs:
     # plugin/Node dependency.
     needs: changes
     if: needs.changes.outputs.swiftMacApp == 'true'
-    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',xcode27-compile,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'xcode-27' }}
+    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',xcode27-compile,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'xcode-27' }}
     # A hosted run takes about 13 minutes with a warm cache, and may not have one (see
     # "Self-hosted Mac routing" above).
     timeout-minutes: 45
@@ -1314,7 +1322,7 @@ jobs:
     # nothing (it logged "Cache not found" on every run and had no cache entries to its name).
     needs: changes
     if: needs.changes.outputs.swiftMac == 'true'
-    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',ios-build,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'macos-26' }}
+    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',ios-build,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'macos-26' }}
     timeout-minutes: 15
     env:
       # Pinned so a future XcodeGen release can't silently change what the sync guard accepts.
@@ -1414,7 +1422,7 @@ jobs:
     # macos-15 image's Swift 6.2.x task-allocator bug.
     needs: changes
     if: needs.changes.outputs.swiftMacTsan == 'true'
-    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',concurrency-tsan,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'macos-26' }}
+    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',concurrency-tsan,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'macos-26' }}
     # A hosted run takes about 12 minutes with a warm cache, and may not have one (see
     # "Self-hosted Mac routing" above).
     timeout-minutes: 30
