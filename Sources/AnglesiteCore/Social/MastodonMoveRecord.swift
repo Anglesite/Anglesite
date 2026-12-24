@@ -113,6 +113,9 @@ public struct MastodonMoveRecord: Codable, Sendable, Equatable {
     public internal(set) var copiesProfile: Bool
     public internal(set) var followsAgain: Bool
     public internal(set) var follows: [MastodonFollow]
+    /// When the app saw that the account had moved, which can be later than the move. `nil` before
+    /// that, and in a record from before #2696.
+    var movedAt: Date?
     /// The site's followers just before the move, to count the ones it brought.
     var followersBefore: Int?
     /// The app couldn't end its sign-in on the old server, so the owner should.

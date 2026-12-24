@@ -54,7 +54,18 @@
 		<li><strong>Posts</strong> do not move. Your old posts stay on your old server.</li>
 	</ul>
 	<p>You cannot undo a move. If you cancel it later, your followers do not come back to your old account. After a move, Mastodon makes you wait 30 days before you can move again.</p>
-	<p>Keep your old account in <strong>Moved From</strong> after the move, and keep your old account and its server on. The servers of your followers check them while they move.</p>
+	<p>Keep your old account in <strong>Moved From</strong> after the move. Also keep your old account and its server on until the date below. The servers of your followers check them while they move.</p>
+
+	<h2>Closing your old server</h2>
+	<p>This is only for you if you run or rent your old server. If someone else runs it, you have nothing to stop.</p>
+	<ol>
+		<li>Choose <strong>Website ▸ Move from Mastodon…</strong>. When your site has asked every account, the assistant shows the date until which the move needs your old server. This is usually three or four days after the move. If you moved by hand, wait four days.</li>
+		<li>Download your archive from your old server's <strong>Data export</strong> page, and make a backup of the server. You cannot get them later.</li>
+		<li>In the assistant, open <strong>Close your old server</strong>. It lists the places on your site that still have your old account. Change the links that you do not want to keep. Anglesite does not change them for you.</li>
+		<li>Stop the server. If you only stop it, other servers keep their copies of your old posts.</li>
+	</ol>
+	<p>To ask other servers to delete those copies, first run <strong>tootctl self-destruct</strong> on the server, or ask your host to do it. It deletes every account on the server, and you cannot undo it. Keep the server on until it is done.</p>
+	<p>Do not use the address of your old server for a new Fediverse server. Other servers remember the old one, and the two do not work together.</p>
 
 	<p class="related">
 		<strong>See also:</strong>
