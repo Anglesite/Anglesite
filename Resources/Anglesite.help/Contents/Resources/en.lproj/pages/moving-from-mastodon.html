@@ -51,16 +51,27 @@
 	<ul>
 		<li><strong>Followers</strong> move. If you have many followers, this can take some time.</li>
 		<li><strong>The accounts you follow</strong> do not move by themselves. The assistant follows them again for you.</li>
-		<li><strong>Posts</strong> do not move. Your old posts stay on your old server.</li>
+		<li><strong>Posts</strong> do not move. Your old posts stay on your old server. You can <a href="#old-posts">keep a copy of them on your site</a>.</li>
 	</ul>
 	<p>You cannot undo a move. If you cancel it later, your followers do not come back to your old account. After a move, Mastodon makes you wait 30 days before you can move again.</p>
 	<p>Keep your old account in <strong>Moved From</strong> after the move. Also keep your old account and its server on until the date below. The servers of your followers check them while they move.</p>
+
+	<h2 id="old-posts">Keeping your old posts</h2>
+	<p>Anglesite can make pages on your site for the posts of your old account. You do not have to move your account for this.</p>
+	<ol>
+		<li>On your old server, go to <strong>Preferences ▸ Import and export ▸ Data export</strong>, and request your archive. Mastodon sends you an email when it is ready. Download it.</li>
+		<li>Choose <strong>Website ▸ Keep Old Mastodon Posts…</strong>, and click <strong>Choose Archive…</strong>. Choose the ZIP file, or the folder that it unpacks to.</li>
+		<li>Anglesite shows what it found. Click <strong>Add to My Site</strong>.</li>
+		<li>Publish your site. The assistant shows the address of the posts, for example <code>example.com/old-posts/mastodon.social/</code>. Add a link to it where you want one.</li>
+	</ol>
+	<p>Anglesite adds only posts that everyone could see, with their pictures, videos and sounds. It leaves out your followers-only and direct posts, your boosts, and your bookmarks. The old posts do not go in your site's feeds, and your followers do not get them again.</p>
+	<p>If you post more on your old account, download a new archive and add it in the same way. It replaces the earlier one.</p>
 
 	<h2>Closing your old server</h2>
 	<p>This is only for you if you run or rent your old server. If someone else runs it, you have nothing to stop.</p>
 	<ol>
 		<li>Choose <strong>Website ▸ Move from Mastodon…</strong>. When your site has asked every account, the assistant shows the date until which the move needs your old server. This is usually three or four days after the move. If you moved by hand, wait four days.</li>
-		<li>Download your archive from your old server's <strong>Data export</strong> page, and make a backup of the server. You cannot get them later.</li>
+		<li>Download your archive from your old server's <strong>Data export</strong> page, and make a backup of the server. You cannot get them later. To keep your public posts online, <a href="#old-posts">add the archive to your site</a>.</li>
 		<li>In the assistant, open <strong>Close your old server</strong>. It lists the places on your site that still have your old account. Change the links that you do not want to keep. Anglesite does not change them for you.</li>
 		<li>Stop the server. If you only stop it, other servers keep their copies of your old posts.</li>
 	</ol>

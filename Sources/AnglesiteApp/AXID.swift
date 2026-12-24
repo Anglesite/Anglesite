@@ -168,6 +168,11 @@ enum AXID {
     static let mastodonMoveOpenPage = "mastodonMove.openPage"
     static let mastodonMoveCloseServer = "mastodonMove.closeServer"
 
+    // MARK: Keep Old Mastodon Posts (#2693)
+
+    static let oldPostsChoose = "oldPosts.choose"
+    static let oldPostsAdd = "oldPosts.add"
+
     /// Every hand-assigned identifier, for `AXIDTests`' uniqueness/format checks (the
     /// toolbar family is generated from `SiteToolbarItemID`, and the per-worker / per-site
     /// families above from their stable ids; each is frozen by its own formatting test).
@@ -185,6 +190,7 @@ enum AXID {
         settingsCopySiteAddress, settingsCopyGravatarAddress,
         mastodonMoveHandle, mastodonMoveSignIn, mastodonMoveCopyProfile, mastodonMoveFollowAgain,
         mastodonMoveConfirm, mastodonMoveOpenPage, mastodonMoveCloseServer,
+        oldPostsChoose, oldPostsAdd,
         settingsTypographySourceCheck,
         debugSourceFilter, debugStreamFilter, debugSearchField,
         debugPauseToggle, debugAutoScrollToggle,

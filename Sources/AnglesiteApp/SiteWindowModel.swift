@@ -360,6 +360,7 @@ final class SiteWindowModel {
     /// Drives the Move from Mastodon assistant (Website ▸ Move from Mastodon…, #2671), and goes on
     /// with a move that has begun while the site is open.
     var mastodonMove = MastodonMoveModel()
+    var oldPosts = OldPostsModel()
     /// Set by ``close(suddenTerminationLease:)``, which can run while `loadAndStart()` still waits.
     @ObservationIgnored private var isClosed = false
     /// Cached `SiteSettings.communityActorURL != nil`, refreshed once per site open in
@@ -1137,6 +1138,9 @@ final class SiteWindowModel {
         guard canMoveFromMastodon else { return nil }
         return { [mastodonMove] in mastodonMove.open() }
     }
+    /// Website ▸ Keep Old Mastodon Posts… (#2693). The pages are plain files, so every kind of site
+    /// can have them, wherever it publishes.
+    var canKeepOldPosts: Bool { site?.isValid == true && oldPosts.isConfigured }
 
     /// Website ▸ Open EmDash (#2050): shown on an EmDash site, enabled once its admin URL is known.
     var showsOpenEmDash: Bool { editingSurfaces.externalContentEditor == .emdash }
@@ -1357,6 +1361,7 @@ final class SiteWindowModel {
         stopInvisiblePublishing()
         isClosed = true
         mastodonMove.stop()
+        oldPosts.stop()
         followers.stopPendingPolling()
         sync.stop()
         preview.close()
@@ -3483,6 +3488,7 @@ final class SiteWindowModel {
         isClosed = false
         // The site that this window showed until now.
         mastodonMove.stop()
+        oldPosts.stop()
         // SwiftUI's NSPersistentUIManager will happily restore a WindowGroup with a
         // nil payload, or one whose value no longer matches a known site (sites.json
         // edited externally, a previous-session site was removed, etc). Both cases
@@ -3683,6 +3689,7 @@ final class SiteWindowModel {
         // Before the network waits below. A window that closed while the site loaded must not start
         // follows that nothing can stop.
         if !isClosed, !Task.isCancelled { configureMastodonMove(for: currentSite) }
+        oldPosts.configure(sourceDirectory: currentSite.sourceDirectory, configDirectory: currentSite.configDirectory)
         cleanup.configure(site: currentSite)
         reader.configure(site: currentSite)
         followers.configure(site: currentSite)

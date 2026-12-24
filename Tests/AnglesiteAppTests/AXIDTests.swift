@@ -53,6 +53,8 @@ struct AXIDTests {
         #expect(AXID.settingsWorkersIssuesSetup == "settings.workers.issuesSetup")
         #expect(AXID.settingsMovedFromField == "settings.workers.movedFrom.field")
         #expect(AXID.settingsMovedFromAdd == "settings.workers.movedFrom.add")
+        #expect(AXID.oldPostsChoose == "oldPosts.choose")
+        #expect(AXID.oldPostsAdd == "oldPosts.add")
         #expect(AXID.settingsMoveFromMastodon == "settings.workers.movedFrom.assistant")
         #expect(AXID.settingsCopySiteAddress == "settings.social.siteAddress.copy")
         #expect(AXID.settingsCopyGravatarAddress == "settings.social.gravatarAddress.copy")

@@ -25,7 +25,10 @@ struct OldAccountLinks: Sendable {
         "astro", "css", "html", "js", "json", "jsx", "md", "mdoc", "mdx", "mjs", "opml", "svg", "ts", "tsx", "txt",
         "xml", "yaml", "yml",
     ]
-    private static let skippedDirectories: Set<String> = ["node_modules", "dist", ".astro", ".git"]
+    /// The kept posts of an old account name it on each page, and stay right after its server stops.
+    private static let skippedDirectories: Set<String> = [
+        "node_modules", "dist", ".astro", ".git", OldPostsStore.directory,
+    ]
 
     private static let settingsFile = ".site-config"
     /// The app's own redirects go here too. It has no extension, so it is searched by name.
