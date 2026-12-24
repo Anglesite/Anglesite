@@ -50,7 +50,7 @@ public enum WranglerInvocation {
     /// write, then `Config/cloudflare.config.ts`, as the guest's installed packages call for:
     ///
     /// - adapter 15 and `cf` installed: the file is written to the working directory, or, when
-    ///   the host has none for it (``CloudflareConfigFile/readForSiteRoot(siteDirectory:configDirectory:)``), the script exits with ``cloudflareConfigMissingExitCode`` and says so
+    ///   the host has none for it (`CloudflareConfigFile.readForSiteRoot(siteDirectory:configDirectory:)`), the script exits with ``cloudflareConfigMissingExitCode`` and says so
     ///   on stderr, because that build would publish a Worker with no bindings;
     /// - anything else: any copy left by an earlier build is removed, because the file imports
     ///   `cf/config` and `astro check` fails on a site without that package.
