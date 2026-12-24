@@ -176,16 +176,22 @@ See [#644](https://github.com/Anglesite/Anglesite/issues/644) /
   prints a bare file name, so the annotation has no file location when two
   files in the repo share that name.
 - **Fails at "Check no test UserDefaults suites leaked":** a test used a
-  hand-rolled `UserDefaults(suiteName:)` instead of
-  `AnglesiteTestSupport`'s `TemporaryUserDefaults` and left a plist behind,
-  or a test process of this job crashed before its clean-up. Suites that an
-  earlier job left in the scratch folder on the self-hosted Mac are not the
-  cause: the step "Delete test UserDefaults suites left by an earlier job"
-  deletes them before the tests, so nobody has to do it by hand. It does not
-  touch `~/Library/Preferences`; a `test-anglesite-*.plist` there stays until
-  someone deletes it in the runner's account.
-  See `CONTRIBUTING.md` ▸ Testing and
+  hand-rolled `UserDefaults(suiteName:)` instead of `AnglesiteTestSupport`'s
+  `TemporaryUserDefaults` and left a plist behind, or a test process of this
+  job crashed before its clean-up. Suites that an earlier job left in the
+  scratch folder on the self-hosted Mac are not the cause: the step "Delete
+  test UserDefaults suites left by an earlier job" deletes them before the
+  tests. It does not touch `~/Library/Preferences`; a
+  `test-anglesite-*.plist` there stays until someone deletes it in the
+  runner's account. See `CONTRIBUTING.md` ▸ Testing and
   [#1727](https://github.com/Anglesite/Anglesite/issues/1727).
+- **Fails at "Delete test UserDefaults suites left by an earlier job":** a
+  leftover `test-anglesite-*` folder holds a file that the tests did not
+  write, so the step kept the folder. Each later job on that runner that
+  checks for leaks (`build-test`, `xcode27-compile`, `concurrency-tsan`)
+  fails here until someone deletes the folder. The log names the folder and
+  lists its contents. Look at the unexpected file, then delete the folder in
+  the runner's account.
 - **Fails at "Test" with suites named in the timing-sensitive filter still
   showing up:** they shouldn't run here at all — see the timing-sensitive step
   below; if one of them still executed in this lane, the skip filter and the
