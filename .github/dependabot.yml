@@ -36,11 +36,9 @@ updates:
       - dependency-name: "@dwk/*"
         update-types: ["version-update:semver-major"]
       # Held back until their dependents accept the new majors (see #2036):
-      # @astrojs/check needs typescript ^5 || ^6, @cloudflare/vitest-pool-workers
-      # needs vitest ^4.1, astro-seo-schema needs schema-dts ^1.1.0.
+      # @astrojs/check needs typescript ^5 || ^6, astro-seo-schema needs
+      # schema-dts ^1.1.0.
       - dependency-name: "typescript"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "vitest"
         update-types: ["version-update:semver-major"]
       - dependency-name: "schema-dts"
         update-types: ["version-update:semver-major"]
@@ -53,13 +51,6 @@ updates:
       control-worker-dependencies:
         patterns:
           - "*"
-    ignore:
-      # @cloudflare/vitest-pool-workers needs vitest ^4.1 (see #1942). The coverage provider
-      # must match vitest's version exactly (#2523), so it is held to the same major.
-      - dependency-name: "vitest"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@vitest/coverage-v8"
-        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "npm"
     directory: "/Workers/issues-relay"
