@@ -621,4 +621,33 @@ struct SiteNavigatorModelPublishGatingTests {
         #expect(model.canDuplicate("site-1:post:draft-note") == false)
         model.stop()
     }
+
+    @Test("a site's own collection shows its entries, with Publish where its schema has `draft` (#2675)")
+    func ownCollectionShowsEntries() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let entries = root.appendingPathComponent("src/content/projects")
+        try FileManager.default.createDirectory(at: entries, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try """
+        const projects = defineCollection({ schema: z.object({ title: z.string(), draft: z.boolean().default(false) }) });
+        export const collections = { projects };
+        """.write(to: root.appendingPathComponent("src/content.config.ts"), atomically: true, encoding: .utf8)
+        try "---\ntitle: Noodle\ndraft: true\n---\n".write(
+            to: entries.appendingPathComponent("noodle.md"), atomically: true, encoding: .utf8)
+        let graph = SiteContentGraph()
+        await graph.rescan(siteID: "site-1", projectRoot: root)
+
+        let model = SiteNavigatorModel(graph: graph)
+        model.start(site: CurrentSite(id: "site-1", packageURL: root, sourceDirectory: root))
+        while model.nodes.isEmpty { await Task.yield() }
+
+        #expect(model.nodes.map(\.title) == ["Projects"])
+        let id = "site-1:post:projects/noodle"
+        #expect(model.target(for: id) == .route("/projects/noodle/"))
+        #expect(model.canRename(id) && model.canDuplicate(id) && model.canDelete(id))
+        #expect(model.canPublish(id))
+        // Recording where a post was shared writes a field this schema doesn't have.
+        #expect(model.canRepurpose(id) == false)
+        model.stop()
+    }
 }

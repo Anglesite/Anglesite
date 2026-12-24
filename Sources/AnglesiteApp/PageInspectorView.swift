@@ -19,7 +19,8 @@ struct PageInspectorView: View {
     var onRetrySave: () -> Void = {}
 
     private var pageURL: URL? {
-        previewBaseURL.map { PreviewNavigation.targetURL(base: $0, route: context.route) }
+        guard context.hasKnownAddress else { return nil }
+        return previewBaseURL.map { PreviewNavigation.targetURL(base: $0, route: context.route) }
     }
 
     var body: some View {
@@ -80,7 +81,9 @@ private struct PageMetadataForm: View {
                     .accessibilityLabel("Description")
             }
             LanguageSettingsSection(tag: model.langBinding(), siteDefaultTag: model.siteDefaultLangTag)
-            RobotsSettingsSection(route: model.route, noindex: model.noindexBinding(), disallowCrawl: model.disallowCrawlBinding())
+            if model.hasKnownAddress {
+                RobotsSettingsSection(route: model.route, noindex: model.noindexBinding(), disallowCrawl: model.disallowCrawlBinding())
+            }
             SharePreviewSection(pageURL: pageURL)
         }
         .formStyle(.grouped)

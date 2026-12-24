@@ -18,9 +18,15 @@ struct TypedEntryForm: View {
                     .foregroundStyle(.secondary)
             }
             ForEach(scalarFields, id: \.name) { field in
-                control(for: field)
+                if model.lockedFields.contains(field.name) {
+                    lockedRow(for: field)
+                } else {
+                    control(for: field)
+                }
             }
-            RobotsSettingsSection(route: model.route, noindex: model.noindexBinding(), disallowCrawl: model.disallowCrawlBinding())
+            if model.hasKnownAddress {
+                RobotsSettingsSection(route: model.route, noindex: model.noindexBinding(), disallowCrawl: model.disallowCrawlBinding())
+            }
             SharePreviewSection(pageURL: pageURL)
             if let body = bodyField {
                 Section("Body") {
@@ -43,6 +49,14 @@ struct TypedEntryForm: View {
         model.descriptor.fields.filter { $0.kind != .markdown && model.showsControl(for: $0) }
     }
     private var bodyField: ContentTypeField? { model.descriptor.fields.first { $0.kind == .markdown } }
+
+    private func lockedRow(for field: ContentTypeField) -> some View {
+        LabeledContent(field.name + (field.required ? " *" : "")) {
+            Label("This form can't show all of this value. Change it in the file yourself.", systemImage: "lock")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
 
     @ViewBuilder
     private func control(for field: ContentTypeField) -> some View {

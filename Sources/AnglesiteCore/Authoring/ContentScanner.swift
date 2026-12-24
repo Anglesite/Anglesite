@@ -18,10 +18,11 @@ public enum ContentScanner {
     private static let entryExtensions: Set<String> = [".md", ".mdx", ".mdoc", ".markdown"]
     /// Raster/vector image extensions surfaced from `public/images/`.
     private static let imageExtensions: Set<String> = [".jpg", ".jpeg", ".png", ".webp", ".gif", ".svg", ".avif"]
-    /// Collections whose entries can fit today's `SiteContentGraph.Post` shape well enough for
+    /// The collections every site is scanned for, whether or not its content config declares them.
+    /// Those are the ones whose entries can fit today's `SiteContentGraph.Post` shape well enough for
     /// navigator/search. Typed editors can grow a richer graph later; for now registry-backed
     /// collection entries still deserve to appear after File > New > Collection creates them.
-    private static let articleCollections = Array(Set(
+    static let knownCollections = Array(Set(
         ["posts", "blog", "notes", "episodes", "experiments"]
         + ContentTypeRegistry.builtIns.compactMap(\.collection)
     )).sorted()
@@ -111,38 +112,113 @@ public enum ContentScanner {
     // MARK: - Posts
 
     private static func scanPosts(_ projectRoot: URL, siteID: String) -> [SiteContentGraph.Post] {
+        let own = scanOwnEntries(projectRoot, siteID: siteID)
+        // A site can load a folder with a known name as a collection of its own; its entries are
+        // listed once, under the name the site gives them.
+        let ownPaths = Set(own.map(\.filePath))
         let contentDir = projectRoot.appendingPathComponent("src/content")
         var out: [SiteContentGraph.Post] = []
-        for collection in articleCollections {
+        for collection in knownCollections {
             let dir = contentDir.appendingPathComponent(collection)
             for abs in walk(dir) {
-                if !entryExtensions.contains(fileExtension(abs)) { continue }
                 let relPosix = relativePosix(abs, from: projectRoot)
-                let fm = readFrontmatter(abs)
-                let slug = stringField(fm, "slug") ?? basenameWithoutExtension(abs)
-                let title = stringField(fm, "title")
-                    ?? stringField(fm, "name")
-                    ?? stringField(fm, "itemReviewed")
-                    ?? slug
-                let tags: [String]
-                if case let .array(t)? = fm["tags"] { tags = t } else { tags = [] }
-                out.append(SiteContentGraph.Post(
-                    id: "\(siteID):post:\(slug)",
-                    siteID: siteID,
-                    collection: collection,
-                    slug: slug,
-                    title: title,
-                    draft: fm["draft"] == .bool(true),
-                    // `pubDate` is the template `blog` collection's key (#1716); the rest use `publishDate`.
-                    publishDate: parseDate(
-                        stringField(fm, "publishDate") ?? stringField(fm, "pubDate") ?? stringField(fm, "date")),
-                    tags: tags,
-                    filePath: relPosix,
-                    lastModified: mtime(abs)
-                ))
+                if !isEntryFile(relPosix) || ownPaths.contains(relPosix) { continue }
+                out.append(entry(
+                    abs, filePath: relPosix, siteID: siteID, collection: collection,
+                    fileSlug: basenameWithoutExtension(abs)))
+            }
+        }
+        return out + own
+    }
+
+    /// The entries of the collections the site brought itself (#2675), from the folders its content
+    /// config loads them from.
+    private static func scanOwnEntries(_ projectRoot: URL, siteID: String) -> [SiteContentGraph.Post] {
+        let collections = FrontmatterSchemaReader.declaredCollections(siteDirectory: projectRoot)
+            .collections.filter(\.isSiteOwn)
+        guard !collections.isEmpty else { return [] }
+        let routes = entryRoutes(projectRoot, collections: collections.map(\.name))
+        var seen: Set<String> = []
+        var ids: Set<String> = []
+        var out: [SiteContentGraph.Post] = []
+        for collection in collections {
+            guard let directory = collection.directory else { continue }
+            for abs in walk(projectRoot.appendingPathComponent(directory), skippingBuildFolders: true) {
+                let relPosix = relativePosix(abs, from: projectRoot)
+                guard collection.contains(relPosix), seen.insert(relPosix).inserted else { continue }
+                let post = entry(
+                    abs, filePath: relPosix, siteID: siteID, collection: collection.name,
+                    fileSlug: collection.entryID(relPosix), declaration: collection,
+                    routeBase: routes[collection.name])
+                // Two files can have the same `slug`; the owner sees both.
+                let isNew = ids.insert(post.id).inserted
+                out.append(isNew ? post : post.with(id: "\(siteID):post:\(collection.identifier(slug: relPosix))"))
             }
         }
         return out
+    }
+
+    private static func entry(
+        _ abs: URL, filePath: String, siteID: String, collection: String, fileSlug: String,
+        declaration: DeclaredCollection? = nil, routeBase: String? = nil
+    ) -> SiteContentGraph.Post {
+        let fm = readFrontmatter(abs)
+        let slug = stringField(fm, "slug") ?? fileSlug
+        let title = stringField(fm, "title")
+            ?? stringField(fm, "name")
+            ?? stringField(fm, "itemReviewed")
+            ?? slug
+        let tags: [String]
+        if case let .array(t)? = fm["tags"] { tags = t } else { tags = [] }
+        return SiteContentGraph.Post(
+            id: "\(siteID):post:\(declaration?.identifier(slug: slug) ?? slug)",
+            siteID: siteID,
+            collection: collection,
+            slug: slug,
+            title: title,
+            draft: fm["draft"] == .bool(true),
+            // `pubDate` is the template `blog` collection's key (#1716); the rest use `publishDate`.
+            publishDate: parseDate(
+                stringField(fm, "publishDate") ?? stringField(fm, "pubDate") ?? stringField(fm, "date")),
+            tags: tags,
+            filePath: filePath,
+            lastModified: mtime(abs),
+            routeBase: routeBase,
+            hasKnownAddress: declaration?.files.hasCustomIDs != true
+        )
+    }
+
+    /// Whether a file has an extension Astro's content loaders read entries from.
+    static func isEntryFile(_ path: String) -> Bool {
+        entryExtensions.contains(fileExtension(URL(fileURLWithPath: path)))
+    }
+
+    /// Where each collection's entries are served: the folder of the dynamic page that loads the
+    /// collection and renders one entry of it. dwk.io's `src/pages/[...slug].astro` puts `projects`
+    /// at `/`, and a `src/pages/work/[id].astro` would put it at `/work/`. A collection that no
+    /// such page renders is left out, so its entries keep the `/<collection>/` convention.
+    private static func entryRoutes(_ projectRoot: URL, collections: [String]) -> [String: String] {
+        var routes: [String: Set<String>] = [:]
+        for page in walk(projectRoot.appendingPathComponent("src/pages")) where fileExtension(page) == ".astro" {
+            var folders = relativePosix(page, from: projectRoot).split(separator: "/").dropFirst(2)
+            // `work/[slug]/index.astro` is the same page as `work/[slug].astro`.
+            if folders.count > 1, folders.last == "index.astro" { folders.removeLast() }
+            guard folders.popLast()?.contains("[") == true, !folders.contains(where: { $0.contains("[") }),
+                  let source = try? String(contentsOf: page, encoding: .utf8),
+                  // A tag page or a paged list also loads the collection, but renders no entry.
+                  source.contains("render("), !source.contains("paginate(") else { continue }
+            let base = folders.isEmpty ? "/" : "/\(folders.joined(separator: "/"))/"
+            for collection in collections
+            where ["'", "\"", "`"].contains(where: { source.contains("getCollection(\($0)\(collection)\($0)") }) {
+                routes[collection, default: []].insert(base)
+            }
+        }
+        // When several pages do, the one named for the collection, else the most specific one.
+        return routes.reduce(into: [:]) { result, route in
+            let named = "/\(route.key)/"
+            result[route.key] = route.value.contains(named)
+                ? named : route.value.max { ($0.count, $0) < ($1.count, $1) }
+        }
     }
 
     // MARK: - Images
@@ -193,16 +269,20 @@ public enum ContentScanner {
     // MARK: - Filesystem helpers
 
     /// Recursively collect files under `dir` in sorted order. Missing dir → empty.
-    private static func walk(_ dir: URL) -> [URL] {
+    /// `skippingBuildFolders` leaves out hidden files and folders like `node_modules`, for a folder
+    /// that a site's config names rather than one the template has.
+    private static func walk(_ dir: URL, skippingBuildFolders: Bool = false) -> [URL] {
         let fm = FileManager.default
         guard let entries = try? fm.contentsOfDirectory(
-            at: dir, includingPropertiesForKeys: [.isDirectoryKey], options: []
+            at: dir, includingPropertiesForKeys: [.isDirectoryKey],
+            options: skippingBuildFolders ? [.skipsHiddenFiles] : []
         ) else { return [] }
         var files: [URL] = []
         for entry in entries.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+            if skippingBuildFolders, SiteIndexPaths.skippedDirectoryNames.contains(entry.lastPathComponent) { continue }
             let isDir = (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
             if isDir == true {
-                files.append(contentsOf: walk(entry))
+                files.append(contentsOf: walk(entry, skippingBuildFolders: skippingBuildFolders))
             } else {
                 files.append(entry)
             }

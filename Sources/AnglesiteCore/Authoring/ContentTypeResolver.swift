@@ -2,7 +2,8 @@ import Foundation
 
 /// Resolves a project-relative file path to its content type, so the app can open typed files in
 /// the form editor. Collection entries are matched by their `src/content/<collection>/` directory;
-/// page-stored singletons by a fixed path map. Pure, no I/O.
+/// a site's own collections by the folder and files its content config names (#2675); page-stored
+/// singletons by a fixed path map. Pure, no I/O.
 public enum ContentTypeResolver {
     /// Canonical singleton paths for `.page`-stored types → their type id. Keyed by path (the lookup
     /// direction) and lowercased for case-insensitive matching on case-insensitive APFS volumes.
@@ -21,13 +22,21 @@ public enum ContentTypeResolver {
         forRelativePath path: String,
         registry: ContentTypeRegistry = ContentTypeRegistry()
     ) -> ContentTypeDescriptor? {
+        // 0. An entry of one of the site's own collections. One whose schema can't be read has no
+        // form: its entries open with the plain title and description fields.
+        if let own = registry.all.first(where: { $0.declaration?.contains(path) == true }) {
+            return own.declaration?.hasReadableFields == true ? own : nil
+        }
+
         let normalized = normalize(path)
 
         // 1. Collection entry by directory.
         let parts = normalized.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
         if parts.count >= 4, parts[0] == "src", parts[1] == "content" {
             let collection = parts[2]
-            if let match = registry.all.first(where: { $0.collection == collection }) { return match }
+            if let match = registry.all.first(where: { $0.declaration == nil && $0.collection == collection }) {
+                return match
+            }
         }
 
         // 2. Page singleton by exact (case-insensitive) path.

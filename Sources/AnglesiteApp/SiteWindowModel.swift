@@ -463,6 +463,8 @@ final class SiteWindowModel {
     var newPagePresented = false
     var newCollectionPresented = false
     var newPostPresented = false
+    /// What the New Collection sheet offers, read from the site when it opens (#2675).
+    private(set) var newEntryTypes: [ContentTypeDescriptor] = []
     var newComponentPresented = false
     var quickCapturePresented = false
     /// URL pre-fill for the quick-capture sheet — set by the drop/paste/menu entry points
@@ -1575,7 +1577,7 @@ final class SiteWindowModel {
             // Posts are routed too (#584) — a vanished post's URL must trip the same
             // orphaned-route scan as a vanished page's, not vanish silently from the snapshot.
             let pageRoutes = await contentGraph.pages(for: site.id).map(\.route)
-            let postRoutes = await contentGraph.posts(for: site.id).map(postRoute(for:))
+            let postRoutes = await contentGraph.posts(for: site.id).compactMap(postAddress(for:))
             let currentRoutes = pageRoutes + postRoutes
             deploy.deploy(
                 siteID: site.id, siteDirectory: site.sourceDirectory,
@@ -2530,23 +2532,28 @@ final class SiteWindowModel {
         let group: FileGroup
         let displayName: String
         let route: String
+        var hasKnownAddress = true
         if let page = await contentGraph.page(id: id) {
             relPath = page.filePath; group = .pages; displayName = page.title ?? page.route; route = page.route
         } else if let post = await contentGraph.post(id: id) {
             relPath = post.filePath; group = .posts; displayName = post.title; route = postRoute(for: post)
+            hasKnownAddress = post.hasKnownAddress
         } else {
             return nil
         }
         let url = source.appendingPathComponent(relPath)
         let file = FileRef(url: url, group: group, name: displayName)
         // An EmDash site's posts are edited in EmDash (#2050), so its typed form never opens here.
-        if editingSurfaces.typedContent, let descriptor = ContentTypeResolver.descriptor(forRelativePath: relPath) {
+        if editingSurfaces.typedContent, let descriptor = await Task.detached(priority: .userInitiated, operation: {
+            ContentTypeResolver.descriptor(forRelativePath: relPath, registry: .site(siteDirectory: source))
+        }).value {
             return .typed(TypedEntryEditorModel(
                 file: file, descriptor: descriptor, route: route, sourceDirectory: source,
-                configDirectory: site?.configDirectory, siteID: site?.id))
+                configDirectory: site?.configDirectory, siteID: site?.id, hasKnownAddress: hasKnownAddress))
         }
         if isFrontmatterPage(relPath) {
-            return .page(PageMetadataModel(file: file, route: route, sourceDirectory: source))
+            return .page(PageMetadataModel(
+                file: file, route: route, sourceDirectory: source, hasKnownAddress: hasKnownAddress))
         }
         // Plain .astro / other: no safe generic way to parse or rewrite its frontmatter (JS, not
         // YAML), so title/description/body stay read-only (#1100) — the search/crawling toggles
@@ -2578,12 +2585,16 @@ final class SiteWindowModel {
         } else {
             feeds = []
         }
-        let descriptor = collection.flatMap { ContentTypeRegistry.default.descriptor(forCollection: $0) }
+        let sourceDirectory = site.sourceDirectory
+        let descriptor = await Task.detached {
+            collection.flatMap { ContentTypeRegistry.site(siteDirectory: sourceDirectory).descriptor(forCollection: $0) }
+        }.value
         return CollectionInspection(
             title: node?.title ?? route, route: route, collection: collection,
             entryCount: entryCount, feeds: feeds,
             contentTypeName: descriptor?.displayName,
-            microformat: descriptor?.projections.microformat)
+            // A collection the site brought itself has no microformat that Anglesite knows of.
+            microformat: descriptor?.declaration == nil ? descriptor?.projections.microformat : nil)
     }
 
     /// Builds the Component Editor's context from current preview state. Mirrors what
@@ -3018,6 +3029,29 @@ final class SiteWindowModel {
         return result
     }
 
+    /// Opens the New Collection sheet with the types that this site's content config declares.
+    func presentNewCollectionEntry() async {
+        guard let sourceDirectory = site?.sourceDirectory else { return }
+        newEntryTypes = await Task.detached(priority: .userInitiated) {
+            ContentTypeRegistry.newEntryTypes(siteDirectory: sourceDirectory)
+        }.value
+        newCollectionPresented = true
+    }
+
+    /// Opens the New Post sheet or, on a site with no blog, the New Collection sheet: a post has
+    /// nowhere to go there, and the site's own collections are what the owner can add to (#2675).
+    func presentNewPost() async {
+        guard let sourceDirectory = site?.sourceDirectory else { return }
+        let hasBlog = await Task.detached(priority: .userInitiated) {
+            PostCollectionResolver.resolve(siteDirectory: sourceDirectory) != .noBlogCollection
+        }.value
+        if hasBlog {
+            newPostPresented = true
+        } else {
+            await presentNewCollectionEntry()
+        }
+    }
+
     /// See `createPage`'s force-refresh note (#586) — same race, same fix.
     func createCollectionEntry(
         title: String,
@@ -3290,7 +3324,7 @@ final class SiteWindowModel {
         let relPath: String
         // Captured before the delete call, not derived after: `.deleted(filePath:)` doesn't carry
         // a route. Both pages and posts are redirect-offer candidates (#584) — a post's route is
-        // derived via `postRoute(for:)`, the same helper the navigator uses to give posts a
+        // derived via `postAddress(for:)`, the same helper the navigator uses to give posts a
         // `.route` target in the first place.
         var deletedRoute: String?
         if let page = await contentGraph.page(id: item.id) {
@@ -3298,7 +3332,7 @@ final class SiteWindowModel {
             deletedRoute = page.route
         } else if let post = await contentGraph.post(id: item.id) {
             relPath = post.filePath
-            deletedRoute = postRoute(for: post)
+            deletedRoute = postAddress(for: post)
         } else {
             // Reachable whenever the row outlived the graph entry behind it (a page deleted
             // outside the app, a rescan mid-dialog). Reported rather than returned silently:
@@ -3343,7 +3377,8 @@ final class SiteWindowModel {
     /// already been drained by the time this returns) and selects the new item, whose id follows
     /// the documented `SiteContentGraph.Page`/`Post` format (`"{siteID}:page:{route}"` /
     /// `"{siteID}:post:{slug}"`) — `identifier` in `ContentCreateResult.created` is exactly the
-    /// route (page) or slug (post) per that type's own doc comment.
+    /// route (page) or slug (post, with its collection in front for one of the site's own) per
+    /// that type's own doc comment.
     @MainActor
     func duplicate(id: String) async {
         contentActionKind = .duplicate
@@ -3986,7 +4021,7 @@ final class SiteWindowModel {
             return .deferred(reason: "another site operation is running")
         }
         let pageRoutes = await contentGraph.pages(for: site.id).map(\.route)
-        let postRoutes = await contentGraph.posts(for: site.id).map(postRoute(for:))
+        let postRoutes = await contentGraph.posts(for: site.id).compactMap(postAddress(for:))
         return await deploy.deployAutomatically(
             siteID: site.id,
             siteDirectory: site.sourceDirectory,
@@ -4028,7 +4063,7 @@ final class SiteWindowModel {
             return .failed(reason: DeployModel.NotReady.operationRunning.ownerReason, exitCode: nil)
         }
         let pageRoutes = await contentGraph.pages(for: site.id).map(\.route)
-        let postRoutes = await contentGraph.posts(for: site.id).map(postRoute(for:))
+        let postRoutes = await contentGraph.posts(for: site.id).compactMap(postAddress(for:))
         return await deploy.deployOnRequest(
             siteID: site.id,
             siteDirectory: site.sourceDirectory,

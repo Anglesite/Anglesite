@@ -213,13 +213,15 @@ public enum SiteGraphExplorer {
         }
 
         let collections = Dictionary(grouping: posts, by: \.collection)
+        let contentTypes = ContentTypeRegistry.site(siteDirectory: projectRoot)
         for collection in collections.keys.sorted() {
             let collectionID = "\(siteID):collection:\(collection)"
             addNode(SiteGraphNode(
                 id: collectionID,
                 kind: .collection,
                 title: collection,
-                detail: "src/content/\(collection)",
+                detail: contentTypes.descriptor(forCollection: collection)?.entriesDirectory
+                    ?? "src/content/\(collection)",
                 filePath: nil,
                 route: nil
             ))
@@ -236,7 +238,7 @@ public enum SiteGraphExplorer {
                 title: post.title,
                 detail: "\(post.collection)/\(post.slug)",
                 filePath: post.filePath,
-                route: postRoute(for: post)
+                route: postAddress(for: post)
             ))
             edgesByID[edge.id] = edge
         }

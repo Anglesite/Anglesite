@@ -247,6 +247,11 @@ struct NewCollectionEntrySheet: View {
                         errorMessage = nil
                         errorDetail = nil
                     }
+                    if let blockedReason {
+                        Text(blockedReason)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
                     if let selectedCollection {
                         Section("Destination") {
                             LabeledContent("Collection", value: selectedCollection)
@@ -273,7 +278,9 @@ struct NewCollectionEntrySheet: View {
                     Button(isCreating ? "Creating…" : "Create") {
                         create()
                     }
-                    .disabled(isCreating || selectedCollection == nil || !titleIsSatisfied || !urlFieldsAreValid)
+                    .disabled(
+                        isCreating || selectedCollection == nil || blockedReason != nil
+                            || !titleIsSatisfied || !urlFieldsAreValid)
                 }
             }
         }
@@ -285,6 +292,22 @@ struct NewCollectionEntrySheet: View {
 
     private var selectedCollection: String? {
         selectedDescriptor?.collection
+    }
+
+    /// Why Anglesite can't make an entry in this collection, one the site brought itself whose
+    /// schema needs more than the sheet asks for or limits the title (#2675). `nil` when it can.
+    private var blockedReason: String? {
+        guard let declaration = selectedDescriptor?.declaration else { return nil }
+        guard !declaration.canCreateEntry else {
+            let length = title.trimmingCharacters(in: .whitespacesAndNewlines).utf16.count
+            guard let limit = declaration.maxTitleLength, length > limit else { return nil }
+            return String(localized: "The title is too long. This collection takes \(limit) characters at most.")
+        }
+        let fields = declaration.fieldsBlockingNewEntry
+        guard !fields.isEmpty else {
+            return String(localized: "Anglesite can't tell what a new entry needs here. Duplicate an entry you have, then edit the new one.")
+        }
+        return String(localized: "A new entry here needs \(fields.formatted(.list(type: .and))), which Anglesite can't fill in. Duplicate an entry you have, then edit the new one.")
     }
 
     private var requiredURLFields: [ContentTypeField] {
