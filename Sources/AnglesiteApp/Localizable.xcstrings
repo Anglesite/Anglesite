@@ -5881,7 +5881,7 @@
     "Play dial-up sound while loading" : {
 
     },
-    "Plays a nostalgic dial-up modem sound while the preview starts up or a publish is running. Purely decorative — off by default." : {
+    "Plays one nostalgic dial-up modem call while the preview starts up or a publish is running, then goes quiet. Purely decorative — off by default." : {
 
     },
     "Point at a checkout of the plugin (e.g. `../anglesite`) to iterate without rebuilding the app." : {
