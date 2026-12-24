@@ -36,7 +36,11 @@ struct SocialWorkerProvisionCommandTests {
         struct Call: Sendable { let step: DeployStep; let environment: [String: String]; let source: String }
 
         private let lock = NSLock()
-        private var byStep: [String: DeployStepResult] = [:]
+        /// The Worker already has the secrets for signing in (#2707), so no test here sends them.
+        private var byStep: [String: DeployStepResult] = [
+            "wranglerSubcommand:secret list --format json": .init(
+                exitCode: 0, output: #"[{"name":"TOKEN_SIGNING_KEY"},{"name":"INDIEAUTH_OWNER_PASSWORD"}]"#),
+        ]
         private(set) var calls: [Call] = []
         private var runtimeClaims: [RuntimeOwnedPathClaim] = []
 
@@ -142,7 +146,7 @@ struct SocialWorkerProvisionCommandTests {
             .set(.wranglerSubcommand(args: ["kv", "namespace", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
             .set(.wranglerSubcommand(args: ["d1", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"uuid":"d1-id"}}"#)
             .set(.wranglerSubcommand(args: ["d1", "migrations", "apply", "AUTH_DB", "--remote"]), exitCode: 0, output: "Migrations applied")
-        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor)
+        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore())
         let indieauth = worker(WorkerComposition.indieauthWorkerID, d1: true, kv: false, r2: false)
 
         let result = await command.provision(
@@ -202,7 +206,7 @@ struct SocialWorkerProvisionCommandTests {
         let executor = successExecutor()
             .set(.wranglerSubcommand(args: ["kv", "namespace", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
             .set(.wranglerSubcommand(args: ["d1", "migrations", "apply", "AUTH_DB", "--remote"]), exitCode: 0, output: "Migrations applied")
-        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor)
+        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore())
         let indieauth = worker(WorkerComposition.indieauthWorkerID, d1: true, kv: false, r2: false)
 
         let result = await command.provision(
@@ -256,7 +260,7 @@ struct SocialWorkerProvisionCommandTests {
             .set(.wranglerSubcommand(args: ["kv", "namespace", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"id":"kv-id"}}"#)
             .set(.wranglerSubcommand(args: ["queues", "create", "my-site-webmention"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-webmention"}}"#)
             .set(.wranglerSubcommand(args: ["d1", "migrations", "apply", "AUTH_DB", "--remote"]), exitCode: 0, output: "Migrations applied")
-        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor)
+        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore())
 
         let result = await command.provision(
             siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: v2Workers
@@ -275,6 +279,7 @@ struct SocialWorkerProvisionCommandTests {
             ["d1", "create", "my-site-social"],
             ["kv", "namespace", "create", "my-site-social"],
             ["queues", "create", "my-site-webmention"],
+            ["secret", "list", "--format", "json"],
             ["d1", "migrations", "apply", "AUTH_DB", "--remote"],
         ])
         #expect(executor.wranglerSubcommandCalls.allSatisfy { $0.environment["CLOUDFLARE_API_TOKEN"] == "token" })
@@ -442,7 +447,7 @@ struct SocialWorkerProvisionCommandTests {
                 id: "acme", owner: "cloudflare-managed-tls", path: "acme-challenge/", match: .prefix,
                 capability: "RFC 8555 managed-TLS ownership")])
             .set(.build, exitCode: 0, output: "should not run")
-        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor)
+        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore())
         let claim = WorkerRouteClaims.OwnedClaim(
             owner: "webfinger",
             claim: WorkerRouteClaim(path: "/.well-known/acme-challenge/http-01", match: .exact, methods: ["GET"], handler: "webfinger")
@@ -470,7 +475,7 @@ struct SocialWorkerProvisionCommandTests {
             .set(.wranglerSubcommand(args: ["queues", "create", "my-site-webmention"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-webmention"}}"#)
             .set(.wranglerSubcommand(args: ["queues", "create", "my-site-websub"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-websub"}}"#)
             .set(.wranglerSubcommand(args: ["d1", "migrations", "apply", "AUTH_DB", "--remote"]), exitCode: 0, output: "Migrations applied")
-        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor)
+        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore())
 
         let result = await command.provision(
             siteID: "site-1",
@@ -719,7 +724,7 @@ struct SocialWorkerProvisionCommandTests {
             .set(.wranglerSubcommand(args: ["d1", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"uuid":"d1-id"}}"#)
             .set(.wranglerSubcommand(args: ["r2", "bucket", "create", "my-site-media"]), exitCode: 0, output: "Created bucket my-site-media")
             .set(.wranglerSubcommand(args: ["d1", "migrations", "apply", "AUTH_DB", "--remote"]), exitCode: 0, output: "Migrations applied")
-        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor)
+        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore())
         let indieauth = worker(WorkerComposition.indieauthWorkerID, d1: true, kv: false, r2: false)
         let micropub = worker(WorkerComposition.micropubWorkerID, d1: true, kv: false, r2: true)
 
@@ -975,7 +980,7 @@ struct SocialWorkerProvisionCommandTests {
         let site = try temporaryDirectory()
         let executor = successExecutor()
             .set(.wranglerSubcommand(args: ["d1", "migrations", "apply", "AUTH_DB", "--remote"]), exitCode: 0, output: "Migrations applied")
-        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor)
+        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore())
 
         let result = await command.provision(
             siteID: "site-1",
@@ -1003,6 +1008,7 @@ struct SocialWorkerProvisionCommandTests {
         #expect(resources.kvNamespaceID == "kv-existing")
         #expect(resources.r2BucketName == "my-site-media")
         #expect(executor.wranglerSubcommandArguments == [
+            ["secret", "list", "--format", "json"],
             ["d1", "migrations", "apply", "AUTH_DB", "--remote"],
         ])
     }
@@ -1013,7 +1019,7 @@ struct SocialWorkerProvisionCommandTests {
         let executor = successExecutor()
             .set(.wranglerSubcommand(args: ["d1", "create", "my-site-social"]), exitCode: 0, output: #"{"uuid":"d1-id"}"#)
             .set(.wranglerSubcommand(args: ["kv", "namespace", "create", "my-site-social"]), exitCode: 1, output: "KV failed")
-        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor)
+        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore())
 
         let result = await command.provision(siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: v2Workers)
 
@@ -1042,7 +1048,7 @@ struct SocialWorkerProvisionCommandTests {
             .set(.build, exitCode: 0, output: "")
             .set(.preflight, exitCode: 0, output: scanJSON(ok: true))
             .set(.wrangler, exitCode: nil, output: "pre-deploy scan could not run")
-        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor)
+        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore())
 
         let result = await command.provision(
             siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: v2Workers
@@ -1076,6 +1082,7 @@ struct SocialWorkerProvisionCommandTests {
         let command = SocialWorkerProvisionCommand(
             tokenSource: { "token" },
             executor: executor,
+            signInSecretStore: InMemorySecretStore(),
             workerScriptNamesSource: { _ in ["taken-name"] }
         )
 
@@ -1099,7 +1106,7 @@ struct SocialWorkerProvisionCommandTests {
             .set(.wranglerSubcommand(args: ["kv", "namespace", "create", "my-site-social"]), exitCode: 0, output: #"{"id":"kv-id"}"#)
             .set(.wranglerSubcommand(args: ["queues", "create", "my-site-webmention"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-webmention"}}"#)
             .set(.wranglerSubcommand(args: ["d1", "migrations", "apply", "AUTH_DB", "--remote"]), exitCode: 1, output: "Migration failed")
-        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor)
+        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore())
 
         let result = await command.provision(
             siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: v2Workers
@@ -1253,7 +1260,7 @@ struct SocialWorkerProvisionCommandTests {
             .set(.wranglerSubcommand(args: ["d1", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"uuid":"d1-id"}}"#)
             .set(.wranglerSubcommand(args: ["r2", "bucket", "create", "my-site-media"]), exitCode: 0, output: "Created bucket my-site-media")
             .set(.wranglerSubcommand(args: ["d1", "migrations", "apply", "AUTH_DB", "--remote"]), exitCode: 0, output: "Migrations applied")
-        let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor)
+        let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor, signInSecretStore: InMemorySecretStore())
         let indieauth = worker(WorkerComposition.indieauthWorkerID, d1: true, kv: false, r2: false)
         let micropub = worker(WorkerComposition.micropubWorkerID, d1: true, kv: false, r2: true)
 
@@ -1273,7 +1280,7 @@ struct SocialWorkerProvisionCommandTests {
             .set(.wranglerSubcommand(args: ["d1", "create", "my-site-social"]), exitCode: 0, output: #"{"result":{"uuid":"d1-id"}}"#)
             .set(.wranglerSubcommand(args: ["r2", "bucket", "create", "my-site-media"]), exitCode: 0, output: "Created bucket my-site-media")
             .set(.wranglerSubcommand(args: ["d1", "migrations", "apply", "AUTH_DB", "--remote"]), exitCode: 0, output: "Migrations applied")
-        let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor)
+        let command = SocialWorkerProvisionCommand(tokenSource: { "tok" }, executor: executor, signInSecretStore: InMemorySecretStore())
         let indieauth = worker(WorkerComposition.indieauthWorkerID, d1: true, kv: false, r2: false)
         let micropub = worker(WorkerComposition.micropubWorkerID, d1: true, kv: false, r2: true)
 
@@ -1439,7 +1446,7 @@ struct SocialWorkerProvisionCommandTests {
             .set(.wranglerSubcommand(args: ["r2", "bucket", "create", "my-site-pod-blobs"]), exitCode: 0, output: "Created bucket my-site-pod-blobs")
             .set(.wranglerSubcommand(args: ["queues", "create", "my-site-webmention"]), exitCode: 0, output: #"{"result":{"queue_name":"my-site-webmention"}}"#)
             .set(.wranglerSubcommand(args: ["d1", "migrations", "apply", "AUTH_DB", "--remote"]), exitCode: 0, output: "Migrations applied")
-        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor)
+        let command = SocialWorkerProvisionCommand(tokenSource: { "token" }, executor: executor, signInSecretStore: InMemorySecretStore())
         let micropubWorker = worker(WorkerComposition.micropubWorkerID, d1: true, kv: false, r2: true)
         let indieauthWorker = worker(WorkerComposition.indieauthWorkerID, d1: true, kv: false, r2: false)
         let webmentionWorker = worker(WorkerComposition.webmentionWorkerID, d1: true, kv: false, r2: false)
@@ -1478,6 +1485,7 @@ struct SocialWorkerProvisionCommandTests {
             executor: executor,
             solidOidcSigningKeySource: { _ in #"{"kty":"EC","crv":"P-256","x":"X","y":"Y","d":"D"}"# },
             webdavPepperSource: { _ in "PEPPER-VALUE" },
+            signInSecretStore: InMemorySecretStore(),
             secretRunner: { _, name, value, _, _ in
                 secretRunnerLock.lock()
                 pushedSecrets.append((name, value))
